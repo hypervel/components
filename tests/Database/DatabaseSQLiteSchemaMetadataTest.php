@@ -19,28 +19,18 @@ class DatabaseSQLiteSchemaMetadataTest extends TestCase
 {
     use VerifiesDoubles;
 
-    #[DataProvider('tableListingVersions')]
-    public function testBothTableListingPathsUseTheMetadataHook(string $version, string $compiler): void
+    public function testTableListingUsesTheMetadataHook(): void
     {
         [$builder, $connection, $grammar, $processor] = $this->builder();
-        $connection->expects('getServerVersion')->returns($version);
         $grammar->expects('compileDbstatExists')->returns('dbstat sql');
         $connection->expects('scalar')->with('dbstat sql')->returns(1);
-        $grammar->expects($compiler)->with('main', true)->returns('tables sql');
+        $grammar->expects('compileTables')->with('main', true)->returns('tables sql');
         $rows = [(object) ['name' => 'users']];
         $connection->expects('selectFromWriteConnection')->with('tables sql')->returns($rows);
         $processor->expects('processTables')->with($rows)->returns([['name' => 'users']]);
 
         $this->assertSame([['name' => 'users']], $builder->getTables('main'));
         $this->assertSame(['tables sql'], $builder->metadataQueries);
-    }
-
-    public static function tableListingVersions(): array
-    {
-        return [
-            'legacy listing' => ['3.36.0', 'compileLegacyTables'],
-            'current listing' => ['3.37.0', 'compileTables'],
-        ];
     }
 
     public function testViewsAndSchemaStateReadsUseTheMetadataHook(): void

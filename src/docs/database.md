@@ -40,12 +40,14 @@ Almost every modern web application interacts with a database. Hypervel makes in
 
 <div class="content-list" markdown="1">
 
-- MariaDB 10.11.11+ on 10.11, 11.4.5+ on 11.4, or a newer maintained series ([Version Policy](https://mariadb.org/about/#maintenance-policy))
-- MySQL 5.7+ ([Version Policy](https://en.wikipedia.org/wiki/MySQL#Release_history))
-- PostgreSQL 10.0+ ([Version Policy](https://www.postgresql.org/support/versioning/))
-- SQLite 3.32.0+
+- MariaDB 11.8.2+
+- MySQL 8.4+
+- PostgreSQL 17+
+- SQLite 3.40.1+ with JSON support
 
 </div>
+
+Hypervel checks the version reported by PDO when it opens each physical connection. Do not set a `version` in the connection configuration. For SQLite, check the library linked to PHP with `php --ri pdo_sqlite`. Installing a newer `sqlite3` command alone does not change that library.
 
 SQLite and PostgreSQL connections require Swoole to be built with that database's support (`--enable-swoole-sqlite` or `--enable-swoole-pgsql`), so queries run without blocking other coroutines. MySQL and MariaDB connections require the PDO MySQL extension to use PHP's default mysqlnd driver. See the [installation requirements](/docs/{{version}}/installation#requirements).
 
@@ -56,9 +58,9 @@ The configuration for Hypervel's database services is located in your applicatio
 
 By default, Hypervel's sample [environment configuration](/docs/{{version}}/configuration#environment-configuration) uses SQLite. However, you are free to modify your database configuration as needed for your local database.
 
-Use the `mysql` driver for MySQL and `mariadb` for MariaDB. When opening a PDO connection, Hypervel checks the driver against the server greeting, even if you set a `version` override.
+Use the `mysql` driver for MySQL and `mariadb` for MariaDB. When opening a PDO connection, Hypervel checks the driver against the server greeting.
 
-If you connect through a proxy, configure it to advertise the backend database type. For MariaDB, the version string must contain `MariaDB`. Hypervel sees only the greeting and cannot verify which database is behind the proxy.
+A proxy must advertise the backend database type and a supported version. Hypervel sees only the greeting and cannot verify the server behind it. MariaDB greetings must contain `MariaDB`. MySQL proxies, including Vitess and PlanetScale, must advertise MySQL 8.4 or later and support `SKIP LOCKED`.
 
 <a name="pdo-error-mode"></a>
 #### PDO Error Mode
@@ -93,7 +95,7 @@ We recommend leaving this option enabled for MySQL and MariaDB. If you need serv
 
 PostgreSQL connections do not emulate prepares. PDO sends each query with its bound values in one round trip without creating a prepared statement on the server, so these connections also work with transaction poolers such as PgBouncer. To emulate prepares on a PostgreSQL connection, set `emulate_prepares` to `true`. If a custom PostgreSQL connector enables emulation only through its default PDO options, also set `emulate_prepares` to `true` on the connection, including in any `read` or `write` configuration that differs.
 
-When emulating, MySQL 8.0.16 and later throw an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. Validate date input before using it in a query.
+When emulating, MySQL throws an exception if a bound string that is not a valid date is compared with a date column, instead of matching no rows. Validate date input before using it in a query.
 
 <a name="sqlite-configuration"></a>
 #### SQLite Configuration
@@ -104,6 +106,8 @@ SQLite databases are contained within a single file on your filesystem. You can 
 DB_CONNECTION=sqlite
 DB_DATABASE=/absolute/path/to/database.sqlite
 ```
+
+If Hypervel needs to compare two SQLite database locations, for example to check that tenant data lives in the same database, omit the `vfs` option from file URIs. A custom virtual filesystem can change which names refer to the same database.
 
 By default, foreign key constraints are enabled for SQLite connections. If you would like to disable them, you should set the `DB_FOREIGN_KEYS` environment variable to `false`:
 
@@ -252,7 +256,9 @@ To split reads and writes, define both `read` and `write`. Each side inherits th
 
 In this example, Hypervel tries the two read hosts in random order when opening a connection. Writes go to `192.168.1.3`. Both sides share credentials, the database name and other settings. Each side may also define a `url`. Values from that URL take precedence over the other endpoint settings.
 
-Set the driver or URL on the main connection. All readers and writers must use that driver, even when you request a specific side. Server versions may differ. To query both MySQL and MariaDB, configure separate named connections.
+Set the driver or URL on the main connection. All readers and writers must use that driver, even when you request a specific side. Server versions may differ as long as each meets the minimum. To query both MySQL and MariaDB, configure separate named connections.
+
+To inspect every candidate without opening a connection, inject `Hypervel\Database\Connectors\ConnectionFactory` and call `$factory->endpoints($settings, $name)` with the connection settings and name. The `read` and `write` lists include inherited settings and URL overrides. An unsplit connection appears in both lists.
 
 You may also resolve a specific side of a configured read / write connection by appending `::read` or `::write` to the connection name:
 
@@ -1231,13 +1237,13 @@ If needed, you may specify a database connection name to connect to a database c
 php artisan db mysql
 ```
 
-If the connection has separate read and write hosts, you may connect to either host using the `--read` or `--write` options:
+If the connection defines `read` or `write`, specify exactly one of `--read` or `--write`, even for a custom driver. The base host may be different from both. To connect to the reader, run the following command.
 
 ```shell
 php artisan db mysql --read
 ```
 
-The `--read` and `--write` options understand list-style read / write configuration and host arrays. The command selects the first record for the requested side, applies that record's URL if present, and selects its first host. URL values override matching connection options, while omitted values remain inherited. A base connection with a host array also uses its first host when neither option is given.
+Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching settings but cannot change the connection's declared driver. On a connection without a split, the command uses the first host. You can omit the role or select either one, but you cannot pass both flags.
 
 For MySQL and MariaDB, the command passes the password through the `MYSQL_PWD` environment variable, so a password in a client option file such as `~/.my.cnf` takes precedence.
 

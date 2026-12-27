@@ -10,7 +10,6 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
-use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
@@ -217,7 +216,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertSame('This is a new comment', DB::selectOne("select obj_description('public.posts'::regclass, 'pg_class')")->obj_description);
     }
 
-    #[RequiresDatabase('pgsql', '>=13')]
     #[TestWith(['storedAs'])]
     #[TestWith(['virtualAs'])]
     public function testRemovingStoredExpressionsPreservesRowsAndAllowsOrdinaryWrites(string $modifier): void
@@ -247,7 +245,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertSame(['source' => 2, 'value' => 12, 'label' => 'changed'], (array) DB::table('generated_records')->where('source', 2)->first());
     }
 
-    #[RequiresDatabase('pgsql', '>=13')]
     public function testRemovingAnAbsentExpressionAllowsANewDefault(): void
     {
         Schema::create('ordinary_records', function (Blueprint $table): void {
@@ -263,7 +260,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertSame([2, 7], DB::table('ordinary_records')->orderBy('value')->pluck('value')->all());
     }
 
-    #[RequiresDatabase('pgsql', '>=17')]
     #[TestWith(['storedAs', 'stored', false])]
     #[TestWith(['virtualAs', 'virtual', false])]
     #[TestWith(['storedAs', 'stored', true])]
@@ -303,7 +299,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertNull($column['default']);
     }
 
-    #[RequiresDatabase('pgsql', '>=17')]
     public function testChangingGeneratedExpressionsPreservesCheckConstraints(): void
     {
         // @TODO Enable after the PostgreSQL double constraint-cleanup fix ships and is verified:
@@ -323,7 +318,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         DB::table('generated_records')->insert(['source' => -1]);
     }
 
-    #[RequiresDatabase('pgsql', '>=17')]
     #[TestWith([false])]
     #[TestWith([true])]
     public function testInvalidGeneratedExpressionChangesRetainNativeErrors(bool $generated): void
@@ -506,7 +500,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         }
     }
 
-    #[RequiresDatabase('pgsql', '>=11.0')]
     public function testDropPartitionedTables(): void
     {
         DB::statement('create table groups (id bigserial, tenant_id bigint, name varchar, primary key (id, tenant_id)) partition by hash (tenant_id)');
@@ -563,7 +556,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertNull($columns['default_id']['default']);
     }
 
-    #[RequiresDatabase('pgsql', '>=11.0')]
     public function testIndexMetadataExcludesIncludedPayloadsBeforeCheckingExpressionKeys(): void
     {
         DB::statement('CREATE TABLE included_keys (id integer, label text, payload text)');
@@ -578,7 +570,6 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         $this->assertTrue(Schema::hasIndex('included_keys', 'mixed_included'));
     }
 
-    #[RequiresDatabase('pgsql', '>=15.0')]
     public function testOnlineUniqueConstraintPreservesNullEqualityAndDeferral(): void
     {
         Schema::create('nulls_records', function (Blueprint $table): void {

@@ -963,28 +963,12 @@ SQL],
 
     public function testAddingDateWithDefaultCurrent(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('8.0.13');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->date('foo')->useCurrent();
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
         $this->assertSame('alter table `users` add `foo` date not null default (CURDATE())', $statements[0]);
-    }
-
-    public function testAddingDateWithDefaultCurrentOn57(): void
-    {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('5.7');
-
-        $blueprint = new Blueprint($conn, 'users');
-        $blueprint->date('foo')->useCurrent();
-        $statements = $blueprint->toSql();
-
-        $this->assertCount(1, $statements);
-        $this->assertSame('alter table `users` add `foo` date not null', $statements[0]);
     }
 
     public function testAddingYear(): void
@@ -998,28 +982,12 @@ SQL],
 
     public function testAddingYearWithDefaultCurrent(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('8.0.13');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->year('birth_year')->useCurrent();
         $statements = $blueprint->toSql();
 
         $this->assertCount(1, $statements);
         $this->assertSame('alter table `users` add `birth_year` year not null default (YEAR(CURDATE()))', $statements[0]);
-    }
-
-    public function testAddingYearWithDefaultCurrentOn57(): void
-    {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('5.7');
-
-        $blueprint = new Blueprint($conn, 'users');
-        $blueprint->year('birth_year')->useCurrent();
-        $statements = $blueprint->toSql();
-
-        $this->assertCount(1, $statements);
-        $this->assertSame('alter table `users` add `birth_year` year not null', $statements[0]);
     }
 
     public function testAddingDateTime(): void

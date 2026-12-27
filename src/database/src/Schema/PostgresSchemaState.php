@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Database\Schema;
 
 use Hypervel\Database\Connection;
-use Hypervel\Support\Collection;
 use Override;
 use SensitiveParameter;
 use Symfony\Component\Process\Process;
@@ -24,20 +23,21 @@ class PostgresSchemaState extends SchemaState
     #[Override]
     public function dump(Connection $connection, string $path): void
     {
-        $commands = new Collection([
-            $this->baseDumpCommand() . ' --schema-only > "${:HYPERVEL_LOAD_PATH}"',
-        ]);
-        $variables = ['HYPERVEL_LOAD_PATH' => $path];
+        $this->files->replaceUsing($path, function (string $temporaryPath): void {
+            $command = $this->baseDumpCommand();
+            $commands = [$command . ' --schema-only > "${:HYPERVEL_LOAD_PATH}"'];
+            $variables = $this->baseVariables($this->connection->getConfig());
+            $variables['HYPERVEL_LOAD_PATH'] = $temporaryPath;
 
-        if ($this->hasMigrationTable()) {
-            $commands->push($this->baseDumpCommand() . ' -t "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --data-only >> "${:HYPERVEL_LOAD_PATH}"');
-            $variables['HYPERVEL_LOAD_MIGRATION_TABLE'] = $this->getMigrationTable();
-        }
+            if ($this->hasMigrationTable()) {
+                $commands[] = $command . ' -t "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --data-only >> "${:HYPERVEL_LOAD_PATH}"';
+                $variables['HYPERVEL_LOAD_MIGRATION_TABLE'] = $this->getMigrationTable();
+            }
 
-        $commands->map(function ($command) use ($variables) {
-            $process = $this->makeProcess($command);
-
-            $process->mustRun($this->guardProcessOutput($process, $this->output), array_merge($this->baseVariables($this->connection->getConfig()), $variables));
+            foreach ($commands as $dump) {
+                $process = $this->makeProcess($dump);
+                $process->mustRun($this->guardProcessOutput($process, $this->output), $variables);
+            }
         });
     }
 

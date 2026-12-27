@@ -19,6 +19,8 @@ use function realpath;
 
 class SQLiteConnector extends Connector implements ConnectorInterface
 {
+    protected const string MINIMUM_VERSION = '3.40.1';
+
     /**
      * Establish a database connection.
      */
@@ -38,6 +40,7 @@ class SQLiteConnector extends Connector implements ConnectorInterface
 
         $connection = $this->createConnection("sqlite:{$path}", $config, $options);
 
+        $this->ensureSupportedVersion('sqlite', $connection->getAttribute(PDO::ATTR_SERVER_VERSION), self::MINIMUM_VERSION);
         $this->configurePragmas($connection, $config);
         $this->configureForeignKeyConstraints($connection, $config);
         $this->configureBusyTimeout($connection, $config);

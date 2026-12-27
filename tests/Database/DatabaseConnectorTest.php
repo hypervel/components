@@ -66,7 +66,7 @@ class DatabaseConnectorTest extends TestCase
     public function testMySqlConnectCallsCreateConnectionWithProperArguments(string $dsn, array $config): void
     {
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = $this->mysqlPdo();
+        $connection = $this->versionedPdo();
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -89,7 +89,7 @@ class DatabaseConnectorTest extends TestCase
     public function testMySqlDsnOmitsTheCharsetWhenNoneIsConfigured(): void
     {
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection'])->getMock();
-        $connection = $this->mysqlPdo();
+        $connection = $this->versionedPdo();
         $config = ['host' => 'foo', 'database' => 'bar', 'use_db_after_connecting' => false, 'modes' => []];
         $connector->expects($this->once())->method('createConnection')->with('mysql:host=foo;dbname=bar', $config)->willReturn($connection);
         $connection->expects('exec')->with("SET SESSION sql_mode='';")->returns(0);
@@ -221,7 +221,7 @@ class DatabaseConnectorTest extends TestCase
     {
         $config = ['host' => 'foo', 'database' => 'app`tenant', 'modes' => []];
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection'])->getMock();
-        $connection = $this->mysqlPdo();
+        $connection = $this->versionedPdo();
         $connector->expects($this->once())->method('createConnection')->willReturn($connection);
         $connection->expects('exec')->with('use `app``tenant`;')->returns(0);
         $connection->expects('exec')->with("SET SESSION sql_mode='';")->returns(0);
@@ -236,7 +236,7 @@ class DatabaseConnectorTest extends TestCase
         $config = ['host' => 'foo', 'database' => 'bar', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'isolation_level' => 'REPEATABLE READ', 'modes' => []];
 
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = $this->mysqlPdo();
+        $connection = $this->versionedPdo();
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -259,7 +259,7 @@ class DatabaseConnectorTest extends TestCase
         ];
 
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = $this->mysqlPdo();
+        $connection = $this->versionedPdo();
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -282,18 +282,51 @@ class DatabaseConnectorTest extends TestCase
     }
 
     #[RequiresPhpExtension('pdo_mysql')]
-    #[TestWith([MySqlConnector::class, '5.5.5-10.11.20-MariaDB', '8.4.0', 'mariadb'])]
-    #[TestWith([MariaDbConnector::class, '8.4.0', '10.11.20-MariaDB', 'mysql'])]
-    public function testDriverMustMatchTheServerGreetingEvenWithAVersionOverride(string $connectorClass, string $server, string $override, string $driver): void
+    #[TestWith([MySqlConnector::class, '11.8.2-MariaDB', 'mariadb'])]
+    #[TestWith([MariaDbConnector::class, '8.4.0', 'mysql'])]
+    public function testDriverMustMatchTheServerGreeting(string $connectorClass, string $server, string $driver): void
     {
         $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
-        $connection = $this->mysqlPdo($server);
-        $connector->expects($this->once())->method('createConnection')->willReturn($connection);
+        $connector->expects($this->once())->method('createConnection')->willReturn($this->versionedPdo($server));
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("does not match the server greeting [{$driver}]. Check the driver or configure the proxy");
 
-        $connector->connect(['host' => 'localhost', 'database' => 'app', 'version' => $override, 'strict' => true]);
+        $connector->connect(['host' => 'localhost', 'database' => 'app', 'strict' => true]);
+    }
+
+    #[RequiresPhpExtension('pdo_mysql')]
+    #[TestWith([MySqlConnector::class, '8.0.34-PlanetScale', '8.4'])]
+    #[TestWith([MariaDbConnector::class, '11.8.1-MariaDB', '11.8.2'])]
+    public function testRejectsUnsupportedMySqlFamilyVersions(string $connectorClass, string $server, string $minimum): void
+    {
+        $this->assertRejectsUnsupportedVersion($connectorClass, $server, $minimum);
+    }
+
+    #[TestWith([PostgresConnector::class, '16.8 (Debian)', '17'])]
+    #[TestWith([SQLiteConnector::class, '3.40.0', '3.40.1'])]
+    public function testRejectsUnsupportedPostgresAndSqliteVersions(string $connectorClass, string $server, string $minimum): void
+    {
+        $this->assertRejectsUnsupportedVersion($connectorClass, $server, $minimum);
+    }
+
+    private function assertRejectsUnsupportedVersion(string $connectorClass, string $server, string $minimum): void
+    {
+        $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
+        $connector->expects($this->once())->method('createConnection')->willReturn($this->versionedPdo($server));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("requires version {$minimum} or later. PDO reported [");
+
+        $connector->connect(['host' => 'localhost', 'database' => ':memory:', 'strict' => true]);
+    }
+
+    public function testCannotOverrideTheReportedVersion(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Remove [version]');
+
+        (new SQLiteConnector)->connect(['database' => ':memory:', 'version' => '3.48']);
     }
 
     #[RequiresPhpExtension('pdo_mysql')]
@@ -301,7 +334,7 @@ class DatabaseConnectorTest extends TestCase
     {
         foreach ([MySqlConnector::class => 'MySQL', MariaDbConnector::class => 'MariaDB'] as $connectorClass => $driver) {
             $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
-            $connector->expects($this->once())->method('createConnection')->willReturn($this->mysqlPdo($driver === 'MariaDB' ? '10.11.20-MariaDB' : '8.4.0'));
+            $connector->expects($this->once())->method('createConnection')->willReturn($this->versionedPdo($driver === 'MariaDB' ? '11.8.2-MariaDB' : '8.4.0-Vitess'));
 
             try {
                 $connector->connect(['host' => 'localhost', 'database' => '']);
@@ -312,7 +345,7 @@ class DatabaseConnectorTest extends TestCase
         }
     }
 
-    private function mysqlPdo(string $version = '8.4.0'): PDO&DoubleInterface
+    private function versionedPdo(string $version = '8.4.0'): PDO&DoubleInterface
     {
         $connection = Double::for(PDO::class)->strict();
         $connection->expects('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns($version);
@@ -325,7 +358,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;client_encoding=\'utf8\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'charset' => 'utf8'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -338,7 +371,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = "pgsql:host=foo;dbname='bar';options='-c lock_timeout=2s'";
         $config = ['host' => 'foo', 'database' => 'bar', 'lock_timeout' => 2];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
 
@@ -370,7 +403,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = "pgsql:host=foo;dbname='bar';client_encoding='utf8';options='-c search_path={$escaped}'";
 
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -461,7 +494,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';client_encoding=\'utf8\';options=\'-c search_path="public",\\\ "user"\'';
 
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -474,7 +507,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';client_encoding=\'utf8\';application_name=\'Hypervel App\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'charset' => 'utf8', 'application_name' => 'Hypervel App'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -487,7 +520,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;keepalives=1;keepalives_idle=600;keepalives_interval=30;keepalives_count=5';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'keepalives' => 1, 'keepalives_idle' => 600, 'keepalives_interval' => 30, 'keepalives_count' => 5];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -500,7 +533,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;keepalives_idle=600';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'keepalives_idle' => 600];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -513,7 +546,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;options=\'-c statement_timeout=5s -c search_path=public\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'server_options' => ['statement_timeout' => '5s', 'search_path' => 'public']];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -526,7 +559,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'server_options' => []];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -539,7 +572,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;options=\'-c application_name=my\\\ app -c custom.tag=o\\\'clock\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'server_options' => ['application_name' => 'my app', 'custom.tag' => "o'clock"]];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -560,7 +593,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = <<<'DSN'
             pgsql:dbname='team\'s\\database';client_encoding='utf8';application_name='team\'s\\app';sslcert='/tmp/client cert.pem';sslkey='/tmp/client key.pem';sslrootcert='/tmp/root ca.pem'
             DSN;
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection'])->getMock();
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, $connector->getOptions($config))->willReturn($connection);
 
@@ -572,7 +605,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:dbname=\'baz\'';
         $config = ['database' => 'bar', 'connect_via_database' => 'baz'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -585,7 +618,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:dbname=\'baz\';port=2345';
         $config = ['database' => 'bar', 'connect_via_database' => 'baz', 'port' => 5432, 'connect_via_port' => 2345];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -598,7 +631,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';port=111;options=\'-c default_transaction_isolation=SERIALIZABLE\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'port' => 111, 'isolation_level' => 'SERIALIZABLE'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -611,7 +644,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';options=\'-c default_transaction_isolation=read\\\ committed\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'isolation_level' => 'read committed'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
         $result = $connector->connect($config);
@@ -624,7 +657,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';options=\'-c TimeZone=UTC\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'timezone' => 'UTC'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
         $result = $connector->connect($config);
@@ -637,7 +670,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'pgsql:host=foo;dbname=\'bar\';options=\'-c synchronous_commit=off\'';
         $config = ['host' => 'foo', 'database' => 'bar', 'synchronous_commit' => 'off'];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
         $result = $connector->connect($config);
@@ -659,7 +692,7 @@ class DatabaseConnectorTest extends TestCase
             'synchronous_commit' => 'on',
         ];
         $connector = $this->getMockBuilder(PostgresConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('17.0 (Debian)');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
         $result = $connector->connect($config);
@@ -672,7 +705,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'sqlite::memory:';
         $config = ['database' => ':memory:'];
         $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('3.40.1');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -770,7 +803,7 @@ class DatabaseConnectorTest extends TestCase
         $config = ['database' => basename(__FILE__)];
         $dsn = 'sqlite:' . __FILE__;
         $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('3.40.1');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
 
@@ -783,7 +816,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'sqlite:file:mydb?mode=memory&cache=shared';
         $config = ['database' => 'file:mydb?mode=memory&cache=shared'];
         $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('3.40.1');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);
@@ -796,7 +829,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'sqlite:file:/tmp/database.sqlite?mode=rw';
         $config = ['database' => 'file:/tmp/database.sqlite?mode=rw'];
         $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('3.40.1');
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($this->equalTo($dsn), $this->equalTo($config), $this->equalTo(['options']))->willReturn($connection);
 
@@ -810,7 +843,7 @@ class DatabaseConnectorTest extends TestCase
         $dsn = 'sqlite:' . __DIR__;
         $config = ['database' => __DIR__];
         $connector = $this->getMockBuilder(SQLiteConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->versionedPdo('3.40.1');
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $result = $connector->connect($config);

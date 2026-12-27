@@ -30,7 +30,7 @@ When you need keyword relevance ranking — where the database scores and sorts 
 <a name="introduction-semantic-vector-search"></a>
 #### Semantic / Vector Search
 
-For semantic search that matches results by *meaning* rather than exact keywords, the `whereVectorSimilarTo` query builder method uses vector embeddings stored in PostgreSQL with the `pgvector` extension or MariaDB. For example, a search for "best wineries in Napa Valley" can surface an article titled "Top Vineyards to Visit" — even though the words don't overlap. Vector search requires PostgreSQL with the `pgvector` extension or MariaDB 11.7 or later, as well as pre-computed vector embeddings.
+For semantic search that matches results by *meaning* rather than exact keywords, the `whereVectorSimilarTo` query builder method uses vector embeddings stored in PostgreSQL with the `pgvector` extension or MariaDB. For example, a search for "best wineries in Napa Valley" can surface an article titled "Top Vineyards to Visit" — even though the words don't overlap. Precompute the embeddings before searching.
 
 <a name="introduction-scout-search-engines"></a>
 #### Hypervel Scout Search
@@ -100,7 +100,7 @@ Full-text search relies on matching keywords — the words in the query must app
 The basic workflow for vector search is: generate an embedding (a numeric array) for each piece of content and store it alongside your data, then at search time, generate an embedding for the user's query and find the stored embeddings that are closest to it in vector space. Hypervel does not generate embeddings for you; provide pre-computed vectors from your own embedding pipeline or provider.
 
 > [!NOTE]
-> Vector search is supported by PostgreSQL with the `pgvector` extension and MariaDB 11.7 or later.
+> Vector search is supported by PostgreSQL with the `pgvector` extension and MariaDB.
 
 <a name="storing-and-indexing-vectors"></a>
 ### Storing and Indexing Vectors

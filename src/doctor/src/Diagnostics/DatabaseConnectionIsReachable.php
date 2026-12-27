@@ -16,8 +16,11 @@ use Hypervel\Doctor\Support\Configured;
 use PDO;
 use Throwable;
 
+use function array_values;
+use function count;
 use function implode;
 use function is_array;
+use function trim;
 
 class DatabaseConnectionIsReachable extends Diagnostic
 {
@@ -41,8 +44,8 @@ class DatabaseConnectionIsReachable extends Diagnostic
                 remediation: 'Set DB_CONNECTION to a connection defined in config/database.php.',
             )->link(Link::docs('database', 'configuration')),
             'unreachable' => Message::make(
-                summary: 'The application cannot connect to the default database connection [{connection}].',
-                remediation: 'Check DB_CONNECTION and the database credentials in your environment file.',
+                summary: 'Doctor could not verify every endpoint for the default database connection [{connection}].',
+                remediation: 'Check the reported endpoint, server version and connection settings.',
             )->link(Link::docs('database', 'configuration')),
             'reachable' => 'The application can connect to the default database connection.',
         ];
@@ -125,12 +128,16 @@ class DatabaseConnectionIsReachable extends Diagnostic
         $extension = $factory->getExtension($configuration, $name->base);
         $endpoints = $extension === null ? $factory->endpoints($configuration) : [];
 
-        if ($endpoints === []) {
+        if ($extension !== null || ! $factory->hasReadConfig($configuration)) {
             if ($name->role !== null) {
                 $configuration[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
             }
 
-            yield '' => $extension !== null ? $configuration : $this->withConnectionTimeout($configuration);
+            if ($extension !== null) {
+                yield '' => $configuration;
+            } else {
+                yield from $this->pdoProbes($configuration);
+            }
 
             return;
         }
@@ -141,7 +148,7 @@ class DatabaseConnectionIsReachable extends Diagnostic
                     $selected[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
                 }
 
-                yield $role . ' record ' . ($index + 1) => $this->withConnectionTimeout($selected);
+                yield from $this->pdoProbes($selected, $role . ' record ' . ($index + 1));
             }
         }
     }
@@ -175,23 +182,34 @@ class DatabaseConnectionIsReachable extends Diagnostic
     }
 
     /**
-     * Add conservative connection timeouts to the transient probe configuration.
+     * Probe network hosts individually so failover cannot hide an unhealthy server.
      *
      * @param array<string, mixed> $configuration
-     * @return array<string, mixed>
+     * @return iterable<string, array<string, mixed>>
      */
-    private function withConnectionTimeout(array $configuration): array
+    private function pdoProbes(array $configuration, string $label = ''): iterable
     {
-        $options = $configuration['options'] ?? [];
-
-        if (! is_array($options)) {
-            return $configuration;
+        if (is_array($configuration['options'] ?? [])) {
+            $configuration['options'][PDO::ATTR_TIMEOUT] ??= self::CONNECTION_TIMEOUT_SECONDS;
         }
 
-        $options[PDO::ATTR_TIMEOUT] ??= self::CONNECTION_TIMEOUT_SECONDS;
+        $hosts = $configuration['host'] ?? null;
+        $usesHosts = match ($configuration['driver'] ?? null) {
+            'mysql', 'mariadb' => empty($configuration['unix_socket']),
+            'pgsql' => true,
+            default => false,
+        };
 
-        $configuration['options'] = $options;
+        if (! $usesHosts || ! is_array($hosts) || count($hosts) < 2) {
+            yield $label => $configuration;
 
-        return $configuration;
+            return;
+        }
+
+        foreach (array_values($hosts) as $index => $host) {
+            $configuration['host'] = $host;
+
+            yield trim($label . ' host ' . ($index + 1)) => $configuration;
+        }
     }
 }

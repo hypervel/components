@@ -71,11 +71,6 @@ class PdoConnection extends Connection
     protected int $fetchMode = PDO::FETCH_OBJ;
 
     /**
-     * Whether the current physical connection generation supports skipping locked rows.
-     */
-    protected ?bool $supportsSkipLocked = null;
-
-    /**
      * The maximum number of statement bindings supported by the current physical connection generation.
      *
      * @var null|positive-int
@@ -681,7 +676,6 @@ class PdoConnection extends Connection
 
         $this->pdo = $pdo;
         $this->readPdo = $readPdo;
-        $this->supportsSkipLocked = null;
         $this->maxBindings = null;
     }
 
@@ -924,7 +918,6 @@ class PdoConnection extends Connection
     public function setPdo(PDO|Closure|null $pdo): static
     {
         $this->transactions = 0;
-        $this->supportsSkipLocked = null;
         $this->maxBindings = null;
 
         // A dead PDO may warn during destruction; that must not interrupt replacement.
@@ -1186,22 +1179,6 @@ class PdoConnection extends Connection
     public function getServerVersion(): string
     {
         return $this->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION);
-    }
-
-    /**
-     * Determine whether the server supports skipping locked rows.
-     */
-    public function supportsSkipLocked(): bool
-    {
-        return $this->supportsSkipLocked ??= $this->resolveSupportsSkipLocked();
-    }
-
-    /**
-     * Resolve whether the server supports skipping locked rows.
-     */
-    protected function resolveSupportsSkipLocked(): bool
-    {
-        return false;
     }
 
     /**

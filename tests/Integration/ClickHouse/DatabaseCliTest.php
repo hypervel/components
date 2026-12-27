@@ -108,7 +108,7 @@ class DatabaseCliTest extends TestCase
     {
         $command = new DbCommand;
         $command->setHypervel($this->app);
-        $input = new ArrayInput(['connection' => 'clickhouse']);
+        $input = new ArrayInput(['connection' => 'clickhouse', '--write' => true]);
         $input->bind($command->getDefinition());
         $command->setInput($input);
 

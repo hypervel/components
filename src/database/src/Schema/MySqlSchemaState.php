@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Schema;
 
-use Exception;
 use Hypervel\Database\Connection;
 use Hypervel\Database\MySqlConnection;
 use Override;
 use Pdo\Mysql;
 use RuntimeException;
 use SensitiveParameter;
-use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -31,46 +29,51 @@ use function ord;
 use function preg_match;
 use function preg_replace;
 use function sprintf;
-use function str_contains;
-use function str_replace;
 use function stripos;
 use function strlen;
 use function strpos;
 use function strtoupper;
 use function substr;
 use function substr_compare;
-use function version_compare;
 
 /**
  * @property MySqlConnection $connection
  */
 class MySqlSchemaState extends SchemaState
 {
+    protected const string CLIENT = 'mysql';
+
+    protected const string DUMP_CLIENT = 'mysqldump';
+
     /**
      * Dump the database's schema into a file.
      */
     #[Override]
     public function dump(Connection $connection, string $path): void
     {
-        $this->executeDumpProcess($this->makeProcess(
-            $this->baseDumpCommand() . ' --routines --result-file="${:HYPERVEL_LOAD_PATH}" --no-data'
-        ), $this->output, array_merge($this->baseVariables($this->connection->getConfig()), [
-            'HYPERVEL_LOAD_PATH' => $path,
-        ]));
+        $command = $this->baseDumpCommand();
 
-        $this->removeAutoIncrementingState($path);
+        $this->files->replaceUsing($path, function (string $temporaryPath) use ($command, $path): void {
+            $this->executeDumpProcess($this->makeProcess(
+                $command . ' --routines --result-file="${:HYPERVEL_LOAD_PATH}" --no-data'
+            ), $this->output, array_merge($this->baseVariables($this->connection->getConfig()), [
+                'HYPERVEL_LOAD_PATH' => $temporaryPath,
+            ]));
 
-        if ($this->hasMigrationTable()) {
-            $this->appendMigrationData($path);
-        }
+            $sql = $this->removeAutoIncrementingState($this->files->get($temporaryPath));
+
+            if ($this->hasMigrationTable()) {
+                $sql .= $this->migrationData($command);
+            }
+
+            if ($this->files->put($temporaryPath, $sql) !== strlen($sql)) {
+                throw new RuntimeException("Unable to write the complete schema dump to [{$path}].");
+            }
+        });
     }
 
-    /**
-     * Remove the auto-incrementing state from the given schema dump.
-     */
-    protected function removeAutoIncrementingState(string $path): void
+    protected function removeAutoIncrementingState(string $sql): string
     {
-        $sql = $this->files->get($path);
         $length = strlen($sql);
         $offset = 0;
         $result = '';
@@ -96,7 +99,7 @@ class MySqlSchemaState extends SchemaState
             $offset = $end;
         }
 
-        $this->files->put($path, $result);
+        return $result;
     }
 
     /**
@@ -202,18 +205,15 @@ class MySqlSchemaState extends SchemaState
         throw new RuntimeException('The schema dump has an unterminated DELIMITER section.');
     }
 
-    /**
-     * Append the migration data to the schema dump.
-     */
-    protected function appendMigrationData(string $path): void
+    protected function migrationData(string $command): string
     {
         $process = $this->executeDumpProcess($this->makeProcess(
-            $this->baseDumpCommand() . ' "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --no-create-info --skip-extended-insert --skip-routines --compact --complete-insert'
+            $command . ' "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --no-create-info --skip-extended-insert --skip-routines --compact --complete-insert'
         ), null, array_merge($this->baseVariables($this->connection->getConfig()), [
             'HYPERVEL_LOAD_MIGRATION_TABLE' => $this->getMigrationTable(),
         ]));
 
-        $this->files->append($path, $process->getOutput());
+        return $process->getOutput();
     }
 
     /**
@@ -222,9 +222,8 @@ class MySqlSchemaState extends SchemaState
     #[Override]
     public function load(string $path): void
     {
-        $versionInfo = $this->detectClientVersion();
-
-        $command = 'mysql ' . $this->connectionString($versionInfo) . ' --database="${:HYPERVEL_LOAD_DATABASE}" < "${:HYPERVEL_LOAD_PATH}"';
+        $command = static::CLIENT . $this->connectionString($this->usesMariaDbClient(static::CLIENT))
+            . ' --database="${:HYPERVEL_LOAD_DATABASE}" < "${:HYPERVEL_LOAD_PATH}"';
 
         $process = $this->makeProcess($command)->setTimeout(null);
 
@@ -238,19 +237,23 @@ class MySqlSchemaState extends SchemaState
      */
     protected function baseDumpCommand(): string
     {
-        $versionInfo = $this->detectClientVersion();
+        $mariaDb = $this->usesMariaDbClient(static::DUMP_CLIENT);
 
-        $command = 'mysqldump ' . $this->connectionString($versionInfo) . ' --no-tablespaces --skip-add-locks --skip-comments --skip-set-charset --tz-utc --column-statistics=0 --set-gtid-purged=OFF';
-
-        return $command . ' "${:HYPERVEL_LOAD_DATABASE}"';
+        return static::DUMP_CLIENT . $this->connectionString($mariaDb)
+            . ' --no-tablespaces --skip-add-locks --skip-comments --skip-set-charset --tz-utc'
+            . ($mariaDb ? '' : ' --column-statistics=0 --set-gtid-purged=OFF')
+            . ' "${:HYPERVEL_LOAD_DATABASE}"';
     }
 
-    /**
-     * Generate a basic connection string (--socket, --host, --port, --user) for the database.
-     *
-     * @param array{version: string, isMariaDb: bool} $versionInfo
-     */
-    protected function connectionString(array $versionInfo): string
+    protected function usesMariaDbClient(string $executable): bool
+    {
+        // Distributions can install MariaDB tools under the MySQL command names.
+        $output = $this->makeProcess($executable . ' --version')->mustRun()->getOutput();
+
+        return stripos($output, 'mariadb') !== false;
+    }
+
+    protected function connectionString(bool $mariaDb): string
     {
         // The client reads the password from MYSQL_PWD, keeping it out of the command-line arguments.
         $value = ' --user="${:HYPERVEL_LOAD_USER}"';
@@ -272,12 +275,8 @@ class MySqlSchemaState extends SchemaState
         $ssl = $this->sslOptions($config);
 
         if ($ssl['requested']) {
-            if ($versionInfo['isMariaDb'] && ! $ssl['verify']) {
+            if ($mariaDb && ! $ssl['verify']) {
                 throw new RuntimeException('The MariaDB command-line client cannot require TLS without certificate verification. Enable certificate verification and configure a trusted SSL CA or CA directory.');
-            }
-
-            if (! $versionInfo['isMariaDb'] && version_compare($versionInfo['version'], '5.7.11', '<')) {
-                throw new RuntimeException('Schema dump and load with TLS require the MySQL command-line client version 5.7.11 or later.');
             }
 
             foreach (['ca', 'cert', 'key', 'capath', 'cipher'] as $option) {
@@ -286,13 +285,11 @@ class MySqlSchemaState extends SchemaState
                 }
             }
 
-            $value .= $versionInfo['isMariaDb']
+            $value .= $mariaDb
                 ? ' --ssl --ssl-verify-server-cert'
                 : ($ssl['verify'] ? ' --ssl-mode=VERIFY_IDENTITY' : ' --ssl-mode=REQUIRED');
-        } elseif ($versionInfo['isMariaDb'] || ! $ssl['verify']) {
-            $value .= ! $versionInfo['isMariaDb'] && version_compare($versionInfo['version'], '5.7.11', '>=')
-                ? ' --ssl-mode=DISABLED'
-                : ' --ssl=off';
+        } elseif ($mariaDb || ! $ssl['verify']) {
+            $value .= $mariaDb ? ' --ssl=off' : ' --ssl-mode=DISABLED';
         }
 
         return $value;
@@ -371,57 +368,8 @@ class MySqlSchemaState extends SchemaState
      *
      * @throws Throwable
      */
-    protected function executeDumpProcess(Process $process, ?callable $output, #[SensitiveParameter] array $variables, int $depth = 0): Process
+    protected function executeDumpProcess(Process $process, ?callable $output, #[SensitiveParameter] array $variables): Process
     {
-        if ($depth > 30) {
-            throw new Exception('Dump execution exceeded maximum depth of 30.');
-        }
-
-        if ($process->setTimeout(null)->run($this->guardProcessOutput($process, $output), $variables) === 0) {
-            return $process;
-        }
-
-        $command = $process->getCommandLine();
-        $retryCommand = $command;
-        $errorOutput = $process->getErrorOutput();
-
-        // Exception messages include the command; only the client's diagnostic proves a flag is unsupported.
-        foreach (['--column-statistics=0', '--set-gtid-purged=OFF'] as $flag) {
-            if (str_contains($errorOutput, "unknown variable '" . substr($flag, 2) . "'")) {
-                $retryCommand = str_replace(' ' . $flag, '', $retryCommand);
-            }
-        }
-
-        if ($retryCommand === $command) {
-            throw new ProcessFailedException($process);
-        }
-
-        return $this->executeDumpProcess($this->makeProcess($retryCommand), $output, $variables, $depth + 1);
-    }
-
-    /**
-     * Detect the MySQL client version.
-     *
-     * @return array{version: string, isMariaDb: bool}
-     */
-    protected function detectClientVersion(): array
-    {
-        [$version, $isMariaDb] = ['8.0.0', false];
-
-        try {
-            $versionOutput = $this->makeProcess('mysql --version')->mustRun()->getOutput();
-
-            if (preg_match('/(\d+\.\d+\.\d+)/', $versionOutput, $matches)) {
-                $version = $matches[1];
-            }
-
-            $isMariaDb = stripos($versionOutput, 'mariadb') !== false;
-        } catch (ProcessFailedException) {
-        }
-
-        return [
-            'version' => $version,
-            'isMariaDb' => $isMariaDb,
-        ];
+        return $process->setTimeout(null)->mustRun($this->guardProcessOutput($process, $output), $variables);
     }
 }

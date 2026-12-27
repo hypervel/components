@@ -28,7 +28,6 @@ use function random_bytes;
 use function str_contains;
 use function stream_get_contents;
 use function strtolower;
-use function version_compare;
 
 class SchemaBuilderTest extends DatabaseTestCase
 {
@@ -441,11 +440,7 @@ class SchemaBuilderTest extends DatabaseTestCase
 
         $types = Schema::getTypes();
 
-        if (version_compare($this->getConnection()->getServerVersion(), '14.0', '<')) {
-            $this->assertCount(10, $types);
-        } else {
-            $this->assertCount(13, $types);
-        }
+        $this->assertCount(13, $types);
 
         $this->assertTrue(collect($types)->contains(fn ($type) => $type['name'] === 'pseudo_foo' && $type['type'] === 'pseudo' && ! $type['implicit']));
         $this->assertTrue(collect($types)->contains(fn ($type) => $type['name'] === 'comp_foo' && $type['type'] === 'composite' && ! $type['implicit']));
@@ -666,7 +661,7 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertFalse(Schema::hasIndex('foo', ['baz', 'bar'], 'primary'));
     }
 
-    #[RequiresDatabase(['mysql' => '>=8.0.13', 'pgsql', 'sqlite'])]
+    #[RequiresDatabase(['mysql', 'pgsql', 'sqlite'])]
     public function testExpressionIndexesDoNotExposePartialColumnLists(): void
     {
         Schema::create('index_facts', function (Blueprint $table): void {

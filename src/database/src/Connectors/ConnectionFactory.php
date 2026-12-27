@@ -218,7 +218,6 @@ class ConnectionFactory
      */
     public function configForRead(#[SensitiveParameter] array $config): array
     {
-        $config = $this->parseConfig($config, $config['name'] ?? null);
         $readConfig = $this->selectEndpoint($this->endpoints($config), 'read');
 
         $readConfig[Connection::READ_WRITE_TYPE_CONFIG_KEY] ??= ConnectionName::READ;
@@ -236,8 +235,6 @@ class ConnectionFactory
      */
     public function configForWrite(#[SensitiveParameter] array $config): array
     {
-        $config = $this->parseConfig($config, $config['name'] ?? null);
-
         return $this->selectEndpoint($this->endpoints($config), 'write');
     }
 
@@ -288,32 +285,37 @@ class ConnectionFactory
     }
 
     /**
-     * Resolve every endpoint of a parsed connection before picking a server.
+     * Resolve all candidates before selecting a server. An unsplit connection serves both roles.
      *
      * @param array<string, mixed> $config
-     * @return array<'read'|'write', list<array<string, mixed>>>
-     *
-     * @internal
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
      */
-    public function endpoints(#[SensitiveParameter] array $config): array
+    public function endpoints(#[SensitiveParameter] array $config, ?string $name = null): array
     {
+        $config = $this->parseConfig($config, $name);
+
         if (! isset($config['read']) && ! isset($config['write'])) {
-            return [];
+            return ['read' => [$config], 'write' => [$config]];
         }
 
-        $name = $config['name'] ?? null;
-        $driver = $this->getExtension($config, $name) === null ? $this->requiredDriver($config) : null;
+        $name = $config['name'];
+        $extension = $this->getExtension($config, $name) !== null;
+        $driver = $extension ? ($config['driver'] ?? null) : $this->requiredDriver($config);
 
-        if ($driver !== null && ! isset($config['read'], $config['write'])) {
-            throw new InvalidArgumentException('Configure both [read] and [write] or neither. Use [] to inherit the connection settings.');
+        if (! $extension && ! isset($config['read'], $config['write'])) {
+            $target = $name === null ? '' : " on database connection [{$name}]";
+
+            throw new InvalidArgumentException("Configure both [read] and [write] or neither{$target}. Use [] to inherit the connection settings.");
         }
 
         $base = $config;
         unset($base['read'], $base['write']);
-        $endpoints = [];
+        $endpoints = ['read' => [], 'write' => []];
 
-        foreach (['read', 'write'] as $role) {
-            if (! isset($config[$role])) {
+        foreach (['write', 'read'] as $role) {
+            if ($extension && ($config[$role] ?? []) === []) {
+                $endpoints[$role] = $role === 'read' ? $endpoints['write'] : [$base];
+
                 continue;
             }
 
@@ -324,9 +326,10 @@ class ConnectionFactory
 
                 if ($driver !== null && $endpoint['driver'] !== $driver) {
                     $actual = $endpoint['driver'] ?? 'null';
+                    $target = $name === null ? '' : " for [{$name}]";
 
                     throw new InvalidArgumentException(
-                        "The [{$role}] driver [{$actual}] must match the connection driver [{$driver}]. Use a separate named connection for a different driver."
+                        "The [{$role}] driver [{$actual}] must match the connection driver [{$driver}]{$target}. Use a separate named connection for a different driver."
                     );
                 }
 
@@ -428,7 +431,9 @@ class ConnectionFactory
     private function requiredDriver(#[SensitiveParameter] array $config): string
     {
         if (! isset($config['driver']) || $config['driver'] === '') {
-            throw new InvalidArgumentException('Specify a driver or URL on the database connection.');
+            $target = isset($config['name']) ? " [{$config['name']}]" : '';
+
+            throw new InvalidArgumentException("Specify a driver or URL on the database connection{$target}.");
         }
 
         return $config['driver'];

@@ -308,9 +308,7 @@ class DatabasePool extends ConnectionPool
      */
     protected function roleEndpoints(ConnectionFactory $factory, ConnectionName $name, #[SensitiveParameter] array $config): array
     {
-        $role = $name->isRead() && $factory->hasReadConfig($config) ? 'read' : 'write';
-
-        return $factory->endpoints($config)[$role] ?? [$config];
+        return $factory->endpoints($config)[$name->role ?? ConnectionName::WRITE];
     }
 
     /**

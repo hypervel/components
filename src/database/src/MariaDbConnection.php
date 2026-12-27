@@ -45,18 +45,12 @@ class MariaDbConnection extends MySqlConnection
         return 'mariadb';
     }
 
-    #[Override]
-    protected function resolveSupportsSkipLocked(): bool
-    {
-        return true;
-    }
-
     /**
      * Get the server version for the connection.
      */
     public function getServerVersion(): string
     {
-        return Str::between(parent::getServerVersion(), '5.5.5-', '-MariaDB');
+        return Str::before(parent::getServerVersion(), '-MariaDB');
     }
 
     /**

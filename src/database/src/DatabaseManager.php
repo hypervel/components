@@ -28,12 +28,10 @@ use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Traits\Macroable;
 use InvalidArgumentException;
-use PDO;
 use RuntimeException;
 use SensitiveParameter;
 use UnitEnum;
 
-use function array_intersect;
 use function array_keys;
 use function count;
 use function Hypervel\Support\enum_value;
@@ -794,29 +792,6 @@ class DatabaseManager implements ConnectionResolverInterface
     protected function queryDurationHandlerKey(int $key, string $connectionName): string
     {
         return $connectionName . ':' . $key;
-    }
-
-    /**
-     * Get all of the supported drivers.
-     *
-     * @return string[]
-     */
-    public function supportedDrivers(): array
-    {
-        return ['mysql', 'mariadb', 'pgsql', 'sqlite'];
-    }
-
-    /**
-     * Get all of the drivers that are actually available.
-     *
-     * @return string[]
-     */
-    public function availableDrivers(): array
-    {
-        return array_intersect(
-            $this->supportedDrivers(),
-            PDO::getAvailableDrivers()
-        );
     }
 
     /**

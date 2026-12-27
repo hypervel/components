@@ -24,7 +24,7 @@ use function openssl_pkey_new;
 use function openssl_x509_export_to_file;
 use function rtrim;
 
-#[RequiresDatabase('mysql', '>=8.0.16')]
+#[RequiresDatabase('mysql')]
 class SchemaStateTlsTest extends MySqlTestCase
 {
     protected Filesystem $filesystem;

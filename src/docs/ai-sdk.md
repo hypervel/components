@@ -3333,7 +3333,7 @@ $documents = Document::query()
 If you would like to give an agent the ability to perform similarity searches as a tool, check out the [Similarity Search](#similarity-search) tool documentation. For index and query behavior, see [vector similarity clauses](/docs/{{version}}/queries#vector-similarity-clauses). [Scout's database engine](/docs/{{version}}/scout#database-engine) also supports semantic and hybrid search through the SDK.
 
 > [!NOTE]
-> Vector queries are currently supported on PostgreSQL connections using the `pgvector` extension, or on MariaDB 11.7 or later using its native vector support.
+> Vector queries are currently supported on PostgreSQL connections using the `pgvector` extension, or on MariaDB using its native vector support.
 
 <a name="caching-embeddings"></a>
 ### Caching Embeddings

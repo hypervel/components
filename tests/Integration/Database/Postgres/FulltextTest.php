@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Database\Postgres;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\RequiresDatabase;
 
 class FulltextTest extends PostgresTestCase
 {
@@ -39,7 +38,6 @@ class FulltextTest extends PostgresTestCase
         $this->assertSame('PostgreSQL vs. YourSQL', $articles[1]->title);
     }
 
-    #[RequiresDatabase('pgsql', '>=11.0')]
     public function testWhereFulltextWithWebsearch(): void
     {
         $articles = DB::table('articles')->whereFullText(['title', 'body'], '+PostgreSQL -YourSQL', ['mode' => 'websearch'])->get();

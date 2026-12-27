@@ -1431,17 +1431,9 @@ class RlsManagerTest extends TestCase
             'truncate',
             'references',
             'trigger',
+            'maintain',
         ];
-        $expected = 'TRUNCATE/REFERENCES/TRIGGER';
-
-        if (
-            (int) $this->admin->scalar(
-                "select current_setting('server_version_num')::integer",
-            ) >= 170000
-        ) {
-            $privileges[] = 'maintain';
-            $expected .= '/MAINTAIN';
-        }
+        $expected = 'TRUNCATE/REFERENCES/TRIGGER/MAINTAIN';
 
         $this->admin->statement(
             'grant '

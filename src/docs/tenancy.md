@@ -2363,7 +2363,7 @@ safe to repeat and register a [cleaner](#purge) that implements
 <a name="postgresql-row-level-security"></a>
 ### PostgreSQL Row-Level Security
 
-On PostgreSQL 16 or later, row-level security can enforce tenant isolation
+On PostgreSQL, row-level security can enforce tenant isolation
 alongside the required Eloquent scope. RLS automatically applies to the
 configured `database.default` connection. Configure a non-owner runtime role
 and a separate management connection:

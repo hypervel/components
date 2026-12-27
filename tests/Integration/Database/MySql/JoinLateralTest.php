@@ -10,9 +10,6 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-use function str_contains;
-use function version_compare;
-
 #[RequiresPhpExtension('pdo_mysql')]
 class JoinLateralTest extends MySqlTestCase
 {
@@ -21,8 +18,6 @@ class JoinLateralTest extends MySqlTestCase
      */
     protected function afterRefreshingDatabase(): void
     {
-        $this->checkMySqlVersion();
-
         Schema::create('users', function (Blueprint $table): void {
             $table->id('id');
             $table->string('name');
@@ -45,20 +40,6 @@ class JoinLateralTest extends MySqlTestCase
             ['title' => Str::random(), 'rating' => 3, 'user_id' => 1],
             ['title' => Str::random(), 'rating' => 7, 'user_id' => 1],
         ]);
-    }
-
-    /**
-     * Skip the test when the server does not support lateral joins.
-     */
-    protected function checkMySqlVersion(): void
-    {
-        $mySqlVersion = DB::select('select version()')[0]->{'version()'} ?? '';
-
-        if (str_contains($mySqlVersion, 'Maria')) {
-            $this->markTestSkipped('Lateral joins are not supported on MariaDB' . __CLASS__);
-        } elseif (version_compare($mySqlVersion, '8.0.14', '<')) {
-            $this->markTestSkipped('Lateral joins are not supported on MySQL < 8.0.14' . __CLASS__);
-        }
     }
 
     public function testJoinLateral(): void

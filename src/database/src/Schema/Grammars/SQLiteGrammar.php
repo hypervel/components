@@ -32,7 +32,6 @@ use function sprintf;
 use function strcasecmp;
 use function strtolower;
 use function ucfirst;
-use function version_compare;
 
 class SQLiteGrammar extends Grammar
 {
@@ -57,13 +56,7 @@ class SQLiteGrammar extends Grammar
      */
     public function getAlterCommands(): array
     {
-        $alterCommands = ['change', 'primary', 'dropPrimary', 'foreign', 'dropForeign'];
-
-        if (version_compare($this->connection->getServerVersion(), '3.35', '<')) {
-            $alterCommands[] = 'dropColumn';
-        }
-
-        return $alterCommands;
+        return ['change', 'primary', 'dropPrimary', 'foreign', 'dropForeign'];
     }
 
     /**
@@ -128,30 +121,6 @@ class SQLiteGrammar extends Grammar
             })
             . " tl.type in ('table', 'virtual') and tl.name not like 'sqlite\\_%' escape '\\' "
             . 'order by tl.schema, tl.name';
-    }
-
-    /**
-     * Compile the query for legacy versions of SQLite to determine the tables.
-     */
-    public function compileLegacyTables(string $schema, bool $withSize = false): string
-    {
-        return $withSize
-            ? sprintf(
-                'select m.tbl_name as name, %s as schema, sum(s.pgsize) as size from %s.sqlite_master as m '
-                . 'join dbstat(%s) as s on s.name = m.name '
-                . "where m.type in ('table', 'index') and m.tbl_name not like 'sqlite\\_%%' escape '\\' "
-                . 'group by m.tbl_name '
-                . 'order by m.tbl_name',
-                $this->quoteString($schema),
-                $this->wrapValue($schema),
-                $this->quoteString($schema)
-            )
-            : sprintf(
-                'select name, %s as schema from %s.sqlite_master '
-                . "where type = 'table' and name not like 'sqlite\\_%%' escape '\\' order by name",
-                $this->quoteString($schema),
-                $this->wrapValue($schema)
-            );
     }
 
     /**
@@ -577,13 +546,6 @@ class SQLiteGrammar extends Grammar
             );
         }
 
-        if ($index->columnDropped
-            && version_compare($this->connection->getServerVersion(), '3.35', '<')) {
-            throw new RuntimeException(
-                "Cannot safely rebuild index [{$index->index}] while dropping a column on this SQLite version. Drop the index first and recreate it after the column change."
-            );
-        }
-
         if ($index->existing && ! is_null($index->storedSql)) {
             return $this->compileStoredIndex(
                 $blueprint,
@@ -768,16 +730,10 @@ class SQLiteGrammar extends Grammar
      * Compile a drop column command.
      *
      * @param Fluent<string, *> $command
-     * @return null|list<string>
+     * @return list<string>
      */
-    public function compileDropColumn(Blueprint $blueprint, Fluent $command): ?array
+    public function compileDropColumn(Blueprint $blueprint, Fluent $command): array
     {
-        if (version_compare($this->connection->getServerVersion(), '3.35', '<')) {
-            // Handled on table alteration...
-
-            return null;
-        }
-
         $table = $this->wrapTable($blueprint);
 
         $columns = $this->prefixArray('drop column', $this->wrapArray($command->columns));

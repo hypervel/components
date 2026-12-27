@@ -287,23 +287,13 @@ class DatabaseSchemaBlueprintTest extends TestCase
 
     public function testDefaultCurrentDate(): void
     {
-        $getSql = function (string $grammar, bool $mysql57 = false): array {
-            if ($grammar === 'MySql') {
-                $connection = $this->getConnection($grammar);
-                $mysql57 ? $connection->expects('getServerVersion')->returns('5.7') : $connection->expects('getServerVersion')->returns('8.0.13');
-
-                return (new Blueprint($connection, 'users', function (Blueprint $table): void {
-                    $table->date('created')->useCurrent();
-                }))->toSql();
-            } else {
-                return $this->getBlueprint($grammar, 'users', function (Blueprint $table): void {
-                    $table->date('created')->useCurrent();
-                })->toSql();
-            }
+        $getSql = function (string $grammar): array {
+            return $this->getBlueprint($grammar, 'users', function (Blueprint $table): void {
+                $table->date('created')->useCurrent();
+            })->toSql();
         };
 
         $this->assertEquals(['alter table `users` add `created` date not null default (CURDATE())'], $getSql('MySql'));
-        $this->assertEquals(['alter table `users` add `created` date not null'], $getSql('MySql', mysql57: true));
         $this->assertEquals(['alter table "users" add column "created" date not null default CURRENT_DATE'], $getSql('Postgres'));
         $this->assertEquals(['alter table "users" add column "created" date not null default CURRENT_DATE'], $getSql('SQLite'));
     }
@@ -336,23 +326,13 @@ class DatabaseSchemaBlueprintTest extends TestCase
 
     public function testDefaultCurrentYear(): void
     {
-        $getSql = function (string $grammar, bool $mysql57 = false): array {
-            if ($grammar === 'MySql') {
-                $connection = $this->getConnection($grammar);
-                $mysql57 ? $connection->expects('getServerVersion')->returns('5.7') : $connection->expects('getServerVersion')->returns('8.0.13');
-
-                return (new Blueprint($connection, 'users', function (Blueprint $table): void {
-                    $table->year('birth_year')->useCurrent();
-                }))->toSql();
-            } else {
-                return $this->getBlueprint($grammar, 'users', function (Blueprint $table): void {
-                    $table->year('birth_year')->useCurrent();
-                })->toSql();
-            }
+        $getSql = function (string $grammar): array {
+            return $this->getBlueprint($grammar, 'users', function (Blueprint $table): void {
+                $table->year('birth_year')->useCurrent();
+            })->toSql();
         };
 
         $this->assertEquals(['alter table `users` add `birth_year` year not null default (YEAR(CURDATE()))'], $getSql('MySql'));
-        $this->assertEquals(['alter table `users` add `birth_year` year not null'], $getSql('MySql', mysql57: true));
         $this->assertEquals(['alter table "users" add column "birth_year" integer not null default EXTRACT(YEAR FROM CURRENT_DATE)'], $getSql('Postgres'));
         $this->assertEquals(['alter table "users" add column "birth_year" integer not null default (CAST(strftime(\'%Y\', \'now\') AS INTEGER))'], $getSql('SQLite'));
     }
@@ -500,9 +480,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
     {
         $getSql = function ($grammar) {
             $connection = $this->getConnection($grammar);
-            if ($grammar === 'MySql') {
-                $connection->expects('getServerVersion')->returns('8.0.4');
-            }
 
             return (new Blueprint($connection, 'users', function ($table) {
                 $table->renameColumn('foo', 'bar');
@@ -512,32 +489,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
         $this->assertEquals(['alter table `users` rename column `foo` to `bar`'], $getSql('MySql'));
         $this->assertEquals(['alter table "users" rename column "foo" to "bar"'], $getSql('Postgres'));
         $this->assertEquals(['alter table "users" rename column "foo" to "bar"'], $getSql('SQLite'));
-    }
-
-    public function testNativeRenameColumnOnMysql57(): void
-    {
-        $connection = $this->getConnection('MySql');
-        $connection->allows('getServerVersion')->returns('5.7');
-        $connection->allows('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
-        $columns = [
-            'name' => ['name' => 'name', 'type' => 'varchar(255)', 'type_name' => 'varchar', 'nullable' => true, 'collation' => 'utf8mb4_unicode_ci', 'default' => 'foo', 'comment' => null, 'auto_increment' => false, 'generation' => null],
-            'id' => ['name' => 'id', 'type' => 'bigint unsigned', 'type_name' => 'bigint', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => 'lorem ipsum', 'auto_increment' => true, 'generation' => null],
-            'generated' => ['name' => 'generated', 'type' => 'int', 'type_name' => 'int', 'nullable' => false, 'collation' => null, 'default' => null, 'comment' => null, 'auto_increment' => false, 'generation' => ['type' => 'stored', 'expression' => 'expression']],
-        ];
-        $connection->getSchemaBuilder()->allows('getColumn')
-            ->resolves(static fn (string $table, string $column): array => $columns[$column] ?? []);
-
-        $blueprint = new Blueprint($connection, 'users', function ($table) {
-            $table->renameColumn('name', 'title');
-            $table->renameColumn('id', 'key');
-            $table->renameColumn('generated', 'new_generated');
-        });
-
-        $this->assertEquals([
-            "alter table `users` change `name` `title` varchar(255) collate 'utf8mb4_unicode_ci' null default 'foo'",
-            "alter table `users` change `id` `key` bigint unsigned not null auto_increment comment 'lorem ipsum'",
-            'alter table `users` change `generated` `new_generated` int as (expression) stored not null',
-        ], $blueprint->toSql());
     }
 
     public function testNativeRenameColumnOnMariaDb(): void
@@ -1071,10 +1022,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
 
         $connection->allows('getSchemaGrammar')->returns(new $grammarClass($connection));
         $connection->allows('getSchemaBuilder')->returns(Double::for($builderClass)->strict());
-
-        if ($grammar === 'SQLite') {
-            $connection->allows('getServerVersion')->returns('3.35');
-        }
 
         if ($connection instanceof MySqlConnection) {
             $connection->allows('usesBackslashEscapes')->returns(true);

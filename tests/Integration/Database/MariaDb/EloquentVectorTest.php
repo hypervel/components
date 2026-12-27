@@ -10,7 +10,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 
-#[RequiresDatabase('mariadb', '>=11.7.0')]
+#[RequiresDatabase('mariadb')]
 class EloquentVectorTest extends MariaDbTestCase
 {
     /**

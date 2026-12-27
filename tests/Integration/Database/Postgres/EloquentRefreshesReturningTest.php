@@ -10,16 +10,11 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 
 use function array_column;
-use function version_compare;
 
 class EloquentRefreshesReturningTest extends PostgresTestCase
 {
     protected function afterRefreshingDatabase(): void
     {
-        if (version_compare(DB::getServerVersion(), '12', '<')) {
-            $this->markTestSkipped('Generated columns require PostgreSQL 12 or later.');
-        }
-
         Schema::create('refreshes_returning_users', function (Blueprint $table): void {
             $table->id();
             $table->string('first_name');

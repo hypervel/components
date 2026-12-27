@@ -27,7 +27,6 @@ use function sprintf;
 use function str_contains;
 use function str_replace;
 use function strtolower;
-use function version_compare;
 
 class PostgresGrammar extends Grammar
 {
@@ -160,14 +159,12 @@ class PostgresGrammar extends Grammar
      */
     public function compileColumns(?string $schema, string $table): string
     {
-        $serverVersion = $this->connection->getServerVersion();
-
         return sprintf(
             'select a.attname as name, t.typname as type_name, format_type(a.atttypid, a.atttypmod) as type, '
             . '(select tc.collcollate from pg_catalog.pg_collation tc where tc.oid = a.attcollation) as collation, '
             . 'not a.attnotnull as nullable, a.attidentity as identity, '
             . '(select pg_get_expr(adbin, adrelid) from pg_attrdef where c.oid = pg_attrdef.adrelid and pg_attrdef.adnum = a.attnum) as default, '
-            . (version_compare($serverVersion, '12.0', '<') ? "'' as generated, " : 'a.attgenerated as generated, ')
+            . 'a.attgenerated as generated, '
             . 'col_description(c.oid, a.attnum) as comment '
             . 'from pg_attribute a, pg_class c, pg_type t, pg_namespace n '
             . 'where c.relname = %s and n.nspname = %s and a.attnum > 0 and a.attrelid = c.oid and a.atttypid = t.oid and n.oid = c.relnamespace '
@@ -192,9 +189,8 @@ class PostgresGrammar extends Grammar
             . 'join pg_namespace tn on tn.oid = tc.relnamespace '
             . 'join pg_class ic on ic.oid = i.indexrelid '
             . 'join pg_am am on am.oid = ic.relam '
-            // INCLUDE payloads are not index keys; PostgreSQL 10 has no indnkeyatts column.
-            . 'join lateral unnest(i.indkey) with ordinality as indseq(num, ord) on '
-            . (version_compare($this->connection->getServerVersion(), '11.0', '<') ? 'true ' : 'indseq.ord <= i.indnkeyatts ')
+            // INCLUDE payloads are not index keys.
+            . 'join lateral unnest(i.indkey) with ordinality as indseq(num, ord) on indseq.ord <= i.indnkeyatts '
             . 'left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = indseq.num '
             . 'where tc.relname = %s and tn.nspname = %s '
             . 'order by ic.relname, indseq.ord',

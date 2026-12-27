@@ -39,8 +39,6 @@ class RlsManager
         'keepalives', 'keepalives_idle', 'keepalives_interval', 'keepalives_count',
     ];
 
-    protected const POSTGRES_MAINTAIN_VERSION = 170000;
-
     /**
      * Create the PostgreSQL RLS manager.
      */
@@ -97,7 +95,6 @@ class RlsManager
             );
         }
 
-        $serverVersion = $this->requireSupportedVersion($management);
         $this->validateRuntimeEndpoints($defaultConnection);
         $ownerRole = $this->config->string(
             'tenancy.rls.owner_role',
@@ -163,7 +160,6 @@ class RlsManager
                         $managementIdentity['role'],
                         $ownerRole,
                         $expectedExpression,
-                        $serverVersion,
                         $callerRole,
                     ),
                 ),
@@ -196,13 +192,12 @@ class RlsManager
         $management = $this->database->connection(
             $this->config->string('tenancy.rls.management_connection'),
         );
-        $serverVersion = $this->requireSupportedVersion($management);
         $runtime = $this->database->connection($this->config->string('database.default'));
         $schema = $this->runtimeSchema($runtime);
         $owner = $this->config->string('tenancy.rls.owner_role');
         $callerRole = $this->callerRole($management);
 
-        return $management->transaction(function () use ($management, $callback, $callerRole, $schema, $owner, $serverVersion): mixed {
+        return $management->transaction(function () use ($management, $callback, $callerRole, $schema, $owner): mixed {
             $management->statement(
                 'set local role '
                 . $this->quoteIdentifier($owner),
@@ -212,26 +207,13 @@ class RlsManager
             $created = array_diff_key($this->schemaPartitions($management, $schema, $owner), $existing);
 
             if ($created !== []) {
-                $this->protectPartitions($management, array_values($created), $serverVersion);
+                $this->protectPartitions($management, array_values($created));
             }
 
             $this->restoreCallerRole($management, $callerRole);
 
             return $result;
         });
-    }
-
-    /**
-     * Check the PostgreSQL version before using membership-level SET privileges.
-     */
-    protected function requireSupportedVersion(ConnectionInterface $management): int
-    {
-        $version = (int) $management->scalar("select current_setting('server_version_num')::integer", useReadPdo: false);
-        if ($version < 160000) {
-            throw MisconfigurationException::because('Tenancy row-level security requires PostgreSQL 16 or later.');
-        }
-
-        return $version;
     }
 
     /**
@@ -277,10 +259,10 @@ class RlsManager
      */
     protected function validateRuntimeEndpoints(string $name): void
     {
-        $config = $this->factory->parseConfig($this->config->array("database.connections.{$name}"), $name);
+        $config = $this->config->array("database.connections.{$name}");
         $expected = null;
 
-        foreach ($this->factory->endpoints($config) as $endpoints) {
+        foreach ($this->factory->endpoints($config, $name) as $endpoints) {
             foreach ($endpoints as $endpoint) {
                 $settings = Arr::except($endpoint, self::ENDPOINT_TRANSPORT_OPTIONS);
                 ksort($settings);
@@ -890,7 +872,6 @@ class RlsManager
         string $managementRole,
         string $ownerRole,
         string $expectedExpression,
-        int $serverVersion,
         ?string $callerRole,
     ): array {
         $qualifiedTable = $this->qualified(
@@ -948,7 +929,6 @@ class RlsManager
             $management,
             $table,
             $runtimeRole,
-            $serverVersion,
         );
 
         $this->restoreCallerRole($management, $callerRole);
@@ -1341,7 +1321,6 @@ class RlsManager
     protected function protectPartitions(
         ConnectionInterface $connection,
         array $partitions,
-        int $serverVersion,
     ): void {
         $runtimeRole = (string) $this->database
             ->connection($this->config->string('database.default'))
@@ -1361,7 +1340,6 @@ class RlsManager
             $connection,
             $partitions,
             $runtimeRole,
-            $serverVersion,
         );
 
         if ($reachable !== []) {
@@ -1392,14 +1370,10 @@ class RlsManager
         ConnectionInterface $connection,
         array $table,
         string $runtimeRole,
-        int $serverVersion,
     ): void {
-        $maintain = $serverVersion >= self::POSTGRES_MAINTAIN_VERSION
-            ? "bool_or(has_table_privilege(role.oid, input.relation, 'MAINTAIN'))::integer"
-            : '0';
         $privileges = $this->row(
             $connection->selectOne(
-                <<<SQL
+                <<<'SQL'
                     select
                         has_table_privilege(input.runtime_role, input.relation, 'SELECT')::integer as can_select,
                         has_table_privilege(input.runtime_role, input.relation, 'INSERT')::integer as can_insert,
@@ -1408,7 +1382,7 @@ class RlsManager
                         bool_or(has_table_privilege(role.oid, input.relation, 'TRUNCATE'))::integer as can_truncate,
                         bool_or(has_table_privilege(role.oid, input.relation, 'REFERENCES'))::integer as can_reference,
                         bool_or(has_table_privilege(role.oid, input.relation, 'TRIGGER'))::integer as can_trigger,
-                        {$maintain} as can_maintain,
+                        bool_or(has_table_privilege(role.oid, input.relation, 'MAINTAIN'))::integer as can_maintain,
                         bool_or(has_table_privilege(
                             role.oid,
                             input.relation,
@@ -1496,7 +1470,6 @@ class RlsManager
             $connection,
             $table,
             $runtimeRole,
-            $serverVersion,
         );
     }
 
@@ -1573,7 +1546,6 @@ class RlsManager
         ConnectionInterface $connection,
         array $table,
         string $runtimeRole,
-        int $serverVersion,
     ): void {
         if ($table['partitions'] === []) {
             return;
@@ -1583,7 +1555,6 @@ class RlsManager
             $connection,
             $table['partitions'],
             $runtimeRole,
-            $serverVersion,
         );
 
         if ($reachable !== []) {
@@ -1605,7 +1576,6 @@ class RlsManager
         ConnectionInterface $connection,
         array $partitions,
         string $runtimeRole,
-        int $serverVersion,
     ): array {
         return array_column(
             $connection->select(
@@ -1625,8 +1595,7 @@ class RlsManager
                 [
                     $this->oidArray($partitions),
                     $runtimeRole,
-                    'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'
-                        . ($serverVersion >= self::POSTGRES_MAINTAIN_VERSION ? ', MAINTAIN' : ''),
+                    'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN',
                 ],
                 false,
             ),

@@ -816,9 +816,7 @@ class MySqlParser extends Parser
     }
 
     /**
-     * Name a foreign key by its constraint name, the only name it has on every MySQL version.
-     *
-     * Without one, MySQL 8.0.16 and later generate a name, while earlier versions used the index name.
+     * MySQL generates an omitted constraint name independently of the index name.
      */
     protected function foreignKeyName(?string $constraintName, ?string $indexName): ?string
     {

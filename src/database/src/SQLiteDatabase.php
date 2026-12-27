@@ -7,13 +7,12 @@ namespace Hypervel\Database;
 use InvalidArgumentException;
 use SensitiveParameter;
 
-use function explode;
 use function is_string;
 use function parse_str;
+use function parse_url;
 use function rawurldecode;
+use function realpath;
 use function str_starts_with;
-use function strlen;
-use function substr;
 
 class SQLiteDatabase
 {
@@ -30,23 +29,52 @@ class SQLiteDatabase
      */
     public static function isInMemory(string $database): bool
     {
+        return $database === ':memory:' || (static::isUri($database) && self::parseUri($database)['memory']);
+    }
+
+    /**
+     * Compare configured databases without opening them. Only ordinary paths
+     * get the connector's application directory fallback.
+     */
+    public static function identity(string $database, string $connection, string $basePath): string
+    {
         if ($database === ':memory:') {
-            return true;
+            return "private-memory:{$connection}";
         }
 
         if (! static::isUri($database)) {
-            return false;
+            return 'file:' . (realpath($database) ?: realpath($basePath . '/' . $database) ?: $database);
         }
 
-        $parts = explode('?', substr($database, strlen('file:')), 2);
-
-        if (rawurldecode($parts[0]) === ':memory:') {
-            return true;
+        $uri = self::parseUri($database);
+        if ($uri['hasVfs']) {
+            throw new InvalidArgumentException("Remove the [vfs] option from the SQLite URI on connection [{$connection}] to compare database locations.");
         }
 
-        parse_str($parts[1] ?? '', $parameters);
+        $path = $uri['path'];
 
-        return ($parameters['mode'] ?? null) === 'memory';
+        if ($path === '' || $uri['memory']) {
+            return $path !== '' && $uri['shared'] ? "shared-memory:{$path}" : "private-memory:{$connection}";
+        }
+
+        return 'file:' . (realpath($path) ?: $path);
+    }
+
+    /**
+     * @return array{path: string, memory: bool, shared: bool, hasVfs: bool}
+     */
+    private static function parseUri(string $database): array
+    {
+        $uri = parse_url($database);
+        $path = rawurldecode($uri['path'] ?? '');
+        parse_str($uri['query'] ?? '', $parameters);
+
+        return [
+            'path' => $path,
+            'memory' => $path === ':memory:' || ($parameters['mode'] ?? null) === 'memory' || ($parameters['vfs'] ?? null) === 'memdb',
+            'hasVfs' => isset($parameters['vfs']),
+            'shared' => ($parameters['cache'] ?? null) === 'shared',
+        ];
     }
 
     /**

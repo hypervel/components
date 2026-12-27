@@ -6,7 +6,10 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function basename;
 
 class SQLiteDatabaseTest extends TestCase
 {
@@ -48,6 +51,7 @@ class SQLiteDatabaseTest extends TestCase
             'memory URI path with shared cache' => ['file::memory:?cache=shared', true],
             'encoded memory URI path' => ['file:%3Amemory%3A', true],
             'empty URI path in memory mode' => ['file:?mode=memory', true],
+            'memory filesystem' => ['file:/database?vfs=memdb', true],
             'named URI in memory mode' => ['file:database?mode=memory', true],
             'encoded memory mode' => ['file:database?mode=%6demory', true],
             'memory mode after another parameter' => ['file:database?cache=shared&mode=memory', true],
@@ -60,6 +64,32 @@ class SQLiteDatabaseTest extends TestCase
             'uppercase mode key is ignored' => ['file:database?MODE=memory', false],
             'mixed-case mode value is not memory' => ['file:database?mode=MEMORY', false],
         ];
+    }
+
+    public function testIdentityRejectsAnExplicitVirtualFileSystem(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Remove the [vfs] option from the SQLite URI on connection [tenant]');
+
+        SQLiteDatabase::identity('file:/tenant?mode=memory&cache=shared&vfs=memdb', 'tenant', __DIR__);
+    }
+
+    public function testFileUriAndPathResolveToTheSameFile(): void
+    {
+        $this->assertSame(
+            SQLiteDatabase::identity(basename(__FILE__), 'first', __DIR__),
+            SQLiteDatabase::identity('file://' . __FILE__ . '?mode=ro', 'second', __DIR__),
+        );
+    }
+
+    public function testMemoryDatabasesNeedBothANameAndSharedCacheToBeShared(): void
+    {
+        foreach (['file:example?mode=memory', 'file:?mode=memory&cache=shared'] as $database) {
+            $this->assertNotSame(
+                SQLiteDatabase::identity($database, 'first', __DIR__),
+                SQLiteDatabase::identity($database, 'second', __DIR__),
+            );
+        }
     }
 
     #[DataProvider('configurationProvider')]

@@ -239,6 +239,8 @@ php artisan db clickhouse
 php artisan db clickhouse --read
 ```
 
+If the connection defines `read` or `write`, pass `--read` or `--write`. An empty or omitted `read` uses the writer. An empty or omitted `write` uses the base settings.
+
 The PHP driver doesn't require this executable for queries, migrations, or schema dumps. Its native port is independent of the HTTP port. Add a `cli` array to the connection when the defaults don't fit:
 
 | Option | Default / behavior |

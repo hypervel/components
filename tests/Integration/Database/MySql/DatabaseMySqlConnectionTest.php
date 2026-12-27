@@ -10,7 +10,6 @@ use Hypervel\Database\Query\JoinClause;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
@@ -112,7 +111,6 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
     }
 
     #[DataProvider('jsonWhereNullDataProvider')]
-    #[RequiresDatabase('mysql', '>=8.0.17')]
     public function testJsonWhereNullWithBinaryConnectionCollation(bool $expected, string $key, array $value = ['value' => 123]): void
     {
         DB::table(self::TABLE)->insert([self::JSON_COL => json_encode($value)]);
@@ -150,7 +148,6 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
         ];
     }
 
-    #[RequiresDatabase('mysql', '>=8.0.17')]
     public function testJsonComparisonsWithBinaryConnectionCollation(): void
     {
         DB::table(self::TABLE)->insert([self::JSON_COL => json_encode(['name' => 'Taylor', 'active' => true, 'rank' => 5])]);
@@ -291,7 +288,6 @@ class DatabaseMySqlConnectionTest extends MySqlTestCase
         ];
     }
 
-    #[RequiresDatabase('mysql', '>=8.0.17')]
     public function testWhereJsonOverlapsWithPath(): void
     {
         DB::table(self::TABLE)->insert([

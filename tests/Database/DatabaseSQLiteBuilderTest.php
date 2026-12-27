@@ -187,7 +187,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $grammar = new SQLiteBuilderExtensionGrammar($connection);
 
         $connection->expects('getSchemaGrammar')->times(2)->returns($grammar);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('pretending')->returns(false);
         $connection->expects('transactionLevel')->never();
         $connection->expects('transaction')->never();
@@ -209,7 +208,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $grammar = new SQLiteBuilderExtensionGrammar($connection);
 
         $connection->expects('getSchemaGrammar')->times(2)->returns($grammar);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('pretending')->returns(false);
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('transaction')
@@ -544,7 +542,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0)->ordered();
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(0)->ordered();
-        $connection->expects('getServerVersion')->returns('3.45.0')->ordered();
         $connection->expects('executeSessionStatement')->with('pragma writable_schema = 1')->ordered();
         $connection->expects('statement')
             ->with($grammar->compileDropAllTables('main'))
@@ -567,7 +564,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0)->ordered();
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(1)->ordered();
-        $connection->expects('getServerVersion')->returns('3.45.0')->ordered();
         $connection->expects('statement')
             ->with($grammar->compileDropAllViews('main'))
             ->returns(true)
@@ -590,7 +586,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(0);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('executeSessionStatement')->with('pragma writable_schema = 1')->ordered();
         $connection->expects('statement')
             ->with($grammar->compileDropAllTables('main'))
@@ -607,7 +602,7 @@ class DatabaseSQLiteBuilderTest extends TestCase
         (new SQLiteBuilder($connection))->dropAllTables();
     }
 
-    public function testDropAllTablesMarksALegacySessionUnknownWhenVacuumFails(): void
+    public function testDropAllTablesKeepsTheSessionKnownWhenVacuumFailsAfterReset(): void
     {
         $connection = Double::for(Connection::class)->strict();
         $grammar = new SQLiteGrammar($connection);
@@ -615,34 +610,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(0);
-        $connection->expects('getServerVersion')->returns('3.36.0');
-        $connection->expects('executeSessionStatement')->with('pragma writable_schema = 1')->ordered();
-        $connection->expects('statement')
-            ->with($grammar->compileDropAllTables('main'))
-            ->returns(true)
-            ->ordered();
-        $connection->expects('executeSessionStatement')->with('pragma writable_schema = 0')->ordered();
-        $connection->expects('statement')
-            ->with($grammar->compileRebuild('main'))
-            ->returns(false)
-            ->ordered();
-        $connection->expects('markCurrentSessionStateUnknown');
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Failed to execute schema statement [vacuum "main"].');
-
-        (new SQLiteBuilder($connection))->dropAllTables();
-    }
-
-    public function testDropAllTablesKeepsAModernSessionKnownWhenVacuumFailsAfterReset(): void
-    {
-        $connection = Double::for(Connection::class)->strict();
-        $grammar = new SQLiteGrammar($connection);
-
-        $connection->expects('getSchemaGrammar')->returns($grammar);
-        $connection->expects('transactionLevel')->returns(0);
-        $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(0);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('executeSessionStatement')->with('pragma writable_schema = 1')->ordered();
         $connection->expects('statement')
             ->with($grammar->compileDropAllTables('main'))
@@ -670,7 +637,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(0);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('executeSessionStatement')->with('pragma writable_schema = 1')->ordered();
         $connection->expects('statement')
             ->with($grammar->compileDropAllTables('main'))
@@ -699,7 +665,6 @@ class DatabaseSQLiteBuilderTest extends TestCase
         $connection->expects('getSchemaGrammar')->returns($grammar);
         $connection->expects('transactionLevel')->returns(0);
         $connection->expects('scalar')->with('pragma writable_schema', [], false)->returns(1);
-        $connection->expects('getServerVersion')->returns('3.45.0');
         $connection->expects('statement')
             ->with($grammar->compileDropAllViews('main'))
             ->returns(true)

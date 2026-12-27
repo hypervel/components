@@ -7,7 +7,6 @@ namespace Hypervel\Database\Schema\Grammars;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Expression;
 use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Database\Schema\ColumnDefinition;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Stringable;
 use Override;
@@ -21,9 +20,7 @@ use function is_null;
 use function is_string;
 use function sprintf;
 use function str_replace;
-use function str_starts_with;
 use function strtolower;
-use function version_compare;
 
 /**
  * @property MySqlConnection $connection
@@ -320,83 +317,6 @@ class MySqlGrammar extends Grammar
         }
 
         return null;
-    }
-
-    /**
-     * Compile a rename column command.
-     *
-     * @param Fluent<string, *> $command
-     * @return list<string>|string
-     */
-    #[Override]
-    public function compileRenameColumn(Blueprint $blueprint, Fluent $command): array|string
-    {
-        // All supported MariaDB versions have native column renaming.
-        if (! $this instanceof MariaDbGrammar
-            && version_compare($this->connection->getServerVersion(), '8.0.3', '<')) {
-            return $this->compileLegacyRenameColumn($blueprint, $command);
-        }
-
-        return parent::compileRenameColumn($blueprint, $command);
-    }
-
-    /**
-     * Compile a rename column command for legacy versions of MySQL.
-     *
-     * @param Fluent<string, *> $command
-     */
-    protected function compileLegacyRenameColumn(Blueprint $blueprint, Fluent $command): string
-    {
-        $column = $this->connection->withoutPretending(
-            fn (): array => $this->connection->getSchemaBuilder()->getColumn($blueprint->getTable(), $command->from)
-        );
-
-        if ($column === []) {
-            if ($this->connection->pretending()) {
-                return "-- MySQL cannot preview renaming column [{$command->from}] on [{$blueprint->getTable()}] because the column does not exist yet.";
-            }
-
-            throw new RuntimeException("Column [{$command->from}] does not exist on [{$blueprint->getTable()}].");
-        }
-
-        // Metadata leaves string defaults unquoted. Only temporal columns can
-        // use CURRENT_TIMESTAMP as an expression; "NULL" remains a string.
-        $default = $column['default'];
-        if (in_array($column['type_name'], ['timestamp', 'datetime'], true)
-            && $default !== null && str_starts_with(strtolower($default), 'current_timestamp')) {
-            $default = new Expression($default);
-        }
-
-        $modifiers = $this->addModifiers($column['type'], $blueprint, new ColumnDefinition([
-            'change' => true,
-            'type' => match ($column['type_name']) {
-                'bigint' => 'bigInteger',
-                'int' => 'integer',
-                'mediumint' => 'mediumInteger',
-                'smallint' => 'smallInteger',
-                'tinyint' => 'tinyInteger',
-                default => $column['type_name'],
-            },
-            'nullable' => $column['nullable'],
-            'default' => $default,
-            'autoIncrement' => $column['auto_increment'],
-            'collation' => $column['collation'],
-            'comment' => $column['comment'],
-            'virtualAs' => ! is_null($column['generation']) && $column['generation']['type'] === 'virtual'
-                ? $column['generation']['expression']
-                : null,
-            'storedAs' => ! is_null($column['generation']) && $column['generation']['type'] === 'stored'
-                ? $column['generation']['expression']
-                : null,
-        ]));
-
-        return sprintf(
-            'alter table %s change %s %s %s',
-            $this->wrapTable($blueprint),
-            $this->wrap($command->from),
-            $this->wrap($command->to),
-            $modifiers
-        );
     }
 
     /**
@@ -931,7 +851,7 @@ class MySqlGrammar extends Grammar
      */
     protected function typeDate(Fluent $column): string
     {
-        if ($column->useCurrent && $this->supportsExpressionDefaults()) {
+        if ($column->useCurrent) {
             $column->default(new Expression('(CURDATE())'));
         }
 
@@ -1025,16 +945,11 @@ class MySqlGrammar extends Grammar
      */
     protected function typeYear(Fluent $column): string
     {
-        if ($column->useCurrent && $this->supportsExpressionDefaults()) {
+        if ($column->useCurrent) {
             $column->default(new Expression('(YEAR(CURDATE()))'));
         }
 
         return 'year';
-    }
-
-    private function supportsExpressionDefaults(): bool
-    {
-        return $this instanceof MariaDbGrammar || version_compare($this->connection->getServerVersion(), '8.0.13', '>=');
     }
 
     /**

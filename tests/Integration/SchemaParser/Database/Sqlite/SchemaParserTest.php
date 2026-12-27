@@ -10,7 +10,6 @@ use Hypervel\SchemaParser\SQLiteParser;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Database\Sqlite\SqliteTestCase;
-use Symfony\Component\Process\Process;
 
 use function array_column;
 use function array_keys;
@@ -19,10 +18,6 @@ class SchemaParserTest extends SqliteTestCase
 {
     public function testNativeDumpMatchesTheDatabaseSchema(): void
     {
-        if ($this->usesSqliteInMemoryDatabaseConnection()) {
-            $this->markTestSkipped('Schema dumping requires a file-backed SQLite connection.');
-        }
-
         $connection = DB::connection();
         $files = $this->app->make(Filesystem::class);
         $directory = ParallelTesting::tempDir('SchemaParserSqlite');
@@ -54,8 +49,7 @@ class SchemaParserTest extends SqliteTestCase
             $connection->table('migrations')->insert(['migration' => $migration, 'batch' => 0]);
 
             $path = $directory . '/schema.sql';
-            $connection->getSchemaState(processFactory: static fn (string $command): Process => Process::fromShellCommandline($command)->setTimeout(30))
-                ->dump($connection, $path);
+            $connection->getSchemaState()->dump($connection, $path);
             $sql = $files->get($path);
             $schema = (new SQLiteParser)->parse($sql);
             $builder = $connection->getSchemaBuilder();
@@ -111,7 +105,7 @@ class SchemaParserTest extends SqliteTestCase
 
             $this->assertSame('SELECT id, title FROM records', $schema->view('report')->definition);
             $this->assertFalse($schema->table('search')->isComplete());
-            $this->assertMatchesRegularExpression("/^INSERT INTO migrations VALUES\\(\\d+,'schema_parser_''insert_marker',0\\);$/m", $sql);
+            $this->assertMatchesRegularExpression("/^INSERT INTO \"migrations\" \\(\"id\", \"migration\", \"batch\"\\) VALUES\\(\\d+,'schema_parser_''insert_marker',0\\);$/m", $sql);
         } finally {
             $connection->statement('DROP VIEW IF EXISTS report');
             $connection->statement('DROP TRIGGER IF EXISTS records_touch');

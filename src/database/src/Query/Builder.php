@@ -3676,7 +3676,8 @@ class Builder implements BuilderContract
     }
 
     /**
-     * Skip rows locked by another transaction when supported by the server.
+     * Skip rows locked by another transaction on MySQL, MariaDB and PostgreSQL.
+     * For code that also runs on other drivers, check the connection's supportsSkipLocked().
      *
      * @return $this
      */
@@ -4039,22 +4040,11 @@ class Builder implements BuilderContract
      */
     protected function withoutGroupLimitKeys(Collection $items): Collection
     {
-        // @phpstan-ignore offsetAccess.notFound (called only for a query with a group limit)
-        $column = last(explode('.', $this->groupLimit['column']));
-
-        $keysToRemove = [
-            'hypervel_row',
-            '@hypervel_group := ' . $this->grammar->wrap($column),
-            '@hypervel_group := ' . $this->grammar->wrap('pivot_' . $column),
-        ];
-
-        return $items->transform(function ($item) use ($keysToRemove) {
-            foreach ($keysToRemove as $key) {
-                if (is_array($item)) {
-                    unset($item[$key]);
-                } elseif (is_object($item)) {
-                    unset($item->{$key});
-                }
+        return $items->transform(static function ($item) {
+            if (is_array($item)) {
+                unset($item['hypervel_row']);
+            } elseif (isset($item->hypervel_row)) {
+                unset($item->hypervel_row);
             }
 
             return $item;

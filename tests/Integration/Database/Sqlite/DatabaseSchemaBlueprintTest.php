@@ -10,12 +10,8 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Grammar;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Testbench\Attributes\RequiresDatabase;
-use Override;
-use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -395,34 +391,6 @@ class DatabaseSchemaBlueprintTest extends SqliteTestCase
             'CREATE INDEX "items_active_index" on "items" ("account_id") where "archived" is not null',
             $this->indexSql('items_active_index'),
         );
-    }
-
-    public function testLegacyRebuildRejectsNewPartialIndexReferencingDroppedPredicateColumn(): void
-    {
-        // SQLite versions before 3.35 rebuild tables to drop columns, so force that path on the current runtime.
-        $connection = new class(new PDO('sqlite::memory:'), ':memory:', '', ['driver' => 'sqlite', 'database' => ':memory:']) extends SQLiteConnection {
-            #[Override]
-            public function getServerVersion(): string
-            {
-                return '3.34.0';
-            }
-        };
-        $schema = $connection->getSchemaBuilder();
-        $schema->create('items', function (Blueprint $table) {
-            $table->integer('account_id');
-            $table->dateTime('archived_at')->nullable();
-        });
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs(
-            'Cannot rebuild table [items] because index [items_active_index] references a dropped column.',
-        );
-
-        $schema->table('items', function (Blueprint $table) {
-            $table->index('account_id', 'items_active_index')
-                ->whereNotNull('archived_at');
-            $table->dropColumn('archived_at');
-        });
     }
 
     public function testRebuildQualifiesReplayedIndexesForAnAttachedSchema(): void
@@ -816,7 +784,6 @@ class DatabaseSchemaBlueprintTest extends SqliteTestCase
         }
     }
 
-    #[RequiresDatabase('sqlite', '>=3.37.0')]
     public function testRebuildPreservesStrictTables(): void
     {
         $connection = DB::connection();

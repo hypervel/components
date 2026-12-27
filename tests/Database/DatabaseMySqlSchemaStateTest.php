@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
-use Exception;
 use Generator;
 use Hypervel\Database\MySqlConnection;
+use Hypervel\Database\Schema\MySqlBuilder;
 use Hypervel\Database\Schema\MySqlSchemaState;
-use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,13 +19,12 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function count;
 use function dirname;
-use function escapeshellarg;
-use function implode;
 use function json_decode;
 use function openssl_get_cert_locations;
+use function str_contains;
 use function str_replace;
-use function var_export;
 
 class DatabaseMySqlSchemaStateTest extends TestCase
 {
@@ -47,25 +46,19 @@ class DatabaseMySqlSchemaStateTest extends TestCase
             ') ENGINE=InnoDB',
             ') /*!50100 TABLESPACE `example` */ ENGINE=InnoDB',
         ], $sql);
-        $files = $this->createMock(Filesystem::class);
-        $files->expects($this->once())->method('get')->with('/schema.sql')->willReturn($sql);
-        $files->expects($this->once())->method('put')->with('/schema.sql', $expected);
-        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class), $files);
+        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
-        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, '/schema.sql');
+        $this->assertSame($expected, (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, $sql));
     }
 
     public function testCounterCleanupRejectsAnUnterminatedAuthoredSection(): void
     {
-        $files = $this->createMock(Filesystem::class);
-        $files->method('get')->willReturn("DELIMITER ;;\nCREATE PROCEDURE example() SELECT 'unfinished");
-        $files->expects($this->never())->method('put');
-        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class), $files);
+        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The schema dump has an unterminated DELIMITER section.');
 
-        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, '/schema.sql');
+        (new ReflectionMethod($state, 'removeAutoIncrementingState'))->invoke($state, "DELIMITER ;;\nCREATE PROCEDURE example() SELECT 'unfinished");
     }
 
     public function testDumpOutputFailureStopsTheProcess(): void
@@ -103,11 +96,9 @@ class DatabaseMySqlSchemaStateTest extends TestCase
 
         $schemaState = new MySqlSchemaState($connection);
 
-        $versionInfo = ['version' => '8.0.0', 'isMariaDb' => false];
-
         // test connectionString
         $method = new ReflectionMethod($schemaState::class, 'connectionString');
-        $connString = $method->invoke($schemaState, $versionInfo);
+        $connString = $method->invoke($schemaState, false);
 
         $this->assertEquals($expectedConnectionString, $connString);
 
@@ -249,14 +240,14 @@ class DatabaseMySqlSchemaStateTest extends TestCase
     }
 
     #[DataProvider('tlsOptions')]
-    public function testTlsIntentAndAdditionalOptions(array $options, array $version, string $arguments, array $variables): void
+    public function testTlsIntentAndAdditionalOptions(array $options, string $arguments, array $variables): void
     {
         $config = ['username' => 'root', 'database' => 'app', 'options' => $options];
         $connection = $this->createStub(MySqlConnection::class);
         $connection->method('getConfig')->willReturn($config);
         $state = new MySqlSchemaState($connection);
 
-        $command = (new ReflectionMethod($state, 'connectionString'))->invoke($state, $version);
+        $command = (new ReflectionMethod($state, 'connectionString'))->invoke($state, false);
         $actualVariables = (new ReflectionMethod($state, 'baseVariables'))->invoke($state, $config);
 
         $this->assertSame(' --user="${:HYPERVEL_LOAD_USER}" --host="${:HYPERVEL_LOAD_HOST}"' . $arguments, $command);
@@ -278,7 +269,7 @@ class DatabaseMySqlSchemaStateTest extends TestCase
                 Mysql::ATTR_SSL_KEY => 'client.key',
                 Mysql::ATTR_SSL_CIPHER => 'ECDHE-RSA-AES256-GCM-SHA384',
                 Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false,
-            ], ['version' => '8.4.0', 'isMariaDb' => false],
+            ],
                 ' --ssl-cert="${:HYPERVEL_LOAD_SSL_CERT}" --ssl-key="${:HYPERVEL_LOAD_SSL_KEY}" --ssl-cipher="${:HYPERVEL_LOAD_SSL_CIPHER}" --ssl-mode=REQUIRED', [
                     'HYPERVEL_LOAD_SSL_CA' => '',
                     'HYPERVEL_LOAD_SSL_CAPATH' => '',
@@ -291,27 +282,27 @@ class DatabaseMySqlSchemaStateTest extends TestCase
                 Mysql::ATTR_SSL_CA => 'ca.pem',
                 Mysql::ATTR_SSL_CAPATH => 'certificates',
                 Mysql::ATTR_SSL_CIPHER => 'ECDHE-RSA-AES256-GCM-SHA384',
-            ], ['version' => '8.4.0', 'isMariaDb' => false],
+            ],
                 ' --ssl-ca="${:HYPERVEL_LOAD_SSL_CA}" --ssl-capath="${:HYPERVEL_LOAD_SSL_CAPATH}" --ssl-cipher="${:HYPERVEL_LOAD_SSL_CIPHER}" --ssl-mode=VERIFY_IDENTITY', [
                     'HYPERVEL_LOAD_SSL_CA' => 'ca.pem',
                     'HYPERVEL_LOAD_SSL_CAPATH' => 'certificates',
                     'HYPERVEL_LOAD_SSL_CIPHER' => 'ECDHE-RSA-AES256-GCM-SHA384',
                 ],
             ],
-            'old client without TLS' => [[Mysql::ATTR_SSL_VERIFY_SERVER_CERT => 0],
-                ['version' => '5.7.10', 'isMariaDb' => false], ' --ssl=off', [],
-            ],
+            'disabled TLS' => [[Mysql::ATTR_SSL_VERIFY_SERVER_CERT => 0], ' --ssl-mode=DISABLED', []],
         ];
     }
 
-    #[DataProvider('unsupportedTlsClients')]
-    public function testLoadRejectsUnsupportedTlsBeforeLaunchingTheClient(string $versionOutput, array $options, string $message): void
+    public function testLoadRejectsUnverifiedTlsWithMariaDbClient(): void
     {
         $connection = $this->createStub(MySqlConnection::class);
-        $connection->method('getConfig')->willReturn(['options' => $options]);
+        $connection->method('getConfig')->willReturn(['options' => [
+            Mysql::ATTR_SSL_CA => 'ca.pem',
+            Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false,
+        ]]);
         $version = $this->createMock(Process::class);
         $version->expects($this->once())->method('mustRun')->willReturnSelf();
-        $version->method('getOutput')->willReturn($versionOutput);
+        $version->method('getOutput')->willReturn('mysql from 11.8.3-MariaDB');
         $state = new MySqlSchemaState($connection, processFactory: function (string $command) use ($version): Process {
             $this->assertSame('mysql --version', $command);
 
@@ -319,25 +310,9 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         });
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessage('The MariaDB command-line client cannot require TLS without certificate verification.');
 
         $state->load('/schema.sql');
-    }
-
-    /**
-     * Provide native clients that cannot honor the requested TLS policy.
-     */
-    public static function unsupportedTlsClients(): array
-    {
-        return [
-            'MariaDB without verification' => ['mysql from 11.8.3-MariaDB', [
-                Mysql::ATTR_SSL_CA => 'ca.pem',
-                Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false,
-            ], 'The MariaDB command-line client cannot require TLS without certificate verification.'],
-            'old Oracle client with TLS' => ['mysql Ver 5.7.10', [
-                Mysql::ATTR_SSL_CA => 'ca.pem',
-            ], 'Schema dump and load with TLS require the MySQL command-line client version 5.7.11 or later.'],
-        ];
     }
 
     #[DataProvider('trustSettings')]
@@ -401,105 +376,23 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         ];
     }
 
-    #[DataProvider('unsupportedDumpOptions')]
-    public function testUnsupportedOptionsRetryThroughTheProcessFactory(array $unsupported, array $remaining): void
+    public function testDumpFailurePreservesTheClientError(): void
     {
-        $script = '$unsupported = ' . var_export($unsupported, true) . ';' . <<<'PHP'
-            $failed = false;
-            foreach ($argv as $argument) {
-                if (in_array($argument, $unsupported, true)) {
-                    fwrite(STDERR, "mysqldump: unknown variable '" . substr($argument, 2) . "'\n");
-                    $failed = true;
-                }
-            }
-            if ($failed) { exit(7); }
-            echo getenv('SCHEMA_DUMP_PROBE');
-            PHP;
-        $baseCommand = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' --';
-        $commands = [];
-        $state = new MySqlSchemaState(
-            $this->createStub(MySqlConnection::class),
-            processFactory: static function (string $command) use (&$commands): Process {
-                $commands[] = $command;
-
-                return Process::fromShellCommandline($command);
-            },
-        );
-        $process = $state->makeProcess($baseCommand . ' --column-statistics=0 --set-gtid-purged=OFF');
-        $output = '';
-        $result = (new ReflectionMethod($state, 'executeDumpProcess'))->invoke(
-            $state,
-            $process,
-            static function (string $type, string $buffer) use (&$output): void {
-                $output .= $buffer;
-            },
-            ['SCHEMA_DUMP_PROBE' => 'factory environment'],
-        );
-
-        $this->assertSame([
-            $baseCommand . ' --column-statistics=0 --set-gtid-purged=OFF',
-            $baseCommand . ($remaining === [] ? '' : ' ' . implode(' ', $remaining)),
-        ], $commands);
-        $this->assertSame('factory environment', $result->getOutput());
-        $this->assertStringContainsString('factory environment', $output);
-    }
-
-    /**
-     * Provide native client diagnostic patterns with distinct removal behavior.
-     *
-     * @return array<string, array{list<string>, list<string>}>
-     */
-    public static function unsupportedDumpOptions(): array
-    {
-        return [
-            'both unsupported' => [['--column-statistics=0', '--set-gtid-purged=OFF'], []],
-            'only statistics unsupported' => [['--column-statistics=0'], ['--set-gtid-purged=OFF']],
-        ];
-    }
-
-    #[DataProvider('nonRetryableDumpFailures')]
-    public function testDumpFailuresDoNotRetryWithoutAFlagToRemove(string $error, string $flags): void
-    {
-        $script = 'fwrite(STDERR, ' . var_export($error, true) . '); exit(1);';
-        $command = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' --' . $flags;
-        $commands = [];
-        $state = new MySqlSchemaState(
-            $this->createStub(MySqlConnection::class),
-            processFactory: static function (string $command) use (&$commands): Process {
-                $commands[] = $command;
-
-                return Process::fromShellCommandline($command);
-            },
-        );
-        $process = $state->makeProcess($command);
-        $failure = null;
+        $process = new Process([PHP_BINARY, '-r', 'fwrite(STDERR, "Unknown database"); exit(1);']);
+        $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
         try {
             (new ReflectionMethod($state, 'executeDumpProcess'))->invoke($state, $process, null, []);
+            $this->fail('Expected the dump to fail.');
         } catch (ProcessFailedException $exception) {
-            $failure = $exception;
+            $this->assertSame($process, $exception->getProcess());
+            $this->assertSame('Unknown database', $process->getErrorOutput());
         }
-
-        $this->assertInstanceOf(ProcessFailedException::class, $failure);
-        $this->assertSame($process, $failure->getProcess());
-        $this->assertSame($error, $process->getErrorOutput());
-        $this->assertSame([$command], $commands);
     }
 
-    /**
-     * Provide ordinary failures and compatibility errors no retry can change.
-     *
-     * @return array<string, array{string, string}>
-     */
-    public static function nonRetryableDumpFailures(): array
-    {
-        return [
-            'unrelated failure' => ["Unknown database 'column_statistics'", ' --column-statistics=0 --set-gtid-purged=OFF'],
-            'option already removed' => ["mysqldump: unknown variable 'column-statistics=0'", ''],
-        ];
-    }
-
-    public function testMigrationTableIsPassedAsOneLiteralArgument(): void
+    #[TestWith(['mysqldump  Ver 8.4.0 (MySQL Community Server)', false])]
+    #[TestWith(['mysqldump  Ver 10.19 Distrib 11.8.2-MariaDB', true])]
+    public function testDumpChoosesFlagsOnceAndPassesTheMigrationTableAsOneLiteralArgument(string $versionOutput, bool $mariaDb): void
     {
         $connection = $this->createStub(MySqlConnection::class);
         $connection->method('getConfig')->willReturn(['host' => '127.0.0.1', 'username' => 'user', 'database' => 'app']);
@@ -508,37 +401,44 @@ class DatabaseMySqlSchemaStateTest extends TestCase
 
         $version = $this->createStub(Process::class);
         $version->method('mustRun')->willReturnSelf();
-        $version->method('getOutput')->willReturn('mysql  Ver 8.0.0');
+        $version->method('getOutput')->willReturn($versionOutput);
+        $schema = $this->createStub(Process::class);
+        $schema->method('setTimeout')->willReturnSelf();
+        $schema->method('mustRun')->willReturnSelf();
+        $builder = $this->createStub(MySqlBuilder::class);
+        $builder->method('hasTable')->willReturn(true);
+        $connection->method('getSchemaBuilder')->willReturn($builder);
         $dump = $this->createMock(Process::class);
         $dump->method('setTimeout')->willReturnSelf();
         $dump->method('getOutput')->willReturn('migration rows');
-        $dump->expects($this->once())->method('run')->with(null, $this->callback(
+        $dump->expects($this->once())->method('mustRun')->with(null, $this->callback(
             static fn (array $variables): bool => ($variables['HYPERVEL_LOAD_MIGRATION_TABLE'] ?? null) === 'prefix_' . $migrationTable,
-        ))->willReturn(0);
-        $files = $this->createMock(Filesystem::class);
-        $files->expects($this->once())->method('append')->with('/schema.sql', 'migration rows');
+        ))->willReturnSelf();
 
         $commands = [];
-        $state = new MySqlSchemaState($connection, $files, static function (string $command) use (&$commands, $version, $dump): Process {
+        $state = new MySqlSchemaState($connection, processFactory: static function (string $command) use (&$commands, $version, $schema, $dump): Process {
             $commands[] = $command;
 
-            return $command === 'mysql --version' ? $version : $dump;
+            return match (count($commands)) {
+                1 => $version,
+                2 => $schema,
+                3 => $dump,
+            };
         });
         $state->withMigrationTable($migrationTable);
 
-        (new ReflectionMethod($state, 'appendMigrationData'))->invoke($state, '/schema.sql');
+        $path = ParallelTesting::tempDir('mysql-schema.sql');
+        try {
+            $state->dump($connection, $path);
+            $this->assertStringEqualsFile($path, 'migration rows');
+        } finally {
+            @unlink($path);
+        }
 
-        $this->assertStringContainsString(' "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --no-create-info', $commands[1]);
-    }
-
-    public function testExecuteDumpProcessForDepth(): void
-    {
-        $connection = $this->createStub(MySqlConnection::class);
-        $schemaState = new MySqlSchemaState($connection);
-
-        $this->expectExceptionObject(new Exception('Dump execution exceeded maximum depth of 30.'));
-
-        $method = new ReflectionMethod($schemaState::class, 'executeDumpProcess');
-        $method->invoke($schemaState, new Process(['unused']), null, [], 31);
+        $this->assertSame('mysqldump --version', $commands[0]);
+        $this->assertSame(! $mariaDb, str_contains($commands[1], ' --column-statistics=0'));
+        $this->assertSame(! $mariaDb, str_contains($commands[1], ' --set-gtid-purged=OFF'));
+        $this->assertSame($mariaDb, str_contains($commands[1], ' --ssl=off'));
+        $this->assertStringContainsString(' "${:HYPERVEL_LOAD_MIGRATION_TABLE}" --no-create-info', $commands[2]);
     }
 }

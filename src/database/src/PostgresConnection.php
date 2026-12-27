@@ -123,14 +123,10 @@ class PostgresConnection extends PdoConnection
         return ['columns' => $columns, 'index' => $index];
     }
 
-    /**
-     * Resolve whether the server supports skipping locked rows.
-     */
-    protected function resolveSupportsSkipLocked(): bool
+    #[Override]
+    public function supportsSkipLocked(): bool
     {
-        $version = (string) ($this->getConfig('version') ?? $this->getServerVersion());
-
-        return version_compare($version, '9.5', '>=');
+        return true;
     }
 
     /**
