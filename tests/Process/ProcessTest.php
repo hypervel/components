@@ -2303,6 +2303,18 @@ class ProcessTest extends TestCase
         ]);
     }
 
+    public function testReusingAPendingProcessPreservesEachRecordedCommand(): void
+    {
+        $factory = (new Factory)->fake();
+        $process = $factory->newPendingProcess();
+
+        $process->run(['git', 'fetch']);
+        $process->start(['git', 'status'])->wait();
+        $process->command(['git', 'diff']);
+
+        $factory->assertRanInOrder([['git', 'fetch'], ['git', 'status']]);
+    }
+
     public function testAssertingProcessesRanInOrderFailsWhenOutOfOrder(): void
     {
         $this->expectException(AssertionFailedError::class);

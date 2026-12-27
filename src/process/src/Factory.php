@@ -149,7 +149,7 @@ class Factory
     #[TestsOnly(whenShared: true)]
     public function record(PendingProcess $process, ProcessResultContract $result): static
     {
-        $this->recorded[] = [$process, $result];
+        $this->recorded[] = [clone $process, $result];
 
         return $this;
     }
