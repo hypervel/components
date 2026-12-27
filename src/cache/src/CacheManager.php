@@ -134,9 +134,7 @@ class CacheManager implements FactoryContract
 
         $driver = $driver ?? $this->getDefaultDriver();
 
-        // Laravel uses a scoped container binding here. Hypervel stores this
-        // directly in coroutine context because coroutine teardown is the
-        // request reset boundary.
+        // Coroutine teardown clears the memoized values for this request.
         $key = $this->memoizedContextKey($driver);
 
         return CoroutineContext::get($key) ?? CoroutineContext::set($key, $this->createMemoizedRepository($driver));
@@ -229,8 +227,6 @@ class CacheManager implements FactoryContract
         return $this->customCreators[$config['driver']]($this->app, $config);
     }
 
-    // REMOVED: createApcDriver(); Swoole tables provide local shared-memory caching.
-
     /**
      * Create an instance of the array cache driver.
      *
@@ -284,8 +280,6 @@ class CacheManager implements FactoryContract
         return $this->repository($store, $config);
     }
 
-    // REMOVED: createDynamodbDriver(); DynamoDB cache storage is unsupported.
-
     /**
      * Create an instance of the failover cache driver.
      *
@@ -336,8 +330,6 @@ class CacheManager implements FactoryContract
             serializableClassPolicy: $this->serializableClassPolicy,
         ), $config);
     }
-
-    // REMOVED: createMemcachedDriver(); Memcached cache storage is unsupported.
 
     /**
      * Create an instance of the Null cache driver.
@@ -638,9 +630,6 @@ class CacheManager implements FactoryContract
     {
         return $config['prefix'] ?? $this->app->make('config')->string('cache.prefix');
     }
-
-    // REMOVED: getSerializableClasses(); stores share a worker-lifetime
-    // SerializableClassPolicy instead of copying its current class list.
 
     /**
      * Get the cache connection configuration.

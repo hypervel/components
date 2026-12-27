@@ -587,9 +587,7 @@ class Builder implements BuilderContract
      */
     public function hydrate(array $items): Collection
     {
-        // Unlike Laravel, the rows are hydrated by default from the query's own model and given the
-        // connection's writable name, so no model is built only to hand its settings on. A builder with
-        // its own newModelInstance() still has it called.
+        // Reuse the query's model unless the builder customizes how new instances are created.
         if (self::usesDefaultModelCreation()) {
             $instance = $this->model;
             $connection = $this->query->getConnection()->getWritableName();
@@ -600,8 +598,7 @@ class Builder implements BuilderContract
 
         $preventsLazyLoading = count($items) > 1 && Model::preventsLazyLoading();
 
-        // Unlike Laravel, we copy ordinary models from one prototype. Models with custom per-instance setup
-        // go through newFromBuilder() for every row.
+        // Only models without custom per-instance setup can share a prototype.
         if (count($items) > 1 && ($models = $instance->newManyFromBuilder($items, $preventsLazyLoading, $connection)) !== null) {
             return $instance->newCollection($models);
         }
@@ -1235,11 +1232,8 @@ class Builder implements BuilderContract
 
         $items = $this->query->get($columns)->all();
 
-        // Unlike Laravel, the rows are hydrated on this builder: the model would forward the call to a
-        // new builder and base query made only for that. A model that declares hydrate() or overrides
-        // __call() is still asked. So is the model of a builder with its own newModelInstance() when
-        // the query has pending attributes: on this builder that method would fill them into a model,
-        // which a new builder never does.
+        // Hydrate here to avoid building a second query unless the model handles hydration
+        // itself or a custom newModelInstance() would apply this builder's pending attributes.
         return (! self::usesDefaultModelHydration($this->model::class)
             || ($this->pendingAttributes !== [] && ! self::usesDefaultModelCreation())
             ? $this->model->hydrate($items)
@@ -1501,7 +1495,6 @@ class Builder implements BuilderContract
         $preventsLazyLoading = Model::preventsLazyLoading();
         $records = $builder->query->cursor();
 
-        // Unlike Laravel, one generator hydrates and filters each row instead of chaining map() and reject().
         return new LazyCollection(function () use ($records, $instance, $preventsLazyLoading) {
             $direct = null;
 
@@ -1914,9 +1907,7 @@ class Builder implements BuilderContract
 
         $qualifiedColumn = $alias . '.' . $column;
 
-        // Unlike Laravel, the qualified name is looked up as one key: a dotted lookup would
-        // read the timestamp out of an array value stored under the table's own name. A
-        // timestamp is only worked out when the caller gave none under either name.
+        // A dotted lookup could read the timestamp from an array stored under the table name.
         if (! array_key_exists($qualifiedColumn, $values)) {
             if (array_key_exists($column, $values)) {
                 $timestamp = $values[$column];
@@ -2484,7 +2475,6 @@ class Builder implements BuilderContract
                 [$key, $value] = $this->parseNameAndAttributeSelectionConstraint($value);
             }
 
-            // Laravel pairs a relation's first constraint with an empty closure that then runs on every load.
             $name = $prefix . $key;
             $constraints = [$value];
 

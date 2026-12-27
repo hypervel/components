@@ -747,9 +747,6 @@ class PendingRequest
         return true;
     }
 
-    // setBody() is not included: the body methods change the body, and defaultBodyRepository() supplies a custom
-    // repository. See DIFFERENCES.md.
-
     /**
      * Set the fake response.
      *
@@ -769,11 +766,6 @@ class PendingRequest
     {
         return $this->fakeResponse;
     }
-
-    // hasFakeResponse() is not included: compare fakeResponse() with null.
-
-    // isAsynchronous() and setAsynchronous() are not included: every pending request is sent synchronously, and pools
-    // send concurrently through coroutines. See DIFFERENCES.md.
 
     /**
      * Validate the request's caching configuration.

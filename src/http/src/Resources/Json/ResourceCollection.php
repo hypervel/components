@@ -118,10 +118,8 @@ class ResourceCollection extends JsonResource implements Countable, IteratorAggr
                 : $collection->map($resolveItem)->all();
         };
 
-        // Unlike Laravel, the resources are resolved within one serialization pass, so the ones that
-        // return their model's own array share its work as a collection of those models would.
-        // Known difference: a related model that several of them share is converted once, so a resource
-        // that changes it for some items only, such as with makeHidden(), is not followed.
+        // A shared related model is converted once per pass. Resources must not
+        // change its visibility between items.
         // @phpstan-ignore method.nonObject (only a collection of a missing value has no items, and it is never serialized)
         return $this->collection->count() < 2 ? $resolve() : SerializationPass::run($resolve);
     }

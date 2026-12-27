@@ -598,7 +598,6 @@ abstract class HasOneOrManyThrough extends Relation
             $id = $id->eager();
         }
 
-        // find() requires an array natively, unlike Laravel's untyped version.
         $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         if ($result instanceof EloquentCollection) {
@@ -891,8 +890,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add the constraints for an internal relationship existence query.
      *
-     * Unlike Laravel, which inherits Relation's types, the parent query is the declaring model's: Relation's
-     * parent here is the intermediate model.
+     * The parent query belongs to the declaring model even though the relation's parent is the intermediate model.
      *
      * @param Builder<TRelatedModel> $query
      * @param Builder<TDeclaringModel> $parentQuery

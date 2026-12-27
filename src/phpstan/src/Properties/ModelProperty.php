@@ -102,7 +102,7 @@ class ModelProperty implements PropertyReflection
      */
     public function canChangeTypeAfterAssignment(): bool
     {
-        // Unlike upstream, a raw attribute narrows: reading it returns the assigned value.
+        // A raw attribute can narrow because reads return the assigned value.
         return $this->canChangeTypeAfterAssignment;
     }
 

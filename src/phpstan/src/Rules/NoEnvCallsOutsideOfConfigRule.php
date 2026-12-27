@@ -29,9 +29,8 @@ use function strtolower;
 /**
  * Catches environment reads outside of the config directory.
  *
- * Upstream matches only env(), which Env::get() and the other readers bypass, so every
- * env helper and Env reader is matched here. Raw repository, getenv() and superglobal
- * access are deliberate low-level reads and are not.
+ * Check the framework's environment readers. Direct access through getenv(),
+ * superglobals or the raw repository is outside this rule.
  *
  * @implements Rule<CallLike>
  */
@@ -89,8 +88,7 @@ class NoEnvCallsOutsideOfConfigRule implements Rule
             return [];
         }
 
-        // Upstream says env() returns null once the config is cached; it still reads the
-        // process environment, but the .env file is no longer loaded.
+        // Cached config skips the .env file. The process environment is still available.
         return [
             RuleErrorBuilder::message(sprintf("Called '%s' outside of the config directory. The .env file is not loaded when the configuration is cached, so use 'config' instead.", $reader))
                 ->identifier('hypervel.noEnvCallsOutsideOfConfig')

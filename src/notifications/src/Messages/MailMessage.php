@@ -143,7 +143,7 @@ class MailMessage extends SimpleMessage implements Renderable
      */
     public function text(string $textView, array $data = []): static
     {
-        // Unlike upstream, keep both forms of the HTML view and the data it still needs.
+        // Preserve the HTML view and its data for both named and positional views.
         $html = is_array($this->view) ? ($this->view['html'] ?? $this->view[0] ?? null) : $this->view;
 
         // @phpstan-ignore argument.type (the stubs check the HTML and text names at their call sites)

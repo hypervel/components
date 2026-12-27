@@ -167,8 +167,6 @@ class RedisManager implements FactoryContract, ConnectionContract
         }
     }
 
-    // REMOVED: Connector-driver extend()/setDriver() do not apply to Hypervel's phpredis-only pooled transport.
-
     /**
      * Release connections retained by non-coroutine task execution.
      *

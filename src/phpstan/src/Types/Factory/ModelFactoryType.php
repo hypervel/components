@@ -48,8 +48,7 @@ class ModelFactoryType extends ObjectType
     /**
      * Determine whether the type is a supertype of the given type.
      *
-     * Unlike upstream, a known count covers another factory only when that factory is known to have the same
-     * count, so merging branches whose counts differ keeps them apart instead of keeping whichever came first.
+     * Keep branches with different counts distinct when PHPStan merges their types.
      */
     public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
     {

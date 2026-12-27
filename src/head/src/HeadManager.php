@@ -383,8 +383,7 @@ class HeadManager implements Arrayable, Htmlable
      */
     protected function currentContainer(): Container
     {
-        // Unlike upstream, this is the injected container rather than Container::getInstance(): the worker keeps one
-        // container, CurrentHead is scoped per coroutine and the request comes from the coroutine's context.
+        // The container is shared across the worker. It resolves CurrentHead and the request per coroutine.
         return $this->app;
     }
 

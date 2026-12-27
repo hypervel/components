@@ -151,7 +151,7 @@ class EnvironmentEncryptCommand extends Command
 
         $this->components->info('Environment successfully encrypted.');
 
-        // Unlike upstream, a key the caller supplied is not printed back into the output and its logs.
+        // Keep caller-supplied keys out of console logs.
         if (! $keyPassed) {
             $this->components->twoColumnDetail('Key', 'base64:' . base64_encode($key));
         }

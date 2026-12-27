@@ -58,7 +58,7 @@ class RuleDenormalizer
         if (is_array($rule)) {
             $rules = [];
 
-            // Keep Validator list entries intact. Spatie splits strings and flattens structured rules here.
+            // Keep each Validator list entry intact, including structured rules.
             foreach ($rule as $item) {
                 if ($item instanceof ValidationRule) {
                     array_push($rules, ...$this->execute($item, $path, $resolveField));

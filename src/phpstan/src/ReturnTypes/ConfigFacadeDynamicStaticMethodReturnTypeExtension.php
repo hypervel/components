@@ -15,10 +15,6 @@ use PHPStan\Reflection\MethodReflection;
 use PHPStan\Type\DynamicStaticMethodReturnTypeExtension;
 use PHPStan\Type\Type;
 
-/**
- * Upstream's ConfigFacadeCollectionDynamicStaticMethodReturnTypeExtension types only
- * collection(); this also types get() and the typed getters, like the repository.
- */
 #[Conditional(attribute: new AutowiredService, if: '%checkConfigTypes%')]
 class ConfigFacadeDynamicStaticMethodReturnTypeExtension implements DynamicStaticMethodReturnTypeExtension
 {

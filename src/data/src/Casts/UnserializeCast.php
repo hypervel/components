@@ -20,8 +20,7 @@ class UnserializeCast implements Cast
      */
     public function __construct(
         private readonly bool $failSilently = false,
-        // Spatie allows every class by default. Hypervel restores no objects unless their
-        // classes are allowed, so unserializing runs no __wakeup() or __destruct() by default.
+        // Disallow objects by default to avoid running __wakeup() or __destruct().
         private readonly array|bool $allowedClasses = false,
     ) {
     }

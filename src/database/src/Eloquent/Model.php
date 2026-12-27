@@ -198,9 +198,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         'ensureCastsAreStringValues', 'flushCastCaches',
     ];
 
-    /**
-     * The model properties that replace Laravel's configuration attributes.
-     */
     protected const array UNSUPPORTED_ATTRIBUTES = [
         'Hypervel\Database\Eloquent\Attributes\Table' => '$table, $primaryKey, $keyType, $incrementing, $timestamps and $dateFormat properties',
         'Hypervel\Database\Eloquent\Attributes\Connection' => '$connection property',
@@ -388,8 +385,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     protected static mixed $discardedAttributeViolationCallback = null;
 
-    // UseEloquentBuilder and CollectedBy replace Laravel's static $builder and $collectionClass.
-
     /**
      * Cache of resolved custom builder classes per model.
      *
@@ -566,8 +561,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $class = static::class;
         $state = static::$initialStates[$class] ?? null;
 
-        // Unlike Laravel, a class whose construction gives every instance the same result records what
-        // the steps below change after booting and assigns that snapshot to later instances.
+        // Reuse post-boot state only when initialization produces the same result for every instance.
         if (is_array($state)) {
             $this->applyInitialState($state);
 
@@ -1250,8 +1244,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $model->setTable($this->getTable());
 
-        // Unlike Laravel, casts the new model already has are not merged into it and an empty array is not
-        // filled, for a class that inherits the methods those calls run: neither would change the model.
+        // Only inherited setup can skip merging identical casts and filling empty attributes.
         $defaultSetup = static::$defaultInstanceSetup[static::class] ??= static::inheritsModelMethods([
             'mergeCasts', 'ensureCastsAreStringValues', 'flushCastCaches', 'fill', 'totallyGuarded',
             'getFillable', 'getGuarded', 'isUnguarded', 'fillableFromArray',
@@ -2092,8 +2085,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
             // Cached setters were merged while building the statement values. Read
             // the raw array here so nondeterministic setters are not run again.
-            // The framework's getDirtyForUpdate() returned getDirty(), the set Laravel records
-            // here, and with nothing refreshed the attributes have not changed since.
+            // With default update hooks and no refreshed columns, the original dirty set is still current.
             $this->syncChangesFrom(
                 $this->refreshes === [] && (static::$defaultUpdateChanges[static::class] ??= static::inheritsModelMethods(['getDirtyForUpdate', 'refreshSavedAttributes']))
                     ? $dirty
@@ -2330,8 +2322,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
             return false;
         }
 
-        // Keep array-valued attributes inside the model's single row. Unlike Laravel, call the
-        // Eloquent builder so custom builders that guard inserts, such as tenant builders, apply.
+        // Wrap the row so array-valued attributes stay intact. Use the model builder
+        // so custom insert constraints, such as tenant checks, still apply.
         $row = (array) $query->insertReturning([$attributes], [$keyName, ...$this->refreshes])->first();
 
         $this->setAttribute($keyName, $query->getQuery()->getProcessor()->normalizeInsertId($row[$keyName]));
@@ -2719,12 +2711,9 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      */
     public function toArray(): array
     {
-        // Unlike Laravel, a model with no loaded relations converts its attributes without the recursion guard, for
-        // speed: the guard is a large part of converting a plain model, and nothing leads back to such a model.
-        // When converting the attributes loads no relation either, there is nothing else to convert.
-        // Known difference: when an accessor loads a relation and a later one converts a model that holds this one,
-        // that nested copy has the loaded relation too, where the guard would cut it to its attributes.
-        // Known cost: a class that overrides one of the methods below fails this check on every model, then guards.
+        // Skip the recursion guard until there are relations to traverse. An accessor may load
+        // one while converting attributes, so check again before returning. A nested conversion
+        // started by a later accessor will also see that newly loaded relation.
         if ($this->relations === []
             && (static::$defaultRelationSerialization[static::class] ??= static::inheritsModelMethods([
                 ...self::RECURSION_GUARD_METHODS, 'relationsToArray', 'getArrayableRelations', 'getArrayableItems',
@@ -2808,9 +2797,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
 
         $class = $first::class;
 
-        // Unlike Laravel, a collection converts its models in the loops below, for speed: a model then needs no
-        // toArray() call, no recursion guard and no lookup of its own for what the collection knows. A class
-        // that customizes a method this does without keeps converting each model on its own.
+        // Batch conversion skips per-model toArray() and recursion checks. Fall back
+        // when that would bypass a custom method.
         if (! (static::$defaultCollectionSerialization[$class] ??= $first::inheritsModelMethods([
             ...self::RECURSION_GUARD_METHODS, 'toArray', 'jsonSerialize', 'relationsToArray', 'getArrayableRelations',
             'getArrayableItems', 'getHidden', 'getVisible',
@@ -3367,8 +3355,7 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     {
         $class ??= static::class;
 
-        // Nested by class, unlike Laravel's joined string key, so a lookup builds no string.
-        // False marks a class without the attribute.
+        // Group by class to avoid building a string key. False caches a missing attribute.
         $instance = static::$classAttributes[$class][$attributeClass] ?? null;
 
         if ($instance === null) {
@@ -4304,10 +4291,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         $this->relationAutoloadCallback = null;
         $this->relationAutoloadContext = null;
 
-        // Unlike Laravel, this names every stored property, including a subclass's private ones under
-        // PHP's own keys, without running property hooks. Virtual properties store nothing, so the
-        // array cast leaves them out. Protected names stay plain, as Laravel returns them, so
-        // overrides that filter parent::__sleep() by name keep working.
+        // Casting to an array skips virtual properties and hooks and preserves private keys.
+        // Keep protected names plain so subclasses can filter parent::__sleep() by name.
         return array_map(
             static fn (string $key): string => str_starts_with($key, "\0*\0") ? substr($key, 3) : $key,
             array_keys((array) $this),

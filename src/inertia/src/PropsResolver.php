@@ -745,7 +745,6 @@ class PropsResolver
         // A partial reload only reaches here for a live prop it sends, and sends it whole,
         // even when the request names one of its descendants or the prop resolves outside
         // the filters. Its listeners go with it, since model-bound channels may change.
-        // $parentWasResolved keeps upstream's signature for resolvers that override this.
         $this->liveProps[$path] = [
             'listeners' => $prop->liveListeners(),
         ];

@@ -171,9 +171,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             return $this->many($key);
         }
 
-        // NullSentinel::unwrap collapses a cached sentinel to null, so a sentinel
-        // and a genuine miss both resolve to the default — matching Laravel's
-        // convention that `put('k', null)` + `get('k', 'default')` returns 'default'.
+        // A cached null and a missing key both resolve to the default.
         return NullSentinel::unwrap($this->getRaw($key)) ?? value($default);
     }
 

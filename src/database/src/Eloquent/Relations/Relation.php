@@ -332,7 +332,6 @@ abstract class Relation implements BuilderContract
      */
     public function sole(array|string $columns = ['*']): Model
     {
-        // Relation::get() requires an array natively, unlike Laravel's untyped version.
         $results = $this->limit(2)->get(is_array($columns) ? $columns : [$columns])->all();
 
         $count = count($results);
@@ -487,8 +486,7 @@ abstract class Relation implements BuilderContract
         $keys = $integers = $strings = $objects = $others = $values = [];
         $position = 0;
 
-        // Unlike Laravel, integer, string and object keys are deduplicated through array lookups, so the cost
-        // does not grow with the square of the model count. Each key keeps the position of its first model.
+        // Array lookups avoid a quadratic scan and preserve the first occurrence of each key.
         foreach ($models as $index => $model) {
             $value = $values[$index] = $key !== null ? $model->getAttribute($key) : $model->getKey();
 
@@ -551,7 +549,7 @@ abstract class Relation implements BuilderContract
     /**
      * Take the keys remembered for the given models, so matching does not read each one again.
      *
-     * Unlike Laravel, a key changed between the eager constraints and the match is not read a second time.
+     * Match using the keys that constrained the query, even if a key has since changed.
      *
      * @param array<array-key, Model> $models
      * @return null|array<array-key, mixed> null unless these models' keys were read under the given name

@@ -29,9 +29,6 @@ class DataServiceProvider extends ServiceProvider
             dirname(__DIR__) . '/config/data.php',
             'data',
         );
-
-        // REMOVED: Livewire/Wireable integration has no Hypervel equivalent.
-        // REMOVED: TypeScript integration belongs to a general reflection transformer package.
     }
 
     /**
@@ -64,7 +61,6 @@ class DataServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            // REMOVED: data:cache-structures; worker memory is the metadata cache boundary.
             $this->commands([DataMakeCommand::class]);
 
             $this->publishes([

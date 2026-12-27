@@ -125,14 +125,13 @@ class DataTypeToPhpTypeConverter
             'tinyint', 'smallint', 'mediumint', 'int', 'integer' => $type->unsigned ? $unsignedInteger : new IntegerType,
             // Values above PHP_INT_MAX fetch as strings.
             'bigint' => $type->unsigned ? $unsignedBigInteger : new IntegerType,
-            // Unlike upstream's string type, BIT columns fetch as integers.
             'bit' => ($type->modifiers[0] ?? '1') === '64' ? $unsignedBigInteger : $unsignedInteger,
             'bool', 'boolean', 'year' => new IntegerType,
-            // Unlike upstream's float type, decimals fetch as strings to keep their precision.
+            // Decimals fetch as strings to preserve precision.
             'decimal', 'dec', 'numeric', 'fixed' => $this->numericString(),
             'float', 'double', 'double precision', 'real' => new FloatType,
             'enum' => $this->labels($type->values),
-            // Unlike upstream's labels, a set holds a comma-joined combination of them.
+            // A set can contain several comma-separated labels.
             'char', 'varchar', 'character', 'character varying', 'nchar', 'nvarchar', 'tinytext', 'text',
             'mediumtext', 'longtext', 'json', 'date', 'datetime', 'timestamp', 'time', 'set', 'uuid', 'inet4',
             'inet6' => new StringType,
@@ -238,9 +237,9 @@ class DataTypeToPhpTypeConverter
             $name === 'bool' => new BooleanType,
             in_array($name, ['int2', 'int4', 'int8'], true) => new IntegerType,
             in_array($name, ['float4', 'float8'], true) => new FloatType,
-            // Unlike upstream's float type, numeric fetches as a string, which can hold NaN and Infinity.
+            // PostgreSQL numeric strings can include NaN and Infinity.
             $name === 'numeric' => new StringType,
-            // Unlike upstream's string type, PDO fetches bytea as a stream.
+            // PDO fetches bytea as a stream.
             $name === 'bytea' => new ResourceType,
             in_array($name, self::POSTGRES_TEXT_TYPES, true) => new StringType,
             default => null,
@@ -277,7 +276,7 @@ class DataTypeToPhpTypeConverter
             str_contains($name, 'char') || str_contains($name, 'clob') || str_contains($name, 'text') => new StringType,
             str_contains($name, 'blob') => ['readable' => new StringType, 'writable' => $this->binaryInput()],
             str_contains($name, 'real') || str_contains($name, 'floa') || str_contains($name, 'doub') => new FloatType,
-            // Unlike upstream's float type, numeric affinity stores whole numbers as integers.
+            // Numeric affinity stores whole numbers as integers.
             in_array($name, ['numeric', 'decimal'], true) => [
                 'readable' => TypeCombinator::union(new FloatType, new IntegerType),
                 'writable' => $this->decimalInput($this->numericString()),

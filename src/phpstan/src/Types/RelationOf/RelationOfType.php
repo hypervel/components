@@ -64,7 +64,7 @@ class RelationOfType implements CompoundType, LateResolvableType
             );
         }
 
-        // Unlike upstream's benevolent union, a callback for several possible relations must accept each of them.
+        // A callback must accept every possible relation.
         $relation = TypeCombinator::union(...$relations);
 
         // Eager loading creates the relation on a fresh model instance.
@@ -74,9 +74,8 @@ class RelationOfType implements CompoundType, LateResolvableType
     /**
      * Resolve the relationships the paths name.
      *
-     * Unlike upstream, a path that does not resolve is unknown rather than missing, kept beside the
-     * paths that do: the name can be a non-constant string, belong to an abstract model, or name a
-     * relation that resolveRelationUsing() registers at boot.
+     * Keep unresolved paths alongside known relations. A dynamic name or a relation
+     * registered at boot may still resolve at runtime.
      *
      * @internal
      *
@@ -107,8 +106,6 @@ class RelationOfType implements CompoundType, LateResolvableType
 
     /**
      * Follow a dotted relation path, ignoring a column list after a colon.
-     *
-     * Unlike upstream, a model alternative without the relation is unknown, as a path that does not resolve is.
      *
      * @return array{null|Type, bool} the relationship type of the alternatives the path resolves for, and whether
      *                                any does not resolve
@@ -172,8 +169,7 @@ class RelationOfType implements CompoundType, LateResolvableType
      */
     public function getReferencedTemplateTypes(TemplateTypeVariance $positionVariance): array
     {
-        // Unlike upstream, the inner types are invariant, as a relation's declaring model is, so a `*` argument
-        // resolves as it does there instead of to never in a parameter.
+        // Match the declaring model's invariance so wildcard arguments work in parameter positions.
         $variance = $positionVariance->compose(TemplateTypeVariance::createInvariant());
 
         return array_merge(

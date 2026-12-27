@@ -50,9 +50,7 @@ class Composer
     /**
      * The cached Composer autoloader instance.
      *
-     * Static because AOP proxy generation needs autoloader access
-     * during bootstrap, before the container is available. This is
-     * Hypervel-specific — Laravel doesn't manage the autoloader.
+     * AOP proxy generation needs autoloader access before the container is available.
      */
     protected static ?ClassLoader $classLoader = null;
 

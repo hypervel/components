@@ -74,7 +74,7 @@ trait InteractsWithExceptionHandling
             ? $currentExceptionHandler->handler()
             : $currentExceptionHandler;
 
-        // @TODO: Inline as Laravel's anonymous class again once the minimum supported PHPStan reads PHPDoc on anonymous classes declared in traits used from other files.
+        // @TODO: Inline the anonymous class once PHPStan reads PHPDoc on anonymous classes declared in traits used from other files.
         $exceptionHandler = new PassthroughExceptionHandler($this->originalExceptionHandler, $except);
 
         $this->replaceExceptionHandler($currentExceptionHandler, $exceptionHandler);

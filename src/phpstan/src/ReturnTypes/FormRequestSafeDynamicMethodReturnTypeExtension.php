@@ -17,7 +17,7 @@ use function count;
 use function str_contains;
 
 /**
- * Hypervel: registered for FormRequest and the Validator contract, whose safe() is the same operation.
+ * FormRequest and the Validator contract share the same safe() behavior.
  */
 class FormRequestSafeDynamicMethodReturnTypeExtension implements DynamicMethodReturnTypeExtension
 {
@@ -74,18 +74,18 @@ class FormRequestSafeDynamicMethodReturnTypeExtension implements DynamicMethodRe
             foreach ($constantArray->getValueTypes() as $keyType) {
                 $keys = $keyType->getConstantStrings();
 
-                // Hypervel: a non-constant key can name any input, so the shape is unknown.
+                // A dynamic key can select any input.
                 if ($keys === []) {
                     return null;
                 }
 
                 foreach ($keys as $constantString) {
-                    // Hypervel: only() nests dotted keys and expands wildcards.
+                    // only() nests dotted keys and expands wildcards.
                     if (str_contains($constantString->getValue(), '.') || str_contains($constantString->getValue(), '*')) {
                         return null;
                     }
 
-                    // Hypervel: optional, because only() omits a key the validated input does not contain.
+                    // only() omits keys missing from the validated input.
                     $builder->setOffsetValueType($constantString, new MixedType, true);
                 }
             }

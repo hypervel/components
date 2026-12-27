@@ -30,8 +30,6 @@ trait HidesAttributes
      */
     protected array $visible = [];
 
-    // PHP inherits $hidden and $visible without Laravel's initializeHidesAttributes().
-
     /**
      * Get the hidden attributes for the model.
      *
@@ -120,7 +118,7 @@ trait HidesAttributes
      */
     public function makeVisible(array|string|null $attributes): static
     {
-        // Unlike Laravel, a null names no attribute: as a name of its own it breaks the next serialization.
+        // A lone null supplies no attribute names.
         $attributes = is_array($attributes) || ($attributes === null && func_num_args() === 1) ? (array) $attributes : func_get_args();
 
         $this->hidden = array_diff($this->hidden, $attributes);
@@ -151,7 +149,7 @@ trait HidesAttributes
      */
     public function makeHidden(array|string|null $attributes): static
     {
-        // Unlike Laravel, a null names no attribute: as a name of its own it breaks the next serialization.
+        // Storing null as a hidden attribute name breaks serialization.
         $this->hidden = array_values(array_unique(array_merge(
             $this->hidden,
             is_array($attributes) || ($attributes === null && func_num_args() === 1) ? (array) $attributes : func_get_args()

@@ -302,8 +302,8 @@ class PdoConnection extends Connection
     /**
      * Run a statement of the given kind as run() does, without a callback.
      *
-     * Laravel hands every statement to run() as a closure. This is the same frame with the statement
-     * called directly, which skips run() and runQueryCallback(), so only a class that inherits both uses it.
+     * Executing the statement directly avoids a closure but bypasses run() and
+     * runQueryCallback(). Use this path only when both methods are inherited.
      *
      * @param self::KIND_* $kind
      * @param array<array-key, mixed> $bindings
@@ -459,7 +459,7 @@ class PdoConnection extends Connection
             } elseif ($value instanceof BinaryParameter) {
                 $statement->bindValue($parameter, $value->value, PDO::PARAM_LOB);
             } else {
-                // Unlike Laravel's implicit PDO conversion, preserve float precision before binding as text.
+                // Preserve float precision before binding as text.
                 if (is_float($value) && is_finite($value)) {
                     $value = Number::toString($value);
                 }
@@ -604,10 +604,6 @@ class PdoConnection extends Connection
     {
         return $this->readPdo;
     }
-
-    // Laravel's direct-PDO methods, including getDirectPdo(), are intentionally omitted.
-    // Direct endpoints use named connections so their pools own the handles and cleanup;
-    // migrations select that connection through migrations_connection.
 
     /**
      * Resolve the current write PDO without synchronizing session state.

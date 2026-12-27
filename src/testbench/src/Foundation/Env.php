@@ -63,7 +63,7 @@ class Env extends \Hypervel\Support\Env
         }
 
         if (is_bool($value)) {
-            // Raw environment consumers do not recognize Laravel's parenthesized booleans.
+            // Raw environment readers do not recognize parenthesized booleans.
             return $value === true ? 'true' : 'false';
         }
 

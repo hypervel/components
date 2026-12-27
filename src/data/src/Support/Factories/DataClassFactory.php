@@ -245,7 +245,7 @@ class DataClassFactory
      * Get the constructor parameters that receive raw input without a public data property.
      *
      * These are non-promoted parameters without a matching property. A non-public promoted parameter is the
-     * object's own state, so input never reaches it, as in Spatie.
+     * object's own state, so input never reaches it.
      *
      * @param array<string, DataParameter> $parameters
      * @param array<string, ReflectionProperty> $properties

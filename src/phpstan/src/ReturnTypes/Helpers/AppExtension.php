@@ -42,8 +42,7 @@ class AppExtension implements DynamicFunctionReturnTypeExtension
         FuncCall $functionCall,
         Scope $scope,
     ): ?Type {
-        // A missing or null abstract keeps the helper's declared Application return,
-        // so upstream's separate no-argument branch is unnecessary.
+        // A missing or null abstract keeps the declared Application return type.
         return $this->appMakeHelper->resolveTypeFromCall($functionCall, $scope);
     }
 }

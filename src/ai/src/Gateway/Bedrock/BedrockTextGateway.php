@@ -407,7 +407,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         'input' => '',
                     ];
 
-                    // Unlike upstream, keep the synthetic structured-output tool internal when generateStreamStep() is called with a schema.
+                    // The tool used to produce structured output is internal to the gateway.
                     if (! ($structured && $pendingToolCalls[$currentBlockIndex]['name'] === self::STRUCTURED_OUTPUT_TOOL)) {
                         yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentBlockIndex]['id'], $pendingToolCalls[$currentBlockIndex]['name']);
                     }

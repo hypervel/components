@@ -42,12 +42,9 @@ use function sprintf;
  * model deleted in the meantime then surfaces as a `ModelNotFoundException`
  * instead of the job operating on stale data.
  *
- * Unlike upstream, which checks only public properties, every non-static
- * property counts, including a parent's private ones, because PHP serializes
- * them all. Properties typed against a model or an Eloquent collection (including
- * nullable unions) count, as `SerializesModels` converts both. An inherited
- * `SerializesModels` (used by the class, a parent, or another trait) satisfies
- * the rule, and a job with its own `__serialize()` decides its payload itself.
+ * PHP serializes all instance properties, including a parent's private ones.
+ * SerializesModels handles both models and Eloquent collections. A custom
+ * __serialize() controls the payload itself.
  *
  * @implements Rule<InClassNode>
  */

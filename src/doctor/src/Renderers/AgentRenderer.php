@@ -29,9 +29,7 @@ class AgentRenderer
     /**
      * Build the agent-optimized report payload.
      *
-     * Follows the agent-optimized output convention established by Laravel
-     * PAO: aggregate counts up front and only actionable outcomes itemized,
-     * so agents get a minimal, parseable report.
+     * Report aggregate counts first and itemize only actionable outcomes.
      *
      * @return array<string, mixed>
      */

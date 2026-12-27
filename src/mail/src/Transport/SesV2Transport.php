@@ -67,8 +67,8 @@ class SesV2Transport extends AbstractTransport implements Stringable
                 array_merge(
                     $options,
                     [
-                        // SES v2 drops Laravel's v1-only Source field. Keep the raw sender headers;
-                        // the envelope sender may be a Return-Path, not the FromEmailAddress identity.
+                        // Preserve raw sender headers. The envelope sender can be a Return-Path
+                        // that differs from the FromEmailAddress identity.
                         'Destination' => [
                             'ToAddresses' => (new Collection($message->getEnvelope()->getRecipients()))
                                 ->map

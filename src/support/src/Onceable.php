@@ -89,8 +89,7 @@ class Onceable
             return null;
         }
 
-        // Reuse the reflection for captures and called class on this frequently used path. Native
-        // reflection provides both, so Laravel's ReflectionClosure subclass is not needed.
+        // Reuse the reflection for both captures and the called class.
         $reflection = $callable instanceof Closure ? new ReflectionFunction($callable) : null;
 
         $uses = [];

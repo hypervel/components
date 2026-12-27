@@ -120,8 +120,8 @@ class EventHandler
         $channel = $channels->findOrCreate($channel);
 
         try {
-            // Unlike upstream, a client may name a user only in data that its private or presence channel
-            // auth signs, since pruning and user termination identify connections by user_id.
+            // Only trust a user ID signed during private or presence channel authorization.
+            // Pruning and user termination use it to identify connections.
             if (isset($decodedData['user_id'])
                 && ! ($channel instanceof PrivateChannel || $channel instanceof PrivateCacheChannel || $channel instanceof PresenceCacheChannel)) {
                 unset($decodedData['user_id']);

@@ -15,8 +15,8 @@ class Verified
     /**
      * Create a new event instance.
      *
-     * Laravel documents a MustVerifyEmail user, but explicit verification also
-     * dispatches this event for authenticated users that only use the trait.
+     * Explicit verification can also dispatch this event for authenticated users
+     * that use the trait without implementing MustVerifyEmail.
      *
      * @param Authenticatable|MustVerifyEmail $user the verified user
      */

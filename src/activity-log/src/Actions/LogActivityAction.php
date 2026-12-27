@@ -50,9 +50,6 @@ class LogActivityAction
         static::$beforeLoggingCallbacks[] = $callback;
     }
 
-    // REMOVED: clearBeforeLoggingCallbacks() duplicated package test cleanup;
-    // flushState() is the single reset for this worker-lifetime registry.
-
     /**
      * Prepare and persist an activity.
      */
@@ -122,9 +119,8 @@ class LogActivityAction
      */
     protected function save(ActivityContract&Model $activity): void
     {
-        // REMOVED: Spatie defers to the subject's transaction across connections.
-        // Only the activity connection owns this write. Atomic audits share the
-        // subject's transaction; durable delivery to another database needs an outbox.
+        // Atomic audits must share the subject's transaction. Durable delivery
+        // to another database needs an outbox.
         $tenancy = $this->configuration->tenancyIntegration();
 
         // A later flush cannot write on behalf of the import finalizer.

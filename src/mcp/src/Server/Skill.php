@@ -260,7 +260,6 @@ abstract class Skill implements Arrayable
      */
     protected function parse(string $contents): array
     {
-        // Use hypervel/yaml (YAML 1.2 core schema) instead of symfony/yaml as in upstream Laravel.
         $parts = Frontmatter::split($contents);
 
         if (! $parts->hasFrontmatter()) {

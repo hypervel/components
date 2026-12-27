@@ -74,8 +74,7 @@ class Sender
         $httpRequest
             ->withHeaders($hooked?->getHeaders() ?? HeaderNormalizer::normalize($pendingRequest->headers()))
             ->withRequestMiddleware(function (RequestInterface $request) use ($pendingRequest, $uri, &$hooked, &$leftOrigin): RequestInterface {
-                // Upstream Saloon forwards custom authentication headers on redirects: Guzzle strips only
-                // Authorization and Cookie. Remove the remaining credentials before PSR hooks sign the request.
+                // Guzzle strips Authorization and Cookie. Remove custom credentials before PSR hooks sign the redirect.
                 $leftOrigin = $leftOrigin || UriComparator::isCrossOrigin($uri, $request->getUri());
 
                 if ($leftOrigin) {

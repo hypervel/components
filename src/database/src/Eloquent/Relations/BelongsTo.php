@@ -239,10 +239,8 @@ class BelongsTo extends Relation
                 continue;
             }
 
-            // Unlike Laravel, keys that are all integers or all strings are deduplicated as they are
-            // gathered, so only the distinct keys are sorted. Any other mix takes Laravel's steps.
-            // The keys are the same; their order can differ only for strings PHP cannot order
-            // consistently, such as '9', '10' and '5a', where Laravel's order follows the models.
+            // Deduplicate homogeneous integer or string keys before sorting. Mixed types
+            // need a separate pass because PHP coerces array keys.
             if ($integers && is_int($value)) {
                 $strings = false;
                 $keys[$value] = $value;

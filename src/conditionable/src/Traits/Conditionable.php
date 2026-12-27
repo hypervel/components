@@ -34,7 +34,7 @@ trait Conditionable
             return (new HigherOrderWhenProxy($this))->condition($value);
         }
 
-        // Both when() and unless() allow a default without a primary callback. Laravel can call null here.
+        // Both when() and unless() allow a default without a primary callback.
         $callback = $value ? $callback : $default;
 
         /** @var null|TWhenReturnType $result */

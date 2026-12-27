@@ -191,8 +191,7 @@ class Registrar
                 ->name('mcp.oauth.protected-resource');
         }
 
-        // REMOVED: Passport owns authorization-server metadata, including issuer-path discovery.
-
+        // Passport publishes the authorization server metadata for each issuer.
         Router::get('/.well-known/oauth-protected-resource/{path}', static function (Route $route): JsonResponse {
             $path = $route->parameter('path');
 
@@ -207,8 +206,6 @@ class Registrar
                 ->middleware([...config()->array('passport.middleware'), 'throttle:passport']);
         }
     }
-
-    // REMOVED: authorizationServerMetadata(); use Passport's selected server metadata.
 
     /**
      * Get discovery metadata for a protected resource.

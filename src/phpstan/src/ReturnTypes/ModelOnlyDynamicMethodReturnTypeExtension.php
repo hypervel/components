@@ -186,8 +186,7 @@ class ModelOnlyDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
     /**
      * Return the type getAttribute() reads for the key.
      *
-     * Unlike upstream, an unknown key reads as mixed rather than null, as the property does: the
-     * value can be a selected alias that no column or accessor declares.
+     * An unknown key may be a selected alias, so its value is mixed.
      */
     private function attributeType(Type $model, string $name, Scope $scope): Type
     {

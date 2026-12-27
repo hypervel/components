@@ -140,9 +140,6 @@ abstract class Factory
      */
     public static string $namespace = 'Database\Factories\\';
 
-    // REMOVED: Laravel's deprecated singular model-name resolver is omitted;
-    // use the class-keyed modelNameResolvers map.
-
     /**
      * The default model name resolvers.
      *
@@ -315,8 +312,7 @@ abstract class Factory
             return $model;
         });
 
-        // Unlike Laravel, use the model's own collection rather than a plain Eloquent collection, as make() does
-        // for a count. Like make(), build it without automatic eager loading.
+        // Match make() by using the model's collection without automatic eager loading.
         return Model::withoutAutomaticallyEagerLoadingRelationships(
             fn () => $this->newModel()->newCollection($models->all()),
         );
@@ -449,7 +445,7 @@ abstract class Factory
      */
     public function make(callable|array $attributes = [], ?Model $parent = null): EloquentCollection|Model
     {
-        // Unlike Laravel, which toggles the worker-wide setting, suppress it only for this coroutine.
+        // Suppress eager loading only for this coroutine.
         return Model::withoutAutomaticallyEagerLoadingRelationships(function () use ($attributes, $parent) {
             if (! empty($attributes)) {
                 return $this->state($attributes)->make([], $parent);
@@ -498,8 +494,7 @@ abstract class Factory
             return $model;
         });
 
-        // Unlike Laravel, use the model's own collection rather than a plain Eloquent collection, as make() does
-        // for a count. Like make(), build it without automatic eager loading.
+        // Match make() by using the model's collection without automatic eager loading.
         return Model::withoutAutomaticallyEagerLoadingRelationships(
             fn () => $this->newModel()->newCollection($models->all()),
         );

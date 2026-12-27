@@ -144,8 +144,7 @@ trait InteractsWithPivotTable
         // First we need to attach any of the associated models that are not currently
         // in this joining table. We'll spin through the given IDs, checking to see
         // if they exist in the array of current ones, and if not we will insert.
-        // Unlike Laravel, the keys of ordinary pivots are read without building pivot models.
-        // A timestamp key and a custom pivot still go through the model's conversions.
+        // Only timestamp keys and custom pivots need the pivot model's conversions.
         $current = $this->createsDefaultPivots()
             && ! in_array($this->relatedPivotKey, $this->pivotTimestamps ?? [
                 $this->parent->getCreatedAtColumn(), $this->parent->getUpdatedAtColumn(),
@@ -850,7 +849,7 @@ trait InteractsWithPivotTable
                 ->all();
         }
 
-        // Unlike Laravel, a single enum or date stays one ID instead of becoming an array of its properties.
+        // An array cast would split an enum or date into its properties.
         return Arr::wrap($value);
     }
 
@@ -878,7 +877,7 @@ trait InteractsWithPivotTable
      */
     protected function castKey(mixed $key): mixed
     {
-        // Unlike Laravel, the primary key's type isn't assumed for another related column.
+        // A related column can have a different type from the primary key.
         return Model::normalizeKeyValue($key, $this->related->getColumnKeyType($this->relatedKey));
     }
 

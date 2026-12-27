@@ -52,7 +52,7 @@ class AbortIfFunctionTypeSpecifyingExtension implements FunctionTypeSpecifyingEx
     ): SpecifiedTypes {
         $args = $node->getArgs();
 
-        // Hypervel: an unpacked first argument is the whole argument array, not the condition.
+        // An unpacked argument holds the whole argument array.
         if ($args === [] || $args[0]->unpack) {
             return new SpecifiedTypes;
         }

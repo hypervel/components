@@ -30,10 +30,9 @@ use function array_all;
  * It is functionally equivalent to simply use the constructor:
  * new User()
  *
- * Unlike upstream, the rule reports only models whose construction it can show is unchanged. make() also
- * builds the model's query, whose global scopes can change the model it makes (an extend() calling
- * withAttributes()), and pins the model to the query's connection, while the constructor leaves a default
- * connection to resolve later. So it reports plain models with a fixed connection, made on an exact class.
+ * make() applies global scopes that can set model attributes and pins the query's
+ * connection. Only suggest direct construction for an exact model class with a
+ * fixed connection and equivalent initialization.
  *
  * @implements Rule<StaticCall>
  */

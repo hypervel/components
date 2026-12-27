@@ -175,8 +175,7 @@ class SyncQueue extends Queue
             /** @var DatabaseTransactionsManager $transactions */
             $transactions = $this->container->make('db.transactions');
 
-            // Unlike Laravel's late capture, preserve dispatch-time data and context
-            // before the caller changes them, as the other queue drivers do.
+            // Snapshot the payload and context at dispatch, before the caller can change them.
             $payload = $this->createPayload($job, $queue, $data);
 
             $this->deferEnqueueAfterCommit(

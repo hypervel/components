@@ -16,9 +16,8 @@ use PHPStan\Type\Type;
 use function in_array;
 
 /**
- * Upstream types every disk as FilesystemAdapter. Pooled and custom disks are other
- * filesystems, so each disk is typed from the booted configuration instead, and
- * cloud() is not supported.
+ * Infer disk types from the booted configuration because pooled and custom disks
+ * can return other filesystem implementations.
  */
 #[AutowiredService]
 class StorageDynamicStaticMethodReturnTypeExtension implements DynamicStaticMethodReturnTypeExtension

@@ -16,7 +16,6 @@ use SensitiveParameter;
  * Keep custom credentials removed after a redirect leaves their configured origin.
  *
  * Guzzle strips Authorization and Cookie, but other headers can also carry credentials.
- * Laravel MCP forwards those headers; redirects remain supported here without exposing them.
  */
 class RestrictHeadersToOrigin
 {

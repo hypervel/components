@@ -365,8 +365,6 @@ class Event
         }
     }
 
-    // REMOVED: buildCommand(); Artisan tasks run in-process, and exec() uses Symfony Process directly.
-
     /**
      * Determine if the given event should run based on the Cron expression.
      */
@@ -415,8 +413,7 @@ class Event
             $date = $date->setTimezone($this->timezone);
         }
 
-        // Laravel passes a formatted string, which is read in the application's timezone and
-        // matches the wrong times around that timezone's daylight saving changes
+        // Passing a formatted string loses the event timezone and shifts runs at daylight saving transitions.
         return (new CronExpression($this->expression))->isDue($date);
     }
 

@@ -578,8 +578,7 @@ class Validator implements ValidatorContract
             return $this;
         }
 
-        // Unlike Laravel, store the callback itself. A closure over the validator would keep it in memory until
-        // PHP next collects cycles.
+        // A closure over the validator would keep it alive until the next cycle collection.
         $this->after[] = $callback;
 
         return $this;
@@ -773,7 +772,7 @@ class Validator implements ValidatorContract
             if ($possibleExclusionPrefixes !== []
                 && $this->hasAttributeAncestorInSet($attribute, $possibleExclusionPrefixes)
             ) {
-                // Laravel removes an excluded descendant at its rule-map position.
+                // An excluded descendant is removed at its position in the rule map.
                 // Each possible prefix is also pre-excluded or unresolved, so presence
                 // planning already declines this plan and every deeper descendant.
                 $dataMayDiffer = true;
@@ -1171,8 +1170,7 @@ class Validator implements ValidatorContract
      */
     protected function shouldBeExcluded(string $attribute): bool
     {
-        // Unlike Laravel's explode() loop, this skips the ancestor walk when nothing
-        // is excluded and avoids splitting every attribute into a segment array.
+        // Avoid splitting every attribute into segments when checking excluded ancestors.
         return isset($this->excludeAttributes[$attribute])
             || ($this->excludeAttributes !== []
                 && $this->hasAttributeAncestorInSet($attribute, $this->excludeAttributes));
@@ -1327,7 +1325,7 @@ class Validator implements ValidatorContract
      */
     protected function validateAttribute(string $attribute, array|object|string $rule): void
     {
-        // Unlike Laravel, restore the enclosing rule when a subclass validates a nested attribute.
+        // A subclass can validate a nested attribute before the enclosing rule finishes.
         $outerRule = $this->currentRule;
         $outerDatabaseRule = $this->dispatchedDatabaseRule;
         $outerConditions = $this->currentRuleConditions;
@@ -1392,8 +1390,7 @@ class Validator implements ValidatorContract
             $this->dispatchedDatabaseRule = null;
 
             if (! $passes) {
-                // Database rules execute from their header and typed conditions, but failed()
-                // and message replacers receive the complete parameter list as in Laravel.
+                // Database rules execute typed conditions, but failed() and message replacers need the full parameter list.
                 // @phpstan-ignore argument.type (a rule object that is not a rule contract was wrapped or compiled before validation)
                 $this->addFailure($attribute, $rule, match (true) {
                     $declaration instanceof DatabaseRulePlan => $declaration->failureParameters($parameters),
@@ -1452,7 +1449,7 @@ class Validator implements ValidatorContract
      */
     protected function getPrimaryAttribute(string $attribute): string
     {
-        // One reverse map answers in a single lookup; Laravel's per-pattern sets still scan every wildcard.
+        // The reverse map avoids scanning every wildcard pattern.
         return $this->getImplicitAttributeMap()[$attribute] ?? $attribute;
     }
 
@@ -1630,7 +1627,7 @@ class Validator implements ValidatorContract
     /**
      * Validate an attribute using a custom rule object.
      */
-    protected function validateUsingCustomRule(string $attribute, mixed $value, Rule $rule): void // @phpstan-ignore parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+    protected function validateUsingCustomRule(string $attribute, mixed $value, Rule $rule): void // @phpstan-ignore parameter.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
     {
         $attributeWithPlaceholders = $attribute;
 
@@ -1659,14 +1656,14 @@ class Validator implements ValidatorContract
             $rule->setData($this->data);
         }
 
-        if (! $rule->passes($attribute, $value)) { // @phpstan-ignore method.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+        if (! $rule->passes($attribute, $value)) { // @phpstan-ignore method.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
             $ruleClass = $rule instanceof InvokableValidationRule
                 ? get_class($rule->invokable())
                 : $rule::class;
 
             $this->failedRules[$originalAttribute][$ruleClass] = [];
 
-            $messages = $this->getFromLocalArray($attributeWithPlaceholders, $ruleClass) ?? $rule->message(); // @phpstan-ignore method.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+            $messages = $this->getFromLocalArray($attributeWithPlaceholders, $ruleClass) ?? $rule->message(); // @phpstan-ignore method.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 
             $messages = $messages ? (array) $messages : [$ruleClass];
 
@@ -2003,7 +2000,6 @@ class Validator implements ValidatorContract
     {
         $encodedRules = [];
 
-        // A loop replaces upstream's collection pipeline, which every validator ran when it was built.
         foreach ($rules as $key => $value) {
             $encodedRules[static::encodeAttributeWithPlaceholder((string) $key)] = $value instanceof Arrayable
                 ? $value->toArray()

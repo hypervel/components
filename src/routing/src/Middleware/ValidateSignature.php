@@ -90,7 +90,6 @@ class ValidateSignature
             array_shift($args);
         }
 
-        // Laravel also reads an $except property from subclasses written for its older application skeletons.
         return [$relative, array_merge($this->ignore, $args, static::$neverValidate)];
     }
 

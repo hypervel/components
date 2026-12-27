@@ -255,8 +255,7 @@ class ThrottleRequests
      */
     protected function buildException(Request $request, LimitResult $result, ?callable $responseCallback = null): ThrottleRequestsException|HttpResponseException
     {
-        // The atomic decision retains real unused capacity on weighted denials;
-        // Laravel's split retry path reports zero remaining instead.
+        // A weighted request can be denied with capacity remaining.
         $headers = $this->getHeaders(
             $result->limit(),
             $result->remaining(),
@@ -305,7 +304,4 @@ class ThrottleRequests
 
         return $headers;
     }
-
-    // Laravel's formatIdentifier() and shouldHashKeys() opt-out are omitted;
-    // the rate-limiter package always hashes the complete policy identity.
 }

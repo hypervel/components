@@ -708,8 +708,7 @@ class MySqlGrammar extends Grammar
      */
     protected function compileTableWithIndexHint(Builder $query, string $table): string
     {
-        // Unlike Laravel, writes honor requested indexes: a scan can lock
-        // unrelated rows even when the predicate names only specific IDs.
+        // Honor index hints on writes because a scan can lock unrelated rows.
         return $query->indexHint === null ? $table : $table . ' ' . $this->compileIndexHint($query, $query->indexHint);
     }
 

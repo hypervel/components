@@ -190,9 +190,6 @@ class Blueprint
     {
     }
 
-    // REMOVED: Laravel's deprecated commandsNamed() helper is omitted;
-    // filter getCommands() when command inspection is needed.
-
     /**
      * Add the commands that are implied by the blueprint's state.
      */
@@ -1517,8 +1514,6 @@ class Blueprint
         return $this->addColumn('geography', $column, ['subtype' => $subtype, 'srid' => $srid]);
     }
 
-    // REMOVED: SQL Server-only computed(); use virtualAs() or storedAs() on a typed column.
-
     /**
      * Create a new vector column on the table.
      *
@@ -1903,9 +1898,6 @@ class Blueprint
         return $this->grammar;
     }
 
-    // REMOVED: Laravel's deprecated getPrefix() forwarding is omitted;
-    // use the connection's getTablePrefix() method.
-
     /**
      * Get the columns on the blueprint.
      *
@@ -1956,9 +1948,6 @@ class Blueprint
             return ! $column->change;
         });
     }
-
-    // REMOVED: Laravel's deprecated getChangedColumns() helper is omitted;
-    // filter getColumns() by each definition's change flag.
 
     /**
      * Get the default time precision.

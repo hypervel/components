@@ -321,7 +321,6 @@ class AgentUserInteraction
             'content' => $content,
             ...($denied || $failed ? ['error' => $content] : []),
             ...($denied ? ['metadata' => ['denied' => true]] : []),
-            // Unlike upstream, the data a tool returned for the client is sent to AG-UI clients too...
             ...(! $denied && isset($toolResult['data']) ? ['metadata' => ['data' => $toolResult['data']]] : []),
         ];
     }
@@ -460,7 +459,7 @@ class AgentUserInteraction
         $error = $message['error'] ?? $message['metadata']['error'] ?? null;
         $denied = ($message['metadata']['denied'] ?? false) === true;
 
-        // Unlike upstream, the tool message id is not used as the result id: clients assign message ids and hydration composes them, so calls and results pair on toolCallId instead.
+        // Clients choose message IDs, so pair results with calls by toolCallId.
         return new ToolResult(
             id: $id,
             name: $call->name ?? '',

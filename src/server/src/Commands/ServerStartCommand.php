@@ -35,9 +35,6 @@ use function substr_count;
 #[AsCommand(name: 'serve', description: 'Start Hypervel servers.')]
 class ServerStartCommand extends SymfonyCommand
 {
-    // Laravel's ServeCommand subprocess and output-parser helpers are omitted;
-    // ServerFactory starts Swoole directly.
-
     public function __construct(protected Application $application)
     {
         parent::__construct('serve');

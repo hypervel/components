@@ -24,7 +24,7 @@ use function in_array;
 use function is_subclass_of;
 use function str_replace;
 
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Enum implements Rule, Stringable, ValidatorAwareRule, Transient
 {
     use Conditionable;

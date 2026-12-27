@@ -459,8 +459,6 @@ class DatabaseBatchRepository implements PrunableBatchRepository
         return ($this->unserialize($parent->lockForUpdate()->value('options'))['allowFailures'] ?? false) === true;
     }
 
-    // REMOVED: updateAtomicValues() locked only the parent. Accounting now claims the job and updates both rows in one transaction.
-
     /**
      * Mark the batch that has the given ID as finished.
      */
@@ -727,12 +725,10 @@ class DatabaseBatchRepository implements PrunableBatchRepository
     }
 
     /**
-     * Get the underlying database connection.
+     * Resolve the current coroutine's connection. The repository is shared by the worker.
      */
     public function getConnection(): ConnectionInterface
     {
         return $this->resolver->connection($this->connection);
     }
-
-    // REMOVED: A mutable connection override would race across coroutines on this worker singleton.
 }

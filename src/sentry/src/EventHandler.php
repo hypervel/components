@@ -61,8 +61,7 @@ class EventHandler
         Sanctum\TokenAuthenticated::class => 'sanctumTokenAuthenticated',
     ];
 
-    // Upstream's Octane handlers are not ported: each request runs in its own coroutine
-    // with its own scope and transaction name, and the request context flushes its events.
+    // Each request coroutine owns its scope and transaction name and flushes its own events.
 
     /**
      * Indicates if we should add SQL queries to the breadcrumbs.

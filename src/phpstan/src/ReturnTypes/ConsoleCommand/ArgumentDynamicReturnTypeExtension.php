@@ -44,7 +44,6 @@ class ArgumentDynamicReturnTypeExtension implements DynamicMethodReturnTypeExten
      */
     public function isMethodSupported(MethodReflection $methodReflection): bool
     {
-        // Unlike upstream, a command's own override keeps its declaration.
         return in_array($methodReflection->getName(), ['argument', 'arguments'], true)
             && $methodReflection->getDeclaringClass()->getName() === Command::class;
     }
@@ -59,7 +58,7 @@ class ArgumentDynamicReturnTypeExtension implements DynamicMethodReturnTypeExten
         MethodCall $methodCall,
         Scope $scope,
     ): ?Type {
-        // Upstream reads the enclosing class, which mistypes calls on another command.
+        // The receiving command can differ from the enclosing class.
         $commands = $this->consoleApplicationResolver->findCommandsForType($scope->getType($methodCall->var), $scope);
 
         if ($commands === []) {
@@ -100,7 +99,7 @@ class ArgumentDynamicReturnTypeExtension implements DynamicMethodReturnTypeExten
                 }
             }
 
-            // Upstream added the partial union for each command, so the result depended on their order.
+            // Use the default only after checking every command.
             $returnTypes[] = count($argTypes) > 0 ? TypeCombinator::union(...$argTypes) : $defaultReturnType;
         }
 

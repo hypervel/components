@@ -59,16 +59,8 @@ use function trim;
 /**
  * Algolia search engine implementation (v4 client).
  *
- * Uses the Algolia\AlgoliaSearch\Api\SearchClient (v4) flat API. The v3
- * split-concrete-class layout from Laravel is collapsed into this single
- * class because Hypervel only supports Algolia v4.
- *
- * Identify headers (X-Forwarded-For, X-Algolia-UserToken) are computed per
- * request and passed as per-call request options rather than baked into
- * default client headers at construction time. This is the deliberate
- * divergence from Laravel's EngineManager::defaultAlgoliaHeaders() which
- * cannot work correctly under a persistent-worker model where the engine
- * instance is cached across requests.
+ * The engine survives requests. Pass X-Forwarded-For and X-Algolia-UserToken
+ * with each call so a search cannot inherit another user's identity.
  */
 class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, UpdatesIndexSettings
 {

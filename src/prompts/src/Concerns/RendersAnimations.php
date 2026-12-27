@@ -16,7 +16,7 @@ trait RendersAnimations
      */
     protected function shouldRenderStatically(): bool
     {
-        // Unlike Laravel, pcntl is not checked here: spinners animate in a coroutine, and tasks check it only when they fork.
+        // Spinners run in a coroutine. Only tasks that fork need pcntl.
         return ! static::canControlTerminal();
     }
 }

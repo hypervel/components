@@ -67,8 +67,7 @@ class NoUnnecessaryEnumerableToArrayCallsRule implements Rule
             return [];
         }
 
-        // Upstream checks only the items. A collection that overrides toArray(), all() or the
-        // map() that toArray() runs may convert its items differently, as may another Enumerable.
+        // Custom toArray(), all() or map() implementations can change how items are converted.
         // The Eloquent collection's map() only changes the collection class it returns.
         foreach ($calledOnType->getObjectClassReflections() as $classReflection) {
             if (! CollectionHelper::usesFrameworkMethods($classReflection, ['toArray', 'all', 'map'])) {

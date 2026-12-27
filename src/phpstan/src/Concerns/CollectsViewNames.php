@@ -53,9 +53,6 @@ trait CollectsViewNames
     /**
      * Get the views a view argument names, one for each constant string its type allows.
      *
-     * Upstream reads only a string literal, so a view named through a constant, or each
-     * name a union allows, was not collected.
-     *
      * @return null|list<string>
      */
     private function getViewNames(?Expr $view, Scope $scope): ?array

@@ -489,8 +489,7 @@ class PostgresGrammar extends Grammar
             return "to_tsvector({$this->quoteString($language)}, {$this->wrap($column)})";
         }, $command->columns);
 
-        // Unlike Laravel, each vector of a multi-column index is coalesced, matching the query grammar's full-text
-        // expression so a null column doesn't hide the row and searches can still use the index.
+        // Match the query grammar's expression so searches use the index even when a column is null.
         if (count($columns) > 1) {
             $columns = array_map(fn (string $vector): string => "coalesce({$vector}, ''::tsvector)", $columns);
         }

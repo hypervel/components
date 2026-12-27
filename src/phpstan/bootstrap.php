@@ -31,8 +31,7 @@ try {
             $app = ApplicationResolver::resolve();
             $packageApplication = true;
         } else {
-            // Upstream continues without an application, which silently drops every
-            // boot-derived type instead of reporting the missing package dependency.
+            // Continuing without an application would silently lose every boot-derived type.
             throw new RuntimeException('No bootstrap/app.php was found. To analyze a package, install hypervel/testbench as a dev dependency.');
         }
     }

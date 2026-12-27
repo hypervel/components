@@ -36,9 +36,7 @@ class UsedViewInAnotherViewCollector
     /**
      * The directives that render views, with the view parameters of the factory method each one compiles to, by name and position.
      *
-     * Upstream matches the first quoted string after @extends and the @include directives,
-     * so @includeWhen collected part of its condition, @includeFirst only its first view,
-     * and @each none of its views.
+     * A directive can accept multiple views or a condition before the first view.
      *
      * @var array<string, array<string, int>>
      */
@@ -59,8 +57,6 @@ class UsedViewInAnotherViewCollector
     /**
      * The names of opening Blade component tags, such as `<x-alert>`, `<x-forms.input />` and
      * `<x-dashboard::panel>`, spelled as ComponentTagCompiler matches them.
-     *
-     * Upstream matches only the `x-` prefix and stops at `::`, so namespaced components lost their name.
      */
     private const string COMPONENT_TAG_REGEX = '/<\s*x[-:]([\w\-:.]+)/';
 
@@ -160,8 +156,7 @@ class UsedViewInAnotherViewCollector
      * These are the views ComponentTagCompiler::componentClass() tries: a component alias naming
      * a view, then the anonymous component views in the components directory, the registered
      * anonymous component namespaces and the registered anonymous component paths. Each one
-     * is collected, since which of them exists is decided by the rule. Upstream only collects
-     * the components directory's view, so registered components were reported as unused.
+     * is collected because the rule decides which candidates exist.
      *
      * @return list<string>
      */

@@ -60,8 +60,7 @@ class RequestUserExtension implements DynamicMethodReturnTypeExtension
             return null;
         }
 
-        // Upstream reads one constant guard name, so user('') looked up an empty name
-        // instead of the default guard that the request's user resolver uses.
+        // The request's user resolver treats an empty name as the default guard.
         $authModels = $this->authGuardHelper->getUserModels(
             $scope,
             $this->authGuardHelper->getGuardNames($methodCall->getArgs()[0] ?? null, $scope, acceptsEnums: false),

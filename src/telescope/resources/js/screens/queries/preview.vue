@@ -5,7 +5,6 @@ import { format, supportedDialects } from 'sql-formatter';
 
 hljs.registerLanguage('sql', sql);
 
-// REMOVED: the json grammar, the mongodb alias and formatQuery()'s JSON branch; Hypervel does not support MongoDB.
 const driverAliases = {
     pgsql: 'postgresql',
     sqlsrv: 'transactsql',
@@ -48,8 +47,6 @@ export default {
 
             return supportedDialects.includes(driver) ? driver : null;
         },
-
-        // REMOVED: queryLanguage(); without JSON commands, every query highlights as SQL.
     },
 };
 </script>

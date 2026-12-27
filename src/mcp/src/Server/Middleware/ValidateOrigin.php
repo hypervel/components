@@ -80,8 +80,7 @@ class ValidateOrigin
             return true;
         }
 
-        // Unlike upstream, loopback origins are not trusted implicitly: a local web app on the
-        // browser user's machine is not necessarily one the server operator trusts.
+        // An app running on the browser user's machine still needs explicit trust.
         return array_any(
             // @phpstan-ignore hypervel.untypedConfigRead (An origin may be configured as one string or a list.)
             Arr::wrap($this->config->get('mcp.allowed_origins')),

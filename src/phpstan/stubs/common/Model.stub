@@ -5,9 +5,7 @@ namespace Hypervel\Database\Eloquent;
 use Hypervel\Contracts\Database\Query\Expression;
 
 /*
- * Analyzer-only types: builder-of, model-query-of, model-property and the eager-load map types need this
- * package. The source declares the rest, including the property, save() option and increment types upstream
- * stubs.
+ * The builder-of, model-query-of, model-property and eager-load map types require this extension.
  */
 abstract class Model
 {

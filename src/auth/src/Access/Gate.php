@@ -820,9 +820,7 @@ class Gate implements GateContract
         });
 
         if ($registry !== null && ($module = $registry->forClass($class)) !== null) {
-            // Unlike Laravel, a module class is only given a policy from its own module. The
-            // candidates reach above the module's namespace, where a class with the same
-            // name belongs to another module or to the application.
+            // Searching parent namespaces can find a same-named policy outside this module.
             $candidates = $candidates->filter(fn ($policy) => $registry->forClass($policy) === $module);
         }
 

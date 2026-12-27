@@ -63,8 +63,7 @@ class BroadcastableModelEventOccurred implements ShouldBroadcast
             ? ($this->model->broadcastOn($this->event) ?: []) // @phpstan-ignore method.notFound (provided by BroadcastsEvents on the broadcasting model)
             : $this->channels;
 
-        // Unlike Laravel, wrap any HasBroadcastChannel (not just Model) so non-model
-        // broadcast channel sources accepted by onChannels() and broadcast*() resolve cleanly.
+        // onChannels() accepts any HasBroadcastChannel, including non-model sources.
         return (new Collection($channels))
             ->map(fn ($channel) => $channel instanceof HasBroadcastChannel ? new PrivateChannel($channel) : $channel)
             ->all();

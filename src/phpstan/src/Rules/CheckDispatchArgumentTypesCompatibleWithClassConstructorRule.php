@@ -62,7 +62,6 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
             return [];
         }
 
-        // Unlike upstream, the method name matches in any case, as PHP calls it.
         $calledName = $node->name->name;
         $methodName = array_find($this->getAvailableMethods(), static fn (string $method): bool => strcasecmp($method, $calledName) === 0);
 
@@ -83,7 +82,7 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
         $calledClass = $this->reflectionProvider->getClass($className);
         $dispatchableFile = $this->reflectionProvider->getClass($this->dispatchableClass)->getFileName();
 
-        // Unlike upstream, a class's own dispatch method decides its arguments itself.
+        // A custom dispatch method defines its own parameters.
         if (
             ! $calledClass->hasNativeMethod($methodName)
             || $calledClass->getNativeReflection()->getMethod($methodName)->getFileName() !== $dispatchableFile
@@ -93,9 +92,7 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
 
         $jobClassReflection = $calledClass;
 
-        // Unlike upstream, a self, static or parent call forwards late static binding, so the method
-        // constructs the calling class, or a subclass with another constructor unless the calling class
-        // is final. PHPStan's new static check also follows final and consistent constructors; this does not.
+        // Calls through self, static and parent can resolve to a subclass with a different constructor.
         if ($node->class->isSpecialClassName()) {
             $jobClassReflection = $scope->getClassReflection();
 
@@ -104,8 +101,7 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
             }
         }
 
-        // Unlike upstream, which checks only a boolean condition, the constructor also runs before a
-        // closure condition. The condition is the first positional argument, or the named one.
+        // The constructor runs even when the condition is a closure.
         if (in_array($methodName, ['dispatchIf', 'dispatchUnless'], true)) {
             $args = $node->getArgs();
 
@@ -173,8 +169,8 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
             return;
         }
 
-        // The trait calls the method from inside the class, so a non-public one is callable. It passes on
-        // the dispatch arguments' values, so, unlike upstream, a reference parameter takes any expression.
+        // The trait can call non-public methods and forwards argument values,
+        // so even a reference parameter can receive an expression.
         $scope->invokeNodeCallback(new FuncCall(new TypeExpr(new ClosureType(
             parameters: ProxiedParameterReflection::fromTargetParameters($variant->getParameters()),
             variadic: $variant->isVariadic(),
@@ -191,7 +187,6 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
      */
     private function getAvailableMethods(): array
     {
-        // Upstream's dispatchNow() is omitted: the trait has no such method.
         if ($this->dispatchableClass === Dispatchable::class) {
             return [
                 'dispatch',
@@ -202,7 +197,6 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRule implements Ru
             ];
         }
 
-        // Unlike upstream, broadcast() is checked too: it constructs the event the same way.
         if ($this->dispatchableClass === EventDispatchable::class) {
             return [
                 'dispatch',

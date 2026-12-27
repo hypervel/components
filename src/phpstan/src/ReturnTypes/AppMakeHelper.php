@@ -94,8 +94,7 @@ class AppMakeHelper
         // Not every class-string has a reflection; PHPStan reports a missing class itself.
         $class = (new ConstantStringType($abstract))->getClassStringObjectType()->getObjectClassReflections()[0] ?? null;
 
-        // A class that does not resolve to an object keeps its type. Upstream applies this to any class-string,
-        // but a runtime class alias can share a name with a service key. Only the class's own name qualifies.
+        // Only the class's own name qualifies because a runtime alias can share a name with a service key.
         if ($class === null || strcasecmp(ltrim($abstract, '\\'), $class->getName()) !== 0) {
             return new MixedType;
         }

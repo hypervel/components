@@ -28,7 +28,7 @@ class JobName
     public static function hasJobObject(array $payload): bool
     {
         // Check the marker before caller-owned data, which may still be an object in payload hooks.
-        // Unmarked payloads retain Laravel's format, including custom object-job handlers.
+        // Unmarked payloads may specify a custom object-job handler.
         return ! isset($payload['stringJob']) && isset($payload['data']['command']);
     }
 

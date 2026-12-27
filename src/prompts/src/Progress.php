@@ -208,7 +208,7 @@ class Progress extends Prompt
             $this->progress = $this->total;
         }
 
-        // Unlike Laravel, automatic redraws are limited, because each one reads the terminal size through a subprocess.
+        // Limit redraws because each terminal size check can start a subprocess.
         if (! $this->static && ($this->progress === $this->total || hrtime(true) - $this->renderedAt >= self::REDRAW_INTERVAL_NANOSECONDS)) {
             $this->render();
         }

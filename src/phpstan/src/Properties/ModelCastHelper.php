@@ -102,7 +102,7 @@ class ModelCastHelper
      */
     public function __construct(
         private ReflectionProvider $reflectionProvider,
-        // Unlike upstream, the cached parser analysis uses, which keeps method bodies for every file.
+        // The cached rich parser retains the method bodies needed for cast analysis.
         #[AutowiredParameter(ref: '@cachedRichParser')]
         private Parser $parser,
         #[AutowiredParameter]
@@ -281,7 +281,7 @@ class ModelCastHelper
      * Get the collection a collection cast reads as: the class using() selects, with its templates at their bounds,
      * or the base collection.
      *
-     * Unlike upstream, the selected class is kept. With a mapper, map() and mapInto() can return another class.
+     * Preserve the selected class because a mapper can change the result of map() or mapInto().
      *
      * @param list<string> $arguments
      */
@@ -332,8 +332,8 @@ class ModelCastHelper
     {
         $lowercase = strtolower(trim($cast));
 
-        // Hypervel: as getCastType() does, a cast other than a class or a date or decimal cast with arguments matches
-        // in lowercase, so ENCRYPTED:ARRAY is encrypted:array. A date or decimal cast with arguments matches only as written.
+        // Match getCastType() case folding. Class names and date or decimal casts
+        // with arguments keep their spelling.
         if (! $this->reflectionProvider->hasClass(explode(':', $cast)[0])
             && preg_match('/^(?:date|datetime|immutable_date|immutable_datetime|decimal):/', $lowercase) !== 1) {
             $cast = $lowercase;

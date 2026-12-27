@@ -55,8 +55,7 @@ class DevToolsServiceProvider extends ServiceProvider
         // The extension fetches entries while the app's own requests are in flight, so the entry
         // routes read the session without saving it. Saving would overwrite session data those
         // requests save, age the flash data a redirect is about to read, and record the entry
-        // URL as the app's previous URL. This replaces upstream's PreserveFlashData and
-        // PreventPreviousUrlTracking middleware, which covered only the last two.
+        // URL as the app's previous URL.
         Route::middleware([...$this->routeMiddleware(), Authorize::class])
             ->prefix('_inertia/devtools')
             ->group(function (): void {

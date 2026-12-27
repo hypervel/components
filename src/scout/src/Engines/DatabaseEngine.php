@@ -71,8 +71,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
     /**
      * The connections known to have the pg_trgm extension, keyed by connection name, database, and search path.
      *
-     * Unlike upstream, this is held on the engine, which the manager keeps for the worker lifetime, instead of in a static property.
-     *
      * @var array<string, true>
      */
     protected array $trigramExtensionInstalled = [];
@@ -187,8 +185,8 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
             $builder,
             fn (Builder $builder, array $columns, ?Closure $onTrigramFallback) => $this->orderSearchQuery($builder, $this->buildSearchQuery($builder, $columns, $onTrigramFallback))
                 ->simplePaginate($perPage, ['*'], $pageName, $page),
-            // Unlike upstream, an empty later page falls back only when the search matched nothing at all, so every page
-            // belongs to the same result set; otherwise a page past the last full-text match would return trigram matches.
+            // Fall back only when the whole search is empty. Otherwise a page beyond the last
+            // full-text match could start returning trigram matches.
             // The probe reads the first page, since pagination replaces any offset and limit on the query.
             fn (PaginatorContract $paginator, array $columns): bool => $paginator->isEmpty()
                 && ($paginator->currentPage() === 1 || ! $this->buildSearchQuery($builder, $columns)->forPage(1, 1)->exists()),
@@ -390,7 +388,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
 
                 $qualifiedColumn = $builder->model->qualifyColumn($column);
 
-                // Unlike upstream, integer keys are never matched with LIKE, since PostgreSQL has no LIKE operator for integer columns.
+                // PostgreSQL has no LIKE operator for integer columns.
                 if (in_array($qualifiedColumn, $integerKeyColumns, true)) {
                     continue;
                 }
@@ -422,8 +420,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
                     );
                 }
             } elseif (count($fullTextColumns) > 0 && $connectionType === 'pgsql') {
-                // Unlike upstream, each vector of a multi-column search is coalesced, so a null column doesn't hide the
-                // row; this matches the multi-column full-text index expression the schema grammar creates.
+                // Coalesce each vector to match the index expression and keep rows with a null column.
                 $vectors = collect($fullTextColumns)
                     ->map(fn (string $column): string => count($fullTextColumns) > 1
                         ? "coalesce({$this->tsVectorExpression($builder, $column)}, ''::tsvector)"
@@ -901,7 +898,6 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         $integerKeyColumns = $this->integerKeyColumns($builder);
 
         if ($integerKeyColumns !== []) {
-            // Unlike upstream, integer keys are excluded from prefix/full-text attributes (see addTextSearchConstraints).
             $columns = array_values(array_filter(
                 $columns,
                 fn (string $column): bool => $this->isRelationColumn($builder, $column)
@@ -1066,7 +1062,7 @@ class DatabaseEngine extends Engine implements PaginatesEloquentModelsUsingDatab
         /** @var Model&SearchableInterface $first */
         $first = $collection->first();
 
-        // Unlike upstream's modelKeys(), pluck the Scout key to match the other engines and support keyless models.
+        // The Scout key also works for models without a primary key.
         return $collection->pluck($first->getScoutKeyName());
     }
 

@@ -263,9 +263,6 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
         );
     }
 
-    // REMOVED: Laravel's scanQueueKeys(). allQueueNamesUsing() streams keys on
-    // a held connection instead of materializing a physical-key array.
-
     /**
      * Get the unique queue names using an already-held raw connection.
      *
@@ -375,9 +372,6 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
 
         return $data['createdAt'] ?? null;
     }
-
-    // REMOVED: Laravel's bulkOnClusterConnection(). enqueueBatch() owns Lua
-    // bulk dispatch for both standalone Redis and Cluster.
 
     /**
      * Prepare the payload and delay for each of the given jobs.

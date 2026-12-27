@@ -19,8 +19,7 @@ trait MatchesRequestPaths
     /**
      * Determine if the request's URL or decoded path matches one of the given patterns.
      *
-     * Laravel tries every pattern against the URL before the path. The outcome is the same
-     * here, but the URL is only assembled for a pattern that could match one.
+     * Build the full URL only for patterns that could match it.
      *
      * @param array<array-key, string> $paths
      */

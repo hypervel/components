@@ -29,8 +29,7 @@ trait UniqueByScoutKeys
         /** @var null|(Model&SearchableInterface) $firstModel */
         $firstModel = $this->models->first();
 
-        // Unlike upstream, the index and connection are part of the ID: the
-        // same keys bound for another index are a different job.
+        // The same keys targeting another index or connection belong to a different job.
         return hash('sha256', json_encode([
             $firstModel?->indexableAs(),
             $this->models->getQueueableConnection(),

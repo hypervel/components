@@ -16,7 +16,7 @@ final readonly class TlsOptions
     }
 
     /**
-     * Create TLS options from a Laravel-style stream context.
+     * Create TLS options from a stream context.
      *
      * @param array<string, mixed> $options
      */

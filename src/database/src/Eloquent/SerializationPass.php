@@ -11,8 +11,8 @@ use WeakMap;
 /**
  * The work that the models of one collection share while the collection is converted to an array.
  *
- * A pass lives in the coroutine's context for the length of the outermost conversion. The methods
- * that convert a model keep Laravel's signatures, so a pass cannot be handed to them as an argument.
+ * The outermost conversion owns the pass. Coroutine context lets nested calls
+ * share it without adding a parameter to public serialization methods.
  *
  * What a pass holds is not refreshed while it runs. Only code that runs inside the pass, such as
  * an accessor or a resource's toArray(), could change it there, and that is not supported.

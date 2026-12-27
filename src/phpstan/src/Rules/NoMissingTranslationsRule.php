@@ -35,8 +35,8 @@ use function is_array;
 use function sprintf;
 
 /**
- * Upstream compares each key with the keys in the lang files. This rule asks the booted translator,
- * so fallbacks, JSON, namespaces and boot-added lines count, and reports only keys whose group exists.
+ * Ask the booted translator so fallbacks, JSON, namespaces and lines added during boot
+ * count. Only report missing keys in known groups.
  *
  * @phpstan-import-type TranslationLookup from CollectsTranslationLookups
  *
@@ -168,8 +168,7 @@ class NoMissingTranslationsRule implements Rule
             return $translator;
         }
 
-        // The configured directories replace the application's translation sources,
-        // as upstream's do, without changing the application's own translator.
+        // Leave the application's translator untouched when checking custom directories.
         $replacement = new Translator(new FileLoader($this->filesystem, $this->translationDirectories), $translator->getLocale());
         $replacement->setFallback($translator->getFallback());
 

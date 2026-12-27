@@ -190,8 +190,7 @@ class Middleware
         $this->transaction = $transaction;
 
         if ($this->continueAfterResponse) {
-            // Upstream's TransactionFinisher is not ported: it finishes the transaction from a terminating callback
-            // on the application, which lives for the whole worker here, so each request coroutine finishes its own.
+            // The application outlives the request, so finish the transaction in the request coroutine.
             // This runs before the outer runtime context ends and after later after-response work because
             // coroutine defers are LIFO.
             Coroutine::defer(function (): void {
@@ -199,8 +198,6 @@ class Middleware
             });
         }
 
-        // Upstream's `app.bootstrap` span is not ported: workers boot once before serving
-        // requests, so no request includes application bootstrap.
         $this->appSpan = $transaction->startChild(
             SpanContext::make()
                 ->setOp('middleware.handle')

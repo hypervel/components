@@ -282,8 +282,7 @@ class SQLiteGrammar extends Grammar
      */
     protected function compileTableWithIndexHint(Builder $query, string $table): string
     {
-        // Unlike Laravel, plain writes honor forced indexes. Joined and
-        // limited writes already apply their hint in the selection subquery.
+        // Joined and limited writes already apply the hint in the selection subquery.
         $hint = $query->indexHint === null ? '' : $this->compileIndexHint($query, $query->indexHint);
 
         return $hint === '' ? $table : "{$table} {$hint}";

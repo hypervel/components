@@ -46,7 +46,6 @@ class Skill
             return null;
         }
 
-        // Use hypervel/yaml instead of symfony/yaml (upstream Laravel) for framing and YAML 1.2 parsing.
         $parts = Frontmatter::split((string) file_get_contents($file));
 
         if (! $parts->hasFrontmatter()) {

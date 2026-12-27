@@ -13,9 +13,6 @@ use function max;
 /**
  * Store multiple items in the cache (non-tagged).
  *
- * Optimizes Laravel's default putMany() by using a Lua script in standard mode,
- * reducing the number of commands Redis needs to parse.
- *
  * Performance:
  * - Standard mode: Single Lua script execution with evalSha caching
  * - Cluster mode: Sequential SETEX commands over one held connection

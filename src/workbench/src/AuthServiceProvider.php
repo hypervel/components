@@ -36,8 +36,7 @@ class AuthServiceProvider extends ServiceProvider
 
         $this->loadAnonymousComponentsFrom((string) realpath(join_paths(__DIR__, '..', 'resources', 'views', 'components')));
 
-        // Testbench serves with console mode switched off, so the publish map and
-        // serve listener are registered without upstream's runningInConsole() guard.
+        // Testbench serves with console mode off but still needs the publish map and serve listener.
         $this->publishes([
             join_paths(__DIR__, '..', 'public', 'build') => public_path(Workbench::BUILD_DIRECTORY),
         ], ['hypervel-assets']);

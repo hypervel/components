@@ -57,7 +57,7 @@ class LangGetReturnTypeExtension implements DynamicStaticMethodReturnTypeExtensi
             $methodReflection->getVariants(),
         )->getReturnType();
 
-        // Upstream always returns the union, which widens a facade whose get() declares a narrower type.
+        // Preserve narrower get() declarations on custom facades.
         if (! $declaredType->isSuperTypeOf($translation)->yes()) {
             return null;
         }

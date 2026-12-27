@@ -1,9 +1,7 @@
 <?php
 
-// This file deliberately omits strict_types. Route parameters arrive as strings, and Laravel's
-// dispatchers and container are not strict, so PHP's weak typing turns '123' into 123 for an
-// `int $id` action or constructor parameter. Calling application code from here keeps that
-// Laravel-compatible behavior, including PHP's own TypeError for a value such as 'abc'.
+// This file omits strict_types so PHP can convert string route parameters at the call site.
+// An int parameter accepts '123' and rejects 'abc' with a TypeError.
 
 namespace Hypervel\Container;
 

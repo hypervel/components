@@ -54,8 +54,7 @@ class UsedTranslationFunctionCollector implements Collector
             return null;
         }
 
-        // Upstream resolves the name as a class name, which misses a namespace's own function
-        // that shadows the global helper.
+        // A namespaced function can shadow the global translation helper.
         $function = strtolower((string) $this->reflectionProvider->resolveFunctionName($node->name, $scope));
 
         if (! in_array($function, ['__', 'trans', 'trans_choice'], true)) {

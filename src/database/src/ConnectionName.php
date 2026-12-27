@@ -47,8 +47,6 @@ final readonly class ConnectionName
             }
         }
 
-        // Laravel's ::direct suffix is intentionally omitted. Hypervel uses
-        // normal named connections plus migrations_connection for pooler paths.
         if (str_ends_with($name, '::direct')) {
             throw new InvalidArgumentException(
                 'Database connection suffix [::direct] is not supported. Configure a direct connection and use migrations_connection instead.'

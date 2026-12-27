@@ -64,7 +64,7 @@ class BuilderOfType implements CompoundType, LateResolvableType
         if ($this->relationType !== null) {
             [$relationType, $unknown] = (new RelationOfType($this->type, $this->relationType))->resolveRelations();
 
-            // Unlike upstream, a path that does not resolve queries an unknown model, never the declaring one.
+            // An unresolved path can point to a different model.
             $relatedTypes = $relationType === null ? [] : [$relationType->getTemplateType(Relation::class, 'TRelatedModel')];
 
             if ($unknown) {
@@ -88,8 +88,7 @@ class BuilderOfType implements CompoundType, LateResolvableType
             }
         }
 
-        // Unlike upstream, which resolves to never, an unknown model such as a relation's `*` has an unknown
-        // builder, as relation-of gives an unknown relation.
+        // A wildcard model still has a builder, even when its type is unknown.
         if ($results === [] && (new ObjectType(Model::class))->isSuperTypeOf($relatedType)->maybe()) {
             return new GenericObjectType(EloquentBuilder::class, [new MixedType], null, null, [TemplateTypeVariance::createBivariant()]);
         }
@@ -123,8 +122,7 @@ class BuilderOfType implements CompoundType, LateResolvableType
      */
     public function getReferencedTemplateTypes(TemplateTypeVariance $positionVariance): array
     {
-        // Unlike upstream, the inner types are invariant, as Builder<TModel>'s model is, so a `*` argument resolves
-        // as it does there instead of to never in a parameter.
+        // Match Builder<TModel>'s invariance so wildcard arguments work in parameter positions.
         $variance = $positionVariance->compose(TemplateTypeVariance::createInvariant());
 
         return array_merge(

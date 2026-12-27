@@ -151,8 +151,7 @@ class BootstrapErrorHandler
     /**
      * Format a bootstrap failure.
      *
-     * Upstream blames the framework for failures under a /vendor/ path, which misreports custom
-     * vendor directories and path repositories, so every failure gets the same guidance.
+     * The path alone cannot identify who owns the failure with custom vendor directories or path repositories.
      */
     private function formatError(Throwable $throwable, bool $includeErrorDetails = true, bool $decorated = true): string
     {
@@ -211,9 +210,7 @@ class BootstrapErrorHandler
         $projectRoot = getcwd();
         $trace = $throwable->getTraceAsString();
 
-        // Upstream converts every backslash to normalize Windows paths, which also
-        // rewrites namespace separators. Paths on Hypervel's supported platforms
-        // already use forward slashes, including under WSL2.
+        // Paths already use forward slashes. Replacing backslashes would corrupt namespace separators.
         return $projectRoot !== false
             ? str_replace($projectRoot . '/', '', $trace)
             : $trace;

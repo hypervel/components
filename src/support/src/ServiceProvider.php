@@ -117,11 +117,8 @@ abstract class ServiceProvider
     /**
      * Determine whether this provider should be registered and booted.
      *
-     * Hypervel-specific extension (not in Laravel). Override on a subclass to
-     * gate registration on runtime config / env / feature flags. When this
-     * returns false the provider is instantiated but neither register() nor
-     * boot() is called, its bindings/singletons properties are not processed,
-     * and it is not tracked in the application's provider list.
+     * Returning false leaves the provider instantiated but unregistered. The application
+     * skips its bindings, register() and boot(), and leaves it out of the provider list.
      *
      * A module's provider is no different: returning false skips that provider
      * only, and the module stays enabled. To turn a whole module off, list it
@@ -341,8 +338,6 @@ abstract class ServiceProvider
             }
         });
     }
-
-    // REMOVED: Laravel's deprecated loadFactoriesFrom() method is intentionally omitted.
 
     /**
      * Setup an after resolving listener, or fire immediately if already resolved.
@@ -697,8 +692,6 @@ return [
             opcache_invalidate($path, true);
         }
     }
-
-    // REMOVED: Laravel's deferred-provider metadata APIs do not fit Hypervel's worker bootstrap model.
 
     /**
      * Get the default providers for a Hypervel application.

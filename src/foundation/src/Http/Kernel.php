@@ -84,8 +84,6 @@ class Kernel implements KernelContract
      */
     protected array $middlewareGroups = [];
 
-    // Laravel's deprecated $routeMiddleware property is omitted; use $middlewareAliases.
-
     /**
      * The application's middleware aliases.
      *
@@ -246,10 +244,8 @@ class Kernel implements KernelContract
     /**
      * Get the route dispatcher callback.
      *
-     * Uses RequestContext::set() instead of Laravel's $this->app->instance('request', $request)
-     * because instance() writes to process-global $instances which would race across coroutines.
-     * The HttpServiceProvider's bind('request', fn () => RequestContext::get()) ensures all
-     * resolution paths return the coroutine-local request.
+     * Binding the request with instance() would expose it to other coroutines.
+     * HttpServiceProvider resolves the current request from RequestContext.
      */
     protected function dispatchToRouter(): Closure
     {
@@ -814,8 +810,6 @@ class Kernel implements KernelContract
 
         return $this;
     }
-
-    // Laravel's deprecated getRouteMiddleware() alias is omitted; use getMiddlewareAliases().
 
     /**
      * Get the application's route middleware aliases.

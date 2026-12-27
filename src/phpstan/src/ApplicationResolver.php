@@ -16,8 +16,7 @@ use function defined;
 use function getcwd;
 
 /**
- * Upstream's vendor symlink and manifest rebuild are omitted: Hypervel's Testbench
- * bootstrapper links the package's vendor directory, and the manifest rebuilds itself.
+ * Testbench links the package's vendor directory and the manifest rebuilds itself.
  *
  * @internal
  */

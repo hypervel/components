@@ -12,7 +12,7 @@ use Hypervel\Support\Facades\Gate;
 
 use function array_values;
 
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Can implements Rule, ValidatorAwareRule, Transient
 {
     /**

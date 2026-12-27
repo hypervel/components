@@ -387,7 +387,7 @@ class ValidationRules
     {
         return match ($format) {
             'email' => ['email'],
-            // Unlike Laravel, "uri" follows RFC 3986 instead of reusing the "url" rule, so URNs and "mailto:" addresses pass.
+            // RFC 3986 also permits URNs and mailto: addresses.
             'uri' => [new Uri],
             'url' => ['url'],
             'uuid' => ['uuid'],
@@ -495,8 +495,7 @@ class ValidationRules
      */
     protected function anyOf(array $schemas): MatchesAnyOf
     {
-        // Unlike Laravel, null-only branches are converted too, since they only accept null
-        // and rules() derives the value's nullability from the converted branches.
+        // Keep null-only branches because rules() derives nullability from the converted branches.
         // The value is already present, and "required" would also reject an empty array.
         return new MatchesAnyOf(array_map(
             fn (array $schema) => $this->rules($schema, 'value', false),
@@ -551,8 +550,7 @@ class ValidationRules
 
         $types = Arr::wrap($schema['type'] ?? null);
 
-        // Unlike Laravel, an untyped schema allows null, since JSON Schema's "required" only governs
-        // key presence. Null must also satisfy one of the "anyOf" branches.
+        // "required" governs key presence. An untyped schema allows null unless "anyOf" rules it out.
         return ($types === [] || in_array('null', $types, true))
             && (! isset($schema['anyOf']) || $branchesAllowNull);
     }

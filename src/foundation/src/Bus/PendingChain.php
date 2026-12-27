@@ -195,8 +195,7 @@ class PendingChain
             $firstJob = $this->job;
         }
 
-        // Laravel checks only the job's properties, so a chain default replaced the job's own
-        // #[Connection], #[Queue] or #[Delay]. The job's own attribute or property beats the chain default.
+        // A job's attributes and properties take precedence over chain defaults.
         $defaults = new ChainDefaults;
 
         if ($this->connection !== null && $this->connection !== '') {

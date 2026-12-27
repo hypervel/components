@@ -83,9 +83,6 @@ class NumberPrompt extends Prompt
         return (int) $value;
     }
 
-    // REMOVED: Laravel's wrapValidation() conflicts with centralized intrinsic validation.
-    // Override validateIntrinsic() instead.
-
     /**
      * Validate rules intrinsic to the number prompt.
      */

@@ -239,8 +239,7 @@ class Factory implements FactoryContract
     /**
      * Normalize a view name.
      *
-     * Unlike upstream, the result is not cached: the factory lives for the worker,
-     * and a cache keyed by caller-supplied names would keep every name ever asked for.
+     * Caching caller-supplied names on this worker-wide factory would allow unbounded growth.
      */
     protected function normalizeName(string $name): string
     {

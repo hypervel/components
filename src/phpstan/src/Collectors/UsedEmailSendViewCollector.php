@@ -27,8 +27,6 @@ class UsedEmailSendViewCollector implements Collector
     /**
      * The lowercase mailer methods that take a view, with the name of their view parameter.
      *
-     * Upstream reads only send().
-     *
      * @var array<string, string>
      */
     private const array VIEW_PARAMETERS = [

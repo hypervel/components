@@ -63,9 +63,8 @@ use function strtolower;
  * could be simplified to:
  * User::whereStatus('active')->pluck('id')
  *
- * Unlike upstream, a call is reported only when the query method returns the same result, which needs the whole
- * query in view: a DB::table() query, or a model query whose global scopes, collection and attribute reads are
- * the framework's, built from filters, ordering, eager loads, joins and limits and fetched with get() or all().
+ * The entire query must be known. Global scopes, custom collections or accessors
+ * can change the result after fetching.
  * Relations, variables, selects, macros and named scopes stay silent.
  *
  * @implements Rule<MethodCall>
@@ -77,10 +76,7 @@ class NoUnnecessaryCollectionCallRule implements Rule
      * The method names that can be applied on a Collection, but should be applied on a Builder, with the
      * query method that returns the same result.
      *
-     * Hypervel: upstream also reports last(), pop(), skip(), slice(), diff(), except(), find(), only(), contains(),
-     * containsStrict(), firstWhere(), where(), whereStrict() and the aggregates, whose query forms differ: last()
-     * and pop() have none, skip() and slice() keep keys, diff(), except(), find() and only() compare keys loosely,
-     * and SQL compares, casts and aggregates values differently from PHP.
+     * Moving a call to SQL can change key preservation, comparisons, casts and aggregates.
      */
     protected const array REPLACEMENTS = [
         'count' => 'count()',

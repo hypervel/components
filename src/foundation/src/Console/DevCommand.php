@@ -158,6 +158,4 @@ class DevCommand extends Command
 
         return $command;
     }
-
-    // REMOVED: The concurrently fallback is Windows-only; Hypervel requires Swoole, pcntl, and POSIX.
 }

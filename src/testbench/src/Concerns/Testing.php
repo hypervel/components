@@ -11,12 +11,6 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Throwable;
 
 /**
- * Composes the Testbench testing concerns into a single upstream-facing trait.
- *
- * Hypervel's base testing lifecycle already owns application refresh and
- * callback execution, so this trait primarily restores the upstream public
- * surface and concern grouping.
- *
  * @api
  */
 trait Testing

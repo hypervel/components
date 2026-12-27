@@ -151,7 +151,7 @@ class Terminal
             return;
         }
 
-        // Unlike Laravel, a terminal showing output is queried first: Symfony's query reads STDIN, so piped input hid the size.
+        // Query the output terminal first. Symfony reads STDIN, which may be a pipe.
         $tty = match (true) {
             stream_isatty(STDOUT) => STDOUT,
             stream_isatty(STDERR) => STDERR,
@@ -242,7 +242,7 @@ class Terminal
      */
     public function isOutputTty(?OutputInterface $output = null): bool
     {
-        // Unlike Laravel, Artisan's output style and buffered outputs are checked at their real destination rather than at STDOUT.
+        // Follow wrapped outputs to their actual destination, which may differ from STDOUT.
         return match (true) {
             $output instanceof BufferedOutput, $output instanceof BufferedConsoleOutput => false,
             $output instanceof StreamOutput => stream_isatty($output->getStream()),

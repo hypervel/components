@@ -15,11 +15,6 @@ use PHPStan\Type\Type;
 
 use function in_array;
 
-/**
- * This also covers the Application contract, which extends the container contract, so upstream's
- * ApplicationMakeDynamicReturnTypeExtension is omitted. Upstream's ContainerArrayAccessDynamicMethodReturnTypeExtension
- * is omitted because the container does not support ArrayAccess.
- */
 #[AutowiredService]
 class ContainerMakeDynamicReturnTypeExtension implements DynamicMethodReturnTypeExtension
 {

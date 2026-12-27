@@ -140,7 +140,7 @@ class Serialization
     }
 
     /**
-     * PHP serialize a value (Laravel's default logic).
+     * Serialize a value for Redis.
      *
      * Returns raw numeric values for performance optimization.
      */

@@ -50,7 +50,7 @@ class AsCollection implements Castable
             {
                 $this->arguments = array_values($arguments) + ['', ''];
 
-                // Unlike upstream, the map is parsed here: Eloquent reuses the cast, so get() must not write to it.
+                // Parse the map here because Eloquent reuses the cast and get() must not mutate it.
                 if (is_string($this->arguments[1]) && $this->arguments[1] !== '') {
                     $this->arguments[1] = Str::parseCallback($this->arguments[1]);
                 }

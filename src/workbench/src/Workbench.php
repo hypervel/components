@@ -102,8 +102,6 @@ class Workbench extends BaseWorkbench
             : workbench();
     }
 
-    // REMOVED: stub(), swapFile() and stubFile() belong to the excluded Canvas generator presets.
-
     /**
      * Render the Vite tags for the Workbench page assets.
      *

@@ -91,8 +91,7 @@ trait InteractsWithDatabaseTransactions
 
             $connection->forgetRecordModificationState();
 
-            // Laravel disconnects after rolling back one level. Hypervel keeps the connection
-            // open, so roll back every level, including transactions the test left open.
+            // The connection stays open, so roll back every level the test left open.
             $connection->rollBack(0);
         } finally {
             if ($dispatcher !== null) {

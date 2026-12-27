@@ -107,9 +107,8 @@ class CollectionHelper
     /**
      * Get the collection type that collect() makes from a scalar, enum, null or an empty array.
      *
-     * collect()'s declared signature already describes other objects and arrays. Upstream
-     * also typed objects here, casting Arrayable objects with (array) instead of reading
-     * toArray(), and forcing integer keys onto Eloquent collections.
+     * Leave other objects and arrays to collect()'s declaration. Arrayable objects
+     * use toArray(), and Eloquent collection keys need not be integers.
      */
     public function determineGenericCollectionTypeFromType(Type $type): ?GenericObjectType
     {
@@ -264,8 +263,7 @@ class CollectionHelper
 
             $keyType = $type->getTemplateType(EloquentCollection::class, 'TKey');
 
-            // Unlike upstream, each model keeps the rest of its value type, such as a pivot shape, and
-            // the collection keeps its key type.
+            // Preserve collection keys and model details such as the pivot shape.
             return TypeCombinator::union(...array_map(
                 fn (string $model): Type => $this->determineCollectionClass($model, TypeCombinator::intersect($modelType, new ObjectType($model)), $keyType),
                 $models,

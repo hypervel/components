@@ -718,8 +718,6 @@ class Handler implements ExceptionHandlerContract
                 return ! $throttle($e);
             }
 
-            // The package hashes the complete policy identity, so Laravel's
-            // protected hashThrottleKeys opt-out is intentionally omitted.
             $key = $throttle->key ?: 'hypervel:foundation:exceptions:' . $e::class;
 
             return ! $this->container->make(RateLimiter::class)->attempt(
@@ -1125,8 +1123,8 @@ class Handler implements ExceptionHandlerContract
     /**
      * Get the input to flash to the session for a validation redirect.
      *
-     * Unlike upstream, a "dontFlash" name without a dot is removed at any depth,
-     * so a nested field such as "account[password]" is not flashed either.
+     * A "dontFlash" name without a dot matches at any depth, including nested
+     * fields such as "account[password]".
      *
      * @param array<array-key, mixed> $input
      * @return array<array-key, mixed>

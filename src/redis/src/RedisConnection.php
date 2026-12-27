@@ -62,7 +62,7 @@ use function ucfirst;
 use function version_compare;
 
 /**
- * Abstract base class for pooled Redis connections with Laravel-style method transformations.
+ * Base class for pooled Redis connections.
  *
  * @method mixed get(string $key) Get the value of a key
  * @method mixed set(string $key, mixed $value, mixed $expireResolution = null, int|null $expireTTL = null, string|null $flag = null) Set the value of a key
@@ -391,7 +391,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     protected bool $watching = false;
 
     /**
-     * Determine if the connection calls should be transformed to Laravel style.
+     * Whether to transform native Redis calls.
      */
     protected bool $shouldTransform = false;
 
@@ -440,7 +440,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 ? RedisCancellation::cancellationFrom($exception, "Executing Redis command [{$name}] was canceled.")
                 : null;
 
-            // REMOVED: Laravel's command retry loop can replay writes Redis already committed.
+            // Do not retry the command. Redis may already have committed the write.
             if ($cancellation !== null || $this->shouldInvalidateAfter($exception)) {
                 $this->markInvalid();
             }
@@ -471,7 +471,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     private function executeCommand(string $name, array $arguments): mixed
     {
-        // REMOVED: RESET destroys authentication and database state owned by the pool.
         if ($name === 'reset') {
             throw new BadMethodCallException(
                 'Cannot call reset() on a pooled Redis connection because it clears '
@@ -588,9 +587,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         return $this->eventDispatcher;
     }
-
-    // REMOVED: setEventDispatcher()/unsetEventDispatcher(); pooled connections resolve
-    // the application's dispatcher from their events configuration on creation and reconnect.
 
     /**
      * Reconnect to Redis.
@@ -1176,7 +1172,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     }
 
     /**
-     * Determine if the connection calls should be transformed to Laravel style.
+     * Enable or disable Redis command transformations.
      */
     public function shouldTransform(bool $shouldTransform = true): static
     {

@@ -51,8 +51,8 @@ class ResponseExtension implements DynamicFunctionReturnTypeExtension
         FuncCall $functionCall,
         Scope $scope,
     ): Type {
-        // Upstream counts arguments, so it types every call with unpacked arguments as a response, though they may be empty.
-        // Hypervel: the factory is the booted binding, as for app(ResponseFactory::class), rather than the contract.
+        // An empty unpacked argument list still requests the factory.
+        // Use the same binding as app(ResponseFactory::class).
         return $this->getFactoryHelperType(
             $functionCall,
             fn (): Type => $this->appMakeHelper->resolveAbstractType(ResponseFactory::class, $scope),

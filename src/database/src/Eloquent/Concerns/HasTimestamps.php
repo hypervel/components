@@ -27,8 +27,6 @@ trait HasTimestamps
      */
     public bool $timestamps = true;
 
-    // Subclasses can override $timestamps directly without Laravel's initializeHasTimestamps().
-
     /**
      * Update the model's update timestamp.
      *

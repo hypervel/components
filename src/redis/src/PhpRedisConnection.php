@@ -246,7 +246,7 @@ class PhpRedisConnection extends RedisConnection
             $parameters[] = $this->normalizeContext($config['context']);
         }
 
-        // REMOVED: Native persistent/persistent_id options; the pool owns connection reuse.
+        // The pool owns connection reuse, so use a nonpersistent connection.
         $redis = new PhpRedisClient;
         if (! $redis->connect(...$parameters)) {
             throw new ConnectionException('Connection reconnect failed.');

@@ -67,7 +67,6 @@ class PostgresConnection extends PdoConnection
      */
     public function prepareBindings(array $bindings): array
     {
-        // Unlike Laravel, the grammar and the prepare mode are read once each, and only when a binding needs them.
         foreach ($bindings as $key => $value) {
             if ($value instanceof DateTimeInterface) {
                 $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());

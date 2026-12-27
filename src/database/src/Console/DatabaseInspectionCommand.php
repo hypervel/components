@@ -9,9 +9,6 @@ use Hypervel\Support\Arr;
 
 abstract class DatabaseInspectionCommand extends Command
 {
-    // Laravel's deprecated connection-name and connection-count forwarding
-    // helpers are intentionally not ported. Use the connection APIs directly.
-
     /**
      * Get the connection configuration details for the given connection.
      *

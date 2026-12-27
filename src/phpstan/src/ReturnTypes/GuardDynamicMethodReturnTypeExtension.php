@@ -15,8 +15,7 @@ use PHPStan\Type\DynamicMethodReturnTypeExtension;
 use PHPStan\Type\Type;
 
 /**
- * Types guard() on the auth factory like the Auth facade's guard(). Upstream types only
- * the facade, so auth()->guard('web') kept the declared Guard.
+ * Infer the named guard for auth()->guard() as well as Auth::guard().
  */
 #[AutowiredService]
 class GuardDynamicMethodReturnTypeExtension implements DynamicMethodReturnTypeExtension

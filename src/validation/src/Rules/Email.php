@@ -22,7 +22,7 @@ use function implode;
 use function is_callable;
 use function is_null;
 
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Email implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 {
     use Conditionable;

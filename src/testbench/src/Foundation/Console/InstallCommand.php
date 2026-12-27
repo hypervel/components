@@ -334,8 +334,7 @@ class InstallCommand extends Command
                 continue;
             }
 
-            // The application bootstrap leaves the route files to Workbench discovery, which testbench.yaml
-            // controls. Upstream's bootstrap also registers them, so discovery loaded them a second time.
+            // Let Workbench discovery register the routes once, as configured by testbench.yaml.
             $this->copyStub($filesystem, "bootstrap.{$bootstrap}.stub", join_paths($workingPath, 'workbench', 'bootstrap', "{$bootstrap}.php"), $workingPath);
         }
     }

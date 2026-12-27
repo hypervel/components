@@ -49,6 +49,6 @@ class AcceptedIf extends StringValidationAttribute
         ];
     }
 
-    // The inherited create() keeps the parsed value as written: converting '1' to 'true', as Spatie does,
+    // Keep the parsed value as written. Converting '1' to 'true'
     // changes what a string or integer dependent matches.
 }

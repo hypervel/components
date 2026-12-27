@@ -108,9 +108,8 @@ class LoadConfiguration
             $base = $this->loadConfigurationFile($repository, $name, $path, $base);
         }
 
-        // Unlike Laravel, an unchanged base-only entry is not set again: it is already set,
-        // and setting it again discards the nested files loaded below it. Entries an
-        // overridden loadConfigurationFile() adds or changes still apply.
+        // Reassigning an unchanged base entry would discard its nested files.
+        // Keep additions and changes made by loadConfigurationFile() overrides.
         foreach ($base as $name => $config) {
             if (! array_key_exists($name, $baseOnly) || $baseOnly[$name] !== $config) {
                 $repository->set($name, $config);

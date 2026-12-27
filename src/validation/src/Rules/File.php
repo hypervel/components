@@ -37,7 +37,7 @@ use function round;
 use function str_contains;
 use function trim;
 
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class File implements Rule, DataAwareRule, ValidatorAwareRule, Transient
 {
     use Conditionable;

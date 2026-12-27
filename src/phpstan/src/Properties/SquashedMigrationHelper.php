@@ -42,9 +42,8 @@ class SquashedMigrationHelper
     /**
      * Read the schema dumps into the facts of the connections that own them.
      *
-     * Unlike upstream, which merged every .dump and .sql file it found into one schema, a dump
-     * belongs to the connection its name gives, and one that cannot be read leaves its owner's
-     * relations unknown.
+     * Each dump belongs to the connection named in its filename. An unreadable dump
+     * leaves only that connection's relations unknown.
      *
      * @return array<string, SchemaConnection>
      */

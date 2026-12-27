@@ -91,13 +91,9 @@ use function strtolower;
  * against data that never existed. `afterCommit` holds the dispatch until the
  * outermost transaction commits, and drops it entirely on rollback.
  *
- * Unlike upstream, which assumes Laravel's queue config, the rule reports only a
- * dispatch whose queue connection is known to push outside the transaction: Hypervel
- * defaults `after_commit` to true for every driver except `sync` and `database`, and a
- * database queue on the transaction's own connection inserts inside it. Anything the
- * analysis cannot establish (an environment-dependent connection, a custom driver,
- * failover, an enclosing transaction or a job constructor that changes its settings)
- * stays silent, as do a deliberate `beforeCommit()`, the outbox and `afterResponse()`.
+ * Only report a dispatch known to push outside the transaction. A database queue on
+ * the same connection participates in the transaction. Leave explicit beforeCommit()
+ * choices, the outbox, afterResponse() and unknown queue settings alone.
  *
  * Scope and limits:
  *
@@ -109,9 +105,8 @@ use function strtolower;
  *     call. A literal condition that fails dispatches nothing. Synchronous dispatch
  *     (`dispatchSync`, `dispatch_sync`) runs inline within the transaction by design.
  *   - A dispatch's own settings only count when they are syntactically chained on it.
- *   - Unlike upstream, the walk does not enter nested closures, functions or
- *     classes: they run later, never or at an unknown time (a `DB::afterCommit()`
- *     callback, for example). A nested transaction is checked from its own call.
+ *   - Nested closures, functions and classes can run later, as in DB::afterCommit().
+ *     Check nested transactions at their own call sites.
  *
  * @implements Rule<Expr\CallLike>
  */
@@ -430,7 +425,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             return false;
         }
 
-        // Unlike upstream, Bus::dispatch() is checked too: it queues the job the same way.
         if (ReflectionHelper::isFacade($node->class, Bus::class)) {
             return $node->name->toLowerString() === 'dispatch';
         }
@@ -476,8 +470,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
     /**
      * Get the class of the job a dispatch names, or null when the call does not name one.
      *
-     * Unlike upstream, a job in a variable is not typed: the scope is the transaction call's,
-     * which does not know the callback's own variables.
+     * The scope at the transaction call cannot see the callback's local variables.
      */
     private function getDispatchedJob(FuncCall|StaticCall $dispatch, Scope $scope): ?ClassReflection
     {
@@ -696,8 +689,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             return false;
         }
 
-        // Unlike upstream, a deliberate beforeCommit() or $afterCommit = false is respected: it
-        // is a supported way to dispatch inside the transaction.
         if (array_key_exists('afterCommit', $chain) || $settings['afterCommit'] !== null || $settings['afterCommitContract']) {
             return false;
         }

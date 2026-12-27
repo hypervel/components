@@ -29,7 +29,6 @@ use function hash_equals;
 use function in_array;
 use function is_string;
 
-// REMOVED: Deprecated VerifyCsrfToken and ValidateCsrfToken aliases; use this middleware directly.
 class PreventRequestForgery
 {
     use ExcludesPaths;

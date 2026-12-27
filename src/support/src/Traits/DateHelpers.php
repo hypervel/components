@@ -97,8 +97,7 @@ trait DateHelpers
     ): static {
         $date = $this;
 
-        // Keep Laravel's real methods with Carbon's full signature. Skip zero calendar units to avoid
-        // copying an immutable date, unless an anchor needs Carbon's overflow validation.
+        // Skip zero calendar units to avoid copying an immutable date unless an anchor needs overflow validation.
         if ($years !== 0 || $anchorDay !== null) {
             $date = $date->add('years', $years, $overflow, $anchorDay);
         }

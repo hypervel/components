@@ -374,8 +374,7 @@ class DatabaseConversationStore implements ClaimsPendingApprovals, ConversationS
             $steps = $this->withoutReplayBlocks($steps);
         }
 
-        // Unlike upstream, a resume appends its own text to the paused content instead of rejoining every
-        // step, so text a response carries without steps, such as one an override supplies, is kept.
+        // Rebuilding from steps would lose paused text supplied without a matching step.
         $content = $response instanceof StructuredAgentResponse
             ? $response->text
             : TextDelta::join([$paused->content, $this->contentFor($response, $resumedSteps)]);

@@ -96,7 +96,7 @@ class ModelScopeMethodResolver
         $legacyScopes = [];
         $attributedScopes = [];
 
-        // Unlike upstream, an @method scopeX tag creates no scope: Model::hasNamedScope() needs a real method.
+        // An @method tag cannot satisfy Model::hasNamedScope(), which requires a real method.
         foreach ($modelClass->getNativeReflection()->getMethods() as $method) {
             if ($method->isPrivate()) {
                 continue;

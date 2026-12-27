@@ -24,9 +24,7 @@ use function sprintf;
 use function strcasecmp;
 
 /**
- * Unlike upstream, scopes and accessors are recognized as the runtime finds them: a legacy scope by its name and a
- * first parameter that takes the builder, and an accessor by its native Attribute return type. Only a private
- * method is made protected automatically, because a public one can have callers in other files.
+ * Only change private methods automatically. Public scopes and accessors may have callers in other files.
  *
  * @implements Rule<InClassMethodNode>
  */
@@ -67,12 +65,12 @@ class NoPublicModelScopeAndAccessorRule implements Rule
             return [];
         }
 
-        // Hypervel: an interface's method must stay public, like an inherited one keeps its visibility.
+        // Interface methods must remain public.
         if ($this->modelRuleHelper->declaresInheritedMethod($classReflection, $methodName)) {
             return [];
         }
 
-        // Hypervel: NoLegacyModelScopesRule reports a legacy scope it can convert, with the protected #[Scope] method to declare.
+        // NoLegacyModelScopesRule already suggests a protected #[Scope] method when it can.
         if ($this->isScopeMethod($node)
             && ! ($this->noLegacyModelScopes && $this->modelRuleHelper->attributedScopeName($node, $scope) !== null)) {
             if (! $node->getOriginalNode()->isProtected()) {

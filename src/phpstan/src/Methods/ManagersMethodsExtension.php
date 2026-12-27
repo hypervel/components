@@ -60,19 +60,19 @@ class ManagersMethodsExtension implements MethodsClassReflectionExtension
             return false;
         }
 
-        // Hypervel: keyed by the specialization, because a generic manager's declared driver can depend on its template types.
+        // A generic manager's driver type can depend on its template arguments.
         $key = $classReflection->getCacheKey() . '-' . $methodName;
 
         if (isset($this->cache[$key])) {
             return true;
         }
 
-        // Hypervel: @method tags and mixins declare the forwarded API, so they win over the booted driver.
+        // Declared @method tags and mixins take precedence over the booted driver.
         if (ReflectionHelper::hasMethodTag($classReflection, $methodName)) {
             return false;
         }
 
-        // Hypervel: typed from the driver's declared type, while upstream builds the driver.
+        // Use the declared type to avoid constructing a live driver during analysis.
         $driverType = $this->getDriverType($classReflection);
 
         if ($driverType === null || ! $driverType->hasMethod($methodName)->yes()) {
@@ -81,13 +81,12 @@ class ManagersMethodsExtension implements MethodsClassReflectionExtension
 
         $method = $driverType->getMethod($methodName, new OutOfClassScope);
 
-        // Hypervel: __call() runs in the manager, so it reaches only the driver's public methods.
+        // The manager can only forward public driver methods.
         if (! $method->isPublic()) {
             return false;
         }
 
-        // Hypervel: an instance call with argument values, unlike upstream's StaticMethodReflection, because
-        // Manager has no __callStatic(). The driver's own static returns stay the driver's.
+        // Manager forwards instance calls only. Static return types still refer to the driver.
         $this->cache[$key] = new ProxiedMethodReflection(
             $classReflection,
             $method,

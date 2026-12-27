@@ -23,7 +23,7 @@ trait TestCaches
 
             $this->switchToCachePrefix($this->parallelSafeCachePrefix());
 
-            // Laravel's limiter uses the cache, so without_cache governs both prefixes.
+            // The limiter has its own store prefix. without_cache controls isolation for both stores.
             $config = $this->app->make('config');
             $config->set('rate-limiter.prefix', $this->parallelSafePrefix($config->string('rate-limiter.prefix')));
         };

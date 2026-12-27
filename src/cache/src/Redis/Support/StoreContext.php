@@ -310,7 +310,7 @@ class StoreContext
      *
      * Delegates to Redis::withConnection(), so a connection held in coroutine context
      * is reused. Cache operations use raw phpredis behavior unless they explicitly
-     * request Laravel-style transforms.
+     * request response transformations.
      *
      * @template T
      * @param callable(RedisConnection): T $callback

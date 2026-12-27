@@ -70,7 +70,7 @@ class GuardExtension implements DynamicMethodReturnTypeExtension
     ): ?Type {
         $declaredType = ParametersAcceptorSelector::selectFromArgs($scope, $methodCall->getArgs(), $methodReflection->getVariants())->getReturnType();
 
-        // Unlike upstream, a guard declaring a narrower user() than the contract keeps its declaration.
+        // Preserve a narrower user() return type declared by the guard.
         if (! $declaredType->isSuperTypeOf(TypeCombinator::addNull(new ObjectType(Authenticatable::class)))->yes()) {
             return null;
         }
@@ -103,7 +103,7 @@ class GuardExtension implements DynamicMethodReturnTypeExtension
     {
         $call = $methodCall->var;
 
-        // Upstream reads the argument of any single-argument call, such as $this->guardFor('admins').
+        // An arbitrary method with one argument need not pass that argument to guard().
         if ($call instanceof MethodCall
             && $call->name instanceof Identifier
             && $call->name->toLowerString() === 'guard'

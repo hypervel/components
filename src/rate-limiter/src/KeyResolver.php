@@ -64,9 +64,7 @@ class KeyResolver
             }
         }
 
-        // Laravel's fallbackKey() changes only colliding named keys. Hypervel
-        // always includes stable policy parameters so configuration changes
-        // start independent state on every store.
+        // Include policy parameters so changed policies start with independent state on every store.
         $identity = match (true) {
             $policy instanceof Limit => ['fixed-window', $policy->maxAttempts, $policy->decaySeconds, $policy->global],
             $policy instanceof CalendarWindow => ['calendar-window', $policy->maxAttempts, $policy->period, $policy->at, $policy->timezone, $policy->global],

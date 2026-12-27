@@ -41,7 +41,6 @@ class HasOptionDynamicReturnTypeExtension implements DynamicMethodReturnTypeExte
      */
     public function isMethodSupported(MethodReflection $methodReflection): bool
     {
-        // Unlike upstream, a command's own override keeps its declaration.
         return $methodReflection->getName() === 'hasOption'
             && $methodReflection->getDeclaringClass()->getName() === Command::class;
     }
@@ -70,9 +69,9 @@ class HasOptionDynamicReturnTypeExtension implements DynamicMethodReturnTypeExte
 
         $returnTypes = [];
 
-        // Upstream reads the enclosing class, which mistypes calls on another command.
+        // The receiving command can differ from the enclosing class.
         foreach ($this->consoleApplicationResolver->findCommandsForType($scope->getType($methodCall->var), $scope) as $command) {
-            // Input::hasOption() accepts negations such as no-ansi, but not the shortcuts that upstream accepted.
+            // Input::hasOption() accepts negations such as no-ansi but rejects shortcuts.
             $returnTypes[] = $command->getDefinition()->hasOption($argName) || $command->getDefinition()->hasNegation($argName);
         }
 

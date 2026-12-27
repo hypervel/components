@@ -334,9 +334,8 @@ class Worker
      */
     public static bool $pausable = true;
 
-    // Laravel's $flushStickyConnections and $resetScope constructor callback are
-    // intentionally omitted. Daemon jobs own their database, log and scoped
-    // container state; worker-wide resets would interfere with concurrent jobs.
+    // Daemon jobs own their database, log and scoped container state.
+    // A worker-wide reset would interfere with concurrent jobs.
 
     /**
      * Create a new queue worker.
@@ -691,10 +690,8 @@ class Worker
         }
     }
 
-    // Laravel's registerTimeoutHandler() and resetTimeoutHandler() are intentionally
-    // omitted. New Swoole versions reject process-wide signal setup inside coroutines,
-    // so a coroutine timer checks deadlines instead. A process timer armed before the
-    // runtime starts lets that timer run when code blocks the event loop.
+    // Swoole rejects process-wide signal setup in coroutines. A process timer armed
+    // before startup lets the coroutine deadline check run even when code blocks the event loop.
 
     /**
      * Monitor the jobs for timeout.

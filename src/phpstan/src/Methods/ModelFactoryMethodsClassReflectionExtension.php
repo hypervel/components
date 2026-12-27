@@ -53,8 +53,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
             return false;
         }
 
-        // Unlike upstream, which reads only the class and its direct parent, a factory extending another
-        // factory reads TModel too.
+        // Read TModel from Factory even through intermediate factory classes.
         $modelType = $classReflection->getAncestorWithClassName(Factory::class)?->getActiveTemplateTypeMap()->getType('TModel');
 
         if ($modelType === null) {
@@ -81,7 +80,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
             return false;
         }
 
-        // Unlike upstream, the method must be able to return a relation, whose related model __call() reads.
+        // __call() reads the related model from the returned relation.
         $returnType = $modelType->getMethod($relationship, new OutOfClassScope)->getVariants()[0]->getReturnType();
 
         return ! (new ObjectType(Relation::class))->isSuperTypeOf($returnType)->no();
@@ -171,8 +170,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
                     new FunctionVariant(TemplateTypeMap::createEmpty(), null, [], false, $returnType),
                 ];
 
-                // Unlike upstream, which gives it the has* signatures, trashed() takes the deleted-at value,
-                // which set() would take.
+                // trashed() accepts the deleted-at value passed to set().
                 if ($this->methodName === 'trashed') {
                     $valueParameter = $this->classReflection->getMethod('set', new OutOfClassScope)->getVariants()[0]->getParameters()[1];
 
@@ -210,7 +208,7 @@ class ModelFactoryMethodsClassReflectionExtension implements MethodsClassReflect
                 $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$countParameter], false, $returnType);
                 $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$stateParameter], false, $returnType);
                 $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$countParameter, $stateParameter], false, $returnType);
-                // Unlike upstream, several arrays are accepted: __call() passes them to forEachSequence().
+                // __call() passes multiple arrays to forEachSequence().
                 $variants[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$sequenceParameter], true, $returnType);
 
                 return $variants;

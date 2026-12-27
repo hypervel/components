@@ -63,7 +63,7 @@ class CollectionWhereNotNullDynamicReturnTypeExtension implements DynamicMethodR
         $keyType = $templateTypeMap->getType('TKey');
         $valueType = $templateTypeMap->getType('TValue');
 
-        // Upstream narrows a template's bound instead, which drops the template and the static return type in generic code.
+        // Narrowing a template's bound would lose the template and the static return type.
         if ($keyType === null || $valueType === null || $keyType->hasTemplateOrLateResolvableType() || $valueType->hasTemplateOrLateResolvableType()) {
             return null;
         }

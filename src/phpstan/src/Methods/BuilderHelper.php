@@ -108,9 +108,7 @@ class BuilderHelper
      * Return the declared types of the queries a builder forwards to: its stored query, which ordinary
      * forwarded calls run on, and the query passthru calls run on.
      *
-     * Builder::__call() passes passthru calls to toBase() and forwards others to the stored query. Read
-     * through getMethod(), so a `@method` tag counts, as packages replacing the query layer (such as
-     * mongodb/laravel-mongodb) declare it on toBase().
+     * Read toBase() through getMethod() so a package can declare a custom query type via `@method`.
      *
      * @return array{Type, Type}
      */
@@ -292,7 +290,7 @@ class BuilderHelper
      */
     public function determineBuilderClass(string $modelClassName, Type $modelType, bool $modelQuery = false): ?Type
     {
-        // Unlike upstream, which crashes, a missing class is left to PHPStan's class.notFound report.
+        // Leave missing classes to PHPStan's class.notFound diagnostic.
         if (! $this->reflectionProvider->hasClass($modelClassName)) {
             return null;
         }

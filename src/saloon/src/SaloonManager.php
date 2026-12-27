@@ -417,10 +417,6 @@ class SaloonManager
         ($this->mockClient ?? new MockClient)->assertSentCount($count, $requestClass);
     }
 
-    // The plugin's deprecated record(), stopRecording(), isRecording(), recordResponse(), getRecordedResponses() and
-    // getLastRecordedResponse() are not included: recorded() lists the responses recorded by the active mock client,
-    // and the SentSaloonRequest event observes every sent response. See DIFFERENCES.md.
-
     /**
      * Register the cache scope resolver.
      *

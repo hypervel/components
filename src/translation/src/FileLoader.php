@@ -191,9 +191,8 @@ class FileLoader implements Loader
     /**
      * Determine if a file exists below a registered path.
      *
-     * Unlike Laravel, each directory is read once per worker, so a missing group or JSON
-     * file is ruled out without asking the disk on every request. Only directories found
-     * on disk are remembered, and a file they contain is still checked.
+     * Cache directory listings per worker to avoid repeated disk checks for missing translations.
+     * A listed file can still disappear, so confirm it exists before loading it.
      */
     protected function fileExists(string $path, string $file): bool
     {

@@ -412,8 +412,6 @@ class Middleware
         return $this;
     }
 
-    // Laravel's Folio page middleware methods, pages() and getPageMiddleware(), are omitted.
-
     /**
      * Register additional middleware aliases.
      *
@@ -636,9 +634,6 @@ class Middleware
         return $this;
     }
 
-    // Laravel's deprecated validateCsrfTokens() alias is intentionally not
-    // ported. Use preventRequestForgery() instead.
-
     /**
      * Configure the URL signature validation middleware.
      *
@@ -783,9 +778,6 @@ class Middleware
 
         return $this;
     }
-
-    // Hypervel selects the rate-limiter store through its config or named
-    // limiter registration, so Laravel's middleware-level Redis switch is omitted.
 
     /**
      * Indicate that sessions should be authenticated for the "web" middleware group.

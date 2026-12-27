@@ -118,9 +118,7 @@ class UsedTranslationViewCollector
     /**
      * Get the translations looked up by the given view source.
      *
-     * Upstream matches translation calls anywhere in a view's text, so literal text,
-     * JavaScript and string literals count as lookups, while native PHP does not. This
-     * reads only the code Blade runs, following Blade's own passes.
+     * Follow Blade's compilation passes so literal text and JavaScript do not count as lookups.
      *
      * @return list<TranslationLookup>
      */
@@ -285,9 +283,8 @@ class UsedTranslationViewCollector
     /**
      * Get the lookups made by PHP from a view.
      *
-     * Upstream unescapes each matched key and ignores the other arguments. Parsing the
-     * code reads keys exactly as PHP does, skips interpolated keys, and supplies the
-     * locale and fallback arguments.
+     * Parsing as PHP preserves string escapes and locale and fallback arguments.
+     * Skip interpolated keys because their values depend on runtime data.
      *
      * @param Stmt[] $statements
      * @param int $lineOffset the number of view lines before the code's first line

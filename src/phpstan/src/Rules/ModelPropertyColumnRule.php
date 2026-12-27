@@ -130,7 +130,7 @@ class ModelPropertyColumnRule implements Rule
         $property = new GenericModelPropertyType($modelType, $this->modelPropertyHelper);
         $columns = new ArrayType(new IntegerType, TypeCombinator::union($property, new ObjectType(Expression::class), new ConstantStringType('*')));
 
-        // These are the types the upstream stubs declare. The relations take only a list natively.
+        // The stubs allow these types, but the relations require a list.
         $expectedType = match (true) {
             $methodName === 'pluck' => TypeCombinator::union(new ObjectType(Expression::class), $property),
             $implementation === EloquentBuilder::class => TypeCombinator::union($columns, $property, new ConstantStringType('*')),

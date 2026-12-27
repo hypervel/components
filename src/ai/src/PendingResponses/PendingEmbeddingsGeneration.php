@@ -185,7 +185,6 @@ class PendingEmbeddingsGeneration
             [$providerOptions, $headers] = $this->resolveProviderOptionsAndHeaders($provider);
 
             // Capture the configured account once; per-request headers remain outside cache identity.
-            // Pass the same identity through cache reads and writes instead of rebuilding it as upstream does.
             $identity = $this->shouldCache()
                 ? $this->cacheIdentity($provider, $model, $dimensions, $providerOptions)
                 : null;

@@ -16,9 +16,6 @@ class FakeProcessSequence
 {
     /**
      * Indicates that invoking this sequence when it is empty should throw an exception.
-     *
-     * Not a constructor parameter — controlled exclusively via whenEmpty()/dontFailWhenEmpty()
-     * to match Laravel's public API contract.
      */
     protected bool $failWhenEmpty = true;
 

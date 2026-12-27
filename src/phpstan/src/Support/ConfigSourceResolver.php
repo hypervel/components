@@ -365,7 +365,7 @@ class ConfigSourceResolver
         ];
 
         foreach ($configDirectories as $configDirectory) {
-            // Upstream's bare prefix match lets /app/config permit /app/config-sibling.
+            // A prefix alone would also admit /app/config-sibling.
             if (str_starts_with($file, $configDirectory . DIRECTORY_SEPARATOR)) {
                 return true;
             }

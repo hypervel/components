@@ -1106,9 +1106,6 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
         return $this;
     }
 
-    // Laravel's deprecated get() input-source mixer is intentionally not ported.
-    // Use input(), query(), or route() to select the intended source.
-
     /**
      * Get the JSON payload for the request.
      *

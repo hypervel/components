@@ -711,7 +711,7 @@ class Builder implements BuilderContract
     public function from(Closure|self|EloquentBuilder|Relation|ExpressionContract|string $table, ?string $as = null): static
     {
         if ($this->isQueryable($table)) {
-            // Laravel uses an empty alias here, which PostgreSQL rejects; every supported database accepts a name.
+            // PostgreSQL rejects an empty alias.
             return $this->fromSub($table, $as ?? 'hypervel_table');
         }
 
@@ -1062,7 +1062,7 @@ class Builder implements BuilderContract
     {
         $this->wheres = array_merge($this->wheres, $wheres);
 
-        // Unlike Laravel, the bindings are added through addBinding(), which casts enums.
+        // Use addBinding() so enum bindings are converted too.
         return $this->addBinding($bindings, 'where');
     }
 
@@ -1636,8 +1636,8 @@ class Builder implements BuilderContract
             $values = $values->toArray();
         }
 
-        // Unlike Laravel, check each nested entry at full depth and unwrap accepted singletons once so
-        // empty wrappers cannot mask multi-value lists and wrapped expressions or lazy collections stay intact.
+        // Inspect each entry separately so empty wrappers cannot mask multi-value lists.
+        // Unwrap once to preserve expressions and lazy collections.
         foreach ($values as $value) {
             if (is_array($value) || $value instanceof Enumerable) {
                 foreach ($values as $key => $nested) {
@@ -1660,8 +1660,7 @@ class Builder implements BuilderContract
             $booleans = [];
             $others = [];
 
-            // Unlike Laravel, keep JSON booleans separate from scalar bindings so
-            // membership follows the driver's native boolean-comparison semantics.
+            // Separate JSON booleans so membership uses the driver's native boolean comparison.
             foreach ($values as $value) {
                 if (is_bool($value)) {
                     $booleans[(int) $value] = $value;
@@ -5683,7 +5682,6 @@ class Builder implements BuilderContract
 
                 foreach ($joinBindings as $binding) {
                     if (is_array($binding) || $binding instanceof Enumerable) {
-                        // Laravel flattens these groups with Arr::flatten(), which flattens a nested value too.
                         array_push($bindings['join'], ...Arr::flatten([$binding]));
                     } else {
                         $bindings['join'][] = $binding;
@@ -6002,7 +6000,6 @@ class Builder implements BuilderContract
         foreach ($this->getBindingsForSelect() as $group) {
             foreach ($group as $binding) {
                 if (is_array($binding) || $binding instanceof Enumerable) {
-                    // Laravel flattens the groups with Arr::flatten(), which flattens a nested value too.
                     array_push($bindings, ...Arr::flatten([$binding]));
                 } else {
                     $bindings[] = $binding;
@@ -6076,7 +6073,7 @@ class Builder implements BuilderContract
                 $this->bindings[$type] = array_values($this->bindings[$type]);
             }
 
-            // Unlike Laravel, only the new values are cast: setBindings() casts what it stores.
+            // Existing entries were cast when stored.
             $bindings = &$this->bindings[$type];
 
             if (static::class === self::class || static::class === JoinClause::class) {

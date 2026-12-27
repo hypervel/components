@@ -554,7 +554,7 @@ trait HasPermissions
      * @param PermissionSelection $permissions
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can apply the permission filter directly to a builder)
     public function scopePermission(
         Builder $query,
         array|Collection|int|Permission|string|UnitEnum $permissions,
@@ -669,7 +669,7 @@ trait HasPermissions
      * @param PermissionSelection $permissions
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can exclude permissions directly on a supplied builder)
     public function scopeWithoutPermission(Builder $query, array|Collection|int|Permission|string|UnitEnum $permissions): Builder
     {
         return $this->scopePermission($query, $permissions, true);

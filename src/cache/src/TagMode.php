@@ -15,8 +15,7 @@ use function sprintf;
  * taggable store's behavior.
  *
  * All mode: items are stored in a tag-namespaced keyspace and must be
- * retrieved with the same tag set used when writing (Laravel's classic
- * behavior).
+ * retrieved with the same tag set used when writing.
  *
  * Any mode: items live under plain keys independent of tags; tags serve
  * as a parallel index used only for bulk operations. Items are

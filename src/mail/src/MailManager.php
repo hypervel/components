@@ -370,14 +370,12 @@ class MailManager implements FactoryContract
                 'transport' => $transport,
                 'account_id' => $config['account_id']
                     ?? $this->config->nullableString('services.cloudflare.account_id', null),
-                // Laravel's legacy "token" credential name is not supported.
                 'key' => $config['key'] ?? $this->config->nullableString('services.cloudflare.key', null),
                 ...$this->httpClientConstructionConfig($config),
             ],
             'mailgun' => $this->mailgunTransportConstructionConfig($config),
             'postmark' => [
                 'transport' => $transport,
-                // Laravel's legacy "token" credential name is not supported.
                 'key' => $config['key'] ?? $this->config->nullableString('services.postmark.key', null),
                 ...(isset($config['message_stream_id'])
                     ? ['message_stream_id' => $config['message_stream_id']]
@@ -537,8 +535,6 @@ class MailManager implements FactoryContract
     {
         return new SendmailTransport($config['path']);
     }
-
-    // REMOVED: Hypervel supports Amazon SES through the SES v2 API only.
 
     /**
      * Create an instance of the Symfony Amazon SES V2 Transport driver.
@@ -767,7 +763,6 @@ class MailManager implements FactoryContract
      */
     protected function getConfig(string $name): ?array
     {
-        // REMOVED: Laravel 6-style mail.driver configuration; use named mail.mailers entries.
         $config = $this->config->nullableArray("mail.mailers.{$name}", null);
 
         if (isset($config['url'])) {

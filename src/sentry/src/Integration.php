@@ -170,8 +170,6 @@ class Integration implements IntegrationInterface
         ];
     }
 
-    // Upstream's extractNameAndSourceForLumenRoute() is not ported: Hypervel has no Lumen routing.
-
     /**
      * Retrieve the meta tags with tracing information to link this request to front-end requests.
      * This propagates the Dynamic Sampling Context.
@@ -188,8 +186,6 @@ class Integration implements IntegrationInterface
     {
         return sprintf('<meta name="sentry-trace" content="%s"/>', self::escapeMetaTagContent(getTraceparent()));
     }
-
-    // Upstream's sentryW3CTracingMeta() is not ported: it is deprecated and always returns an empty string.
 
     /**
      * Retrieve the `baggage` meta tag with information to link this request to front-end requests.

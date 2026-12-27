@@ -54,7 +54,7 @@ trait InteractsWithDictionary
             throw new InvalidArgumentException('Model attribute value is an object but does not have a __toString method.');
         }
 
-        // Unlike Laravel, false matches the 0 that databases store for it.
+        // Match false to the 0 stored in the database.
         if (is_bool($attribute)) {
             return (int) $attribute;
         }

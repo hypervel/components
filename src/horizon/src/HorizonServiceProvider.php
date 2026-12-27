@@ -142,7 +142,6 @@ class HorizonServiceProvider extends ServiceProvider
                 Console\ListenCommand::class,
                 Console\PauseCommand::class,
                 Console\PauseSupervisorCommand::class,
-                // REMOVED: Deprecated horizon:publish; use horizon:install.
                 Console\PurgeCommand::class,
                 Console\SupervisorCommand::class,
                 Console\SupervisorStatusCommand::class,

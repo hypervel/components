@@ -29,7 +29,6 @@ trait RetrievesAuthRequestFromSession
             }
 
             $this->ensureApprovingUser($pending);
-            // Resolve the current PSR request here to preserve this Laravel trait's method signature.
             $authRequest = $this->authorizations->resolve($pending, app(ServerRequestInterface::class));
             $this->getClientForApproval(
                 $authRequest->getClient()->getIdentifier(),

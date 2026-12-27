@@ -86,8 +86,8 @@ class StaticMethodReflection implements MethodReflection
      */
     public function getVariants(): array
     {
-        // Hypervel: facades and macros pass the target its argument values and return the target's own result,
-        // so by-reference parameters never receive the caller's variable and static returns describe the target.
+        // Facades and macros forward values. Reference parameters cannot change the caller's
+        // variables, and static returns describe the target.
         return array_map(
             static fn (ParametersAcceptor $variant): FunctionVariant => ProxiedMethodReflection::proxyVariant(
                 $variant,

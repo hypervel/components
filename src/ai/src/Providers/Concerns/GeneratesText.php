@@ -259,7 +259,7 @@ trait GeneratesText
             throw new LogicException('Conversation store [' . $store::class . '] must implement [' . ClaimsPendingApprovals::class . '] to resume stored tool approvals.');
         }
 
-        // Unlike upstream, the resumed approvals are claimed through the store instead of a separate result recorder.
+        // RunContext saves each result under the approval claim before the next tool runs.
         return $this->runContextFor($invocationId, $prompt)->withApprovalStore($store, $conversationId);
     }
 

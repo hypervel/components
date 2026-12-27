@@ -41,7 +41,6 @@ class HasArgumentDynamicReturnTypeExtension implements DynamicMethodReturnTypeEx
      */
     public function isMethodSupported(MethodReflection $methodReflection): bool
     {
-        // Unlike upstream, a command's own override keeps its declaration.
         return $methodReflection->getName() === 'hasArgument'
             && $methodReflection->getDeclaringClass()->getName() === Command::class;
     }
@@ -68,7 +67,7 @@ class HasArgumentDynamicReturnTypeExtension implements DynamicMethodReturnTypeEx
 
         $returnTypes = [];
 
-        // Upstream reads the enclosing class, which mistypes calls on another command.
+        // The receiving command can differ from the enclosing class.
         foreach ($this->consoleApplicationResolver->findCommandsForType($scope->getType($methodCall->var), $scope) as $command) {
             $returnTypes[] = $command->getDefinition()->hasArgument($constantStrings[0]->getValue());
         }

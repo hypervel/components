@@ -105,9 +105,6 @@ class RoutingServiceProvider extends ServiceProvider
         });
     }
 
-    // REMOVED: Container request rebinding mutates the worker-lifetime URL generator.
-    // Requests resolve from coroutine-local RequestContext instead.
-
     /**
      * Register the Redirector service.
      */
@@ -205,8 +202,7 @@ class RoutingServiceProvider extends ServiceProvider
     /**
      * Register a coroutine-safe binding for the current Route.
      *
-     * Laravel uses $container->instance(Route::class, $route) in Router::findRoute(),
-     * but instance() writes to process-global $instances which races across coroutines.
+     * An instance() binding would share the route across concurrent requests.
      * Instead, we register a bind() factory that reads the current route from the
      * Router (which stores it in coroutine-local Context). Same pattern as the
      * request binding in HttpServiceProvider.

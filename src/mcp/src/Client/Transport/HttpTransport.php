@@ -233,8 +233,8 @@ class HttpTransport implements Transport, UsesProtocol, IsolatesExchanges
             if ($response->status() === 401 || $response->status() === 403) {
                 $challenge = $response->header('WWW-Authenticate');
 
-                // Unlike upstream, a 403 carrying a JSON-RPC error instead of a challenge, such as an
-                // Origin rejection, reaches the caller as a protocol error rather than an authorization prompt.
+                // A 403 without a challenge can carry a JSON-RPC error such as an Origin
+                // rejection. Preserve that protocol error instead of prompting for authorization.
                 if ($response->status() === 403 && $challenge === '') {
                     $content = trim($response->body());
                     $exchange->ensureOpen();

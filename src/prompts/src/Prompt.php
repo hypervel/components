@@ -385,9 +385,7 @@ abstract class Prompt
     /**
      * Determine whether cursor and screen controls can be written to the output.
      *
-     * Unlike Laravel, this requires a terminal as well as decorated output, so
-     * `--ansi` output in CI and build logs keeps its colors without cursor
-     * movement or erasing.
+     * Keep colors in redirected --ansi output without emitting cursor movement or erase commands.
      */
     protected static function canControlTerminal(): bool
     {

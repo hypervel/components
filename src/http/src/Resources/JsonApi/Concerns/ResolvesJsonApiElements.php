@@ -832,10 +832,8 @@ trait ResolvesJsonApiElements
         return $relations;
     }
 
-    // REMOVED: includedResourceHash; JSON:API type/id defines uniqueness, with association data on identifiers.
-
     /**
-     * Resolve included resources and preserve linkage when combining duplicate identities.
+     * Merge resources by JSON:API type and ID while preserving the linkage for each association.
      *
      * @internal
      * @param Collection<array-key, JsonApiResource> $resources

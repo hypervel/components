@@ -39,8 +39,7 @@ use function strtolower;
 use const DIRECTORY_SEPARATOR;
 
 /**
- * Reports a service provider registering a model's observers with observe(), where the
- * Laravel convention is #[ObservedBy] on the model.
+ * Report observer registrations in service providers that belong on the model as #[ObservedBy].
  *
  * Only an unconditional statement in register() or boot() with a constant list of observer
  * classes counts, for a model the application declares rather than an installed package.

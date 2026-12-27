@@ -1369,9 +1369,6 @@ trait ValidatesAttributes
         };
     }
 
-    // Laravel's deprecated getDistinctValuesToCompare() and getDistinctValueGroup() hooks were replaced by
-    // getDistinctValueCandidates() and getDistinctValueGroups().
-
     /**
      * Identify values whose strict equality can be counted without comparing every sibling.
      *
@@ -1590,8 +1587,7 @@ trait ValidatesAttributes
         $this->dispatchedDatabaseRule = null;
 
         try {
-            // As in Laravel, parameters after the header pass through the hook and combine with the
-            // rule's own conditions, so validator subclasses can scope a fluent rule either way.
+            // Pass trailing parameters through the hook so subclasses can add conditions to fluent rules.
             $conditions = $this->getExtraConditions(array_values(array_slice($parameters, 2)));
 
             if ($rule instanceof DatabaseRulePlan) {
@@ -1660,8 +1656,7 @@ trait ValidatesAttributes
                 $this->currentRuleConditions = $conditionsToRestore = $declared;
             }
 
-            // As in Laravel, parameters after the header pass through the hook and combine with the
-            // rule's own conditions, so validator subclasses can scope a fluent rule either way.
+            // Pass trailing parameters through the hook so subclasses can add conditions to fluent rules.
             $conditions = $this->getUniqueExtra($parameters);
             if ($declared !== null) {
                 $conditions = $conditions->merge($declared);
@@ -1726,8 +1721,7 @@ trait ValidatesAttributes
             return $this->getExtraConditions(array_slice($parameters, 4));
         }
 
-        // Laravel passes comparisons and null checks to the shared hook as rule-string
-        // parameters. Here they stay typed and merge separately, so the hook receives no segments.
+        // Comparisons and null checks stay typed and merge separately, so the hook receives no segments.
         if ($this->currentRuleConditions !== null
             && array_any($this->currentRuleConditions->all(), static fn (mixed $condition): bool => $condition instanceof DatabaseCondition && ! $condition->operator->isMembership())
         ) {
@@ -1865,7 +1859,6 @@ trait ValidatesAttributes
         }
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
-            // Unlike upstream, a number is never compared with the other field's character count.
             if (! $this->isNumeric($comparedToValue)) {
                 return false;
             }
@@ -1916,7 +1909,6 @@ trait ValidatesAttributes
         }
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
-            // Unlike upstream, a number is never compared with the other field's character count.
             if (! $this->isNumeric($comparedToValue)) {
                 return false;
             }
@@ -1967,7 +1959,6 @@ trait ValidatesAttributes
         }
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
-            // Unlike upstream, a number is never compared with the other field's character count.
             if (! $this->isNumeric($comparedToValue)) {
                 return false;
             }
@@ -2018,7 +2009,6 @@ trait ValidatesAttributes
         }
 
         if ($this->hasRule($attribute, $this->numericRules) && $this->isNumeric($value)) {
-            // Unlike upstream, a number is never compared with the other field's character count.
             if (! $this->isNumeric($comparedToValue)) {
                 return false;
             }
@@ -2216,8 +2206,8 @@ trait ValidatesAttributes
             return is_int($value);
         }
 
-        // Unlike upstream, reject the vertical tab filter_var() trims: numeric sizes measure such a string by its length,
-        // so it would pass bounds such as max:10 and still cast to a larger integer.
+        // filter_var() trims vertical tabs. A string containing one could pass max:10
+        // by length and then cast to a larger integer.
         return filter_var(is_float($value) ? Number::toString($value) : $value, FILTER_VALIDATE_INT) !== false
             && (! is_string($value) || $this->isNumeric($value));
     }

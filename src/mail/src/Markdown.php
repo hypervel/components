@@ -34,8 +34,7 @@ class Markdown
     /**
      * References that keep interpolated punctuation out of Markdown and HTML syntax.
      *
-     * Unlike Laravel, ampersands and quotes are encoded too, as the default encoder does, so secured
-     * encoding never lets a value break out of an HTML attribute or turn literal entity text into a character.
+     * Encode quotes to keep values inside HTML attributes and ampersands to preserve literal entity text.
      */
     protected const array ENCODED_CHARACTERS = [
         '\\' => '&#0000092;',

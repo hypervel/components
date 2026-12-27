@@ -51,8 +51,7 @@ use function trim;
  *    Unknown values remain on the ordinary verifier path.
  *
  * 3. The exact Validator executes optimized plans through a branch-free loop.
- *    Subclasses use a Laravel-shaped loop over delegated checks so their
- *    validation and stopping hooks remain authoritative.
+ *    Subclasses delegate checks so their validation and stopping hooks still run.
  *
  * ## Maintenance notes
  *
@@ -61,9 +60,7 @@ use function trim;
  *   and canPreflightInline(). Omitting preflight support is correctness-safe
  *   but prevents presence batching across that rule.
  * - DelegatedChecks require zero changes — they call validate*() directly.
- * - executeInline() arms must match the exact behavior of their corresponding
- *   validate*() methods in ValidatesAttributes. When an upstream method
- *   changes, the inline arm must be updated to match.
+ * - Keep executeInline() behavior identical to the corresponding methods in ValidatesAttributes.
  *
  * Mixed into Validator so it can call existing helpers on ValidatesAttributes
  * (sizeOf, isValidEmail, compareDates, etc.) and access validator state
@@ -129,10 +126,6 @@ trait PlanExecutor
 
                     $this->addFailure($attribute, $check->getRuleName(), $check->parameters);
                 } else {
-                    // Delegated checks go through the normal validateAttribute() path.
-                    // This handles parsing, isValidatable gating, currentRule assignment,
-                    // dependent-rule parameter rewriting, and dispatch — all in one place
-                    // with zero duplication of upstream logic.
                     $this->validateAttribute($attribute, $check->originalRule);
                     $readRevision = null;
                 }

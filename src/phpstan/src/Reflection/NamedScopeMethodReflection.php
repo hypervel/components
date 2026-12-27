@@ -205,7 +205,7 @@ class NamedScopeMethodReflection implements MethodReflection
         }
 
         if ($declaredType instanceof MixedType) {
-            // PHPStan cannot inspect the body here; conventional untyped Laravel scopes are fluent.
+            // PHPStan cannot inspect the body here. Assume an untyped scope is fluent.
             return ! $declaredType->isExplicitMixed();
         }
 

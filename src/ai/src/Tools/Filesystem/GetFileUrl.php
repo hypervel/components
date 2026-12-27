@@ -56,10 +56,9 @@ class GetFileUrl extends FilesystemTool
                 throw $throwable;
             }
 
-            // Unlike upstream, the failure is reported, since the tool's result keeps it from the exception handler.
             report($throwable);
 
-            // Unlike upstream, the exception message is only included in debug mode, since it can carry server paths...
+            // Exception messages can reveal server paths to the model.
             return config()->boolean('app.debug')
                 ? "Unable to generate a URL for [{$path}]: {$throwable->getMessage()}"
                 : "Unable to generate a URL for [{$path}].";

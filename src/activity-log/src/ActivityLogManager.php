@@ -17,9 +17,6 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Traits\ForwardsCalls;
 use ReflectionException;
 
-// REMOVED: PendingActivityLog retained one mutable builder; this worker-safe
-// manager creates a fresh builder for every facade/helper root call.
-
 /**
  * Create fresh activity builders without retaining coroutine-scoped state.
  *

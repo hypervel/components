@@ -53,8 +53,7 @@ class ClassificationIntegration extends Feature
             $this->container->make(self::class)->handleClassificationFailedForTracing($event);
         });
 
-        // ClassificationFailed identifies the invocation directly; upstream HTTP-host
-        // and provider-failover matching is unnecessary, including for custom providers.
+        // ClassificationFailed identifies the invocation even for custom providers.
     }
 
     /**

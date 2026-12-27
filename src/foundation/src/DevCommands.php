@@ -122,7 +122,6 @@ class DevCommands
         // Watcher owns the Swoole server process and restarts it after file changes.
         self::artisan('watch', 'server');
         self::artisan('queue:listen --tries=1 --timeout=0', 'queue');
-        // REMOVED: Hypervel has no Pail-equivalent command for the default logs process.
         if (File::exists(base_path('package.json'))) {
             self::node('dev', 'vite');
         }

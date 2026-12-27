@@ -59,8 +59,7 @@ class CollectionOfType implements CompoundType, LateResolvableType
             }
         }
 
-        // Unlike upstream, which resolves to never, an unknown model, such as a relation's `*`, has the base
-        // model's collection, as builder-of gives an unknown builder.
+        // Use the base model's collection for a wildcard model.
         if ($results === [] && (new ObjectType(Model::class))->isSuperTypeOf($this->type)->maybe()) {
             return $this->collectionHelper->determineCollectionClass(Model::class, keyType: $keyType);
         }
@@ -94,8 +93,7 @@ class CollectionOfType implements CompoundType, LateResolvableType
      */
     public function getReferencedTemplateTypes(TemplateTypeVariance $positionVariance): array
     {
-        // Unlike upstream, the inner types are invariant, as the Eloquent collection's are, so a `*` argument
-        // resolves as it does there instead of to never in a parameter.
+        // Match the collection's invariance so wildcard arguments work in parameter positions.
         $variance = $positionVariance->compose(TemplateTypeVariance::createInvariant());
 
         return array_merge(

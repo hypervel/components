@@ -28,9 +28,6 @@ class ChannelManager extends Manager implements FactoryContract
     use Macroable;
     use ResolvesQueueRoutes;
 
-    // Laravel's cached $notificationSender is intentionally omitted: overlapping
-    // sends must not change one another's locale.
-
     /**
      * Context key for the per-request default channel override.
      */
@@ -130,7 +127,7 @@ class ChannelManager extends Manager implements FactoryContract
     }
 
     /**
-     * Resolve the notification sender instance.
+     * Use a fresh sender so overlapping sends cannot change one another's locale.
      */
     protected function resolveNotificationSender(): NotificationSender
     {

@@ -58,12 +58,7 @@ class DatabaseManager implements ConnectionResolverInterface
     public const string QUERY_DURATION_HANDLERS_CONTEXT_KEY = '__database.query_duration_handlers';
 
     /**
-     * The active connection instances.
-     *
-     * Note: In Hypervel's pooled connection mode, connections are stored
-     * per-coroutine in Context, not in this array. This property exists
-     * for Laravel API compatibility but is not populated during normal
-     * pooled operation.
+     * SimpleConnectionResolver reuses these connections. Pooled connections live in coroutine context.
      *
      * @var array<array-key, Connection>
      */
@@ -199,10 +194,6 @@ class DatabaseManager implements ConnectionResolverInterface
 
     /**
      * Resolve a connection directly without using the connection pool.
-     *
-     * This method is used by SimpleConnectionResolver for testing and Capsule
-     * environments where connection pooling is not needed. It manages connections
-     * in the $connections array like Laravel's original DatabaseManager.
      *
      * @internal For use by SimpleConnectionResolver only
      */
@@ -737,7 +728,7 @@ class DatabaseManager implements ConnectionResolverInterface
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
 
-        // Like Laravel's listeners, these monitors only see transactions whose begin and completion events are delivered.
+        // These monitors depend on delivery of both begin and completion events.
         $events->listen(TransactionBeginning::class, function (TransactionBeginning $event) {
             if ($event->transactionLevel !== 1) {
                 return;

@@ -61,9 +61,6 @@ abstract readonly class AdmissionPolicy
         );
     }
 
-    // Laravel's separate GlobalLimit marker is replaced by this immutable
-    // modifier so every admission policy can opt out of named key scoping.
-
     /**
      * Apply the policy without a named limiter scope.
      */

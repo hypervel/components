@@ -56,11 +56,10 @@ class FactoryDynamicMethodReturnTypeExtension implements DynamicMethodReturnType
 
         $methodName = $methodReflection->getName();
 
-        // Unlike upstream, a factory's own implementation of these methods is not treated as the base one.
         $isBaseMethod = $methodReflection->getDeclaringClass()->getName() === Factory::class;
 
         if ($isBaseMethod && in_array($methodName, ['count', 'times'], true)) {
-            // Unlike upstream's error type, a missing count keeps the declaration beside PHPStan's own report.
+            // Let PHPStan report the missing count.
             if ($methodCall->getArgs() === []) {
                 return null;
             }
@@ -78,8 +77,7 @@ class FactoryDynamicMethodReturnTypeExtension implements DynamicMethodReturnType
             return $calledOnType->withSingleModel(TrinaryLogic::createMaybe());
         }
 
-        // Unlike upstream, which keeps the receiver's count, new() starts a factory without a count, and
-        // forEachSequence() sets one.
+        // new() resets the count and forEachSequence() sets it.
         if ($isBaseMethod && $methodName === 'new') {
             return $calledOnType->withSingleModel(TrinaryLogic::createYes());
         }
@@ -104,8 +102,7 @@ class FactoryDynamicMethodReturnTypeExtension implements DynamicMethodReturnType
             }
         }
 
-        // Unlike upstream, only a method returning the factory's own class keeps its count: a broader return,
-        // such as mixed or another factory, is not this factory.
+        // Carry the count only through a method that returns this factory's class.
         if ($originalReturnType->getObjectClassNames() !== [$calledOnType->getClassName()]
             || ! $originalReturnType->isSuperTypeOf($calledOnType)->yes()) {
             return null;

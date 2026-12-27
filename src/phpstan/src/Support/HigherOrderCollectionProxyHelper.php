@@ -25,8 +25,7 @@ use function in_array;
  * callback that returns what the proxied member returns, so each result follows that
  * method's own signature.
  *
- * Upstream types each collection method by hand, giving most results integer keys and the
- * base collection class, and supports neither array items nor class-string items.
+ * Use the method's own signature to retain the collection class and key type.
  */
 #[AutowiredService]
 class HigherOrderCollectionProxyHelper

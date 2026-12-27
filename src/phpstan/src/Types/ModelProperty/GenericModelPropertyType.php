@@ -63,7 +63,6 @@ class GenericModelPropertyType extends StringType
 
                 [$tableName, $propertyName] = $parts;
 
-                // Unlike upstream, "table.*" selects every column, as "*" does.
                 if ($propertyName === '*') {
                     return AcceptsResult::createYes();
                 }
@@ -108,8 +107,8 @@ class GenericModelPropertyType extends StringType
         $constantStrings = $type->getConstantStrings();
 
         if (count($constantStrings) === 1) {
-            // Unlike upstream, an unknown property stays maybe. Unlike accepts(), an abstract model is
-            // not yes either: union simplification would drop alternatives such as '*' from stub types.
+            // Keep unknown properties and abstract models as maybe. Otherwise union simplification
+            // can discard alternatives such as '*' from stub types.
             return new IsSuperTypeOfResult($this->getGenericType()->hasInstanceProperty($constantStrings[0]->getValue()), []);
         }
 
@@ -121,8 +120,8 @@ class GenericModelPropertyType extends StringType
             return $type->isSubTypeOf($this);
         }
 
-        // Unlike upstream, an arbitrary string may name a property, as accepts() allows. PHPStan rechecks an
-        // accepted intersection, such as a non-empty array with string keys, through isSuperTypeOf().
+        // An arbitrary string can name a property. PHPStan rechecks accepted intersections
+        // through isSuperTypeOf().
         return $type->isString()->yes() ? IsSuperTypeOfResult::createMaybe() : IsSuperTypeOfResult::createNo();
     }
 

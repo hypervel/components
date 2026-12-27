@@ -124,7 +124,7 @@ class BoundMethod
 
         $callback = [$container->make($segments[0]), $method];
 
-        // Unlike Laravel, use the resolved class for contextual bindings, just as for array callables.
+        // Use the same contextual bindings as an array callable on the resolved class.
         return static::class === self::class
             // @phpstan-ignore argument.type (the method is called on the resolved instance)
             ? $container->call($callback, $parameters)

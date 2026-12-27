@@ -44,7 +44,7 @@ class AuthExtension implements DynamicStaticMethodReturnTypeExtension
      */
     public function isStaticMethodSupported(MethodReflection $methodReflection): bool
     {
-        // Unlike upstream, a facade subclass's own user() method keeps its declaration.
+        // Keep the declared type when a facade subclass overrides user().
         return $methodReflection->getName() === 'user'
             && $methodReflection->getDeclaringClass()->getName() === Guard::class;
     }

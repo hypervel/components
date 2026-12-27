@@ -54,11 +54,9 @@ class ViewFileHelper
     /**
      * Create a new view file helper instance.
      *
-     * Configured directories replace the booted finder's paths and namespace hints for
-     * the unused-view rule; the missing-translation rule always scans the finder's paths
-     * and local module view directories. Upstream also names the views in namespace hint
-     * directories as though they were root views. Package view namespaces stay scan-only
-     * here, while local module views are named with their module namespace (<module>::<view>).
+     * Configured directories replace the finder's paths and hints for unused views only.
+     * Missing translations are checked in the finder's paths and local module views.
+     * Scan package namespaces without assigning root view names. Local modules use <module>::<view>.
      *
      * @param list<non-empty-string> $viewDirectories
      */
@@ -175,7 +173,6 @@ class ViewFileHelper
                 $relativePath = substr($view->getPathname(), strlen($prefix));
 
                 // Vendor overrides and error pages are rendered through their view namespaces.
-                // Upstream matches these directory names anywhere in the absolute path.
                 if ($namespace === null
                     && (str_starts_with($relativePath, 'vendor' . DIRECTORY_SEPARATOR) || str_starts_with($relativePath, 'errors' . DIRECTORY_SEPARATOR))) {
                     continue;

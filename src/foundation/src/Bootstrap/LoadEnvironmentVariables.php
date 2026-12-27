@@ -85,7 +85,6 @@ class LoadEnvironmentVariables
         $output->writeln('The environment file is invalid!');
         $output->writeln($e->getMessage());
 
-        // Laravel also sets an HTTP 500 status for FPM. Hypervel bootstraps from the CLI before any response exists.
         exit(1);
     }
 }

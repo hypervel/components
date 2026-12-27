@@ -411,9 +411,6 @@ class DataTableRenderer extends Renderer implements Scrolling
         return $dataLines;
     }
 
-    // REMOVED: Natural metrics and terminal fitting have different lifetimes. Override
-    // DataTablePrompt::naturalColumnMetrics() or fitColumnWidths() instead.
-
     /**
      * Fit natural column widths within the live terminal width.
      *

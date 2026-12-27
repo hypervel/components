@@ -61,8 +61,7 @@ trait SerializesModels
                 continue;
             }
 
-            // Unlike Laravel, the stored value is restored without running a set hook, as native
-            // unserialization does, since the hook already ran when the value was stored.
+            // Restore the stored value without running its set hook a second time.
             $property->setRawValue(
                 $this,
                 $this->getRestoredPropertyValue($values[$name])
@@ -73,8 +72,7 @@ trait SerializesModels
     /**
      * Get the property value for the given property.
      *
-     * Unlike Laravel, this reads the stored value without running a get hook, as native
-     * serialization does.
+     * Serialize the stored value without invoking the get hook.
      */
     protected function getPropertyValue(ReflectionProperty $property): mixed
     {

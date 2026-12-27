@@ -72,8 +72,7 @@ class EloquentBuilderExtension implements DynamicMethodReturnTypeExtension
             return null;
         }
 
-        // Unlike upstream, only the collections inside the return type are replaced, so a paginator
-        // of models stays a paginator.
+        // Replace only nested collections so a paginator of models stays a paginator.
         return $this->collectionHelper->replaceCollectionsInType($returnType);
     }
 }

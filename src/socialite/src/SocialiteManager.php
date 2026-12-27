@@ -151,8 +151,6 @@ class SocialiteManager extends Manager implements Contracts\Factory
         );
     }
 
-    // REMOVED: OAuth 1 and legacy Twitter providers are unsupported; use the X OAuth 2 driver.
-
     /**
      * Create an instance of the specified driver.
      */

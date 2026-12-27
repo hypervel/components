@@ -77,9 +77,6 @@ abstract class Server
     use HasIcons;
     use ResolvesResources;
 
-    /**
-     * The server properties that replace Laravel's configuration attributes.
-     */
     protected const array UNSUPPORTED_ATTRIBUTES = [
         'Hypervel\Mcp\Server\Attributes\Name' => '$name property',
         'Hypervel\Mcp\Server\Attributes\Version' => '$version property',
@@ -409,8 +406,7 @@ abstract class Server
             return false;
         }
 
-        // Unlike upstream, this checks the method name rather than its handler class. The stateless
-        // protocol removed initialize and ping by name, even when the application replaces their handlers.
+        // The stateless protocol excludes initialize and ping by name even with custom handlers.
         return $request->isLegacy() || ! in_array($request->method, ['initialize', 'ping'], true);
     }
 

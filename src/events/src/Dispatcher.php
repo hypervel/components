@@ -476,7 +476,7 @@ class Dispatcher implements DispatcherContract
             return false;
         }
 
-        // The guard only needs a boolean, while resolution keeps class_implements() to preserve Laravel's listener order.
+        // This guard only needs a boolean. Listener resolution uses class_implements() for ordering.
         foreach ($this->interfaceListeners as $interface => $registered) {
             if (is_a($eventName, $interface, true)) {
                 return true;
@@ -581,8 +581,7 @@ class Dispatcher implements DispatcherContract
         // payload to the handler, which makes object-based events quite simple.
         [$parsedEvent, $parsedPayload] = $this->parseEventAndPayload($event, $payload);
 
-        // Unlike Laravel, marked events skip deferral. Connection lifecycle events use this, since
-        // delayed setup or cleanup could act on the connection's next borrower.
+        // Deferred connection setup or cleanup could affect the next borrower.
         if ($this->shouldDeferEvent($parsedEvent) && ! $event instanceof ShouldNotBeDeferred) {
             CoroutineContext::override($this->deferredEventsContextKey, function (?array $events) use ($event, $payload, $halt) {
                 $events = $events ?? [];

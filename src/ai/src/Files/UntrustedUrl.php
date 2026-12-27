@@ -32,8 +32,6 @@ class UntrustedUrl
 
     public const int MAX_KILOBYTES = 32 * 1024;
 
-    // REMOVED: hostname blocklists; the HTTP destination policy checks the resolved addresses.
-
     protected static ?Closure $resolver = null;
 
     /**
@@ -137,8 +135,6 @@ class UntrustedUrl
     {
         static::$resolver = $resolver;
     }
-
-    // REMOVED: validate(), resolve(), and isBlocked(); RemoteFileDestinationPolicy shares the HTTP client's destination validation.
 
     /**
      * Flush all static state.

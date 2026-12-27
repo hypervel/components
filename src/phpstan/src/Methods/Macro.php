@@ -138,8 +138,7 @@ class Macro implements MethodReflection
      */
     public function getVariants(): array
     {
-        // Hypervel: Macroable passes the macro its argument values, so a by-reference
-        // parameter never receives the caller's variable.
+        // Macroable forwards values, so reference parameters never receive the caller's variable.
         $parameters = ProxiedParameterReflection::fromTargetParameters($this->closureType->getParameters());
 
         return [
@@ -186,7 +185,7 @@ class Macro implements MethodReflection
      */
     public function getThrowType(): ?Type
     {
-        // Hypervel: the map describes Request's validation macros; other classes may register macros with the same names.
+        // Other classes can register macros with the same names as Request's validation macros.
         if ($this->classReflection->is(Request::class) && array_key_exists($this->methodName, $this->methodThrowTypeMap)) {
             return new ObjectType($this->methodThrowTypeMap[$this->methodName]);
         }

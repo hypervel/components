@@ -24,9 +24,8 @@ use SortDirection;
  * returns through the related query. Stub validation also cannot declare the Eloquent collection:
  * its covariant TValue fails the variance check that source analysis ignores.
  *
- * Upstream types firstOrNew(), save(), create() and the like as returning the related model with
- * its pivot. Those models can be new or loaded through the related model's own query, so a pivot
- * is not guaranteed.
+ * firstOrNew(), save() and create() can return new models or models loaded
+ * through their own query, so the pivot is not guaranteed.
  */
 
 /**

@@ -328,8 +328,7 @@ class CompiledRouteCollection extends AbstractRouteCollection
     /**
      * Find the first route matching a given request.
      *
-     * Match the trimmed path and pass it to compiled conditions as Laravel does,
-     * leaving the original request URI intact.
+     * Compiled conditions need the trimmed path without changing the original request URI.
      *
      * @throws MethodNotAllowedHttpException
      * @throws NotFoundHttpException

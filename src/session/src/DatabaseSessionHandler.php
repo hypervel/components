@@ -190,8 +190,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
             'last_activity' => $this->currentTime(),
         ];
 
-        // Provider-qualified ownership replaces Laravel's scalar userId() and
-        // addUserInformation() hooks, so both fields are written or omitted together.
+        // The provider and user identifier must be written or omitted together.
         $identity = UserSessionIdentity::resolve($this->container, $sessionId);
 
         if ($identity->isResolved()) {

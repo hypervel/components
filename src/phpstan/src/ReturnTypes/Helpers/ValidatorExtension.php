@@ -51,10 +51,10 @@ class ValidatorExtension implements DynamicFunctionReturnTypeExtension
         FuncCall $functionCall,
         Scope $scope,
     ): Type {
-        // Upstream counts arguments, so it types every call with unpacked arguments as a validator, though they may be empty.
+        // An empty unpacked argument list still requests the factory.
         // It also claims the concrete validator, but the helper makes one through the bound factory
         // contract, whose make() promises only the validator contract.
-        // Hypervel: the factory is the booted binding, as for app(Factory::class), rather than the contract.
+        // Use the same binding as app(Factory::class).
         return $this->getFactoryHelperType(
             $functionCall,
             fn (): Type => $this->appMakeHelper->resolveAbstractType(Factory::class, $scope),

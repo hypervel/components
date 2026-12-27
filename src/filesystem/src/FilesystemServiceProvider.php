@@ -99,8 +99,7 @@ class FilesystemServiceProvider extends ServiceProvider
             $uri = $this->serveFilesUri($config);
             $visibility = $config['visibility'] ?? 'private';
 
-            // Unlike upstream, the route closures capture only what they use. The route
-            // cache stores every captured value, and a disk's config holds its credentials.
+            // The route cache stores every captured value. Keep disk credentials out of the closure.
             $this->app->booted(function ($app) use ($disk, $uri, $visibility): void {
                 $isProduction = $app->isProduction();
 

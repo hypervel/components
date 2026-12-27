@@ -279,8 +279,7 @@ class SchemaAggregator
     /**
      * Apply a migration class's up() method, which it may inherit.
      *
-     * Unlike upstream, which applied every method but down() in declaration order, helper methods
-     * are applied where up() calls them.
+     * Apply helper methods only where up() calls them.
      */
     private function addClassStatements(PhpParser\Node\Stmt\Class_ $class): void
     {
@@ -3473,8 +3472,7 @@ class SchemaAggregator
                     return false;
                 }
 
-                // Unlike upstream's drop, it only cancels the column definitions this Blueprint queued, so the
-                // column may keep its earlier type, or not exist.
+                // Canceling a pending definition leaves any previous column in place.
                 $table->setColumn(new SchemaColumn($name, null, true));
 
                 return true;
@@ -4043,9 +4041,6 @@ class SchemaAggregator
 
     /**
      * Get the statements a callback runs.
-     *
-     * Unlike upstream, which applied the expressions inside if statements unconditionally, branches
-     * are applied as branches.
      *
      * @return PhpParser\Node\Stmt[]
      */

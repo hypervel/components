@@ -49,8 +49,6 @@ trait ResolvesProviderOptions
     /**
      * Resolve the request body options and HTTP headers for the given provider.
      *
-     * Unlike upstream, accept the contract so custom provider implementations need not extend the base class.
-     *
      * @return array{array<string, mixed>, array<string, string>}
      */
     protected function resolveProviderOptionsAndHeaders(Provider $provider): array

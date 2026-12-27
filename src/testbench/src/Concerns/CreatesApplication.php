@@ -738,8 +738,7 @@ trait CreatesApplication
      */
     protected function resolveApplicationRateLimiting(ApplicationContract $app): void
     {
-        // Upstream defers this until the cache store resolves. Hypervel's rate limiter
-        // does not use the cache store, so deferring would leave the limiter undefined.
+        // The limiter resolves independently of the cache store, which may never load.
         // Keep an api limiter the test has already defined in defineEnvironment().
         if (RateLimiter::limiter('api') === null) {
             RateLimiter::for(

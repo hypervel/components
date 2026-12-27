@@ -117,7 +117,7 @@ class Tags
         $models = [];
 
         foreach ($targets as $target) {
-            // Unlike Laravel, a parent's private properties are read too, since the target holds them.
+            // Include private properties declared by parent classes.
             foreach (ClassMetadataCache::instanceProperties($target) as $property) {
                 $value = static::getValue($property, $target);
 

@@ -101,7 +101,6 @@ class InlineSkill extends Skill
      */
     private function markdown(): string
     {
-        // Use hypervel/yaml instead of symfony/yaml (upstream Laravel) for consistent frontmatter framing and closer checks.
         return Frontmatter::dump(
             ['name' => $this->name, 'description' => (string) $this->description],
             "\n{$this->instructions}\n",

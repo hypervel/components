@@ -54,8 +54,6 @@ class BatchedJobIsBatchableRule implements Rule
     /**
      * The batch methods each receiver type provides.
      *
-     * Unlike upstream, which checks only Bus::batch(), adding jobs to a batch needs the trait too.
-     *
      * @var array<class-string, list<string>>
      */
     private const array RECEIVER_METHODS = [
@@ -92,7 +90,6 @@ class BatchedJobIsBatchableRule implements Rule
 
         $errors = [];
 
-        // Unlike upstream, which checks only array literals, a variable's job type and a single job count too.
         foreach ($this->getQueuedJobTypes($jobsArg->value, $node, $scope) as [$type, $reportNode]) {
             // Every path the entry may take must hold a job without the trait.
             $jobs = $this->getMatchingJobs($type, $this->isNonBatchableJob(...), true);
@@ -126,9 +123,8 @@ class BatchedJobIsBatchableRule implements Rule
         }
 
         foreach ($reflections as $classReflection) {
-            // Unlike upstream, which checks only queued jobs, this follows PendingBatch: every job
-            // except a closure or a nested batch needs the trait. An interface or abstract class
-            // may be implemented by a job that uses it.
+            // PendingBatch exempts closures and nested batches. An interface or abstract type
+            // can still resolve to a job that uses the trait.
             if (
                 ! $this->isDispatchableClass($classReflection)
                 || $classReflection->is(Closure::class)

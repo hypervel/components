@@ -110,7 +110,6 @@ if (! function_exists('data_get')) {
             }
 
             if ($segment === '*') {
-                // Unlike upstream, wildcards also select stdClass properties, since they may target any key of an array or object.
                 if ($target instanceof Collection) {
                     $target = $target->all();
                 } elseif (! is_iterable($target) && ! $target instanceof stdClass) {
@@ -172,7 +171,7 @@ if (! function_exists('data_set')) {
         $segment = array_shift($segments) ?? '';
 
         if ($segment === '*') {
-            // Unlike upstream, wildcards also set stdClass properties instead of replacing the object with an array.
+            // Preserve the object when a wildcard updates its properties.
             if (! Arr::accessible($target) && ! $target instanceof stdClass) {
                 $target = [];
             }
@@ -260,7 +259,6 @@ if (! function_exists('data_forget')) {
         $segments = is_array($key) ? $key : explode('.', (string) $key);
         $segment = array_shift($segments) ?? '';
 
-        // Unlike upstream, wildcards also remove values from stdClass properties.
         if ($segment === '*' && (Arr::accessible($target) || $target instanceof stdClass)) {
             if ($segments) {
                 // ArrayAccess reads and iterators may copy arrays; write changes back while objects mutate in place.
@@ -299,7 +297,7 @@ if (! function_exists('data_forget')) {
             if ($segments && isset($target->{$segment})) {
                 data_forget($target->{$segment}, $segments);
             } elseif (! $segments) {
-                // Unlike upstream, this does not check isset(), so null properties are removed too.
+                // An isset() check would leave null properties in place.
                 unset($target->{$segment});
             }
         }

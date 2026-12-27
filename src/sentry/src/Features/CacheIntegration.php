@@ -176,7 +176,6 @@ class CacheIntegration extends Feature
 
         $this->withParentSpanIfSampled(function (Span $parentSpan) use ($event): void {
             if ($event instanceof RetrievingKey || $event instanceof RetrievingManyKeys) {
-                // Hypervel cache events contain resolved string keys, so upstream normalization is unnecessary.
                 $keys = $event instanceof RetrievingKey ? [$event->key] : $event->keys;
 
                 $displayKeys = $this->replaceSessionKeys($keys);
@@ -414,10 +413,6 @@ class CacheIntegration extends Feature
 
         return $this->maybeFinishSpan($status);
     }
-
-    // Upstream's isCacheEventForActiveSession(), getActiveCacheBackedSessionStore() and
-    // isCacheBackedSessionStore() are not ported: Hypervel has no cache-backed session
-    // handlers, so no cache event is ever a session operation.
 
     /**
      * Retrieve the current session key if available.

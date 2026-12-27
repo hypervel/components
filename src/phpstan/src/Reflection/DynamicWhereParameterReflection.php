@@ -14,8 +14,7 @@ class DynamicWhereParameterReflection implements ParameterReflection
     /**
      * Create a new dynamic method parameter reflection.
      *
-     * Hypervel: upstream's value is always named and optional, but a dynamic where or with*() reads each value
-     * by its position, so its parameters are required and unnamed, as PHPStan names a callable type's parameters.
+     * Dynamic where and with*() calls read values by position, so the parameters are required and unnamed.
      */
     public function __construct(private string $name = '', private bool $optional = false)
     {

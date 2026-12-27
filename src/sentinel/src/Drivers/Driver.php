@@ -51,8 +51,7 @@ abstract class Driver
         return true;
     }
 
-    // Laravel's isRunningOnDockerLocally() is not ported. Running in Docker doesn't show that a request forwarded
-    // by a loopback proxy came from the local machine, so it must not bypass the public-client check above.
+    // Running in Docker does not prove that a request forwarded by a loopback proxy originated locally.
 
     /**
      * Check if an IPv4 or IPv6 address is contained in the list of private IP subnets.

@@ -270,7 +270,7 @@ class CallQueuedHandler
      */
     protected function ensureSuccessfulBatchJobIsRecorded(mixed $command): void
     {
-        // Unlike Laravel, a batched command without InteractsWithQueue is counted too, so its batch can finish.
+        // Every batched command must count toward completion, even without InteractsWithQueue.
         if (! isset(class_uses_recursive($command)[Batchable::class])) {
             return;
         }

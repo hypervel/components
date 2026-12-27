@@ -70,8 +70,7 @@ class NoAuthFacadeInRequestScopeRule implements Rule
             'guest' => 'Do not use Auth::guest() in a class that has access to the request. Use $%s->user() === null instead.',
         };
 
-        // Upstream's automatic fix is omitted: a custom user resolver can make the request return another
-        // user. Upstream also suggests $this->user() in static contexts, which have no $this.
+        // A custom request resolver can return another user, so an automatic fix is unsafe.
         if (
             $scope->isInClass()
             && $scope->getClassReflection()->is(Request::class)

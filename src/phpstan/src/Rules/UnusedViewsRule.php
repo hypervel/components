@@ -82,8 +82,7 @@ class UnusedViewsRule implements Rule
         $factory = view();
         $finder = $factory->getFinder();
 
-        // Unlike upstream, views are compared by file: a view can be found under several names, such
-        // as an anonymous component in a registered path, whose name holds the path's hashed prefix.
+        // An anonymous component can have several names, including one with a hashed path prefix.
         $usedFiles = [];
 
         foreach ($usedViews as $view) {
@@ -109,8 +108,7 @@ class UnusedViewsRule implements Rule
             // A file reached under another name is reported once.
             $usedFiles[$file] = true;
 
-            // Upstream says the view is not used, but only usages with literal view names
-            // in the analyzed code and views can be found.
+            // Only literal names are visible here. A dynamic reference may still render this view.
             $errors[] = RuleErrorBuilder::message('No usage of this view was found.')
                 ->tip('Views rendered with a dynamic name, or only by code outside the analyzed paths, are not detected.')
                 ->file($path)

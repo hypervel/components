@@ -1652,7 +1652,6 @@ class Grammar extends BaseGrammar
         foreach ($bindings as $group) {
             foreach ($group as $binding) {
                 if (is_array($binding) || $binding instanceof Enumerable) {
-                    // Laravel flattens the groups with Arr::flatten(), which flattens a nested value too.
                     array_push($flattened, ...Arr::flatten([$binding]));
                 } else {
                     $flattened[] = $binding;

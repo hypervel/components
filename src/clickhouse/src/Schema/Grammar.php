@@ -1296,7 +1296,7 @@ class Grammar extends BaseGrammar
     }
 
     /**
-     * Number Laravel enum labels consecutively using the smallest supported enum.
+     * Number enum labels consecutively using the smallest supported enum.
      *
      * @param Fluent<string, *> $column
      */

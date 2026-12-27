@@ -18,7 +18,7 @@ class CommandFailed
      * Create a new event instance.
      *
      * @param array<array-key, mixed> $parameters
-     * @param null|float $time duration in milliseconds (Hypervel enhancement — Laravel's CommandFailed does not carry timing)
+     * @param null|float $time duration in milliseconds
      */
     public function __construct(
         public string $command,

@@ -50,7 +50,7 @@ trait BaseDataCollectable
     /**
      * Resolve the collection's active partials for items read from it.
      *
-     * As in Spatie, an item read from the collection carries the collection's selections.
+     * An item read from the collection carries the collection's selections.
      * Reads don't consume the collection's temporary selections; its next transformation does.
      *
      * @return null|array{include: list<PartialDefinition>, exclude: list<PartialDefinition>, only: list<PartialDefinition>, except: list<PartialDefinition>}

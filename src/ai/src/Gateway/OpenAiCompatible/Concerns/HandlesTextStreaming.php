@@ -250,8 +250,7 @@ trait HandlesTextStreaming
      */
     protected function inferToolCallIndex(array $pendingToolCalls, array $tcDelta): int
     {
-        // Unlike upstream, a known id continues its own call rather than only the last one, so interleaved
-        // fragments of parallel calls are not merged into the wrong call or split into a new one.
+        // Parallel tool calls can interleave, so resume the call matching this ID.
         if (isset($tcDelta['id'])) {
             return array_find_key($pendingToolCalls, fn (array $toolCall): bool => $toolCall['id'] === $tcDelta['id'])
                 ?? count($pendingToolCalls);

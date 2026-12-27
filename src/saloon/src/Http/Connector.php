@@ -59,9 +59,6 @@ abstract class Connector
         return $manager->send($this, $request, $mockClient);
     }
 
-    // sendAsync() is not included: pool() sends concurrently through coroutines instead of promises. Upstream's
-    // deprecated sendAndRetry() is not included either; use retry() or defaultRetryPolicy(). See DIFFERENCES.md.
-
     /**
      * Prepare a request for sending through this connector.
      *
@@ -113,9 +110,6 @@ abstract class Connector
     {
         return null;
     }
-
-    // sender() and defaultSender() are not included: requests are sent through the HTTP client connection. See
-    // DIFFERENCES.md.
 
     /**
      * Resolve whether requests may replace this connector's base URL.

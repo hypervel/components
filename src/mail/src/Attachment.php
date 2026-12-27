@@ -116,9 +116,6 @@ class Attachment
         });
     }
 
-    // REMOVED: Laravel's fromCloudStorage() helper is intentionally not ported.
-    // Use fromStorageDisk('s3', $path) or another named disk instead.
-
     /**
      * Get a storage disk instance.
      */

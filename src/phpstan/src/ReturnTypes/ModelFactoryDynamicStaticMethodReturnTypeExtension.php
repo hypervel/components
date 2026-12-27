@@ -98,7 +98,6 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
     public function getFactoryType(StaticCall|Type $model, Scope $scope, ?TrinaryLogic $isSingleModel = null): ?Type
     {
         if ($model instanceof StaticCall) {
-            // Unlike upstream, which gives never, a class-string receiver names its model.
             $model = $model->class instanceof Name
                 ? new ObjectType($scope->resolveName($model->class))
                 : $scope->getType($model->class)->getObjectTypeOrClassStringObjectType();
@@ -113,8 +112,7 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
 
         return TypeCombinator::union(...array_map(
             function (ClassReflection $classReflection) use ($scope, $isSingleModel): Type {
-                // Unlike upstream's error type, a model whose factory is not known, or whose own factory()
-                // implementation decides it, keeps the declared return.
+                // A custom factory() can choose the factory at runtime.
                 $factoryReflection = $this->usesHasFactoryMethod($classReflection, 'factory')
                     ? $this->getFactoryReflection($classReflection, $scope)
                     : null;
@@ -218,7 +216,7 @@ class ModelFactoryDynamicStaticMethodReturnTypeExtension implements DynamicStati
      */
     private function findFactory(string $className): ?ClassReflection
     {
-        // Unlike upstream's class_exists(), this does not load the analyzed factory file.
+        // Avoid loading the factory file during analysis.
         if (! $this->reflectionProvider->hasClass($className)) {
             return null;
         }

@@ -369,8 +369,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     protected function getDefaultPostProcessor(): Processor
     {
-        // Unlike Laravel, every connection shares one processor. Processors hold no
-        // state, and a pooled worker builds a logical connection for each borrower.
+        // A pooled worker builds a connection per borrower. All can share this stateless processor.
         static $processor = new Processor;
 
         return $processor;
@@ -552,7 +551,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
      */
     public function pretend(Closure $callback): array
     {
-        // Unlike Laravel, preserve prior pretend state and the outer preview log across nested calls.
+        // Nested previews must restore the outer preview log.
         $previousPretending = $this->pretending;
         $outerQueryLog = $previousPretending ? $this->queryLog : null;
 
@@ -635,7 +634,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             // We need to transform all instances of DateTimeInterface into the actual
             // date string. Each query grammar maintains its own date string format
             // so we'll just ask the grammar for the format to get from the date.
-            // Unlike Laravel, the grammar is only asked when a date is bound.
             if ($value instanceof DateTimeInterface) {
                 $bindings[$key] = $value->format($format ??= $this->getQueryGrammar()->getDateFormat());
             } elseif (is_bool($value)) {
@@ -1007,10 +1005,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
     /**
      * Register a callback to be invoked when a transaction runs for longer than a given amount of time.
      *
-     * Unlike Laravel, the handlers run inline instead of as event listeners, because a listener
-     * on the worker-shared dispatcher would keep this connection's callback after the connection
-     * is released. They therefore also run when the transaction events are faked or no event
-     * dispatcher is set.
+     * A listener on the worker's dispatcher would retain the callback after the connection
+     * is released. Inline handlers also run when events are faked or no dispatcher is set.
      *
      * @param (callable(Connection, TransactionCommitted|TransactionRolledBack, float): mixed) $handler
      */
@@ -1136,9 +1132,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
     /**
      * Reconnect for the given query, reporting driver failures as query failures.
-     *
-     * Laravel reconnects lazily, so a failed connection surfaces from the query callback
-     * as a QueryException. Driver resources are established eagerly here instead.
      *
      * @param array<array-key, mixed> $bindings
      *
@@ -1616,7 +1609,7 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             return $this->escapeBinary($value);
         }
         if (is_int($value) || is_float($value)) {
-            // Unlike Laravel's string cast, retain float precision to match bound parameters.
+            // Retain float precision to match bound parameters.
             return Number::toString($value);
         }
         if (is_bool($value)) {

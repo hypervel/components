@@ -26,8 +26,7 @@ class ExtractProperties
         $properties = [];
 
         // Native encoding captures reflected state instead of an object's published representation.
-        // Unlike Laravel, a parent's private properties are extracted too. One whose name an earlier
-        // property already uses is keyed by its declaring class.
+        // Qualify a parent's private property with its declaring class if the name is already taken.
         foreach (ClassMetadataCache::instanceProperties($target) as $property) {
             // Calling a getter can have side effects, and its backing value may be sensitive.
             if (! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {

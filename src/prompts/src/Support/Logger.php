@@ -22,9 +22,6 @@ class Logger
      */
     protected ?RuntimeException $transportFailure = null;
 
-    /**
-     * The identifier retained for Laravel-compatible construction and subclass state.
-     */
     protected string $identifier;
 
     /**
@@ -123,8 +120,6 @@ class Logger
             $this->socket = null;
         }
     }
-
-    // REMOVED: Binary framing cannot represent text prefixes. Override write() instead.
 
     /**
      * Get the first transport failure encountered while writing.

@@ -39,9 +39,6 @@ class ActivityLogger
         $this->logName = $this->defaultLogName = $configuration->defaultLogName();
     }
 
-    // REMOVED: setLogStatus() repaired the upstream pending proxy's constructor
-    // wiring; this fresh builder receives its scoped status directly.
-
     /**
      * Set the activity subject.
      */

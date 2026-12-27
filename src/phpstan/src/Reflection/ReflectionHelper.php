@@ -28,7 +28,7 @@ class ReflectionHelper
      */
     public static function hasPropertyTag(ClassReflection $classReflection, string $propertyName): bool
     {
-        // Hypervel: keyed by the specialization, because a generic class's mixin can depend on its template types.
+        // The mixin can depend on the class's template arguments.
         $cacheKey = $classReflection->getCacheKey() . '-' . $propertyName;
 
         if (array_key_exists($cacheKey, self::$propertyTagCache)) {
@@ -63,7 +63,7 @@ class ReflectionHelper
      */
     public static function hasMethodTag(ClassReflection $classReflection, string $methodName): bool
     {
-        // Hypervel: keyed by the specialization, because a generic class's mixin can depend on its template types.
+        // The mixin can depend on the class's template arguments.
         $cacheKey = $classReflection->getCacheKey() . '-' . $methodName;
 
         if (array_key_exists($cacheKey, self::$methodTagCache)) {

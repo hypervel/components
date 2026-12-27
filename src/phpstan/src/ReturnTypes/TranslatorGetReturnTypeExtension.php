@@ -57,7 +57,7 @@ class TranslatorGetReturnTypeExtension implements DynamicMethodReturnTypeExtensi
             $methodReflection->getVariants(),
         )->getReturnType();
 
-        // Upstream always returns the union, which widens a translator whose get() declares a narrower type.
+        // Keep a narrower return type declared by the translator.
         if (! $declaredType->isSuperTypeOf($translation)->yes()) {
             return null;
         }

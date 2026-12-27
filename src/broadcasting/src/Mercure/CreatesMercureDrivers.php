@@ -119,8 +119,6 @@ trait CreatesMercureDrivers
         );
     }
 
-    // REMOVED: frankenPhpMercure() calls FrankenPHP's in-process hub; Hypervel uses Swoole and publishes over HTTP.
-
     /**
      * Determine if the given event only targets Mercure connections publishing synchronously.
      *

@@ -25,8 +25,7 @@ trait SerializesAndRestoresModelIdentifiers
      */
     protected function getSerializedPropertyValue(mixed $value, bool $withRelations = true): mixed
     {
-        // Laravel checks the generic queue contract here, but this trait's
-        // restoration path can only reconstruct Eloquent collections.
+        // Restoration can only reconstruct Eloquent collections.
         if ($value instanceof EloquentCollection) {
             return (new ModelIdentifier(
                 $value->getQueueableClass(),
@@ -40,8 +39,7 @@ trait SerializesAndRestoresModelIdentifiers
             );
         }
 
-        // Laravel checks the generic queue contract here, but ModelIdentifier
-        // restoration requires the Eloquent Model API.
+        // Restoring a ModelIdentifier requires the Eloquent Model API.
         if ($value instanceof Model) {
             $queueableId = $value->getQueueableId();
 

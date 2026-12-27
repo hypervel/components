@@ -136,7 +136,7 @@ class DynamicMethodReflection implements MethodReflection
      */
     public function hasSideEffects(): TrinaryLogic
     {
-        // Hypervel: upstream reports maybe, but each dynamic method stores its value on the receiver.
+        // Each dynamic method stores its value on the receiver.
         return TrinaryLogic::createYes();
     }
 }

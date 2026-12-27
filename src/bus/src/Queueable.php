@@ -354,8 +354,7 @@ trait Queueable
             dispatch(tap(unserialize(array_shift($this->chained)), function ($next) {
                 $next->chained = $this->chained;
 
-                // Laravel checks only the job's properties, so a chain default replaced the job's own
-                // #[Connection] or #[Queue]. The job's own attribute or property beats the chain default.
+                // Queue and connection attributes on a job take precedence over chain defaults.
                 $defaults = new ChainDefaults;
 
                 $next->onConnection($defaults->appliesTo($next, Connection::class, 'connection')

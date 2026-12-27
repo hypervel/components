@@ -21,10 +21,8 @@ use function in_array;
 /**
  * Return the related model's own collection class from relation methods that return Eloquent collections.
  *
- * Upstream also turns a forwarded call's builder result into the relation. The forwarding extension
- * decides that from whether the builder method returns itself, because a builder result such as
- * cloneWithout()'s is a different object, which Relation::__call() returns as it is. The Conditionable
- * extension types when() and unless(), which return the builder or the callback's result.
+ * The forwarding extension handles fluent calls. Relation::__call() returns the relation
+ * only when the builder returns itself. A method such as cloneWithout() returns a new builder.
  *
  * @internal
  */

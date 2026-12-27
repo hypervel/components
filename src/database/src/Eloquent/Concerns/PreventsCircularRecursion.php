@@ -82,8 +82,7 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursionCache(): WeakMap
     {
-        // Unlike Laravel's static cache, this one belongs to a coroutine. It sits in a holder
-        // that a child coroutine started with copied context does not receive.
+        // A child coroutine must start with its own recursion state even when copying context.
         return (CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
             ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new RecursionState))->cache;
     }

@@ -626,8 +626,7 @@ trait Promptable
             throw new InvalidArgumentException('The "ai.default" config value must be a string provider name or a Lab enum, not an array.');
         }
 
-        // Laravel's name-keyed map discards provider objects and merges namesakes.
-        // Keep ordered pairs so each attempt retains its own credentials.
+        // Keying by name would merge providers with different credentials.
         return Provider::providerAndModelPairs($resolved, $model);
     }
 

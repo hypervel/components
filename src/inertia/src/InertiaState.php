@@ -64,8 +64,6 @@ class InertiaState implements ReplicableContext
      */
     public ?Closure $componentTransformer = null;
 
-    // SSR per-request state (replaces upstream SsrState)
-
     /**
      * The page data for the current request's SSR dispatch.
      *

@@ -34,7 +34,7 @@ use function preg_match;
 /**
  * @implements IteratorAggregate<int, mixed>
  */
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.), class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.), class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, ValidatorAwareRule, Transient
 {
     use Conditionable;
@@ -318,7 +318,7 @@ class Password implements DataAwareRule, ImplicitRule, IteratorAggregate, Rule, 
      * @param array<int, mixed>|Closure|Rule|string $rules
      * @return $this
      */
-    public function rules(array|Closure|Rule|string $rules): static // @phpstan-ignore parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.), parameter.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+    public function rules(array|Closure|Rule|string $rules): static // @phpstan-ignore parameter.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.), parameter.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
     {
         $this->customRules = Arr::wrap($rules);
 

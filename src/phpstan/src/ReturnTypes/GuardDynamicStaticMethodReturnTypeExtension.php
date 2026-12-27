@@ -51,8 +51,7 @@ class GuardDynamicStaticMethodReturnTypeExtension implements DynamicStaticMethod
         StaticCall $methodCall,
         Scope $scope,
     ): ?Type {
-        // Upstream falls back to StatefulGuard, which only the session guard is, and types a missing
-        // name as the configured default, which shouldUse() changes per coroutine.
+        // An omitted name can refer to a different guard in each coroutine after shouldUse().
         return $this->authGuardHelper->getGuardType(
             $methodCall->getArgs()[0] ?? null,
             $scope,

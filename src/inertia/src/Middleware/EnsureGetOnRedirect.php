@@ -22,7 +22,7 @@ class EnsureGetOnRedirect
         /** @var Response $response */
         $response = $next($request);
 
-        // Unlike upstream, QUERY is included, matching the Inertia middleware's own conversion.
+        // Include QUERY to match the Inertia middleware's redirect handling.
         if ($response->getStatusCode() === 302
             && $request->header(Header::INERTIA)
             && in_array($request->method(), ['PUT', 'PATCH', 'DELETE', 'QUERY'], true)

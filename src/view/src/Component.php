@@ -186,7 +186,6 @@ abstract class Component
             return $view;
         }
 
-        // Unlike Laravel, a resolver closure is built only when render() returns a closure.
         if ($view instanceof Closure) {
             return function (array $data = []) use ($view) {
                 $view = $view($data);

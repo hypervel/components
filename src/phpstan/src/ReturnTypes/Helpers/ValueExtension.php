@@ -45,7 +45,7 @@ class ValueExtension implements DynamicFunctionReturnTypeExtension
 
         $argument = $functionCall->getArgs()[0];
 
-        // Upstream types the list an unpacked argument holds as the value itself.
+        // Use the first unpacked value, not the list itself.
         if ($argument->unpack) {
             return null;
         }

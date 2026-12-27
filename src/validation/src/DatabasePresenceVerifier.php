@@ -140,8 +140,7 @@ class DatabasePresenceVerifier implements PresenceVerifierInterface
      */
     protected function prepareValue(string $column, mixed $value): mixed
     {
-        // Unlike Laravel's value-only hook, the column keeps JSON booleans typed
-        // through the same normalizer used by condition operands.
+        // The column determines whether JSON booleans must stay typed.
         return DatabaseCondition::prepareValue($column, $value);
     }
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent\Casts;
 
 /**
- * Unlike Laravel, the templates are variant, so an accessor can declare a wider type than its
+ * Variant templates let an accessor declare a wider type than its
  * getter returns, such as Attribute<string, never> for a getter returning a non-empty string.
  * Variance requires the callbacks to be read-only to analysis; runtime assignment is unchanged.
  *

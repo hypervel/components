@@ -57,8 +57,7 @@ class UsedTranslationTranslatorCollector implements Collector
 
         $class = $node->var;
 
-        // Upstream matches the concrete translator. Hypervel code injects the contract,
-        // which trans() also returns, and the concrete translator implements it.
+        // Both dependency injection and trans() expose the translator contract.
         if (! (new ObjectType(Translator::class))->isSuperTypeOf($scope->getType($class))->yes()) {
             return null;
         }

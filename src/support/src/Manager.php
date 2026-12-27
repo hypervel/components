@@ -122,7 +122,7 @@ abstract class Manager
     {
         $method = 'create' . Str::studly($driver) . 'Driver';
 
-        // Hypervel: a name that studly-cases to nothing, such as '' or '-', would resolve to createDriver() itself.
+        // An empty StudlyCase name would resolve back to createDriver().
         return $method !== 'createDriver' && method_exists($this, $method) ? $method : null;
     }
 

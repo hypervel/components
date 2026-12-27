@@ -23,7 +23,6 @@ class AllTagSet extends NamespacedTagSet
      *
      * Not currently called internally — the combined operation classes (Put, Forever,
      * Increment, etc.) handle tag tracking inline for single-checkout pool efficiency.
-     * Kept for Laravel RedisTagSet API parity.
      */
     public function addEntry(string $key, int $ttl = 0, ?string $updateWhen = null): void
     {

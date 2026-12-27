@@ -562,8 +562,6 @@ class QueryBuilder extends EloquentBuilder
 
     /**
      * Get the depth of a node inserted at the given position.
-     *
-     * This replaces upstream's getDepth($position), which returns the enclosing node's depth.
      */
     public function depthForPosition(int $position): int
     {

@@ -44,16 +44,13 @@ trait InteractsWithOAuthEndpoints
             ->withMiddleware(static function (callable $handler) use ($maxResponseSize): Closure {
                 return static function (RequestInterface $request, #[SensitiveParameter] array $options) use ($handler, $maxResponseSize): PromiseInterface {
                     // A fresh buffer per hop prevents redirected responses from overwriting earlier bodies.
-                    // Explicit caller sinks retain their own storage and limit policy.
+                    // Cap the body even without Content-Length. Caller-provided sinks own their limits.
                     $options['sink'] ??= new DroppingStream(Utils::streamFor(''), $maxResponseSize);
 
                     return $handler($request, $options);
                 };
             });
     }
-
-    // oAuthTransportOptions() is intentionally omitted: Guzzle already restricts schemes to HTTP/HTTPS,
-    // and the capped sink aborts oversized bodies including those without a declared length.
 
     /**
      * Validate and pin an OAuth endpoint within the prepared request's limits.

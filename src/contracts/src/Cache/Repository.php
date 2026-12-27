@@ -12,9 +12,6 @@ use InvalidArgumentException;
 use Psr\SimpleCache\CacheInterface;
 use UnitEnum;
 
-/**
- * Includes the shared public cache operations omitted by Laravel's contract so callers can depend on this interface.
- */
 interface Repository extends CacheInterface, LockProvider
 {
     /**

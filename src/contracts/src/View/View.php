@@ -67,8 +67,7 @@ interface View extends Htmlable, Renderable, Stringable
     /**
      * Get the data used to render the view.
      *
-     * Unlike Laravel, the contract declares this method because response assertions
-     * inspect rendering data, including shared values, through the view contract.
+     * Response assertions inspect rendering data here, including shared values.
      *
      * @return array<string, mixed>
      */

@@ -593,9 +593,7 @@ trait HasAttributes
      */
     public function attributesToArray(): array
     {
-        // Unlike Laravel, a class that inherits the methods these steps call converts through its serialization
-        // plan, for speed: the plan holds what the steps below work out again for every model.
-        // Known cost: a class the plan refuses pays for this lookup on every model before it takes those steps.
+        // Models that inherit these conversion methods can share one plan per class.
         $plan = static::$serializationPlans[static::class] ?? $this->compileSerializationPlan();
 
         if ($plan !== false) {
@@ -947,9 +945,8 @@ trait HasAttributes
 
             $value = $attributes[$key];
 
-            // Unlike Laravel, a stored UTC timestamp becomes its JSON form without a date instance,
-            // since parsing and formatting one per date dominated the cost of serializing a model.
-            // The value's shape is checked first: other date forms never need the connection's format.
+            // Format stored UTC timestamps directly to avoid a date object per value.
+            // Check the shape before asking the connection for its format.
             if ($direct !== false
                 && is_string($value)
                 && ($serialized = static::serializeStoredDate($value)) !== null
@@ -1335,8 +1332,7 @@ trait HasAttributes
      */
     public function relationsToArray(): array
     {
-        // Unlike Laravel, the body is in relationsToArrayWithin(), for speed: a collection that converts its
-        // models together hands it the pass, which saves each model with a related model a lookup.
+        // Collections supply the current serialization pass to avoid a lookup per model.
         return $this->relationsToArrayWithin(null);
     }
 
@@ -1356,12 +1352,9 @@ trait HasAttributes
             : $this->getArrayableRelations();
 
         foreach ($relations as $key => $value) {
-            // Unlike Laravel, a related model that the parents of a collection share is converted once per
-            // pass, so its accessors, casts and toArray() run once and not once per parent. That is intended:
-            // code that gives another array for an unchanged model, or changes a shared model during the
-            // conversion, is not supported. Only a model without loaded relations is reused: with relations,
-            // its array depends on which models are being converted around it. A model that loads a relation
-            // while it is converted has it when the next parent reaches it, so it is converted again there.
+            // A shared model's accessors and casts must produce stable results throughout the pass.
+            // Loaded relations can make the result depend on the parent, so check for them on
+            // each visit, including after a previous conversion loaded a relation.
             if ($value instanceof self && $value->relations === [] && ($pass ??= SerializationPass::current() ?? false)) {
                 $relation = $pass->related[$value] ??= $value->toArray();
             }
@@ -1541,8 +1534,7 @@ trait HasAttributes
             && (static::$directRelations[static::class][$key] ?? $this->readsRelationDirectly($key))
             && ! array_key_exists($key, $this->casts)
             && $key !== $this->primaryKey) {
-            // Unlike Laravel, a loaded relation is returned here when its name is not an attribute, a cast,
-            // an accessor or one of the model's own methods, which is where the checks below arrive for it.
+            // A loaded relation may skip normal lookup only when no attribute or method takes precedence.
             return $this->relations[$key];
         }
 
@@ -1859,9 +1851,8 @@ trait HasAttributes
      */
     protected function mutateAttributeForArray(string $key, mixed $value): mixed
     {
-        // Unlike Laravel, an enum cast serializes through its get accessor, since instantiating the
-        // enum as a class cast throws. The accessor lookup also fills the read cache for this
-        // spelling, as cacheMutatedAttributes() keeps only snake case keys.
+        // Enums cannot be instantiated as class casts. Check the accessor for this exact
+        // spelling because cacheMutatedAttributes() only stores snake case keys.
         if (! $this->isEnumCastable($key) && $this->isClassCastable($key)) {
             $value = $this->getClassCastableAttributeValue($key, $value);
         } elseif ($this->hasAttributeGetMutator($key)) {
@@ -1887,11 +1878,9 @@ trait HasAttributes
     {
         $casts = $this->ensureCastsAreStringValues($casts);
 
-        // Unlike Laravel, casts the model already has are not merged again. The merge would give the model
-        // its own copy of an array it shares with the other models of its class.
+        // Merging identical casts would copy the array shared by models of this class.
         if ($casts !== [] && $casts !== $this->casts) {
-            // Unlike Laravel, a value object already read through a cast that is being replaced is
-            // written back through that cast now. The replacement could not store it later.
+            // Write cached objects back through their original casts before replacing them.
             foreach ($this->classCastCache as $key => $value) {
                 if (isset($casts[$key]) && $casts[$key] !== ($this->casts[$key] ?? null)) {
                     $this->mergeAttributeFromClassCasts((string) $key);
@@ -1928,7 +1917,6 @@ trait HasAttributes
     protected function ensureCastsAreStringValues(array $casts): array
     {
         foreach ($casts as $attribute => $cast) {
-            // Unlike Laravel, casts that are already strings are left alone, since this runs for every new model.
             if (is_array($cast)) {
                 if (count($cast) === 1) {
                     $casts[$attribute] = $cast[0];
@@ -3003,8 +2991,7 @@ trait HasAttributes
 
         $castType = $this->parseCasterClass($casts[$key]);
 
-        // Unlike Laravel, a primitive cast in another case, such as BOOLEAN, is primitive here too, as getCastType()
-        // normalizes it for reads, so writes do not throw.
+        // Apply the same case normalization as reads so BOOLEAN remains a primitive on write.
         if (in_array($castType, static::$primitiveCastTypes) || in_array($this->getCastType($key), static::$primitiveCastTypes)) {
             return $this->castMetadataCache['classCastable'][$key] = false;
         }
@@ -3378,7 +3365,7 @@ trait HasAttributes
     {
         $this->attributes = $attributes;
 
-        // Laravel clears these after syncing, which writes objects from the old row over the replacement values.
+        // Clear caches before syncing so objects from the old row cannot overwrite replacement values.
         $this->classCastCache = [];
         $this->classCastStoredValues = [];
         $this->attributeCastCache = [];
@@ -3587,7 +3574,7 @@ trait HasAttributes
             return false;
         }
 
-        // Unlike Laravel, an explicit null names no attribute, as leaving the argument out does.
+        // A lone null means the caller supplied no attribute filter.
         return $this->hasChanges(
             $this->getDirty(),
             is_array($attributes) || ($attributes === null && func_num_args() <= 1) ? (array) $attributes : func_get_args()
@@ -3628,7 +3615,7 @@ trait HasAttributes
      */
     public function wasChanged(array|string|null $attributes = null): bool
     {
-        // Unlike Laravel, an explicit null names no attribute, as leaving the argument out does.
+        // A lone null means the caller supplied no attribute filter.
         return $this->hasChanges(
             $this->getChanges(),
             is_array($attributes) || ($attributes === null && func_num_args() <= 1) ? (array) $attributes : func_get_args()

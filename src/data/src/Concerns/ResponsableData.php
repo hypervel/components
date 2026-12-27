@@ -50,7 +50,7 @@ trait ResponsableData
     {
         $data = $this;
         $container = Container::getInstance();
-        // Nested data collections wrap as in Spatie; the resource wraps the root itself.
+        // The resource wraps the root. Only wrap nested data collections here.
         $contextFactory = $container
             ->make(RequestQueryStringPartialsResolver::class)
             ->resolve($data, $request, TransformationContextFactory::create()->withWrapping());

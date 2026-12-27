@@ -1340,8 +1340,6 @@ class SQLiteGrammar extends Grammar
         return $this->typeGeometry($column);
     }
 
-    // REMOVED: typeComputed(); the SQL Server-only Blueprint::computed() column type was removed.
-
     /**
      * Get the SQL for a generated virtual column modifier.
      *

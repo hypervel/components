@@ -32,8 +32,6 @@ trait CreatesBedrockClient
 {
     use CreatesClient;
 
-    // REMOVED: $assumeRoleProviders; the provider's BedrockCredentials holder reuses completed credentials.
-
     /**
      * Create a new Bedrock client instance.
      */

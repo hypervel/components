@@ -161,7 +161,7 @@ class OperationSelector
     }
 
     /**
-     * Match exact names or Laravel-style operation and path wildcards.
+     * Match exact names or wildcard patterns on operations and paths.
      *
      * @param list<string> $selectors
      * @param list<string> $values

@@ -214,10 +214,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
      */
     public function handle(): bool|int
     {
-        // First we need to ensure that the given name is not a reserved word within the PHP
-        // language and that the class name will actually be valid. If it is not valid we
-        // can error now and prevent from polluting the filesystem using invalid files.
-        // Unlike Laravel, this fails so the command exits with an error and generates no companion files.
+        // Fail before generating any companion files.
         if ($this->isReservedName($this->getNameInput())) {
             $this->fail('The name "' . $this->getNameInput() . '" is reserved by PHP.');
         }
@@ -318,8 +315,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
         return $view;
     }
-
-    // Laravel's deprecated possibleModels() alias is omitted; use findAvailableModels().
 
     /**
      * Get a list of possible model names.
@@ -590,9 +585,6 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
     /**
      * Ensure the generated PHP compiles before it is written.
-     *
-     * Unlike Laravel, the command fails before writing the file, even with --force, instead of creating one that PHP
-     * refuses to load, such as a class named like a class it imports.
      */
     protected function ensureGeneratedCodeCompiles(string $path, string $contents): void
     {

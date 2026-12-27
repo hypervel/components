@@ -27,7 +27,7 @@ class DynamicWithMethodsExtension implements MethodsClassReflectionExtension
     /**
      * The classes whose __call() passes a with*() call's value to with().
      *
-     * Hypervel: upstream also matches the view contract, which does not promise dynamic with*() methods.
+     * The view contract does not promise dynamic with*() methods.
      */
     private const array CLASSES = [
         Mailable::class,

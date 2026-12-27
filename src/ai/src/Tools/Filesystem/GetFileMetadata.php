@@ -39,8 +39,7 @@ class GetFileMetadata extends FilesystemTool
                 throw $exception;
             }
 
-            // Unlike upstream, a failed lookup of an existing file is reported instead of described as missing.
-            // Missing files and other failures throw the same exception, so only a failure checks existence...
+            // Check existence only on failure. Missing files and lookup failures throw the same exception.
             if (! $this->fileExists($disk, $path)) {
                 return "File [{$path}] does not exist.";
             }

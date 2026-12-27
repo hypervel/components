@@ -98,7 +98,7 @@ class ForwardedModelMethodExtension implements MethodsClassReflectionExtension
 
         $method = null;
 
-        // Unlike upstream, these are static too: __callStatic() calls them on a new model from the model's scope.
+        // __callStatic() invokes these on a new model from the model's scope.
         if (in_array($methodName, self::MODEL_CALL_FORWARDED_METHODS, true) && $classReflection->hasNativeMethod($methodName)) {
             $method = new ForwardedModelMethodReflection($classReflection, $classReflection->getNativeMethod($methodName));
         } elseif (! $this->builderHelper->hasNativeOrDocumentedMethod($classReflection, $methodName)

@@ -969,7 +969,6 @@ class BelongsToMany extends Relation
 
         $id = $this->parseFindIds($id);
 
-        // find() requires an array natively, unlike Laravel's untyped version.
         $result = $this->find($id, is_array($columns) ? $columns : [$columns]);
 
         if ($result instanceof EloquentCollection) {
@@ -1408,8 +1407,7 @@ class BelongsToMany extends Relation
         foreach ($models as $model) {
             $attributes = $this->migratePivotAttributes($model);
 
-            // Unlike Laravel, the rows of one result that name the same columns share the first row's pivot:
-            // a copy of it with the row's own values is what building another one would produce.
+            // Reuse pivot setup only for rows with the same columns as the prototype.
             if ($prototype !== null && array_keys($attributes) === $prototypeKeys) {
                 if ($prototypeAttributes !== null) {
                     $attributes = array_replace($prototypeAttributes, $attributes);

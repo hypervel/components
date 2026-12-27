@@ -91,6 +91,4 @@ trait ResumesToolApprovals
             $resolvedApprovalResults = collect($toolResults);
         };
     }
-
-    // REMOVED: storeApprovalResultRecorderFor(); RunContext persists each result under the claim before the next tool runs.
 }

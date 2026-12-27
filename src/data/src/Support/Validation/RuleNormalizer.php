@@ -134,7 +134,7 @@ class RuleNormalizer
     {
         $normalized = [];
 
-        // Unlike Spatie, keep list entries whole so nested arrays retain their rule parameters.
+        // Keep list entries whole so nested arrays retain their rule parameters.
         foreach ($rules as $rule) {
             if (is_string($rule)) {
                 $normalized[] = $this->resolveRule($rule);

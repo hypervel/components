@@ -170,8 +170,6 @@ class Horizon
             HTML);
     }
 
-    // REMOVED: Deprecated Horizon::night() theme mutator.
-
     /**
      * Get the default JavaScript variables for Horizon.
      *

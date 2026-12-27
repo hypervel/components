@@ -92,22 +92,20 @@ class RelationExistenceHelper
                     && array_all($variant->getParameters(), static fn (ParameterReflection $parameter): bool => $parameter->isOptional())
                     && (new ObjectType(Relation::class))->isSuperTypeOf($variant->getReturnType())->yes()
                 ) {
-                    // Simulate a call so dynamic return type extensions can resolve the related model. Unlike upstream,
-                    // the call is on the model's type, keeping a generic model's type arguments.
+                    // Simulate the call on the model type to preserve generic arguments and dynamic return types.
                     $calledOnType = $scope->getType(new MethodCall(new TypeExpr($concreteModel), $relationName));
 
                     continue;
                 }
 
-                // Unlike upstream, a method without a declared relation return may be a relation of unknown type, which ends the path.
+                // An undeclared return type can hide a relation whose path we cannot follow.
                 if ($this->modelRelations->isRelationMethod($modelReflection, $relationName)->maybe()) {
                     break;
                 }
 
                 $this->runtimeInputs->track($scope);
 
-                // Unlike upstream, a relation resolveRelationUsing() registers exists. A typed one continues the path
-                // above; one without a declared relation return ends it here.
+                // resolveRelationUsing() can also register a relation without a declared return type.
                 if (! $this->hasDynamicRelation($modelReflection, $relationName)) {
                     $errors[$modelReflection->getName() . '::' . $relationName] = RuleErrorBuilder::message(sprintf(
                         "Relation '%s' is not found in %s model.",

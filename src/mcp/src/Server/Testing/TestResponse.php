@@ -258,7 +258,7 @@ class TestResponse
                 }
             }
 
-            // @phpstan-ignore staticMethod.impossibleType (fails with the message, as upstream)
+            // @phpstan-ignore staticMethod.impossibleType (report the missing segment)
             Assert::assertTrue(false, "The expected text [{$segment}] was not found in the response content.");
         }
 
@@ -283,7 +283,7 @@ class TestResponse
         foreach (is_array($text) ? $text : [$text] as $segment) {
             foreach ($seeable as $message) {
                 if (str_contains($message, $segment)) {
-                    // @phpstan-ignore staticMethod.impossibleType (fails with the message, as upstream)
+                    // @phpstan-ignore staticMethod.impossibleType (report the unexpected segment)
                     Assert::assertTrue(false, "The unexpected text [{$segment}] was found in the response content.");
 
                     return $this;

@@ -148,8 +148,6 @@ class ValidationRuleParser
             $rule = new ClosureValidationRule($rule);
         }
 
-        // REMOVED: Laravel's deprecated InvokableRule contract is omitted;
-        // implement ValidationRule::validate() instead.
         if ($rule instanceof ValidationRule) {
             $rule = InvokableValidationRule::make($rule);
         }
@@ -613,9 +611,8 @@ class ValidationRuleParser
     {
         $filteredRules = [];
 
-        // Every validator passes its whole rule set through here, so plain loops
-        // replace upstream's collection pipeline. The result is the same, and it fills an array of its own:
-        // a rule the caller holds by reference would be replaced by a write to the given array, here or in explodeRules().
+        // Build a new array. Writing to the input here or in explodeRules() could replace
+        // a rule held by reference by the caller.
         foreach ($rules as $attribute => $attributeRules) {
             if ($attributeRules instanceof ConditionalRules) {
                 $filteredRules[$attribute] = $attributeRules->passes($data)

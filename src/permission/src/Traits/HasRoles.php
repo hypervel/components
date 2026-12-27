@@ -240,7 +240,7 @@ trait HasRoles
      * @param RoleSelection $roles
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can apply the role filter directly to a builder)
     public function scopeRole(
         Builder $query,
         array|Collection|int|Role|string|UnitEnum $roles,
@@ -295,7 +295,7 @@ trait HasRoles
      * @param RoleSelection $roles
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can exclude roles directly on a supplied builder)
     public function scopeWithoutRole(Builder $query, array|Collection|int|Role|string|UnitEnum $roles, ?string $guard = null): Builder
     {
         return $this->scopeRole($query, $roles, $guard, true);
@@ -314,8 +314,7 @@ trait HasRoles
     public function teams(): BelongsToMany
     {
         if (! Config::teamsEnabled()) {
-            // Unlike upstream's permissions()->whereRaw('1 = 0'), writes through this relation can't change the
-            // model's direct permissions, and loading it doesn't mark them as loaded.
+            // Reusing permissions() with a false predicate would still let pivot writes change direct permissions.
             $permission = $this->newRelatedInstance(Config::permissionModel());
 
             $relation = new DisabledTeamsMorphToMany(
@@ -355,7 +354,7 @@ trait HasRoles
      * @param TeamSelection $teams
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can apply the team filter directly to a builder)
     public function scopeTeam(Builder $query, array|Collection|int|Model|string $teams, bool $without = false): Builder
     {
         $teamModel = Config::teamModel();
@@ -397,7 +396,7 @@ trait HasRoles
      * @param TeamSelection $teams
      * @return Builder<static>
      */
-    // @phpstan-ignore hypervel.noPublicModelScopeMethod (public API, kept as upstream declares it)
+    // @phpstan-ignore hypervel.noPublicModelScopeMethod (callers can exclude teams directly on a supplied builder)
     public function scopeWithoutTeam(Builder $query, array|Collection|int|Model|string $teams): Builder
     {
         return $this->scopeTeam($query, $teams, true);

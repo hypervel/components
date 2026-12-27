@@ -11,8 +11,7 @@ interface ConnectionResolverInterface
     /**
      * Get a database connection instance.
      *
-     * Unlike Laravel's ConnectionInterface, this returns the Connection base class, which every
-     * driver extends, because Eloquent, migrations and the manager rely on it.
+     * Every driver extends Connection. Eloquent and migrations rely on its methods.
      */
     public function connection(UnitEnum|string|null $name = null): Connection;
 

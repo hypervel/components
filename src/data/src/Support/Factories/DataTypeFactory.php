@@ -181,7 +181,7 @@ class DataTypeFactory
                 $itemType,
             );
 
-            // Without an item class, the property holds a finished collection that is transformed by value, as in Spatie.
+            // Without an item class, the collection is already built and transforms by value.
             if ($forProperty && $this->requiresDataItemType($type->kind) && $type->dataClass === null) {
                 return new NamedType($name, false, DataTypeKind::Default);
             }
@@ -379,15 +379,15 @@ class DataTypeFactory
                 continue;
             }
 
-            // Item shorthands such as `Item[]` or `array<Item>` describe any container, as in upstream.
+            // Item shorthands such as `Item[]` or `array<Item>` describe any container.
             if ($container === 'array' || $container === 'iterable') {
                 $shorthandFallback ??= $annotation;
 
                 continue;
             }
 
-            // Another collection's annotation, such as `DataCollection<Item>` on an array, also gives the items, as in
-            // upstream, but only when no other collection annotation gives a different item type.
+            // An annotation for another collection can supply the item type only if
+            // all collection annotations agree on it.
             $containerKind = $this->kindFor($container);
 
             if ($containerKind->isNonDataIterable() || $containerKind->isDataCollectable()) {

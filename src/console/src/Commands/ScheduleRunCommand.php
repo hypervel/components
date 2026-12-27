@@ -320,8 +320,7 @@ class ScheduleRunCommand extends Command
                 break;
             }
 
-            // Laravel starts a fresh scheduler each minute, so a repeatable event's first check in a later
-            // minute runs regardless of the last check. Otherwise a late check would delay later minutes too.
+            // A late check in the previous minute must not delay the first run in this minute.
             if ($event->isRepeatable()
                 && $event->lastChecked
                 && intdiv($event->lastChecked->getTimestamp(), 60) >= $minute
@@ -557,8 +556,7 @@ class ScheduleRunCommand extends Command
                 CoroutineContext::set(self::TASK_FAILED_CONTEXT_KEY, true);
 
                 if ($this->dispatcher->hasListeners(ScheduledTaskFailed::class)) {
-                    // Unlike upstream, a run that fails after the task finished (a failing exit code or a throwing
-                    // Finished listener) reports the task's own runtime, without the time its Finished listeners took.
+                    // Exclude listener time when a failure occurs after the task finished.
                     $this->dispatcher->dispatch(new ScheduledTaskFailed(
                         $event,
                         $e,
@@ -571,7 +569,7 @@ class ScheduleRunCommand extends Command
                 $this->forgetRunningEvent($event);
             }
         } catch (Throwable $throwable) {
-            // A failure before the task ran still aborts the run, as upstream.
+            // Failures before the task starts abort the run.
             if (! $running && ! Coroutine::causedByCancellation($throwable)) {
                 $failure = $throwable;
 

@@ -1858,7 +1858,7 @@ class TestResponse implements ArrayAccess
         $content = $this->getContent();
 
         try {
-            // Keep debugging output object-shaped like Laravel's native decode.
+            // Keep JSON objects distinct from arrays in debug output.
             $content = Json::decode($content, assoc: false);
         } catch (JsonException) {
             // Invalid response bodies are still useful when dumped verbatim.

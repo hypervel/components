@@ -272,7 +272,7 @@ class GrpcServiceProvider extends ServiceProvider
     }
 
     /**
-     * Validate the Laravel-style TLS configuration.
+     * Validate the TLS configuration.
      *
      * @param array<array-key, mixed> $tls
      * @return array<string, mixed>

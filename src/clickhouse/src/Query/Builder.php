@@ -736,7 +736,7 @@ class Builder extends BaseBuilder implements Transient
     }
 
     /**
-     * Insert one row or a batch using Laravel's row interpretation.
+     * An array in the first position identifies a batch. Wrap a single row that starts with an array.
      */
     public function insert(array $values): bool
     {

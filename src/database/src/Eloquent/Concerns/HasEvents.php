@@ -495,8 +495,7 @@ trait HasEvents
     /**
      * Get the event dispatcher instance.
      *
-     * Returns a NullDispatcher when events are disabled (inside withoutEvents())
-     * to ensure manual dispatch() calls are also suppressed, matching Laravel behavior.
+     * Inside withoutEvents(), a NullDispatcher suppresses manual dispatch() calls too.
      */
     public static function getEventDispatcher(): ?Dispatcher
     {

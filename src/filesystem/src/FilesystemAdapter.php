@@ -457,7 +457,7 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
                 try {
                     $this->driver->writeStream($path, $stream, $options);
                 } finally {
-                    // Laravel leaves detached native handles open; only our owned bridge needs closing here.
+                    // Close only the bridge we created. Detached native handles belong to the caller.
                     if ($contents::class !== Stream::class && is_resource($stream)) {
                         fclose($stream);
                     }

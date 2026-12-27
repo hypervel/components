@@ -29,9 +29,6 @@ use function max;
 
 /**
  * Wraps a database Connection for use with Hypervel's connection pool.
- *
- * This adapter implements Hypervel's pool connection contract, allowing our
- * Laravel-ported Connection to work with Hypervel's pooling infrastructure.
  */
 class PooledConnection implements PoolConnection
 {

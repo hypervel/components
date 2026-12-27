@@ -55,8 +55,6 @@ function mountPreview(content) {
 const query = 'select * from products where id = 1';
 
 describe('query preview', () => {
-    // REMOVED: the MongoDB JSON printing, json grammar and type wrapper tests; Hypervel does not support MongoDB.
-
     it('formats a SQL query with the dialect matching the connection', () => {
         const wrapper = mountPreview({ driver: 'sqlite', sql: 'select * from products where name like "%a%"' });
 
@@ -80,8 +78,6 @@ describe('query preview', () => {
         expect(wrapper.vm.formatQuery(query, 'pgsql')).toBe(format(query, { language: 'postgresql' }));
         expect(wrapper.vm.formatQuery(query, 'sqlsrv')).toBe(format(query, { language: 'transactsql' }));
     });
-
-    // REMOVED: the highlight language test; without JSON commands, every query highlights as SQL.
 
     it('formats a PostgreSQL query without breaking its operators', () => {
         const wrapper = mountPreview({ driver: 'pgsql', sql: "select * from products where tags @> array['new']" });

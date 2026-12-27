@@ -44,8 +44,7 @@ abstract class HasOneOrManyThrough extends Relation
     /**
      * Add the constraints for an internal relationship existence query.
      *
-     * Unlike Laravel, which inherits Relation's types, the parent query is the declaring model's: Relation's
-     * parent here is the intermediate model.
+     * The query belongs to the declaring model even though the relation's parent is the intermediate model.
      *
      * @template TQuery of Builder<TRelatedModel>
      * @template TParentQuery of Builder<TDeclaringModel>

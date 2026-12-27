@@ -269,8 +269,7 @@ class Migrator
 
         $name = $this->getMigrationName($file);
 
-        // Unlike Laravel, evaluate shouldRun() before pretend mode so skipped
-        // migrations do not print SQL that a real migrate run would not execute.
+        // A preview must skip the same migrations as a real run.
         $shouldRunMigration = $migration instanceof Migration
             ? $migration->shouldRun()
             : true;
@@ -507,7 +506,7 @@ class Migrator
                 try {
                     $this->fireMigrationEvent(new MigrationFailed($migration, $method, $name, $exception));
                 } catch (Throwable $listenerException) {
-                    // Unlike Laravel, report listener failures without replacing the migration failure, unless they carry cancellation.
+                    // Only cancellation takes precedence over the migration failure.
                     $exception = FailureReporter::preferCancellation($exception, $listenerException);
                 }
             }

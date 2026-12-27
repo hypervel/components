@@ -18,8 +18,7 @@ use PHPStan\Type\Type;
 /**
  * A builder method synthesized for a call that the builder's __call() handles.
  *
- * Unlike upstream, only dynamic where clauses, such as whereEmail(), are synthesized, so ModelPropertyColumnRule
- * recognizes them by this class.
+ * ModelPropertyColumnRule identifies dynamic where clauses such as whereEmail() by this class.
  */
 class EloquentBuilderMethodReflection implements MethodReflection
 {

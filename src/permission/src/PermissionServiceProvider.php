@@ -88,9 +88,6 @@ class PermissionServiceProvider extends ServiceProvider
             $this->app->make(TenancyIntegration::class)->boot();
             $this->app->tag([TenancyIntegration::class], TenantCacheInvalidator::TAG);
         }
-
-        // Laravel Octane reset listeners are not ported. Hypervel stores transient team
-        // state in CoroutineContext and keeps permission cache freshness in the cache layer.
     }
 
     /**

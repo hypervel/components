@@ -16,8 +16,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 /**
- * Upstream checks only Config::collection(); repository calls, including config()->collection(),
- * are checked too.
+ * Check collection() on both the Config facade and configuration repositories.
  *
  * @implements Rule<CallLike>
  */

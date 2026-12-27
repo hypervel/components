@@ -51,8 +51,7 @@ class DoubleUnderscoreHelperReturnTypeExtension implements DynamicFunctionReturn
             )->getReturnType();
         }
 
-        // Upstream returns null only for a call without arguments; a key that may be null keeps the
-        // declared conditional type. A key that cannot be null returns a translation, whichever way it is passed.
+        // Keep the declared conditional type if the key might be null.
         return $returnType->isNull()->no() ? TypeUtils::toBenevolentUnion($returnType) : $returnType;
     }
 }

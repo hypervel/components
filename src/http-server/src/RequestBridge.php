@@ -271,7 +271,7 @@ class RequestBridge
     }
 
     /**
-     * Extract the raw path from the Swoole request URI, which keeps its trailing slash as Laravel's does.
+     * Extract the raw request path, preserving any trailing slash.
      *
      * Route matching trims trailing slashes itself, so the request keeps the
      * target it arrived with for anything that reads it, such as URL

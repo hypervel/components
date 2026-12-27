@@ -72,11 +72,6 @@ function co(callable $callable, bool|array $copyContext = false): int
         : Coroutine::fork($callable, is_array($copyContext) ? $copyContext : []);
 }
 
-// defer() wrapper was removed intentionally. Use Coroutine::defer() directly for
-// coroutine-exit cleanup. The global defer() helper in foundation provides Laravel-style
-// lifecycle-aware deferred callbacks — having two functions named "defer" with different
-// semantics caused import ambiguity bugs. Do not re-add this wrapper.
-
 /**
  * @param array<array-key>|bool $copyContext When set, parent coroutine context is copied to the child.
  *                                           false = fresh context (default), true or empty array = copy all keys, non-empty array = copy listed keys only.

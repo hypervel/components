@@ -18,8 +18,6 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
 {
     use InteractsWithModules;
 
-    // Laravel's deprecated --fullpath option is intentionally not ported.
-
     /**
      * The console command signature.
      */
@@ -39,9 +37,6 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
      * The migration creator instance.
      */
     protected MigrationCreator $creator;
-
-    // Laravel's obsolete Composer dependency is intentionally not ported;
-    // migration creation no longer dumps autoload.
 
     /**
      * Create a new migration make command instance.

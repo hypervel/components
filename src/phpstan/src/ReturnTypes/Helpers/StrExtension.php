@@ -35,13 +35,12 @@ class StrExtension implements DynamicFunctionReturnTypeExtension
     /**
      * Get mixed for a call without arguments, and otherwise a stringable.
      *
-     * Without arguments, str() returns an anonymous class that passes method calls to Str. This
-     * extension does not model that proxy, so it keeps upstream's mixed type instead of the
-     * declared object type, which would reject every call.
+     * Without arguments, str() returns an anonymous proxy for Str. Typing it as
+     * object would reject every forwarded call.
      */
     public function getTypeFromFunctionCall(FunctionReflection $functionReflection, FuncCall $functionCall, Scope $scope): ?Type
     {
-        // Upstream counts arguments, so it types every call with unpacked arguments as a stringable, though they may be empty.
+        // An unpacked argument list can be empty.
         return $this->getFactoryHelperType(
             $functionCall,
             fn (): Type => $this->mixedType ??= new MixedType,

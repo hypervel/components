@@ -519,7 +519,6 @@ trait Searchable
      */
     public function resolveSearchableAsFromAttribute(): ?string
     {
-        // Unlike upstream, a cached presence check skips reflection for models without the attribute.
         if (! ClassMetadataCache::hasClassAttribute(static::class, SearchableAs::class, ascend: true)) {
             return null;
         }

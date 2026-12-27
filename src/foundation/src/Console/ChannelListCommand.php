@@ -73,8 +73,7 @@ class ChannelListCommand extends Command
      */
     protected function forCli(Collection $channels): array
     {
-        // Differs from upstream Laravel because Hypervel broadcasters separate
-        // global registrations from default (scoped) registrations.
+        // Broadcasters keep global and scoped registrations separately.
         $scopedChannels = BaseBroadcaster::scopedChannels();
         $globalChannels = BaseBroadcaster::globalChannels();
         $hasGlobal = $globalChannels !== [];

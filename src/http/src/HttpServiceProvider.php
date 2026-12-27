@@ -83,7 +83,6 @@ class HttpServiceProvider extends ServiceProvider
      *
      * Falls back to a default request when no request exists in context
      * (console commands, early bootstrap, test setup before HTTP dispatch).
-     * This mirrors Laravel's SetRequestForConsole bootstrapper.
      */
     protected function registerRequestFactory(): void
     {

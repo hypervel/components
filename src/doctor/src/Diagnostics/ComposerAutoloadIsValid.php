@@ -123,7 +123,7 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     private function autoloadOptimizationOption(): string
     {
-        // Unlike upstream's optimize-only repair, preserve authoritative class lookup when enabled.
+        // Preserve authoritative class lookup when enabled.
         return ComposerSupport::getLoader()->isClassMapAuthoritative() ? '--classmap-authoritative' : '--optimize';
     }
 }

@@ -22,9 +22,6 @@ abstract class Primitive implements Arrayable
     use HasIcons;
     use HasMeta;
 
-    /**
-     * The primitive properties that replace Laravel's configuration attributes.
-     */
     protected const array UNSUPPORTED_ATTRIBUTES = [
         'Hypervel\Mcp\Server\Attributes\Name' => '$name property',
         'Hypervel\Mcp\Server\Attributes\Title' => '$title property',

@@ -76,7 +76,7 @@ class ModelRelationsExtension implements PropertiesClassReflectionExtension
             return false;
         }
 
-        // Unlike upstream, a relation named like a count is a relation, as the model reads it.
+        // A real relation takes precedence over a count with the same name.
         if ($this->relationReturnType($classReflection, $propertyName) !== null) {
             return true;
         }
@@ -85,7 +85,7 @@ class ModelRelationsExtension implements PropertiesClassReflectionExtension
             return false;
         }
 
-        // Unlike upstream's Str::before(), only the suffix is removed, so stock_count_items_count names stock_count_items().
+        // Strip only the suffix so stock_count_items_count names stock_count_items().
         $relationName = substr($propertyName, 0, -6);
 
         return $this->relationReturnType($classReflection, Str::camel($relationName)) !== null
@@ -95,8 +95,7 @@ class ModelRelationsExtension implements PropertiesClassReflectionExtension
     /**
      * Get the declared return of the relation the model loads by the name, or null when the name is no relation.
      *
-     * A relation method declares it. Unlike upstream, so does the resolver of a relation that
-     * resolveRelationUsing() registers, unless a native method takes the name.
+     * A native method takes precedence over a resolver registered with resolveRelationUsing().
      */
     private function relationReturnType(ClassReflection $classReflection, string $name): ?Type
     {
@@ -122,7 +121,7 @@ class ModelRelationsExtension implements PropertiesClassReflectionExtension
      * Determine whether a model method is a relation the model can load: a native method that the base model
      * does not declare, callable without arguments, returning a relation.
      *
-     * Unlike upstream, a method without a declared relation return may be a relation of unknown type.
+     * Without a declared return type, a method may still return a relation.
      */
     public function isRelationMethod(ClassReflection $classReflection, string $methodName): TrinaryLogic
     {

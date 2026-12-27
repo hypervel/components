@@ -459,7 +459,7 @@ class RedisProxy implements ConnectionContract
         $contextKey = $this->getContextKey();
 
         // Synchronous listeners reuse the leased wrapper instead of deadlocking on a reentrant pool checkout.
-        // Nested commands retain Laravel's event semantics, including recursion from an unconditional same-command listener.
+        // Nested commands also fire events. A listener issuing the same command can recurse.
         CoroutineContext::set($contextKey, $connection);
 
         try {
@@ -541,8 +541,7 @@ class RedisProxy implements ConnectionContract
     /**
      * Handle subscribe/psubscribe using the coroutine-native subscriber.
      *
-     * Creates a dedicated socket connection (not from the pool) and bridges
-     * the channel-based subscriber to the Laravel-style callback API.
+     * Bridge the channel subscriber to callbacks over a dedicated socket outside the pool.
      *
      * @param array<array-key, mixed> $arguments
      */
@@ -620,7 +619,7 @@ class RedisProxy implements ConnectionContract
      * Get a connection from coroutine context, or from redis connection pool.
      *
      * @param bool $hasContextConnection Whether a connection exists in coroutine context
-     * @param bool $transform Whether to enable Laravel-style result transformation
+     * @param bool $transform Whether to transform Redis results
      */
     protected function getConnection(bool $hasContextConnection, bool $transform = true): RedisConnection
     {
@@ -677,7 +676,7 @@ class RedisProxy implements ConnectionContract
      *
      * @template T
      * @param callable(RedisConnection): T $callback
-     * @param bool $transform Whether to enable Laravel-style result transformation (default: true)
+     * @param bool $transform Whether to transform Redis results
      * @return T
      */
     public function withConnection(callable $callback, bool $transform = true): mixed

@@ -40,7 +40,7 @@ class Rule extends ValidationRule
      *
      * @return array<array-key, RuleDeclaration>
      */
-    // @phpstan-ignore return.deprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+    // @phpstan-ignore return.deprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
     public function get(): array
     {
         return $this->rules;

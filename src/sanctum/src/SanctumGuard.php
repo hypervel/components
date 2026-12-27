@@ -31,10 +31,7 @@ use function method_exists;
 /**
  * Sanctum authentication guard.
  *
- * Implements GuardContract directly instead of using Laravel's RequestGuard
- * wrapper. This is intentional: RequestGuard stores user state on $this->user
- * which is process-global and unsafe under Swoole. This guard uses coroutine
- * Context for per-request user caching, keyed by token fingerprint.
+ * The guard is shared across requests. Cache users by token fingerprint in the current coroutine.
  *
  * Token lookup and tokenable resolution are delegated to PersonalAccessToken,
  * which owns all cache logic (token caching, tokenable caching, last_used_at

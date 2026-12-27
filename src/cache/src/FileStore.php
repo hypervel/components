@@ -588,7 +588,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
             return $this->emptyPayload();
         }
 
-        // Keep Laravel's remaining duration for subclasses; internal rewrites use the exact deadline.
+        // Subclasses receive the remaining duration. Internal rewrites use the exact deadline.
         $time = $expiresAt - $currentTime;
 
         return ['data' => $data, 'time' => $time, 'expiresAt' => $expiresAt];

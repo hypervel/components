@@ -139,7 +139,6 @@ class ExtractTags
         $models = [];
 
         foreach ($targets as $target) {
-            // Unlike Laravel, a parent's private properties are read too, since the target holds them.
             foreach (ClassMetadataCache::instanceProperties($target) as $property) {
                 if (! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {
                     continue;

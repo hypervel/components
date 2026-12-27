@@ -21,7 +21,6 @@ use function strtolower;
 
 /**
  * Reports Arr::get() and Arr::pull() keys that never exist, through PHPStan's own offset check.
- * Upstream also reports calls that pass a default for the missing key.
  *
  * @implements Rule<StaticCall>
  */

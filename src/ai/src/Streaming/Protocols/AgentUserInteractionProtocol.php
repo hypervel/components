@@ -472,7 +472,6 @@ class AgentUserInteractionProtocol extends StreamProtocol
         $metadata = Arr::whereNotNull([
             'error' => $event->successful ? null : $content,
             'denied' => $event->denied ?: null,
-            // Unlike upstream, the data a tool returned for the client is sent to AG-UI clients too...
             'data' => $event->toolResult->data,
         ]);
 

@@ -18,8 +18,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 
 /**
- * Upstream's view() stub returns the factory for an explicit null view name, which
- * makes a view and fails. view() returns its factory only when called without arguments.
+ * Only a call without arguments returns the view factory. An explicit null is a view name.
  *
  * @internal
  */

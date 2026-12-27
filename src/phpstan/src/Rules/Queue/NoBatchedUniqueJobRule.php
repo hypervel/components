@@ -59,8 +59,7 @@ class NoBatchedUniqueJobRule implements Rule
     /**
      * The bulk and batch methods each receiver type provides.
      *
-     * Unlike upstream, which checks only the facades, the documented $this->batch()->add() and
-     * bulk calls on dispatcher and queue instances bypass the lock too.
+     * Adding jobs to an existing batch and dispatching in bulk also bypass the lock.
      *
      * @var array<class-string, list<string>>
      */
@@ -96,7 +95,6 @@ class NoBatchedUniqueJobRule implements Rule
 
         $errors = [];
 
-        // Unlike upstream, a single job is checked too: the entry points wrap it.
         foreach ($this->getQueuedJobTypes($jobsArg->value, $node, $scope) as [$type, $reportNode]) {
             // A unique job on any path the entry may take bypasses the lock.
             $jobs = $this->getMatchingJobs($type, $this->isUniqueJobType(...), false);

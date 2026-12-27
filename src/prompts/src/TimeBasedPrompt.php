@@ -257,9 +257,6 @@ abstract class TimeBasedPrompt extends Prompt
         };
     }
 
-    // REMOVED: Laravel's wrapValidation() and delegateValidation() conflict with centralized intrinsic validation.
-    // Override validateIntrinsic() instead.
-
     /**
      * Validate the edited segment and the selected value's range.
      */

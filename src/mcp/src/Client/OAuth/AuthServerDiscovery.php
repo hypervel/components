@@ -47,9 +47,6 @@ class AuthServerDiscovery
 {
     use InteractsWithOAuthEndpoints;
 
-    // Upstream's discovery-time DNS cache and address checks are omitted: OAuthDestinationPolicy
-    // resolves, validates and pins each request when pin() sends it.
-
     protected static ?Closure $hostResolver = null;
 
     /**

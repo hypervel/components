@@ -99,8 +99,6 @@ trait ManagesAttributes
      */
     public array $attributes = [];
 
-    // REMOVED: Laravel's user() / $user; coroutine tasks share the scheduler's OS user.
-
     /**
      * Limit the environments the command should run in.
      *

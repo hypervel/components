@@ -16,9 +16,6 @@ use function is_string;
 /**
  * Infers user types from the configured guard providers, assuming a guard returns its
  * provider's users.
- *
- * Upstream's AuthsMethodsExtension, which gives the auth user contracts their models'
- * methods, is omitted so contracts stay honest; user() return types carry the model.
  */
 trait LoadsAuthModel
 {
@@ -26,8 +23,7 @@ trait LoadsAuthModel
      * Get the user models configured for the given guards, or for every guard.
      *
      * Returns an empty list when any of those guards' users cannot be established,
-     * so the call keeps its declared type. Upstream skips such guards, which
-     * omits the users they return.
+     * so the inferred type never excludes users from an unknown guard.
      *
      * @param ?list<string> $guardNames
      * @return list<string>

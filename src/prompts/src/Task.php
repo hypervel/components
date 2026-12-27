@@ -130,9 +130,6 @@ class Task extends Prompt
      */
     public int $maxStableMessages = 10;
 
-    /**
-     * The identifier retained for Laravel-compatible Task and Logger extension state.
-     */
     public string $identifier = '';
 
     /**

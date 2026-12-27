@@ -108,8 +108,7 @@ class AiIntegration extends Feature
      */
     public function onBoot(): void
     {
-        // Step events replace upstream's HttpRequestIntegration and URL matching;
-        // Guzzle instrumentation supplies HTTP children without global AI HTTP listeners.
+        // Step events identify the invocation. Guzzle instrumentation supplies child HTTP spans.
         $events = $this->container->make('events');
 
         if ($this->isTracingFeatureEnabled(self::FEATURE_KEY_INVOKE_AGENT)) {

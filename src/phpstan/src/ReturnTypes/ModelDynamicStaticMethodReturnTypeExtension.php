@@ -76,23 +76,22 @@ class ModelDynamicStaticMethodReturnTypeExtension implements DynamicStaticMethod
             return $forwardedType;
         }
 
-        // Unlike upstream, a model's own declaration, such as HasBuilder's query(), is kept, and so is an
-        // instance method's: parent::newQuery() runs on $this, so its late static model applies.
+        // Preserve the model's own declaration. An instance call such as parent::newQuery()
+        // runs on $this and keeps its late static model.
         if (! $this->isNativeModelMethod($methodReflection->getName())
             || ! $methodReflection->isStatic()
             || $methodReflection->getDeclaringClass()->getName() !== Model::class) {
             return null;
         }
 
-        // Unlike upstream, the declaration decides: a callback's result, such as withoutEvents()', is not the called
-        // model's builder or collection.
+        // Methods such as withoutEvents() return the callback's result.
         $returnType = $methodReflection->getDeclaringClass()
             ->getMethod($methodReflection->getName(), $scope)
             ->getVariants()[0]
             ->getReturnType();
 
-        // Unlike upstream, which typed self::query() as the enclosing model, self::, parent:: and $this:: keep the called
-        // model, as PHP forwards it and PHPStan's own static calls do; the call returns another instance, so not $this.
+        // PHP forwards the called class through self::, parent:: and $this::.
+        // The result is another instance of that class.
         // A class name in the hierarchy names that class.
         $modelType = match (true) {
             ! $methodCall->class instanceof Name => $scope->getType($methodCall->class)->getObjectTypeOrClassStringObjectType(),

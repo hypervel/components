@@ -42,8 +42,8 @@ abstract class AbstractRouteCollection implements RouteCollectionInterface
     }
 
     /**
-     * Keep Laravel's lookup key unless it would hide another route. Port checks
-     * use the first route at this path, even when the full method lists differ.
+     * Avoid hiding another route. Port checks use the first route at this path,
+     * even when the full method lists differ.
      *
      * @param array<array-key, Route> $routes
      */

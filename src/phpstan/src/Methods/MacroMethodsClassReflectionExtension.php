@@ -86,9 +86,8 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
             return false;
         }
 
-        // Hypervel: Head's withHead() signature and an @method tag on the class or the macro's host declare
-        // the macro's type, such as Request::validate()'s array and the Eloquent builder's $this returns, and
-        // take precedence over the type its callable gives. MacroThrowTypeExtension adds the macro's exceptions.
+        // Declared signatures and @method tags take precedence over the callable's type.
+        // MacroThrowTypeExtension supplies the exceptions.
         // A mixin does not count, because the macro runs before a call reaches the mixin.
         return ! $this->withHeadExtension->hasMethod($classReflection, $methodName)
             && ! $this->hasMethodTag($classReflection, $methodName);
@@ -168,8 +167,7 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
 
                 $refProperty = $macroClassReflection->getNativeReflection()->getProperty($macroTraitProperty);
 
-                // Hypervel: macros are registered at runtime, so the registry of an owner the booted application
-                // never loaded, such as a class that only analyzed files declare, is unavailable.
+                // Only classes loaded by the booted application have a runtime macro registry.
                 if (! class_exists($refProperty->getDeclaringClass()->getName(), false)) {
                     continue;
                 }
@@ -182,13 +180,11 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
 
                 $macroDefinition = $macros[$methodName];
 
-                // Hypervel: Macroable also accepts an invokable object, which it calls directly.
                 if (is_object($macroDefinition) && ! $macroDefinition instanceof Closure) {
                     $macroDefinition = [$macroDefinition, '__invoke'];
                 }
 
-                // Hypervel: Macroable dispatches every macro through both __call() and __callStatic() with its
-                // argument values, so each form is callable both ways (StaticMethodReflection for methods).
+                // Macroable exposes the same macros through __call() and __callStatic().
                 if (is_string($macroDefinition)) {
                     if (str_contains($macroDefinition, '::')) {
                         $macroDefinition = explode('::', $macroDefinition, 2);
@@ -281,10 +277,8 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
     /**
      * Find a guard macro that the class forwards to the current guard.
      *
-     * Hypervel: replaces upstream's fixed SessionGuard and RequestGuard hosts, which claimed a macro the current
-     * guard may lack. shouldUse() can make any configured guard the current one, so each must have a public
-     * method of that name, natively or as a macro. At least one must supply it as a macro; the guards' other
-     * methods are not this extension's.
+     * shouldUse() can select any configured guard. All must expose the method publicly,
+     * and at least one must provide it as a macro for this extension to handle it.
      */
     private function findGuardMacro(ClassReflection $classReflection, ClassReflection $manager, string $methodName): ?MethodReflection
     {
@@ -370,9 +364,7 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
         $classNames = [];
         $macroTraitProperty = null;
 
-        // REMOVED: upstream's contract branch, which gives a Hypervel\Contracts interface the macros of its bound
-        // implementation, as ContractsMethodsExtension gives it the implementation's methods. Another implementation
-        // need not have them; explicit resolution such as app() or response() is typed from the binding instead.
+        // Only explicit resolution guarantees the bound implementation's macros. Other implementations may lack them.
         if (
             $this->hasIndirectTraitUse($classReflection, Macroable::class)
             || $classReflection->is(Builder::class)
@@ -380,14 +372,11 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
         ) {
             $this->runtimeInputs->track($classReflection);
 
-            // REMOVED: upstream's extra base Builder registry for subclasses. The subclass's reflected $macros
-            // already is the inherited registry, unless the subclass redeclares it to keep its own.
+            // Reflection already sees the inherited registry unless the subclass declares its own.
             $classNames = [$classReflection->getName()];
             $macroTraitProperty = 'macros';
         } elseif ($classReflection->is(Facade::class)) {
-            // REMOVED: upstream's fixed hosts for the Auth and Cache facades. findGuardMacro() handles Auth. The
-            // Cache facade's root, CacheManager, is not Macroable, and the facade's mixins already reach the
-            // store Repository's macros.
+            // findGuardMacro() handles Auth. Cache reaches repository macros through its mixins.
             $this->runtimeInputs->track($classReflection);
 
             $facadeClass = $classReflection->getName();

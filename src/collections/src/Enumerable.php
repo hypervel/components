@@ -90,9 +90,6 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
     /**
      * Create a new collection by decoding a JSON string.
      *
-     * Differs from Laravel's `@return static<TKey, TValue>`, which references
-     * class templates that do not exist on a static factory method.
-     *
      * @param positive-int $depth
      * @return static<array-key, mixed>
      */
@@ -488,9 +485,6 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
 
     /**
      * Get a single key's value from the first matching item in the collection.
-     *
-     * Differs from Laravel's `@return TValue|TValueDefault`: `data_get()` returns the
-     * nested key value rather than the collection item itself, so the type is mixed.
      */
     public function value(int|string $key, mixed $default = null): mixed;
 
@@ -613,8 +607,6 @@ interface Enumerable extends Arrayable, CanBeEscapedWhenCastToString, Countable,
      * Determine if the collection is not empty.
      */
     public function isNotEmpty(): bool;
-
-    // REMOVED: Laravel's deprecated containsOneItem() and containsManyItems(); use hasSole() and hasMany().
 
     /**
      * Determine if the collection contains a single item, optionally matching the given criteria.

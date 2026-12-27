@@ -95,11 +95,7 @@ class AuthenticateSession implements AuthenticatesSessions
     }
 
     /**
-     * Validate the password hash against the stored value.
-     *
-     * Only HMAC artifacts are valid. Custom guards must provide
-     * hashPasswordForCookie(); the raw-hash and missing-method fallbacks
-     * are intentionally omitted.
+     * Compare the stored HMAC with the one the current guard computes.
      */
     protected function validatePasswordHash(string $passwordHash, mixed $storedValue): bool
     {

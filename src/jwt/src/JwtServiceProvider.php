@@ -37,9 +37,7 @@ class JwtServiceProvider extends ServiceProvider
             $app->bound(TenancyManager::class) ? $app->make(TenancyIntegration::class) : null,
         ));
 
-        // Hypervel intentionally keeps JWT as an array-based manager/guard package.
-        // Upstream object/facade bindings hold mutable request state that does not
-        // fit worker-lifetime singleton guards.
+        // Worker-shared guards must not retain mutable request state.
         $this->app->singleton('jwt', fn (Container $app): JwtManager => new JwtManager(
             $app,
             $app->make(ClaimFactory::class),

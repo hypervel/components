@@ -51,9 +51,7 @@ class LiteralExtension implements DynamicFunctionReturnTypeExtension
             $nameOfParam = $args[0]->getAttributes()['originalArg']->name->name ?? null;
 
             if ($nameOfParam === null) {
-                // Upstream also returns a non-constant unpacked array itself, which literal()
-                // never returns, an object for a one-item list, which it returns unwrapped,
-                // and keeps integer keys that PHP passes by position.
+                // Unpacking passes integer keys by position. A single positional value is returned unwrapped.
                 if ($args[0]->unpack) {
                     $constantArrays = $argType->getConstantArrays();
 

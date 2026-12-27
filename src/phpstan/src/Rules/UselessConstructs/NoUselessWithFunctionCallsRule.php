@@ -19,10 +19,8 @@ use function in_array;
 use function strtolower;
 
 /**
- * Upstream matches the written name and misreads an unpacked list as the arguments. It also
- * reported callbacks that are not callable, which throw instead of returning the value. Its
- * fix dropped the evaluation of the other arguments, and took the value from the analyzed tree
- * instead of the fixer's copy of the call, which broke the fixed file for values such as `new Foo()`.
+ * Preserve argument side effects and use the fixer's copy of the expression.
+ * A non-callable callback throws, so removing that call would change behavior.
  *
  * @implements Rule<FuncCall>
  */

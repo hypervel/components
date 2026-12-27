@@ -85,8 +85,7 @@ class ConsoleApplicationResolver
                 continue;
             }
 
-            // Upstream merges the application definition only for single-name lookups, so bulk
-            // shapes depended on analysis order. Merge it once, as run() does before binding input.
+            // Merge before both bulk and single-name lookups so analysis order cannot change their types.
             $command->mergeApplicationDefinition();
 
             $commands[$id] = $command;

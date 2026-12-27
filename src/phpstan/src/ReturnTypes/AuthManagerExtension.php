@@ -43,7 +43,7 @@ class AuthManagerExtension implements DynamicMethodReturnTypeExtension
      */
     public function isMethodSupported(MethodReflection $methodReflection): bool
     {
-        // Unlike upstream, a subclass's own user() method keeps its declaration.
+        // Keep the declared type when a manager subclass overrides user().
         return $methodReflection->getName() === 'user'
             && $methodReflection->getDeclaringClass()->getName() === Guard::class;
     }

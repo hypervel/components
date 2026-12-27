@@ -47,7 +47,7 @@ class Forget
         return $this->context->withConnection(function (RedisConnection $connection) use ($keys): array {
             $prefix = $this->context->prefix();
 
-            // REMOVED: Laravel retries the pipeline after a lost connection, but a replayed DEL can remove a value written again in between.
+            // Replaying DEL after a lost connection could remove a value written in the meantime.
             $results = $this->context->pipeline($connection, function (Redis $pipeline) use ($keys, $prefix): void {
                 foreach ($keys as $key) {
                     $pipeline->del($prefix . $key);

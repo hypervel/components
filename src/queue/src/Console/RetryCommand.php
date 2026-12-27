@@ -252,7 +252,7 @@ class RetryCommand extends Command
             $instance = (new ReflectionClass($instance->class))
                 ->newInstanceWithoutConstructor();
         } elseif (isset($instance->retryUntil)) {
-            // Unlike Laravel, a job's retryUntil property keeps its absolute deadline, as it does at dispatch.
+            // A retryUntil property holds an absolute deadline.
             return json_encode($payload, JSON_THROW_ON_ERROR);
         }
 

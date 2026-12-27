@@ -2929,7 +2929,7 @@ class DataCreator
     /**
      * Match one property against one normalized source.
      *
-     * Validated input must use the mapped name, as its rules do. Otherwise, as upstream, the PHP
+     * Validated input must use the mapped name, as its rules do. Otherwise, the PHP
      * property name is read when the mapped name is missing.
      *
      * @param array<array-key, mixed>|Normalized $source
@@ -2975,7 +2975,7 @@ class DataCreator
     /**
      * Pass each normalized source through the class's prepareForPipeline() method.
      *
-     * A model source is first projected to its declared properties, as upstream does.
+     * A model source is first projected to its declared properties.
      *
      * @param list<array<array-key, mixed>|Normalized> $sources
      * @param CreationContext<BaseData> $context

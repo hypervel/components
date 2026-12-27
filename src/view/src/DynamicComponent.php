@@ -61,7 +61,7 @@ class DynamicComponent extends Component
     {
         $this->component = (string) enum_value($component);
 
-        // Unlike upstream, the name checks end with "\z", since "$" also matches before a final newline.
+        // Use \z because $ also matches before a final newline.
         if (! preg_match('/^[\w\-:.]+\z/', $this->component)) {
             throw new InvalidArgumentException("Invalid component name [{$this->component}].");
         }

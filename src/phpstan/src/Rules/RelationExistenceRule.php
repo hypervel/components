@@ -113,8 +113,7 @@ class RelationExistenceRule implements Rule
             return [];
         }
 
-        // with() keeps a name paired with a callback as written. Unlike upstream, withWhereHas() is not
-        // included: Hypervel's parses the column selection with a callback too.
+        // with() keeps the name paired with a callback as written. withWhereHas() also parses the column list.
         $selectsColumns = ! $verbatim;
 
         if ($method === 'with') {
@@ -135,7 +134,6 @@ class RelationExistenceRule implements Rule
             }
         }
 
-        // Unlike upstream, a class-string receiver, as in $modelClass::with(), is checked as its model.
         $type = $this->modelRuleHelper->callerType($node, $scope);
         $collection = (new ObjectType(Collection::class))->isSuperTypeOf($type)->yes();
 

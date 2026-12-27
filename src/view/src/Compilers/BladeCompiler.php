@@ -232,8 +232,7 @@ class BladeCompiler extends Compiler
         try {
             $source = $this->files->get($this->getPath());
         } catch (FileNotFoundException $exception) {
-            // Unlike upstream, a worker outlives "view:clear", which deletes the generated
-            // sources of inline component templates the worker still holds view names for.
+            // A worker can retain inline view names after view:clear deletes their generated sources.
             $source = Component::restoreInlineViewSource($this->getPath()) ?? throw $exception;
         }
 
@@ -941,7 +940,6 @@ class BladeCompiler extends Compiler
     #[BootOnly(whenShared: true)]
     public function component(string $alias, ?string $class = null, string $prefix = ''): void
     {
-        // Alias-first only — Laravel's class-first swap is intentionally not ported.
         if (is_null($class)) {
             $class = $alias;
             $alias = str_contains($class, '\View\Components\\')

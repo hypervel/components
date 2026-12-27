@@ -150,7 +150,7 @@ class MariaDbGrammar extends MySqlGrammar
      */
     protected function wrapJsonBooleanSelector(string $value): string
     {
-        // Unlike Laravel's inherited MySQL selector, prevent MariaDB from unquoting and coercing JSON values.
+        // Prevent MariaDB from unquoting and coercing JSON values.
         return 'cast(' . parent::wrapJsonBooleanSelector($value) . ' as binary)';
     }
 

@@ -70,7 +70,7 @@ class AuthExtension implements DynamicFunctionReturnTypeExtension
             return null;
         }
 
-        // Upstream types every named guard as StatefulGuard, which only the session guard is.
+        // Only session guards promise StatefulGuard.
         return $this->authGuardHelper->getGuardType(
             $guard,
             $scope,

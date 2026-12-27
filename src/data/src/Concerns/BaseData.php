@@ -64,7 +64,6 @@ trait BaseData
         return static::factory()->collect($items, $into);
     }
 
-    // REMOVED: Deprecated collection() and Enumerable forwarding; use collect() and toCollection().
     /**
      * Create a fresh data construction factory, optionally with another creation's options.
      */
@@ -93,8 +92,6 @@ trait BaseData
     {
         return $properties;
     }
-
-    // REMOVED: Configurable pipelines; use named factories, prepareForPipeline(), and factory hooks.
 
     /**
      * Create a data object from the current request.

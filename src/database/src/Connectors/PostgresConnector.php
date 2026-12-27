@@ -35,10 +35,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
     /**
      * The default PDO connection options.
      *
-     * Unlike Laravel, server-side named prepares are disabled so PDO runs
-     * parameterized queries via PQexecParams: one round trip, no named
-     * statements on the server (so transaction poolers work), and server-side
-     * parameter type inference.
+     * PDO uses PQexecParams for a single round trip with server-side type inference.
+     * This avoids named statements that can outlive a transaction pooler's lease.
      *
      * @var array<int, mixed>
      */

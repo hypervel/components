@@ -53,7 +53,7 @@ trait PreservesBindings
     }
 
     /**
-     * Add an IN predicate with Laravel's scalar-list binding semantics.
+     * Add an IN predicate with scalar-list bindings.
      */
     public function whereIn(ExpressionContract|string $column, mixed $values, string $boolean = 'and', bool $not = false): static
     {

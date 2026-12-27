@@ -108,7 +108,6 @@ class FakeRerankingGateway implements RerankingGateway
             return $response;
         }
 
-        // Upstream checks only the first entry; check every entry, and keep accepting an empty ranking.
         if (is_array($response) && array_all($response, fn (mixed $result) => $result instanceof RankedDocument)) {
             return new RerankingResponse(
                 $response,

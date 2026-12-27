@@ -22,7 +22,7 @@ class EnsureSupportedCollectionKey implements ValidationRule
      */
     public static function supports(int|string $key): bool
     {
-        // Unlike Spatie, Hypervel escapes literal `*` via ValidationData, so only a trailing `\` conflicts with `\.` escaping.
+        // ValidationData escapes literal `*`, so only a trailing `\` conflicts with `\.` escaping.
         return is_int($key) || ! str_ends_with($key, '\\');
     }
 

@@ -217,7 +217,7 @@ trait HandlesTextStreaming
                         'arguments' => '',
                     ];
 
-                    // Unlike upstream, keep the synthetic structured-output tool internal during streaming.
+                    // The tool used to produce structured output is internal to the gateway.
                     if ($pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
                         yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
                     }
@@ -306,8 +306,7 @@ trait HandlesTextStreaming
                 } elseif ($deltaType === 'citations_delta' && $currentBlockType === 'text') {
                     $citationData = $data['delta']['citation'] ?? null;
 
-                    // Unlike upstream, the citation is kept on its block, as in a buffered response,
-                    // so the step's citations and replay content include it.
+                    // Replay and step citations both use the original block.
                     if ($citationData && isset($responseContent[$currentBlockIndex])) {
                         $responseContent[$currentBlockIndex]['citations'][] = $citationData;
                     }
@@ -381,7 +380,7 @@ trait HandlesTextStreaming
                             time(),
                         ))->withInvocationId($invocationId);
                     } else {
-                        // Unlike upstream, eager input streaming skips Anthropic's JSON validation, so invalid input must never run with [].
+                        // Eager streaming skips Anthropic's JSON validation. Never run invalid input as an empty argument list.
                         $hasInvalidToolInput = true;
                         unset($responseContent[$index]);
                     }

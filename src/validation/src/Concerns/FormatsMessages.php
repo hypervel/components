@@ -198,8 +198,7 @@ trait FormatsMessages
                     if (preg_match($this->getWildcardMessagePattern($sourceKey), $attribute) === 1) {
                         $message = $source[$sourceKey];
 
-                        // Only attribute keys hold rule maps; rule keys like items.*.min
-                        // hold per-type size maps (unlike Laravel #59339).
+                        // Only attribute keys hold rule maps. Rule keys such as items.*.min hold per-type size maps.
                         if (is_array($message)) {
                             if (isset($message[$lowerRule])) {
                                 return $message[$lowerRule];

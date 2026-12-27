@@ -183,7 +183,7 @@ class RememberConversation
         $context = $prompt->runContext();
 
         try {
-            // Unlike upstream, refused input needs no check of its own: it is validated before the pause is claimed or a stream's context exists.
+            // Input validation runs before the pause is claimed or a stream context exists.
             if ($context === null || $context->hasUnclaimedApprovals() || ! $this->shouldRememberTurn($agent, $prompt)) {
                 return;
             }
@@ -201,8 +201,6 @@ class RememberConversation
             $prompt->setRunContext(null);
         }
     }
-
-    // REMOVED: openTurn() wrote half a turn before assistant persistence. rememberTurn() owns the complete write.
 
     /**
      * Store the complete turn and apply its conversation ID after persistence succeeds.
@@ -388,7 +386,7 @@ class RememberConversation
                 $agent::fake();
             }
 
-            // Unlike upstream, a provider instance is passed instead of its name, so an on-demand provider keeps its credentials. On-demand providers are always concrete; providers that only implement the contract are registered by name.
+            // Passing only the name would lose an on-demand provider's credentials.
             $response = ParentInvocation::within($prompt->invocationId, null, fn (): AgentResponse => $agent->prompt(
                 Str::limit($prompt->prompt, 500),
                 provider: $this->provider instanceof Provider ? $this->provider : $this->provider->name(),

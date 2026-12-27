@@ -16,8 +16,8 @@ use PHPStan\Type\TypeCombinator;
 use function array_map;
 
 /**
- * Upstream collects only the key. The missing-translation rule resolves each lookup through the
- * booted translator, so the call's locale, fallback and operation are collected with it.
+ * The booted translator needs the locale, fallback and operation as well as the key
+ * to check whether a translation exists.
  *
  * @internal
  *

@@ -191,7 +191,6 @@ class ConsoleSchedulingIntegration extends Feature
      */
     public function handleCommandStarting(CommandStarting $event): void
     {
-        // Unlike upstream, there is no `schedule:finish`: background tasks finish in the scheduler process.
         if (! in_array($event->command, ['schedule:run', 'schedule:test'], true)) {
             return;
         }
@@ -217,8 +216,7 @@ class ConsoleSchedulingIntegration extends Feature
         $this->shouldHandleCheckIn = false;
     }
 
-    // Upstream's useCacheStore() and its cache and Context hand-off of check-in IDs are not ported:
-    // background tasks run in a coroutine of the scheduler process, which starts and finishes their check-ins.
+    // Background tasks run in scheduler coroutines, so the same process starts and finishes their check-ins.
 
     /**
      * Start tracing the scheduled task.
@@ -363,7 +361,7 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function isExcluded(SchedulingEvent $task, string $slug, string $taskSlug, array $excluded): bool
     {
-        // Unlike upstream, the shortened slug that Sentry shows is matched too
+        // Include the shortened slug shown in Sentry.
         foreach ([$slug, $taskSlug, $this->getCommandNameForScheduled($task), $task->description] as $name) {
             if ($name !== null && $name !== '' && Str::is($excluded, $name)) {
                 return true;
@@ -405,8 +403,7 @@ class ConsoleSchedulingIntegration extends Feature
             return null;
         }
 
-        // Unlike upstream, a day of month equal to this month's last day stays monitored: Hypervel's
-        // `lastDayOfMonth()` writes "L" rather than the day number, so the crontab doesn't change each month.
+        // lastDayOfMonth() writes L, so a fixed day number is safe even when it ends the current month.
 
         foreach ($fields as $position => $field) {
             foreach (explode(',', $field) as $item) {
@@ -643,7 +640,7 @@ class ConsoleSchedulingIntegration extends Feature
                     '-',
                     trim(
                         // Commands built with `formatCommandString()` start with the PHP binary, which isn't relevant to the slug.
-                        // Upstream's Str::after() would also remove the start of a command that passes the binary as an argument.
+                        // Leave paths passed as command arguments intact.
                         Str::chopStart($scheduled->command, ConsoleApplication::phpBinary())
                     )
                 )
@@ -663,7 +660,7 @@ class ConsoleSchedulingIntegration extends Feature
         }
 
         // Commands built with `formatCommandString()` start with the PHP and Artisan binaries, which aren't part of the name.
-        // Upstream's Str::after() would also remove the start of a command that passes them as arguments.
+        // Leave paths passed as command arguments intact.
         return trim(
             Str::chopStart($scheduled->command, ConsoleApplication::phpBinary() . ' ' . ConsoleApplication::artisanBinary())
         );

@@ -48,7 +48,7 @@ class StreamedAgentResponse extends AgentResponse
         $steps = null;
 
         // Keep this single pass aligned with TextDelta::combine(), ReasoningDelta::combine(),
-        // Citation::combine() and StreamEnd::combineUsage() when syncing upstream changes.
+        // Citation::combine() and StreamEnd::combineUsage().
         foreach ($events as $event) {
             if ($event instanceof StreamStart) {
                 // Content-block message IDs may change mid-sentence; only a new step after tools ran separates text.

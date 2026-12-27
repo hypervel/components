@@ -47,14 +47,13 @@ trait InvokesTools
             try {
                 $result = $tool->handle(new Request($arguments, $toolCallId, $toolInvocationId));
             } catch (Throwable $exception) {
-                // Validation failures are returned to the model so it can correct the arguments and retry. Unlike upstream, a
-                // sub-agent's validation failure comes from its own run, so it fails the tool call, as the streamed path does...
+                // The model can correct its own arguments, but a sub-agent validates input in a separate run.
                 if ($exception instanceof ValidationException && ! $tool instanceof AgentTool) {
                     $result = implode(' ', $exception->validator->errors()->all()) ?: $exception->getMessage();
                 } else {
                     // Keep the original exception, including cancellation, as previous if failure reporting throws.
                     try {
-                        // Unlike upstream, cancellation is not wrapped, so the caller never recovers it as the tool's own failure.
+                        // Cancellation must end the run, even when the model can recover from tool failures.
                         throw Coroutine::causedByCancellation($exception) ? $exception : new ToolExecutionException($exception);
                     } finally {
                         $context?->toolFailed($tool, $arguments, $exception, $toolInvocationId, $this->elapsedMilliseconds($startedAt));

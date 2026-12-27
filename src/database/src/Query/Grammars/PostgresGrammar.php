@@ -189,9 +189,8 @@ class PostgresGrammar extends Grammar
 
         $isVector = $where['options']['vector'] ?? false;
 
-        // Unlike Laravel, each vector of a multi-column search is coalesced, since a null column would make the whole
-        // concatenation null and hide the row. The schema grammar's full-text index uses the same expression, which
-        // PostgreSQL requires before it can use the index.
+        // A null vector would hide the entire row. Keep this expression identical to
+        // the schema grammar's full-text expression so PostgreSQL can use the index.
         $coalesce = count($where['columns']) > 1;
         $columns = [];
 
@@ -961,9 +960,6 @@ class PostgresGrammar extends Grammar
     {
         static::$cascadeTruncate = $value;
     }
-
-    // REMOVED: Laravel's deprecated cascadeOnTrucate() typo is omitted;
-    // use cascadeOnTruncate().
 
     /**
      * Flush all static state.

@@ -48,9 +48,8 @@ use function is_string;
  *
  * The method template takes the whole argument, as in eager-loads<TModel, TRelations> with
  * `@template TRelations of array`, so each constant key's callback expects that key's own relation or builder.
- * Upstream's stubs union the keys instead, which accepts a callback written for another key's relation.
- * Integer keys, keys that name no model and maps without constant keys keep Laravel's value type. Optional
- * keys stay optional, and a supplied callback's type never becomes part of the expected type.
+ * Combining keys would accept callbacks written for another relation. Keep optional keys
+ * optional and use the declared value type for keys we cannot resolve.
  */
 // @phpstan-ignore phpstanApi.interface (PHPStan's own late-resolvable types are compound, so comparisons resolve them first.)
 class EagerLoadMapType implements CompoundType, LateResolvableType
@@ -85,9 +84,7 @@ class EagerLoadMapType implements CompoundType, LateResolvableType
     /**
      * Build the expected eager loads of a model's relations.
      *
-     * Nested arrays follow Builder::prepareNestedWithRelationships(): their keys continue the path from the
-     * parent key's name without its column list. Laravel declares nested values as any array, so nested
-     * entries the keys do not type accept any value.
+     * Nested keys extend the parent path without its column list, as in Builder::prepareNestedWithRelationships().
      */
     private function eagerLoads(Type $model, Type $map, string $prefix, Type $fallbackValue): Type
     {
@@ -109,10 +106,8 @@ class EagerLoadMapType implements CompoundType, LateResolvableType
     /**
      * Build the expected aggregate constraints of a model's relations.
      *
-     * The relation name is read as QueriesRelationships::withAggregate() reads it, without an alias. Aggregates
-     * do not follow nested arrays: an array value is only the empty, unconstrained form. A relation that does not
-     * resolve keeps Laravel's value type and its Builder<*> callback, as an unknown eager load gets Laravel's
-     * Relation<*, *, *>.
+     * Strip aliases as QueriesRelationships::withAggregate() does. The only valid array
+     * is an empty one, which leaves the aggregate unconstrained.
      */
     private function relationAggregates(Type $model, Type $map): Type
     {
@@ -283,7 +278,7 @@ class EagerLoadMapType implements CompoundType, LateResolvableType
     }
 
     /**
-     * Get Laravel's eager-load value type: array|(callable(Relation<*, *, *>): mixed)|string.
+     * Get the eager-load value type for an unknown relation.
      */
     private function eagerLoadValue(): Type
     {
@@ -301,7 +296,7 @@ class EagerLoadMapType implements CompoundType, LateResolvableType
     }
 
     /**
-     * Get Laravel's aggregate value type: array{}|(callable(Builder<*>): mixed)|string.
+     * Get the aggregate value type for an unknown relation.
      */
     private function relationAggregateValue(): Type
     {

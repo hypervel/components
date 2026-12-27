@@ -129,13 +129,12 @@ class NoImplicitQueryBuilderCallRule implements MultipleNodeTypesRule
             }
         }
 
-        // Unlike upstream's single extension, named scopes are described apart from the other forwarded builder methods.
         if (! $this->forwardedModelMethodExtension->hasMethod($model, $methodName)
             && ! $this->namedScopeMethodExtension->hasMethod($model, $methodName)) {
             return [];
         }
 
-        // Hypervel: the explicit query is the same query only when the model forwards the call as Model does.
+        // Custom forwarding can change the query.
         if (! $this->modelRuleHelper->usesModelMethods($model, $node instanceof StaticCall ? self::STATIC_FORWARDING_METHODS : self::FORWARDING_METHODS)) {
             return [];
         }

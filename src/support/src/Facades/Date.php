@@ -127,8 +127,7 @@ class Date extends Facade
     protected static function resolveFacadeInstance(string $name): mixed
     {
         if (! isset(static::$resolvedInstance[$name]) && (static::$app === null || ! static::$app->bound($name))) {
-            // Laravel swaps the default in. The framework binds `date`, so this only serves a
-            // missing or bare container, and caching the default keeps the test-only swap() out.
+            // Only a bare or missing container needs this fallback. The framework binds `date`.
             static::$resolvedInstance[$name] = new (static::DEFAULT_FACADE);
         }
 

@@ -230,8 +230,6 @@ class ThrottlesExceptions
         return $this;
     }
 
-    // Hypervel selects Redis through the same store API as every other backend
-    // instead of exposing Laravel's Redis-only queue middleware and connection().
     /**
      * Specify the rate limiter store that should be used.
      *

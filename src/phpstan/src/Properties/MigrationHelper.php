@@ -186,7 +186,7 @@ class MigrationHelper
             try {
                 $schemaAggregator->addStatements($this->parser->parseFile($file->getPathname()), $file->getPathname());
             } catch (ParserErrorsException) {
-                // Unlike upstream, which skipped the file, its changes are unknown.
+                // An unreadable migration can change any table.
                 $schemaAggregator->invalidate();
             }
         }
@@ -217,8 +217,7 @@ class MigrationHelper
                 unset($paths[$directory]);
             }
 
-            // Unlike upstream, default discovery is migrate's: a later path's migration replaces an
-            // earlier one of the same name, so a published copy replaces its package's original.
+            // Match migrate's path order so a published migration replaces the package copy.
             return $this->migrationFiles = array_map(
                 static fn (string $file): SplFileInfo => new SplFileInfo($file),
                 array_values($this->getContainer()->make('migrator')->getMigrationFiles(array_keys($paths))),
@@ -249,8 +248,7 @@ class MigrationHelper
      *
      * By default these are the paths migrate reads: those providers register through loadMigrationsFrom(),
      * then the application's migration directory, each holding its *_*.php files. Configured paths
-     * replace them and are directories scanned recursively for .php files, as upstream does; see
-     * DirectoryResolver::resolve().
+     * replace these defaults and are scanned recursively by DirectoryResolver::resolve().
      *
      * @return array<string, null|string>
      */

@@ -131,8 +131,8 @@ class ModelPropertyHelper
             return TrinaryLogic::createNo();
         }
 
-        // Unlike upstream, a model without readable schema facts is not claimed to lack the property:
-        // an abstract model stands for its subclasses, and an uninstantiable one has no known table.
+        // Unknown schema facts cannot prove an attribute is missing. Abstract models can
+        // represent different tables, and models we cannot instantiate have no known table.
         if ($classReflection->isAbstract()) {
             return TrinaryLogic::createMaybe();
         }
@@ -157,8 +157,7 @@ class ModelPropertyHelper
     /**
      * Determine if a table on the model's connection has a column, or whether it is unknown.
      *
-     * Unlike upstream, the table is looked up on the model's connection rather than by name alone,
-     * and a table missing from the facts is not claimed, since a query can name a table by an alias.
+     * Resolve the table on the model's connection. An unknown table name might be a query alias.
      */
     public function hasTableColumn(ClassReflection $classReflection, string $table, string $column): bool
     {
@@ -532,7 +531,7 @@ class ModelPropertyHelper
     /**
      * Determine if an accessor or mutator handles the property, as a get{Name}Attribute() or set{Name}Attribute() method or an Attribute method.
      *
-     * Unlike upstream, public Attribute methods and those without generics count, as Eloquent uses them too.
+     * Eloquent also uses public Attribute methods and those without generics.
      */
     public function hasAccessor(ClassReflection $classReflection, string $propertyName): bool
     {
@@ -551,8 +550,8 @@ class ModelPropertyHelper
      * Get the property an accessor or mutator provides.
      *
      * Each direction follows Eloquent's precedence: the get{Name}Attribute() or set{Name}Attribute() method,
-     * then the Attribute callback, then the database property with its casts. Unlike upstream, a direction
-     * without a callback is not refused, since Eloquent then reads or writes the attribute itself.
+     * then the Attribute callback, then the database property with its casts. A missing
+     * callback leaves that direction open for direct attribute access.
      */
     public function getAccessor(ClassReflection $classReflection, string $propertyName): ModelProperty
     {
@@ -816,8 +815,8 @@ class ModelPropertyHelper
         $dates = $modelInstance->getDates();
 
         // In order to support SoftDeletes
-        // Hypervel: initializeSoftDeletes() adds its datetime cast only when the column has no cast,
-        // including one an undetermined casts() entry may hold.
+        // initializeSoftDeletes() adds a datetime cast only when no cast exists.
+        // An unresolved casts() entry may already supply one.
         if (method_exists($modelInstance, 'getDeletedAtColumn')
             && ! $this->modelCastHelper->hasCastForProperty($classReflection, $modelInstance->getDeletedAtColumn())) {
             $dates[] = $modelInstance->getDeletedAtColumn();

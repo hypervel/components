@@ -592,8 +592,6 @@ class PendingRequest implements Transient
         return $this;
     }
 
-    // Laravel's withNtlmAuth() is omitted; built-in NTLM authentication is unsupported.
-
     /**
      * Specify an authorization token for the request.
      *
@@ -1185,11 +1183,6 @@ class PendingRequest implements Transient
             ]
         );
     }
-
-    /*
-     * Laravel's pool() and batch() APIs are intentionally not ported.
-     * Use coroutine-native parallel(), Parallel, or defer instead.
-     */
 
     /**
      * Send the request to the given URL.
@@ -2290,10 +2283,8 @@ class PendingRequest implements Transient
     /**
      * Get the sink stub handler callback.
      *
-     * A sink that stops accepting the body fails the request as a transport
-     * would, with the response, so the callback also takes the request. A
-     * subclass decorating the callback may still pass the response alone, as
-     * Laravel's callback takes it; the request being sent is used then.
+     * A sink failure needs the request as well as the response. If a decorator
+     * passes only the response, use the request captured when sending.
      *
      * @param resource|StreamInterface|string $sink
      * @return Closure(ResponseInterface, ?RequestInterface=): ResponseInterface

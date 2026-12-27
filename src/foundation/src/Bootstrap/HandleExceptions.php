@@ -460,8 +460,6 @@ class HandleExceptions
         static::$app = $owner->previous?->application?->get();
     }
 
-    // Laravel's deprecated forgetApp() is omitted; use flushState() for test cleanup.
-
     /**
      * Flush all static state.
      */

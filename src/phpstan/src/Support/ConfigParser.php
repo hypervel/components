@@ -80,9 +80,6 @@ use const SORT_NATURAL;
  * framework's. The merges and writes the analysis finds widen the composed types. A
  * write it cannot follow, such as one through a local variable in a branch the analysis
  * boot does not run, is not modeled.
- *
- * Upstream types only the application's files and treats a key no file declares as
- * holding its default.
  */
 #[AutowiredService]
 class ConfigParser
@@ -946,9 +943,7 @@ class ConfigParser
 
         [$return] = $parsedConfigFile;
 
-        // Check if we have a type from the docblock. Upstream reads it only when
-        // treatPhpDocTypesAsCertain is on, but that setting only relaxes always-true
-        // checks; PHPStan still infers from PHPDoc types when it is off.
+        // PHPStan still infers PHPDoc types when treatPhpDocTypesAsCertain is off.
         $docComment = $return->getDocComment();
 
         if ($docComment !== null) {

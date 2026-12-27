@@ -19,10 +19,6 @@ use Stringable;
 use function is_array;
 use function is_resource;
 
-/**
- * Every request and pending request uses this trait, so body traits need no upstream `HasBody` contract or
- * `ChecksForHasBody` check.
- */
 trait HasBody
 {
     /**

@@ -81,7 +81,7 @@ class CollectionFilterRejectDynamicReturnTypeExtension implements DynamicMethodR
         $keyType = $templateTypeMap->getType('TKey');
         $valueType = $templateTypeMap->getType('TValue');
 
-        // Upstream narrows a template's bound instead, which drops the template and the static return type in generic code.
+        // Narrowing a template's bound would lose the template and the static return type.
         if ($keyType === null || $valueType === null || $keyType->hasTemplateOrLateResolvableType() || $valueType->hasTemplateOrLateResolvableType()) {
             return null;
         }
@@ -114,9 +114,7 @@ class CollectionFilterRejectDynamicReturnTypeExtension implements DynamicMethodR
             }
         }
 
-        // The collection's callbacks receive the value and the key, as array_filter() callbacks do with
-        // ARRAY_FILTER_USE_BOTH, so PHPStan's array_filter() narrowing applies to both. Upstream narrows
-        // only the value, through a MutatingScope method outside PHPStan's backward compatibility promise.
+        // ARRAY_FILTER_USE_BOTH gives PHPStan the same value and key arguments as the collection callback.
         $filteredType = $scope->getType(new FuncCall(new FullyQualified('array_filter'), [
             new Arg(new TypeExpr(new ArrayType($keyType, $valueType))),
             new Arg($callbackArg),

@@ -169,8 +169,7 @@ abstract class Grammar
      */
     protected function wrapSegments(array $segments): string
     {
-        // Unlike Laravel, the table is the segment before the column, so a schema-qualified column
-        // prefixes its table and not its schema. A plain loop, as this runs for every identifier.
+        // Apply the prefix to the table immediately before the column, even when a schema comes first.
         if (count($segments) === 1) {
             return $this->wrapValue($segments[0]);
         }
@@ -226,7 +225,7 @@ abstract class Grammar
         $wrapped = [];
 
         foreach ($columns as $column) {
-            // Laravel wraps the columns through array_map(), which turns numbers and Stringable values into strings.
+            // Preserve expressions even when they implement Stringable.
             $wrapped[] = $this->wrap(
                 is_scalar($column) || ($column instanceof Stringable && ! $this->isExpression($column)) ? (string) $column : $column
             );
@@ -327,9 +326,6 @@ abstract class Grammar
     {
         return 'Y-m-d H:i:s';
     }
-
-    // REMOVED: Laravel's deprecated grammar table-prefix forwarding is omitted;
-    // use the connection's getTablePrefix() and setTablePrefix() methods.
 
     /**
      * Flush all static state.

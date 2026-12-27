@@ -19,8 +19,8 @@ trait CollectsMailViews
     /**
      * Get the views a mail view argument names.
      *
-     * Upstream reads only a string. The mailer also takes an array, which names the HTML and
-     * plain-text views at 0 and 1, or under the html and text keys. Its raw key holds text.
+     * Mail arrays name HTML and plain-text views at 0 and 1 or under html and text.
+     * The raw key contains text, not a view name.
      *
      * @return null|list<string>
      */

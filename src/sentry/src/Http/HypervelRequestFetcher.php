@@ -64,8 +64,7 @@ class HypervelRequestFetcher implements RequestFetcherInterface
             || ($bodyLimit !== null && (! is_numeric($length) || (int) $length <= $bodyLimit));
         $body = $canCollectBody ? $request->getContent() : '';
 
-        // Converted only when an event needs it, instead of caching a PSR-7 copy of every
-        // request in the worker-shared container as upstream's SetRequestMiddleware does.
+        // Convert to PSR-7 on demand. A worker-wide binding would retain the request.
         // Symfony's PSR-7 bridge is not used because it decodes every JSON body, which
         // Sentry only reads for legacy error events with bodies within the size limit.
         try {

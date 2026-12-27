@@ -1131,8 +1131,6 @@ class MySqlGrammar extends Grammar
         return $this->typeGeometry($column);
     }
 
-    // REMOVED: typeComputed(); the SQL Server-only Blueprint::computed() column type was removed.
-
     /**
      * Create the column definition for a vector type.
      *

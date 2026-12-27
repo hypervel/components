@@ -140,19 +140,13 @@ class ReverbServiceProvider extends ServiceProvider
         });
 
         $this->app->make(ServerProviderManager::class)->register();
-
-        // Laravel's standalone development commands are omitted; Hypervel's Swoole server owns this lifecycle.
     }
 
     /**
      * Register the Reverb WebSocket server in the server configuration.
      *
-     * Appends a WebSocket server entry to `server.servers` so Swoole binds
-     * the Reverb port alongside the main HTTP server. This is an intentional
-     * register-time config mutation: it must run before ServerStartCommand
-     * reads `server.servers` and before workers or coroutines exist. Do not
-     * move this into boot/runtime code; config is process-global in Swoole
-     * workers. This replaces Laravel Reverb's standalone ReactPHP server.
+     * Register the WebSocket port before ServerStartCommand reads server.servers.
+     * The configuration is shared by all coroutines and must be set before workers start.
      */
     protected function registerWebSocketServer(): void
     {
@@ -254,7 +248,6 @@ class ReverbServiceProvider extends ServiceProvider
             return;
         }
 
-        // Laravel Pulse integration is omitted; Reverb activity is recorded by Telescope.
         $this->registerRoutes($this->app->make(ReverbRouter::class));
 
         $this->app->make(ServerProviderManager::class)->boot();

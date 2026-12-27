@@ -688,7 +688,7 @@ class DataTransformer
                 return $this->transformPaginator($value, $transformed, $this->config->wrap);
             }
 
-            // Once wrapping applies, as in a response, a nested data iterable takes the global wrap key, as in Spatie.
+            // Nested data iterables use the global wrap key when wrapping is enabled.
             return $iterableType->kind->isDataCollectable()
                 && $context->wrapExecutionType !== WrapExecutionType::Disabled
                 && $this->config->wrap !== null
@@ -734,7 +734,7 @@ class DataTransformer
     /**
      * Ensure every nested partial path starts with a visible property of the data class.
      *
-     * Flat selections of unknown names select nothing, as upstream allows.
+     * Flat selections of unknown names select nothing.
      */
     protected function ensureNestedPartialsExist(DataClass $dataClass, TransformationContext $context): void
     {

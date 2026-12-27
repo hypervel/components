@@ -44,8 +44,8 @@ use function substr;
 /**
  * Share how the model rules read models, including the model a call on a model, builder or relation queries.
  *
- * Unlike upstream, the queried model comes from the named Builder or Relation template, so custom builders with
- * other type parameters, and non-generic builders whose ancestor fixes the model, resolve too.
+ * Read the named Builder or Relation template. A custom builder can reorder its
+ * parameters or fix the model in an ancestor.
  */
 #[AutowiredService]
 class ModelRuleHelper

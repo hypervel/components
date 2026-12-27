@@ -57,8 +57,8 @@ class CompletionComplete implements Method
             );
         }
 
-        // Unlike upstream, these checks do not use the validator. It skips type rules for blank
-        // strings, so a blank [ref] or [context.arguments] would reach the typed parameters below.
+        // The validator skips type checks on blank strings. Check them before passing
+        // ref or context.arguments to typed parameters.
         if (! is_array($ref) || ! is_string($ref['name'] ?? '') || ! is_string($ref['uri'] ?? '')) {
             throw new JsonRpcException('The [ref] parameter must be an object with string [name] and [uri] members.', -32602, $request->id);
         }

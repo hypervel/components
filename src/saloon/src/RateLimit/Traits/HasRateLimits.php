@@ -149,8 +149,7 @@ trait HasRateLimits
             return null;
         }
 
-        // A 429 without a usable delay still blocks for upstream's 60-second default. A valid delay that has
-        // already passed blocks nothing.
+        // Use the default cooldown for an unusable delay. A valid delay in the past needs no wait.
         $seconds = RetryAfter::seconds($response->header('Retry-After'));
         $seconds = $seconds === null || $seconds > intdiv(AdmissionPolicy::MAX_INTEGER, 1_000_000) ? 60 : $seconds;
 

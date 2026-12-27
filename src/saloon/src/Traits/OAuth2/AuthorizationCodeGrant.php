@@ -255,8 +255,6 @@ trait AuthorizationCodeGrant
         return $this->send($request);
     }
 
-    // getState() is not included: authorizationUrl() returns the state with its URL, since the connector may be shared.
-
     /**
      * Resolve the access-token request.
      */

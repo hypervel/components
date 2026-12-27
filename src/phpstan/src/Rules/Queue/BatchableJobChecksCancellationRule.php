@@ -59,10 +59,8 @@ use function sprintf;
  *
  * Each concrete job is checked using its effective methods, including methods
  * inherited from parents and traits. Overridden methods do not supply a guard.
- * Unlike upstream, which accepts any method named `cancelled()`, a check is
- * recognized by type: the batch's `cancelled()` or `canceled()`, the job's
- * `batching()`, or the middleware class. The rule reports a missing recognized
- * check, not proof that a canceled batch does no work.
+ * Recognize the batch's cancelled() or canceled(), the job's batching() and the
+ * cancellation middleware by type. A recognized check does not prove that the job stops.
  *
  * @implements Rule<InClassNode>
  */

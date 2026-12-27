@@ -79,7 +79,7 @@ class ModelSerializationDynamicMethodReturnTypeExtension implements DynamicMetho
     /**
      * Get the array type a model serializes to, or null to keep the declared type.
      *
-     * Unlike upstream, a model whose database attributes are not all known keeps the declared type.
+     * Keep the declared type when the model's database attributes are only partly known.
      */
     public function getTypeFromMethodCall(MethodReflection $methodReflection, MethodCall $methodCall, Scope $scope): ?Type
     {

@@ -56,9 +56,8 @@ class StorageMethodsClassReflectionExtension implements MethodsClassReflectionEx
     /**
      * Get the type whose method a facade call runs: the manager's own, else the default disk's.
      *
-     * Hypervel: upstream checks the manager with its adapter mixins first, then FilesystemAdapter. Those
-     * mixins would shadow the default disk, whose methods differ for a pooled disk, so the manager's
-     * declared mixins only apply when the default disk cannot be typed.
+     * Use manager mixins only when the default disk cannot be typed. Otherwise they
+     * can hide the methods of a pooled disk.
      */
     private function getTargetType(ClassReflection $classReflection, string $methodName): Type
     {

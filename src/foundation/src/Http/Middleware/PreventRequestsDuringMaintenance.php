@@ -56,9 +56,8 @@ class PreventRequestsDuringMaintenance
     {
         $maintenance = $this->app->maintenanceMode();
 
-        // Unlike Laravel, a worker that already knows the application is up skips matching the excluded
-        // paths. Only its cached answer is asked: an excluded path is still served without reading the
-        // driver, so a health check keeps answering while the maintenance store is unreachable.
+        // Use only the cached status to skip path matching. Excluded health checks
+        // must still work when the maintenance store is unreachable.
         if ($maintenance::class === WorkerCachedMaintenanceMode::class && $maintenance->isKnownInactive()) {
             return $next($request);
         }

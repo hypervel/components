@@ -452,9 +452,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function duplicates(callable|int|string|null $callback = null, bool $strict = false): Collection
     {
-        // Unlike Laravel, a call without a key uses the collection itself in place of an identical mapped
-        // copy, for a collection class that inherits the methods that would have built the copy.
-        // Known difference: an overridden unique() that changes its receiver now changes this collection.
+        // Skip an identity map only when the subclass inherits the mapping behavior.
+        // A custom unique() then runs on this collection and can mutate it.
         $class = static::class;
         $useOriginal = is_null($callback) && ($class === self::class
             || (static::$defaultMapping[$class] ??= static::inheritsCollectionMethods($class, [
@@ -514,8 +513,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     /**
      * Determine whether the collection class inherits each given method from the base collection unchanged.
      *
-     * A shortcut that does without overridable methods checks this first, so a class that customizes
-     * one of them keeps Laravel's path. Each list names every method its shortcut does without.
+     * Each shortcut lists the methods it bypasses so subclasses keep their overrides.
      *
      * @param class-string<self<*, *>> $class
      * @param list<string> $methods
@@ -838,8 +836,6 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
     {
         return empty($this->items);
     }
-
-    // REMOVED: Laravel's deprecated containsOneItem() and containsManyItems(); use hasSole() and hasMany().
 
     /**
      * Join all items from the collection using a string. The final items can use a separate glue string.
@@ -1375,8 +1371,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance();
         }
 
-        // Unlike Laravel, the items are removed with one splice. A shift per item renumbers the
-        // items that remain every time, so the cost grew with the square of the count.
+        // Repeated shifts renumber the remaining items on every pass, making the operation quadratic.
         // Known difference: an item held by PHP reference stays a reference in the collection returned.
         return $this->newInstance(array_values(array_splice($this->items, 0, min($count, $this->count()))));
     }
@@ -1938,7 +1933,6 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             return $this->newInstance(array_unique($this->items, SORT_REGULAR));
         }
 
-        // A collection class that customizes a method the loop below does without keeps Laravel's path.
         $class = static::class;
         if ($class !== self::class && ! (static::$defaultFiltering[$class] ??= static::inheritsCollectionMethods($class, [
             'filter', 'reject', 'useAsCallable', 'valueRetriever',
@@ -1950,9 +1944,8 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
         $unique = $integers = $strings = $seen = $others = [];
         $exact = true;
 
-        // Unlike Laravel, ids are looked up as array keys wherever PHP compares them exactly, so the cost does
-        // not grow with the square of the item count. LazyCollection::unique() holds the same loop.
-        // Known difference: an item held by PHP reference is copied into the result, where filter() kept the reference.
+        // Array keys avoid pairwise comparisons when equality is exact. Keep LazyCollection::unique() in sync.
+        // Appending each item by value breaks any PHP reference held in the input.
         foreach ($this->items as $itemKey => $item) {
             $id = $callback === null ? $item : $callback($item, $itemKey);
 
@@ -1989,7 +1982,7 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
             } else {
                 // Any other id, such as null, a float or a decimal string, can equal several different ids,
                 // so no lookup is exact for it. From here on every id is compared with each id kept so far,
-                // as Laravel does. The lookup held those in their original form: '0' is not equal to null.
+                // using the original values because '0' and 0 compare differently with null.
                 if ($exact) {
                     $others = array_values($seen);
                     $seen = [];
@@ -2121,7 +2114,6 @@ class Collection implements ArrayAccess, CanBeEscapedWhenCastToString, Enumerabl
      */
     public function toArray(): array
     {
-        // Unlike Laravel, the items are converted without mapping them into a second collection first.
         return array_map(static fn ($value) => $value instanceof Arrayable ? $value->toArray() : $value, $this->all());
     }
 

@@ -70,7 +70,7 @@ class AsEnumArrayObject implements Castable
 
                 $enumClass = $this->arguments[0];
 
-                // Use all() instead of Laravel's toArray() so Arrayable enums stay enum instances.
+                // Use all() so Arrayable enums stay enum instances.
                 return new ArrayObject((new Collection($data))->map(function ($value) use ($enumClass) {
                     return is_subclass_of($enumClass, BackedEnum::class)
                         ? enum_from($enumClass, $value)

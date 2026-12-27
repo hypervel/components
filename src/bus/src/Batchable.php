@@ -57,7 +57,7 @@ trait Batchable
             return false;
         }
 
-        // Unlike Laravel, a failed job retried after its batch finished still belongs to the batch, so it does its work.
+        // Failed jobs can be retried after their batch finishes.
         return ! $batch->finished()
             || (($jobId = Batch::jobIdForCommand($this)) !== null && $batch->hasFailedJob($jobId));
     }

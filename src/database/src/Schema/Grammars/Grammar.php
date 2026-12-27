@@ -357,8 +357,6 @@ abstract class Grammar extends BaseGrammar
         return $this->{'type' . ucfirst($column->type)}($column);
     }
 
-    // REMOVED: typeComputed(); the SQL Server-only Blueprint::computed() column type was removed.
-
     /**
      * Create the column definition for a vector type.
      *

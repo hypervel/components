@@ -37,7 +37,6 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        // Upstream passes the model to its php -S child through TESTBENCH_USER_MODEL.
         // Hypervel serves in process, and validates against the model it creates.
         /** @var class-string<AuthenticatableContract&Model> $userModel */
         $userModel = Workbench::applicationUserModel() ?? User::class;

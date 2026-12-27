@@ -65,7 +65,6 @@ interface ExceptionHandler
      */
     public function afterResponse(callable $callback): void;
 
-    // Unlike Laravel, this is required so wrapping handlers, such as the exception fake, keep the retry policy.
     /**
      * Determine if jobs should stop retrying for the given exception.
      */

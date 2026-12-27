@@ -285,7 +285,7 @@ class TextGenerationLoop
                 break;
             }
 
-            // Unlike upstream, a response to edited messages is not continued, since the provider stored the edited history the next step must not inherit. A gateway that replays the full history stores none.
+            // Continuing a provider's stored history would carry this step's edits into the next step.
             $continuationToken = $this->gateway instanceof ReplaysFullHistory || $prepared->messages === $pending->messages ? $lastResult->continuationToken : null;
             $previous = $prepared;
         }
@@ -542,7 +542,7 @@ class TextGenerationLoop
                 break;
             }
 
-            // Unlike upstream, a response to edited messages is not continued, since the provider stored the edited history the next step must not inherit. A gateway that replays the full history stores none.
+            // Continuing a provider's stored history would carry this step's edits into the next step.
             $continuationToken = $this->gateway instanceof ReplaysFullHistory || $prepared->messages === $pending->messages ? $result->continuationToken : null;
             $previous = $prepared;
         }
@@ -665,7 +665,7 @@ class TextGenerationLoop
      */
     protected function stepContextFor(PendingStep $step, ?PendingStep $previous, array $history, ?string $continuationToken): StepContext
     {
-        // Unlike upstream, the token of a gateway that sends the full history every step, such as Anthropic's execution container, outlives changes to the step.
+        // Gateways that replay the full history can reuse tokens such as Anthropic's execution container.
         $reusable = $this->gateway instanceof ReplaysFullHistory
             || ($step->messages === $history && $step->model === $previous?->model && $step->instructions === $previous->instructions);
 
@@ -1013,7 +1013,7 @@ class TextGenerationLoop
         } catch (Throwable $exception) {
             // Keep the original exception, including cancellation, as previous if failure reporting throws.
             try {
-                // Unlike upstream, cancellation is not wrapped, so the caller never recovers it as the tool's own failure.
+                // Cancellation must end the run, even when the model can recover from tool failures.
                 throw Coroutine::causedByCancellation($exception) ? $exception : new ToolExecutionException($exception);
             } finally {
                 $context?->toolFailed($tool, $arguments, $exception, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
@@ -1192,8 +1192,7 @@ class TextGenerationLoop
      */
     protected function failedToolResultText(Throwable $exception): string
     {
-        // Unlike upstream, the exception message is only included in debug mode. It can carry query bindings,
-        // server paths and other details that should not reach the provider, the conversation or the client...
+        // Exception messages can expose query bindings and server paths to the model.
         return config()->boolean('app.debug')
             ? 'The tool call failed: ' . mb_scrub($exception->getMessage(), 'UTF-8')
             : 'The tool call failed.';
@@ -1351,8 +1350,7 @@ class TextGenerationLoop
             $arguments = $validatedArguments[$toolCall->id] ?? $this->argumentsForDecision($decision, $toolCall);
             $failed = false;
 
-            // Unlike upstream, only the tool's own failure is reported and returned to the model, as in executedToolResult().
-            // A listener exception or cancellation ends the run, so a tool that ran is never presented to the model as failed...
+            // A listener failure or cancellation must never make a completed tool look safe to retry.
             try {
                 $response = $this->invokeTool($tool, $arguments, $toolCall->id, $context);
             } catch (ToolExecutionException $exception) {
@@ -1579,7 +1577,7 @@ class TextGenerationLoop
 
             $arguments[$toolCall->id] = $resolved = $this->argumentsForDecision($decision, $toolCall, $approvals[$toolCall->id]);
 
-            // Unlike upstream, an edit is checked even when the pause only waited on approval, because it may replace the values that satisfied the schema.
+            // An edit during approval can invalidate previously checked arguments.
             if ($tool instanceof RequiresInput && ($inputSchema !== null || $decision->isEdited())) {
                 $inputSchema = $this->inputSchemaFor($tool, new Request($resolved, $toolCall->id));
             }

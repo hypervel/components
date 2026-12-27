@@ -12,8 +12,8 @@ class SchemaColumn
     /**
      * Create a new schema column instance.
      *
-     * Unlike upstream's PHP type strings, the database type is kept, so the PHP types follow
-     * the reading connection's driver and fetch options at lookup.
+     * Keep the database type until lookup so the reading connection's driver and fetch
+     * options determine the PHP type.
      *
      * @param null|ColumnType $type the database type, or null when it is unknown
      * @param list<string> $options the values a CHECK constraint from Blueprint's enum() allows

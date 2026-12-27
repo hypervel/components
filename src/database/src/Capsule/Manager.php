@@ -153,9 +153,6 @@ class Manager
         }
     }
 
-    // REMOVED: Capsule's setter writes unused configuration and cannot safely
-    // define a connection-wide row shape. Use Query\Builder::fetchUsing() per query.
-
     /**
      * Get the database manager instance.
      */

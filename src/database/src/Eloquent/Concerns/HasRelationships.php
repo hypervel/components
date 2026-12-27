@@ -92,8 +92,6 @@ trait HasRelationships
      */
     protected static array $defaultRelationResolvers = [];
 
-    // Without Laravel's initializeHasRelationships(), an empty $touches list stays empty.
-
     /**
      * Get the dynamic relation resolver if defined or inherited, or return null.
      *

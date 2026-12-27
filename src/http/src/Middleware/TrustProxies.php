@@ -110,8 +110,6 @@ class TrustProxies
     {
         $trustedIps = $this->proxies();
 
-        // Laravel Cloud, Forge, and Vapor proxy discovery has no Hypervel equivalent.
-
         if ($trustedIps === '*' || $trustedIps === '**') {
             $this->setTrustedProxyIpAddressesToTheCallingIp($request);
 

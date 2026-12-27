@@ -422,8 +422,8 @@ class DataValidationCompiler
             }
 
             if (! $hasValue || $value === null || $value instanceof Optional) {
-                // A missing or null object that does not accept null still reports its own required fields,
-                // as flat Laravel rules would. An omitted Optional or defaulted object is not required.
+                // A missing or null non-nullable object still reports its own required fields.
+                // An omitted Optional or defaulted object is not required.
                 if ($nestedDataClass !== null
                     && $value === null
                     && ! $property->type->isNullable

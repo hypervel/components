@@ -122,7 +122,7 @@ class Response extends SymfonyResponse implements Transient
             $content = $content->render();
         }
 
-        // Laravel gets this coercion from weak mode; reproduce it explicitly before Symfony's string setter.
+        // Symfony's setter requires a string even for scalar and Stringable content.
         if (! is_string($content) && $content !== null
             && (is_scalar($content) || $content instanceof Stringable)) {
             $content = (string) $content;

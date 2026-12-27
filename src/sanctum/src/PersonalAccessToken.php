@@ -104,9 +104,7 @@ class PersonalAccessToken extends Model implements HasAbilities
     public static function findToken(#[SensitiveParameter] string $token): ?static
     {
         if (! str_contains($token, '|')) {
-            // Hypervel only supports the id|token format created by createToken().
-            // Laravel's legacy plain-token lookup is intentionally omitted because
-            // Sanctum's cache and invalidation paths are keyed by token ID.
+            // Token lookups and cache invalidation both require the ID from createToken().
             return null;
         }
 

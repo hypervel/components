@@ -65,7 +65,6 @@ class UndefinedArgumentOrOptionRule implements Rule
 
         $methodName = $node->name->toLowerString();
 
-        // Unlike upstream, a command's own override decides which names it accepts.
         if ($scope->getMethodReflection($receiverType, $methodName)?->getDeclaringClass()->getName() !== Command::class) {
             return [];
         }
@@ -92,7 +91,7 @@ class UndefinedArgumentOrOptionRule implements Rule
 
         $errors = [];
 
-        // Upstream checks the enclosing command, which misreports calls on another command.
+        // Check the command receiving the call.
         foreach ($this->consoleApplicationResolver->findCommandsForType($receiverType, $scope) as $command) {
             $name = $command->getName();
 
@@ -104,7 +103,7 @@ class UndefinedArgumentOrOptionRule implements Rule
                         ->build();
                 }
             } elseif (! $command->getDefinition()->hasOption($argName) && ! $command->getDefinition()->hasNegation($argName)) {
-                // Input::getOption() reads negations such as no-ansi, but throws for the shortcuts that upstream accepted.
+                // Input::getOption() accepts negations such as no-ansi but rejects shortcuts.
                 $errors[] = RuleErrorBuilder::message(sprintf('Command "%s" does not have option "%s".', $name, $argName))
                     ->line($node->getStartLine())
                     ->identifier('hypervel.console.undefinedOption')

@@ -18,7 +18,7 @@ use function sprintf;
 trait HasApiVersion
 {
     /**
-     * API Version.
+     * Set the version at construction because requests can share a connector.
      */
     protected ?string $apiVersion = null;
 
@@ -31,9 +31,6 @@ trait HasApiVersion
      * The header or query parameter name used for the API version.
      */
     protected string $versionKey = 'api-version';
-
-    // REMOVED: setApiVersion(). Connectors may be shared by concurrent requests, so a class assigns $apiVersion in
-    // its constructor or overrides getApiVersion().
 
     /**
      * Get the API version.

@@ -27,9 +27,8 @@ use UnitEnum;
  * model's. TRelationObject accepts wildcard and union relations while the separate
  * TRelatedModel parameter infers the callback's builder.
  *
- * Unlike the source, the polymorphic relationship queries type their callbacks from the morph aliases
- * and class strings in $types, so a callback that expects another model's query is reported. Upstream's
- * SoftDeletes stub is replaced by SoftDeletingMacros.
+ * Use the morph aliases and class strings in $types to check each callback
+ * against its model's query.
  */
 
 /**

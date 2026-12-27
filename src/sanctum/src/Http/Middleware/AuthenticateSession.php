@@ -47,8 +47,7 @@ class AuthenticateSession implements AuthenticatesSessions
         foreach ($this->sanctumSessionGuards() as $name) {
             $guard = $this->auth->guard($name);
 
-            // Differs from upstream Sanctum's `instanceof SessionGuard`: Hypervel's StatefulGuard
-            // contract provides the remember-cookie methods so custom stateful guards are validated too.
+            // Custom stateful guards also expose the remember-cookie methods.
             if ($guard instanceof StatefulGuard) {
                 $guards[$name] = $guard;
             }

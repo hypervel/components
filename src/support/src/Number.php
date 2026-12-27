@@ -564,8 +564,7 @@ class Number
     /**
      * Get the current coroutine's number formatter for the given configuration.
      *
-     * Unlike Laravel, formatters are not kept for the life of the process. Locales can come from requests and
-     * have endless valid variations, so a long-lived worker would collect formatters without limit.
+     * Request locales have unbounded variations. Caching their formatters would grow worker memory indefinitely.
      */
     protected static function formatter(
         string $locale,

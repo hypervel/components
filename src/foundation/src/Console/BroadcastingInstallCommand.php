@@ -346,7 +346,6 @@ class BroadcastingInstallCommand extends Command
      */
     protected function collectMercureConfig(): void
     {
-        // REMOVED: FrankenPHP's in-process hub choice; Hypervel publishes to standalone hubs.
         $url = text(
             'Mercure Hub URL',
             'https://example.com/.well-known/mercure',
@@ -396,8 +395,7 @@ class BroadcastingInstallCommand extends Command
     {
         $files = $this->hypervel->make(Filesystem::class);
 
-        // Laravel also configures @laravel/echo-vue in app.ts or app.js. Hypervel only ships
-        // a React starter kit, so Vue apps use the standard echo.js setup instead.
+        // Only the React starter kit needs this injection. Other apps use echo.js.
         $filePaths = [
             $this->hypervel->resourcePath('js/app.tsx'),
             $this->hypervel->resourcePath('js/app.jsx'),

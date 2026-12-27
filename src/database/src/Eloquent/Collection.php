@@ -838,7 +838,7 @@ class Collection extends BaseCollection implements QueueableCollection
             return $this->newInstance($this->items);
         }
 
-        // Unlike upstream, a key such as "shop.name" is never read as a path into the model "shop".
+        // Treat keys such as "shop.name" literally, even when a model has the key "shop".
         $dictionary = array_diff_key(
             $this->getDictionary(),
             array_flip(Arr::whereNotNull(array_map($this->getDictionaryKey(...), (array) $keys)))
@@ -961,9 +961,7 @@ class Collection extends BaseCollection implements QueueableCollection
     #[Override]
     public function toArray(): array
     {
-        // Unlike Laravel, the models are converted within one serialization pass, so they share its work,
-        // and together where serializeModels() can, which saves each model its own toArray() call.
-        // One model has nothing to share a pass with. Its child collections start their own.
+        // A single model has no serialization work to share. Its child collections start their own passes.
         return count($this->items) < 2
             ? parent::toArray()
             : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::toArray());
@@ -977,7 +975,6 @@ class Collection extends BaseCollection implements QueueableCollection
     #[Override]
     public function jsonSerialize(): array
     {
-        // Unlike Laravel, this runs within a serialization pass, as toArray() does.
         return count($this->items) < 2
             ? parent::jsonSerialize()
             : SerializationPass::run(fn (SerializationPass $pass): array => $this->serializeModels($pass) ?? parent::jsonSerialize());
@@ -990,8 +987,8 @@ class Collection extends BaseCollection implements QueueableCollection
      */
     protected function serializeModels(SerializationPass $pass): ?array
     {
-        // A collection converted while related models are converted ahead of their parents keeps Laravel's path,
-        // and so does a collection class with its own all(), which that path reads the models through.
+        // Fall back to per-model conversion during related-model traversal or when
+        // reading the items directly would bypass a custom all().
         if ($pass->convertsRelatedModels
             || ! (static::$defaultSerialization[static::class] ??= ! is_subclass_of((new ReflectionMethod(static::class, 'all'))->class, self::class))) {
             return null;

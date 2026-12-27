@@ -32,8 +32,7 @@ class Hypervel extends Driver
             );
         }
 
-        // Laravel's driver allows loopback requests here when it detects Docker. A tunnel agent inside the
-        // container also connects over loopback, so that exception would expose the dashboard to public clients.
+        // A tunnel can forward public traffic over loopback, even inside a container.
         return $this->authorizeAccessingViaReverseProxies($request);
     }
 }

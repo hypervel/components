@@ -36,10 +36,6 @@ class Limiter
         return $this->store;
     }
 
-    // One-call decisions replace Laravel's split tooManyAttempts(), hit(),
-    // increment(), decrement(), attempts(), resetAttempts(), remaining(),
-    // retriesLeft(), availableIn(), cleanRateLimiterKey(), and Limit::fallbackKey() APIs.
-
     /**
      * Atomically consume capacity from an admission policy.
      */
@@ -152,8 +148,7 @@ class Limiter
         );
     }
 
-    // Laravel invokes the callback before recording a hit. Hypervel consumes
-    // atomically first, so concurrent calls cannot all enter the callback.
+    // Consume capacity atomically before concurrent callers can enter the callback.
 
     /**
      * Execute a callback when the policy allows it.

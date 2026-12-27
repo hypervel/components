@@ -77,7 +77,7 @@ class Relationship
             ->afterMaking(function (Model $model) use ($relationship, $parent, $inverse): void {
                 $foreignKey = $model->getAttribute($relationship->getForeignKeyName());
 
-                // Unlike upstream, avoid a loose comparison: text keys such as "0012" and "12" name different parents.
+                // Compare strictly because text keys such as "0012" and "12" name different parents.
                 $belongsToParent = $parent->matchesForeignKey($relationship->getLocalKeyName(), $relationship->getParentKey(), $foreignKey)
                     && (! $relationship instanceof MorphOneOrMany || $model->getAttribute($relationship->getMorphType()) === $relationship->getMorphClass());
 

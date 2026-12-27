@@ -50,7 +50,6 @@ class UsedViewFunctionCollector implements Collector
             return null;
         }
 
-        // Upstream compares the name as written, but function names are case-insensitive.
         if (strtolower((string) $this->reflectionProvider->resolveFunctionName($funcName, $scope)) !== 'view') {
             return null;
         }

@@ -144,9 +144,8 @@ class JsonResponse extends BaseJsonResponse implements Responsable, Transient
     {
         $this->original = $data;
 
-        // Ensure json_last_error() is cleared. Unlike Laravel, only where the encoding below may not clear
-        // it: json_encode() leaves an earlier error in place under JSON_THROW_ON_ERROR, and a Jsonable
-        // object may not encode anything.
+        // JSON_THROW_ON_ERROR leaves earlier errors in place, and a Jsonable object
+        // may skip encoding entirely. Clear json_last_error() in both cases.
         if ($data instanceof Jsonable || ($this->encodingOptions & JSON_THROW_ON_ERROR) !== 0) {
             json_decode('[]');
         }

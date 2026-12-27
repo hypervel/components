@@ -93,7 +93,7 @@ enum CheckType
     case MultipleOf;
 
     /**
-     * Get the Laravel rule name for addFailure() error message lookup.
+     * Get the rule name used for message lookup in addFailure().
      *
      * Multiple cases can map to the same rule name (e.g. TypeInteger and
      * TypeIntegerStrict both map to 'Integer') because distinct execution

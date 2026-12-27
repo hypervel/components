@@ -99,7 +99,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      */
     protected function createApplication(): ApplicationContract
     {
-        // Bootstrap hooks intentionally live on the concrete application, matching Laravel.
         /** @var Application $app */
         $app = require Application::inferBasePath() . '/bootstrap/app.php';
 

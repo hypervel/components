@@ -224,7 +224,6 @@ trait DatabaseRule
      */
     public function queryConditions(): DatabaseConditions
     {
-        // Unlike Laravel, read the callback hook so subclass overrides remain effective.
         return new DatabaseConditions(...[...$this->wheres, ...$this->queryCallbacks()]);
     }
 

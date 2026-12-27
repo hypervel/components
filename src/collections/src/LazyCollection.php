@@ -889,8 +889,6 @@ class LazyCollection implements CanBeEscapedWhenCastToString, Enumerable, Transi
         return ! $this->getIterator()->valid();
     }
 
-    // REMOVED: Laravel's deprecated containsOneItem() and containsManyItems(); use hasSole() and hasMany().
-
     /**
      * Join all items from the collection using a string. The final items can use a separate glue string.
      */

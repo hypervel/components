@@ -40,8 +40,9 @@ trait Macroable
     /**
      * Mix another object into the class.
      *
-     * Delegates to macro() for each method; registered macros persist in a
-     * static property for the worker lifetime.
+     * Each public and protected method must return a callable. Keep helper
+     * methods private so they aren't invoked during worker boot. Registered
+     * macros affect all requests in the worker.
      *
      * @throws ReflectionException
      */

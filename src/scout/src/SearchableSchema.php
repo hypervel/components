@@ -24,8 +24,7 @@ class SearchableSchema
      */
     public static function register(): void
     {
-        // Unlike upstream, there is no tsvector type macro or PostgreSQL guard: the schema grammars compile the
-        // tsvector column natively, and other drivers reject it before the extension command is compiled.
+        // The schema grammar rejects unsupported tsvector columns before compiling the extension command.
         Grammar::macro('compileScoutTrigramExtension', fn (): string => 'create extension if not exists pg_trgm');
 
         Blueprint::macro('searchable', function (array $columns, string $language = 'english', array $trigram = [], string $tsvector = 'search_vector'): void {
@@ -49,8 +48,7 @@ class SearchableSchema
         });
 
         Blueprint::macro('dropSearchable', function (array $trigram = [], string $tsvector = 'search_vector'): void {
-            // Unlike upstream, the index name isn't qualified with the table's schema here: the PostgreSQL grammar
-            // already qualifies dropped indexes, and a qualified name would get the table prefix on its schema.
+            // The grammar qualifies dropped indexes. Qualifying here would prefix the schema name.
             foreach ($trigram as $column) {
                 $this->dropIndex(SearchableSchema::indexName($this->createIndexName('trigram', [$column])));
             }
@@ -62,8 +60,8 @@ class SearchableSchema
     /**
      * Fit the given generated index name within PostgreSQL's 63-byte identifier limit.
      *
-     * Unlike upstream, an overlong name is shortened deterministically rather than left for PostgreSQL to truncate,
-     * since two generated names sharing their first 63 bytes would collide. The cut never splits a character.
+     * PostgreSQL truncates at 63 bytes. Shorten names without splitting characters or
+     * losing the distinction between indexes with the same prefix.
      *
      * @internal
      */

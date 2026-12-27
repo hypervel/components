@@ -13,7 +13,7 @@ use Hypervel\Validation\Validator as ValidationValidator;
 
 use function is_array;
 
-// @phpstan-ignore class.implementsDeprecatedInterface (Laravel's validation Rule/ImplicitRule contracts are deprecated but still supported.)
+// @phpstan-ignore class.implementsDeprecatedInterface (The validation Rule/ImplicitRule contracts are deprecated but still supported.)
 class AnyOf implements Rule, ValidatorAwareRule, Transient
 {
     /**

@@ -177,9 +177,6 @@ class FilesystemManager implements FactoryContract
         return $this->disks[$name] = $this->get($name);
     }
 
-    // Laravel's cloud() default-cloud shortcut is intentionally not ported.
-    // Use named disks via disk('s3'), disk('uploads'), etc.
-
     /**
      * Build an on-demand disk.
      */
