@@ -13,9 +13,7 @@ use Hypervel\JsonSchema\JsonSchemaTypeFactory;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
-use Hypervel\Yaml\Exceptions\ConversionException;
-use Hypervel\Yaml\Exceptions\DepthLimitException;
-use Hypervel\Yaml\Exceptions\ParseException;
+use Symfony\Component\Yaml\Exception\ParseException;
 
 use function dirname;
 use function realpath;
@@ -74,6 +72,17 @@ class LoadSkillTest extends TestCase
         $this->assertStringContainsString('# Extracting', $result);
         $this->assertStringNotContainsString('description: Extract PDF text.', $result);
         $this->assertStringContainsString("Run the script.\n\n<skill_resources>\nreferences/spec.md\nscripts/extract.py\n</skill_resources>", $result);
+    }
+
+    public function testItReadsAByteOrderMarkAndKeepsTheBodyAfterTheFirstClosingDelimiter(): void
+    {
+        File::ensureDirectoryExists($path = $this->skills . '/pdf');
+        File::put($path . '/SKILL.md', "\xEF\xBB\xBF--- \r\ndescription: Extract PDF text.\r\n---\t\r\n\r\nFirst\r\n---\r\nSecond\r\n");
+
+        $skill = Skill::fromDirectory($path);
+
+        $this->assertSame('Extract PDF text.', $skill->description);
+        $this->assertSame("First\r\n---\r\nSecond", $skill->instructions);
     }
 
     public function testItKeepsBackslashesInBundledFileNames(): void
@@ -213,7 +222,7 @@ class LoadSkillTest extends TestCase
             $this->fail('Expected ParseException for invalid skill frontmatter.');
         } catch (ParseException $exception) {
             $this->assertStringContainsString(realpath($path) . '/SKILL.md', $exception->getMessage());
-            $this->assertInstanceOf(ParseException::class, $exception->getPrevious());
+            $this->assertSame(realpath($path) . '/SKILL.md', $exception->getParsedFile());
         }
     }
 
@@ -221,19 +230,18 @@ class LoadSkillTest extends TestCase
     {
         $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.\nextra: !custom value");
 
-        $this->expectException(ConversionException::class);
+        $this->expectException(ParseException::class);
         $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
 
         (new LoadSkill([$this->skills]))->description();
     }
 
-    public function testItIncludesTheFilePathWhenFrontmatterExceedsConversionDepth(): void
+    public function testItIncludesTheFilePathWhenFrontmatterExceedsTheNestingLimit(): void
     {
-        $deepAnchor = str_repeat('[', 300) . '1' . str_repeat(']', 300);
-        $deepAlias = str_repeat('[', 300) . '*deep' . str_repeat(']', 300);
-        $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.\nanchor: &deep {$deepAnchor}\noverflow: {$deepAlias}");
+        $nested = str_repeat('[', 300) . '1' . str_repeat(']', 300);
+        $path = $this->skill('pdf', "name: pdf\ndescription: Extract PDF text.\nextra: {$nested}");
 
-        $this->expectException(DepthLimitException::class);
+        $this->expectException(ParseException::class);
         $this->expectExceptionMessage(realpath($path) . '/SKILL.md');
 
         (new LoadSkill([$this->skills]))->description();

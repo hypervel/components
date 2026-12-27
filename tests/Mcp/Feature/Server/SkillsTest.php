@@ -286,6 +286,7 @@ class SkillsTest extends TestCase
             'sequence frontmatter' => ['- demo', 'The frontmatter must be a YAML mapping.'],
             'invalid yaml' => ["name: [demo\ndescription: A demo skill.", 'has an invalid SKILL.md frontmatter'],
             'php object tag' => ["name: demo\ndescription: A demo skill.\nobject: !php/object 'O:8:\"stdClass\":0:{}'", 'has an invalid SKILL.md frontmatter'],
+            'explicit timestamp' => ["name: demo\ndescription: A demo skill.\nupdated: !!timestamp 2024-01-02", 'has an invalid SKILL.md frontmatter'],
             'non-finite float' => ["name: demo\ndescription: A demo skill.\nrevision: .inf", 'must not contain non-finite numbers'],
             'nan float' => ["name: demo\ndescription: A demo skill.\nrevision: .nan", 'must not contain non-finite numbers'],
             'name not matching the directory' => ["name: other\ndescription: A demo skill.", 'must match its directory'],
@@ -303,19 +304,26 @@ class SkillsTest extends TestCase
         $skill->frontmatter();
     }
 
-    public function testKeepsFrontmatterDatesAsWritten(): void
+    public function testAcceptsAByteOrderMarkAndAClosingDelimiterAtEndOfFile(): void
+    {
+        $skill = $this->temporarySkill($this->temporary . '/demo');
+        file_put_contents($this->temporary . '/demo/SKILL.md', "\xEF\xBB\xBF---\t\r\nname: demo\r\ndescription: A demo skill.\r\n--- ");
+
+        $this->assertSame(['name' => 'demo', 'description' => 'A demo skill.'], $skill->frontmatter());
+    }
+
+    public function testNormalizesFrontmatterDatesForJson(): void
     {
         $skill = $this->temporarySkill(
             $this->temporary . '/demo',
-            "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00\nmidnight: 2024-01-01T00:00:00Z\nnano: 2024-01-01T10:30:00.123456789Z\nexplicit: !!timestamp 2024-01-02",
+            "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00\nmidnight: 2024-01-01T00:00:00Z\nnano: 2024-01-01T10:30:00.123456789Z",
         );
         $frontmatter = $skill->frontmatter();
 
         $this->assertSame('2024-01-01', $frontmatter['updated']);
         $this->assertSame('2024-01-01T10:30:00+02:00', $frontmatter['released']);
-        $this->assertSame('2024-01-01T00:00:00Z', $frontmatter['midnight']);
-        $this->assertSame('2024-01-01T10:30:00.123456789Z', $frontmatter['nano']);
-        $this->assertSame('2024-01-02', $frontmatter['explicit']);
+        $this->assertSame('2024-01-01', $frontmatter['midnight']);
+        $this->assertSame('2024-01-01T10:30:00+00:00', $frontmatter['nano']);
     }
 
     public function testNormalizesBigIntegerFrontmatterValuesToDecimalStrings(): void

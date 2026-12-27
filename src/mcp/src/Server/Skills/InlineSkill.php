@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Mcp\Server\Skills;
 
 use Hypervel\Mcp\Server\Skill;
-use Hypervel\Yaml\Frontmatter;
-use Hypervel\Yaml\Options\DumpOptions;
 use InvalidArgumentException;
 use ReflectionMethod;
 use Stringable;
+use Symfony\Component\Yaml\Yaml;
 
 use function array_keys;
 use function array_map;
@@ -101,11 +100,8 @@ class InlineSkill extends Skill
      */
     private function markdown(): string
     {
-        // Use hypervel/yaml instead of symfony/yaml (upstream Laravel) for consistent frontmatter framing and closer checks.
-        return Frontmatter::dump(
-            ['name' => $this->name, 'description' => (string) $this->description],
-            "\n{$this->instructions}\n",
-            new DumpOptions(singleQuote: true),
-        );
+        $frontmatter = Yaml::dump(['name' => $this->name, 'description' => (string) $this->description]);
+
+        return "---\n{$frontmatter}---\n\n{$this->instructions}\n";
     }
 }

@@ -3,9 +3,6 @@ _archive/**
 docs/plans/**
 docs/todo.md
 tests/Benchmarks/**
-tests/Yaml/Fixtures/Conformance/**
-tests/Yaml/Fixtures/Json/**
-tests/Yaml/Fixtures/Workflows/**
 src/grpc/src/Health/V1/**
 src/horizon/dist/**
 src/telescope/dist/**
