@@ -158,8 +158,21 @@ class DatabaseConnectionFactoryTest extends TestCase
         $writers = $factory->endpoints($config + ['write' => $replicas], 'analytics');
         $this->assertSame(['first', 'second'], array_column($writers['read'], 'host'));
 
+        $this->assertSame($writers, $factory->endpoints($config + ['write' => $replicas, 'read' => []], 'analytics'));
+
         $readers = $factory->endpoints($config + ['read' => $replicas], 'analytics');
         $this->assertSame([$factory->parseConfig($config, 'analytics')], $readers['write']);
+    }
+
+    public function testExtensionRoleUrlCannotChangeTheDeclaredDriver(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $factory->extend('clickhouse', static fn () => throw new LogicException('Inspecting endpoints must not open a connection.'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The [read] driver [mysql] must match the connection driver [clickhouse]');
+
+        $factory->endpoints(['driver' => 'clickhouse', 'read' => ['url' => 'mysql://replica/analytics']], 'analytics');
     }
 
     public function testHasReadConfigRequiresNonNullReadConfig(): void

@@ -299,9 +299,10 @@ class ConnectionFactory
         }
 
         $name = $config['name'];
-        $driver = $this->getExtension($config, $name) === null ? $this->requiredDriver($config) : null;
+        $extension = $this->getExtension($config, $name) !== null;
+        $driver = $extension ? ($config['driver'] ?? null) : $this->requiredDriver($config);
 
-        if ($driver !== null && ! isset($config['read'], $config['write'])) {
+        if (! $extension && ! isset($config['read'], $config['write'])) {
             $target = $name === null ? '' : " on database connection [{$name}]";
 
             throw new InvalidArgumentException("Configure both [read] and [write] or neither{$target}. Use [] to inherit the connection settings.");
@@ -312,7 +313,7 @@ class ConnectionFactory
         $endpoints = ['read' => [], 'write' => []];
 
         foreach (['write', 'read'] as $role) {
-            if (! isset($config[$role])) {
+            if ($extension && ($config[$role] ?? []) === []) {
                 $endpoints[$role] = $role === 'read' ? $endpoints['write'] : [$base];
 
                 continue;
