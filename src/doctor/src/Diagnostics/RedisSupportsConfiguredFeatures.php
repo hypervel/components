@@ -126,10 +126,6 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
             }
         }
 
-        if (Configured::string('session.driver') === 'redis' && config()->boolean('session.track_user_sessions')) {
-            $keys[] = 'session.connection';
-        }
-
         return $keys;
     }
 }

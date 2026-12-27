@@ -18,7 +18,6 @@ use Hypervel\Session\CookieSessionHandler;
 use Hypervel\Session\SessionId;
 use Hypervel\Session\SessionState;
 use Hypervel\Session\Store;
-use Hypervel\Session\UserSessionIdentity;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
@@ -89,7 +88,7 @@ class SessionStoreTest extends TestCase
         $session->getHandler()->expects('destroy')->never();
         $this->assertTrue($session->regenerate());
         $this->assertNotSame($oldId, $session->getId());
-        $this->assertFalse(UserSessionIdentity::resolve(null, $session->getId())->isUnowned());
+        $this->assertFalse(CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $session->getId()));
     }
 
     public function testCantSetInvalidId(): void
@@ -268,7 +267,40 @@ class SessionStoreTest extends TestCase
         $this->assertFalse($session->has('name'));
         $this->assertNotSame($oldId, $session->getId());
         $this->assertCount(0, $session->all());
-        $this->assertTrue(UserSessionIdentity::resolve(null, $session->getId())->isUnowned());
+
+        $this->assertTrue(CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $session->getId()));
+        $this->assertFalse(CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $oldId));
+    }
+
+    public function testInvalidationIsScopedToTheCurrentCoroutine(): void
+    {
+        $session = new class('name', new ArraySessionHandler(10)) extends Store {
+            /**
+             * Give both requests the same session ID.
+             */
+            protected function generateSessionId(): string
+            {
+                return str_repeat('b', SessionId::LENGTH);
+            }
+        };
+
+        [$invalidated, $other] = parallel([
+            static function () use ($session): bool {
+                $session->setId(str_repeat('a', SessionId::LENGTH));
+                $session->invalidate();
+                usleep(5000);
+
+                return CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $session->getId());
+            },
+            static function () use ($session): bool {
+                usleep(1000);
+
+                return CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $session->getId());
+            },
+        ]);
+
+        $this->assertTrue($invalidated);
+        $this->assertFalse($other);
     }
 
     public function testBrandNewSessionIsProperlySaved(): void

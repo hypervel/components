@@ -4,23 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Session;
 
-use BadMethodCallException;
-use Hypervel\Contracts\Auth\Authenticatable;
-use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
-use Hypervel\Session\Contracts\CanManageUserSessions;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Manager;
-use InvalidArgumentException;
 use SessionHandlerInterface;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
 use function in_array;
-use function is_int;
-use function is_string;
-use function sprintf;
 
 /**
  * @mixin Store
@@ -128,8 +120,6 @@ class SessionManager extends Manager
             $connection,
             $this->config->string('session.prefix'),
             $this->config->integer('session.lifetime'),
-            $this->config->boolean('session.track_user_sessions'),
-            $this->container,
         ));
     }
 
@@ -162,86 +152,6 @@ class SessionManager extends Manager
             $this->container->make(Encrypter::class),
             null,
             $this->config->string('session.serialization'),
-        );
-    }
-
-    /**
-     * Determine if the configured driver supports user session management.
-     */
-    public function supportsUserSessionManagement(): bool
-    {
-        /** @var Store $store */
-        $store = $this->driver();
-        $handler = $store->getHandler();
-
-        return $handler instanceof CanManageUserSessions
-            && $handler->supportsUserSessionManagement();
-    }
-
-    /**
-     * Get a user-scoped session repository.
-     */
-    public function forUser(
-        Authenticatable|int|string $user,
-        UnitEnum|string|null $guard = null,
-    ): UserSessions {
-        /** @var Store $store */
-        $store = $this->driver();
-        $handler = $store->getHandler();
-
-        if (! $handler instanceof CanManageUserSessions
-            || ! $handler->supportsUserSessionManagement()) {
-            throw new BadMethodCallException(
-                'This session driver does not support user session management.'
-            );
-        }
-
-        if ($guard instanceof UnitEnum) {
-            $guard = (string) enum_value($guard);
-        }
-
-        /** @var AuthFactory $auth */
-        $auth = $this->container->make('auth');
-        $guard ??= $auth->getDefaultDriver();
-        $authProvider = $auth->getUserProviderName($guard);
-
-        if ($authProvider === null) {
-            throw new InvalidArgumentException(
-                "Auth guard [{$guard}] does not declare a user provider. Set auth.guards.{$guard}.provider."
-            );
-        }
-
-        $provider = $this->config->nullableArray("auth.providers.{$authProvider}", null);
-
-        if ($user instanceof Authenticatable
-            && $provider !== null
-            && ($provider['driver'] ?? null) === 'eloquent'
-            && is_string($provider['model'] ?? null)
-            && ! $user instanceof $provider['model']) {
-            throw new InvalidArgumentException(
-                sprintf(
-                    'User [%s] does not belong to auth provider [%s].',
-                    $user::class,
-                    $authProvider,
-                )
-            );
-        }
-
-        $userId = $user instanceof Authenticatable
-            ? $user->getAuthIdentifier()
-            : $user;
-
-        if (! is_int($userId) && ! is_string($userId)) {
-            throw new InvalidArgumentException(
-                'The user identifier must be an integer or string.'
-            );
-        }
-
-        return new UserSessions(
-            $authProvider,
-            UserSessionIdentity::normalize($userId),
-            $handler,
-            $store,
         );
     }
 

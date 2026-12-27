@@ -6,17 +6,15 @@ namespace Hypervel\Session;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\UniqueConstraintViolationException;
-use Hypervel\Session\Concerns\ValidatesUserSessionArguments;
-use Hypervel\Session\Contracts\CanManageUserSessions;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
+use InvalidArgumentException;
 use RuntimeException;
 use SessionHandlerInterface;
 
@@ -29,10 +27,9 @@ use function mb_substr;
 use function session_create_id;
 use function spl_object_id;
 
-class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInterface, SessionHandlerInterface
+class DatabaseSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface
 {
     use InteractsWithTime;
-    use ValidatesUserSessionArguments;
 
     /**
      * Context key prefix for whether the session record exists in the database.
@@ -190,16 +187,12 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
             'last_activity' => $this->currentTime(),
         ];
 
-        // Provider-qualified ownership replaces Laravel's scalar userId() and
-        // addUserInformation() hooks, so both fields are written or omitted together.
-        $identity = UserSessionIdentity::resolve($this->container, $sessionId);
+        $unowned = CoroutineContext::has(Store::UNOWNED_CONTEXT_KEY_PREFIX . $sessionId);
+        $userId = $unowned ? null : $this->userId();
 
-        if ($identity->isResolved()) {
-            $payload['auth_provider'] = $identity->authProvider;
-            $payload['user_id'] = $identity->userId;
-        } elseif ($identity->isUnowned() || ! $this->getExists() || $this->getExpired()) {
-            $payload['auth_provider'] = null;
-            $payload['user_id'] = null;
+        // An unresolved guard cannot tell us whether a live session belongs to a user.
+        if ($userId !== null || $unowned || ! $this->getExists() || $this->getExpired()) {
+            $payload['user_id'] = $userId;
         }
 
         if ($this->container !== null) {
@@ -207,6 +200,26 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
         }
 
         return $payload;
+    }
+
+    /**
+     * Get the selected guard's user identifier for storage.
+     */
+    protected function userId(): ?string
+    {
+        if ($this->container === null || ! $this->container->has('auth')) {
+            return null;
+        }
+
+        /** @var AuthFactory $auth */
+        $auth = $this->container->make('auth');
+        $userId = $auth->guard()->id();
+
+        if ($userId === '') {
+            throw new InvalidArgumentException('The user identifier may not be empty.');
+        }
+
+        return $userId === null ? null : (string) $userId;
     }
 
     /**
@@ -265,91 +278,6 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
         } while ($deleted === $chunkSize);
 
         return $total;
-    }
-
-    /**
-     * Determine if the handler supports user session management.
-     */
-    public function supportsUserSessionManagement(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Get the active sessions for the given user.
-     *
-     * @return Collection<int, UserSession>
-     */
-    public function userSessions(string $authProvider, int|string $userId): Collection
-    {
-        $this->validateAuthProvider($authProvider);
-        $normalizedUserId = UserSessionIdentity::normalize($userId);
-        $activeAfter = $this->activeAfter();
-
-        return $this->getQuery()
-            ->select(['id', 'ip_address', 'user_agent', 'last_activity'])
-            ->where('auth_provider', $authProvider)
-            ->where('user_id', $normalizedUserId)
-            ->where('last_activity', '>', $activeAfter)
-            ->orderByDesc('last_activity')
-            ->orderBy('id')
-            ->get()
-            ->map(function (object $session): UserSession {
-                $lastActivity = CarbonImmutable::createFromTimestampUTC((int) $session->last_activity);
-
-                return new UserSession(
-                    (string) $session->id,
-                    $session->ip_address === null ? null : (string) $session->ip_address,
-                    $session->user_agent === null ? null : (string) $session->user_agent,
-                    $lastActivity,
-                    $lastActivity->addMinutes($this->minutes),
-                );
-            });
-    }
-
-    /**
-     * Destroy an active session belonging to the given user.
-     */
-    public function destroyUserSession(
-        string $authProvider,
-        int|string $userId,
-        string $sessionId,
-    ): bool {
-        $this->validateAuthProvider($authProvider);
-        $normalizedUserId = UserSessionIdentity::normalize($userId);
-        SessionId::validate($sessionId);
-
-        return $this->getQuery()
-            ->where('auth_provider', $authProvider)
-            ->where('user_id', $normalizedUserId)
-            ->where('id', $sessionId)
-            ->where('last_activity', '>', $this->activeAfter())
-            ->delete() > 0;
-    }
-
-    /**
-     * Destroy the active sessions belonging to the given user.
-     *
-     * @param list<string> $except
-     */
-    public function destroyUserSessions(
-        string $authProvider,
-        int|string $userId,
-        array $except = [],
-    ): int {
-        $this->validateAuthProvider($authProvider);
-        $normalizedUserId = UserSessionIdentity::normalize($userId);
-        $except = $this->normalizeSessionIds($except);
-        $query = $this->getQuery()
-            ->where('auth_provider', $authProvider)
-            ->where('user_id', $normalizedUserId)
-            ->where('last_activity', '>', $this->activeAfter());
-
-        if ($except !== []) {
-            $query->whereNotIn('id', $except);
-        }
-
-        return $query->delete();
     }
 
     /**

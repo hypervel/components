@@ -37,7 +37,6 @@
         "hypervel/context": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/cookie": "^0.4",
-        "hypervel/coroutine": "^0.4",
         "hypervel/database": "^0.4",
         "hypervel/filesystem": "^0.4",
         "hypervel/http": "^0.4",
@@ -48,7 +47,7 @@
         "symfony/http-foundation": "^8.2.2"
     },
     "suggest": {
-        "ext-redis": "Required to use the Redis session driver (^6.1); user session tracking requires ^6.3."
+        "ext-redis": "Required to use the Redis session driver (^6.1)."
     },
     "autoload": {
         "psr-4": {
