@@ -44,6 +44,22 @@ class TagsTest extends UnitTestCase
         }
     }
 
+    public function testAutomaticTagsCompareExactKeysWithoutComparingRelations(): void
+    {
+        $teams = new EloquentCollection;
+        foreach (['01', '01', '1'] as $id) {
+            $team = (new TagsTestTeamModel)->setRawAttributes(['id' => $id]);
+            $owner = (new TagsTestUserModel)->setRelation('team', $team);
+            $teams->push($team->setRelation('owner', $owner));
+        }
+        $teams->push((new TagsTestTeamModel)->setRawAttributes(['id' => '1', 'name' => 'Updated']));
+
+        $job = new TagsTestKeyedCollectionsJob(new EloquentCollection, $teams);
+
+        $this->assertSame($teams->all(), Tags::modelsFor([$job])->all());
+        $this->assertSame([TagsTestTeamModel::class . ':01', TagsTestTeamModel::class . ':1'], Tags::for($job));
+    }
+
     public function testKeyedEloquentCollectionsPreserveAllModelsAsListTags(): void
     {
         $container = new Container;
@@ -55,7 +71,7 @@ class TagsTest extends UnitTestCase
         $secondUser = new TagsTestUserModel;
         $secondUser->id = 2;
         $team = new TagsTestTeamModel;
-        $team->id = 7;
+        $team->id = '7';
 
         $job = new TagsTestKeyedCollectionsJob(
             new EloquentCollection(['alice' => $firstUser, 'bob' => $secondUser]),
@@ -83,13 +99,16 @@ class TagsTestUserModel extends Model
 
 class TagsTestTeamModel extends Model
 {
+    protected string $keyType = 'string';
+
+    public bool $incrementing = false;
 }
 
 class TagsTestKeyedCollectionsJob
 {
     /**
-     * @param EloquentCollection<string, TagsTestUserModel> $users
-     * @param EloquentCollection<string, TagsTestTeamModel> $teams
+     * @param EloquentCollection<array-key, TagsTestUserModel> $users
+     * @param EloquentCollection<array-key, TagsTestTeamModel> $teams
      */
     public function __construct(
         public EloquentCollection $users,

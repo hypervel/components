@@ -16,6 +16,7 @@ use ReflectionClass;
 use ReflectionException;
 use stdClass;
 
+use function array_keys;
 use function is_object;
 use function method_exists;
 
@@ -32,9 +33,7 @@ class ExtractTags
             return $tags;
         }
 
-        return static::modelsFor([$target])->map(function ($model) {
-            return FormatModel::given($model);
-        })->all();
+        return self::modelTags(static::modelsFor([$target])->all());
     }
 
     /**
@@ -48,24 +47,41 @@ class ExtractTags
             return $tags;
         }
 
-        return static::modelsFor(static::targetsFor($job))->map(function ($model) {
-            return FormatModel::given($model);
-        })->all();
+        return self::modelTags(static::modelsFor(static::targetsFor($job))->all());
     }
 
     /**
      * Determine the tags for the given array.
      *
      * @param array<array-key, mixed> $data
-     * @return array<int, string>
+     * @return list<string>
      */
     public static function fromArray(array $data): array
     {
-        return Collection::make($data)->map(function ($value) {
-            return static::resolveValue($value);
-        })->collapse()->filter()->map(function ($model) {
-            return FormatModel::given($model);
-        })->all();
+        $models = [];
+        foreach ($data as $value) {
+            foreach (static::resolveValue($value) ?? [] as $model) {
+                $models[] = $model;
+            }
+        }
+
+        return self::modelTags($models);
+    }
+
+    /**
+     * Deduplicate formatted tags without comparing models and their inverse relations.
+     *
+     * @param array<int, Model> $models
+     * @return list<string>
+     */
+    private static function modelTags(array $models): array
+    {
+        $tags = [];
+        foreach ($models as $model) {
+            $tags[FormatModel::given($model)] = true;
+        }
+
+        return array_keys($tags);
     }
 
     /**
@@ -150,7 +166,7 @@ class ExtractTags
             }
         }
 
-        return Collection::make($models)->unique();
+        return Collection::make($models);
     }
 
     /**
