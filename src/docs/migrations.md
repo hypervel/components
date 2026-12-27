@@ -87,8 +87,10 @@ DumpCommand::prohibit($this->app->isProduction());
 
 When prohibited, `schema:dump` exits without dumping the schema or pruning migrations.
 
+Hypervel replaces the schema file only after the entire dump succeeds. If the dump fails, the previous file and migrations remain intact. SQLite reads both the schema and migration history through the write connection, including for in-memory databases.
+
 > [!WARNING]
-> Install command-line tools that match your database server for schema dumps and loads. For the `mysql` driver, Hypervel detects whether `mysqldump` and `mysql` come from MySQL or MariaDB and selects the flags for each tool.
+> Install matching command-line tools for MySQL, MariaDB and PostgreSQL dumps and loads. SQLite only needs the `sqlite3` command to load a dump into a file-backed database. For the `mysql` driver, Hypervel detects whether `mysqldump` and `mysql` come from MySQL or MariaDB and selects the flags for each tool.
 
 For MySQL 26 or later, use MySQL's own command-line tools for schema dumps. MariaDB's dump client currently sends unsupported statements to these servers.
 

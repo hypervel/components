@@ -131,7 +131,7 @@ class DatabaseSqliteSchemaStateTest extends TestCase
         $files = Double::for(Filesystem::class)->strict();
 
         // Literals that look like removed statements are kept.
-        $files->expects('put')->with('schema.sql', <<<'SQL'
+        $files->expects('replace')->with('schema.sql', <<<'SQL'
             CREATE VIRTUAL TABLE posts using fts5(body);
             CREATE TABLE "logs_data" ("id" integer primary key autoincrement);
             CREATE TABLE examples (body text default 'CREATE TABLE sqlite_bad(x);
@@ -157,7 +157,7 @@ class DatabaseSqliteSchemaStateTest extends TestCase
         $connection->statement('create virtual table temp.logs using fts5(message)');
 
         $files = Double::for(Filesystem::class)->strict();
-        $files->expects('put')->with('schema.sql', <<<'SQL'
+        $files->expects('replace')->with('schema.sql', <<<'SQL'
             CREATE VIRTUAL TABLE posts using fts5(body);
             CREATE TABLE "logs_data" ("id" integer primary key);
 

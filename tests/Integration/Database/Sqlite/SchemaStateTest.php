@@ -11,8 +11,10 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use PDO;
+use RuntimeException;
 
 use function array_column;
+use function str_contains;
 
 class SchemaStateTest extends SqliteTestCase
 {
@@ -103,15 +105,13 @@ class SchemaStateTest extends SqliteTestCase
         $this->assertTrue($connection->getSchemaBuilder()->hasTable('users'));
     }
 
-    public function testMigrationTableNameIsLiteralAcrossShellAndDumpPatternParsing(): void
+    public function testDumpPreservesOnlyTheNamedMigrationTableRows(): void
     {
-        if ($this->usesSqliteInMemoryDatabaseConnection()) {
-            $this->markTestSkipped('Schema dumping requires a file-backed SQLite connection.');
-        }
-
         $connection = DB::connection();
         $migrationTable = 'app_"migrations$tag';
         $neighborTable = 'appX"migrations$tag';
+
+        $migration = "owner's\nexample_migration";
 
         foreach ([$migrationTable, $neighborTable] as $table) {
             $connection->getSchemaBuilder()->create($table, static function (Blueprint $blueprint): void {
@@ -119,7 +119,7 @@ class SchemaStateTest extends SqliteTestCase
                 $blueprint->string('migration');
                 $blueprint->integer('batch');
             });
-            $connection->table($table)->insert(['migration' => 'example_migration', 'batch' => 1]);
+            $connection->table($table)->insert(['migration' => $migration, 'batch' => 1]);
         }
 
         $this->app->make('files')->ensureDirectoryExists(database_path('schema'));
@@ -129,8 +129,33 @@ class SchemaStateTest extends SqliteTestCase
         $restored = new PDO('sqlite::memory:');
         $restored->exec($this->app->make('files')->get($path));
 
-        $this->assertSame('example_migration', $restored->query('SELECT migration FROM "app_""migrations$tag"')->fetchColumn());
+        $this->assertSame($migration, $restored->query('SELECT migration FROM "app_""migrations$tag"')->fetchColumn());
         $this->assertSame(0, $restored->query('SELECT count(*) FROM "appX""migrations$tag"')->fetchColumn());
+    }
+
+    public function testFailedMigrationReadPreservesThePreviousDump(): void
+    {
+        $files = $this->app->make('files');
+        $files->ensureDirectoryExists(database_path('schema'));
+        $path = database_path('schema/sqlite-schema.sql');
+        $files->put($path, 'previous');
+
+        $connection = DB::connection();
+        $failure = new RuntimeException('Unable to read migration history.');
+        $connection->beforeExecuting(static function (string $query) use ($failure): void {
+            if (str_contains($query, 'from main."migrations"')) {
+                throw $failure;
+            }
+        });
+
+        try {
+            $connection->getSchemaState()->dump($connection, $path);
+            $this->fail('The dump did not read the migration history.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertStringEqualsFile($path, 'previous');
     }
 
     public function testSchemaDumpWithFullTextSearchTableCanBeLoadedOnSqlite(): void

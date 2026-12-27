@@ -12,12 +12,10 @@ use LogicException;
 use Override;
 use SensitiveParameter;
 
+use function array_column;
 use function array_map;
 use function array_merge;
 use function implode;
-use function preg_match;
-use function preg_split;
-use function strtr;
 
 class SqliteSchemaState extends SchemaState
 {
@@ -52,33 +50,37 @@ class SqliteSchemaState extends SchemaState
             $schema .= $statement->sql . ";\n";
         }
 
-        $this->files->put($path, $schema . PHP_EOL);
+        $schema .= PHP_EOL;
 
-        if ($this->hasMigrationTable()) {
-            $this->appendMigrationData($path);
+        if ($this->migrationTable !== null && $this->migrationTable !== '') {
+            $schema .= $this->migrationData();
         }
+
+        $this->files->replace($path, $schema);
     }
 
-    /**
-     * Append the migration data to the schema dump.
-     */
-    protected function appendMigrationData(string $path): void
+    protected function migrationData(): string
     {
-        // Escape the LIKE pattern first, then SQLite's double-quoted dot-command argument.
-        $pattern = strtr($this->getMigrationTable(), ['\\' => '\\\\', '%' => '\%', '_' => '\_']);
-        $command = '.dump "' . strtr($pattern, ['\\' => '\\\\', '"' => '\"']) . '"';
+        // A separate sqlite3 process cannot see an in-memory database.
+        $name = $this->getMigrationTable();
+        $columns = $this->connection->selectFromWriteConnection("select name from pragma_table_info(?, 'main')", [$name]);
 
-        $process = $this->makeProcess(
-            $this->baseCommand() . ' "${:HYPERVEL_LOAD_MIGRATION_COMMAND}"'
-        )->mustRun(null, array_merge($this->baseVariables($this->connection->getConfig()), [
-            'HYPERVEL_LOAD_MIGRATION_COMMAND' => $command,
-        ]));
+        if ($columns === []) {
+            return '';
+        }
 
-        $migrations = (new Collection(preg_split("/\r\n|\n|\r/", $process->getOutput())))
-            ->filter(fn ($line) => preg_match('/^\s*(--|INSERT\s)/iu', $line) === 1)
-            ->all();
+        $grammar = $this->connection->getQueryGrammar();
+        $table = $grammar->wrapIdentifier($name);
+        $columns = array_map($grammar->wrapIdentifier(...), array_column($columns, 'name'));
+        $values = implode(" || ',' || ", array_map(static fn (string $column): string => "quote({$column})", $columns));
+        $insert = "INSERT INTO {$table} (" . implode(', ', $columns) . ') VALUES(';
+        $sql = '';
 
-        $this->files->append($path, implode(PHP_EOL, $migrations) . PHP_EOL);
+        foreach ($this->connection->selectFromWriteConnection("select {$values} as row_values from main.{$table}") as $row) {
+            $sql .= $insert . ((object) $row)->row_values . ");\n";
+        }
+
+        return $sql;
     }
 
     /**
