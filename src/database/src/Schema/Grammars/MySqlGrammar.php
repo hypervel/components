@@ -332,7 +332,7 @@ class MySqlGrammar extends Grammar
     public function compileRenameColumn(Blueprint $blueprint, Fluent $command): array|string
     {
         // All supported MariaDB versions have native column renaming.
-        if (! $this->connection->isMaria()
+        if (! $this instanceof MariaDbGrammar
             && version_compare($this->connection->getServerVersion(), '8.0.3', '<')) {
             return $this->compileLegacyRenameColumn($blueprint, $command);
         }
@@ -931,13 +931,8 @@ class MySqlGrammar extends Grammar
      */
     protected function typeDate(Fluent $column): string
     {
-        $isMaria = $this->connection->isMaria();
-        $version = $this->connection->getServerVersion();
-
-        if ($isMaria || version_compare($version, '8.0.13', '>=')) {
-            if ($column->useCurrent) {
-                $column->default(new Expression('(CURDATE())'));
-            }
+        if ($column->useCurrent && $this->supportsExpressionDefaults()) {
+            $column->default(new Expression('(CURDATE())'));
         }
 
         return 'date';
@@ -1030,16 +1025,16 @@ class MySqlGrammar extends Grammar
      */
     protected function typeYear(Fluent $column): string
     {
-        $isMaria = $this->connection->isMaria();
-        $version = $this->connection->getServerVersion();
-
-        if ($isMaria || version_compare($version, '8.0.13', '>=')) {
-            if ($column->useCurrent) {
-                $column->default(new Expression('(YEAR(CURDATE()))'));
-            }
+        if ($column->useCurrent && $this->supportsExpressionDefaults()) {
+            $column->default(new Expression('(YEAR(CURDATE()))'));
         }
 
         return 'year';
+    }
+
+    private function supportsExpressionDefaults(): bool
+    {
+        return $this instanceof MariaDbGrammar || version_compare($this->connection->getServerVersion(), '8.0.13', '>=');
     }
 
     /**
@@ -1122,11 +1117,7 @@ class MySqlGrammar extends Grammar
         return sprintf(
             '%s%s',
             $subtype ?? 'geometry',
-            match (true) {
-                $column->srid && $this->connection->isMaria() => ' ref_system_id=' . $column->srid,
-                (bool) $column->srid => ' srid ' . $column->srid,
-                default => '',
-            }
+            $column->srid ? ' srid ' . $column->srid : ''
         );
     }
 

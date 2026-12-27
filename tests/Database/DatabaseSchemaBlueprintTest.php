@@ -29,7 +29,6 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
 
@@ -292,7 +291,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
             if ($grammar === 'MySql') {
                 $connection = $this->getConnection($grammar);
                 $mysql57 ? $connection->expects('getServerVersion')->returns('5.7') : $connection->expects('getServerVersion')->returns('8.0.13');
-                $connection->expects('isMaria')->returns(false);
 
                 return (new Blueprint($connection, 'users', function (Blueprint $table): void {
                     $table->date('created')->useCurrent();
@@ -342,7 +340,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
             if ($grammar === 'MySql') {
                 $connection = $this->getConnection($grammar);
                 $mysql57 ? $connection->expects('getServerVersion')->returns('5.7') : $connection->expects('getServerVersion')->returns('8.0.13');
-                $connection->expects('isMaria')->returns(false);
 
                 return (new Blueprint($connection, 'users', function (Blueprint $table): void {
                     $table->year('birth_year')->useCurrent();
@@ -505,7 +502,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
             $connection = $this->getConnection($grammar);
             if ($grammar === 'MySql') {
                 $connection->expects('getServerVersion')->returns('8.0.4');
-                $connection->expects('isMaria')->returns(false);
             }
 
             return (new Blueprint($connection, 'users', function ($table) {
@@ -521,7 +517,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
     public function testNativeRenameColumnOnMysql57(): void
     {
         $connection = $this->getConnection('MySql');
-        $connection->expects('isMaria')->times(3)->returns(false);
         $connection->allows('getServerVersion')->returns('5.7');
         $connection->allows('withoutPretending')->resolves(static fn (Closure $callback): mixed => $callback());
         $columns = [
@@ -545,13 +540,9 @@ class DatabaseSchemaBlueprintTest extends TestCase
         ], $blueprint->toSql());
     }
 
-    // REMOVED: legacy MariaDB CHANGE COLUMN reconstruction below the 10.11 minimum.
-    #[TestWith(['MariaDb'])]
-    #[TestWith(['MySql'])]
-    public function testNativeRenameColumnOnMariaDb(string $driver): void
+    public function testNativeRenameColumnOnMariaDb(): void
     {
-        $connection = $this->getConnection($driver);
-        $connection->allows('isMaria')->returns(true);
+        $connection = $this->getConnection('MariaDb');
         $connection->expects('getServerVersion')->never();
         $connection->getSchemaBuilder()->expects('getColumn')->never();
 
@@ -1086,7 +1077,6 @@ class DatabaseSchemaBlueprintTest extends TestCase
         }
 
         if ($connection instanceof MySqlConnection) {
-            $connection->allows('isMaria')->returns($connection instanceof MariaDbConnection);
             $connection->allows('usesBackslashEscapes')->returns(true);
         }
 

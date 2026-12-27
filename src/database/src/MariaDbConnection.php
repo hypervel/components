@@ -45,10 +45,8 @@ class MariaDbConnection extends MySqlConnection
         return 'mariadb';
     }
 
-    /**
-     * Determine if the connected database is a MariaDB database.
-     */
-    public function isMaria(): bool
+    #[Override]
+    protected function resolveSupportsSkipLocked(): bool
     {
         return true;
     }

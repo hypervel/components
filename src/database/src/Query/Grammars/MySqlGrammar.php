@@ -302,10 +302,7 @@ class MySqlGrammar extends Grammar
      */
     public function useLegacyGroupLimit(Builder $query): bool
     {
-        $version = $query->getConnection()->getServerVersion();
-
-        // @phpstan-ignore method.notFound (MySqlGrammar is only used with MySqlConnection which has isMaria())
-        return ! $query->getConnection()->isMaria() && version_compare($version, '8.0.11', '<');
+        return version_compare($query->getConnection()->getServerVersion(), '8.0.11', '<');
     }
 
     /**
@@ -476,7 +473,7 @@ class MySqlGrammar extends Grammar
     {
         $query = $union['query'];
 
-        if (! $query->unions || $this->connection->isMaria()
+        if (! $query->unions || $this instanceof MariaDbGrammar
             || version_compare($this->connection->getServerVersion(), '8.0.31', '>=')) {
             return parent::compileUnion($union);
         }
@@ -505,8 +502,11 @@ class MySqlGrammar extends Grammar
         if (! is_string($value)) {
             if ($query->skipLocked && $this->connection->supportsSkipLocked()) {
                 // MySQL's legacy shared-lock syntax cannot take SKIP LOCKED; MariaDB requires it.
-                return ($value ? 'for update' : ($this->connection->isMaria() ? 'lock in share mode' : 'for share'))
-                    . ' skip locked';
+                return match (true) {
+                    $value => 'for update skip locked',
+                    $this instanceof MariaDbGrammar => 'lock in share mode skip locked',
+                    default => 'for share skip locked',
+                };
             }
 
             return $value ? 'for update' : 'lock in share mode';
