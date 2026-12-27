@@ -13,7 +13,6 @@ use Hypervel\Support\Attributes\BootOnly;
 
 /**
  * @method static void allowQueryDurationHandlersToRunAgain()
- * @method static string[] availableDrivers()
  * @method static never build(array<string, mixed> $config)
  * @method static \Hypervel\Database\Connection connection(\UnitEnum|string|null $name = null)
  * @method static string connectionDateFormat(\UnitEnum|string|null $name = null)
@@ -38,7 +37,6 @@ use Hypervel\Support\Attributes\BootOnly;
  * @method static \Hypervel\Database\DatabaseManager setApplication(\Hypervel\Contracts\Foundation\Application $app)
  * @method static void setDefaultConnection(\UnitEnum|string|null $name)
  * @method static void setReconnector(callable $reconnector)
- * @method static string[] supportedDrivers()
  * @method static TReturn usingConnection<TReturn>(\UnitEnum|string $name, (callable(): TReturn) $callback)
  * @method static void whenQueryingForLongerThan(\DateTimeInterface|\Carbon\CarbonInterval|int|float $threshold, callable $handler)
  * @method static void whenTransactionRunsLongerThan(\DateTimeInterface|\Carbon\CarbonInterval|int|float $threshold, (callable(\Hypervel\Database\Connection, \Hypervel\Database\Events\TransactionCommitted|\Hypervel\Database\Events\TransactionRolledBack, float): mixed) $handler)
