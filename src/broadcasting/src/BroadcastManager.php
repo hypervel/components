@@ -74,7 +74,6 @@ use function in_array;
 use function is_null;
 use function is_object;
 use function method_exists;
-use function ucfirst;
 
 /**
  * @mixin BaseBroadcaster
@@ -470,14 +469,19 @@ class BroadcastManager implements BroadcastingFactoryContract
             return $this->callCustomCreator(Arr::except($config, ['pool']));
         }
 
-        $driverMethod = 'create' . ucfirst($config['driver']) . 'Driver';
-
-        if (! method_exists($this, $driverMethod)) {
-            throw new InvalidArgumentException("Driver [{$config['driver']}] is not supported.");
-        }
+        $create = match ($config['driver']) {
+            'reverb' => $this->createReverbDriver(...),
+            'pusher' => $this->createPusherDriver(...),
+            'ably' => $this->createAblyDriver(...),
+            'mercure' => $this->createMercureDriver(...),
+            'redis' => $this->createRedisDriver(...),
+            'log' => $this->createLogDriver(...),
+            'null' => $this->createNullDriver(...),
+            default => throw new InvalidArgumentException("Driver [{$config['driver']}] is not supported. Use the exact driver name or register it with Broadcast::extend()."),
+        };
 
         try {
-            return $this->{$driverMethod}($config);
+            return $create($config);
         } catch (Throwable $e) {
             $resource = $name === null
                 ? "driver \"{$config['driver']}\""

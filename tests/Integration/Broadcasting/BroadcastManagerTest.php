@@ -913,6 +913,16 @@ class BroadcastManagerTest extends TestCase
         $this->assertFalse($pools->has($identity));
     }
 
+    public function testMercureDriverNameMustMatchTheNameUsedForDispatchAndPurge(): void
+    {
+        $app = $this->getApp(['broadcasting' => ['connections' => ['hub' => $this->mercureConfig(['driver' => 'Mercure'])]]]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Driver [Mercure] is not supported.');
+
+        (new BroadcastManager($app))->connection('hub');
+    }
+
     public function testPurgeAllowsMercurePoolReconfigurationAndClosesAnUncachedPool(): void
     {
         $app = $this->getApp(['broadcasting' => ['connections' => ['mercure' => $this->mercureConfig([
