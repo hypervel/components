@@ -36,7 +36,6 @@ use Hypervel\Contracts\Foundation\CachesRoutes;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\ObjectPool\InvalidatesPool;
 use Hypervel\Contracts\Queue\Factory as Queue;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Telescope\TelescopeTag;
@@ -240,7 +239,6 @@ class BroadcastManager implements BroadcastingFactoryContract
         $immediate = $event instanceof ShouldBroadcastNow
             || (is_object($event) && method_exists($event, 'shouldBroadcastNow') && $event->shouldBroadcastNow());
         $synchronousMercure = ! $immediate
-            && ! ($event->viaOutbox ?? $event instanceof ShouldQueueViaOutbox)
             && $this->broadcastsToSynchronousMercureConnections($event);
 
         if ($immediate || ($synchronousMercure && ! $event instanceof ShouldBeUnique && empty($event->afterCommit))) {

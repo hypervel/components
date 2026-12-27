@@ -93,7 +93,7 @@ All of your application's event broadcasting configuration is stored in the `con
 Once you have enabled event broadcasting, you're ready to learn more about [defining broadcast events](#defining-broadcast-events) and [listening for events](#listening-for-events). If you're using Hypervel's React [starter kit](/docs/{{version}}/starter-kits), you may listen for events using Echo's [useEcho hook](#using-react-or-vue).
 
 > [!NOTE]
-> Before broadcasting queued events, you should first configure and run a [queue worker](/docs/{{version}}/queues). Events targeting only Mercure connections may [broadcast synchronously](#mercure-synchronous-broadcasting) without a worker; mixed connections and events selecting outbox delivery still use the queue.
+> Before broadcasting queued events, you should first configure and run a [queue worker](/docs/{{version}}/queues). Events targeting only Mercure connections may [broadcast synchronously](#mercure-synchronous-broadcasting) without a worker. Events targeting a mix of Mercure and other connections still use the queue.
 
 <a name="server-side-installation"></a>
 ## Server Side Installation
@@ -291,7 +291,7 @@ Finally, you are ready to install and configure [Laravel Echo](#client-side-inst
 
 When every connection selected by an event uses Mercure with `async` disabled, the event broadcasts without a queue worker. Events implementing `Hypervel\Contracts\Broadcasting\ShouldBeUnique` retain their uniqueness lock until publishing finishes. Setting the event's `afterCommit` property to `true` delays publishing until the transaction commits and discards the broadcast on rollback.
 
-Events selecting outbox delivery through `ShouldQueueViaOutbox` or `viaOutbox` use your [queue](#broadcast-queue). An explicit `ShouldBroadcastNow` declaration continues to request immediate delivery.
+Implementing `ShouldBroadcastNow` requests immediate delivery.
 
 Publishing an update is fast, since the hub dispatches it to subscribers asynchronously. To queue ordinary Mercure events too, set the `MERCURE_ASYNC` environment variable to `true`:
 
@@ -1024,20 +1024,6 @@ The queue connection's `after_commit` option does not apply to synchronous Mercu
 
 > [!NOTE]
 > To learn more about working around these issues, please review the documentation regarding [queued jobs and database transactions](/docs/{{version}}/queues#jobs-and-database-transactions).
-
-If you would like to store a broadcast job as part of your database transaction, you may implement the `ShouldQueueViaOutbox` interface on the broadcast event. The [transactional outbox](/docs/{{version}}/queue-outbox) will then deliver the job to your queue after the transaction commits:
-
-```php
-use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
-
-class ServerCreated implements ShouldBroadcast, ShouldQueueViaOutbox
-{
-    // ...
-}
-```
-
-Dispatch the event inside the transaction without implementing `ShouldDispatchAfterCommit`. That interface would postpone the entire event until after commit, preventing the broadcast job from being stored in the transaction. Before using this feature, follow the [outbox setup instructions](/docs/{{version}}/queue-outbox#setup).
 
 <a name="authorizing-channels"></a>
 ## Authorizing Channels

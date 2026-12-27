@@ -10,14 +10,10 @@ use DateTimeInterface;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Contracts\Redis\Factory as Redis;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
 use Hypervel\Queue\Jobs\InspectedJob;
 use Hypervel\Queue\Jobs\RedisJob;
-use Hypervel\Queue\Outbox\OutboxBatchResult;
-use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Collection;
@@ -44,7 +40,7 @@ use function substr;
  * @phpstan-import-type PreparedBatchJob from Queue
  * @phpstan-type PopResult array{false, false, false}|array{string, string, false|int}
  */
-class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, PublishesOutboxMessages
+class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue
 {
     use EnqueuesPreparedBatches;
 
@@ -486,74 +482,6 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
     }
 
     /**
-     * Publish stored outbox messages with one confirmed script per destination.
-     *
-     * @param list<OutboxMessage> $messages
-     */
-    public function publishOutboxMessages(array $messages): OutboxBatchResult
-    {
-        $accepted = [];
-        $observerFailure = null;
-
-        if ($messages === []) {
-            return new OutboxBatchResult;
-        }
-
-        try {
-            $connection = $this->getConnection()->ensureNotQueueing();
-            $this->isCluster ??= $connection->isCluster();
-            $groups = [];
-
-            foreach ($messages as $message) {
-                $groups[$this->getQueueRedisKey($message->queue)][] = $message;
-            }
-
-            foreach ($groups as $queueKey => $group) {
-                $prepared = [];
-                $arguments = [];
-                $now = $this->currentTime();
-
-                foreach ($group as $message) {
-                    $payload = $this->preparePayloadForOutboxPublication($message->payload, $message->queue);
-                    $prepared[] = ['payload' => $payload, 'queue' => $message->queue];
-                    $arguments[] = $message->deliverAt !== null && $message->deliverAt > $now ? $message->deliverAt : 'i';
-                    $arguments[] = $payload;
-                }
-
-                $this->pushRawBatch($connection->ensureNotQueueing(), $queueKey, $arguments);
-
-                foreach ($group as $message) {
-                    $accepted[] = $message->id;
-                }
-
-                // Observers report after publication, so they must not hold back later destinations.
-                $failure = $this->notifyBatchMembers($prepared, fn (array $member) => $this->handlePayloadPushed($member['payload'], $member['queue']));
-                $observerFailure ??= $failure;
-            }
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            if ($observerFailure !== null) {
-                $this->reportSecondaryFailure($observerFailure);
-            }
-
-            return new OutboxBatchResult($accepted, failure: $exception);
-        }
-
-        return new OutboxBatchResult($accepted, failure: $observerFailure);
-    }
-
-    /**
-     * Add publication-time metadata without recreating the stored job payload.
-     */
-    protected function preparePayloadForOutboxPublication(string $payload, ?string $queue): string
-    {
-        return $payload;
-    }
-
-    /**
      * Store alternating availability and payload arguments with exact confirmation.
      *
      * @param list<int|string> $arguments
@@ -855,22 +783,6 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
         $queue = $this->normalizeQueue($queue);
 
         return 'queues:' . $this->resolveQueue($queue === null || $queue === '' ? $this->default : $queue);
-    }
-
-    /**
-     * Capture the logical destination before publication-time forwarding.
-     */
-    protected function resolveOutboxQueue(?string $queue): ?string
-    {
-        return $queue === null || $queue === '' ? $this->default : $queue;
-    }
-
-    /**
-     * Publish delayed Redis jobs immediately into their delayed set.
-     */
-    protected function availableAtForOutbox(?string $queue, ?int $deliverAt): int
-    {
-        return $this->currentTime();
     }
 
     /**

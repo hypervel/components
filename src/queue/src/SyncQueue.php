@@ -243,12 +243,12 @@ class SyncQueue extends Queue
         // JobProcessing hydrates the payload's context. Keep it through all job
         // events without replacing the context of the dispatching coroutine.
         return $this->withLogContext(null, function () use ($payload, $queue): int {
-            if (CoroutineContext::get(self::OUTBOX_FORWARDED_CONTEXT_KEY) === null) {
+            if (CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY) === null) {
                 return $this->processPayload($payload, $queue);
             }
 
             // A running handler may dispatch independent work through the same string handler.
-            return $this->withOutboxForwarding(null, fn (): int => $this->processPayload($payload, $queue));
+            return $this->withFailoverForwarding(null, fn (): int => $this->processPayload($payload, $queue));
         });
     }
 
@@ -440,46 +440,6 @@ class SyncQueue extends Queue
     protected function batchWaitsForOwner(string $connection): bool
     {
         return false;
-    }
-
-    /**
-     * Keep local queue execution out of durable outbox storage.
-     */
-    protected function shouldStageViaOutbox(object|string $job): bool
-    {
-        return false;
-    }
-
-    /**
-     * Degrade selected outbox delivery to local execution after commit.
-     */
-    protected function shouldDispatchAfterCommit(object|string $job): bool
-    {
-        if (parent::shouldDispatchAfterCommit($job)) {
-            return true;
-        }
-
-        if (! $this->shouldDispatchViaOutbox($job) || ! $this->container->has('db.transactions')) {
-            return false;
-        }
-
-        /** @var DatabaseTransactionsManager $transactions */
-        $transactions = $this->container->make('db.transactions');
-
-        return $transactions->hasApplicableTransaction();
-    }
-
-    /**
-     * Honor the selected transaction without resolving outbox storage services.
-     */
-    protected function deferEnqueueAfterCommit(DatabaseTransactionsManager $transactions, object|string $job, Closure $enqueue): void
-    {
-        $this->deferBatchEnqueueAfterCommit(
-            $transactions,
-            [$job],
-            $enqueue,
-            $this->resolveOutboxCommitConnection($transactions, $job),
-        );
     }
 
     /**

@@ -41,7 +41,6 @@ use Hypervel\Support\Facades\Bus;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\QueueFake;
-use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -57,7 +56,6 @@ use function base64_decode;
 use function base64_encode;
 use function count;
 use function func_num_args;
-use function get_object_vars;
 use function is_string;
 use function json_encode;
 use function serialize;
@@ -65,9 +63,6 @@ use function str_contains;
 use function str_starts_with;
 use function unserialize;
 
-// The outbox test needs the base connection and its ::write alias to share one in-memory database.
-#[WithConfig('database.default', 'testing')]
-#[WithConfig('queue.batching.database', 'testing')]
 class BusBatchTest extends TestCase
 {
     use RefreshDatabase;
@@ -216,57 +211,6 @@ class BusBatchTest extends TestCase
         };
         $batch->add($secondJob);
         $this->assertCount(2, $batch->jobs);
-    }
-
-    public function testStoredOutboxDefaultsApplyToNewJobsWithoutReplacingExplicitChoices(): void
-    {
-        Queue::fake();
-        $database = $this->app->make(DatabaseBatchRepository::class)->getConnection()->getName();
-
-        $defaultJob = new class {
-            use Batchable;
-        };
-        $directJob = (new TestBatchJob)->onOutboxDatabase('previous')->withoutOutbox();
-        $aliasOwnerJob = (new TestBatchJob)->onOutboxDatabase($database . '::write');
-        $propertyOptOutJob = (new TestBatchJob)->onOutboxDatabase('unused');
-        $propertyOptOutJob->viaOutbox = false;
-        $nullJob = new TestBatchJob;
-        $nullJob->viaOutbox = null;
-        $nullJob->outboxDatabase = null;
-
-        $batch = Bus::batch([$defaultJob, $directJob, $aliasOwnerJob, $propertyOptOutJob, $nullJob])
-            ->onOutboxDatabase($database)
-            ->dispatch();
-
-        $this->assertTrue($defaultJob->viaOutbox);
-        $this->assertSame($database, $defaultJob->outboxDatabase);
-        $this->assertFalse($directJob->viaOutbox);
-        $this->assertNull($directJob->outboxDatabase);
-        $this->assertSame($database . '::write', $aliasOwnerJob->outboxDatabase);
-        $this->assertFalse($propertyOptOutJob->viaOutbox);
-        $this->assertSame('unused', $propertyOptOutJob->outboxDatabase);
-        $this->assertNull($nullJob->viaOutbox);
-        $this->assertNull($nullJob->outboxDatabase);
-
-        $added = new TestBatchJob;
-        $batch->fresh()->add([$added]);
-
-        $this->assertTrue($added->viaOutbox);
-        $this->assertSame($database, $added->outboxDatabase);
-        $this->assertSame(6, $batch->fresh()->totalJobs);
-    }
-
-    public function testBatchOutboxDefaultsDoNotPropagateToLaterChainJobs(): void
-    {
-        Queue::fake();
-
-        $first = new TestBatchJob;
-        $second = new TestBatchJob;
-
-        Bus::batch([[$first, $second]])->viaOutbox()->dispatch();
-
-        $this->assertTrue($first->viaOutbox);
-        $this->assertArrayNotHasKey('viaOutbox', get_object_vars(unserialize($first->chained[0])));
     }
 
     public function testJobsCanBeAddedToThePendingBatchFromIterable(): void

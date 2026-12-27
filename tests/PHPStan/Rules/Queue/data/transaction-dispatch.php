@@ -7,7 +7,6 @@ namespace Hypervel\Tests\PHPStan\Rules\Queue\Data;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\Attributes\Connection;
 use Hypervel\Support\Facades\Bus;
@@ -160,21 +159,6 @@ DB::transaction(static function (): void {
 
 DB::connection('mysql')->transaction(static function (): void {
     QueueableNotifyOwner::dispatch()->onConnection('database');
-});
-
-// The outbox stages the job inside the transaction. A dispatch that opts out is flagged.
-class OutboxJob implements ShouldQueueViaOutbox
-{
-    use Dispatchable;
-    use Queueable;
-}
-
-DB::transaction(static function (): void {
-    QueueableNotifyOwner::dispatch()->viaOutbox();
-    QueueableNotifyOwner::dispatch()->onOutboxDatabase('pgsql');
-    QueueableNotifyOwner::dispatch()->onConnection('transaction-outbox');
-    OutboxJob::dispatch();
-    QueueableNotifyOwner::dispatch()->onConnection('transaction-outbox')->withoutOutbox();
 });
 
 // afterResponse() runs the job synchronously once the response is sent; afterResponse(false) queues it.

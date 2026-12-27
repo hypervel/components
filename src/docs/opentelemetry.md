@@ -189,7 +189,6 @@ The shipped defaults are:
 | Database and Redis pools | None | `db.client.connection.count`, `db.client.connection.limit`, `db.client.connection.pending_requests` |
 | Cache | Events on the current span | `hypervel.cache.operations` |
 | Queue | Producer and consumer spans | `messaging.client.sent.messages`, `messaging.client.operation.duration`, `messaging.client.consumed.messages`, `messaging.process.duration`; `hypervel.queue.jobs` is off |
-| Queue outbox | No additional spans | `hypervel.queue.outbox.delivered.messages`, `hypervel.queue.outbox.delivery.duration`, `hypervel.queue.outbox.delivery.latency` |
 | Scheduler | Task spans | `hypervel.scheduler.task.duration`, `hypervel.scheduler.task.executions` |
 | Console | Command spans | `hypervel.console.command.duration` |
 | Events | Exact allowlist, empty by default | None |
@@ -324,14 +323,6 @@ Jobs dispatched after a database commit are finalized and timed only when the qu
 If you customize payloads using `Queue::createPayloadUsing()` or a [`JobPayloadFinalizing`](/docs/{{version}}/queues#job-events) listener, preserve the job's string `uuid` so instrumentation can match it after payload changes. Payloads without a string UUID omit `messaging.message.id` and can only be matched by their exact contents. If a later `JobPayloadFinalizing` listener changes such a payload or removes a payload's UUID, its producer span remains unfinished and its state is retained until the coroutine or non-coroutine process exits.
 
 The `messaging.client.sent.messages` counter counts messages the producer attempted to send. A job whose enqueue attempt failed or was canceled before it reached the queue backend still ends its producer span and records its duration, but is not counted as sent.
-
-When using the [transactional outbox](/docs/{{version}}/queue-outbox), the producer span ends when the job is stored in the outbox. The relay preserves the job's trace context without creating another producer span. The following metrics are enabled by default and record delivery separately for each queue connection's batch:
-
-- `hypervel.queue.outbox.delivered.messages` counts messages accepted by the queue, including messages whose outbox records could not be deleted afterwards.
-- `hypervel.queue.outbox.delivery.duration` measures how long sending the batch takes, in seconds. If sending or updating the outbox fails, the observation includes `error.type`. Count the duration observations that include `error.type` to determine the number of failed batches.
-- `hypervel.queue.outbox.delivery.latency` records how long the oldest attempted message has been ready for delivery, in seconds, measured when sending begins. It records one value per connection batch, not one per message. Messages deferred until a future delivery time are excluded.
-
-These metrics include the configured queue connection and outbox database as attributes. Only the duration metric includes exception types. Collecting them does not query pending outbox records or decode job payloads, and does not add work to ordinary dispatches. To monitor pending counts and waiting times, use the [`queue:outbox-monitor` command](/docs/{{version}}/queue-outbox#monitoring-the-outbox).
 
 Queue depth is off by default because it performs backend I/O during metric collection. Enable it with explicit targets:
 

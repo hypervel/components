@@ -33,8 +33,6 @@ use function unserialize;
 
 trait Queueable
 {
-    use InteractsWithQueueOutbox;
-
     /**
      * The name of the connection the job should be sent to.
      */

@@ -292,22 +292,6 @@ class FailoverQueue extends Queue implements IndexAwareQueue
     }
 
     /**
-     * Preserve failover attempts instead of capturing an undecided destination.
-     */
-    protected function shouldStageViaOutbox(object|string $job): bool
-    {
-        return false;
-    }
-
-    /**
-     * Degrade selected outbox delivery to an after-commit failover attempt.
-     */
-    protected function shouldDispatchAfterCommit(object|string $job): bool
-    {
-        return $this->shouldDispatchViaOutbox($job) || parent::shouldDispatchAfterCommit($job);
-    }
-
-    /**
      * Attempt the given method on all connections.
      *
      * @param array<int, mixed> $arguments
@@ -355,7 +339,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
         $failingQueues = $state !== null && $state[0]->get() === $this ? $state[1] : [];
 
         [$lastException, $failedQueues] = [null, []];
-        $forwarded = CoroutineContext::get(self::OUTBOX_FORWARDED_CONTEXT_KEY);
+        $forwarded = CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY);
 
         if ($job !== null && ($forwarded['job'] ?? null) !== $job) {
             $forwarded = ['job' => $job, 'afterCommitHandled' => $afterCommitHandled];
@@ -376,7 +360,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
                 try {
                     return $job === null
                         ? $this->manager->connection($connection)->{$method}(...$arguments)
-                        : $this->withOutboxForwarding(
+                        : $this->withFailoverForwarding(
                             $forwarded,
                             fn () => $this->manager->connection($connection)->{$method}(...$arguments),
                         );
@@ -475,7 +459,7 @@ class FailoverQueue extends Queue implements IndexAwareQueue
             return false;
         }
 
-        if (($selectedConnection ??= $this->resolveOutboxCommitConnection($transactions, $job)) !== null) {
+        if ($selectedConnection !== null) {
             $connections = [$selectedConnection];
         }
 

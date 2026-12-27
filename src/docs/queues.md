@@ -25,7 +25,6 @@
     - [Bulk Dispatching](#bulk-dispatching)
     - [Preparing Jobs Before Dispatch](#preparing-jobs-before-dispatch)
     - [Jobs & Database Transactions](#jobs-and-database-transactions)
-    - [Transactional Outbox](#transactional-outbox)
     - [Job Chaining](#job-chaining)
     - [Customizing The Queue and Connection](#customizing-the-queue-and-connection)
     - [Specifying Max Job Attempts / Timeout Values](#max-job-attempts-and-timeout)
@@ -1509,6 +1508,8 @@ If a transaction is rolled back due to an exception that occurs during the trans
 
 Hypervel's shipped configuration enables this behavior for the background, deferred, Beanstalkd, SQS, Redis, and failover connections. The sync and database connections keep it disabled. For the database driver, this allows the job row to participate in the same transaction as the data it depends on. If the queue table uses a different database connection from that data, enable `after_commit` so the job is not visible before the data commits.
 
+If your application stops after committing the transaction but before sending the job to the queue, the job will be lost.
+
 After-commit work is associated with the most recently started open transaction and runs once it and every transaction enclosing it on the same connection have committed. Ordinary queue connections do not wait for transactions on other connections. If a job depends on work across connections, dispatch it only after the other dependencies have committed or while the transaction that will commit last remains open. The failover connection is an exception: it waits for every applicable transaction.
 
 For batched jobs, see [dispatching batches and database transactions](#dispatching-batches-and-database-transactions).
@@ -1532,23 +1533,6 @@ Likewise, if the `after_commit` configuration option is set to `true`, you may i
 ```php
 ProcessPodcast::dispatch($podcast)->beforeCommit();
 ```
-
-<a name="transactional-outbox"></a>
-### Transactional Outbox
-
-Dispatching after commit prevents a worker from processing a job before your database changes are saved. However, your application could still stop after committing the transaction but before sending the job to the queue. To protect against losing the job in this case, you may use Hypervel's [transactional outbox](/docs/{{version}}/queue-outbox):
-
-```php
-use Hypervel\Support\Facades\DB;
-
-DB::transaction(function () use ($podcast) {
-    $podcast->save();
-
-    ProcessPodcast::dispatch($podcast)->viaOutbox();
-});
-```
-
-Hypervel stores the job as part of the database transaction. A separate relay process then sends it to your existing queue after commit. Before using the outbox, follow its [setup instructions](/docs/{{version}}/queue-outbox#setup), including creating the table and running the relay.
 
 <a name="job-chaining"></a>
 ### Job Chaining
@@ -2621,7 +2605,7 @@ When you send batched jobs to a queue such as Redis or SQS, Hypervel waits for t
 
 A `database` queue on the batch's database connection can insert the jobs in the same transaction. A queue on a different database connection must wait for the batch transaction to commit. If that other connection has its own open transaction, dispatch after it commits, even when using `afterCommit()`.
 
-If the queue cannot confirm delivery, the job stays counted because a worker may still receive it. A delivery error can reach your application after the database commit has succeeded. To ensure jobs are delivered even if the process stops after commit, use the [transactional outbox](/docs/{{version}}/queue-outbox).
+If the queue cannot confirm delivery, the job stays counted because a worker may still receive it. A delivery error can reach your application after the database commit has succeeded.
 
 <a name="chains-and-batches"></a>
 ### Chains and Batches

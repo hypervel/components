@@ -19,7 +19,6 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Jobs\InspectedJob;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\LuaScripts;
-use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueRoutes;
 use Hypervel\Queue\RedisQueue;
@@ -93,10 +92,6 @@ class RedisQueueTest extends TestCase
         $results = $this->redisConnection()->transaction(function () use ($queue): void {
             $this->assertThrows(fn () => $queue->readyNow(), LogicException::class, 'immediate Redis reply');
             $this->assertThrows(fn () => $queue->bulk([new RedisQueueIntegrationTestJob(1)]), LogicException::class, 'immediate Redis reply');
-            $message = new OutboxMessage(1, 'uuid', 'lease', 1, 'redis', 'default', '{}', [], null, 0, 0);
-            $result = $queue->publishOutboxMessages([$message]);
-            $this->assertInstanceOf(LogicException::class, $result->failure);
-            $this->assertSame([], $result->accepted);
         });
 
         $this->assertSame([], $events);

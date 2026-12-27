@@ -15,7 +15,6 @@ use Hypervel\Contracts\Queue\Job;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Queue\CallQueuedClosure;
 use Hypervel\Queue\EnqueuesBatchJobs;
 use Hypervel\Queue\InteractsWithQueue;
@@ -37,7 +36,6 @@ use function array_values;
 use function assert;
 use function count;
 use function function_exists;
-use function get_object_vars;
 use function is_array;
 use function is_null;
 use function is_object;
@@ -239,8 +237,6 @@ class Batch implements Arrayable, JsonSerializable
     public function add(array|object $jobs): ?Batch
     {
         $count = 0;
-        $owner = null;
-        $resolver = null;
 
         $jobs = Collection::wrap($jobs);
 
@@ -254,7 +250,7 @@ class Batch implements Arrayable, JsonSerializable
         }
 
         $weights = [];
-        $jobs = $jobs->values()->map(function ($job, int $offset) use ($hasChains, &$count, &$weights, &$owner, &$resolver) {
+        $jobs = $jobs->values()->map(function ($job, int $offset) use ($hasChains, &$count, &$weights) {
             if (is_array($job)) {
                 $weights[$offset] = count($job);
                 $count += $weights[$offset];
@@ -276,31 +272,6 @@ class Batch implements Arrayable, JsonSerializable
                 }
 
                 ++$count;
-            }
-
-            if (array_key_exists('viaOutbox', $this->options) || array_key_exists('outboxDatabase', $this->options)) {
-                // Preserve initialized nulls as well as explicit values on each job.
-                $properties = get_object_vars($job);
-
-                foreach (['viaOutbox', 'outboxDatabase'] as $property) {
-                    if (array_key_exists($property, $this->options) && ! array_key_exists($property, $properties)) {
-                        $job->{$property} = $this->options[$property];
-                    }
-                }
-            }
-
-            // The counter transaction supplies the implicit SQL owner; declared owners must not bypass it.
-            if (($database = $job->outboxDatabase ?? null) !== null
-                && ($job->viaOutbox ?? null) !== false
-                && $this->repository instanceof DatabaseBatchRepository) {
-                $owner ??= $this->repository->getConnection()->getNameWithReadWriteType();
-                /** @var ConnectionResolverInterface $resolver */
-                $resolver ??= Container::getInstance()->make('db');
-                $selectedOwner = $resolver->connection($database)->getNameWithReadWriteType();
-
-                if ($selectedOwner !== $owner) {
-                    throw new LogicException("Outbox database [{$selectedOwner}] does not match the batch database [{$owner}]. Use the batch database or omit the explicit outbox owner.");
-                }
             }
 
             return $job;
@@ -391,7 +362,7 @@ class Batch implements Arrayable, JsonSerializable
     }
 
     /**
-     * Prepare chain occurrences before applying routing and outbox defaults.
+     * Prepare chain occurrences before applying routing defaults.
      *
      * Enroll heads first so using a fresh head as another chain's tail preserves the caller's head.
      *

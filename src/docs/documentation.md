@@ -86,7 +86,6 @@
     - [Events](/docs/{{version}}/events)
     - [Queues](/docs/{{version}}/queues)
     - [Laravel Bridge](/docs/{{version}}/laravel-bridge)
-    - [Transactional Outbox](/docs/{{version}}/queue-outbox)
     - [Queue Dashboard (Horizon)](/docs/{{version}}/horizon)
     - [Task Scheduling](/docs/{{version}}/scheduling)
 - ## Realtime & Messaging
