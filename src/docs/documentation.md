@@ -122,7 +122,6 @@
     - [Localization](/docs/{{version}}/localization)
     - [Helpers](/docs/{{version}}/helpers)
     - [JSON Schema](/docs/{{version}}/json-schema)
-    - [JMESPath](/docs/{{version}}/jmespath)
 - ## Releases & Project
     - [Release Notes](/docs/{{version}}/releases)
     - [Upgrade Guide](/docs/{{version}}/upgrade)
