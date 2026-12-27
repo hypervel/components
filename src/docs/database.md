@@ -673,6 +673,8 @@ Schema builders may override the protected `selectMetadata(string $query): array
 
 The native `DatabaseTruncation` testing trait delegates to `Schema\Builder::truncateTables` after applying its table filters. It passes the complete list of selected schema-qualified names with the connection's table prefix temporarily disabled. The default implementation checks for rows on the write connection and truncates non-empty tables through the query builder, so replica lag cannot skip cleanup. Drivers with engine-specific reset behavior may override this bulk method while keeping `getTables` accurate and using the native testing traits. If a selected table cannot be safely reset, throw an exception instead of silently leaving test data behind.
 
+Custom `processColumns()` implementations must include [`default_literal`](#inspecting-your-databases) in each column. Return the literal value as a string if the driver can identify it reliably. Otherwise, return `null`.
+
 When overriding schema metadata queries, keep the grammar and processor formats together. MySQL, MariaDB and PostgreSQL return one row per index key, ordered by index name and key position. Each row contains `name`, `column_name` (null for an expression), `type` and `unique`; PostgreSQL also supplies `primary` and `partial`. Foreign-key queries return one row per column pair, ordered by constraint name and position, with `name`, `column_name`, `foreign_schema`, `foreign_table`, `foreign_column_name`, `on_update` and `on_delete`. PostgreSQL action values are native catalog codes; MySQL and MariaDB use action names. These formats preserve identifiers containing commas and avoid MySQL's aggregation length limit.
 
 SQLite column rows supply `auto_increment` from native rowid-alias metadata. Index rows retain their schema-rebuild metadata and add comma-separated hexadecimal `key_columns`, using `-` for expression positions. Foreign-key rows contain hexadecimal `columns` and `foreign_columns` lists, with a null target list when any implicit target cannot be resolved. They also retain an internal `implicit` flag so table rebuilds preserve references with omitted target columns. The processors decode these values into the public metadata arrays; the internal flag is excluded from public output.
@@ -1300,6 +1302,8 @@ $foreignKeys = Schema::getForeignKeys('users');
 ```
 
 Each index includes `columns`, containing its complete list of plain column names, and `key_columns`, preserving every key position with null for an expression. For an index on `(tenant_id, lower(email))`, `columns` is empty and `key_columns` is `['tenant_id', null]`. PostgreSQL `INCLUDE` columns are payloads and appear in neither list. The `partial` flag identifies indexes that cover only rows matching a predicate. Check it before treating a unique index as a guarantee for every row.
+
+Each column includes its `default` in the database's own format. When Hypervel recognizes a literal, `default_literal` gives you its value as a string without SQL quotes or escapes. For example, a string column that defaults to the text `CURRENT_TIMESTAMP` reports `'CURRENT_TIMESTAMP'`, while a timestamp column that uses the current time reports `null`. You also get `null` when the column has no default or the driver cannot extract a literal. ClickHouse always reports `null` for `default_literal`.
 
 To inspect a single column, use the `getColumn` method. An exact column name takes precedence over a case-insensitive match, and an empty array is returned if the column does not exist:
 
