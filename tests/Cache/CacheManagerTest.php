@@ -859,9 +859,6 @@ class CacheManagerTest extends TestCase
         $this->assertCount($afterFirstRead, $eventsSeen);
     }
 
-    // REMOVED: CacheApcStoreTest, CacheDynamoDbStoreTest, CacheMemcachedConnectorTest,
-    // CacheMemcachedStoreTest and their integration tests; these drivers are unsupported.
-
     public function testThrowExceptionWhenUnknownDriverIsUsed(): void
     {
         $this->expectExceptionObject(new InvalidArgumentException('Driver [unknown_taxi_driver] is not supported.'));

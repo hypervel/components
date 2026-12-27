@@ -97,7 +97,6 @@ class UnusedViewsRuleTest extends RuleTestCase
         // `blade-directives/index.blade.php` names three views only in escaped, commented or verbatim text.
         $viewsPath = resource_path('views') . '/';
 
-        // Hypervel: also compares the reported files, which upstream's analyse() does not, in the same analysis.
         $reports = array_map(
             static fn (Error $error): array => [str_replace($viewsPath, '', $error->getFile()), $error->getMessage(), $error->getLine(), $error->getTip()],
             $this->gatherAnalyserErrors([__DIR__ . '/data/FooController.php']),

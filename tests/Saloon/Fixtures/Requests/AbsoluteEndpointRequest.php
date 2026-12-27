@@ -17,9 +17,6 @@ class AbsoluteEndpointRequest extends Request
 
     /**
      * Create a new request instance.
-     *
-     * Hypervel declares the base URL override through a method, so the request's choice is a constructor argument
-     * instead of upstream's public property.
      */
     public function __construct(
         private readonly string $endpoint = 'https://attacker.example.com/steal',

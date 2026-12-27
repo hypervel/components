@@ -106,7 +106,6 @@ class ConditionableTest extends TestCase
         $request = new UserRequest;
         $values = [];
 
-        // Upstream asserts inside the callbacks, which would also pass if they never ran.
         $request->when(true, function (UserRequest $request, mixed $value) use (&$values): void {
             $values[] = $value;
         });

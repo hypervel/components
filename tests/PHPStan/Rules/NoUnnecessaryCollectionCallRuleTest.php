@@ -20,7 +20,7 @@ use function dirname;
 class NoUnnecessaryCollectionCallRuleTest extends RuleTestCase
 {
     /**
-     * Hypervel: the rule's only and except settings, which one test narrows.
+     * Tests can narrow the rule's only and except settings.
      *
      * @var string[]
      */
@@ -53,11 +53,8 @@ class NoUnnecessaryCollectionCallRuleTest extends RuleTestCase
 
     public function testNoFalseNegativesEloquent(): void
     {
-        // Hypervel: App\User uses SoftDeletes, whose global scope the rule cannot show leaves the result unchanged,
-        // so lines 18, 23, 29, 34, 39, 62, 72 and 92 are not reported. Line 45 calls a relation and line 57 a variable,
-        // whose queries are not in view.
-        // REMOVED: contains() (lines 67 and 108), where() (78), diff() (84), containsStrict() (97) and sum() (103), whose query
-        // forms compare or aggregate values differently.
+        // SoftDeletes adds a global scope. The rule cannot prove that these queries or
+        // those reached through a relation or variable are equivalent.
         $this->analyse([__DIR__ . '/data/UnnecessaryCollectionCallsEloquent.php'], [
             ['Called \'count\' on Hypervel collection, but could have been retrieved as a query with \'count()\'.', 50],
         ]);
@@ -65,8 +62,7 @@ class NoUnnecessaryCollectionCallRuleTest extends RuleTestCase
 
     public function testNoFalseNegativesQuery(): void
     {
-        // REMOVED: max() (line 15), which aggregates values differently.
-        // Hypervel: line 26 is not reported, as a DB::table() query's fetched columns are unknown.
+        // A DB::table() query can return columns unknown to the analyzer.
         $this->analyse([__DIR__ . '/data/UnnecessaryCollectionCallsQuery.php'], [
             ['Called \'isNotEmpty\' on Hypervel collection, but could have been retrieved as a query with \'exists()\'.', 20],
         ]);

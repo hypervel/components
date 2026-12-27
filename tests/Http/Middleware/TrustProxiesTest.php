@@ -339,8 +339,6 @@ class TrustProxiesTest extends TestCase
         });
     }
 
-    // REMOVED: Cloud, Forge and Vapor do not configure proxy trust in Hypervel.
-
     /**
      * Test distrusting a header.
      */

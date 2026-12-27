@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Rules\Data;
 
-// Hypervel: final with a fixed connection, since static and self calls can construct a subclass.
+// A final model with a fixed connection rules out subclass construction and late connection selection.
 
 final class ModelMakeRelativeName extends ModelMakeTarget
 {

@@ -42,8 +42,7 @@ abstract class TestCase extends BaseTestCase
     /**
      * Boot without the shared Testbench skeleton's application routes.
      *
-     * Its stub dashboard route would replace the package's own, as application routes
-     * do. The upstream package tests its routes against a bootstrap without routes too.
+     * The application's stub dashboard route would replace the package route.
      */
     #[Override]
     protected function getApplicationBootstrapFile(string $filename): string|false

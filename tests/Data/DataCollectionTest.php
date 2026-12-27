@@ -30,8 +30,6 @@ use function strtoupper;
 
 class DataCollectionTest extends TestCase
 {
-    // REMOVED: 'can filter a collection' and 'can reject items within a collection'; DataCollection's filter() and reject() are deprecated upstream, so use toCollection().
-
     public function testItCanPutItemsThroughAPaginatedDataCollection(): void
     {
         $collection = new PaginatedDataCollection(
@@ -159,8 +157,6 @@ class DataCollectionTest extends TestCase
             SimpleData::from('Never gonna give you up!'),
             SimpleData::from('Giving Up on Love'),
         ], $collection->items());
-
-        // REMOVED: upstream's following through()->filter() chain; both proxies are deprecated upstream, so use toCollection().
     }
 
     public function testCanConvertADataCollectionIntoAHypervelCollection(): void
@@ -174,8 +170,6 @@ class DataCollectionTest extends TestCase
             (new DataCollection(SimpleData::class, ['A', 'B', 'C']))->toCollection(),
         );
     }
-
-    // REMOVED: 'can reset the keys' and the two 'can return a sole data object' cases; DataCollection's values() and sole() are deprecated upstream, so use toCollection().
 
     public function testACollectionCanBeMerged(): void
     {

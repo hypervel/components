@@ -53,8 +53,6 @@ class ImageManagerTest extends TestCase
         $this->assertSame('imagick', $manager->getDefaultDriver());
     }
 
-    // REMOVED: The default driver is required configuration, not a source fallback.
-
     #[RequiresPhpExtension('gd')]
     public function testBundledDriversUseTheConfiguredPixelLimitAndNullDisablesIt(): void
     {

@@ -45,7 +45,7 @@ class OverriddenDefaults extends ParentDefaults
     protected array $withCount = [];
 }
 
-// Hypervel: upstream declares this default in a trait, which PHP rejects, since it differs from Model's $with.
+// A trait cannot redeclare Model::$with with a different default.
 class NestedDefaults extends User
 {
     protected array $with = ['accounts:id' => ['transactions', 'missing']];

@@ -23,7 +23,7 @@ class ModelAppendsRuleTest extends RuleTestCase
         $this->analyse([__DIR__ . '/data/ModelAppends.php'], [
             ["Property 'non_existent' does not exist in model.", 15],
             ["Property 'email' is not a computed property, remove from \$appends.", 16],
-            // Hypervel: an appended column with a get accessor serializes through it, so line 17 is valid.
+            // An appended column serializes through its get accessor.
         ]);
     }
 

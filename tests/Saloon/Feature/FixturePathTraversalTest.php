@@ -15,9 +15,6 @@ use Hypervel\Tests\Saloon\TestCase;
 use function file_put_contents;
 use function json_encode;
 
-// Fixtures read and write through the framework Filesystem rather than upstream's internal Storage helper, so the
-// fixture name is the only path input to validate.
-// REMOVED: Unit/StorageTest - the Storage helper is not ported; these cases and Unit/FixtureTest cover its path rules.
 class FixturePathTraversalTest extends TestCase
 {
     protected Filesystem $files;

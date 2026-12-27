@@ -31,7 +31,7 @@ class CreateUsersTable extends Migration
             $table->json('favorites');
             $table->string('secret');
             $table->boolean('blocked');
-            // Unlike upstream's unregistered macro, which would make the whole table unknown, a raw column keeps only its own type unknown.
+            // A raw column leaves only its own type unknown.
             $table->rawColumn('unknown_column', 'text');
             $table->rememberToken();
             $table->enum('enum_status', ['active', 'inactive', 'don\'t know']);

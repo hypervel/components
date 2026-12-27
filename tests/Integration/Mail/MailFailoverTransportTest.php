@@ -81,6 +81,4 @@ class MailFailoverTransportTest extends TestCase
 
         $this->assertSame(5, (new ReflectionProperty(RoundRobinTransport::class, 'retryPeriod'))->getValue($transport));
     }
-
-    // REMOVED: Laravel 6-style mail configuration; Hypervel uses named mail.mailers entries.
 }

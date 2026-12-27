@@ -513,7 +513,7 @@ class FoundationFormRequestTest extends TestCase
         );
     }
 
-    // REMOVED: WildcardMatchesSingleSegmentOnly rejects valid contents of an opaque array rule.
+    // An opaque array rule allows arbitrary contents.
     public function testFailOnUnknownFieldsAllowsContentsOfWildcardArrayRules(): void
     {
         $request = $this->createRequest(

@@ -65,7 +65,7 @@ function test(): void
     assertType('App\NonGenericCollection', ModelWithNonGenericCollection::findOrFail([1, 2]));
     assertType('App\OnlyValueGenericCollection<App\ModelWithOnlyValueGenericCollection>', ModelWithOnlyValueGenericCollection::findOrFail([1, 2]));
 
-    // Hypervel: findOr() calls the callback when any of the keys is missing.
+    // A single missing key triggers findOr()'s callback.
     assertType('42|App\AccountCollection<int, App\Account>', Account::query()->findOr([1, 2], fn () => 42));
     assertType('42|Hypervel\Database\Eloquent\Collection<int, App\User>', User::query()->findOr([1, 2], fn () => 42));
     assertType('42|App\NonGenericCollection', ModelWithNonGenericCollection::query()->findOr([1, 2], fn () => 42));
@@ -112,7 +112,6 @@ function test(): void
     assertType('App\NonGenericCollection', (new User)->modelsWithNonGenericCollection);
     assertType('App\OnlyValueGenericCollection<App\ModelWithOnlyValueGenericCollection>', (new User)->modelsWithOnlyValueGenericCollection);
 
-    // Hypervel: BelongsToMany results carry their pivot, as single results do.
     assertType('App\RoleCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', (new User)->roles()->find([1, 2]));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', (new Role)->users()->find([1, 2]));
 
@@ -160,8 +159,7 @@ function testToQuery($posts, $teams, $users, $union, $ownModelQuery, $unknown): 
     assertType('App\ChildTeamBuilder', $teams->toQuery());
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', $users->toQuery());
     assertType('App\ChildTeamBuilder|App\PostBuilder<App\Post>', $union->toQuery());
-    // Hypervel: toQuery() runs the model's newModelQuery(), including an override, and an unknown model has an
-    // unknown builder.
+    // toQuery() honors newModelQuery() overrides.
     assertType('CustomEloquentBuilder\OwnModelQueryBuilder<CustomEloquentBuilder\ModelWithOwnModelQuery>', $ownModelQuery->toQuery());
     assertType('Hypervel\Database\Eloquent\Builder<*>', $unknown->toQuery());
 }

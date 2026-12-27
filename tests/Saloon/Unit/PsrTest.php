@@ -76,8 +76,7 @@ class PsrTest extends TestCase
         $pendingRequest = $connector->createPendingRequest($request);
         $uri = $pendingRequest->uri();
 
-        // Query pairs in the endpoint are kept as written, so the value-less parameter is not rewritten as
-        // upstream's "checked=".
+        // Keep `checked` distinct from `checked=`.
         $this->assertSame('account.id=1&checked&name=sam&per_page=100', $uri->getQuery());
     }
 }

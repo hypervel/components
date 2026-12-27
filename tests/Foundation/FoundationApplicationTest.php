@@ -79,7 +79,7 @@ class FoundationApplicationTest extends TestCase
 
         $app->setLocale('foo');
 
-        // REMOVED: Effective current locale is request-local and does not mutate worker-shared config.
+        // The effective locale belongs to the request. Worker configuration stays unchanged.
         $this->assertSame('en', $config->string('app.locale'));
 
         $events->assertDispatchedOnce(LocaleUpdated::class);
@@ -116,7 +116,7 @@ class FoundationApplicationTest extends TestCase
 
         $app->setFallbackLocale('fr');
 
-        // REMOVED: The effective fallback belongs to the worker-shared Translator after boot.
+        // After boot the translator owns the fallback locale.
         $this->assertSame('en', $config->string('app.fallback_locale'));
     }
 
@@ -278,8 +278,6 @@ class FoundationApplicationTest extends TestCase
 
         $this->assertTrue($app->isBooted());
     }
-
-    // REMOVED: Deferred-provider tests; providers register once when the worker boots.
 
     public function testEnvironment(): void
     {
@@ -639,8 +637,6 @@ class FoundationApplicationTest extends TestCase
 
         $app->getNamespace();
     }
-
-    // REMOVED: services.php assertions; there is no deferred-provider manifest.
 
     public function testCachePathsResolveToBootstrapCacheDirectory(): void
     {

@@ -25,9 +25,6 @@ class AuthenticatableTest extends TestCase
         $this->assertNull($user->getAttribute($user->getRememberTokenName()));
     }
 
-    // REMOVED: testItReturnsStringAsRememberTokenWhenItWasSetToTrue
-    // Tests implicit bool-to-string coercion which is a TypeError under strict_types.
-
     public function testItReturnsNullWhenRememberTokenNameWasSetToEmpty(): void
     {
         $user = new class extends User {

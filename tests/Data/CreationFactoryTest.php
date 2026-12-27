@@ -137,7 +137,6 @@ class CreationFactoryTest extends TestCase
             public string $first_name;
         };
 
-        // Upstream leaves the unmapped property uninitialized; Hypervel rejects a missing required property.
         $this->expectException(CannotCreateData::class);
         $this->expectExceptionMessageIsOrContains('::$first_name] is missing');
 

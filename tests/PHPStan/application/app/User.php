@@ -300,7 +300,7 @@ class User extends Authenticatable
         );
     }
 
-    /** Unlike upstream, this takes effect although it is public and its return type has no generic types, as it does in Eloquent. */
+    // Leave the accessor untyped so reads infer mixed.
     public function email(): Attribute
     {
         return Attribute::make(

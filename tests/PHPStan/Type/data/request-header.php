@@ -12,6 +12,6 @@ function test(Request $request): void
 {
     assertType('array<list<string|null>>', $request->header());
     assertType('string|null', $request->header('key'));
-    // Hypervel: a header stored with a null value returns null even when a default is given.
+    // A stored null takes precedence over the default.
     assertType('string|null', $request->header('key', 'default'));
 }

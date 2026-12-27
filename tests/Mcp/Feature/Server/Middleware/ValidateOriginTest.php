@@ -37,7 +37,6 @@ class ValidateOriginTest extends TestCase
      */
     public static function allowedOrigins(): array
     {
-        // REMOVED: Upstream's localhost, IPv4 and IPv6 loopback rows; Hypervel trusts loopback origins only when configured.
         return [
             'application url' => ['https://app.test'],
             'application url with default port' => ['https://APP.test:443'],

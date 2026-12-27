@@ -29,7 +29,6 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('Hypervel\Auth\AuthManager', resolve('auth'));
 
     assertType('Hypervel\Auth\AuthManager', auth());
-    // Hypervel: guards are typed from their configured drivers.
     assertType('Hypervel\Auth\SessionGuard', auth()->guard('web'));
     assertType('Hypervel\Auth\SessionGuard', auth('web'));
     assertType('App\Admin|App\User|null', auth()->user());
@@ -53,7 +52,6 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
 
     assertType('Hypervel\Http\Request', request());
     assertType('mixed', request('foo'));
-    // Hypervel: the source declares the input keys and values that request() returns for an array.
     assertType('array<string, mixed>', request(['foo', 'bar']));
 
     assertType('\'ok\'|null', rescue(function () {
@@ -101,7 +99,7 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     }, 'failed', false));
 
     assertType('Hypervel\Http\Response', response('foo'));
-    // Hypervel: the factory helpers return the booted binding, as app() does, rather than its contract.
+    // Factory helpers resolve the booted binding.
     assertType('Hypervel\Routing\ResponseFactory', response());
 
     assertType('null', retry(3, function () {
@@ -126,7 +124,6 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('Hypervel\Support\Stringable', str('foo'));
     assertType('mixed', str());
 
-    // Hypervel: replacing changes the subject, so only its keys are kept.
     assertType('string', Str::replace('foo', 'bar', 'Laravel'));
     assertType('array<0|1, string>', Str::replace('foo', 'bar', ['Laravel', 'Framework']));
     assertType('array<int, string>', Str::replace('foo', 'bar', collect(['Laravel', 'Framework'])));
@@ -138,18 +135,16 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
 
     assertType('Hypervel\Support\HigherOrderTapProxy<App\User>', tap(new User()));
     assertType('App\User', tap(new User())->update(['name' => 'Taylor Otwell']));
-    // Hypervel: validator() returns the Validator contract its factory declares, so contract methods replace valid() and addReplacers().
+    // validator() exposes the contract returned by its factory.
     assertType('Hypervel\Contracts\Validation\Validator', tap(validator([], []))->after(fn () => null));
 
     assertType('string', url('/path'));
-    // Hypervel: the booted binding, as for response().
     assertType('Hypervel\Routing\UrlGenerator', url());
 
     assertType('non-empty-string', base_path('composer.json'));
     assertType('string', base_path());
     assertType('string', base_path(''));
 
-    // Hypervel: the other path helpers join a non-empty path the same way.
     assertType('non-empty-string', app_path('Models'));
     assertType('non-empty-string', config_path('app.php'));
     assertType('non-empty-string', database_path('migrations'));
@@ -158,7 +153,6 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('non-empty-string', resource_path('views'));
     assertType('non-empty-string', storage_path('logs'));
 
-    // Hypervel: the booted binding, as for response().
     assertType('Hypervel\Validation\Factory', validator());
     assertType('Hypervel\Contracts\Validation\Validator', validator(['foo' => 'bar'], ['foo' => 'required']));
     assertType('array<mixed>', validator(['foo' => 'bar'], ['foo' => 'required'])->validated());
@@ -196,7 +190,7 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('null', transform('', fn () => 1));
     assertType('null', transform([], fn () => 1));
 
-    // Hypervel: integers are never blank, so only null remains when the value is blank.
+    // Integers are never blank, including zero.
     if (filled($value)) {
         assertType('int', $value);
     } else {
@@ -209,7 +203,7 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
         assertType('int', $value);
     }
 
-    // Hypervel: a default does not decide the type of a value that is set.
+    // A default cannot determine the type of a value already set.
     assertType('bool|string|null', env('foo'));
     assertType('bool|string|null', env('foo'));
     assertType('120|bool|string|null', env('foo', 120));
@@ -234,7 +228,6 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
 }
 
 /**
- * Hypervel: helpers decide by the arguments given, and an unpacked argument is the list holding the values.
  *
  * @param list<\Closure(): 1> $closures
  * @param list<mixed> $arguments
@@ -281,7 +274,6 @@ function testBoundHelpers(ResponseFactory $factory, ?string $path, ?string $mess
 }
 
 /**
- * Hypervel: literal() receives integer keys by position and string keys by name.
  *
  * @param array{0: 'a', 1?: 'b'} $maybeTwo
  * @param array{5?: 'a', 9: 'b'} $maybeFirst

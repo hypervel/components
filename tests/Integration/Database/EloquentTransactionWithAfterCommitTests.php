@@ -215,7 +215,7 @@ trait EloquentTransactionWithAfterCommitTests
         } finally {
             $this->assertSame($rootTransactionLevel, DB::transactionLevel());
             $this->assertTrue($firstObject->ran);
-            // Laravel stops here; Hypervel completes independent work for already-committed data.
+            // Independent callbacks must still run for data that has already committed.
             $this->assertTrue($secondObject->ran);
             $this->assertEquals(1, $firstObject->runs);
         }

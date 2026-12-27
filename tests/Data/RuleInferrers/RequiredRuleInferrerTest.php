@@ -20,11 +20,6 @@ use Hypervel\Validation\Rules\Enum as BaseEnum;
 
 class RequiredRuleInferrerTest extends TestCase
 {
-    // Spatie's RequiredRuleInferrer class is not included; Hypervel infers presence through its fixed rule
-    // compilation, before declared attributes and configured inferrers, so each case declares its rules as
-    // attributes and reads the compiled rules, which include the inferred type rule.
-
-    // Upstream's title says "won't add", but the case asserts that the required rule is added.
     public function testWillAddARequiredRuleWhenAPropertyIsNonNullable(): void
     {
         $dataClass = new class extends Data {
@@ -73,9 +68,7 @@ class RequiredRuleInferrerTest extends TestCase
         $this->assertSame(['required', 'string', 'boolean'], $dataClass::getValidationRules([])['string']);
     }
 
-    // Upstream's inferrer skips required when a nullable rule precedes it, which only a custom inferrer
-    // ordered before it can add. Declared attributes follow inference here, as in upstream's default
-    // inferrer order, so a declared nullable rule keeps the required rule.
+    // Presence is inferred before declared attributes, so nullable keeps the inferred required rule.
     public function testKeepsTheRequiredRuleWhenANullableRuleIsDeclared(): void
     {
         $dataClass = new class extends Data {
@@ -109,7 +102,6 @@ class RequiredRuleInferrerTest extends TestCase
         $this->assertSame(['present', 'array'], $dataClass::getValidationRules([])['collection']);
     }
 
-    // Upstream passes an array where the inferrer expects PropertyRules and only asserts the resulting TypeError.
     public function testWontAddRequiredRulesToUndefinableProperties(): void
     {
         $dataClass = new class extends Data {

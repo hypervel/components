@@ -16,7 +16,6 @@ use function array_merge;
 use function range;
 use function sort;
 
-// pool() sends the pages and returns their responses, in place of upstream's pool()->send()->wait().
 class AsyncPoolPaginationTest extends PaginationTestCase
 {
     public function testYouCanMakeAPoolOfRequestsWithPagedPagination(): void

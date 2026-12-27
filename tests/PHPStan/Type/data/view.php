@@ -9,7 +9,6 @@ use function PHPStan\Testing\assertType;
 
 function test(View $view, CustomView $customView): void
 {
-    // Upstream narrows view() to the concrete view; Hypervel's helper returns the contract.
     // Its factory is the booted binding, as for app(Factory::class).
     assertType('Hypervel\View\Factory', view());
     assertType('Hypervel\Contracts\View\View', view('foo'));

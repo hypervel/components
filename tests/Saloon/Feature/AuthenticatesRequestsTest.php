@@ -12,7 +12,7 @@ use Hypervel\Tests\Saloon\TestCase;
 class AuthenticatesRequestsTest extends TestCase
 {
     // Digest negotiation runs below Saloon, in cURL or Guzzle middleware depending on the Guzzle version.
-    // Assert the real exchange instead of upstream's sender option, which middleware can consume.
+    // Middleware can consume authentication options before the request is sent.
     public function testYouCanProvideDigestAuthenticationAndGuzzleWillSendIt(): void
     {
         $server = LoopbackHttpServer::start([

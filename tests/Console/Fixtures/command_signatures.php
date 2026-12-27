@@ -123,7 +123,6 @@ return [
     \Hypervel\Console\Commands\ScheduleClearCacheCommand::class => [
         'name' => 'schedule:clear-cache',
     ],
-    // REMOVED: schedule:finish; coroutine tasks finish directly through Event::finish().
     \Hypervel\Console\Commands\ScheduleInterruptCommand::class => [
         'name' => 'schedule:interrupt',
     ],
@@ -239,7 +238,6 @@ return [
             ],
         ],
     ],
-    // REMOVED: schedule:work; schedule:run already runs continuously in Hypervel.
     \Hypervel\Database\Console\DbCommand::class => [
         'name' => 'db',
         'arguments' => [
@@ -274,7 +272,6 @@ return [
                 'default' => false,
                 'description' => 'Connect to the write connection',
             ],
-            // REMOVED: --pooled; external pooler endpoints are selected by connection name.
         ],
     ],
     \Hypervel\Database\Console\DumpCommand::class => [
@@ -698,7 +695,6 @@ return [
                 'default' => false,
                 'description' => 'Indicate any provided migration file paths are pre-resolved absolute paths',
             ],
-            // REMOVED: deprecated --fullpath option; migration output uses the current command format.
         ],
     ],
     \Hypervel\Database\Console\Migrations\RefreshCommand::class => [
@@ -1942,7 +1938,6 @@ return [
             ],
         ],
     ],
-    // REMOVED: docs opens Laravel's website; Hypervel documentation is available at hypervel.org.
     \Hypervel\Foundation\Console\DownCommand::class => [
         'name' => 'down',
         'options' => [
@@ -3279,7 +3274,6 @@ return [
             ],
         ],
     ],
-    // REMOVED: Laravel's PHP development server; ServerStartCommandTest covers the native Swoole command.
     \Hypervel\Foundation\Console\StorageLinkCommand::class => [
         'name' => 'storage:link',
         'options' => [

@@ -213,9 +213,6 @@ class DurationLimiterTest extends TestCase
         ]);
     }
 
-    // REMOVED: testUsesSpecifiedConnectionName - Connection is now resolved before creating the limiter,
-    // so DurationLimiter no longer has a connection name parameter.
-
     /**
      * Create a mock RedisProxy.
      */

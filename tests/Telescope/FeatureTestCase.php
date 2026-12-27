@@ -58,7 +58,6 @@ abstract class FeatureTestCase extends TestCase
         ]);
 
         // Load Telescope's own migrations alongside the testbench defaults.
-        // In Laravel this is done via testbench.yaml; Hypervel registers them explicitly.
         load_migration_paths($app, dirname(__DIR__, 2) . '/src/telescope/database/migrations');
     }
 
@@ -75,10 +74,7 @@ abstract class FeatureTestCase extends TestCase
         Telescope::$afterStoringHooks = [];
         EntryModel::truncate();
 
-        // In Swoole, recording state is per-coroutine via CoroutineContext. Unlike
-        // Laravel where Telescope::start() begins recording for the process lifetime,
-        // Hypervel starts recording per-request via RequestReceived event listeners.
-        // Tests don't fire RequestReceived, so we start recording manually.
+        // Recording is coroutine-local. Tests start it here because they do not fire RequestReceived.
         Telescope::startRecording();
     }
 

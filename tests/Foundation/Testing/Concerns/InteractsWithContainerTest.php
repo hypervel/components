@@ -95,8 +95,6 @@ class InteractsWithContainerTest extends TestCase
         $this->assertSame($this, $instance);
     }
 
-    // REMOVED: Mix helpers and tests; Hypervel uses Vite.
-
     public function testWithoutDefer(): void
     {
         $called = [];

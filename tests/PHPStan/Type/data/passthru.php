@@ -13,12 +13,10 @@ function test() {
     assertType('mixed', User::query()->aggregate('sum', ['id']));
     assertType('mixed', User::query()->doesntExistOr(fn () => 'x'));
     assertType('mixed', User::query()->existsOr(fn () => 'x'));
-    // Unlike upstream, ExplainsQueries::explain() declares generic Collection type arguments.
     assertType('Hypervel\Support\Collection<(int|string), mixed>', User::query()->explain());
     // Hypervel checks the binding keys and preserves sparse indexes from setBindings().
     assertType("array<'from'|'groupBy'|'having'|'join'|'order'|'select'|'union'|'unionOrder'|'where', array<int, mixed>>", User::query()->getRawBindings());
     assertType('string', User::query()->implode('name'));
-    // Unlike upstream, the query builder declares the returned rows.
     assertType('Hypervel\Support\Collection<int, object>', User::query()->insertOrIgnoreReturning([]));
     assertType('int', User::query()->insertOrIgnoreUsing(['name'], 'select 1'));
     assertType('float|int', User::query()->numericAggregate('sum', ['id']));

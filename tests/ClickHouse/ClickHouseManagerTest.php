@@ -33,7 +33,7 @@ class ClickHouseManagerTest extends TestCase
     }
 
     /**
-     * Supply Laravel-compatible named connection arguments.
+     * Supply named connection arguments.
      */
     public static function connectionNames(): iterable
     {

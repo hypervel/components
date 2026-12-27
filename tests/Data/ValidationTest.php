@@ -129,7 +129,7 @@ class ValidationTest extends TestCase
             public int $property;
         };
 
-        // Hypervel infers integer rather than Spatie's numeric, so a fractional value fails instead of being truncated.
+        // Inferring integer prevents a fractional value from being truncated.
         DataValidationAsserter::for($dataClass)
             ->assertOk(['property' => 10.0])
             ->assertErrors(['property' => 10.5])
@@ -530,7 +530,6 @@ class ValidationTest extends TestCase
             $this->assertArrayHasKey('page.size', $exception->errors());
         }
 
-        // Unlike Spatie, Hypervel rejects mapping a second property onto another property's fallback PHP name.
         $conflictingDataClass = new class extends Data {
             #[MapInputName('display_name')]
             public ?string $name = null;
@@ -823,7 +822,7 @@ class ValidationTest extends TestCase
                 rules: [
                     'collection' => ['present', 'array'],
                     'collection.0.check_string' => ['required', 'boolean'],
-                    // A uniform collection references the item's sibling through a wildcard, which Laravel resolves per item.
+                    // The validator resolves the sibling wildcard separately for each item.
                     'collection.0.string' => ['string', 'required_if:collection.*.check_string,true'],
                 ],
                 payload: [
@@ -1020,7 +1019,7 @@ class ValidationTest extends TestCase
             ])
             ->assertRules(['collection' => ['nullable', 'array']], payload: [])
             ->assertRules(['collection' => ['nullable', 'array']], payload: ['collection' => null])
-            // A nullable collection may be omitted, so it has no present rule (DIFFERENCES.md).
+            // A nullable collection may be omitted.
             ->assertRules([
                 'collection' => ['nullable', 'array'],
                 'collection.0.string' => ['required', 'string'],
@@ -2612,7 +2611,6 @@ class ValidationTest extends TestCase
 
     public function testCanManuallySetCollectedValidationAttributes(): void
     {
-        // Upstream skips this case as unsupported; the validator applies wildcard attribute names to each item.
         $data = new class extends Data {
             /** @var DataCollection<TestCollectedValidationAttributesData> */
             public DataCollection $collection;
@@ -2667,7 +2665,6 @@ class ValidationTest extends TestCase
             }
         };
 
-        // As with a Laravel FormRequest, the redirect is generated as an absolute URL.
         DataValidationAsserter::for($data)->assertRedirect(
             payload: ['name' => null],
             redirect: 'http://localhost/never-given-up'
@@ -3143,8 +3140,6 @@ class ValidationTest extends TestCase
 
     public function testCanAddARequiringRuleOnAnAttributeWhichWillOverwriteTheOptionalType(): void
     {
-        // Upstream skips this case until its rule inferrers are rewritten; Hypervel adds no
-        // sometimes rule beside a declared requiring rule.
         $dataClass = new class extends Data {
             #[Required]
             #[BooleanType]
@@ -3199,7 +3194,6 @@ class ValidationTest extends TestCase
 
     public function testHandlesValidationWithMappedAttributes(): void
     {
-        // Upstream skips this case because it generated rules for the mapped name; Hypervel validates the input name.
         $data = TestValidationWithClassMappedAttribute::factory()->alwaysValidate()->from([
             'some_property' => 1,
         ]);
@@ -3601,7 +3595,7 @@ class ValidationTest extends TestCase
             public ?string $bio = null;
         };
 
-        // Unlike Spatie, omitted defaulted properties still compile declared attributes, including active scenario presence rules (DIFFERENCES.md).
+        // Omitted defaulted properties still compile active scenario presence rules.
         DataValidationAsserter::for($dataClass)
             ->assertRules([
                 'password' => ['sometimes', 'string'],

@@ -26,7 +26,7 @@ class CreateAddressesTable extends Migration
             $table->foreignIdFor(Address::class, 'nullable_address_id')->nullable();
             $table->foreignId('foreign_id_constrained')->constrained('users');
             $table->foreignId('nullable_foreign_id_constrained')->nullable()->constrained('users');
-            // Unlike upstream, these are not constrained to addresses.id, an integer key that databases reject as their reference.
+            // These columns cannot reference the integer addresses.id key.
             $table->foreignUlid('foreign_ulid');
             $table->foreignUlid('nullable_foreign_ulid')->nullable();
             $table->foreignUuid('foreign_uuid');

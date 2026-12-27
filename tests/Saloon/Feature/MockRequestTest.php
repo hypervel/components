@@ -44,13 +44,12 @@ use Hypervel\Tests\Saloon\TestCase;
 use function json_decode;
 use function json_encode;
 
-// The first use of a missing fixture sends a real request, which Http::fake() answers in place of upstream's test API;
-// the response still comes from the transport, so it is not mocked. Connectors take no mock client, so the global
-// fake stands in for upstream's connector client, and connector middleware is registered from boot().
+// A missing fixture sends through the transport. Http::fake() handles it there,
+// so Saloon still sees a transport response.
 class MockRequestTest extends TestCase
 {
     /**
-     * Binary bytes standing in for upstream's downloaded PDF.
+     * Binary payload for the download fixture.
      */
     protected const string FILE_CONTENTS = "%PDF-1.4\n\xB1\x31\xFF\x00binary";
 

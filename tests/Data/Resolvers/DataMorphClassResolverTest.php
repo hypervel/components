@@ -19,9 +19,6 @@ use function is_string;
 
 class DataMorphClassResolverTest extends TestCase
 {
-    // Spatie's DataMorphClassResolver class is not included; creation selects the morphed class, which must be
-    // a concrete subclass, so each case asserts the class from() creates.
-
     public function testReturnsNullForNonAbstractClasses(): void
     {
         $this->assertSame(SimpleData::class, SimpleData::from(['string' => 'Hello'])::class);

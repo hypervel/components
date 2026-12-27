@@ -106,8 +106,6 @@ class RulesTest extends TestCase
         );
     }
 
-    // REMOVED: "can use the Rule rule with invokable rules"; Laravel's deprecated InvokableRule contract is not included.
-
     public function testCanUseTheRuleRuleWithValidationRuleContract(): void
     {
         $rule = new Rule(

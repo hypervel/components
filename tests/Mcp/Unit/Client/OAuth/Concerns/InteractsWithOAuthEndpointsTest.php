@@ -36,7 +36,6 @@ class InteractsWithOAuthEndpointsTest extends TestCase
         $this->app->instance(OAuthDestinationPolicy::class, new FakeDestinationPolicy);
     }
 
-    // REMOVED: oAuthTransportOptions() assertions — Guzzle already limits schemes to HTTP/HTTPS and capped sinks abort oversized bodies.
     public function testLimitsDiscoveryRequestsToHttpAndHttpsWithACappedResponseSize(): void
     {
         $options = [];

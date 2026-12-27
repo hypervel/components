@@ -69,10 +69,6 @@ use function is_a;
 
 class DataPropertyTypeTest extends TestCase
 {
-    // Spatie's property type drops null, Optional and Lazy from its type and copies the remaining type's kind, data
-    // class and iterable class onto itself. Hypervel keeps the whole declared type, and each named type carries its
-    // own metadata, so these cases assert the one named type that holds values.
-
     public function testCanDeduceATypeWithoutDefinition(): void
     {
         $type = $this->resolveDataType(new class {
@@ -160,7 +156,6 @@ class DataPropertyTypeTest extends TestCase
             public (DateTime&DateTimeImmutable)|null $property;
         });
 
-        // The declared union keeps null beside the intersection, where Spatie's type is the intersection alone.
         $this->assertFalse($type->isOptional);
         $this->assertTrue($type->isNullable);
         $this->assertFalse($type->isMixed);
@@ -457,10 +452,6 @@ class DataPropertyTypeTest extends TestCase
         $this->assertValueType($type, CursorPaginator::class, false, DataTypeKind::DataCursorPaginator, SimpleData::class, CursorPaginator::class);
     }
 
-    // REMOVED: 'cannot have multiple data types', 'cannot combine a data object and another type' and 'cannot combine
-    // a data collection and another type'; skipped upstream, and Hypervel declares these unions and resolves each
-    // value against them (DIFFERENCES.md).
-
     /**
      * @param array<string, list<string>> $expected
      */
@@ -469,8 +460,7 @@ class DataPropertyTypeTest extends TestCase
     {
         $type = $this->resolveDataType($class);
 
-        // Spatie stores each accepted type's parents and interfaces; Hypervel checks them with is_a(), so every
-        // listed base type must lead back to its declared type. An empty map is a mixed declaration.
+        // Each base type must resolve to the declared type. An empty map represents mixed.
         $this->assertSame($expected === [], $type->isMixed);
 
         foreach ($expected as $acceptedType => $baseTypes) {
@@ -482,8 +472,6 @@ class DataPropertyTypeTest extends TestCase
 
     /**
      * Get declarations with the base types each accepted type resolves from.
-     *
-     * Spatie's ContextableData is not included in Hypervel (DIFFERENCES.md).
      *
      * @return iterable<string, array{object, array<string, list<string>>}>
      */
@@ -974,9 +962,6 @@ class DataPropertyTypeTest extends TestCase
         $this->assertValueType($type, 'array', true, DataTypeKind::Array, null, 'array');
         $this->assertSame('string', $this->iterableItemTypeName($type));
     }
-
-    // Iterable key types are not tracked: they only fed Spatie's TypeScript transformer, which is not included, so
-    // the two key cases below assert the item types their annotations give.
 
     public function testCanAnnotateDataCollectionKeysUsingVarAnnotations(): void
     {

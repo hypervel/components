@@ -25,7 +25,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class AttributesTest extends TestCase
 {
-    // REMOVED: Laravel's metadata attributes and their precedence over properties.
     #[DataProvider('unsupportedAttributes')]
     public function testUnsupportedAttributesNameTheirReplacement(Closure $read, string $replacement): void
     {

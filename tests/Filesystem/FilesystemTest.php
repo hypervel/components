@@ -497,7 +497,6 @@ class FilesystemTest extends TestCase
         $process = new Process([PHP_BINARY, $phar], timeout: 10);
         $process->mustRun();
 
-        // Unlike upstream's Windows normalization, POSIX backslashes remain literal filename characters.
         $this->assertSame('Hello from phar|Hello from nested|[false,false,false,false,false,false,false]|Hello from foreign|false', $process->getOutput());
     }
 

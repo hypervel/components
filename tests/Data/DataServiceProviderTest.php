@@ -18,9 +18,6 @@ class DataServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: Structure-cache tests (the cache command and CachedDataConfig); worker memory is the metadata cache boundary.
-    // REMOVED: Livewire/Wireable and TypeScript integration tests; Hypervel has no matching Data integration.
-
     public function testProviderBuildsOneBootStableConfiguration(): void
     {
         $this->assertTrue($this->app->resolved(DataConfig::class));

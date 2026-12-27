@@ -51,7 +51,6 @@ class RouteIntegrationTest extends TestCase
     {
         yield 'horizon' => ['/horizon/api/stats', 0];
         yield 'telescope' => ['/telescope', 0];
-        // REMOVED: debugbar case; Hypervel has no Debugbar package.
         yield 'route only sharing the start of its name' => ['/horizontal', 1];
     }
 

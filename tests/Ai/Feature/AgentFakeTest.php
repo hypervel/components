@@ -204,7 +204,7 @@ class AgentFakeTest extends TestCase
 
         $response = (new EmptySchemaStructuredAgent)->prompt('Anything');
 
-        // Upstream falls back to a plain AgentResponse here, contradicting prompt()'s structured return type.
+        // Even a fake must satisfy prompt()'s structured return type.
         $this->assertInstanceOf(StructuredAgentResponse::class, $response);
         $this->assertSame([], $response->structured);
         $this->assertSame('Hello', $response->text);

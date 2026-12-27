@@ -29,7 +29,6 @@ class ModelCastsParsingTest extends TypeInferenceTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        // Upstream's config-with-migrations-and-parsing-casts.neon matches the test defaults.
         return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

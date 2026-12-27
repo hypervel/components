@@ -22,7 +22,7 @@ function eagerLoad(User $user, string $dynamic, string $name): void
         assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
     }]);
 
-    // Hypervel: each key's callback receives that key's own relation, not a union of the keys' relations.
+    // Each callback receives its own key's relation.
     User::with([
         'accounts' => function ($relation): void {
             assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
@@ -37,7 +37,7 @@ function eagerLoad(User $user, string $dynamic, string $name): void
         assertType('Hypervel\Database\Eloquent\Relations\MorphMany<App\Comment, App\Post>', $relation);
     }]);
 
-    // Hypervel: a key that may be either name receives either relation, as a plain union.
+    // An ambiguous key requires a callback accepting both relations.
     User::with([$name => function ($relation): void {
         assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>|Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
     }]);

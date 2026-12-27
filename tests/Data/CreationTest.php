@@ -985,8 +985,6 @@ class CreationTest extends TestCase
         $this->assertEquals($collectionA->toArray(), $collectionB->toArray());
     }
 
-    // REMOVED: Custom collection classes for the deprecated collection() method; use collect() with an explicit $into target.
-
     public function testWillAllowANestedDataObjectToCastPropertiesHoweverItWants(): void
     {
         $model = new DummyModel(['id' => 10]);
@@ -1043,7 +1041,6 @@ class CreationTest extends TestCase
             public array|string $collection;
         };
 
-        // Unlike Spatie, Hypervel surfaces construction failures in union properties instead of falling back (DIFFERENCES.md).
         $factory = $dataClass::factory();
 
         try {
@@ -1326,8 +1323,7 @@ class CreationTest extends TestCase
             public array $arrays;
         };
 
-        // Upstream's explicit casts turn every item into some value; Hypervel converts with PHP's weak typing,
-        // so items it cannot represent, such as 'Hello' for an int or an array for a bool, fail instead.
+        // Weak typing still rejects unrepresentable items such as 'Hello' for int or an array for bool.
         $deprecations = [];
 
         set_error_handler(static function (int $severity, string $message) use (&$deprecations): bool {
@@ -1377,8 +1373,6 @@ class CreationTest extends TestCase
 
         $this->assertSame(count($rejections), $rejected);
     }
-
-    // REMOVED: EnumerableCast; the fixed engine converts iterable properties, so its cases below run without registering a cast.
 
     public function testWillNotCastAnObjectWhichIsAlreadyACollection(): void
     {
@@ -1435,8 +1429,6 @@ class CreationTest extends TestCase
         ]), $data->collection);
     }
 
-    // REMOVED: Creation-context path tracking through custom data pipes; the fixed engine tracks paths internally (ConstructionStateTest).
-
     public function testIsPossibleToCreateAnUnionTypeDataObject(): void
     {
         $dataClass = new class extends Data {
@@ -1463,8 +1455,6 @@ class CreationTest extends TestCase
         $this->assertInstanceOf(Optional::class, $dataClass::from([])->property);
     }
 
-    // REMOVED: 'is possible to create a union type data collectable'; unfinished upstream (->todo()), and creating items whose type mixes a Data class with other types is not supported. Transforming them is (DataTransformerTest).
-
     public function testCanBeCreatedWithoutOptionalValues(): void
     {
         $dataClass = new class extends Data {
@@ -1486,7 +1476,6 @@ class CreationTest extends TestCase
         $this->assertSame('Ruben', $data->name);
         $this->assertNull($data->description);
         $this->assertSame(2025, $data->year);
-        // Upstream leaves a property that cannot hold null uninitialized; Hypervel keeps it Optional.
         $this->assertInstanceOf(Optional::class, $data->slug);
 
         $this->assertSame([

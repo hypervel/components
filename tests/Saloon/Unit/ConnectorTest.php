@@ -54,8 +54,6 @@ class ConnectorTest extends TestCase
         $this->assertSame(['name' => 'Sammyjo20', 'actual_name' => 'Sam Carré', 'twitter' => '@carre_sam'], $response->json());
     }
 
-    // REMOVED: "you can send an asynchronous request through the connector". Coroutine pools replace promises and sendAsync().
-
     public function testConnectorsAreMacroable(): void
     {
         TestConnector::macro('apiUrl', function (): string {

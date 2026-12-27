@@ -43,8 +43,6 @@ class IntegrationTest extends PHPStanTestCase
 
         yield [__DIR__ . '/data/bug-2074.php'];
 
-        // Hypervel: the request body parameters are natively typed as Laravel documents them, so null and other
-        // objects throw a TypeError instead of reaching Guzzle.
         yield [
             __DIR__ . '/data/bug-2426.php',
             [
@@ -58,8 +56,7 @@ class IntegrationTest extends PHPStanTestCase
 
         yield [__DIR__ . '/data/bug-2431.php'];
 
-        // Hypervel: User's public email() accessor, whose Attribute has no generic types, reads as mixed, because
-        // Eloquent calls it. Upstream ignores it.
+        // User::email() has no generic Attribute types, so reads are mixed.
         yield 'bug-2516' => [
             __DIR__ . '/data/bug-2516.php',
             [
@@ -67,7 +64,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a model that cannot be instantiated has no known schema, so its properties are not reported missing.
+        // A model that cannot be instantiated has no known schema.
         yield 'bug-2545' => [
             __DIR__ . '/data/bug-2545.php',
             [
@@ -77,7 +74,6 @@ class IntegrationTest extends PHPStanTestCase
 
         yield 'bug-2582' => [__DIR__ . '/data/bug-2582.php'];
 
-        // Hypervel: a date attribute accepts what HasAttributes::fromDateTime() converts, and mutable dates are reported.
         yield 'bug-1744' => [
             __DIR__ . '/data/bug-1744.php',
             [
@@ -102,7 +98,7 @@ class IntegrationTest extends PHPStanTestCase
 
         yield 'relation-cursor-paginate' => [__DIR__ . '/data/relation-cursor-paginate.php'];
 
-        // Hypervel: Model::newEloquentBuilder() types $query natively, so an untyped override has no PHPDoc type to inherit.
+        // An untyped override cannot inherit a native parameter type through PHPDoc.
         yield [
             __DIR__ . '/data/custom-builder-return-this.php',
             [
@@ -112,8 +108,7 @@ class IntegrationTest extends PHPStanTestCase
 
         yield 'framework-docblock-types' => [__DIR__ . '/data/framework-docblock-types.php'];
 
-        // Hypervel: eager-loading constraints accept any callable, as Builder::combineConstraints() calls them, and
-        // each key's callback is checked against that key's own relation instead of a union of the keys' relations.
+        // Each constraint must accept the relation named by its own key.
         yield 'model-with-relations' => [
             __DIR__ . '/data/model-with-relations.php',
             [
@@ -127,8 +122,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: each key's callback is checked against that key's own relation, and eager-loading constraints
-        // accept any callable.
         yield 'eager-loading-callbacks' => [
             __DIR__ . '/data/eager-loading-callbacks.php',
             [
@@ -143,7 +136,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: per-key aggregate and morph map callbacks, and callbacks that may receive either of two relations.
         yield 'eager-load-maps' => [
             __DIR__ . '/data/eager-load-maps.php',
             [
@@ -163,7 +155,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a where column may also be a builder or relation subquery, as the query builder runs it.
+        // A where column can also be a builder or relation subquery.
         yield 'eloquent-where' => [
             __DIR__ . '/data/eloquent-where.php',
             [
@@ -194,7 +186,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: forwarded calls name the model.
         yield [
             __DIR__ . '/data/relationship-query-callbacks.php',
             [
@@ -221,8 +212,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: User's public email() accessor reads as mixed; date attributes read as CarbonImmutable; SQLite
-        // has no unsigned columns; AsEnumCollection also stores the enum's backing values; mutable dates are reported.
         yield [
             __DIR__ . '/data/model-properties.php',
             [
@@ -239,8 +228,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: enum casts accept the values Eloquent resolves to a case, a caster's set() decides whether
-        // it accepts null, and an attribute without a known column may be set to null.
+        // A caster's set() determines whether a null assignment is valid.
         yield 'model-cast-writes' => [
             __DIR__ . '/data/model-cast-writes.php',
             [
@@ -251,8 +239,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: also covers the has* sequence and trashed() value forms, trashed() on a model that does not
-        // soft delete, and a has* name whose method returns no relation.
         yield [
             __DIR__ . '/data/model-factories.php',
             [
@@ -326,7 +312,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: retry() passes its callbacks any Throwable, as Laravel's does.
         yield [
             __DIR__ . '/data/helpers.php',
             [
@@ -336,9 +321,6 @@ class IntegrationTest extends PHPStanTestCase
         ];
         yield [__DIR__ . '/data/facades.php'];
 
-        // Hypervel: in the model-property entries, calls forwarded through a model or relation name it as the
-        // declaring class. Here, a where column may also be a subquery, a key that is not a literal may name a
-        // property, and get() takes the array or string Laravel documents.
         yield [
             __DIR__ . '/data/model-property-builder.php',
             [
@@ -361,7 +343,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: findSole() and findOr() take the column array or string Laravel documents.
         yield 'find-sole-find-or' => [
             __DIR__ . '/data/model-property-find-sole-find-or.php',
             [
@@ -415,7 +396,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a single row may also bind resources.
         yield 'upsert' => [
             __DIR__ . '/data/model-property-upsert.php',
             [
@@ -517,7 +497,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: properties that only some union alternatives have may exist.
+        // A property can exist on only some members of the union.
         yield [
             __DIR__ . '/data/model-property-model.php',
             [
@@ -544,7 +524,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: createQuietly() and createMany() check the attributes too.
         yield [
             __DIR__ . '/data/model-property-model-factory.php',
             [
@@ -647,7 +626,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: each accessor direction follows Eloquent's precedence, falling back to the attribute's column and casts.
+        // Read and write accessors resolve independently before falling back to the column and casts.
         yield [
             __DIR__ . '/data/model-accessors.php',
             [
@@ -658,7 +637,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a stubbed repository keeps its source offset types instead of ArrayAccess's.
+        // Repository stubs preserve the declared offset types.
         yield [
             __DIR__ . '/data/repository-offsets.php',
             [
@@ -669,7 +648,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a key that is not a literal may name a property, including in a non-empty array.
+        // A non-literal key can still name a property.
         yield [
             __DIR__ . '/data/model-property-dynamic-keys.php',
             [
@@ -677,11 +656,9 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a builder-of parameter of an unknown relation model accepts any builder.
         yield [__DIR__ . '/data/unknown-relation-model.php'];
 
-        // Hypervel: Builder::__callStatic() registers macros and mixins and runs only the builder's global macros,
-        // while a model forwards static calls through an instance.
+        // Static builder calls can reach only global macros. Model calls go through an instance.
         yield [
             __DIR__ . '/data/builder-static-calls.php',
             [
@@ -690,8 +667,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: Model::__call() cannot reach a protected builder method, so the builder's __call() runs a
-        // scope of that name, and throws without one.
+        // A protected builder method is inaccessible to Model::__call(), so the builder can resolve a scope.
         yield [
             __DIR__ . '/data/model-protected-builder-methods.php',
             [
@@ -700,8 +676,7 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: a dynamic where reads one value by position for each column it names, and a dynamic with*()
-        // reads one value by position.
+        // Dynamic where clauses consume one positional value per column. A dynamic with* call consumes one.
         yield [
             __DIR__ . '/data/dynamic-method-arguments.php',
             [
@@ -719,10 +694,9 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Hypervel: optional() passes its callback only values that are not null.
         yield [__DIR__ . '/data/optional-callbacks.php'];
 
-        // Hypervel: a higher-order proxy runs outside the item's class, so it reaches only public members.
+        // A higher-order proxy can only access public members.
         yield [
             __DIR__ . '/data/proxied-members.php',
             [
@@ -765,9 +739,6 @@ class IntegrationTest extends PHPStanTestCase
 
     /**
      * Assert that the file reports exactly the expected errors.
-     *
-     * Upstream only checks that each reported error is expected, so an expected
-     * error that is no longer reported would pass.
      *
      * @param array<int, array<int, string>> $expectedErrors
      * @param Error[] $errors

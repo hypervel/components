@@ -605,8 +605,6 @@ class SupportLazyCollectionIsLazyTest extends TestCase
         });
     }
 
-    // REMOVED: Laziness test for Laravel's deprecated containsOneItem(); use hasSole().
-
     public function testHasSoleIsLazy(): void
     {
         $this->assertEnumerates(2, function ($collection) {

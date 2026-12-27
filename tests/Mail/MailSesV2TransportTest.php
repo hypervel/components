@@ -30,8 +30,6 @@ use function json_decode;
 
 class MailSesV2TransportTest extends TestCase
 {
-    // REMOVED: Laravel's SES v1 transport tests. Hypervel supports SES v2 only.
-
     public function testGetTransport(): void
     {
         $this->app->make('config')->set('services.ses', [

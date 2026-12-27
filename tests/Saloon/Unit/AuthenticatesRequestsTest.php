@@ -29,8 +29,6 @@ use function base64_encode;
 use function count;
 use function ltrim;
 
-// Upstream's deprecated withTokenAuth(), withQueryAuth(), withHeaderAuth() and withCertificateAuth() helpers are not
-// included, so those cases authenticate with the authenticator classes.
 class AuthenticatesRequestsTest extends TestCase
 {
     public function testYouCanAddBasicAuthToARequest(): void
@@ -54,8 +52,6 @@ class AuthenticatesRequestsTest extends TestCase
         $this->assertSame('Bearer Sammyjo20', $headers['Authorization']);
     }
 
-    // Upstream's digest-type argument and its array-sender case are not included: digest is the only supported type,
-    // and every request uses the HTTP client's Guzzle transport.
     public function testYouCanAddDigestAuthToARequest(): void
     {
         $request = new UserRequest;

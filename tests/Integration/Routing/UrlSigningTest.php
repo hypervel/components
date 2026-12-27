@@ -195,9 +195,6 @@ class UrlSigningTest extends TestCase
         $this->assertSame('invalid', $this->get($url . '&appended')->original);
     }
 
-    // REMOVED: Vapor's query-string override and fallback tests. Swoole uses
-    // QUERY_STRING directly, covered by testSigningUrl.
-
     public function testSignedUrlParametersParsedCorrectly(): void
     {
         Route::get('/foo/{id}', function (Request $request, $id) {

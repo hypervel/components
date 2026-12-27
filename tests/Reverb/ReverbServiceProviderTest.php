@@ -34,10 +34,6 @@ use function str_contains;
 
 class ReverbServiceProviderTest extends TestCase
 {
-    // REMOVED: standalone development commands are owned by Hypervel's Swoole server lifecycle.
-    // REMOVED: Laravel Pulse coverage is replaced by Hypervel Telescope's Reverb watcher.
-    // REMOVED: package-owned certificate discovery is replaced by server-owned TLS options.
-
     public function testRegistersWebSocketServerWithoutTls(): void
     {
         $server = $this->registerReverbServer([

@@ -20,9 +20,6 @@ class DatabaseMigrationMakeCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: make:migration no longer dumps Composer autoload files or
-    // accepts Laravel's deprecated --fullpath option.
-
     public function testBasicCreateGivesCreatorProperArguments(): void
     {
         $app = new ApplicationDatabaseMigrationMakeStub;

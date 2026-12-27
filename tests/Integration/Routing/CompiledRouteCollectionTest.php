@@ -660,7 +660,7 @@ class CompiledRouteCollectionTest extends TestCase
             'conditional',
             $collection->match(Request::create('/conditional?token=1'))->getName()
         );
-        // Conditions see the trimmed path that is matched, as Laravel's trimmed matching request gives them.
+        // Conditions see the trimmed path used for matching.
         $this->assertSame(
             'conditional',
             $collection->match(Request::create('/conditional/?token=1'))->getName()
@@ -982,7 +982,7 @@ class CompiledRouteCollectionTest extends TestCase
             $route = $routes->match($request);
 
             $this->assertSame(['user', ['user' => '7']], [$route->getName(), $route->parameters()], $kind);
-            // The request keeps the target it arrived with, as Laravel's does, for anything that reads it.
+            // The original request target must remain intact.
             $this->assertSame(['/users/7/?tab=1', '/users/7/'], [$request->getRequestUri(), $request->getPathInfo()], $kind);
         }
     }

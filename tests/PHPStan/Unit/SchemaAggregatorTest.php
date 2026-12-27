@@ -127,7 +127,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream, which kept the Blueprint columns, statements that change a known relation make it unknown.
+     * Statements can invalidate the column definitions recorded from the blueprint.
      */
     #[Test]
     public function itForgetsRelationsRawSqlChanges(): void
@@ -409,9 +409,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
         ], $this->columns($aggregator, 'cities'));
     }
 
-    /**
-     * Unlike upstream, which guessed an integer column named after the class, the model's key name and type are unknown.
-     */
     #[Test]
     public function itReadsForeignIdForColumnsOfUnknownModels(): void
     {
@@ -602,9 +599,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
         }
     }
 
-    /**
-     * Unlike upstream, which skipped the calls, names that are not strings make what they change unknown.
-     */
     #[Test]
     #[DataProvider('enumCases')]
     public function itForgetsWhatEnumCaseNamesChange(string $case): void
@@ -655,9 +649,6 @@ class SchemaAggregatorTest extends PHPStanTestCase
         ], $this->columns($aggregator, 'users'));
     }
 
-    /**
-     * Unlike upstream, which skipped them, callbacks the aggregator cannot follow make their table unknown.
-     */
     #[Test]
     public function itForgetsTablesUnfollowableCallbacksChange(): void
     {
@@ -900,7 +891,7 @@ class SchemaAggregatorTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream's drop, removeColumn() only cancels the definitions the Blueprint queued.
+     * removeColumn() only cancels definitions queued on the blueprint.
      */
     #[Test]
     public function itKeepsAColumnRemoveColumnCancels(): void

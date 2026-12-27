@@ -118,11 +118,6 @@ class FoundationHelpersTest extends TestCase
         $this->assertFalse($rescued);
     }
 
-    // REMOVED: testMixReportsExceptionWhenAssetIsMissingFromManifest - Mix deleted from Hypervel
-    // REMOVED: testMixSilentlyFailsWhenAssetIsMissingFromManifestWhenNotInDebugMode - Mix deleted from Hypervel
-    // REMOVED: testMixThrowsExceptionWhenAssetIsMissingFromManifestWhenInDebugMode - Mix deleted from Hypervel
-    // REMOVED: testMixOnlyThrowsAndReportsOneExceptionWhenAssetIsMissingFromManifestWhenInDebugMode - Mix deleted from Hypervel
-
     public function testFakeReturnsSameInstance(): void
     {
         $this->assertSame(fake(), fake());

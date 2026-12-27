@@ -244,6 +244,4 @@ class PasskeyTest extends TestCase
         $this->assertNotNull($route);
         $this->assertNotContains('password.confirm', $route->middleware());
     }
-
-    // REMOVED: Laravel Fortify's passkeyUserModel() tests do not apply because Hypervel Passkeys use polymorphic owners instead of one configured user model.
 }

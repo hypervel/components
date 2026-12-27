@@ -58,8 +58,7 @@ function paginateCollections(): void
     assertType('Hypervel\Pagination\LengthAwarePaginator<string, App\Account, App\AccountCollection<string, App\Account>>', $paginator);
     assertType('App\AccountCollection<string, App\Account>', $paginator->getCollection()->filterByActive());
 
-    // Unlike upstream, the value keeps its literal type: Hypervel keeps Laravel's covariant TValue,
-    // which PHPStan does not generalize.
+    // Covariant TValue preserves the literal type.
     $paginator->setCollection(new Collection(['name' => 'Taylor']));
     assertType("Hypervel\Support\Collection<string, 'Taylor'>", $paginator->getCollection());
 
@@ -85,8 +84,6 @@ function simplePaginateCollections(): void
     assertType('Hypervel\Pagination\Paginator<string, App\Account, App\AccountCollection<string, App\Account>>', $paginator);
     assertType('App\AccountCollection<string, App\Account>', $paginator->getCollection()->filterByActive());
 
-    // Unlike upstream, the value keeps its literal type: Hypervel keeps Laravel's covariant TValue,
-    // which PHPStan does not generalize.
     $paginator->setCollection(new Collection(['name' => 'Taylor']));
     assertType("Hypervel\Support\Collection<string, 'Taylor'>", $paginator->getCollection());
 
@@ -110,8 +107,6 @@ function cursorPaginateCollections(): void
     assertType('Hypervel\Pagination\CursorPaginator<string, App\Account, App\AccountCollection<string, App\Account>>', $paginator);
     assertType('App\AccountCollection<string, App\Account>', $paginator->getCollection()->filterByActive());
 
-    // Unlike upstream, the value keeps its literal type: Hypervel keeps Laravel's covariant TValue,
-    // which PHPStan does not generalize.
     $paginator->setCollection(new Collection(['name' => 'Taylor']));
     assertType("Hypervel\Support\Collection<string, 'Taylor'>", $paginator->getCollection());
 
@@ -136,8 +131,7 @@ function collectionValueTypes(LengthAwarePaginator $arrays, Paginator $integers,
     assertType('Hypervel\Support\Collection<string, string>', $strings->getCollection());
     assertType('App\Account|null', $nullable->getCollection()->first());
 
-    // Unlike upstream, model values do not imply the model's collection: a paginator annotated
-    // with two arguments can be built from any collection, so it keeps the base collection.
+    // Model values alone do not imply a model collection. A paginator can take any collection.
     assertType('Hypervel\Support\Collection<int, App\Account|App\User>', $union->getCollection());
     assertType('Hypervel\Support\Collection<string, App\Account&Countable>', $intersection->getCollection());
 }
@@ -154,7 +148,7 @@ class AccountCursorPaginator extends CursorPaginator
  */
 function cursorPaginatorKeys(array $accounts): void
 {
-    // Unlike upstream, the keys are integers whatever the input's keys: setItems() renumbers them.
+    // setItems() renumbers the input keys.
     $paginator = new CursorPaginator($accounts, 15);
     assertType('Hypervel\Pagination\CursorPaginator<int, App\Account, Hypervel\Support\Collection<(int|string), mixed>>', $paginator);
 

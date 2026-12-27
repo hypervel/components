@@ -13,8 +13,6 @@ class FromRouteParameterTest extends TestCase
 {
     use BindsRouteParameters;
 
-    // Spatie's FromRouteParameter is not included; Hypervel's RouteParameter contextual attribute reads the current route.
-
     public function testItCanGetARouteParameter(): void
     {
         $request = $this->bindRouteParameters(['parameter' => 'test']);
@@ -35,8 +33,7 @@ class FromRouteParameterTest extends TestCase
 
     public function testReadsTheCurrentRouteWhenThePayloadIsNotARequest(): void
     {
-        // Upstream's 'wont replace a route parameter if the payload is not a request': it reads the route only from a
-        // request payload, while a contextual value comes from the current request and wins.
+        // Route values come from the current request even when the payload is an array.
         $this->bindRouteParameters(['parameter' => 'route']);
 
         $dataClass = new class('') extends Data {

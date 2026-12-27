@@ -28,11 +28,10 @@ function test(Collection $users, Builder $q): void
     assertType('mixed', $users->probeUse());
     assertType('array{mixed, bool, string}', $users->probeArrowCapture('a'));
     assertType('mixed', $users->probeSameLineA());
-    // Hypervel: the registered closure is nested in another on its lines, so its declared signature is used.
+    // The nested closures share source lines, so only the declared signature is available.
     assertType('mixed', $users->probeNested());
-    // Hypervel: the body is read with the names of where the closure is written.
     assertType("array{string, 'local', 'Hypervel\\\\Tests\\\\PHPStan\\\\Fixtures\\\\Macros', 'Hypervel\\\\Support\\\\Collection'}", $users->probeLexical());
-    // Hypervel: __CLASS__ names the class the closure is written in, not the macro's class, so the declared signature is used.
+    // __CLASS__ refers to the class where the closure was written.
     assertType('mixed', $users->probeLexicalClass());
     assertType('int', $users->probeFirstClass('abc'));
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', $q);
@@ -40,7 +39,6 @@ function test(Collection $users, Builder $q): void
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', $q->probeBuilderThis());
     assertType('App\User|null', $q->probeBuilderFirst());
     assertType('App\User|null', User::query()->probeBuilderFirst());
-    // Hypervel: a static model call forwards to a builder of that model.
     assertType('App\User|null', User::probeBuilderFirst());
     assertType('Hypervel\Support\Stringable', Str::probeStr('a'));
     assertType('Hypervel\Support\Collection<int, App\User>', $users->probeTypedThis());

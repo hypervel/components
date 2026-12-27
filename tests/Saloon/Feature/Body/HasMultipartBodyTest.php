@@ -83,8 +83,7 @@ class HasMultipartBodyTest extends TestCase
 
         $asserted = false;
 
-        // The boundary content type is added when the body is prepared, after request middleware runs, so it always
-        // matches the final body. The upstream middleware assertion is therefore made on the sent request.
+        // Check the sent request because the boundary is set after request middleware runs.
         Http::fake(function (HttpRequest $httpRequest) use (&$asserted): PromiseInterface {
             $contentType = $httpRequest->header('Content-Type')[0];
             $body = $httpRequest->body();

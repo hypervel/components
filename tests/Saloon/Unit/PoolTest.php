@@ -61,11 +61,6 @@ use function ksort;
 use function max;
 use function usleep;
 
-// Pools send through coroutines, so send() returns the successful responses instead of a promise to wait on, and
-// handlers record what they receive for assertions afterwards. Connectors take no mock client, so the global fake
-// stands in for upstream's connector client.
-// REMOVED: Unit/AsyncRequestTest - sendAsync() is not ported. Its success, error-response and connection-error cases
-// map to Feature/PoolTest, and its then() chaining cases only test promises.
 class PoolTest extends TestCase
 {
     use VerifiesDoubles;

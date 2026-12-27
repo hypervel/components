@@ -830,7 +830,6 @@ class HandleExceptionsTest extends TestCase
         $this->assertTrue($handler->hasWarningRecords());
     }
 
-    // REMOVED: forgetApp() is deprecated; flushState() owns application cleanup.
     public function testHandlerForgetsPreviousApp(): void
     {
         $instance = $this->handleExceptions();

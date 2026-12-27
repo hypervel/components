@@ -15,8 +15,6 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Passport\Fixtures\User;
 
-// REMOVED: ImplicitGrantTest and PasswordGrantTest cover omitted legacy grants; use authorization code with PKCE or device authorization.
-// REMOVED: AuthorizedAccessTokenControllerTest, ClientControllerTest, PersonalAccessTokenControllerTest and ScopeControllerTest cover the deprecated JSON API; use model relations and application-owned routes.
 abstract class PassportTestCase extends TestCase
 {
     use LazilyRefreshDatabase;

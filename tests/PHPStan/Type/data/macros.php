@@ -79,17 +79,15 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
     assertType('string', ModelWithMacroNamedScope::globalCustomMacro(b: 99));
     assertType('string', ModelWithMacroNamedScope::query()->globalCustomMacro(b: 99));
 
-    // Unlike upstream, Eloquent discards a forwarded query macro's result and returns the builder, which a relation
-    // returns as itself. Builder::__callStatic() runs only the builder's own global macros, so the query macro is
-    // called on a builder instance here; upstream's static PostBuilder::globalCustomDatabaseQueryMacro() is an error.
+    // Only an instance forwards query macros. It discards the query macro's result
+    // and returns the builder, so a relation returns itself.
     assertType('string', QueryBuilder::globalCustomDatabaseQueryMacro(b: 99));
     assertType('App\PostBuilder<App\Post>', Post::globalCustomDatabaseQueryMacro(b: 99));
     assertType('App\PostBuilder<App\Post>', Post::query()->globalCustomDatabaseQueryMacro(b: 99));
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', User::first()->accounts()->globalCustomDatabaseQueryMacro(b: 99));
 
     assertType('string|null', Route::facadeMacro());
-    // Hypervel: this app's untyped passport guard leaves the current guard unknown, so no guard macro is
-    // available through Auth. auth-guards.php covers typed guards.
+    // The untyped Passport guard prevents assuming any guard macro is available through Auth.
     assertType('*ERROR*', Auth::sessionGuardMacro());
     assertType('*ERROR*', Auth::requestGuardMacro());
 
@@ -196,14 +194,12 @@ function testClassesOverridingMacroableCall(
     View $view,
 ): void {
     assertType('Hypervel\Contracts\Cache\Store', $cacheRepository->cacheRepositoryMacro());
-    // Hypervel: Schedule::events() returns a list.
     assertType('list<Hypervel\Console\Scheduling\Event>', $schedule->scheduleMacro());
     assertType('string', $databaseManager->databaseManagerMacro());
     assertType('Hypervel\Database\Eloquent\Factories\Factory', $eloquentFactory->eloquentFactoryMacro());
     assertType('Hypervel\Database\Eloquent\Model', $relation->relationMacro());
     assertType('Hypervel\Database\Query\Builder', $queryBuilder->queryBuilderMacro());
     assertType('string', $filesystemAdapter->filesystemAdapterMacro());
-    // Hypervel: PendingRequest is generic over whether it sends asynchronously.
     assertType('Hypervel\Http\Client\PendingRequest<false>', $httpClientFactory->httpClientFactoryMacro());
     assertType('Hypervel\Support\Collection<(int|string), mixed>', $httpClientResponse->httpClientResponseMacro());
     assertType('Hypervel\Http\RedirectResponse', $redirectResponse->redirectResponseMacro());
@@ -249,8 +245,8 @@ function enumDefaultValue(): void
     assertType('string', Builder::macroWithEnumDefaultValue());
 }
 
-// Hypervel: Builder::__callStatic() binds a global macro to the builder and registers a mixin's methods, returning
-// null. Builder::__call() calls a local macro unbound, and an instance mixin() reaches the query's, as a model's does.
+// Static calls bind global macros to the builder. Local macros run unbound,
+// and instance mixin() calls reach the query.
 function builderRegistration(Post $post): void
 {
     Builder::macro('globalRegistration', function () {
@@ -282,7 +278,7 @@ class LocalMacroProvider
     }
 }
 
-// Hypervel: @method tags type Request's macros, and MacroThrowTypeExtension adds the macros' exceptions.
+// @method tags declare the signature. MacroThrowTypeExtension adds the exceptions.
 function taggedMacros(Request $request, NativeValidateRequest $nativeRequest, CustomCallHandler $handler): void
 {
     assertType('array<mixed>', $request->validate([]));
@@ -326,7 +322,7 @@ function taggedMacros(Request $request, NativeValidateRequest $nativeRequest, Cu
     assertVariableCertainty(TrinaryLogic::createMaybe(), $handled);
 }
 
-// Hypervel: Macroable calls invokable macros directly, both ways, and passes every macro its argument values.
+// Macroable invokes callable objects directly and forwards argument values.
 function callableMacros(MacroHost $host): void
 {
     $value = 1;

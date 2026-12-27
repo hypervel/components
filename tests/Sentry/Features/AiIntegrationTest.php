@@ -274,8 +274,6 @@ class AiIntegrationTest extends TestCase
         $this->assertEquals('conv-abc-123', $data['gen_ai.conversation.id']);
     }
 
-    // REMOVED: AiProviderUrlResolverTest; step events identify model calls without URL matching.
-
     public function testHttpClientSpanIsNestedWithinChatSpan(): void
     {
         $this->resetApplicationWithConfig(['sentry.tracing.http_client_requests' => true]);

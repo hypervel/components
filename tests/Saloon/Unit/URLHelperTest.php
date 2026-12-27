@@ -16,7 +16,6 @@ use JsonSerializable;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-// Upstream's URLHelper maps to UrlResolver, which joins and validates URLs and merges query parameters.
 class URLHelperTest extends TestCase
 {
     #[DataProvider('urlsToJoin')]
@@ -27,9 +26,6 @@ class URLHelperTest extends TestCase
 
     /**
      * Get the base URLs and endpoints to join.
-     *
-     * Upstream's last case joins an empty base URL and a relative endpoint into "/google.com/search", which cannot
-     * be sent, so it is rejected instead (see testEmptyBaseUrlRequiresAnAbsoluteHttpEndpoint).
      *
      * @return array<int, array{string, string, string}>
      */
@@ -103,8 +99,7 @@ class URLHelperTest extends TestCase
         $connector->createPendingRequest($request)->uri();
     }
 
-    // Upstream parses the existing URL query into an array and rebuilds it. Hypervel keeps the existing pairs as
-    // written and only replaces the names being merged, so this dataset checks what is kept.
+    // Query pairs outside the merge must retain their original encoding.
     #[DataProvider('existingQueries')]
     public function testTheUrlHelperCanParseAVarietyOfQueryParameters(string $query, string $expected): void
     {
@@ -297,8 +292,6 @@ class URLHelperTest extends TestCase
     }
 }
 
-// Upstream sets the public $allowBaseUrlOverride property on a connector instance. Hypervel connectors are
-// read-only and declare it by overriding allowsBaseUrlOverride().
 class AllowsBaseUrlOverrideConnector extends TestConnector
 {
     /**

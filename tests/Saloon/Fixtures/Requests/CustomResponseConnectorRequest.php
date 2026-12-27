@@ -7,8 +7,6 @@ namespace Hypervel\Tests\Saloon\Fixtures\Requests;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Request;
 
-// Upstream's HasTestHandler plugin adds Guzzle handler middleware through the connector's sender, which Hypervel
-// connectors do not have, and no test using this request reads its header.
 class CustomResponseConnectorRequest extends Request
 {
     /**

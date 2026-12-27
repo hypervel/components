@@ -7,8 +7,7 @@ namespace Hypervel\Tests\Integration\Database\MySql;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-// Laravel's counterpart is DatabaseEmulatePreparesMySqlConnectionTest. Hypervel emulates
-// prepares by default, so the parent covers that mode and this class covers the other one.
+// The parent covers emulated prepares, the default connection mode.
 #[RequiresPhpExtension('pdo_mysql')]
 class DatabaseNativePreparesMySqlConnectionTest extends DatabaseMySqlConnectionTest
 {

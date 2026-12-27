@@ -399,8 +399,7 @@ class ScheduleListCommandTest extends TestCase
 
     public function testDisplayScheduleKeepsTheRawExpressionInItsEvaluationTimezone(): void
     {
-        // REMOVED: Laravel's display-only cron timezone converter cannot preserve
-        // every combination of cron syntax, month boundaries and daylight-saving changes.
+        // Rewriting cron expressions for display can change their meaning across DST and month boundaries.
         $this->schedule->command('inspire')->cron('0 1-23/2 * * *')->timezone('UTC');
 
         $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
@@ -628,7 +627,6 @@ class FooCall
     {
     }
 
-    // Static so the pair is callable; upstream's non-static method only passes because the event is never run.
     public static function fooFunction(): void
     {
     }

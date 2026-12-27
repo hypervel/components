@@ -22,8 +22,6 @@ class PartialTreeTest extends TestCase
 
     /**
      * Provide partial paths and the selections they compile to.
-     *
-     * Spatie's empty and invalid rows are rejected instead; see invalidPathProvider().
      */
     public static function partialsProvider(): array
     {
@@ -36,8 +34,6 @@ class PartialTreeTest extends TestCase
             'nested star' => ['struct.*', ['struct.*']],
         ];
     }
-
-    // REMOVED: Spatie's pointer system tests. Paths compile into an immutable tree navigated with child(), so there is no pointer to advance or roll back.
 
     /**
      * Test paths compile into one reusable nested selection.

@@ -14,8 +14,7 @@ use Hypervel\Tests\Saloon\Cache\Fixtures\Requests\HypervelCachedUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\TestCase;
 
-// The request selects the framework file store with cacheStore() in place of the plugin's Laravel cache driver. The
-// store uses a temporary directory, so cached responses are serialized to disk and read back.
+// A temporary file store exercises serialization on both cache writes and reads.
 class HypervelCacheDriverTest extends TestCase
 {
     /**

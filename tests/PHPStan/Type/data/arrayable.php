@@ -9,9 +9,6 @@ use Hypervel\Support\Collection;
 
 use function PHPStan\Testing\assertType;
 
-// Hypervel: Arrayable takes the array type as its single template argument, so upstream's Laravel 13
-// Arrayable<TKey, TValue> annotations are written as Arrayable<array<TKey, TValue>>.
-
 /** @implements Arrayable<array{score: int, label?: string}> */
 final class Scores implements Arrayable
 {
@@ -20,8 +17,6 @@ final class Scores implements Arrayable
         return ['score' => 42];
     }
 }
-
-// REMOVED: LegacyScores, upgrade() and compatible(); they cover normalizing the Laravel 13 form, which Hypervel's contract does not accept.
 
 /**
  * @param Arrayable<array<string, int>> $keyed
@@ -39,11 +34,8 @@ function types(Arrayable $keyed, Arrayable $shaped, Arrayable $list): void
     assertType('Hypervel\Support\Collection<int, string>', collect($list));
     assertType('Hypervel\Support\Collection<string, int>', new Collection($keyed));
     assertType('Hypervel\Support\Collection<string, int|string>', new Collection($shaped));
-    // Unlike upstream, combine() keys the result by this collection's values when they are array keys.
     assertType('Hypervel\Support\Collection<string, int>', collect(['score'])->combine($keyed));
 }
-
-// REMOVED: the Arrayable<*, int> and Arrayable<string, *> boundaries; they use the Laravel 13 form.
 
 /**
  * @param Arrayable $untyped
@@ -54,7 +46,6 @@ function boundaries(Arrayable $untyped, ?Arrayable $nullable): void
     assertType('array<mixed>', $untyped->toArray());
     assertType('array{score: int}|null', $nullable?->toArray());
     assertType('array<int, mixed>', collect([new Scores()])->toArray());
-    // Unlike upstream, a paginator's array is keyed by its metadata names.
     assertType('array<string, mixed>', (new Paginator([new Scores()], 10))->toArray());
     $objects = collect([new Scores()]);
     assertType('Hypervel\Support\Collection<int, ArrayableTypes\Scores>', collect($objects));

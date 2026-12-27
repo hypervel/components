@@ -36,7 +36,7 @@ function upsertInvalidRowsWithIntKeys(array $rows): void
     User::query()->upsert($rows, 'email');
 }
 
-// Hypervel: PDO binds resource values as large objects.
+// PDO binds resources as large objects.
 /** @param resource $name */
 function upsertResourceValue($name): void
 {

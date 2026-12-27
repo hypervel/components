@@ -40,7 +40,6 @@ use function substr_count;
 
 // authorizationUrl() returns the URL with its paired state, replacing getAuthorizationUrl() and getState(). Connectors
 // take no mock client, so sends are faked through Saloon::fake(), and changed configuration is passed to the connector.
-// Upstream's global clock is the framework Date clock.
 class AuthCodeFlowConnectorTest extends TestCase
 {
     public function testYouCanGetTheRedirectUrlFromAConnector(): void
@@ -561,7 +560,7 @@ class AuthCodeFlowConnectorTest extends TestCase
         }
     }
 
-    // The user request has no body, so unlike upstream it sends no form Content-Type.
+    // The bodyless user request needs no form Content-Type.
     public function testYouCanGetTheUserFromAnOauthConnector(): void
     {
         $mockClient = new MockClient([

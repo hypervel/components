@@ -635,7 +635,6 @@ class PartialsTest extends TestCase
             'id' => 42,
             'simple' => Lazy::create(fn (): SimpleData => SimpleData::from('A')),
             'dataCollection' => Lazy::create(fn (): DataCollection => SimpleData::collect(['B', 'C'], DataCollection::class)),
-            // Upstream persists the model; reading it through the lazy property needs no database.
             'fakeModel' => Lazy::create(fn (): FakeModel => FakeModel::factory()->make([
                 'string' => 'lazy',
             ])),
@@ -1127,7 +1126,6 @@ class PartialsTest extends TestCase
 
         $request = Request::create('/', 'GET', $includes === null ? [] : ['include' => $includes]);
 
-        // Hypervel applies the allowed paths to the transformation, rather than returning upstream's PartialsCollection.
         $context = $this->app->make(RequestQueryStringPartialsResolver::class)
             ->resolve($data, $request, TransformationContextFactory::create())
             ->get($data);

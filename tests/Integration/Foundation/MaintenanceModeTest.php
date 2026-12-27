@@ -241,8 +241,6 @@ class MaintenanceModeTest extends TestCase
         $response->assertJson(['message' => 'Service Unavailable']);
     }
 
-    // REMOVED: The maintenance.php stub test; requests reach the already-booted worker's middleware.
-
     public function testDownCommandPrerendersTemplateIntoMaintenancePayload(): void
     {
         file_put_contents(resource_path('views/errors/503.blade.php'), 'Rendered {{ $retryAfter }}');

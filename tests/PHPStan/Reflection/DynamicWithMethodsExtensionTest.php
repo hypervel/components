@@ -80,7 +80,7 @@ class DynamicWithMethodsExtensionTest extends PHPStanTestCase
         $this->assertTrue($methodReflection->hasSideEffects()->yes());
         $this->assertCount(1, $parametersAcceptor->getParameters());
         $this->assertSame('mixed', $parametersAcceptor->getParameters()[0]->getType()->describe(VerbosityLevel::value()));
-        // Hypervel: the method returns the receiver's own type, keeping its template types.
+        // Preserve the receiver's template arguments.
         $this->assertSame('static(' . $className . ')', $parametersAcceptor->getReturnType()->describe(VerbosityLevel::value()));
     }
 

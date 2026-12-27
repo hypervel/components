@@ -58,7 +58,7 @@ class ConversionLimitsTest extends TestCase
     }
 
     /**
-     * Retain upstream's nested-reference boundaries and cover mapping children.
+     * Check nested references and mapping children.
      */
     public static function expansionLimits(): iterable
     {

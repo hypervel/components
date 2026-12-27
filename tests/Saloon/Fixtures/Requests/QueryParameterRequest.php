@@ -14,8 +14,6 @@ class QueryParameterRequest extends Request
      */
     protected Method $method = Method::GET;
 
-    // Upstream's $connector property is removed: the request does not use HasConnector, so nothing reads it.
-
     /**
      * Create a new request instance.
      */

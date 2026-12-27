@@ -13,8 +13,6 @@ use Hypervel\Tests\Data\TestCase;
 
 class FromAuthenticatedUserTest extends TestCase
 {
-    // Spatie's FromAuthenticatedUser is not included; Hypervel's CurrentUser contextual attribute supplies the user.
-
     /**
      * Define the additional guard used by the guard test.
      */
@@ -74,7 +72,7 @@ class FromAuthenticatedUserTest extends TestCase
 
     public function testWillNotSetTheUserPropertyWhenNotLoggedIn(): void
     {
-        // Upstream leaves the property unset; a contextual value always wins, so a guest is null.
+        // Context wins over the payload even when the user is a guest.
         $dataClass = new class(null) extends Data {
             /**
              * Create the data object from the current user.

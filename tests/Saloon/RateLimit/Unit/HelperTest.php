@@ -16,9 +16,8 @@ use function date_default_timezone_get;
 use function date_default_timezone_set;
 use function str_repeat;
 
-// Upstream's RetryAfterHelper is the parsing inside HasRateLimits::resolveRateLimitCooldown(), so these cases read
-// it through the public resolveRateLimitCooldownFor(). Hypervel accepts only delay-seconds and the RFC 9110
-// HTTP-date formats, so a value strtotime() would read, such as an ISO date, gets the 60-second default.
+// Retry-After accepts delay seconds and RFC 9110 dates. An ISO date can parse
+// with strtotime() but must still use the default cooldown.
 class HelperTest extends TestCase
 {
     /**
@@ -96,13 +95,6 @@ class HelperTest extends TestCase
             date_default_timezone_set($previousTimezone);
         }
     }
-
-    // REMOVED: the limit helper clones the limits - rate-limit policies are immutable, so the configured policies
-    // are never changed (RateLimiter/LimitTest::testFluentModifiersReturnImmutableCopies).
-
-    // REMOVED: the limit helper throws an exception if two of the same limits have the same name - identical
-    // policies share one state and charge it once each, as RateLimiter/Fixtures/RateLimiterStoreContract's
-    // repeated-key case shows.
 
     /**
      * Get the cooldown a 429 with the given Retry-After header gives at a UTC time.

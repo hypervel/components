@@ -1118,7 +1118,6 @@ class BroadcastManagerTest extends TestCase
         $this->assertNotSame($instance1, $instance2);
     }
 
-    // REMOVED: FrankenPHP's in-process hub may resolve without a URL; Hypervel always publishes over HTTP.
     public function testMercureRequiresAUrl(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -1577,9 +1576,6 @@ class BroadcastManagerTest extends TestCase
         $this->assertJwtSignedWith($hub->getProvider()->getJwt(), str_repeat('b', 32));
     }
 
-    // REMOVED: FrankenPHP's in-process hub, missing-URL fallback and mercure_publish fixture are unsupported on Swoole.
-    // The shared audience cases are retained against the remote hub below.
-
     #[DataProvider('mercureAudienceProvider')]
     public function testMercureAudience(string $appUrl, array $config, string|array $audience, ?string $publishAudience = null): void
     {
@@ -1648,7 +1644,7 @@ class BroadcastManagerTest extends TestCase
             }
 
             /**
-             * Supply the application's audience through the upstream extension point.
+             * Supply the application's audience.
              */
             protected function mercureClaims(array $config): array
             {

@@ -18,8 +18,6 @@ use function array_map;
 use function array_merge;
 use function range;
 
-// REMOVED: async(), isAsyncPaginationEnabled() and iterating promises. Pages are sent concurrently in coroutines by
-// pool(), which returns the responses keyed by page position, so these cases traverse through pool().
 class AsyncPaginationTest extends PaginationTestCase
 {
     public function testYouCanPaginateAsynchronouslyThroughManyPagesOfResultsWithPagedPagination(): void

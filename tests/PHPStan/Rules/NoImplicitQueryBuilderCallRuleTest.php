@@ -60,7 +60,7 @@ class NoImplicitQueryBuilderCallRuleTest extends RuleTestCase
                 ["Call to static method NoImplicitQueryBuilderCall\\User::active() is forwarded to the query builder.\n    💡 Use NoImplicitQueryBuilderCall\\User::query()->active() instead.", 131],
                 ["Call to static method NoImplicitQueryBuilderCall\\User::find() is forwarded to the query builder.\n    💡 Use NoImplicitQueryBuilderCall\\User::query()->find() instead.", 133],
                 ["Call to method NoImplicitQueryBuilderCall\\User::where() is forwarded to the query builder.\n    💡 Use newQuery()->where() instead.", 148],
-                // Hypervel: a where{Column} call is forwarded as a dynamic where whatever the column, which ModelPropertyColumnRule checks.
+                // ModelPropertyColumnRule checks the column separately from forwarding.
                 ["Call to static method NoImplicitQueryBuilderCall\\User::whereNonexistentColumn() is forwarded to the query builder.\n    💡 Use NoImplicitQueryBuilderCall\\User::query()->whereNonexistentColumn() instead.", 153],
                 ["Call to method NoImplicitQueryBuilderCall\\User::whereNonexistentColumn() is forwarded to the query builder.\n    💡 Use newQuery()->whereNonexistentColumn() instead.", 154],
                 ["Call to static method NoImplicitQueryBuilderCall\\User::where() is forwarded to the query builder.\n    💡 Use NoImplicitQueryBuilderCall\\User::query()->where() instead.", 160],
@@ -89,8 +89,7 @@ class NoImplicitQueryBuilderCallRuleTest extends RuleTestCase
             ],
         ];
 
-        // Hypervel: a model that forwards the call differently from Model would get another query, while a
-        // custom newQuery() runs in both forms.
+        // Custom forwarding can change the query, but both forms call newQuery().
         yield 'customized forwarding' => [
             'no-implicit-query-builder-call-forwarding.php',
             [

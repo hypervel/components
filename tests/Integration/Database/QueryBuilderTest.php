@@ -477,8 +477,8 @@ class QueryBuilderTest extends DatabaseTestCase
             ],
         ], $sql->wheres);
 
-        // Unlike Laravel, the query is compared instead of run: MySQL 8.0.16+ rejects the
-        // malformed date once emulated prepares inline it, where native prepares match no rows.
+        // Compare the generated query. MySQL can reject an inlined malformed date with
+        // emulated prepares while native prepares simply match no rows.
         $this->assertSame(DB::table('posts')->whereDate('created_at', '=', '? OR 1=1')->toSql(), $sql->toSql());
         $this->assertSame(['? OR 1=1'], $sql->getBindings());
     }

@@ -6,8 +6,7 @@ use App\User;
 
 use function PHPStan\Testing\assertType;
 
-// Unlike upstream, email reads as mixed because User's untyped email() accessor takes effect, and
-// an unknown key reads as mixed because it can be a selected alias.
+// Both an untyped accessor and an unknown key that could be a selected alias read as mixed.
 function test(User $user): void
 {
     assertType('array{name: string, email: mixed}', $user->only('name', 'email'));

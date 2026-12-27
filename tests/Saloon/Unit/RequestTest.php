@@ -34,8 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class RequestTest extends TestCase
 {
-    // Upstream asserts the pending request's mock client. Hypervel selects the mock client when the request is
-    // sent, so these cases check the request's client and the response that sending produces.
+    // The client is selected when the request is sent.
     public function testIfYouDontPassInAMockClientToTheSaloonRequestItWillNotBeInMockingMode(): void
     {
         Http::fake();
@@ -157,7 +156,6 @@ class RequestTest extends TestCase
 
     public function testARelativeEndpointCannotBeJoinedToAnEmptyBaseUrl(): void
     {
-        // Upstream's last join case returns the unsendable relative URL "/google.com/search".
         $request = (new CustomEndpointRequest)->setEndpoint('google.com/search');
         $pendingRequest = (new CustomBaseUrlConnector)->createPendingRequest($request);
 

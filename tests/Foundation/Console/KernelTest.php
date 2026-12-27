@@ -286,7 +286,7 @@ PHP);
             }
 
             /**
-             * Load commands the way a Laravel application kernel does.
+             * Load commands through the application kernel.
              */
             protected function commands(): void
             {

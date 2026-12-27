@@ -34,8 +34,6 @@ class QueueServiceProviderTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: DynamoDbFailedJobProviderTest; DynamoDB failed-job storage is unsupported.
-
     public function testEachResolutionIsolatesTheRunningCommand(): void
     {
         $handler = $this->app->make(CallQueuedHandler::class);

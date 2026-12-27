@@ -55,7 +55,6 @@ class GuardTest extends TestCase
             'fake-passport' => ['driver' => 'passport', 'provider' => 'users'],
         ]);
 
-        // The auth manager's guard() return type rejects upstream's stdClass, so use a guard without client().
         Auth::shouldReceive('guard')->once()->with('fake-passport')->andReturn(Double::for(GuardContract::class)->strict());
 
         $this->assertNull(Guard::getPassportClient('web'));

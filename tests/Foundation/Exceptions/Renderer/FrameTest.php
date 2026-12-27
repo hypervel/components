@@ -55,7 +55,6 @@ class FrameTest extends TestCase
 
     public static function unixFileDataProvider(): iterable
     {
-        // REMOVED: 'internal function' and 'unknown file' cases - the renderer only builds frames that have a file
         yield 'file with base path' => [
             ['file' => '/path/to/your-app/app/Http/Controllers/UserController.php', 'line' => 10],
             '/path/to/your-app',
@@ -72,9 +71,6 @@ class FrameTest extends TestCase
             'modules/app/File.php',
         ];
     }
-
-    // REMOVED: test_it_normalizes_file_path_on_windows - covers native Windows only
-    // REMOVED: windowsFileDataProvider - covers native Windows only
 
     #[DataProvider('unixIsFromVendorDataProvider')]
     public function testItDeterminesIfFrameIsFromVendorOnUnix(array $frameData, string $basePath, bool $expected): void
@@ -119,9 +115,6 @@ class FrameTest extends TestCase
             false,
         ];
     }
-
-    // REMOVED: test_it_determines_if_frame_is_from_vendor_on_windows - covers native Windows only
-    // REMOVED: windowsIsFromVendorDataProvider - covers native Windows only
 
     public function testGeneratedProxyFramesAreClassifiedByTheirSourceFile(): void
     {

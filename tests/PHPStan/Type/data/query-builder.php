@@ -48,11 +48,10 @@ function test(): void
 
     assertType('Hypervel\Database\Query\Builder', $builder);
 
-    // Unlike upstream, the query builder's TValue types a found row.
     assertType('stdClass|null', DB::table('users')->find(1, [DB::raw('email_verified_at')]));
     assertType('mixed', DB::table('users')->aggregate('sum', [DB::raw('id')]));
     assertType('float|int', DB::table('users')->numericAggregate('sum', [DB::raw('id')]));
-    // Unlike upstream, these are not numeric strings: PostgreSQL returns interval and money results as text.
+    // PostgreSQL returns interval and money results as text.
     assertType('float|int|string', DB::table('users')->sum(DB::raw('id')));
     assertType('float|int|string|null', DB::table('users')->avg(DB::raw('id')));
     assertType('float|int|string|null', DB::table('users')->average(DB::raw('id')));

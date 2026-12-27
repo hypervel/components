@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-// The rows Spatie's RulesTest checks each validation attribute against: the rule it compiles to and the attribute
-// RuleNormalizer rebuilds from that rule. Kept as functions so it can be compared with upstream's dataset.
+// Each row pairs the compiled rule with the attribute RuleNormalizer rebuilds from it.
 
 namespace Hypervel\Tests\Data\Fixtures\RulesDataset;
 

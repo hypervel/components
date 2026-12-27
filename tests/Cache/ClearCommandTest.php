@@ -143,8 +143,6 @@ class ClearCommandTest extends TestCase
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 
-    // REMOVED: real-time facade cleanup tests; Hypervel supports explicit facades only.
-
     public function testClearWillFlushAopProxyDirectory(): void
     {
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);

@@ -40,7 +40,6 @@ class QueryParameterTest extends TestCase
     {
         $request = new QueryParameterConnectorRequest;
 
-        // Upstream's set() replaces every parameter; removing the defaults before adding is the equivalent.
         $request->withoutQueryParameters(array_keys($request->queryParameters()))->withQueryParameters([
             'sort' => 'nickname',
         ]);
@@ -64,7 +63,6 @@ class QueryParameterTest extends TestCase
     {
         $request = new OverwrittenQueryParameterConnectorRequest;
 
-        // Upstream sends this through a connector without query parameters, so nothing is overwritten.
         $query = $this->send(new QueryParameterConnector, $request)->pendingRequest()->queryParameters();
 
         $this->assertSame(['sort' => 'date_of_birth'], $query);
@@ -76,7 +74,6 @@ class QueryParameterTest extends TestCase
 
         $request->withQueryParameters(['sort' => 'custom_field']);
 
-        // Upstream sends this through a connector without query parameters, so nothing is overwritten.
         $query = $this->send(new QueryParameterConnector, $request)->pendingRequest()->queryParameters();
 
         $this->assertSame(['sort' => 'custom_field'], $query);

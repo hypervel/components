@@ -43,6 +43,6 @@ function testMapWithKeys(array $items, array $users): void
     assertType('array<int, string>', Arr::mapWithKeys($items, static fn (int $value, string $key): array => [$value => $key]));
 
     assertType("array<'total', int>", Arr::mapWithKeys($items, static fn (int $value): array => ['total' => $value]));
-    // Unlike upstream, the key is the name column: User::email() is an accessor Eloquent applies, so email reads as its untyped callback.
+    // Use name as the key because User::email() has an untyped accessor.
     assertType('array<string, App\User>', Arr::mapWithKeys($users, static fn (User $user): array => [$user->name => $user]));
 }

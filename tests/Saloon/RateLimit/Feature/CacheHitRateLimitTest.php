@@ -13,9 +13,7 @@ use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\CachedUserRequest;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Upstream simulates the cache plugin with request middleware returning a fake response. Hypervel reads the cache
-// before rate limiting, so these cases send a cacheable request instead. Saloon fakes consume no capacity, so real
-// requests are faked with Http::fake(), and the limits are inspected with Saloon::inspectRateLimit().
+// Cache hits bypass rate limiting. Fake the HTTP transport because a Saloon fake would also bypass it.
 class CacheHitRateLimitTest extends TestCase
 {
     /**

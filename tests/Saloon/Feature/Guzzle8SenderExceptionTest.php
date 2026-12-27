@@ -57,8 +57,6 @@ class Guzzle8SenderExceptionTest extends TestCase
         ];
     }
 
-    // REMOVED: the sendAsync() case. Coroutine pools replace promises.
-
     public function testGuzzle8NetworkFailuresParticipateInConnectorRetries(): void
     {
         $attempts = 0;

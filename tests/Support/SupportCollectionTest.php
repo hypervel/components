@@ -1112,8 +1112,6 @@ class SupportCollectionTest extends TestCase
         $this->assertEquals([1, 2, '', null, false, [], 'name'], $c->add('name')->values()->all());
     }
 
-    // REMOVED: Tests for Laravel's deprecated containsOneItem() and containsManyItems(); use hasSole() and hasMany().
-
     public function testIterable(): void
     {
         $c = new Collection(['foo']);
@@ -2258,7 +2256,7 @@ class SupportCollectionTest extends TestCase
     /**
      * Provide each implementation of unique().
      *
-     * The eager loop, the lazy one, and Laravel's, which a class that customizes filtering keeps.
+     * Include the fallback for collections that override filtering.
      */
     public static function uniqueImplementationProvider(): array
     {

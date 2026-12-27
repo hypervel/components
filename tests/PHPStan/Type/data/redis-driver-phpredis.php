@@ -9,10 +9,9 @@ use Hypervel\Support\Facades\Redis;
 
 use function PHPStan\Testing\assertType;
 
-// Hypervel: the types are the source's, where a pooled connection may hold a Redis Cluster client.
+// A pooled connection can hold a Redis Cluster client.
 function test(): void
 {
-    // #2251 / #2622 — Laravel PhpRedisConnection pipeline/transaction
     // PhpRedis can refuse MULTI or abort EXEC on a watched-key conflict.
     assertType('array<int, mixed>|false', Redis::pipeline(function ($pipe): void {
         assertType('Redis', $pipe);
@@ -25,8 +24,7 @@ function test(): void
     assertType('Redis', Redis::pipeline());
     assertType('Redis|RedisCluster|false', Redis::transaction());
 
-    // #907 — Laravel set arity (not ext-redis's 2–3 arg set)
-    // Hypervel: SET with the GET option returns the previous decoded value.
+    // SET with GET returns the previous decoded value.
     assertType('mixed', Redis::set('key', 'value', 'EX', 60));
     assertType('mixed', Redis::set('key', 'value', 'EX', 60, 'NX'));
 
@@ -34,7 +32,6 @@ function test(): void
     assertType('bool|Redis|RedisCluster', Redis::hexists('h', 'field'));
     assertType('float|Redis|RedisCluster|false', Redis::zscore('z', 'member'));
 
-    // #2453 — Laravel eval order: script, numKeys, ...args
     assertType('mixed', Redis::eval('return 1', 0));
     assertType('mixed', Redis::eval('return redis.call("get", KEYS[1])', 1, 'mykey'));
 
@@ -51,8 +48,7 @@ function test(): void
 }
 
 /**
- * Hypervel: connections lowercase a command's name before running it, so every casing
- * calls the documented command. A macro is matched by its exact name first.
+ * Macros match exact names before the connection lowercases the command.
  */
 function commandCasing(PhpRedisConnection $held): void
 {
@@ -77,7 +73,7 @@ function commandCasing(PhpRedisConnection $held): void
 }
 
 /**
- * Hypervel: connections that only analyzed files declare, which the booted application never loaded.
+ * These connections are declared only in analyzed files.
  */
 class OwnRegistryConnection extends PhpRedisConnection
 {

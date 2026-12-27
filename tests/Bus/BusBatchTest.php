@@ -499,7 +499,7 @@ class BusBatchTest extends TestCase
         $batch = $batch->add([$job, $secondJob]);
         $this->assertEquals(2, $batch->pendingJobs);
 
-        // Distinct IDs: Laravel records 'test-id' twice, which is one job failing twice, not every job running.
+        // Reusing an ID would simulate one job failing twice.
         $batch->recordFailedJob('first-id', new RuntimeException('Something went wrong.'));
         $batch->recordFailedJob('second-id', new RuntimeException('Something else went wrong.'));
 
@@ -541,7 +541,7 @@ class BusBatchTest extends TestCase
         $batch = $batch->add([$job, $secondJob]);
         $this->assertEquals(2, $batch->pendingJobs);
 
-        // Distinct IDs: Laravel records 'test-id' twice, which is one job failing twice, not every job running.
+        // Reusing an ID would simulate one job failing twice.
         $batch->recordFailedJob('first-id', new RuntimeException('Something went wrong.'));
         $batch->recordFailedJob('second-id', new RuntimeException('Something else went wrong.'));
 

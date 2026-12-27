@@ -225,7 +225,7 @@ class ValidationAttributeTest extends TestCase
     }
 
     /**
-     * Provide the attributes and parameter forms RulesTest's upstream dataset does not cover.
+     * Supply additional attribute and parameter combinations.
      */
     public static function stringRules(): iterable
     {

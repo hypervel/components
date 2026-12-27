@@ -149,8 +149,6 @@ class DevCommandTest extends TestCase
         $this->assertStringContainsString("--stream-buffer-size='0'", $command);
     }
 
-    // REMOVED: The three concurrently command tests cover the Windows-only runner.
-
     public function testEmptyEffectiveCommandListFailsCleanly(): void
     {
         DevCommands::registerDefaults();

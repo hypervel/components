@@ -267,9 +267,6 @@ class AllTaggedCacheTest extends RedisCacheTestCase
         ], $result);
     }
 
-    // REMOVED: Laravel's Predis-cluster per-key read and PhpRedis read-retry tests for tagged many();
-    // Hypervel is phpredis-only and never replays a Redis command after a failure.
-
     public function testManyFiresTaggedManyEvents(): void
     {
         $connection = $this->mockConnection();

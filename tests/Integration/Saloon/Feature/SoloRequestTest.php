@@ -56,9 +56,6 @@ class SoloRequestTest extends TestCase
         $this->assertSame(500, $response->status());
     }
 
-    // REMOVED: "a solo request can be sent asynchronously" and "a asynchronous solo request can handle an exception
-    // property". Coroutine pools replace promises and sendAsync().
-
     /**
      * Get the test server URL.
      */

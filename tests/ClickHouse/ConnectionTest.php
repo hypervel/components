@@ -765,7 +765,7 @@ class ConnectionTest extends TestCase
     }
 
     /**
-     * Supply both terminal streams and Laravel's deferred cursor.
+     * Supply terminal streams and a deferred cursor.
      */
     public static function builderStreamMethods(): iterable
     {

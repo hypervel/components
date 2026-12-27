@@ -15,7 +15,6 @@ class RequestPropertiesTest extends TestCase
     {
         $request = new UserRequest;
 
-        // Request properties are read as arrays and changed through fluent methods instead of upstream's stores.
         $this->assertSame([], $request->headers());
         $this->assertSame([], $request->queryParameters());
         $this->assertSame([], $request->options());

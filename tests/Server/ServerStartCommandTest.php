@@ -29,8 +29,6 @@ class ServerStartCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: ServeCommandLogParserTest; Swoole does not emit PHP's built-in-server request logs.
-
     public function testServeCommandFailsFastWhenRunningInConsoleIsTrue(): void
     {
         $command = new ServerStartCommand($this->app);

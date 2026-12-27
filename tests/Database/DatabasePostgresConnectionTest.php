@@ -85,8 +85,6 @@ class DatabasePostgresConnectionTest extends TestCase
         $this->assertSame(['true', 'false'], $connection->prepareBindings([true, false]));
     }
 
-    // REMOVED: Direct PDO configuration; use a separate named connection for that endpoint.
-
     public function testPrepareBindingsUsesWriteConnectionConfiguration(): void
     {
         $connection = $this->newConnection(emulatePrepares: true);

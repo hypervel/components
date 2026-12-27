@@ -11,9 +11,6 @@ use Hypervel\Tests\Data\TestCase;
 
 class FromContainerPropertyTest extends TestCase
 {
-    // Spatie's FromContainerProperty is not included; Give takes an explicit property path.
-    // REMOVED: 'can get a container property value based upon the property name'; the path is never inferred from the parameter name.
-
     public function testCanGetAUserPropertyValueBasedUponAKeyDefinedInTheAttribute(): void
     {
         $this->app->bind('test', fn (): array => [

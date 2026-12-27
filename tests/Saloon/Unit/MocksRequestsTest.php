@@ -11,7 +11,6 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Connectors are read-only and take no mock client, so the global fake stands in for upstream's connector client.
 class MocksRequestsTest extends TestCase
 {
     public function testYouCanProvideAGlobalMockClientAndAllRequestsWillBeMocked(): void

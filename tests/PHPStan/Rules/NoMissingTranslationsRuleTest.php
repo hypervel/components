@@ -128,7 +128,7 @@ class NoMissingTranslationsRuleTest extends RuleTestCase
 
             ['Translation "trans.uppercase" has not been found.', 50],
             // Line 51 calls another object's trans() method.
-            // REMOVED: line 52's $t() is a JavaScript translation function, whose messages may not come from the lang files.
+            // The JavaScript $t() helper can read translations from outside the application's language files.
             ['Translation "double.underscore.helper.function" has not been found.', 53],
 
             ['Translation "lang.in.html.attribute" has not been found.', 55],

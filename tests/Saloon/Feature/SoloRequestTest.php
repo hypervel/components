@@ -11,7 +11,6 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\SoloRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Upstream's cases send real requests and are in tests/Integration/Saloon/Feature/SoloRequestTest.php.
 class SoloRequestTest extends TestCase
 {
     public function testItSendsAnAbsoluteEndpointThroughTheNormalLifecycle(): void

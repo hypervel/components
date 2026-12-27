@@ -46,16 +46,13 @@ function renumberedKeys(array $list, array $map, array $mixed, User $user): void
     assertType('Hypervel\Database\Eloquent\Collection<0, App\User>', new EloquentCollection([$user]));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', (new EloquentCollection([$user]))->merge([$user]));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', (new EloquentCollection([$user]))->concat([$user]));
-    // Hypervel: the callback returns arrays, so Eloquent's map() and collapse() return a base collection.
+    // Mapping to arrays makes both map() and collapse() return a base collection.
     assertType('Hypervel\Support\Collection<int, App\User>', (new EloquentCollection([$user]))->flatMap(fn (User $user) => [$user, $user]));
 }
 
 function mutations(): void
 {
-    // REMOVED: push(), add(), prepend() and unshift() value widening. Hypervel keeps Laravel's covariant
-    // TValue, and PHPStan 2.3.5 does not widen an already inferred covariant TValue to a new value.
-
-    // Hypervel: prepends a value TValue already admits, so only the key widens.
+    // The value fits TValue, so only the key widens.
     $prependedWithKey = collect(['a' => 1]);
     $prependedWithKey->prepend(1, 'b');
     assertType("Hypervel\Support\Collection<'a'|'b', 1>", $prependedWithKey);

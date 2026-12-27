@@ -41,7 +41,6 @@ class ConfigTest extends TestCase
         ], $request->options());
         $this->assertSame(60, $request->options()['timeout']);
 
-        // Options have no replace-all method, so upstream's set() becomes removing every option and adding the new one.
         $request->withoutOptions(array_keys($request->options()))->withOptions(['debug' => true]);
 
         $this->assertSame(['debug' => true], $request->options());

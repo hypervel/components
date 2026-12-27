@@ -52,6 +52,4 @@ class MailRoundRobinTransportTest extends TestCase
             ->getSymfonyTransport();
         $this->assertInstanceOf(RoundRobinTransport::class, $transport);
     }
-
-    // REMOVED: Laravel 6-style mail configuration; Hypervel uses named mail.mailers entries.
 }

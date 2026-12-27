@@ -26,13 +26,8 @@ use function strtolower;
 use function usleep;
 
 /**
- * Real-wire regression test for the identify divergence from Laravel.
- *
- * Laravel bakes X-Forwarded-For / X-Algolia-UserToken into default client
- * headers at driver-creation time, which breaks on a persistent worker
- * where the engine is cached across requests. Hypervel computes these
- * headers per-call from the current RequestContext and passes them via
- * the searchSingleIndex $requestOptions['headers'] parameter.
+ * Check the headers on the wire. A worker reuses its engine across requests,
+ * so each search must take its IP address and user token from the current request.
  *
  * This test seeds two different requests and verifies that each search's
  * outgoing HTTP request carries its own X-Forwarded-For — captured via

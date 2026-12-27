@@ -314,8 +314,6 @@ class ConcurrencyLimiterTest extends TestCase
         $this->assertSame('done', $result);
     }
 
-    // REMOVED: Predis connection tests; Hypervel supports phpredis only.
-
     public function testReleaseKeyMatchesAcquireKeyOnCluster(): void
     {
         $redis = $this->mockRedis(cluster: true);

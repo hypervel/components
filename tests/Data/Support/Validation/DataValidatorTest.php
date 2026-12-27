@@ -574,7 +574,7 @@ class DataValidatorTest extends TestCase
 
         $this->assertSame('first', $data->value);
 
-        // Without validation, the PHP property name remains a fallback, as in Spatie.
+        // Without validation the PHP property name remains a fallback.
         $this->assertSame('second', MappedValueDataFixture::from(['value' => 'second'])->value);
     }
 
@@ -1565,7 +1565,7 @@ class DataValidatorTest extends TestCase
     }
 
     /**
-     * Test rule introspection retains its upstream array-only payload contract.
+     * Test rule inspection with array payloads.
      */
     public function testRuleIntrospectionAcceptsOnlyArrays(): void
     {
@@ -2660,7 +2660,7 @@ class DataValidatorTest extends TestCase
     }
 
     /**
-     * Test null dependent values retain Laravel Validator semantics through Data.
+     * Test null dependent values through Data validation.
      */
     public function testRequiredUnlessAcceptsNullAndMissingComparedFields(): void
     {

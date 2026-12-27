@@ -509,9 +509,7 @@ class EloquentHasManyThroughTest extends DatabaseTestCase
 
     public function testUpdateOrCreateAffectingWrongModelsRegression(): void
     {
-        // On Laravel 10.21.0, a bug was introduced that would update the wrong model when using `updateOrCreate()`,
-        // because the UPDATE statement would target a model based on the ID from the parent instead of the actual
-        // conditions that the `updateOrCreate()` targeted. This test replicates the case that causes this bug.
+        // The update must target the match, even when the parent ID identifies another row.
 
         $team1 = Team::create();
         $team2 = Team::create();

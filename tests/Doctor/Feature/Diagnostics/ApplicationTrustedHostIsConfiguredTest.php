@@ -157,7 +157,6 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
 
     public function testPassesWhenTheMiddlewareIsEnabledButNoHostPatternResolves(): void
     {
-        // Laravel accepts every host here, so upstream warns. Hypervel rejects every host.
         $this->addPasswordResetRoute();
         config(['app.url' => '']);
         $this->enableTrustedHosts();

@@ -62,9 +62,6 @@ use function str_repeat;
 use function strlen;
 
 // Requests choose a framework cache store with cacheStore() in place of the plugin's cache drivers.
-// REMOVED: Feature/PsrCacheDriverTest - the plugin's PSR cache adapter is not included. Other caches are added as
-// framework cache stores. Its miss, hit and single-entry assertions are covered by
-// testARequestWithTheHasCachingTraitWillCacheTheResponse.
 class CacheTest extends TestCase
 {
     use VerifiesDoubles;
@@ -86,9 +83,6 @@ class CacheTest extends TestCase
 
         Http::preventStrayRequests();
     }
-
-    // REMOVED: "a request with the HasCaching trait will cache the response with a real request" - moved to
-    // Integration/Saloon/Cache/Feature/CacheTest, which sends it to the engine test server.
 
     public function testARequestWithTheHasCachingTraitWillCacheTheResponse(): void
     {
@@ -142,7 +136,6 @@ class CacheTest extends TestCase
         $this->assertSame('Yeehaw', $responseB->header('X-Howdy'));
     }
 
-    // Upstream caches only GET and OPTIONS by default; HEAD and QUERY are also cacheable here.
     public function testItWontCacheOnAnythingOtherThanGetHeadOptionsAndQuery(): void
     {
         $mockClient = new MockClient([
@@ -178,8 +171,6 @@ class CacheTest extends TestCase
         $this->assertSame(['name' => 'Sam'], $responseB->json());
     }
 
-    // Upstream's "a response will not be cached if the response was not 2xx". Redirects are cached there too, so this is
-    // named for the statuses it covers.
     public function testAResponseWillNotBeCachedIfTheResponseWasAClientOrServerError(): void
     {
         $mockClient = new MockClient([
@@ -215,8 +206,7 @@ class CacheTest extends TestCase
         $this->assertSame('https://example.com/moved', $response->header('Location'));
     }
 
-    // Upstream asserts the hashed file name. Cache keys are hashed with the cache scope here, so this checks that the
-    // custom key replaces the request identity: a different query string still reaches the cached response.
+    // A different query string should still hit the same custom cache key.
     public function testACustomCacheKeyCanBeProvidedOnTheResponse(): void
     {
         $mockClient = new MockClient([

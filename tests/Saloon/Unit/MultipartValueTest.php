@@ -43,7 +43,7 @@ class MultipartValueTest extends TestCase
         yield 'string' => ['hello'];
         yield 'integer' => [123];
         yield 'float' => [123.50];
-        // Upstream rejects these. Hypervel accepts Guzzle's field values so withData() can add fields to a multipart body.
+        // withData() can add ordinary form fields to a multipart body.
         yield 'boolean' => [false];
         yield 'null' => [null];
         yield 'empty array' => [[]];

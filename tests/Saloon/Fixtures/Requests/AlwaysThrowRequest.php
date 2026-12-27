@@ -17,8 +17,6 @@ class AlwaysThrowRequest extends Request
      */
     protected Method $method = Method::GET;
 
-    // Upstream's $connector property is removed: the request does not use HasConnector, so nothing reads it.
-
     /**
      * Define the endpoint for the request.
      */

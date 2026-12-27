@@ -352,9 +352,6 @@ class MetricsTest extends IntegrationTestCase
         $this->assertSame('fast', $repository->queueWithMaximumRuntime());
     }
 
-    // REMOVED: Laravel Horizon's null HMGET snapshot test does not apply; PhpRedis returns false fields for a
-    // missing hash, which RedisMetricsRepositoryTest covers.
-
     public function testOmittedRetentionSettingsKeepTheDefaultNumberOfSnapshots(): void
     {
         config()->set('horizon.metrics.trim_snapshots', []);

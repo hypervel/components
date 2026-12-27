@@ -996,6 +996,4 @@ class ServerTest extends TestCase
 
         return $container;
     }
-
-    // REMOVED: testEngineServer — Tests FooServer::getServer() which accepts Swow\Http\Server\Connection in a type union. Pure Swow/coroutine-server test, not applicable to Swoole-only mode.
 }

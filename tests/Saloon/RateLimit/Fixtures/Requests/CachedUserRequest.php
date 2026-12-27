@@ -11,7 +11,6 @@ use Hypervel\Saloon\Cache\Traits\HasCaching;
 use Hypervel\Saloon\Enums\Method;
 use Hypervel\Saloon\Http\Request;
 
-// Stands in for upstream's cache middleware: a cache hit returns before rate limiting is applied.
 final class CachedUserRequest extends Request implements Cacheable
 {
     use HasCaching;

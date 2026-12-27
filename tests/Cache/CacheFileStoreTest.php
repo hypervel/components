@@ -496,7 +496,7 @@ class CacheFileStoreTest extends TestCase
             }
 
             /**
-             * Return a payload with Laravel's remaining lifetime.
+             * Return a payload with 30 seconds left.
              */
             protected function getPayload(string $key): array
             {

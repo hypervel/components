@@ -30,7 +30,7 @@ class FooCommand extends Command
         assertType('array{option: bool, optionWithValue: string|null, disable-event-dispatcher: bool, help: bool, silent: bool, quiet: bool, verbose: bool, version: bool, ansi: bool|null, no-interaction: bool, env: string|null}', $this->options());
         assertType('array{option: bool, optionWithValue: string|null, disable-event-dispatcher: bool, help: bool, silent: bool, quiet: bool, verbose: bool, version: bool, ansi: bool|null, no-interaction: bool, env: string|null}', $this->option());
         assertType('array{option: bool, optionWithValue: string|null, disable-event-dispatcher: bool, help: bool, silent: bool, quiet: bool, verbose: bool, version: bool, ansi: bool|null, no-interaction: bool, env: string|null}', $this->option(null));
-        // Upstream reads shortcuts as options, but option() throws for them and accepts negations.
+        // option() accepts negations but rejects shortcuts.
         assertType('mixed', $this->option('O'));
         assertType('bool', $this->option('option'));
         assertType('string|null', $this->option('optionWithValue'));

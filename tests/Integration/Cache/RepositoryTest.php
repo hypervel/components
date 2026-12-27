@@ -439,7 +439,6 @@ class RepositoryTest extends TestCase
 
         $cache->rememberNullable('k', 60, fn (): null => null);
 
-        // Laravel null-as-absence convention: has() returns false for a stored null.
         $this->assertFalse($cache->has('k'));
         $this->assertTrue($cache->missing('k'));
     }

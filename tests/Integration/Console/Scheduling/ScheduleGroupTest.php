@@ -164,7 +164,6 @@ class ScheduleGroupTest extends TestCase
     public static function groupAttributes(): array
     {
         return [
-            // REMOVED: user(); coroutine tasks share the scheduler's OS user.
             'timezone' => ['timezone', fake()->timezone()],
             'onOneServer' => ['onOneServer', true],
             'environments' => [

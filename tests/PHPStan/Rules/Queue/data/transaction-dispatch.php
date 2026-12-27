@@ -73,7 +73,7 @@ DB::transaction(static function (): void {
     NotifyOwner::dispatchSync(1);
 });
 
-// Hypervel: unlike upstream, Bus::dispatch() is flagged: it queues the job the same way.
+// Bus::dispatch() also queues the job.
 DB::transaction(static function (): void {
     Bus::dispatch(new NotifyOwner(1));
 });
@@ -107,8 +107,8 @@ DB::transaction(static function (): void {
     dispatch(new NotifyOwnerUsingAfterCommitContract());
 });
 
-// Hypervel: unlike upstream, a final beforeCommit() is not flagged: it is a supported way to
-// dispatch inside the transaction.
+// The final beforeCommit() overrides the earlier setting and explicitly
+// requests dispatch inside the transaction.
 DB::transaction(static function (): void {
     QueueableNotifyOwner::dispatch()->afterCommit()->beforeCommit();
     QueueableNotifyOwner::dispatch()->beforeCommit()->afterCommit();
@@ -120,7 +120,7 @@ DB::transaction(attempts: 2, callback: static function (): void {
     NotifyOwner::dispatch(1);
 });
 
-// Hypervel: the connection and driver decide whether the queue waits for the commit.
+// The connection and driver determine whether the queue waits for commit.
 #[Connection('transaction-database')]
 class DatabaseQueuedJob implements ShouldQueue
 {
@@ -352,7 +352,7 @@ DB::connection('pgsql')->transaction(static function () use ($order): void {
     });
 });
 
-// Hypervel: conditional dispatches are flagged too, unless a literal condition never dispatches.
+// A literal condition can rule out dispatch.
 DB::transaction(static function () use ($order): void {
     NotifyOwner::dispatchIf(true, 1);
     NotifyOwner::dispatchUnless(false, 1);

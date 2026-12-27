@@ -70,8 +70,6 @@ class DatabasePostgresSchemaStateTest extends TestCase
         ], $variables);
     }
 
-    // REMOVED: Direct PDO configuration; schema operations use their resolved named connection.
-
     public function testBaseVariablesDoNotExportEmptySslMode(): void
     {
         $connection = Double::for(PostgresConnection::class)->strict();

@@ -46,7 +46,7 @@ class HypervelTest extends TestCase
 
         $this->assertFalse(Sentinel::driver()->authorize($this->createForwardedRequest('202.168.65.217')));
 
-        // Upstream's Docker marker must not let public clients through a loopback proxy.
+        // A Docker marker cannot establish the origin of a request through a loopback proxy.
         (new Filesystem)->put(base_path('.dockerenv'), '');
 
         $this->assertFalse(Sentinel::driver()->authorize($this->createForwardedRequest('202.168.65.217')));

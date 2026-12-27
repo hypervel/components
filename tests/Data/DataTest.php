@@ -40,7 +40,6 @@ class DataTest extends TestCase
 {
     public function testAlsoWorksByUsingTraitsAndInterfacesSkippingTheBaseDataClass(): void
     {
-        // REMOVED: ContextableData; partial selections and wrapping live on IncludeableData and WrappableData.
         $data = new class('') implements AppendableDataContract, BaseDataContract, TransformableDataContract, IncludeableDataContract, ResponsableDataContract, ValidateableDataContract, WrappableDataContract, EmptyDataContract {
             use ResponsableData;
             use IncludeableData;

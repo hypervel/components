@@ -2903,11 +2903,7 @@ class RouteBindingStub
     }
 }
 
-// Model stubs override resolveRouteBinding() directly instead of hooking into
-// where()/first() like Laravel's stubs do. In Laravel (no strict_types), the
-// inherited resolveRouteBinding() chain works because resolveRouteBindingQuery()
-// can return a Model from a Builder|Relation typed method without error. In
-// Hypervel (strict_types on Model.php), that return type is enforced at runtime.
+// Stub resolveRouteBinding() directly. The query hook must return a builder or relation.
 // Overriding resolveRouteBinding() directly is the simplest fix — these stubs
 // are faking DB lookups anyway, and routing code only calls resolveRouteBinding(),
 // never where()/first() directly.

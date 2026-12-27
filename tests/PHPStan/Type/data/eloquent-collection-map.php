@@ -30,7 +30,6 @@ function neverReturnsModel(
     UserCollection $userCollection,
     OnlyValueGenericCollection $onlyValue,
 ): void {
-    // Hypervel: $user->id is int here and below, from the incrementing key's implicit cast.
     assertType('Hypervel\Support\Collection<int, int>', $users->map(fn ($user) => $user->id));
     assertType('Hypervel\Support\Collection<int, string>', $users->map(function ($user) {
         return $user->name;
@@ -84,8 +83,7 @@ function alwaysReturnsModel(
     assertType('Hypervel\Database\Eloquent\Collection<int|string, App\User>', $users->mapWithKeys(fn ($user) => [$user->name => $user, 5 => $user]));
     assertType('App\TransactionCollection<int, App\Transaction>', $transactions->mapWithKeys(fn ($transaction) => [$transaction->id => $transaction]));
     assertType('App\TransactionCollection<string, App\User>', $transactions->mapWithKeys(fn ($transaction) => ['user' => new User()]));
-    // Hypervel: known PHPStan limitation. A static<...> return keeps each class's fixed int keys, so these two hold
-    // string keys at runtime.
+    // PHPStan keeps the declared integer keys for static returns, but both results have string keys at runtime.
     assertType('App\UserCollection', $userCollection->mapWithKeys(fn ($user) => [$user->name => $user]));
     assertType('App\OnlyValueGenericCollection<App\ModelWithOnlyValueGenericCollection>', $onlyValue->mapWithKeys(fn ($model) => ['a' => $model]));
 }
@@ -144,7 +142,6 @@ function callablesAndReceivers(
     assertType('Hypervel\Support\Collection<int, int>', $users->map([UserMapper::class, 'toId']));
     assertType('Hypervel\Support\Collection<int, App\User|null>', $users->map(UserMapper::toNullableUser(...)));
     assertType('Hypervel\Support\Collection<int, string>', $users->map(new InvokableUserMapper()));
-    // Hypervel: $user->id is int, from the incrementing key's implicit cast.
     assertType('Hypervel\Support\Collection<int, int>', $users->map(callback: fn ($user) => $user->id));
     assertType('Hypervel\Support\Collection<int, App\User|null>', $users->map(callback: fn ($user) => $user->id > 5 ? $user : null));
 
@@ -156,8 +153,8 @@ function callablesAndReceivers(
 }
 
 /**
- * Laravel keeps the collection class when every mapped value is a model, whatever model that is. A class that pins
- * its key or model type would stay in the result while claiming to hold its own model, so it is left out.
+ * Mapping to a different model preserves the collection class. A collection with a fixed
+ * model type would then claim the wrong element type.
  *
  * @param OnlyValueGenericCollection<ModelWithOnlyValueGenericCollection> $pinnedKey
  * @param PinnedModelCollection<int>                                      $pinnedModel

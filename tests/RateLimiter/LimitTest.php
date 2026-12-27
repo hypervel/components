@@ -43,9 +43,6 @@ class LimitTest extends TestCase
         ];
     }
 
-    // REMOVED: Laravel's GlobalLimit constructor coverage is replaced by the
-    // immutable AdmissionPolicy::globally() modifier coverage below.
-
     public function testFluentModifiersReturnImmutableCopies(): void
     {
         $after = static fn (): bool => true;

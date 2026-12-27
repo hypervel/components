@@ -34,14 +34,14 @@ Bus::batch([
     new BatchableNonQueuedClass(),
 ]);
 
-// Hypervel: unlike upstream, a variable's job type is checked too.
+// The variable retains the concrete job type.
 /** @var list<RegularJob> $jobs */
 $jobs = [];
 
 Bus::batch($jobs);
 
-// Hypervel: PendingBatch requires the trait on every job except a closure or a nested batch, while
-// a job typed by an interface may be one that uses it.
+// Closures and nested batches are exempt. An interface can represent a job
+// that already uses the trait.
 class SyncReport
 {
     public function handle(): void
@@ -60,8 +60,8 @@ function batchQueuedJob(ShouldQueue $job): void
     Bus::batch([$job]);
 }
 
-// Hypervel: a single job, spread jobs, a dispatcher instance and adding to a pending or running batch
-// need the trait too. Bulk dispatch is not a batch.
+// Adding a job to an existing batch also requires the trait.
+// Bulk dispatch does not create a batch.
 /** @param list<RegularJob> $regularJobs */
 function batchJobs(QueueingDispatcher $dispatcher, PendingBatch $pendingBatch, ?Batch $batch, array $regularJobs): void
 {
@@ -77,8 +77,8 @@ function batchJobs(QueueingDispatcher $dispatcher, PendingBatch $pendingBatch, ?
     Bus::batch([...$regularJobs]);
 }
 
-// Hypervel: a chain held in a variable needs the trait too, and each job of a list held in a
-// variable is checked on its own.
+// Check each job in a variable holding a list or chain,
+// even when the call site contains no literal array.
 function batchVariables(): void
 {
     $chain = [new RegularJob(8)];
@@ -88,7 +88,7 @@ function batchVariables(): void
     Bus::batch($jobs);
 }
 
-// Hypervel: an entry that may be a job or a chain is reported when every job it may hold lacks the trait.
+// Report the entry only if every possible job lacks the trait.
 /**
  * @param RegularJob|list<RegularJob> $regularEntry
  * @param BatchableJobWithCancellationCheck|list<RegularJob> $mixedEntry
@@ -99,7 +99,7 @@ function batchJobOrChainEntries(RegularJob|array $regularEntry, BatchableJobWith
     Bus::batch([$mixedEntry]);
 }
 
-// Hypervel: each path an entry may take is followed, and an entry is reported once.
+// An entry can have multiple paths but receives only one diagnostic.
 /**
  * @param RegularJob|array{BatchableJobWithCancellationCheck, RegularJob} $chainedEntry
  * @param array{RegularJob}|array{BatchableJobWithCancellationCheck} $chainChoice
@@ -114,7 +114,7 @@ function batchEntryPaths(RegularJob|array $chainedEntry, array $chainChoice, arr
     Bus::batch($jobOrJobs);
 }
 
-// Hypervel: a batch that may be one of several lists is reported only when every list holds a job without the trait.
+// Every possible list must contain a job missing the trait before reporting.
 /**
  * @param array{RegularJob, RegularJob}|array{BatchableJobWithCancellationCheck} $choices
  * @param array{RegularJob}|array{SyncReport} $nonBatchableChoices

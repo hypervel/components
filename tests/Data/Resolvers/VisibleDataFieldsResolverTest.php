@@ -31,10 +31,6 @@ class VisibleDataFieldsResolverTest extends TestCase
 {
     use RefreshDatabase;
 
-    // Spatie's VisibleDataFieldsResolver class is not included; the transformer selects visible fields while
-    // transforming, so each case asserts the transformed output, which upstream also checks, instead of the
-    // resolver's field contexts. Upstream's default-instance resolver checks become default-instance transformations.
-
     /**
      * Get the migration options.
      */
@@ -225,7 +221,6 @@ class VisibleDataFieldsResolverTest extends TestCase
 
     public function testAlwaysTransformsLazyInertiaDataToInertiaLazyProps(): void
     {
-        // Upstream skips this case until Inertia supports Laravel 12; Hypervel's Inertia adapter is available.
         $dataClass = new class extends Data {
             /**
              * Create a data object with an optional name.
@@ -276,7 +271,6 @@ class VisibleDataFieldsResolverTest extends TestCase
 
     public function testAlwaysTransformsClosureLazyIntoClosuresForInertia(): void
     {
-        // Upstream skips this case until Inertia supports Laravel 12; it needs no Inertia support here.
         $dataClass = new class extends Data {
             /**
              * Create a data object with an optional name.
@@ -329,7 +323,7 @@ class VisibleDataFieldsResolverTest extends TestCase
     #[WithConfig('data.ignore_invalid_partials', true)]
     public function testWillIgnoreANestedFieldThatDoesNotExistWhenConfigured(): void
     {
-        // Upstream's second half; the option is read once at boot, so it is set for the whole test.
+        // The option is read once at boot.
         $this->assertSame([
             'string' => 'World',
         ], (new MissingNestedFieldData)->include('certainly-not-simple.string', 'string')->toArray());
@@ -937,9 +931,6 @@ class VisibleDataFieldsResolverTest extends TestCase
             ],
         ], $data->transform($factory));
     }
-
-    // REMOVED: 'can handle custom transformation contexts'; TransformationContext is a final immutable value and the
-    // transformation engine is fixed, so there are no replaceable resolvers to receive a custom context subclass.
 }
 
 class MissingNestedFieldData extends Data

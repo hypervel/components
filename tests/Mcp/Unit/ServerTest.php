@@ -97,7 +97,6 @@ class ServerTest extends TestCase
      */
     public static function legacyInitializeVersions(): array
     {
-        // REMOVED: The 2025-03-26 handshake; Hypervel does not negotiate that revision.
         return [['2025-11-25'], ['2025-06-18']];
     }
 
@@ -963,7 +962,6 @@ class ServerTest extends TestCase
      */
     public static function unencodableResults(): array
     {
-        // Upstream's invalid UTF-8 rows do not apply: Hypervel responses replace invalid UTF-8 instead of failing.
         return [
             'nan' => [false, 'Something went wrong while processing the request.'],
             'nan in debug' => [true, 'Inf and NaN cannot be JSON encoded'],

@@ -378,9 +378,6 @@ class DataTypeFactoryTest extends TestCase
         $this->assertNull($phpDocType->dataClass);
     }
 
-    // Spatie's DataReturnTypeTest: return types are built by this factory. Spatie's buildFromNamedType() and
-    // buildFromValue() only resolved collect() targets, which Hypervel resolves without type metadata.
-
     #[DataProvider('returnTypes')]
     public function testCanDetermineTheReturnTypeFromReflection(
         string $methodName,
@@ -398,7 +395,6 @@ class DataTypeFactoryTest extends TestCase
         $this->assertSame($name, $type->type->name);
         $this->assertSame($builtIn, $type->type->builtIn);
         $this->assertSame($kind, $type->type->kind);
-        // Every iterable kind records its container, as Spatie does for property types.
         $this->assertSame($name, $type->type->iterableClass);
     }
 
@@ -434,9 +430,6 @@ class DataTypeFactoryTest extends TestCase
             ),
         );
     }
-
-    // REMOVED: 'will store return types in the factory as a caching mechanism' and 'will cache nullable and non
-    // nullable return types separately'; metadata is built once per worker, so the factory keeps no cache.
 
     /**
      * Build metadata for one fixture property.

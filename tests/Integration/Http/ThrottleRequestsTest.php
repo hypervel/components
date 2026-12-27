@@ -207,9 +207,6 @@ class ThrottleRequestsTest extends TestCase
             ->assertHeaderMissing('X-RateLimit-Limit');
     }
 
-    // REMOVED: Laravel's zero-remaining retry fallback is replaced by the
-    // unused capacity returned by the atomic weighted decision.
-
     public function testWeightedDenialReportsTruthfulRemainingCapacity(): void
     {
         $manager = $this->app->make(RateLimiter::class);
@@ -274,9 +271,6 @@ class ThrottleRequestsTest extends TestCase
             ->assertHeader('Retry-After', 3)
             ->assertHeader('X-RateLimit-Reset', CarbonImmutable::now()->addSeconds(3)->getTimestamp());
     }
-
-    // REMOVED: Laravel's shouldHashKeys(false) coverage does not apply because
-    // canonical rate-limiter identities are always hashed.
 
     public function testResponseBasedLimitConsumesOnlyMatchingResponses(): void
     {

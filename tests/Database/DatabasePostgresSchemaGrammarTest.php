@@ -1663,7 +1663,6 @@ class DatabasePostgresSchemaGrammarTest extends TestCase
         $this->assertStringContainsString('a.attidentity as identity', $statement);
     }
 
-    // REMOVED: Laravel's PostgreSQL 8 metadata case; Hypervel requires PostgreSQL 10+.
     public function testCompileColumnsOnPostgresTen(): void
     {
         $connection = $this->getConnection();

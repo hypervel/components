@@ -13,7 +13,6 @@ class CoreContainerAliasesTest extends TestCase
 {
     public function testConnectionResolverInterfaceResolvesToDatabaseManager(): void
     {
-        // ConnectionResolverInterface aliases to 'db' (DatabaseManager), matching Laravel.
         $this->assertInstanceOf(DatabaseManager::class, $this->app->make(ConnectionResolverInterface::class));
     }
 

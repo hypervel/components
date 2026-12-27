@@ -137,8 +137,6 @@ class HasApiVersionTest extends TestCase
         ];
     }
 
-    // Upstream changes the connector's version with setApiVersion(). Connectors are read-only, so a connector
-    // supplies a different version by overriding getApiVersion().
     public function testTheConnectorCanOverrideTheApiVersion(): void
     {
         $connector = new class('https://api.provider.com', VersionMode::Header, 'anthropic-version') extends VersionedConnector {

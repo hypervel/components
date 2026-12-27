@@ -32,7 +32,7 @@ class LineFolderTest extends TestCase
     }
 
     /**
-     * Cover upstream folding boundaries and reported escape regressions.
+     * Cover folding boundaries and escape regressions.
      */
     public static function foldedLines(): iterable
     {

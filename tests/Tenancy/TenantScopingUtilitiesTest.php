@@ -658,7 +658,7 @@ class PivotParent extends Model
     }
 
     /**
-     * Return related records via ordinary Laravel belongsToMany().
+     * Return related records through belongsToMany().
      *
      * @return BelongsToMany<PivotRelated, $this, \Hypervel\Database\Eloquent\Relations\Pivot>
      */

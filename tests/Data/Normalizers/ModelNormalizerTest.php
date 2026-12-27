@@ -24,8 +24,6 @@ class ModelNormalizerTest extends TestCase
 {
     use RefreshDatabase;
 
-    // Spatie's ModelNormalizer class is not included; Hypervel reads models through its fixed source handling.
-
     /**
      * Get the migration options.
      */

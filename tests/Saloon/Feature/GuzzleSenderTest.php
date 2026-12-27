@@ -62,9 +62,6 @@ class GuzzleSenderTest extends TestCase
         $this->assertSame('valOne, valTwo', $sent->getHeaderLine('X-Fancy'));
     }
 
-    // REMOVED: the default handler stack cases. Registered HTTP connections own the transport handler; Guzzle-level
-    // hooks are Http::globalMiddleware(), which the next case covers, and Saloon's PSR request hooks and middleware.
-
     public function testHttpGlobalMiddlewareRunsOnSaloonRequests(): void
     {
         Http::globalRequestMiddleware(
@@ -100,6 +97,4 @@ class GuzzleSenderTest extends TestCase
         $this->assertFalse($sentOptions['http_errors']);
         $this->assertSame(STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, $sentOptions['crypto_method']);
     }
-
-    // REMOVED: the custom handler stack case; see above.
 }

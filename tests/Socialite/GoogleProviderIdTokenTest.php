@@ -205,8 +205,6 @@ class GoogleProviderIdTokenTest extends TestCase
         $this->assertSame('testuser@gmail.com', $user->getEmail());
         $this->assertSame('Test User', $user->getName());
         $this->assertSame('https://lh3.googleusercontent.com/photo.jpg', $user->getAvatar());
-
-        // REMOVED: upstream's raw "id" and "verified_email" assertions; Hypervel omits Laravel's deprecated aliases.
     }
 
     /**

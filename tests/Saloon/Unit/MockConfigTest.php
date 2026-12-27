@@ -15,7 +15,6 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Upstream's MockConfig maps to the saloon.fixtures configuration and the manager's tests-only overrides.
 class MockConfigTest extends TestCase
 {
     protected Filesystem $files;

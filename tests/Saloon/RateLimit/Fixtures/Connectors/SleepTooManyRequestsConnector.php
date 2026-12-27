@@ -12,8 +12,6 @@ use Hypervel\Saloon\Exceptions\Request\FatalRequestException;
 use Hypervel\Saloon\Exceptions\Request\RequestException;
 use Hypervel\Saloon\Http\Response;
 
-// Waiting for the cooldown with a bounded retry replaces upstream's sleep() on the "too many attempts" limit,
-// which sent the request again from response middleware.
 class SleepTooManyRequestsConnector extends TestConnector
 {
     /**

@@ -12,8 +12,6 @@ use function implode;
 
 class PipelineTest extends TestCase
 {
-    // REMOVED: 'can prepend a data pipe at the beginning of the pipeline', 'replaces an existing pipe with a new one' and 'does not replace a non-existing pipe'; the configurable DataPipeline is not included.
-
     public function testCanRestructurePayloadBeforeEnteringThePipeline(): void
     {
         $class = new class extends Data {

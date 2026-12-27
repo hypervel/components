@@ -27,7 +27,6 @@ use Hypervel\Tests\Data\Fixtures\ValidationAttributes\PassThroughCustomValidatio
 use Hypervel\Validation\Rule as HypervelRule;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-// Upstream comments out this whole file; its cases run here as active tests.
 class RuleDenormalizerTest extends TestCase
 {
     use BindsRouteParameters;
@@ -61,7 +60,6 @@ class RuleDenormalizerTest extends TestCase
         yield 'filtered custom rules' => [new PassThroughCustomValidationAttribute([1 => 'string', 3 => 'min:4']), ['string', 'min:4']];
         yield 'rule attribute rule' => [new RuleAttribute('string|required', new Min(3)), ['string', 'required', 'min:3']];
         yield 'hypervel custom rule' => [new CustomHypervelRule, [new CustomHypervelRule]];
-        // REMOVED: Laravel's deprecated InvokableRule contract is not included; ValidationRule replaces it.
         yield 'hypervel validation rule' => [new CustomHypervelValidationRule, [new CustomHypervelValidationRule]];
 
         // Parameters

@@ -12,8 +12,6 @@ use Hypervel\Tests\Data\TestCase;
 
 class FromContainerTest extends TestCase
 {
-    // Spatie's FromContainer is not included; Hypervel's Give contextual attribute resolves a container entry.
-
     public function testCanGetTheContainer(): void
     {
         $dataClass = new class($this->app) extends Data {
@@ -79,7 +77,6 @@ class FromContainerTest extends TestCase
             }
         };
 
-        // Upstream leaves the property unset; the container's resolution error is not hidden here.
         $this->expectException(BindingResolutionException::class);
 
         $dataClass::from();

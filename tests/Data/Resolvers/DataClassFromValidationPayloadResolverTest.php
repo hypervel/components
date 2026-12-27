@@ -15,9 +15,6 @@ use function array_keys;
 
 class DataClassFromValidationPayloadResolverTest extends TestCase
 {
-    // Spatie's DataClassFromValidationPayloadResolver class is not included; Fill selects the morphed class
-    // before rules compile, so each case asserts which class's rules the payload compiled.
-
     public function testReturnsTheDataClassForNonMorphableClasses(): void
     {
         $this->assertSame(['string'], array_keys(SimpleData::getValidationRules(['string' => 'Hello'])));

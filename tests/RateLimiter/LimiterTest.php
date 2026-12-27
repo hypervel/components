@@ -233,12 +233,6 @@ class LimiterTest extends TestCase
         $this->assertSame(0, $store->calls);
     }
 
-    // REMOVED: Laravel's primitive counter, key-sanitization and fallback-key tests
-    // are replaced by atomic policy decisions and canonical identity coverage.
-
-    // REMOVED: Laravel's callback-before-hit attempt() coverage is replaced by
-    // one atomic consume before the callback.
-
     public function testAttemptConsumesBeforeInvokingTheCallback(): void
     {
         $limiter = new Limiter(

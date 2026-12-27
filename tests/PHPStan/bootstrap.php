@@ -109,7 +109,7 @@ RequestGuard::macro('requestGuardMacro', function (): bool {
     return $this->check();
 });
 
-// Hypervel: a guard macro reaches AuthManager's calls only when every configured guard registers it.
+// AuthManager can only expose guard macros registered on all configured guards.
 SessionGuard::macro('guardMacro', static fn (): int => 5);
 RequestGuard::macro('guardMacro', static fn (): int => 5);
 
@@ -140,7 +140,7 @@ $probeCaptured = ['a' => 1];
 Collection::macro('probeUse', function () use ($probeCaptured) {
     return $probeCaptured;
 });
-// Hypervel: the variables an arrow function captures are unknown values, not undefined ones.
+// Captured variables have unknown values but are defined.
 $probeArrowCaptured = 'prefix';
 Collection::macro('probeArrowCapture', fn (string $suffix) => [$probeArrowCaptured, isset($probeArrowCaptured), $suffix]);
 // Two closures on one line cannot be told apart, so each uses its declared signature.
@@ -148,7 +148,7 @@ foreach (['probeSameLineA' => fn () => 1, 'probeSameLineB' => fn () => 'b'] as $
     Collection::macro($name, $macro);
 }
 Collection::macro('probeFirstClass', strlen(...));
-// Hypervel: the outer closure shares the registered closure's lines, so its declared signature is used.
+// Both closures share the same lines, so only the declared signature is available.
 Collection::macro('probeNested', (fn () => fn () => 123)());
 require_once __DIR__ . '/Fixtures/Macros/namespaced-macros.php';
 Builder::macro('probeBuilderThis', function () {
@@ -265,23 +265,20 @@ RouteRegistrar::macro('routeRegistrarMacro', function () {
     return $this->prefix('admin');
 });
 
-// Hypervel: also shares a held object's method name in the Optional fixture, where the macro must win.
+// The Optional macro takes precedence over the wrapped object's method.
 Optional::macro('optionalMacro', function (): bool {
     return $this->offsetExists('id');
 });
 
-// Hypervel: Macroable also accepts invokable objects, and passes every macro its argument values.
 MacroHost::macro('invokableMacro', new InvokableMacro);
 MacroHost::macro('referenceMacro', static function (int &$value): void {
 });
 
-// Hypervel: only Request's validation macros throw ValidationException.
+// Only Request's validation macros throw ValidationException.
 MacroHost::macro('validate', static fn (): bool => true);
 
-// Hypervel: the documented response()->caps() macro, registered on the bound ResponseFactory.
 ResponseFactory::macro('caps', static fn (string $value): string => strtoupper($value));
 
-// Hypervel: manager creators registered at boot, and a driver created before its creator was replaced.
 app()->singleton(ExtendedExportManager::class);
 app(ExtendedExportManager::class)->extend('csv', static fn (): JsonDriver => new JsonDriver);
 
@@ -298,30 +295,26 @@ app(ResolvedChildDriverManager::class)->extend('csv', static fn (): TabbedCsvDri
 
 app()->singleton(BoundExportManager::class, ChildExportManager::class);
 
-// Hypervel: Redis connection macros, one under a command's lowercase name, which runs instead of the command.
+// A lowercase macro can shadow a Redis command.
 RedisConnection::macro('zrank', static fn (): string => 'macro');
 RedisConnection::macro('customCommand', static fn (): int => 1);
 
-// Hypervel: filesystem creators for the storage disk fixtures, and a configured local
-// disk replaced with another filesystem, which disk() then returns instead.
+// Replace a configured local disk to check that disk() resolves its live binding.
 Storage::extend('custom', static fn (): FilesystemAdapter => Storage::createLocalDriver(['root' => sys_get_temp_dir()]));
 Storage::extend('pooled-custom', static fn (): FilesystemAdapter => Storage::createLocalDriver(['root' => sys_get_temp_dir()]), poolable: true);
 
 $replacedDiskAdapter = new LocalFlysystemAdapter(sys_get_temp_dir());
 Storage::set('replaced', new FilesystemAdapter(new Flysystem($replacedDiskAdapter), $replacedDiskAdapter));
 
-// Hypervel: a booted queue route for the transaction dispatch fixtures.
 Queue::route(RoutedJob::class, connection: 'sync');
 
-// Hypervel: a global scope and a model boot listener registered at boot, after which
-// the model make() rule cannot show that make() matches the constructor.
+// Scopes and boot listeners can make make() behave differently from direct construction.
 ScopedAtBootModel::addGlobalScope('scoped', static function (Builder $builder): void {
 });
 Event::listen('eloquent.booted: ' . BootListenedModel::class, static function (): void {
 });
 
-// Hypervel: a retrieved listener registered at boot, which could change the attributes the
-// collection rule would read through a query's pluck() instead.
+// A retrieval listener can change the attributes before a collection reads them.
 Event::listen('eloquent.retrieved: ' . RetrievedListenedMember::class, static function (): void {
 });
 
@@ -347,8 +340,7 @@ class CustomCollectionMacro
     /**
      * Run the class-string-callable macro.
      *
-     * Static, unlike upstream: Macroable::macro() natively requires a callable, and a
-     * class-string callable can only name a static method.
+     * A class-string callable must name a static method.
      */
     public static function customMacroString(): string
     {

@@ -294,10 +294,6 @@ class RedisStoreTest extends TestCase
         $this->assertSame([], $store->many([]));
     }
 
-    // REMOVED: testPutManyCallsPutWhenClustered - Hypervel's RedisStore delegates putMany to the
-    // PutMany operation class which has its own cluster fallback. This behavior is tested in
-    // tests/Cache/Redis/Operations/PutManyTest.php (cluster mode tests).
-
     public function testIncrementWithSerializationEnabled(): void
     {
         if (! defined('Redis::OPT_PACK_IGNORE_NUMBERS')) {
@@ -481,17 +477,12 @@ class RedisStoreTest extends TestCase
         $store = Cache::store('redis');
         $store->clear();
 
-        // REMOVED: Upstream records the commands run outside a pipeline. Redis command events fire only for RedisProxy
-        // calls, not inside the store's held connection, so ForeverTest asserts the single pipeline instead.
         $this->assertTrue($store->putMany(['foo' => 'bar', 'number' => 5, 'array' => ['a' => 1]]));
 
         $this->assertEquals(['foo' => 'bar', 'number' => 5, 'array' => ['a' => 1]], $store->many(['foo', 'number', 'array']));
         $this->assertSame(-1, $store->connection()->ttl($store->getPrefix() . 'foo'));
         $this->assertSame(6, $store->increment('number'));
     }
-
-    // REMOVED: testItStoresManyValuesWithTtlInOneTransactionPipeline - putMany() with a TTL is one Lua call (PutManyTest),
-    // and testItStoresAndRetrievesManyValues checks its values and TTL.
 
     public function testItDeletesManyValuesInOnePipeline(): void
     {
@@ -525,13 +516,6 @@ class RedisStoreTest extends TestCase
 
         $this->assertSame(['person-1' => null, 'person-2' => null], $store->tags(['people'])->many(['person-1', 'person-2']));
     }
-
-    // REMOVED: testItWritesAndDeletesManyValuesAfterTheConnectionWasDropped - Hypervel does not replay Redis commands
-    // after a lost connection, because a replayed DEL can remove a value written again in between. The pooled
-    // connection is invalidated and reconnects when it is next used.
-
-    // REMOVED: testAFailedTransactionLeavesTheConnectionReadingItsOwnReplies - putMany() with a TTL is one Lua call,
-    // not a pipelined MULTI, so a failed write leaves no transaction replies unread.
 
     public function testDeletingManyMemoizedTaggedValuesDeletesThem(): void
     {

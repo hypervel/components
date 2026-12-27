@@ -26,8 +26,6 @@ class NoEnvCallsOutsideOfConfigRuleTest extends RuleTestCase
 
     private ?string $singleReflectionInsteadOfFile = null;
 
-    // Upstream overrides the config path in setUp(); env-calls.neon sets configDirectories instead.
-
     protected function getRule(): Rule
     {
         $container = self::getContainer();

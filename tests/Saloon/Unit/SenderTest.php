@@ -53,8 +53,6 @@ class SenderTest extends TestCase
         $this->assertSame($sender, $this->app->make(Sender::class));
     }
 
-    // Upstream also overrides the sender through a connector property; connectors select their connection only
-    // through resolveHttpConnection().
     public function testYouCanOverwriteTheConnectionOnAConnectorUsingTheResolveHttpConnectionMethod(): void
     {
         Http::registerConnection('secondary', ['timeout' => 12]);
@@ -72,14 +70,9 @@ class SenderTest extends TestCase
         $this->assertSame('Default', $response->body());
     }
 
-    // REMOVED: the case that sets a class which does not implement the sender contract. There is no sender contract.
-
     // laravel-plugin's Feature/TelescopeMiddlewareTest covers the plugin's own Telescope recording middleware. Saloon
     // requests reach Telescope's HTTP client watcher instead, so these cases check the tags and opt-out passed to it,
     // and Telescope's ClientRequestWatcherTest covers formatting and masking.
-    // REMOVED: laravel-plugin's Feature/PulseMiddlewareTest and Feature/NightwatchMiddlewareTest. Hypervel has no Pulse
-    // or Nightwatch package.
-
     public function testItSendsTheFinalOperationThroughTheSelectedHttpConnection(): void
     {
         $http = new Factory;

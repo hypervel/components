@@ -56,7 +56,7 @@ class SchemaNormalizerTest extends TestCase
         ], $normalized['properties']['nickname']);
     }
 
-    // Upstream's fallback cases cover root projection here; nested compositions retain their alternatives.
+    // Only the root schema is projected. Nested compositions retain their alternatives.
     public function testItPreservesANullableOneOfAsAnyOf(): void
     {
         $normalized = normalizesWithoutThrowing([

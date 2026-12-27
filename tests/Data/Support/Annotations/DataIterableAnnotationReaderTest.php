@@ -54,9 +54,6 @@ use function is_a;
 
 class DataIterableAnnotationReaderTest extends TestCase
 {
-    // The reader parses annotations and the PHPDoc name resolver resolves their item types, where Spatie's reader
-    // does both, so the upstream cases assert the resolved item and whether it is data.
-
     /**
      * @param null|array{string, bool} $expected
      */
@@ -200,7 +197,6 @@ class DataIterableAnnotationReaderTest extends TestCase
         };
         $property = new ReflectionProperty($dataClass::class, 'property');
 
-        // The type factory picks the data item from a union annotation, which Spatie's reader does itself.
         $type = (new DataTypeFactory(new PhpDocTypeNameResolver, new DataIterableAnnotationReader))->buildProperty(
             $property->getType(),
             $dataClass::class,
@@ -265,9 +261,6 @@ class DataIterableAnnotationReaderTest extends TestCase
             'callable' => ['callable'],
         ];
     }
-
-    // REMOVED: 'can recognize the key of an iterable' and the int key types of the method cases; key types only fed
-    // Spatie's TypeScript transformer, which is not included, so the reader keeps none.
 
     /**
      * Test array, generic, list, nullable, and union property annotations.
@@ -369,8 +362,6 @@ class DataIterableAnnotationReaderTest extends TestCase
         $this->assertSame($parser, $this->readerProperty($reader, 'parser'));
     }
 
-    // REMOVED: 'can caches the result'; metadata is built once per worker, so the reader keeps no per-class cache.
-
     /**
      * @param class-string $className
      */
@@ -393,7 +384,7 @@ class DataIterableAnnotationReaderTest extends TestCase
     /**
      * Get collection classes with the item type each declares.
      *
-     * Upstream also asserts a data flag and key type; this reader returns only the item type, and the type factory decides whether it is data.
+     * The reader returns the item type. The type factory determines whether it is data.
      */
     public static function collectionClasses(): iterable
     {

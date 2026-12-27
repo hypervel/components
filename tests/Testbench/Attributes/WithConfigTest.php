@@ -29,9 +29,6 @@ class WithConfigTest extends TestCase
         $this->assertTrue(config('testbench.attribute'));
     }
 
-    // REMOVED: Orchestra's deferred WithConfig test conflicts with Hypervel's
-    // process-global worker-startup configuration model.
-
     #[Test]
     #[WithConfig('testbench.session.attribute', true)]
     public function itCanEagerlyResolveDefinedConfiguration(): void

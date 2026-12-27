@@ -50,8 +50,6 @@ class McpInspectorCommandTest extends TestCase
         $this->registrar = Double::for(Registrar::class)->strict();
     }
 
-    // REMOVED: testNormalizesMixedPathsCorrectly covers native Windows path separators.
-
     public function testFailsWithInvalidHandle(): void
     {
         Mcp::local('demo', ExampleServer::class);

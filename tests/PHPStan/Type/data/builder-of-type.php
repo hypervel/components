@@ -193,7 +193,7 @@ function testAbstractRelatedModels($subjects, $throughAbstract, $missingOnAbstra
     assertType('Hypervel\Database\Eloquent\Builder<App\Account>', $throughAbstract);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $missingOnAbstract);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $missingOnConcrete);
-    // Unlike upstream, a model alternative without the relation, here the abstract subject, is unknown.
+    // The abstract subject leaves the related model unknown.
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $partOfUnion);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $missingOnUnion);
 }
@@ -214,7 +214,6 @@ function testRelationshipUnions($relations, $partlyMissing, $partlyUnknown, $nes
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $partlyMissing);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $partlyUnknown);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $nested);
-    // Unlike upstream, Team's missing posts relation is unknown.
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $models);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $missingModels);
     assertType('Hypervel\Database\Eloquent\Builder<App\Account>', $intersection);
@@ -294,7 +293,6 @@ function testRelatedModelTypes($generic, $polymorphic, $nestedUnion, $annotation
 {
     assertType('Hypervel\Database\Eloquent\Builder<BuilderOfType\GenericModel<string>>', $generic);
     assertType('App\ChildTeamBuilder|App\PostBuilder<App\Post>', $polymorphic);
-    // Unlike upstream, a subject alternative without a comments relation is unknown.
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $nestedUnion);
     assertType('App\ChildTeamBuilder', $annotation);
     assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $nullableRelation);
@@ -342,12 +340,10 @@ function testRelationshipTemplates(string $relation, string $unknown): void
  */
 function unknownModel($unknown, \Hypervel\Database\Eloquent\Relations\Relation $relation, Builder $query, $missing): void
 {
-    // Unlike upstream, which resolves to never, an unknown model's builder is unknown too.
     assertType('Hypervel\Database\Eloquent\Builder<*>', $unknown);
 
-    // Hypervel: an existence query returns the builder it is given, whatever the relation's model.
+    // An existence query returns the builder it receives.
     assertType('Hypervel\Database\Eloquent\Builder<mixed>', $relation->getRelationExistenceCountQuery($query, $query));
 
-    // Unlike upstream, which crashes analysis, a missing class is an unknown model.
     assertType('Hypervel\Database\Eloquent\Builder<*>', $missing);
 }

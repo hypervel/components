@@ -30,9 +30,8 @@ function test(
     OnlyValueGenericCollection $onlyValueGenericCollection,
     TransactionCollection $transactionCollection,
 ): void {
-    // Unlike upstream, these follow Hypervel's collection types: averages may be integers, an empty
-    // collection has no maximum or minimum, an integer sum can overflow to a float, map() keeps the
-    // collection's keys, and partition() returns the base collection keyed 0 and 1.
+    // An average can be an integer, an integer sum can overflow to float,
+    // and an empty collection has no maximum or minimum.
     assertType('float|int', $users->avg->id() + $users->average->id());
     assertType('bool', $users->contains->isActive());
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $users->each->delete());
@@ -61,8 +60,7 @@ function test(
     assertType('Hypervel\Support\Collection<int, App\Importer>', $collection->each->import());
     assertType('Hypervel\Support\Collection<int, App\Importer>', $collection->filter->isImported());
 
-    // Unlike upstream, ids read int on the SQLite test connection, dates read CarbonImmutable, and
-    // User::email() is an accessor Eloquent applies, so email reads as its untyped callback.
+    // SQLite returns integer IDs. The untyped email accessor returns mixed.
     assertType('float|int', $users->avg->id + $users->average->id);
     assertType('bool', $users->contains->email);
     assertType('bool', $users->every->email);

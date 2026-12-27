@@ -11,7 +11,6 @@ use function strlen;
 /**
  * HTTP API controller tests with Redis scaling enabled.
  *
- * Ports the Laravel Reverb "gather" controller tests that use $this->usingRedis().
  * These verify that the full pipeline (controller → MetricsHandler → Redis pub/sub →
  * PusherPubSubIncomingMessageHandler → merge results → HTTP response) works end-to-end.
  *

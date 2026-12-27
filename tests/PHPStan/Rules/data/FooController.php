@@ -144,7 +144,7 @@ function namedArguments(Factory $factory): void
     Route::view(view: 'named-arguments.route-view', uri: '/named');
 }
 
-// Hypervel: a mailable's text view and a mail message's HTML view are found by name too.
+// Mailables and mail messages can also name views.
 class NamedArgumentsTextMailable extends Mailable
 {
     public function build(): self
@@ -161,8 +161,8 @@ class NamedArgumentsViewMailMessage extends MailMessage
     }
 }
 
-// Hypervel: a mailer view array names the HTML and plain-text views, and the other mailer methods
-// that take a view count too. The raw key holds text, not a view.
+// Mailer arrays name the HTML and plain-text views.
+// The raw key holds literal text.
 function mailerViews(MailerContract $mailer): void
 {
     Mail::send(['emails.mail-send.positional-html', 'emails.mail-send.positional-text']);
@@ -181,7 +181,7 @@ class ArrayViewMailMessage extends MailMessage
     }
 }
 
-// Hypervel: method names are case-insensitive.
+// Method names are case-insensitive.
 function caseInsensitiveMethods(Factory $factory): void
 {
     $factory->MAKE('case-insensitive.factory-make');
@@ -198,7 +198,7 @@ class CaseInsensitiveMailMessage extends MailMessage
     }
 }
 
-// Hypervel: view names are read from the argument's type, so a constant and each name of a union count.
+// Constant arguments and unions can supply several known view names.
 class ConstantViewNames
 {
     private const string HELPER = 'constant-names.helper';
@@ -225,7 +225,7 @@ class ConstantViewNames
     }
 }
 
-// Hypervel: the views rendered through Blade directives are read from their arguments.
+// Blade directives can name views in their arguments.
 function bladeDirectives(): View
 {
     return view('blade-directives.index');

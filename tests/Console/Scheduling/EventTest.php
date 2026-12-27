@@ -81,8 +81,6 @@ class EventTest extends TestCase
         $this->container->instance(Filesystem::class, new Filesystem);
     }
 
-    // REMOVED: Laravel's buildCommand() and user() tests; coroutine tasks do not use shell wrappers.
-
     public function testSendOutputTo(): void
     {
         $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');

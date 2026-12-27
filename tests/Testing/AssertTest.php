@@ -63,10 +63,4 @@ class AssertTest extends TestCase
             'object' => new stdClass,
         ], true);
     }
-
-    // REMOVED: testArraySubsetMayFailIfArrayIsNotArray - Union type hints (ArrayAccess|array) with
-    // declare(strict_types=1) make the runtime InvalidArgumentException guards redundant; PHP rejects
-    // invalid types at the call site with a TypeError.
-
-    // REMOVED: testArraySubsetMayFailIfSubsetIsNotArray - Same reason as above.
 }

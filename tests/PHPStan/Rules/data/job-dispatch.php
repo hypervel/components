@@ -44,14 +44,14 @@ UnknownJob::dispatch();
 HypervelJobWithPrivateConstructor::dispatch('foo');
 HypervelJobWithPrivateConstructor::dispatch(1);
 
-// Hypervel: the constructor also runs before a closure condition, and a named or unpacked argument
-// is bound as PHP binds it. A class's own dispatch method keeps its signature.
+// The constructor runs before a closure condition. A custom dispatch method
+// can define a different signature.
 HypervelJob::dispatchIf(static fn (HypervelJob $job): bool => true, 1, 'foo');
 HypervelJob::dispatchUnless(foo: 'foo', boolean: false);
 HypervelJob::dispatchIf(...[true, 'foo', 1]);
 HypervelJobWithOwnDispatch::dispatch(1);
 
-// Hypervel: dispatchAfterResponse() forwards to dispatch(), so a class's own dispatch() decides its arguments.
+// dispatchAfterResponse() forwards its arguments to dispatch().
 HypervelJobWithOwnDispatch::dispatchAfterResponse(1);
 HypervelJobWithOwnDispatch::dispatchAfterResponse('foo');
 HypervelJobWithProtectedDispatch::dispatchAfterResponse('foo');
@@ -59,12 +59,12 @@ HypervelJobWithProtectedDispatch::dispatchAfterResponse(1);
 HypervelJobWithReferenceDispatch::dispatchAfterResponse(1);
 HypervelJobWithReferenceDispatch::dispatchAfterResponse('foo');
 
-// Hypervel: the method name matches in any case.
+// Method names are case-insensitive.
 HypervelJob::DISPATCH(1, 'foo');
 
-// Hypervel: a call through self, static or parent constructs the calling class. A non-final class's
-// subclass can declare another constructor, so it is not checked. A final class is checked against its
-// own constructor, also when it calls the trait's method through parent from its own dispatch().
+// self, static and parent forward the called class. A subclass can change
+// the constructor, but calls from a final class always use its own constructor,
+// even through parent::dispatch().
 class HypervelParentJob
 {
     use \Hypervel\Foundation\Bus\Dispatchable;

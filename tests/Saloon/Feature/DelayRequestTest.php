@@ -26,14 +26,8 @@ use InvalidArgumentException;
 
 use function intdiv;
 
-// REMOVED: upstream Unit/Body/IntegerBodyRepositoryTest. Delays are nullable integers, so there is no
-// public integer store; the empty, default, set, and zero cases below cover the same delay semantics.
-// Upstream waits in real time; these cases assert the delay with Sleep::fake(). Sends that upstream makes to its live
-// API use Http::fake(), which keeps Saloon's transport path.
 class DelayRequestTest extends TestCase
 {
-    // REMOVED: async request delay works. sendAsync() is replaced by connector pools.
-
     public function testRequestDelayTakesPriorityOverConnectorDelay(): void
     {
         Sleep::fake();
@@ -51,7 +45,6 @@ class DelayRequestTest extends TestCase
         ]);
     }
 
-    // Upstream's custom sleep handler case is the same assertion: Sleep::fake() records the delay instead of waiting.
     public function testRequestDelayWorks(): void
     {
         Sleep::fake();

@@ -159,8 +159,6 @@ class IntegrationTest extends TestCase
         $this->assertRouteNameAndSource($route, $url, TransactionSource::route());
     }
 
-    // REMOVED: Lumen route name extraction tests; Hypervel has no Lumen routing.
-
     public function testExceptionReportedUsingReportHelperIsNotMarkedAsUnhandled(): void
     {
         $testException = new RuntimeException('This was handled');

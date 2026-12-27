@@ -691,9 +691,6 @@ class HttpClientTest extends TestCase
         $pendingRequest->get('https://network-error.hypervel.example');
     }
 
-    // REMOVED: testNetworkExceptionInPoolIsConsideredConnectionException uses
-    // the unsupported promise-based pool. Use coroutine-native parallel().
-
     public function testAsyncNetworkExceptionIsConvertedAndRecordedOnce(): void
     {
         $exception = new NetworkException('Network error', new GuzzleRequest('GET', 'https://network-error.hypervel.example'));
@@ -4435,9 +4432,6 @@ class HttpClientTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('hello', $response->getBody()->getContents());
     }
-
-    // REMOVED: Laravel Http::pool() and Http::batch() test groups - These APIs use
-    // Guzzle promise concurrency. In Hypervel, use parallel() with coroutines instead.
 
     public function testRequestsCanReplaceOptions(): void
     {

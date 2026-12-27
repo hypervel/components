@@ -643,7 +643,7 @@ class AgentEventsTest extends TestCase
             'The research could not be completed.',
         ]);
 
-        // Unlike upstream, only text output produces a preliminary result, so the sub-agent streams a snapshot's worth of text before it throws...
+        // Only text produces a preliminary result. Stream enough for a snapshot before throwing.
         $subAgent = Double::for(Agent::class, CanActAsTool::class)->strict();
         $subAgent->allows('name')->returns('middle_manager');
         $subAgent->allows('description')->returns('Delegate research tasks.');

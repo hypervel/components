@@ -151,8 +151,6 @@ class PackageMetadataTest extends TestCase
 
     public function testUnsupportedNativeMethodsAreNotAdvertised(): void
     {
-        // REMOVED: pooled RESET destroys auth/database state owned by the pool.
-        // REMOVED: sharded subscriptions require slot-routed dedicated connections.
         $facade = new ReflectionClass(Redis::class);
         $docblock = $facade->getDocComment();
         $this->assertIsString($docblock);

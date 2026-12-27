@@ -18,7 +18,6 @@ class Thread extends Model
         return $query->where('name', true);
     }
 
-    // Unlike upstream, which returns a nonexistent Tests\Features\Methods\Thread.
     public static function testFirstOnStaticSelf(): ?Thread
     {
         return self::query()->where('name', 'bar')->first();

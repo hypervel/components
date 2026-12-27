@@ -62,7 +62,7 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
 
     public static function methodAndClassProvider(): Generator
     {
-        // Hypervel: Request's @method tags type its validation and signature macros; see taggedMethodProvider().
+        // Request declares its validation and signature macros through @method tags.
         yield [Collection::class, 'customCollectionMacro'];
         yield [MacroHost::class, 'invokableMacro'];
     }
@@ -86,7 +86,7 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
     #[DataProvider('methodAndThrowTypeProvider')]
     public function itCanSetThrowTypeForMacros(string $class, string $methodName, string $exceptionClass): void
     {
-        // Hypervel: the @method tag types Request's macros, so MacroThrowTypeExtension reads their exceptions here.
+        // MacroThrowTypeExtension supplies exceptions for methods declared through @method tags.
         $throwType = $this->reflectionExtension->getThrowType($this->reflectionProvider->getClass($class), $methodName);
 
         $this->assertInstanceOf(ObjectType::class, $throwType);
@@ -173,7 +173,6 @@ class MacroMethodsClassReflectionExtensionTest extends PHPStanTestCase
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {
-        // Hypervel: the test bootstrap registers the untagged fixture macros.
         return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
 }

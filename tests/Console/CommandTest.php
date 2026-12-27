@@ -635,7 +635,6 @@ class CommandTest extends TestCase
         $this->assertSame(str_repeat('*', 14), $emojiBorder);
     }
 
-    // REMOVED: Command configuration attributes and their precedence rules.
     #[DataProvider('unsupportedCommandAttributes')]
     public function testUnsupportedCommandAttributesPointToTheirProperties(Closure $create, string $property): void
     {

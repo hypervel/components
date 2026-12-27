@@ -594,8 +594,6 @@ class ViewBladeCompilerTest extends TestCase
         $compiler->compile();
     }
 
-    // REMOVED: testDontIncludeNullPath supplies null to string-only compiler and filesystem paths.
-
     public function testIncludesZeroPath(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);

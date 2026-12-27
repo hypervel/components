@@ -59,8 +59,6 @@ class SqliteDatabaseExistsTest extends TestCase
         $this->assertSame($basePath . '/database/database.sqlite', $result->context['database']);
     }
 
-    // REMOVED: testPreservesAnAbsoluteWindowsSqliteDatabasePath and windowsPaths cover native Windows only.
-
     public function testInvalidSplitDoesNotOfferToCreateADatabaseFile(): void
     {
         config([

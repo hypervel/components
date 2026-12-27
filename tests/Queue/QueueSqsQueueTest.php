@@ -1004,9 +1004,6 @@ class QueueSqsQueueTest extends TestCase
         $container->received('bound')->with('events')->times(3);
     }
 
-    // REMOVED: Laravel's three delayed FIFO tests silently omit positive delays;
-    // Hypervel rejects these unsupported delays instead of sending immediately.
-
     public function testDelayedPushRejectsPositiveDelayForStringJobOnSqsFifoQueue(): void
     {
         $queue = $this->getMockBuilder(SqsQueue::class)

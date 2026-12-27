@@ -58,9 +58,6 @@ class RateLimitedTest extends TestCase
         $this->assertJobRanSuccessfully(RateLimitedTestJobUsingUnitEnum::class);
     }
 
-    // REMOVED: the cache-specific multi-call fixture is replaced by the atomic
-    // package-store decision exercised by testRateLimitedJobsAreNotExecutedOnLimitReached().
-
     public function testRateLimitedJobsAreNotExecutedOnLimitReached(): void
     {
         $rateLimiter = $this->app->make(RateLimiter::class);

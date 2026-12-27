@@ -19,8 +19,7 @@ class ConfigTest extends TestCase
 
         (new TestConnector)->send(new UserRequest);
 
-        // The timeouts come from the Saloon HTTP connection. Saloon builds its own request exceptions, so it always
-        // sends `http_errors` as false where upstream's Guzzle sender defaults it to true.
+        // The HTTP connection supplies timeouts. Saloon builds its own exceptions, so http_errors stays false.
         $this->assertFalse($options->value['http_errors']);
         $this->assertSame(10, $options->value['connect_timeout']);
         $this->assertSame(30, $options->value['timeout']);

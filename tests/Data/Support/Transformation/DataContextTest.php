@@ -16,10 +16,6 @@ use function unserialize;
 
 class DataContextTest extends TestCase
 {
-    // Spatie's DataContext is not included; an object's partial definitions and wrap are its own state, so this
-    // asserts they survive serialization with the object. Spatie's pointed partial has no equivalent, since
-    // partial paths have no pointer.
-
     public function testCanSerializeAndDeserializeADataContext(): void
     {
         $data = (new SimpleData('Hello'))

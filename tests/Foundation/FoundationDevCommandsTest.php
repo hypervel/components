@@ -437,15 +437,12 @@ class FoundationDevCommandsTest extends TestCase
         $names = array_column($commands, 'name');
         $this->assertContains('server', $names);
         $this->assertContains('queue', $names);
-        // REMOVED: Hypervel has no Pail-equivalent command for the default logs process.
         $this->assertContains('vite', $names);
 
         $this->assertSame('php artisan watch', collect($commands)->firstWhere('name', 'server')['command']);
         $this->assertSame('php artisan queue:listen --tries=1 --timeout=0', collect($commands)->firstWhere('name', 'queue')['command']);
         $this->assertSame('pnpm run dev', collect($commands)->firstWhere('name', 'vite')['command']);
     }
-
-    // REMOVED: Pail installation and Windows cases; Hypervel has no Pail runner and requires Swoole/POSIX.
 
     public function testRegisterDefaultsExcludesViteWithoutPackageJson(): void
     {

@@ -41,7 +41,6 @@ class DataParameterTest extends TestCase
             new ReflectionClass($class),
         );
 
-        // A creation context is recognized by its class name rather than Spatie's isCreationContext().
         $nonPromoted = $parameter('nonPromoted');
 
         $this->assertSame('nonPromoted', $nonPromoted->name);
@@ -80,7 +79,7 @@ class DataParameterTest extends TestCase
 
         $propertyWithDefault = $parameter('propertyWithDefault');
 
-        // Defaults are read from reflection when needed, so the metadata keeps none (DIFFERENCES.md).
+        // Defaults are read from reflection on demand.
         $this->assertSame('propertyWithDefault', $propertyWithDefault->name);
         $this->assertTrue($propertyWithDefault->isPromoted);
         $this->assertTrue($propertyWithDefault->hasDefaultValue);

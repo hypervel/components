@@ -36,10 +36,6 @@ use function is_string;
 
 class DataMethodTest extends TestCase
 {
-    // Spatie's accepts() is matchPayloads() returning a match, and its constructor method keeps only data properties
-    // and plain parameters, while Hypervel's keeps every parameter and the class's constructor inputs decide which
-    // receive input (DataClassTest).
-
     public function testCanCreateADataMethodFromAConstructor(): void
     {
         $class = new class extends Data {
@@ -153,7 +149,6 @@ class DataMethodTest extends TestCase
 
     public function testWillReturnNullWhenAMethodDoesNotHaveAReturnType(): void
     {
-        // From Spatie's DataReturnTypeTest; the method factory leaves the return type out when none is declared.
         $class = new class {
             /**
              * Return a value without a declared type.

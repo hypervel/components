@@ -18,7 +18,6 @@ use Hypervel\Tests\Saloon\RateLimit\Fixtures\Jobs\ApiRateLimitedJob;
 use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
 
-// ReleaseOnRateLimit is the job middleware in place of upstream's Helpers\ApiRateLimited.
 class JobMiddlewareTest extends TestCase
 {
     /**

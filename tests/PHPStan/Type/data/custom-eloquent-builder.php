@@ -101,7 +101,7 @@ function testNonGenericBuilderDocBlock($builder): void
 }
 
 /**
- * Hypervel: every query entry point runs newModelQuery(), so an override's native builder return applies.
+ * All query entry points use the builder returned by newModelQuery().
  */
 function testNewModelQueryOverride(ModelWithOwnModelQuery $model): void
 {
@@ -113,8 +113,8 @@ function testNewModelQueryOverride(ModelWithOwnModelQuery $model): void
 }
 
 /**
- * Hypervel: query(), forwarded calls and relations run newQuery(), while the unscoped queries, relationship
- * existence queries and toQuery() run newModelQuery(), so a newQuery() override changes only the former.
+ * Only query(), forwarded calls and relations go through newQuery(). Unscoped queries,
+ * existence queries and toQuery() use newModelQuery() directly.
  *
  * @param EloquentCollection<int, ModelWithOwnQuery> $models
  */
@@ -210,7 +210,7 @@ class CustomEloquentBuilder extends Builder
 {
     public function testScopeCollision(): void
     {
-        // Unlike upstream, the scope's builder result is this builder, which callScope() passes it.
+        // callScope() passes the current builder to the scope.
         assertType('$this(CustomEloquentBuilder\CustomEloquentBuilder<TModel of CustomEloquentBuilder\ModelWithCustomBuilder (class CustomEloquentBuilder\CustomEloquentBuilder, argument)>)', $this->lockForUpdate());
     }
 
@@ -228,7 +228,7 @@ class CustomEloquentBuilder extends Builder
         return $this->where('status', 'published');
     }
 
-    /** @phpstan-return $this Unlike upstream, which treats any builder result as this builder. */
+    /** @phpstan-return $this */
     public function category(string $category): CustomEloquentBuilder
     {
         assertType('$this(CustomEloquentBuilder\CustomEloquentBuilder<TModel of CustomEloquentBuilder\ModelWithCustomBuilder (class CustomEloquentBuilder\CustomEloquentBuilder, argument)>)', $this->where('category', $category));
@@ -298,7 +298,7 @@ class CustomBuilder2 extends Builder
 {
 }
 
-/** @property string $email Unlike upstream, which runs without model property checks, whereEmail() needs this column. */
+/** @property string $email */
 class ModelWithNonGenericBuilder extends Model
 {
     use SoftDeletes;
@@ -429,8 +429,7 @@ function testBuilderAttribute(): void
     assertType('CustomEloquentBuilder\AttributeBuilder', ModelWithNamedBuilderAttribute::query());
     assertType('Hypervel\Database\Eloquent\Builder<CustomEloquentBuilder\ModelWithMissingBuilderAttribute>', ModelWithMissingBuilderAttribute::query());
 
-    // Unlike upstream, which reads a class constant's class as the builder, the constant's value names it, as
-    // instantiating the attribute reads it.
+    // The value of the constant names the builder.
     assertType('CustomEloquentBuilder\AttributeBuilder', ModelWithConstantBuilderAttribute::query());
     assertType('CustomEloquentBuilder\AttributeBuilder', ModelWithOwnConstantBuilderAttribute::query());
 }

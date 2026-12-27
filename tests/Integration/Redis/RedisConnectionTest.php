@@ -601,7 +601,6 @@ class RedisConnectionTest extends TestCase
 
     public function testItDispatchesQueryEvent(): void
     {
-        // REMOVED: Per-connection dispatcher replacement; pooled connections use the application's dispatcher.
         $events = [];
         $this->app->make(Dispatcher::class)->listen(CommandExecuted::class, static function (CommandExecuted $event) use (&$events): void {
             $events[] = $event;
@@ -622,7 +621,6 @@ class RedisConnectionTest extends TestCase
 
     public function testItPersistsConnection(): void
     {
-        // REMOVED: Native persistent connections; the pool owns connection reuse.
         $redis = Redis::connection($this->createRedisConnectionWithOptions('test_persistence', [], maxConnections: 1));
         $first = $redis->withConnection(static fn (RedisConnection $connection): PhpRedis|RedisCluster => $connection->client());
         $second = $redis->withConnection(static fn (RedisConnection $connection): PhpRedis|RedisCluster => $connection->client());
@@ -934,8 +932,7 @@ class RedisConnectionTest extends TestCase
         $redis->rpush('lrem_list', 'c');
         $redis->rpush('lrem_list', 'a');
 
-        // Laravel-style: lrem(key, count, value)
-        // Transform reorders to phpredis: lRem(key, value, count)
+        // phpredis expects the value before the count.
         $removed = $redis->lrem('lrem_list', 2, 'a');
 
         $this->assertSame(2, $removed);
@@ -1111,7 +1108,6 @@ class RedisConnectionTest extends TestCase
      */
     public function connections(): array
     {
-        // REMOVED: Predis variants; Hypervel supports phpredis only.
         $configurations = [
             'phpredis' => ['options' => []],
             'serializer_json' => ['options' => ['serializer' => PhpRedis::SERIALIZER_JSON]],

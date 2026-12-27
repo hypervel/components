@@ -48,7 +48,6 @@ function test(?Bar $maybeBar, Bar|string $barOrString, mixed $mixed): void
     assertType('mixed', optional(new StdClass())->foo);
     assertType('null', optional(new Foo)->doFoo());
 
-    // Hypervel: method calls go to the object the Optional holds, and return null when it may hold something else.
     assertType('string', optional(new Bar)->name());
     assertType('string|null', optional($maybeBar)->name());
     assertType('string|null', optional($barOrString)->name());
@@ -56,19 +55,18 @@ function test(?Bar $maybeBar, Bar|string $barOrString, mixed $mixed): void
     assertType('null', optional(null)->anything());
     assertType('mixed', optional($maybeBar)['key']);
 
-    // Hypervel: proxies reach only public methods, and pass argument values rather than references.
+    // Proxies can only reach public methods and forward arguments by value.
     assertType('*ERROR*', optional(new Bar)->secret());
     $value = 1;
     optional(new Bar)->fill($value);
     assertType('1', $value);
 
-    // Hypervel: an Optional macro runs before the held object's method of the same name, whatever the value.
+    // An Optional macro takes precedence over the wrapped object's method.
     assertType('bool', optional(new Bar)->optionalMacro());
     assertType('bool', optional(null)->optionalMacro());
 }
 
 /**
- * Hypervel: the callback only receives a value that is not null.
  */
 function callbacks(?Bar $maybeBar, ?int $maybeInt): void
 {

@@ -16,12 +16,6 @@ class FillRouteParameterPropertiesDataPipeTest extends TestCase
 {
     use BindsRouteParameters;
 
-    // Upstream's deprecated FillRouteParameterPropertiesDataPipe is not included; RouteParameter supplies these values.
-    // REMOVED: 'replaces properties when route parameter properties exist'; covered by InjectPropertyValuesTest.
-    // REMOVED: 'skips replacing properties when route parameter properties exist and replacing is disabled' and
-    // 'skips properties it cannot find a route parameter for'; a contextual value always wins, including null.
-    // REMOVED: 'throws when trying to fill from a route parameter that has a scalar value'; covered by FromRouteParameterPropertyTest.
-
     public function testCanFillDataPropertiesWithRouteParameters(): void
     {
         // URL parameters arrive as strings and are converted to the declared types.

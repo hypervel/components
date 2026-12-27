@@ -14,7 +14,7 @@ use Hypervel\Database\Eloquent\Collection;
  */
 function constrained(User $user, Builder $builder, Collection $users): void
 {
-    // Laravel keeps a relation name verbatim when it is paired with a callback.
+    // with() preserves the relation name verbatim when paired with a callback.
     User::with(['accounts:id,user_id' => static function () {}]);
     $builder->with(['accounts:id,user_id' => static fn ($query) => $query]);
     $builder->with(['accounts.transactions:id' => static function () {}]);

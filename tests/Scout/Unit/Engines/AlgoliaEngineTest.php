@@ -1077,11 +1077,7 @@ class AlgoliaEngineTest extends TestCase
 
     public function testIdentifyHeadersReflectTheCurrentRequestNotTheCachedOne(): void
     {
-        // Regression test for the deliberate divergence from Laravel's
-        // EngineManager::defaultAlgoliaHeaders(). The engine is constructed
-        // ONCE (as it would be in a Swoole worker) and must pick up the
-        // current request's IP on every search — not the IP of whichever
-        // request happened to trigger engine construction.
+        // Reuse one engine across requests to catch an IP address captured during construction.
         $client = Double::for(AlgoliaSearchClient::class)->strict();
 
         $capturedHeaders = [];
@@ -1170,11 +1166,8 @@ class AlgoliaEngineTest extends TestCase
 
     public function testUpdateSoftDeletedWithEmptySearchableArrayDoesNotSave(): void
     {
-        // Covers the Laravel Feature-test gap (test_update_empty_searchable_
-        // array_from_soft_deleted_model_does_not_add_objects_to_index). With
-        // softDelete enabled and an empty toSearchableArray(), the engine
-        // still calls pushSoftDeleteMetadata (runs before the empty check)
-        // but does not call saveObjects.
+        // With soft deletes enabled, metadata is added before the empty check.
+        // An empty searchable array must still skip saveObjects().
         $client = Double::for(AlgoliaSearchClient::class)->strict();
         $client->expects('saveObjects')->never();
 

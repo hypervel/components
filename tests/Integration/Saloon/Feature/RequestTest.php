@@ -15,8 +15,6 @@ use Hypervel\Tests\Saloon\TestCase;
 
 use function sprintf;
 
-// Upstream's live test API is replaced by the engine test server's /user and /error routes.
-// laravel-plugin's Feature/RequestTest repeats the first two cases, so they cover it too.
 class RequestTest extends TestCase
 {
     use InteractsWithServer;
@@ -40,7 +38,6 @@ class RequestTest extends TestCase
 
         $data = $response->json();
 
-        // Upstream also asserts that the pending request is not asynchronous; coroutine pools replace sendAsync().
         $this->assertInstanceOf(Response::class, $response);
         $this->assertFalse($response->isMocked());
         $this->assertSame(200, $response->status());
@@ -67,8 +64,6 @@ class RequestTest extends TestCase
 
         $this->assertInstanceOf(TestConnector::class, $request->connector());
 
-        // The engine test server replaces the connector's default URL. Upstream also asserts the connector's
-        // sender; Hypervel connectors send through the framework HTTP client instead.
         $request->setConnector(new TestConnector($this->serverUrl()));
 
         $this->assertInstanceOf(PendingRequest::class, $request->createPendingRequest());

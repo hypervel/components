@@ -41,6 +41,4 @@ class JoinPathsHelperTest extends TestCase
             }
         })];
     }
-
-    // REMOVED: testItCanMergePathsForWindows and windowsDataProvider cover native Windows only.
 }

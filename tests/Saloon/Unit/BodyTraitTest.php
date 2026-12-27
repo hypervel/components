@@ -18,9 +18,6 @@ use Psr\Http\Message\StreamInterface;
 
 class BodyTraitTest extends TestCase
 {
-    // REMOVED: upstream's three ChecksForHasBody cases. Every request has the body methods and connectors take their
-    // body from defaultBodyRepository(), so the body traits need no HasBody contract.
-
     public function testWithBodyUsesAStringBodyWithAJsonContentTypeByDefault(): void
     {
         $request = (new UserRequest)->withBody(new Stringable('{"name":"Sam"}'));

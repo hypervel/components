@@ -58,8 +58,6 @@ class HttpTransportStreamTest extends TestCase
         $this->assertStringContainsString('data: {"jsonrpc":"2.0","id":4,"result":[]}', $content);
     }
 
-    // REMOVED: The Octane-flag duplicate; generator streaming is covered above.
-
     public function testDoesNotDoubleEmitWhenStreamCallbackEchoesDirectly(): void
     {
         $transport = new HttpTransport(request());

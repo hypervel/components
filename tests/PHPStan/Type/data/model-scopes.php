@@ -48,11 +48,10 @@ class Scopes extends Model
         assertType('App\User|null', $this->user->where('name', 'bar')->active()->first());
         assertType('Hypervel\Database\Eloquent\Builder<ModelScope\Scopes>', $this->withVoidReturn());
         assertType('ModelScope\Scopes|null', $this->withVoidReturn()->first());
-        // Unlike upstream, self:: keeps the called model, as PHP forwards it.
         assertType('Hypervel\Database\Eloquent\Builder<static(ModelScope\Scopes)>', self::query()->count());
         assertType('Hypervel\Database\Eloquent\Builder<App\User>', User::query()->whereActive());
 
-        // Unlike upstream, User's @method scopeSomeScope tag creates no scope: Model::hasNamedScope() needs a real method.
+        // Model::hasNamedScope() requires a real method, even with an @method tag.
         assertType('*ERROR*', $user->someScope());
         assertType('*ERROR*', User::query()->someScope());
         assertType('*ERROR*', $user->where('foo')->someScope());
@@ -84,7 +83,6 @@ function attributeScopes(Builder $query): void
     assertType('Hypervel\Database\Eloquent\Builder<ModelScope\Activity>', Activity::withVoidReturn());
     assertType('Hypervel\Database\Eloquent\Builder<ModelScope\Activity>', $query->withVoidReturn());
     assertType('ModelScope\Activity', $query->withVoidReturn()->firstOrFail());
-    // Unlike upstream, a public attributed scope runs as a scope through the builder, as Eloquent permits.
     assertType('Hypervel\Database\Eloquent\Builder<ModelScope\Activity>', $query->notAScope());
 }
 

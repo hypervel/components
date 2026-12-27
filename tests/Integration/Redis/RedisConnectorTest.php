@@ -20,9 +20,7 @@ use function is_string;
 use function str_contains;
 
 /**
- * Tests that Redis connection configuration is correctly applied to the
- * underlying phpredis client. Ported from Laravel's RedisConnectorTest
- * (phpredis portions only — predis is not supported).
+ * Check the connection settings on the underlying phpredis client.
  */
 class RedisConnectorTest extends TestCase
 {

@@ -221,9 +221,6 @@ class PartialsDefinitionTest extends TestCase
 
     /**
      * Provide nested definition paths.
-     *
-     * Spatie's DecoupledPartialResolverTest cases are the first five rows; nested() replaces the resolver,
-     * and its "undefined" case is the first row, since a path has no pointer to advance past its end.
      */
     public static function nestedDefinitionProvider(): array
     {

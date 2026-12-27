@@ -679,7 +679,7 @@ class ModelSerializationTest extends TestCase
             strlen($userClass),
             $userClass,
         );
-        // Hypervel: unlike Laravel, the parent's private user3 is serialized too, under PHP's key for it.
+        // PHP qualifies the parent's private user3 with its declaring class.
         $parentPrivateKey = "\0" . ModelSerializationAccessibleTestClass::class . "\0user3";
 
         return sprintf(

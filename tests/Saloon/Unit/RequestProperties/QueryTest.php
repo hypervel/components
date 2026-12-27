@@ -39,7 +39,6 @@ class QueryTest extends TestCase
         ], $request->queryParameters());
         $this->assertSame(1, $request->queryParameters()['page']);
 
-        // Upstream's set() replaces every parameter; there is no replace-all method, so remove the parameters first.
         $request->withoutQueryParameters(array_keys($request->queryParameters()))->withQueryParameters(['debug' => true]);
 
         $this->assertSame(['debug' => true], $request->queryParameters());

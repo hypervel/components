@@ -21,8 +21,6 @@ use function unserialize;
 
 class SerializeableTest extends TestCase
 {
-    // Spatie's snapshots are inline expected strings, so a change to what an object serializes still fails.
-
     public function testCanSerializeAndUnserializeADataObject(): void
     {
         $object = SimpleData::from('Hello world');

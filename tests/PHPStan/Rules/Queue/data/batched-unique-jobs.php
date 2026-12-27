@@ -48,7 +48,7 @@ Queue::bulk(queue: 'default', jobs: [
     new UniqueJobWithUniqueForProperty(),
 ]);
 
-// Hypervel: a single job is wrapped into a batch, and adding to a batch bypasses the lock too.
+// Adding even one job to a batch bypasses its lock.
 Bus::batch(new UniqueJobWithUniqueForProperty());
 
 function addUniqueJobToBatch(Batch $batch): void
@@ -56,7 +56,7 @@ function addUniqueJobToBatch(Batch $batch): void
     $batch->add([new UniqueJobWithUniqueForMethod()]);
 }
 
-// Hypervel: a chain held in a variable is inspected too. A unique job passed as bulk() data is not dispatched.
+// A unique job passed as bulk() data is never dispatched.
 function batchAndBulkUniqueJobs(): void
 {
     $chain = [new UniqueJobWithUniqueForProperty()];
@@ -65,14 +65,14 @@ function batchAndBulkUniqueJobs(): void
     Queue::bulk(data: new UniqueJobWithUniqueForProperty(), jobs: [new RegularJob(1)]);
 }
 
-// Hypervel: an entry that may be a job or a chain is reported when any job it may hold is unique.
+// A single possible unique job is enough to flag a chain.
 /** @param RegularJob|list<UniqueJobWithUniqueForProperty> $entry */
 function batchUniqueJobOrChainEntry(RegularJob|array $entry): void
 {
     Bus::batch([$entry]);
 }
 
-// Hypervel: a choice between chains or batch lists is reported once, naming the unique jobs it may hold.
+// Report each choice once, listing the possible unique jobs.
 /** @param array{RegularJob}|array{UniqueJobWithUniqueForMethod, UniqueJobWithUniqueForProperty} $chains */
 function batchUniqueChainChoice(array $chains): void
 {

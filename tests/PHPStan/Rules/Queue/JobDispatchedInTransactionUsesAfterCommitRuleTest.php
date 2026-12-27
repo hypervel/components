@@ -63,8 +63,7 @@ class JobDispatchedInTransactionUsesAfterCommitRuleTest extends RuleTestCase
 
     public function testAfterCommitContract(): void
     {
-        // Hypervel: a deliberate beforeCommit() or $afterCommit = false is respected, unlike upstream,
-        // which reports both.
+        // An explicit beforeCommit() or $afterCommit = false permits dispatch inside the transaction.
         $this->analyse([__DIR__ . '/data/transaction-aftercommit-contract.php'], []);
     }
 

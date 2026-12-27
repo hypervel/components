@@ -254,8 +254,7 @@ class ModelPropertyHelperTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream, which reported the columns of unknown tables as missing, a model whose schema is
-     * not known has its properties assumed.
+     * An unknown schema does not establish that a property is missing.
      */
     #[Test]
     public function itLoadsMigrationsOnlyOnceWhenNoTablesAreFound(): void

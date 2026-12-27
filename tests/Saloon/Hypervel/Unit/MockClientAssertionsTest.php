@@ -103,8 +103,6 @@ class MockClientAssertionsTest extends TestCase
         Saloon::assertNotSent('/error');
     }
 
-    // REMOVED: that assertSentJson works properly - the deprecated assertSentJson() is not ported.
-
     public function testAssertNothingSentWorksProperly(): void
     {
         Saloon::fake([

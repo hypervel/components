@@ -33,8 +33,7 @@ use function sprintf;
 use function touch;
 
 /**
- * Unlike upstream, the facts belong to the connection each migration runs on, the routed default
- * connection here (SQLite), and columns are described by the types that connection fetches.
+ * Column types reflect what the migration's connection fetches, here SQLite.
  */
 class MigrationHelperTest extends PHPStanTestCase
 {
@@ -283,10 +282,6 @@ class MigrationHelperTest extends PHPStanTestCase
         ], $this->describeColumns($connections, 'users'));
     }
 
-    /**
-     * Unlike upstream, which collected tables regardless of connection, the facts belong to the selected
-     * connection, so the fixture selects a configured one.
-     */
     #[Test]
     public function itCanHandleConnectionBeforeSchemaCreate(): void
     {
@@ -420,7 +415,7 @@ class MigrationHelperTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream, the column is named after the model's custom key, as Blueprint::foreignIdFor() names it.
+     * foreignIdFor() uses the custom key name.
      */
     #[Test]
     public function itResolvesForeignIdForColumnTypeUsingCustomKey(): void

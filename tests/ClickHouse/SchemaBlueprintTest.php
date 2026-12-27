@@ -36,7 +36,7 @@ class SchemaBlueprintTest extends TestCase
     }
 
     /**
-     * Provide native helpers without changing inherited Laravel signatures.
+     * Provide native helpers without changing inherited signatures.
      */
     public static function nativeColumns(): iterable
     {

@@ -23,8 +23,6 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\QueryParameterRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// match() replaces upstream's guessNextResponse() and getNextFromSequence(), and recorded() with a filter replaces
-// getRecordedResponses(), findResponseByRequest() and findResponseByRequestUrl().
 class MockClientTest extends TestCase
 {
     public function testYouCanCreateSequenceMocks(): void

@@ -27,8 +27,6 @@ class NoAuthFacadeInRequestScopeRuleTest extends RuleTestCase
         ]);
     }
 
-    // REMOVED: testFix; the replacement depends on request user resolvers, so the rule offers no fix.
-
     /** @return string[] */
     public static function getAdditionalConfigFiles(): array
     {

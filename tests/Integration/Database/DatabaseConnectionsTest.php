@@ -69,18 +69,6 @@ class DatabaseConnectionsTest extends DatabaseTestCase
         ]);
     }
 
-    // REMOVED: testBuildDatabaseConnection - Dynamic connections incompatible with Swoole connection pooling
-
-    // REMOVED: testEstablishDatabaseConnection - Dynamic connections incompatible with Swoole connection pooling
-
-    // REMOVED: testThrowExceptionIfConnectionAlreadyExists - Dynamic connections incompatible with Swoole connection pooling
-
-    // REMOVED: testOverrideExistingConnection - Dynamic connections incompatible with Swoole connection pooling
-
-    // REMOVED: testEstablishingAConnectionWillDispatchAnEvent - Uses connectUsing() which is incompatible with Swoole connection pooling
-
-    // REMOVED: testDirectDatabaseConnection - Laravel's ::direct suffix is replaced by Hypervel's migrations_connection setting.
-
     public function testTablePrefix(): void
     {
         DB::setTablePrefix('prefix_');
@@ -95,10 +83,6 @@ class DatabaseConnectionsTest extends DatabaseTestCase
         DB::setTablePrefix('');
         $this->assertSame('', DB::getTablePrefix());
     }
-
-    // REMOVED: testDynamicConnectionDoesntFailOnReconnect - Dynamic connections incompatible with Swoole connection pooling
-
-    // REMOVED: testDynamicConnectionWithNoNameDoesntFailOnReconnect - Dynamic connections incompatible with Swoole connection pooling
 
     public function testReadWriteTypeIsProvidedInQueryExecutedEventAndQueryLog(): void
     {

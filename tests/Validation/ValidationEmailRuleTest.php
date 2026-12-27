@@ -709,8 +709,6 @@ class ValidationEmailRuleTest extends TestCase
         );
     }
 
-    // REMOVED: testNativeValidationVsRfcCompliant — upstream placeholder has no cases and exercises no behavior.
-
     #[TestWith(['abc."test"@example.com'])] // Mixed quotes in local part
     #[TestWith(['name@[127.0.0.1]'])] // Local-part with domain-literal IPv4 address
     #[TestWith(['user@[IPv6:2001:db8::1]'])] // Domain-literal with normal IPv6

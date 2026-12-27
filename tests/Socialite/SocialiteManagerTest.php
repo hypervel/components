@@ -98,11 +98,9 @@ class SocialiteManagerTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('An absolute HTTP(S) app.url is required for relative Socialite redirect URLs.');
 
-        // Unlike upstream, Hypervel formats the redirect when a request uses it, not when the driver is built.
+        // The worker shares the driver, so the redirect must resolve against the current request.
         $provider->redirect();
     }
-
-    // REMOVED: test_oauth_one_relative_callback_uses_configured_origin; OAuth 1 and formatConfig() are not supported.
 
     public function testItCanInstantiateTheGithubDriver(): void
     {
@@ -201,9 +199,6 @@ class SocialiteManagerTest extends TestCase
         $this->assertStringStartsWith('https://gitlab-a.example.com/oauth/authorize?', $urlA);
         $this->assertStringStartsWith('https://gitlab-b.example.com/oauth/authorize?', $urlB);
     }
-
-    // REMOVED: Laravel Socialite's OAuth 1 and legacy Twitter manager tests do not apply;
-    // Hypervel exposes X through OAuth 2 as the "x" driver.
 
     public function testXDriverUsesCanonicalConfiguration(): void
     {

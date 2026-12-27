@@ -16,5 +16,3 @@ function incompatible(Arrayable $value): void
 {
     integers($value);
 }
-
-// REMOVED: invalidKeys() and invalidVariance(); they cover upstream's Laravel 13 Arrayable<TKey, TValue> form, which Hypervel's contract does not accept.

@@ -374,7 +374,7 @@ class PennantIntegrationTest extends TestCase
             $this->assertStringContainsString('custom_missing', $exception->getMessage());
         }
 
-        // Explicit boolean flags succeed and preserve Laravel's ($app, $config) creator signature.
+        // Explicit boolean flags preserve the ($app, $config) creator signature.
         $partitioned = $manager->store('custom_partitioned');
         $this->assertSame($this->app, $receivedArgs[0]);
         $this->assertTrue($receivedArgs[1]['partitioned']);

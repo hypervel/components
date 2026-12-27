@@ -53,7 +53,7 @@ class ModelCastHelperTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream, the backing values the cast stores as they are are accepted too, as AsEnumCollection declares.
+     * AsEnumCollection also accepts the backing values it stores.
      */
     #[Test]
     public function itResolvesTheEnumClassWhenWritingAnEnumCollectionCast(): void

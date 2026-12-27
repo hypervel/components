@@ -438,8 +438,6 @@ class TransformationTest extends TestCase
         ]), $collection->toJson());
     }
 
-    // REMOVED: 'can transform a data collection'; DataCollection::through() is deprecated upstream, so use toCollection().
-
     public function testCanTransformADataCollectionIntoJson(): void
     {
         $collection = (new DataCollection(SimpleData::class, ['A', 'B', 'C']));

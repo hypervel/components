@@ -13,7 +13,6 @@ use Hypervel\Tests\Saloon\TestCase;
 
 use function sprintf;
 
-// Upstream's live test API is replaced by the engine test server's /header-error route.
 class RetryConnectorTest extends TestCase
 {
     use InteractsWithServer;

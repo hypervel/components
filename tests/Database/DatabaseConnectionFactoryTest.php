@@ -424,10 +424,6 @@ class DatabaseConnectionFactoryTest extends TestCase
         }
     }
 
-    // REMOVED: Laravel's external-pooler configuration tests. Hypervel configures
-    // the direct endpoint as a normal named connection and uses migrations_connection
-    // instead of the ::direct suffix.
-
     public function testIfDriverIsntSetExceptionIsThrown(): void
     {
         $this->expectExceptionObject(new InvalidArgumentException('Specify a driver or URL on the database connection.'));

@@ -45,7 +45,7 @@ class Translation
 
         __('messages.A.Key.With.Dots.');
 
-        // Hypervel: method names are case-insensitive.
+        // Method names are case-insensitive.
         $translator->GET('messages.test');
         Lang::Choice('messages.test', 1);
     }

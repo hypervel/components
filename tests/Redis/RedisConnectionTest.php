@@ -1917,7 +1917,7 @@ class RedisConnectionTest extends TestCase
         $this->assertTrue($connection->isInvalidForTest());
     }
 
-    // REMOVED: Automatic command retries and reopening pipelines/transactions can replay committed commands.
+    // A retry could replay a command that already committed.
     #[DataProvider('connectionFailureProvider')]
     public function testConnectionRebuildsItsClientOnNextAcquisitionWithoutReplayingCommand(
         RedisException|RedisClusterException|ErrorException $exception,
@@ -2743,7 +2743,6 @@ class RedisConnectionTest extends TestCase
             ->with('hash', ['field1' => 'value1', 'field2' => 'value2'])
             ->returns(true);
 
-        // Laravel style: key, value, key, value
         $result = $connection->__call('hmset', ['hash', 'field1', 'value1', 'field2', 'value2']);
 
         $this->assertTrue($result);

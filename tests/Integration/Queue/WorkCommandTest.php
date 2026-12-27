@@ -205,9 +205,6 @@ class WorkCommandTest extends QueueTestCase
         $this->assertTrue(SecondJob::$ran);
     }
 
-    // REMOVED: testWorkerFlushesStickyConnectionsByDefault and testWorkerCanOptOutOfFlushingStickyConnections.
-    // Daemon jobs always own independent routing state; WorkerResourceLifetimeTest covers the real pool.
-
     public function testDaemonWritesOutputFromJobCoroutine(): void
     {
         $this->markTestSkippedWhenUsingQueueDrivers(['redis', 'beanstalkd']);

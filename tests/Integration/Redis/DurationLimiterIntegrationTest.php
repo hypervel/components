@@ -20,8 +20,6 @@ use function usleep;
 
 /**
  * Integration tests for DurationLimiter with real Redis.
- *
- * Ported from Laravel's tests/Redis/DurationLimiterTest.php.
  */
 class DurationLimiterIntegrationTest extends TestCase
 {

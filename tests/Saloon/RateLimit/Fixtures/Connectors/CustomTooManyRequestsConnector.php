@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors;
 
 use Hypervel\Saloon\Http\Response;
 
-// The cooldown resolver replaces upstream's handleTooManyAttempts().
 final class CustomTooManyRequestsConnector extends TestConnector
 {
     /**

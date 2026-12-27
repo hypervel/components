@@ -21,7 +21,7 @@ class JobWithModelPropertyDeclaresSerializesModelsRuleTest extends RuleTestCase
     public function testRule(): void
     {
         $this->analyse([__DIR__ . '/data/serializes-models.php'], [
-            // Hypervel: protected and private model state is serialized too.
+            // PHP serializes protected and private properties too.
             [
                 "Job Hypervel\\Tests\\PHPStan\\Rules\\Queue\\Data\\JobWithProtectedModelProperty has model properties (\$product) but does not use SerializesModels.\n    💡 Use the Hypervel\\Queue\\SerializesModels trait.",
                 62,

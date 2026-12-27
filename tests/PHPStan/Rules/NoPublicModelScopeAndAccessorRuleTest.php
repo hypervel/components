@@ -17,7 +17,7 @@ use function dirname;
 class NoPublicModelScopeAndAccessorRuleTest extends RuleTestCase
 {
     /**
-     * Hypervel: upstream's cases run without the legacy scope rule, which otherwise reports the legacy scopes.
+     * Disable the legacy scope rule here to isolate visibility diagnostics.
      */
     private bool $noLegacyModelScopes = false;
 
@@ -39,7 +39,7 @@ class NoPublicModelScopeAndAccessorRuleTest extends RuleTestCase
 
     public function testFix(): void
     {
-        // Hypervel: only the private methods are fixed, since a public method can have callers in other files.
+        // Only private methods can change visibility without risking external callers.
         $this->fix(__DIR__ . '/data/no-public-model-scope-and-accessor.php', __DIR__ . '/data/no-public-model-scope-and-accessor-fixed.php');
     }
 

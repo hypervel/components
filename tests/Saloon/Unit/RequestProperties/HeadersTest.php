@@ -27,7 +27,6 @@ class HeadersTest extends TestCase
 
         $this->assertSame($request, $request->withHeader('Content-Type', 'custom/saloon'));
 
-        // Upstream's merge() replaces existing values; withHeaders() appends, so replaceHeaders() is the equivalent.
         $this->assertSame($request, $request->replaceHeaders([
             'X-Merge-A' => 'Hello',
             'Complex' => ['A', 'B'],
@@ -45,7 +44,6 @@ class HeadersTest extends TestCase
         $this->assertSame('Howdy', $request->headers()['X-Custom-Header']);
         $this->assertSame(['A', 'B'], $request->headers()['Complex']);
 
-        // Upstream's set() replaces every header; there is no replace-all method, so remove the headers before adding.
         $request->withoutHeaders(array_keys($request->headers()))->withHeader('X-Different', 'Yo');
 
         $this->assertSame(['X-Different' => 'Yo'], $request->headers());

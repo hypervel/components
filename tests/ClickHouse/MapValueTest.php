@@ -71,7 +71,7 @@ class MapValueTest extends TestCase
     }
 
     /**
-     * Provide scalar identities shared with PHP arrays and Laravel collections.
+     * Provide scalar identities shared by arrays and collections.
      */
     public static function scalarKeys(): iterable
     {

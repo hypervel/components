@@ -316,8 +316,6 @@ class MiddlewareTest extends TestCase
         $this->assertTrue($method->invoke($middleware, $request));
     }
 
-    // REMOVED: validateCsrfTokens() is a deprecated alias for
-    // preventRequestForgery().
     public function testPreventRequestForgery(): void
     {
         $configuration = new Middleware;
@@ -558,8 +556,6 @@ class MiddlewareTest extends TestCase
         ], $middleware->getMiddlewareAliases());
     }
 
-    // REMOVED: throttleWithRedis() and throttleApi()'s Redis argument are
-    // replaced by rate-limiter store configuration and named-store selection.
     public function testThrottleApiAddsTheNamedLimiterToTheApiGroup(): void
     {
         $middleware = new Middleware;

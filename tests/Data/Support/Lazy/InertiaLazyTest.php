@@ -11,9 +11,6 @@ use Hypervel\Testbench\TestCase;
 
 class InertiaLazyTest extends TestCase
 {
-    // REMOVED: 'resolves to a LazyProp on Inertia v2' and the version-dependent case; Hypervel's Inertia adapter
-    // follows Inertia v3, which has no LazyProp.
-
     public function testResolvesToAnOptionalPropOnInertiaV3(): void
     {
         $lazy = Lazy::inertia(static fn (): string => 'value');

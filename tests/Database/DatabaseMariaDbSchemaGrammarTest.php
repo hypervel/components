@@ -1210,8 +1210,6 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
         $this->assertSame('alter table `users` add `foo` uuid not null', $statements[0]);
     }
 
-    // REMOVED: UUID fallback coverage for MariaDB below the 10.11 minimum.
-
     public function testAddingUuidDefaultsColumnName(): void
     {
         $conn = $this->getConnection();

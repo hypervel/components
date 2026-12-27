@@ -86,8 +86,7 @@ class MiddlewarePipelineTest extends TestCase
         );
     }
 
-    // Upstream passes a returned pending request to the next pipe. The manager always sends the pending request it
-    // created, as upstream's own send path does, so a returned pending request is ignored.
+    // The manager sends the pending request it created even if middleware returns another one.
     public function testRequestMiddlewareIgnoresAReturnedPendingRequest(): void
     {
         $pipeline = new MiddlewarePipeline;
@@ -303,8 +302,6 @@ class MiddlewarePipelineTest extends TestCase
         $this->assertSame(['Sam', 'Andrew', 'Taylor'], $names);
     }
 
-    // Upstream sends to an unresolvable host and asserts inside a catch block, which also passes when nothing is
-    // thrown. The fatal pipeline only needs a fatal exception, so these cases build one directly.
     public function testFatalMiddlewareCanAddAPipe(): void
     {
         $pipeline = new MiddlewarePipeline;

@@ -118,8 +118,6 @@ class SocialiteFakeTest extends TestCase
         $this->assertSame('Hypervel', $user['organization']);
     }
 
-    // REMOVED: Laravel Socialite's OAuth 1 user fake tests do not apply; OAuth 1 is unsupported.
-
     public function testItCanFakeADriverWithAClosure(): void
     {
         Socialite::fake('github', function () {

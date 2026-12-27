@@ -40,11 +40,10 @@ function genericMethod(string $class): Collection
  */
 function unknownModels($unknown, \Hypervel\Database\Eloquent\Relations\Relation $relation, $constantCollected): void
 {
-    // Unlike upstream, which resolves to never, an unknown model has the base model's collection.
     assertType('Hypervel\Database\Eloquent\Collection<(int|string), Hypervel\Database\Eloquent\Model>', $unknown);
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Database\Eloquent\Model>', $relation->get());
 
-    // Unlike upstream, a class constant's value names the collection, as instantiating the attribute reads it.
+    // The value of the class constant names the collection.
     assertType('CollectionOfType\ConstantCollection<(int|string), CollectionOfType\ConstantCollectedModel>', $constantCollected);
 }
 

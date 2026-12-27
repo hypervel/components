@@ -30,9 +30,6 @@ class DatabaseMigratorTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: Laravel's ::direct resolution and default-connection tests.
-    // Hypervel routes migrations through configured named connections instead.
-
     public function testResolveConnectionLeavesExplicitSuffixesUntouched(): void
     {
         $this->bindConfig([

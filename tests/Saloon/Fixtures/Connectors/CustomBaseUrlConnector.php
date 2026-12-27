@@ -10,8 +10,6 @@ class CustomBaseUrlConnector extends Connector
 {
     /**
      * Create a new connector instance.
-     *
-     * Connectors are read-only, so the base URL is supplied when the connector is created instead of upstream's setter.
      */
     public function __construct(protected string $baseUrl = '')
     {

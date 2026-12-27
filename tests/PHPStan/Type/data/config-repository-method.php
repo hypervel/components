@@ -8,9 +8,7 @@ use Hypervel\Support\Facades\Config;
 use UnitEnum;
 use function PHPStan\Testing\assertType;
 
-// Unlike upstream, an absent key returns its default and a present key ignores it, and only the
-// application's repository has the application's values: config() or a resolution of it from the
-// application container.
+// Only repositories resolved from the application have the application's config values.
 /** @param class-string<UnitEnum> $enumClass */
 function test(Repository $config, bool $secondary, string $enumClass): void
 {

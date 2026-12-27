@@ -2074,7 +2074,7 @@ class TextGenerationLoopAgent implements Agent
 class ExtendedTextGenerationLoop extends TextGenerationLoop
 {
     /**
-     * Preserve the upstream step extension point.
+     * Override the step handler.
      */
     protected function stepToolResults(StepResponse $result, bool $isFinalStep, array $tools, ?RunContext $context = null): array
     {
@@ -2082,7 +2082,7 @@ class ExtendedTextGenerationLoop extends TextGenerationLoop
     }
 
     /**
-     * Preserve the upstream approval extension point.
+     * Override the approval handler.
      */
     protected function approvalAwareToolResults(array $toolCalls, array $tools, bool $isFinalStep = false, ?RunContext $context = null): array
     {

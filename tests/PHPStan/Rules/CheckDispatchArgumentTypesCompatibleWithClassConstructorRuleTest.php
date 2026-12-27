@@ -59,7 +59,6 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRuleTest extends R
         $this->analyse([__DIR__ . '/data/job-dispatch.php'], [
             ['Class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor invoked with 0 parameters, 2 required.', 5],
             ['Class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor invoked with 0 parameters, 2 required.', 6],
-            // REMOVED: dispatchNow() cases. Hypervel's Dispatchable has no dispatchNow() method.
             ['Class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor invoked with 0 parameters, 2 required.', 7],
             ['Class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor invoked with 1 parameter, 2 required.', 9],
             ['Parameter #1 $foo of class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor expects string, int given.', 10],
@@ -91,7 +90,7 @@ class CheckDispatchArgumentTypesCompatibleWithClassConstructorRuleTest extends R
             ['Parameter #2 $bar of class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor expects int, string given.', 38],
             ['Parameter #1 $foo of class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor expects string, int given.', 40],
             ['Parameter #2 $bar of class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor expects int, string given.', 40],
-            // Hypervel: reported by PHPStan's static call check, which this test also runs for the forwarded calls.
+            // PHPStan's static call check handles this forwarded call.
             ["Call to static method dispatch() on an unknown class Hypervel\\Tests\\PHPStan\\Rules\\Data\\UnknownJob.\n    💡 Learn more at https://phpstan.org/user-guide/discovering-symbols", 42],
             ['Parameter #1 $foo of closure expects string, int given.', 45],
             ['Parameter #1 $foo of class Hypervel\Tests\PHPStan\Rules\Data\HypervelJob constructor expects string, int given.', 49],

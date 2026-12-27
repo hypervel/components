@@ -73,15 +73,14 @@ function test(
     assertType('App\Admin|App\User|null', Auth::user());
     assertType('bool', Auth::check());
     assertType('int|string|null', Auth::id());
-    // Upstream types the default from auth.defaults.guard, but shouldUse() changes it per coroutine,
-    // and this app's untyped passport guard makes the union of every guard the declared Guard.
+    // shouldUse() can change the default guard per coroutine. The untyped Passport guard
+    // widens the union to Guard.
     assertType(Guard::class, Auth::guard());
     assertType('null', Auth::guard('web')->logout());
     assertType(SessionGuard::class, Auth::guard('web'));
     assertType(SessionGuard::class, Auth::guard('admin'));
     assertType(TokenGuard::class, Auth::guard('api'));
-    // Upstream falls back to StatefulGuard, but only SessionGuard is stateful, so Hypervel
-    // keeps the declared Guard for a guard it cannot type.
+    // An unknown guard need not be stateful.
     assertType(Guard::class, Auth::guard('passport'));
     assertType(Guard::class, Auth::guard('undefined'));
     assertType(Guard::class, Auth::guard($guard));

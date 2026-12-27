@@ -152,7 +152,6 @@ function test(
 
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::where('id', 1)->get());
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', (new User)->where('id', 1)->get());
-    // Unlike upstream, which runs without model property checks, these dynamic wheres name a real column.
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::where('id', 1)
         ->whereNotNull('name')
         ->where('email', 'bar')
@@ -162,7 +161,7 @@ function test(
         ->where('email', 'bar')
         ->whereName(['bar'])
         ->get());
-    // Unlike upstream, User's public email() accessor applies, as it does in Eloquent, so email reads as mixed.
+    // The untyped User::email() accessor makes email read as mixed.
     assertType('Hypervel\Support\Collection<string, mixed>', User::whereIn('id', [1, 2, 3])->get()->mapWithKeys(function (User $user): array {
         return [$user->name => $user->email];
     }));
@@ -186,7 +185,7 @@ function test(
 
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::with(['accounts'])->find([1, 2, 3]));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::with(['accounts'])->findOrNew([1, 2, 3]));
-    // Unlike upstream, the callback also runs when a listed ID is missing, as on Laravel master.
+    // The callback also runs when one requested ID is missing.
     assertType('42|Hypervel\Database\Eloquent\Collection<int, App\User>', User::with(['accounts'])->findOr([1, 2, 3], fn () => 42));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::hydrate([]));
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::fromQuery('SELECT * FROM users'));
@@ -265,7 +264,6 @@ function test(
     );
     assertType('int', User::query()->increment('counter'));
     assertType('int', User::query()->decrement('counter'));
-    // Unlike upstream, registering a local macro returns null, as Builder::__call() does.
     assertType('null', $userBuilder->macro('customMacro', function () {
     }));
     assertType('string', $userBuilder->globalCustomMacro('foo'));
@@ -302,7 +300,6 @@ function test(
         'posts.id'
     ));
 
-    // Unlike upstream, paginators carry their collection class as a third template.
     assertType('Hypervel\Pagination\LengthAwarePaginator<int, App\User, Hypervel\Database\Eloquent\Collection<int, App\User>>', User::query()->paginate());
     assertType('array<int, App\User>', User::query()->paginate()->items());
 
@@ -348,7 +345,6 @@ class TestModel extends Model
 {
     public function test(): void
     {
-        // Unlike upstream, forwarding through a model keeps its late-static type, as static::query() does.
         assertType('Hypervel\Database\Eloquent\Collection<int, static(EloquentBuilder\TestModel)>', $this->where('email', 1)->get());
         assertType('Hypervel\Database\Eloquent\Builder<static(EloquentBuilder\TestModel)>', static::query()->where('email', 'bar'));
         assertType('Hypervel\Database\Eloquent\Builder<static(EloquentBuilder\TestModel)>', $this->where('email', 'bar'));

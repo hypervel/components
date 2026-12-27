@@ -51,7 +51,6 @@ function test(User $user, SupportCollection $users, SupportCollection $mixedColl
     $accounts = $user->accounts()->active()->get();
     assertType('App\AccountCollection<int, App\Account>', $accounts);
 
-    // Hypervel: calls this file's helper; upstream calls a CollectionStubs function that does not exist.
     assertType('App\AccountCollection<int, App\Account>', $accounts->where(function ($account) {
         return dummyFilter($account);
     }));

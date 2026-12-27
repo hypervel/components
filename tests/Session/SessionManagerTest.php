@@ -35,9 +35,6 @@ class SessionManagerTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: CacheBasedSessionHandlerTest; Redis sessions use a dedicated handler,
-    // and the APC, Memcached and DynamoDB session drivers are unsupported.
-
     public function testSetDefaultDriverAcceptsBackedEnum(): void
     {
         $container = $this->getContainer(['session' => ['driver' => 'file']]);
@@ -112,9 +109,6 @@ class SessionManagerTest extends TestCase
         $this->assertFalse($this->propertyFromObject($handler, 'trackUserSessions'));
         $this->assertFalse($container->bound('cache'));
     }
-
-    // REMOVED: testRedisDriverFallsBackToCachePrefixWhenNoSessionPrefix;
-    // the native Redis handler uses the required session prefix and never resolves a cache store.
 
     public function testExplicitSessionConnectionOverridesBothDrivers(): void
     {

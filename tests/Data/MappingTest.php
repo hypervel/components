@@ -411,7 +411,7 @@ class MappingTest extends TestCase
 
         $this->assertSame($mapped, $data->toArray());
 
-        // Upstream supplies the defaults as input; distinct values show each mapped name is read.
+        // Use values distinct from the defaults to show each mapped name is read.
         $created = $data::from(array_map(static fn (string $value): string => "{$value} input", $mapped));
 
         $this->assertSame('camelCase input', $created->camel_case);

@@ -4409,8 +4409,6 @@ class DatabaseEloquentModelTest extends TestCase
         $model->address;
     }
 
-    // REMOVED: testUsesOverriddenHandlerWhenAccessingMissingAttributes requires a configurable missing attribute handler.
-
     #[TestWith(['preventAccessingMissingAttributes', [false], 'remove this call'])]
     #[TestWith(['preventsAccessingMissingAttributes', [], 'remove this check'])]
     #[TestWith(['handleMissingAttributeViolationUsing', [null], 'exception handler'])]
@@ -4632,8 +4630,6 @@ class DatabaseEloquentModelTest extends TestCase
             Model::isIgnoringTouch(ModelWithoutTimestamps::class)
         );
     }
-
-    // REMOVED: Timestamp attributes. The $timestamps property determines whether to touch the model.
 
     public function testGetOriginalCastsAttributes(): void
     {

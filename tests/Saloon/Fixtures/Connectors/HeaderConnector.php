@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Saloon\Fixtures\Connectors;
 use Hypervel\Saloon\Http\Connector;
 use Hypervel\Saloon\Traits\Plugins\AcceptsJson;
 
-// Upstream also defaults `http_errors` to false; Hypervel's sender always owns that option.
 class HeaderConnector extends Connector
 {
     use AcceptsJson;

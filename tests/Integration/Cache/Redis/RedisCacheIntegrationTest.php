@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
 /**
- * Integration tests ported from Laravel's RedisCacheIntegrationTest.
- *
  * Tests core Redis cache behavior against a real Redis connection.
  */
 class RedisCacheIntegrationTest extends RedisCacheIntegrationTestCase
@@ -18,9 +16,6 @@ class RedisCacheIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertFalse($cache->add('k', 'v', 3600));
         $this->assertGreaterThan(3500, $this->store()->connection()->ttl($this->store()->getPrefix() . 'k'));
     }
-
-    // REMOVED: the cache-backed testRedisCacheRateLimiter fixture. Its admission assertions
-    // run in RateLimiter/Redis/RedisStoreTest::testSerializerAndCompressionOptionsDoNotAffectLimiterState().
 
     /**
      * Breaking change.

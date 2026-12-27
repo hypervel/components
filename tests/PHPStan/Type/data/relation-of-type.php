@@ -25,7 +25,7 @@ function relations($accounts, $group, $nested, $columns, $union, $nullable, $int
     assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $group);
     assertType('Hypervel\Database\Eloquent\Relations\MorphMany<App\Comment, App\Post>', $nested);
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $columns);
-    // Hypervel: several possible relations form a strict union, not upstream's benevolent one.
+    // The callback must accept all possible relations.
     assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>|Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $union);
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>|null', $nullable);
     assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User&object{extra: string}>', $intersection);
@@ -48,7 +48,6 @@ function fallbacks($dynamic, $nonEmpty, $missing, $missingNested, $nonRelation, 
     assertType('Hypervel\Database\Eloquent\Relations\Relation<*, *, *>', $missingNested);
     assertType('Hypervel\Database\Eloquent\Relations\Relation<*, *, *>', $nonRelation);
     assertType('Hypervel\Database\Eloquent\Relations\Relation<*, *, *>', $partlyMissing);
-    // Unlike upstream, Team's missing accounts relation is unknown.
     assertType('Hypervel\Database\Eloquent\Relations\Relation<*, *, *>', $modelUnion);
 }
 

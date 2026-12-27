@@ -12,7 +12,6 @@ use Hypervel\Tests\Saloon\TestCase;
 use function sprintf;
 use function stream_get_contents;
 
-// Upstream's live test API is replaced by the engine test server's /user route.
 class ResponseTest extends TestCase
 {
     use InteractsWithServer;

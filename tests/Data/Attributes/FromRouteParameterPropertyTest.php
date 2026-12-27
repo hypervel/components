@@ -14,9 +14,6 @@ class FromRouteParameterPropertyTest extends TestCase
 {
     use BindsRouteParameters;
 
-    // Spatie's FromRouteParameterProperty is not included; RouteParameter takes an explicit property path.
-    // REMOVED: 'can get a route parameter property value based upon the property name'; the path is never inferred from the parameter name.
-
     public function testCanGetAUserPropertyValueBasedUponAKeyDefinedInTheAttribute(): void
     {
         $request = $this->bindRouteParameters(['parameter' => ['test' => 'Hello World']]);

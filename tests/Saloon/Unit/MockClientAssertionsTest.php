@@ -101,8 +101,6 @@ class MockClientAssertionsTest extends TestCase
         $mockClient->assertNotSent('/error');
     }
 
-    // REMOVED: assertSentJson tests - the deprecated assertSentJson() is not ported; use assertSent() with a closure.
-
     public function testAssertNothingSentWorksProperly(): void
     {
         $mockClient = new MockClient([

@@ -21,8 +21,6 @@ class WorkbenchTest extends TestCase
 {
     use WithWorkbench;
 
-    // REMOVED: it_can_resolve_stub_files() covers the excluded Canvas stub registrar.
-
     #[Test]
     public function itCanResolveWithWorkbenchTraits(): void
     {

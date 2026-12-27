@@ -38,14 +38,11 @@ function test(
     ModelWithCasts $modelWithCasts,
     MemberWithoutTimestamps $memberWithoutTimestamps,
 ): void {
-    // Unlike upstream, the test connection is SQLite, which does not enforce unsigned, so unsigned
-    // columns read int.
+    // SQLite does not enforce unsigned columns.
 
-    // Unlike upstream, a bare Attribute still applies, as in Eloquent, and reads mixed;
-    // missingType.generics reports its missing generics.
+    // Even a bare Attribute takes effect. Missing generic types are diagnosed separately.
     assertType('mixed', $user->newStyleAttribute);
     assertType('int', $user->stringButInt);
-    // Unlike upstream, User::email() is an accessor Eloquent applies, so email reads as its untyped callback.
     assertType('mixed', $user->email);
     assertType('string|null', $user->remember_token);
     assertType('array', $user->allowed_ips);
@@ -94,7 +91,6 @@ function test(
     assertType('int', $group->id);
     assertType('string', $guardedModel->name);
     assertType('string', $thread->custom_property);
-    // Hypervel: the caster reads a missing or non-array value as null.
     assertType('(Hypervel\Database\Eloquent\Casts\ArrayObject|null)', $user->options);
     assertType('int<0, max>', count($user->options));
     assertType('(Hypervel\Support\Collection<(int|string), mixed>|null)', $user->properties);
@@ -131,7 +127,7 @@ function testUnknownSchema(UnknownSchemaUser $user): void
     assertType('int<0, max>', $user->stock_count_items_count);
     assertType('mixed', $user->name);
 
-    // Hypervel: a relation method named like a count is a relation, as the model reads it.
+    // A relation method wins even when its name resembles a count.
     assertType('App\AccountCollection<int, App\Account>', $user->item_count);
     assertType('App\AccountCollection<int, App\Account>', $user->lone_count);
 }

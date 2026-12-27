@@ -46,8 +46,6 @@ class CommandTrapTest extends TestCase
         $this->assertSame('taylorotwell', $this->state);
     }
 
-    // REMOVED: The unavailable-PCNTL case; Hypervel requires Swoole and pcntl.
-
     public function testTrapAllowsTheCommandToFinishGracefully(): void
     {
         $process = new Process([PHP_BINARY, '-r', <<<'PHP'

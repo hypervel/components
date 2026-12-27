@@ -116,8 +116,6 @@ class AuthServerDiscoveryTest extends TestCase
         Http::assertNothingSent();
     }
 
-    // REMOVED: the IPv4-mapped case. The HTTP client's destination policy rejects every IPv4-mapped
-    // address; resolvers only return them from nonstandard AAAA records.
     #[TestWith(['64:ff9b::5db8:d822'], 'nat64')]
     public function testAllowsHostsThatResolveToAWrappedPublicIpv4Address(string $address): void
     {
@@ -180,8 +178,7 @@ class AuthServerDiscoveryTest extends TestCase
         (new AuthServerDiscovery)->discover('https://mcp.test/mcp', 'https://meta.test/prm');
     }
 
-    // REMOVED: allowing private endpoints because the resource itself is private, on the same or
-    // another host. Private destinations always require an explicit OAuthDestinationPolicy allowance.
+    // Private destinations need explicit permission even when the resource shares their host.
     #[TestWith(['https://intranet.test', ['intranet.test' => ['10.0.0.5']], '10.0.0.5'], 'same host')]
     #[TestWith(['https://mcp.test', ['mcp.test' => ['127.0.0.1'], 'auth.test' => ['127.0.0.1']], '127.0.0.1'], 'other host')]
     public function testPrivateResourcesStillRequireAnAllowanceForPrivateEndpoints(string $resource, array $hosts, string $address): void
@@ -192,9 +189,6 @@ class AuthServerDiscoveryTest extends TestCase
 
         $this->assertDiscoveryRejects($address, "{$resource}/mcp");
     }
-
-    // REMOVED: rejecting registration endpoints during discovery. Each endpoint is checked when a request
-    // is sent to it; see OAuthClientTest::testRejectsPrivateDnsTargetsBeforeSendingAtEveryOAuthBoundary().
 
     public function testPinsEachRequestToTheAddressesThatWereChecked(): void
     {
@@ -249,9 +243,6 @@ class AuthServerDiscoveryTest extends TestCase
             (new AuthServerDiscovery)->discover('https://mcp.test/mcp')->server->authorizationEndpoint,
         );
     }
-
-    // REMOVED: skipping resolution behind an HTTPS proxy, and rejecting local names unresolved there.
-    // DNS is resolved and validated locally behind ordinary proxies; a policy selects proxies that resolve themselves.
 
     #[TestWith(['payments.prod.svc', '10.0.0.5'], 'private service name')]
     #[TestWith(['2130706433', '127.0.0.1'], 'decimal loopback')]

@@ -61,9 +61,6 @@ class KeyResolverTest extends TestCase
         );
     }
 
-    // REMOVED: Laravel's fallback-key collision handling is replaced by
-    // parameter-sensitive canonical policy identities.
-
     public function testIdentityIncludesEveryStableDomain(): void
     {
         $resolver = new KeyResolver('app', static fn (string $name): ?string => 'tenant:7');

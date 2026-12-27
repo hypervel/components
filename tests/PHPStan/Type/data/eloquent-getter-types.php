@@ -10,7 +10,6 @@ function test(User $user): void
 {
     // Hypervel preserves numeric column names, which PHP stores as integer keys.
     assertType('array<string>', $user->getCasts());
-    // Hypervel: setTouchedRelations() and setAppends() accept any array of names.
     assertType('array<string>', $user->getTouchedRelations());
     assertType('array<string>', $user->getAppends());
     assertType('list<string>', $user->getMutatedAttributes());

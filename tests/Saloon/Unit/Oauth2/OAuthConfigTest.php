@@ -11,8 +11,6 @@ use Hypervel\Saloon\Http\Request;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\TestCase;
 
-// The configuration is immutable: its constructor arguments replace upstream's setters and its public properties
-// replace the getters.
 class OAuthConfigTest extends TestCase
 {
     public function testAllDefaultPropertiesAreCorrectAndAllPropertiesCanBeConfigured(): void
@@ -50,8 +48,6 @@ class OAuthConfigTest extends TestCase
         $this->assertSame(['profile'], $config->defaultScopes);
         $this->assertTrue($config->allowBaseUrlOverride);
     }
-
-    // REMOVED: make method creates an instance of OAuthConfig. The configuration is built with its constructor.
 
     public function testItWillThrowAnExceptionIfYouDoNotSpecifyTheClientId(): void
     {

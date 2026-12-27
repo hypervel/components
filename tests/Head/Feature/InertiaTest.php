@@ -29,8 +29,6 @@ use function implode;
 use function is_array;
 use function substr_count;
 
-// REMOVED: LivewireTest's navigation case and livewire-layout fixture; Hypervel supports Blade and Inertia.
-
 class InertiaTest extends TestCase
 {
     use ResolvesHttpKernelEarly;

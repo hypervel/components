@@ -13,7 +13,6 @@ use Hypervel\Tests\Saloon\TestCase;
 
 class AlwaysThrowOnErrorsPluginTest extends TestCase
 {
-    // Upstream calls its live error endpoint; a mocked 500 response proves the same behavior.
     public function testItAlwaysThrowsAnErrorIfThePluginHasBeenAdded(): void
     {
         $this->expectException(ServerException::class);

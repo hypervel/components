@@ -99,7 +99,6 @@ class EmptyDataResolverTest extends TestCase
             public Lazy|string|null $property;
         });
 
-        // Upstream comments out these two cases; they pass here because null is not counted as a type.
         $this->assertEmptyPropertyValue([], new class extends Data {
             public Lazy|array|null $property;
         });

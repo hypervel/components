@@ -20,11 +20,9 @@ function test(Application $app, ApplicationContract $app2, string $model): void
 
     assertType('Hypervel\Config\Repository', $app2->make(Repository::class));
     assertType('Hypervel\Config\Repository', $app2->makeWith(Repository::class));
-    // REMOVED: resolve() on the contract; resolve() is protected on Hypervel's Container.
     assertType('Hypervel\Tests\PHPStan\Type\data\FailsAtRuntime', $app2->make(FailsAtRuntime::class));
     assertType('Hypervel\Tests\PHPStan\Type\data\FailsAtRuntime', $app2->makeWith(FailsAtRuntime::class));
 
-    // Upstream asserts mixed here; Hypervel keeps the declared class-string result.
     assertType('Hypervel\Database\Eloquent\Model', $app->make($model));
     assertType('Hypervel\Database\Eloquent\Model', $app->makeWith($model));
     assertType('Hypervel\Database\Eloquent\Model', $app->resolve($model));

@@ -32,7 +32,7 @@ function test(
 ): void {
     assertType('App\Account', $appUser->accounts()->firstOrCreate([]));
     assertType('App\Account', $appUser->accounts()->createOrFirst([]));
-    // Unlike upstream, only models loaded through the relation's own query are typed with their pivot.
+    // Only the relation's own query loads the pivot.
     assertType('App\Post', $appUser->posts()->create());
     assertType('App\Account', $appUser->accounts()->create());
     assertType('App\Account', $appUser->syncableRelation()->create());
@@ -40,7 +40,6 @@ function test(
     assertType('int', $appUser->accounts()->decrement('id'));
     assertType('int', $appUser->accounts()->increment('id', 5));
     assertType('int', $appUser->accounts()->decrement('id', 5));
-    // Unlike upstream, the paginator names its collection class.
     assertType('Hypervel\Pagination\LengthAwarePaginator<int, App\Account, App\AccountCollection<int, App\Account>>', $appUser->accounts()->paginate(5));
     assertType(
         'Hypervel\Database\Eloquent\Relations\MorphTo<Hypervel\Database\Eloquent\Model, App\Address>',
@@ -65,7 +64,6 @@ function test(
     assertType('App\Role', $appUser->roles()->findOrNew(1));
     assertType('App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}', $appUser->roles()->findOrFail(1));
     assertType('(App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->find(1));
-    // Unlike upstream, which leaves the scalar-ID findOr() assertions disabled.
     assertType('42|(App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot})', $appUser->roles()->findOr(1, fn () => 42));
     assertType('42|(App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot})', $appUser->roles()->findOr(1, callback: fn () => 42));
     assertType('(App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot})|null', $appUser->roles()->first());
@@ -206,13 +204,11 @@ function test(
     assertType('Hypervel\Support\LazyCollection<int, App\Car>', $user->car()->lazy());
     assertType('Hypervel\Support\LazyCollection<int, App\Car>', $user->car()->lazyById());
     assertType('Hypervel\Support\LazyCollection<int, App\Car>', $user->car()->cursor());
-    // Unlike upstream, through() with a relation name also names the local relationship.
     assertType('Hypervel\Database\Eloquent\PendingHasThroughRelationship<Hypervel\Database\Eloquent\Model, App\User, Hypervel\Database\Eloquent\Relations\HasOneOrMany<Hypervel\Database\Eloquent\Model, App\User, *>>', $user->through('mechanic'));
-    // Hypervel: __call() turns through{Relation}() into through('relation'), and has{Relation}() into has('relation').
     assertType('Hypervel\Database\Eloquent\PendingHasThroughRelationship<Hypervel\Database\Eloquent\Model, App\User, Hypervel\Database\Eloquent\Relations\HasOneOrMany<Hypervel\Database\Eloquent\Model, App\User, *>>', $user->throughMechanic());
     assertType('Hypervel\Database\Eloquent\Relations\HasManyThrough<Hypervel\Database\Eloquent\Model, Hypervel\Database\Eloquent\Model, App\User>|Hypervel\Database\Eloquent\Relations\HasOneThrough<Hypervel\Database\Eloquent\Model, Hypervel\Database\Eloquent\Model, App\User>', $user->throughMechanic()->hasParts());
 
-    // Hypervel: a relation resolveRelationUsing() registers is typed by its resolver's declared return.
+    // Dynamic relations use the resolver's declared return type.
     assertType('Hypervel\Database\Eloquent\Relations\HasMany', $user->dynamicAccounts());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Database\Eloquent\Model>', $user->dynamicAccounts);
     assertType('int<0, max>', $user->dynamicAccounts_count);
@@ -292,7 +288,6 @@ class RelationCreateExample extends Model
 
     public function dynamicThroughForms(): void
     {
-        // Hypervel: inside the model, the dynamic forms keep $this as the string forms do.
         assertType('Hypervel\Database\Eloquent\PendingHasThroughRelationship<Hypervel\Database\Eloquent\Model, $this(ModelRelations\RelationCreateExample), Hypervel\Database\Eloquent\Relations\HasOneOrMany<Hypervel\Database\Eloquent\Model, $this(ModelRelations\RelationCreateExample), *>>', $this->throughRelation());
         assertType('Hypervel\Database\Eloquent\Relations\HasManyThrough<Hypervel\Database\Eloquent\Model, Hypervel\Database\Eloquent\Model, $this(ModelRelations\RelationCreateExample)>|Hypervel\Database\Eloquent\Relations\HasOneThrough<Hypervel\Database\Eloquent\Model, Hypervel\Database\Eloquent\Model, $this(ModelRelations\RelationCreateExample)>', $this->throughRelation()->hasPosts());
     }
@@ -473,7 +468,7 @@ function chunkCallbacks(User $user): void
 
 function untypedRelation(Shelf $shelf): void
 {
-    // Hypervel: a method without a declared return type may be a relation of unknown type.
+    // A missing return type can hide a relation.
     assertType('mixed', $shelf->labels);
     assertType('int<0, max>', $shelf->labels_count);
     // The relation object is not what the property loads: a belongs-to relation can load null.

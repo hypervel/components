@@ -22,8 +22,6 @@ function test(
 
     assertType('Hypervel\Config\Repository', $container2->make(Repository::class));
     assertType('Hypervel\Config\Repository', $container2->makeWith(Repository::class));
-    // REMOVED: resolve() on the contract; resolve() is protected on Hypervel's Container.
-
     assertType('mixed', $container->make($foo));
     assertType('mixed', $container->makeWith($foo));
     assertType('mixed', $container->resolve($foo));

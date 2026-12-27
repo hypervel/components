@@ -29,7 +29,6 @@ abstract class TestCase extends Testbench
     {
         return [
             InertiaServiceProvider::class,
-            // REMOVED: Livewire integration is not supported; Blade and Inertia cover page rendering.
             HeadServiceProvider::class,
         ];
     }

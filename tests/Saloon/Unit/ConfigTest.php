@@ -42,7 +42,6 @@ class ConfigTest extends TestCase
         $this->assertSame(2, $count);
     }
 
-    // Upstream swaps the default sender class. Saloon sends through the configured HTTP connection instead.
     public function testYouCanChangeTheGlobalDefaultConnectionUsed(): void
     {
         Http::registerConnection('secondary', ['timeout' => 12]);
@@ -62,12 +61,6 @@ class ConfigTest extends TestCase
         $this->assertSame([12, 30], $timeouts);
     }
 
-    // REMOVED: Config::setSenderResolver(). A connector selects another registered HTTP connection through
-    // resolveHttpConnection(); see Unit/SenderTest.
-
-    // REMOVED: Config::setClock(), getClock() and now(). Saloon reads the framework clock, which tests control with
-    // Date::setTestNow().
-
     public function testYouCanPreventStrayApiRequests(): void
     {
         Http::preventStrayRequests();
@@ -80,7 +73,4 @@ class ConfigTest extends TestCase
 
     // Allowing stray requests again sends a real request, so that case runs against the engine test server in
     // tests/Integration/Saloon/Unit/ConfigTest.
-
-    // REMOVED: Config::sleepUsing() and sleep(). Saloon sleeps through the framework Sleep class, which tests fake with
-    // Sleep::fake(); see the delay and retry tests.
 }

@@ -32,9 +32,7 @@ use function fseek;
 use function fwrite;
 use function rewind;
 
-// Upstream's request retry properties ($tries, $retryInterval, $throwOnMaxTries) and handleRetry() map to the
-// request's default retry policy: attempts, the delay between attempts in milliseconds, throw and when. The when
-// callback receives the failed attempt's pending request; changes to its request() apply to the next attempt.
+// Changes to the failed attempt's request in the when callback carry over to the next attempt.
 class RetryRequestTest extends TestCase
 {
     public function testAFailedRequestCanBeRetried(): void
@@ -132,7 +130,6 @@ class RetryRequestTest extends TestCase
         $this->assertSame([$thrown], $fatalExceptions);
     }
 
-    // Upstream waits in real time and separately asserts its custom sleep handler; Sleep::fake() covers both.
     public function testAFailedRequestCanHaveAnIntervalBetweenEachAttempt(): void
     {
         Sleep::fake();
@@ -152,8 +149,6 @@ class RetryRequestTest extends TestCase
         $mockClient->assertSentCount(3);
     }
 
-    // REMOVED: SendAndRetryTest. Connector::sendAndRetry() is deprecated upstream and its cases repeat this file's.
-    // Its exponential backoff case is kept here using a delay closure instead of $useExponentialBackoff.
     public function testAFailedRequestCanHaveAnIntervalWithExponentialBackoffBetweenEachAttempt(): void
     {
         Sleep::fake();
@@ -384,8 +379,6 @@ class RetryRequestTest extends TestCase
         }
     }
 
-    // Upstream raises negative attempts and intervals to their minimum. Hypervel rejects them; a zero interval is
-    // valid and is the default.
     #[DataProvider('invalidRetryPolicies')]
     public function testInvalidAttemptsOrIntervalsAreRejected(int $times, int $sleepMilliseconds, string $message): void
     {

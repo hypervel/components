@@ -746,7 +746,7 @@ class ActivityBufferTest extends TestCase
         $this->assertSame(0, Activity::query()->count());
     }
 
-    // REMOVED: Keeping the whole batch pending would let a later lifecycle flush retry an ambiguous write.
+    // A later flush must not retry a write that may already have succeeded.
     public function testFailedInsertDiscardsTheAttemptedBatchAndPreservesLaterRows(): void
     {
         config()->set('activity-log.buffer.batch_size', 1);

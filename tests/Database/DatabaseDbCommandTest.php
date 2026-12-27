@@ -29,8 +29,6 @@ class DatabaseDbCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: Laravel's ::direct and --pooled command routing. Select the configured endpoint by name.
-
     public function testDbCommandReadAndWriteOptionsUsePooledConnectionBranches(): void
     {
         $connections = [

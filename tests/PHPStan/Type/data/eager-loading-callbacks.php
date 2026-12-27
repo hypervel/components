@@ -34,7 +34,7 @@ function builderWith(Builder $builder, string $dynamic, string $name): void
         assertType('Hypervel\Database\Eloquent\Relations\MorphMany<App\Comment, App\Post>', $relation);
     }]);
 
-    // Hypervel: each key's callback receives that key's own relation, not a union of the keys' relations.
+    // Each known key determines its callback's relation.
     $builder->with([
         'accounts' => function ($relation): void {
             assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
@@ -44,7 +44,7 @@ function builderWith(Builder $builder, string $dynamic, string $name): void
         },
     ]);
 
-    // Hypervel: a key that may be either name receives either relation, as a plain union.
+    // A key with two possible names requires a callback that accepts either relation.
     $builder->with([$name => function ($relation): void {
         assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>|Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
     }]);
@@ -124,13 +124,12 @@ function collectionLoad(Collection $users, Collection $mixed, string $dynamic): 
 
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $users->loadMissing('accounts'));
 
-    // Hypervel: several possible relations form a strict union, not upstream's benevolent one.
+    // The callback must accept every possible relation.
     $mixed->load(['group' => function ($relation): void {
         assertType('Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\Account>|Hypervel\Database\Eloquent\Relations\BelongsTo<App\Group, App\User>', $relation);
     }]);
 
-    // Hypervel: Account has no accounts relation, which a subclass or resolveRelationUsing() could supply, so the
-    // relation is unknown.
+    // A subclass or resolveRelationUsing() can supply the accounts relation.
     $mixed->load(['accounts' => function ($relation): void {
         assertType('Hypervel\Database\Eloquent\Relations\Relation<*, *, *>', $relation);
     }]);

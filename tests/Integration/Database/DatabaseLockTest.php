@@ -310,8 +310,6 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testAcquireThrowsConcurrencyExceptionInsideTransaction(): void
     {
-        // REMOVED: upstream's case where a deadlock outside a transaction falls back to a takeover. Insert failures other
-        // than an existing lock always propagate; see CacheDatabaseLockTest::testInsertFailureOtherThanAnExistingLockPropagatesWithoutTakingOver().
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
         $insertBuilder = Double::for(Builder::class)->strict();

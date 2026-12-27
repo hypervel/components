@@ -474,7 +474,6 @@ class ValidateMcpHeadersTest extends TestCase
     {
         $cases = [];
 
-        // REMOVED: The 2025-03-26 handshake; Hypervel does not negotiate that revision.
         foreach (['2025-11-25', '2025-06-18'] as $version) {
             foreach ([true, false] as $withHeader) {
                 $cases[] = [$version, $withHeader];

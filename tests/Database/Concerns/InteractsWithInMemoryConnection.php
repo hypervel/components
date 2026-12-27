@@ -8,8 +8,6 @@ use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\SQLiteConnection;
 
 /**
- * Hypervel's counterpart to Laravel's RestoresConnectionResolver test trait.
- *
  * AfterEachTestSubscriber resets the model connection resolver after every
  * test, so this trait only provides the in-memory connection.
  */

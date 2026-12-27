@@ -20,9 +20,6 @@ class TestCaseExtension
     }
 }
 
-// Hypervel: the testing trait declares these mock types in source, and the base TestCase
-// already creates the application and always has partialMock(), so upstream's
-// createApplication() override and method_exists() guard are omitted.
 class TestTestCase extends \Hypervel\Foundation\Testing\TestCase
 {
     public function testMockMethod(): void

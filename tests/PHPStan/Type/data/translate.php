@@ -44,7 +44,7 @@ function test(?string $key, array $keys, array $someKeys, array $named, array $t
     assertType('(array<mixed>|string)', trans(...$titled));
     assertType('(array<mixed>|string)', __(...$titled));
 
-    // Hypervel: known PHPStan limitation. String keys name parameters, so this may omit the key too.
+    // PHPStan treats string keys as parameter names, so the key argument may be absent.
     assertType('array<mixed>|string', trans(...$named));
 
     // An empty leading unpack supplies nothing, so the next one supplies the key.

@@ -123,7 +123,6 @@ class Bar extends Model
 
     public function test(): void
     {
-        // Unlike upstream, self:: keeps the called model, as PHP forwards it.
         assertType('Hypervel\Database\Eloquent\Builder<static(Model\Bar)>', self::query());
         assertType('Hypervel\Database\Eloquent\Builder<static(Model\Bar)>', static::query());
         assertType('Hypervel\Database\Eloquent\Builder<Model\Bar>', Bar::query());
@@ -190,7 +189,6 @@ function test(
     assertType('Hypervel\Database\Query\Builder', User::getQuery());
     assertType('Hypervel\Database\Query\Builder', User::toBase());
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::all());
-    // Unlike upstream, a callback's result stays its own type rather than the called model's collection or builder.
     assertType('App\AccountCollection<int, App\Account>', User::withoutEvents(fn () => Account::all()));
     assertType('Hypervel\Database\Eloquent\Builder<App\Account>', User::unguarded(fn () => Account::query()));
     assertType('Hypervel\Database\Eloquent\Builder<App\User>', User::join('tickets.tickets', 'tickets.tickets.id', '=', 'tickets.sale_ticket.ticket_id'));
@@ -233,7 +231,6 @@ function test(
 
         return $relation->where('active', true);
     }]));
-    // Hypervel: each key's callback receives that key's own relation, not a union of the keys' relations.
     $user->with([
         'accounts' => function ($relation) {
             assertType('Hypervel\Database\Eloquent\Relations\HasMany<App\Account, App\User>', $relation);
@@ -278,7 +275,7 @@ function test(
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $className::query()->active()->get());
 
     assertType('string', Thread::valid()->toRawSql());
-    // Unlike upstream, a passthru dumpRawSql() returns the raw query that toBase() gives it, whose rows are not models.
+    // dumpRawSql() returns the raw query from toBase(), whose rows are not models.
     assertType('Hypervel\Database\Query\Builder', Thread::valid()->dumpRawSql());
     assertType('stdClass|null', Thread::valid()->dumpRawSql()->first());
 

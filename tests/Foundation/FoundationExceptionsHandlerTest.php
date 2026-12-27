@@ -1405,9 +1405,6 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->assertCount(100, $reported);
     }
 
-    // REMOVED: Laravel's hashThrottleKeys extension point; the canonical rate
-    // limiter always hashes the complete policy identity.
-
     public function testItDoesNotThrottleExceptionsWhenNullReturned(): void
     {
         $handler = new class($this->container) extends Handler {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Rules\Data;
 
-// Hypervel: upstream's App\User boots SoftDeletes and has a default connection, which the rule leaves silent.
+// App\User uses SoftDeletes and a default connection, so make() can affect construction.
 
 trait ModelMakeTrait
 {

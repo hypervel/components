@@ -10,10 +10,6 @@ class MigrationServiceProviderTest extends DatabaseTestCase
 {
     /**
      * Test that 'migrator' alias and Migrator::class resolve to the same singleton.
-     *
-     * Note: Hypervel uses get() for singleton resolution. Laravel's make() creates
-     * new instances, but in Laravel's test the singleton binding ensures same instance.
-     * In Hypervel, get() returns the cached singleton.
      */
     public function testContainerCanBuildMigrator(): void
     {

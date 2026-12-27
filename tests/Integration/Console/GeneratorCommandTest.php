@@ -50,7 +50,6 @@ class GeneratorCommandTest extends TestCase
 
     public function testItOnlyChopsPhpExtensionFromFilename(): void
     {
-        // Laravel writes the class, but Hypervel rejects the invalid namespace Tests\Feature\fixtures.php.
         // The path in the error confirms that the generator preserved the directory's .php suffix.
         $this->artisan('make:test', ['name' => 'fixtures.php/SomeTest'])
             ->expectsOutputToContain('fixtures.php/SomeTest.php] is not valid PHP')

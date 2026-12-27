@@ -112,6 +112,4 @@ final class ClientTest extends TestCase
 
         $this->assertTrue($client->hasGrantType('foo'));
     }
-
-    // REMOVED: Missing and null grant_types fallback tests require the pre-13 client schema.
 }

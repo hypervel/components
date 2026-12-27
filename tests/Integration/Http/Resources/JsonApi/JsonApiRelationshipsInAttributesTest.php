@@ -94,8 +94,7 @@ class JsonApiRelationshipsInAttributesTest extends TestCase
     {
         [$post] = $this->createPostsWithComments();
 
-        // Unlike Laravel, Hypervel's default JSON:API attributes exclude all declared relationship names
-        // on a cloned model without mutating the underlying model's visibility.
+        // Exclude relationships on the clone so the original model keeps its visibility settings.
         $this->getJson('/guest/posts-with-relations')
             ->assertOk()
             ->assertJsonMissingPath('data.0.attributes.comments')

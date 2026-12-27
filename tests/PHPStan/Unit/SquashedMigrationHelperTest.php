@@ -23,8 +23,7 @@ use function dirname;
 use function in_array;
 
 /**
- * Unlike upstream, a dump belongs to the connection its name gives, and columns are described
- * by the types that connection fetches.
+ * The dump name identifies the connection that determines fetched types.
  */
 class SquashedMigrationHelperTest extends PHPStanTestCase
 {
@@ -63,8 +62,7 @@ class SquashedMigrationHelperTest extends PHPStanTestCase
     }
 
     /**
-     * Unlike upstream, which kept the first file's table, only a connection's .dump file is
-     * read when it also has a .sql file, as in MigrateCommand::schemaPath().
+     * MigrateCommand::schemaPath() prefers .dump when both extensions exist.
      */
     #[Test]
     public function itReadsTheDumpFileOfAConnectionWithASqlFileToo(): void
@@ -113,10 +111,6 @@ class SquashedMigrationHelperTest extends PHPStanTestCase
         $this->assertSame(self::ACCOUNT_COLUMNS, $this->describeColumns($connections, 'users', 'mariadb'));
     }
 
-    /**
-     * Unlike upstream, which skipped a dump it could not parse, the dump's connection is incomplete
-     * and the dump is recorded for diagnosis.
-     */
     #[Test]
     public function itRecordsDumpsThatCannotBeParsed(): void
     {

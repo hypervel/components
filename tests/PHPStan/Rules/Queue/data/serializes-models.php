@@ -94,8 +94,8 @@ class JobInheritingModelPropertyWithSerializesModels extends AbstractJobWithMode
     use SerializesModels;
 }
 
-// Hypervel: a parent's private model state and an Eloquent collection are serialized too, while a
-// job's own __serialize() decides its payload.
+// Serialization includes private parent state and collections unless
+// __serialize() controls the payload.
 abstract class AbstractJobWithPrivateModelProperty implements ShouldQueue
 {
     public function __construct(private Product $product)

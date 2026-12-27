@@ -11,8 +11,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 class JsonNormalizerTest extends TestCase
 {
-    // Spatie's JsonNormalizer class is not included; Hypervel decodes JSON strings through its fixed source handling.
-
     public function testCanCreateADataObjectFromJson(): void
     {
         $originalData = new MultiData('Hello', 'World');
@@ -31,7 +29,7 @@ class JsonNormalizerTest extends TestCase
     }
 
     /**
-     * Get the values upstream's three rejection cases use.
+     * Supply invalid JSON inputs.
      */
     public static function unreadableValues(): iterable
     {

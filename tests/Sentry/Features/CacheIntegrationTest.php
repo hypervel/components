@@ -423,10 +423,6 @@ class CacheIntegrationTest extends TestCase
         $this->assertEquals(['{sessionKey}', 'regular-key', $sessionId . '_another'], $span->getData()['cache.key']);
     }
 
-    // REMOVED: testCacheBackedSessionReadMissSpanIsRecordedAsSessionGet, testCacheBackedSessionReadHitSpanAndBreadcrumbAreRecordedAsSession,
-    // testCacheBackedSessionWriteSpanIsRecordedAsSessionPut and testCacheBackedSessionDestroySpanIsRecordedAsSessionRemove.
-    // Hypervel has no cache-backed session handlers, so no cache event is ever a session operation.
-
     public function testBatchCacheOperationContainingSessionKeyIsStillRecordedAsCache(): void
     {
         $this->startSession();

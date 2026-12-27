@@ -453,8 +453,7 @@ class MagicalCreationTest extends TestCase
     #[DataProvider('paginatorTargets')]
     public function testCannotCollectAnArrayIntoAPaginatorTarget(string $into): void
     {
-        // Upstream makes up a first page with a total of the item count and 15 per page. A paginator
-        // target here must come from a paginator source so its real pagination details are kept.
+        // A collection alone cannot supply the real page size, current page or total.
         $this->expectException(CannotCreateDataCollectable::class);
         $this->expectExceptionMessageIsOrContains('from `array`');
 

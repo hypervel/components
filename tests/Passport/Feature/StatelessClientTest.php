@@ -330,7 +330,6 @@ class StatelessClientTest extends PassportTestCase
             ->assertStatus(400)
             ->assertJsonPath('error', 'unauthorized_client');
 
-        // REMOVED: The implicit grant is not supported.
         $this->assertSame(0, Passport::client()->newQuery()->count());
     }
 
@@ -422,8 +421,6 @@ class StatelessClientTest extends PassportTestCase
         $this->assertFalse($client->revoked);
         $this->assertSame(['authorization_code', 'refresh_token'], $client->grant_types);
     }
-
-    // REMOVED: Integer client IDs and schemas without grant_types are not supported.
 
     public function testRepositoryOverridesReceiveTheClientTableColumns(): void
     {

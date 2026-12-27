@@ -139,7 +139,6 @@ class NameMapperResolverTest extends TestCase
 
     public function testCanIgnoreCertainMapperTypes(): void
     {
-        // Spatie ignores provided names through a resolver option; a class-level name is dropped by the class metadata.
         $property = $this->app->make(DataClassRepository::class)
             ->get(ClassLevelProvidedNameData::class)
             ->properties['someProperty'];

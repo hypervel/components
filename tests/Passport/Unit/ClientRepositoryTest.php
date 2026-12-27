@@ -76,8 +76,6 @@ class ClientRepositoryTest extends TestCase
         $this->assertSame($client, (new ClientRepository)->find($id));
     }
 
-    // REMOVED: Disabling client UUIDs was a pre-13 schema compatibility option.
-
     public function testCustomUniqueIdClientIdsAreValidatedByTheModel(): void
     {
         Passport::useClientModel(ClientRepositoryTestUlidClient::class);

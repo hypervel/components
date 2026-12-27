@@ -271,7 +271,7 @@ class QueryBuilderClausesTest extends TestCase
     }
 
     /**
-     * Retain the scalar-list shapes explicitly supported by Laravel.
+     * Supply supported scalar lists.
      */
     public static function scalarInLists(): iterable
     {

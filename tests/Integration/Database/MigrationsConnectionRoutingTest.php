@@ -44,9 +44,7 @@ class MigrationsConnectionRoutingTest extends TestCase
         $this->otherPath = $app->databasePath('other.sqlite');
         $this->missingPath = $app->databasePath('missing-secondary.sqlite');
 
-        // SQLite requires the file to exist — Hypervel (like Laravel) refuses
-        // to auto-create missing database files. touch() creates an empty
-        // file, which SQLite happily treats as a fresh, empty database.
+        // The connector requires an existing file. SQLite treats an empty file as a fresh database.
         touch($this->primaryPath);
         touch($this->migrationsPath);
         touch($this->otherPath);

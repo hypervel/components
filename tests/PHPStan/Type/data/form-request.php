@@ -12,15 +12,14 @@ use function PHPStan\Testing\assertType;
 function test(FormRequest $request, bool $condition): void
 {
     assertType('Hypervel\Support\ValidatedInput', $request->safe());
-    // Hypervel: optional keys, because only() omits keys the validated input does not contain.
+    // only() omits missing keys.
     assertType('array{key?: mixed}', $request->safe(['key']));
     assertType('array{key?: mixed}|array{other?: mixed, another?: mixed}', $request->safe($condition ? ['key'] : ['other', 'another']));
-    // Hypervel: a top-level numeric rule key, such as a list payload's '*.name', gives int keys.
+    // A top-level wildcard such as '*.name' yields integer keys.
     assertType('array<mixed>', $request->validated());
 }
 
 /**
- * Hypervel: keys the extension cannot completely describe keep the declaration.
  *
  * @param list<string> $keys
  */

@@ -19,9 +19,6 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
 // The plugin's fixtures are older copies of the core fixtures, so these tests use the core ones.
-// REMOVED: Feature/ResponseRecorderTest - the deprecated record(), stopRecording(), isRecording(), recordResponse(),
-// getRecordedResponses() and getLastRecordedResponse() methods are not ported. recorded() lists the responses recorded
-// by the active mock client, and the SentSaloonRequest event observes every sent response.
 class MockRequestTest extends TestCase
 {
     public function testARequestCanBeMockedWithASequence(): void

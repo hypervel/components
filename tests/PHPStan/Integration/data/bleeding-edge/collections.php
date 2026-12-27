@@ -18,8 +18,8 @@ function names(): Collection
     return $names;
 }
 
-// REMOVED: queries() searching collect([1, 2, 3]) for an int. Hypervel keeps Laravel's covariant TValue,
-// and PHPStan 2.3.5 does not widen an already inferred covariant TValue to the argument.
+// The empty collection has no declared value type. PHPStan infers it from push(),
+// so takeInts() must reject the resulting string collection.
 
 function wrongValue(): void
 {

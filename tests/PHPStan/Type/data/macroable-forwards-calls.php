@@ -27,7 +27,6 @@ function test(
 ): void {
     assertType('string', $databaseManager->getDriverName());
     assertType('int', $filesystemAdapter->fileSize('file.txt'));
-    // Hypervel: PendingRequest is generic over whether it sends asynchronously.
     assertType('Hypervel\Http\Client\PendingRequest<false>', $httpClientFactory->withHeaders([]));
     assertType('string', $httpClientResponse->getProtocolVersion());
     assertType('Hypervel\Process\PendingProcess', $processFactory->path('/tmp'));

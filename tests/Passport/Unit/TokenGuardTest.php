@@ -42,8 +42,6 @@ class TokenGuardTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: User/client integer-ID collisions require the pre-13 client schema.
-
     /**
      * Load the guard's configuration without registering the OAuth endpoints.
      */
@@ -329,7 +327,7 @@ class TokenGuardTest extends TestCase
         $this->assertEquals($expectedUser, $user);
     }
 
-    // REMOVED: Cookie client lookup; factory cookies carry no aud claim and have no OAuth client.
+    // Factory cookies carry no audience claim.
     public function testCookiesHaveNoOauthClient(): void
     {
         $userProvider = Double::for(PassportUserProvider::class)->strict();

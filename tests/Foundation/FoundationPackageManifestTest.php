@@ -117,8 +117,6 @@ class FoundationPackageManifestTest extends TestCase
         $this->assertNotContains('Hypervel\Tests\Foundation\Bootstrap\TestFourServiceProvider', $providers);
     }
 
-    // REMOVED: Laravel discovers global facade aliases from package manifests.
-
     public function testBuildWritesCacheFile(): void
     {
         $manifest = $this->makeManifest();

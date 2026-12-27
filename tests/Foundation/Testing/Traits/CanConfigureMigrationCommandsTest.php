@@ -69,7 +69,6 @@ class CanConfigureMigrationCommandsTest extends TestCase
         $this->assertEquals($expected, $migrateFreshUsingReflection->invoke($this->traitObject));
     }
 
-    // REMOVED: Test seeding uses attributes or method overrides.
     public function testMigrateFreshUsingWithSeedAttribute(): void
     {
         $test = new SeedAttributeTestClass;

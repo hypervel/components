@@ -276,8 +276,7 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
         $this->assertSentryCheckInCount(0);
     }
 
-    // Upstream doesn't monitor `lastDayOfMonth()`, because Laravel writes this month's last day number.
-    // Hypervel writes "L", so the task is monitored with a crontab that holds for every month.
+    // The L expression still means the last day when the month changes.
     public function testLastDayOfMonthIsMonitored(): void
     {
         Date::setTestNow('2026-02-10 12:00:00');

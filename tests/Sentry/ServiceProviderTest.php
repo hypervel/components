@@ -432,8 +432,6 @@ class ServiceProviderTest extends TestCase
         $this->assertTrue($feature->booted);
     }
 
-    // REMOVED: upstream's AgentHintTest; AgentHintIntegration and SETUP_CHECKLIST.md are intentionally omitted in Hypervel.
-
     public function testLogChannelsUseTheConfiguredLevelAndRespectExistingChannels(): void
     {
         $explicitChannel = ['driver' => 'sentry', 'level' => 'error'];

@@ -17,7 +17,6 @@ use function array_column;
 use function hash;
 use function sprintf;
 
-// REMOVED: Console/HashCommandTest covers the pre-13 passport:hash upgrade command; client secrets are always stored as SHA-256 digests.
 class PurgeCommandTest extends PassportTestCase
 {
     /**

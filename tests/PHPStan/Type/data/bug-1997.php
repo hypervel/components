@@ -19,6 +19,6 @@ interface Team {}
 
 function test(User $user): void
 {
-    // Hypervel: a related type that is not a model forwards to the base builder; PHPStan reports the invalid type argument.
+    // PHPStan reports the invalid type argument separately from forwarding to the base builder.
     assertType('Hypervel\Database\Eloquent\Relations\BelongsToMany<Bug1997\Team, Hypervel\Database\Eloquent\Relations\Pivot, \'pivot\'>', $user->teams()->whereKey($user->getKey()));
 }

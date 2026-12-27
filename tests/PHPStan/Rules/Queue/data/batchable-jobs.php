@@ -145,7 +145,7 @@ class JobOverridingHandleWithInheritedMiddleware extends AbstractBatchableJobWit
     }
 }
 
-// Hypervel: checks are recognized by type, so a coincidental cancelled() on another object is not one.
+// A cancelled() method on an unrelated object cannot establish batch cancellation.
 class Order
 {
     public function cancelled(): bool

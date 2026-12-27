@@ -90,9 +90,6 @@ class DataCreatorTest extends TestCase
 {
     use BindsRouteParameters;
 
-    // REMOVED: Configurable pipeline tests; use the fixed engine and factory hooks.
-    // REMOVED: Data-specific From* injection tests; Hypervel contextual attributes cover the same outcomes directly.
-
     public function testCreatesMappedDataWithCastsAndFixedAbsenceSemantics(): void
     {
         $data = BasicCreationData::from([

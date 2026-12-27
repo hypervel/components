@@ -11,9 +11,6 @@ use Hypervel\Tests\Data\TestCase;
 
 class FromAuthenticatedUserPropertyTest extends TestCase
 {
-    // Spatie's FromAuthenticatedUserProperty is not included; CurrentUser takes an explicit property path.
-    // REMOVED: 'can get a user property value based upon the property name'; the path is never inferred from the parameter name.
-
     public function testCanGetAUserPropertyValueBasedUponAKeyDefinedInTheAttribute(): void
     {
         $this->actingAs((new User)->forceFill(['property' => 'value']));

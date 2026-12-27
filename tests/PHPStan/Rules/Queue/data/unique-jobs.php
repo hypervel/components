@@ -113,7 +113,7 @@ class UniqueUntilProcessingJob implements ShouldQueue, ShouldBeUniqueUntilProces
     }
 }
 
-// Hypervel: #[UniqueFor] declares the duration, read from a parent or a used trait as the lock reads it.
+// The lock also reads #[UniqueFor] on parents and traits.
 #[UniqueFor(3600)]
 abstract class AbstractUniqueJobWithUniqueForAttribute implements ShouldQueue, ShouldBeUnique
 {
@@ -133,8 +133,8 @@ class UniqueJobUsingUniqueForTrait implements ShouldQueue, ShouldBeUnique
     use UniqueForAnHour;
 }
 
-// Hypervel: the unique lock calls a uniqueFor() or uniqueId() method from outside the job, so the
-// method wins and must be public. It reads only a public property.
+// The lock calls uniqueFor() or uniqueId() from outside the job.
+// Only public methods and properties are accessible.
 #[UniqueFor(3600)]
 class UniqueJobWithProtectedUniqueForMethod implements ShouldQueue, ShouldBeUnique
 {

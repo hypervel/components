@@ -1183,8 +1183,6 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertEquals([0 => '2022-04-20', 1 => '2022-04-20'], $builder->getBindings());
     }
 
-    // REMOVED: Relative-date SQL Server tests; this driver is not supported.
-
     public function testWhereBinaryClauseMariaDb(): void
     {
         $builder = $this->getMariaDbBuilder();
@@ -1513,8 +1511,6 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select * from "users" where "foo" is not distinct from ?', $builder->toSql());
         $this->assertSame(['bar'], $builder->getBindings());
     }
-
-    // REMOVED: SQL Server null-safe equality tests; SQL Server is not supported.
 
     public function testWhereNullSafeEqualsWithJsonBooleansMySql(): void
     {
@@ -2953,8 +2949,6 @@ class DatabaseQueryBuilderTest extends TestCase
         $this->assertSame('select * from "users" order by case when "status" = ? then 0 when "status" = ? then 1 else 2 end', $builder->toSql());
         $this->assertEquals(['active', 'pending'], $builder->getBindings());
     }
-
-    // REMOVED: inOrderOf SQL Server test; this driver is not supported.
 
     public function testInOrderOfWithIntegerValues(): void
     {

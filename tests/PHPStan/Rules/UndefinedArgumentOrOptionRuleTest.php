@@ -25,7 +25,7 @@ class UndefinedArgumentOrOptionRuleTest extends RuleTestCase
             __DIR__ . '/../application/app/Console/Commands/BazCommand.php',
         ], [
             ['Command "foo" does not have argument "foobar".', 23],
-            // Upstream accepts shortcuts, which option() throws for.
+            // option() requires the full name.
             ['Command "foo" does not have option "O".', 34],
             ['Command "foo" does not have option "v".', 38],
         ]);
@@ -33,8 +33,7 @@ class UndefinedArgumentOrOptionRuleTest extends RuleTestCase
 
     public function testRuleWithCommandsRegisteredByTheConsoleKernel(): void
     {
-        // Upstream's fixture console kernel is omitted: Hypervel applications have no kernel
-        // class, and the kernel discovers app/Console/Commands, as withCommands() configures.
+        // The kernel discovers commands in app/Console/Commands.
         $this->analyse([
             __DIR__ . '/../application/app/Console/Commands/RegisteredInKernelCommand.php',
             __DIR__ . '/../application/app/Console/Commands/LoadedByKernelCommand.php',

@@ -22,7 +22,6 @@ class GoogleProviderTest extends TestCase
 
     public function testMapUserFromAccessToken(): void
     {
-        // Upstream's stub bypasses both the HTTP request and Google profile mapping.
         $provider = new GoogleProvider(
             new Request,
             'client_id',

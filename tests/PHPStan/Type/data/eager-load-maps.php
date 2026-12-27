@@ -16,7 +16,6 @@ use Hypervel\Pagination\LengthAwarePaginator;
 use function PHPStan\Testing\assertType;
 
 /**
- * Nested arrays and fresh(), beside upstream's eager-loading-callbacks.php.
  *
  * @param Collection<int, User> $users
  */
@@ -48,7 +47,7 @@ function relationAggregates(User $user, Collection $users): void
         assertType('Hypervel\Database\Eloquent\Builder<App\Account>', $query);
     }], 'id');
 
-    // A relation that does not resolve keeps Laravel's Builder<*> callback.
+    // An unresolved relation keeps the Builder<*> callback.
     $users->loadExists(['accounts as' => function ($query): void {
         assertType('Hypervel\Database\Eloquent\Builder<*>', $query);
     }]);

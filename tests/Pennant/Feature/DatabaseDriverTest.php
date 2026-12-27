@@ -1000,8 +1000,6 @@ class DatabaseDriverTest extends TestCase
         });
     }
 
-    // REMOVED: Registration, deletion and activation through $name use the #[Name] cases below.
-
     public function testItCanUseUnregisteredClassFeaturesWithNameAttribute(): void
     {
         Event::fake([DynamicallyRegisteringFeatureClass::class]);

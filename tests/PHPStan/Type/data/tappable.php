@@ -17,7 +17,6 @@ class TappableClass
 
     public function tapped(): void
     {
-        // Hypervel: calls through the proxy return the tapped object itself.
         assertType('$this(Tappable\TappableClass)', $this->tap()->name());
     }
 }

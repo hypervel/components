@@ -43,9 +43,6 @@ class HttpClientTest extends TestCase
         $this->assertCount(2, Http::getGlobalMiddleware());
     }
 
-    // REMOVED: Http::pool() uses Guzzle promise concurrency. In Hypervel, use
-    // parallel() with coroutines instead.
-
     public function testForwardsCallsToPromise(): void
     {
         Http::fake(['*' => Http::response('faked response')]);

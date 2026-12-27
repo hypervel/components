@@ -179,9 +179,6 @@ class ResponseTest extends TestCase
         $this->assertEquals($dataAsObject, $response->object());
     }
 
-    // REMOVED: object() with a dot-notation key. Saloon responses keep the HTTP client's object() method, which takes
-    // decoding flags; use data_get($response->object(), 'contacts.1.name') for keyed access.
-
     public function testTheCollectMethodWillReturnACollection(): void
     {
         $mockClient = new MockClient([
@@ -200,7 +197,6 @@ class ResponseTest extends TestCase
         $this->assertEmpty($response->collect('age'));
     }
 
-    // Upstream returns an empty array. Saloon responses keep the HTTP client's json() method, which returns null.
     public function testTheJsonMethodWillReturnNullIfBodyIsEmpty(): void
     {
         $mockClient = new MockClient([
@@ -293,9 +289,6 @@ class ResponseTest extends TestCase
         $this->assertInstanceOf(SimpleXMLElement::class, $simpleXml);
     }
 
-    // REMOVED: xmlReader(). It only wraps XML Wrangler, which does not fit Hypervel; see src/saloon/DIFFERENCES.md.
-
-    // Upstream returns an ArrayStore. Saloon responses keep the HTTP client's headers() method.
     public function testTheHeadersMethodReturnsAnArray(): void
     {
         $mockClient = new MockClient([
@@ -307,8 +300,6 @@ class ResponseTest extends TestCase
         $this->assertSame(['X-Greeting' => ['Howdy']], $response->headers());
     }
 
-    // Upstream returns a single value as a string and multiple values as an array. Saloon responses keep the HTTP
-    // client's methods: headers() lists every value and header() joins them.
     public function testHeadersWithMultipleValuesAreListedAndJoined(): void
     {
         $mockClient = new MockClient([

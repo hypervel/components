@@ -357,7 +357,7 @@ class DatabaseEloquentHasOneThroughIntegrationTest extends TestCase
     }
 
     /**
-     * Migrate tables for classes with a Laravel "default" HasOneThrough setup.
+     * Migrate tables for a HasOneThrough relation with default keys.
      */
     protected function migrateDefault()
     {

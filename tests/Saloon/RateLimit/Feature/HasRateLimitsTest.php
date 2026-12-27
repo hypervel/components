@@ -33,9 +33,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function sprintf;
 
-// Limits are framework rate-limiter policies, so the cases inspect them with Saloon::inspectRateLimit() instead of
-// reading upstream's store records. Saloon fakes send nothing and consume no capacity, so the transport is faked with
-// Http::fake(). A resource's waitForRateLimits() replaces upstream's sleep() on each limit.
+// Fake the HTTP transport because Saloon fakes consume no capacity.
 class HasRateLimitsTest extends TestCase
 {
     /**
@@ -393,10 +391,6 @@ class HasRateLimitsTest extends TestCase
         $this->assertTrue(Saloon::inspectRateLimit($request, Cooldown::for(null))->allowed());
     }
 
-    // REMOVED: you can specify a custom closure to determine the limiter based on response - Limit::custom() is not
-    // included. Response-driven limits override resolveRateLimitCooldown(), as
-    // testYouCanCustomiseWhenTheTooManyRequestsLimitIsApplied covers.
-
     public function testIfAConnectorHasTheAlwaysThrowOnErrorTraitThenTheLimiterWillTakePriority(): void
     {
         $limit = Limit::perMinute(3);
@@ -517,7 +511,6 @@ class HasRateLimitsTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    // Connectors are read-only, so an operation-aware rateLimitingEnabled() replaces upstream's useRateLimitPlugin().
     public function testYouCanProgrammaticallyDisableTheRateLimiting(): void
     {
         $limit = Limit::perMinute(3);
@@ -546,9 +539,6 @@ class HasRateLimitsTest extends TestCase
 
         Http::assertSentCount(3);
     }
-
-    // REMOVED: it will fail if you dont configure a limiter properly - a limit without a window is rejected when it is
-    // created. See RateLimiter/LimitTest::testInvalidScalarValuesAreRejected.
 
     public function testAResourceCanWaitForOneLimitAndThrowForAnother(): void
     {

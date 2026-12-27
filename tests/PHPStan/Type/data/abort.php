@@ -36,14 +36,13 @@ function test(?int $foo): void
     abort_unless(! is_string($foo), 500);
     assertType('int', $foo);
 
-    // Hypervel: the condition binds by name.
     /** @var ?int $foo */
     abort_if(code: 500, boolean: $foo === null);
     assertType('int', $foo);
 }
 
 /**
- * Hypervel: an unpacked argument array is not the condition.
+ * An unpacked argument array contains the condition.
  *
  * @param array{bool, int} $arguments
  */

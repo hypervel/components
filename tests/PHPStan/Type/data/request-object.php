@@ -9,9 +9,8 @@ use Hypervel\Http\Request;
 use function PHPStan\Testing\assertType;
 
 /**
- * Hypervel: the request declares these types in source. Stored query, post and cookie
- * values can be any scalar, array or Stringable, and their keys can be integers. A file
- * input stored as null is returned even when a default is given.
+ * Query, post and cookie values can be scalars, arrays or Stringable objects, with integer
+ * or string keys. A stored null file takes precedence over the default.
  */
 function test(Request $request): void
 {

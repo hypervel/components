@@ -157,8 +157,6 @@ class CacheEventMutexTest extends TestCase
         $this->assertSame(0, $store->acquisitions);
     }
 
-    // REMOVED: Locks without isLocked() cannot implement Hypervel's Lock contract.
-
     public function testResetOverlapWithLockProvider(): void
     {
         $this->cacheFactory->repository = new Repository(new ArrayStore);

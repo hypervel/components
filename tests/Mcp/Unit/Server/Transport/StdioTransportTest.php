@@ -78,8 +78,6 @@ class StdioTransportTest extends TestCase
         $this->assertInstanceOf(Transport::class, $transport);
     }
 
-    // REMOVED: Windows-only inputStream() blocking-pipe test — Hypervel requires Swoole/POSIX and reads blocking STDIN directly.
-
     public function testReadsEveryMessageFromStdinUntilTheClientClosesIt(): void
     {
         // Swoole's hooked proc_open gives the child socket-backed standard input.

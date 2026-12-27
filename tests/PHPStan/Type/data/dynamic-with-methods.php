@@ -39,13 +39,12 @@ function test(Mailable $mailable, WelcomeMail $welcomeMail, CustomMail $customMa
     assertType('string', $customResponse->withFlag());
 
     assertType(View::class, $view->withFoo('bar'));
-    // Hypervel: the view contract, which view() returns, does not promise dynamic with*() methods.
+    // The view contract does not promise dynamic with* methods.
     assertType('*ERROR*', view('foo')->withFoo('bar'));
     assertType('*ERROR*', $viewContract->withFoo('bar'));
 
     assertType(Mailable::class, $mailable->withFoo('bar'));
     assertType(WelcomeMail::class, $welcomeMail->withFoo('bar'));
-    // Hypervel: a declared method keeps its signature, and the receiver keeps its template types.
     assertType('string', $customMail->withCustom('bar'));
     assertType('DynamicWithMethods\GenericMail<int>', $genericMail->withFoo('bar'));
 

@@ -126,8 +126,6 @@ class QueueableTest extends TestCase
         $this->assertSame('', (new FakeJob)->uniqueLockOwner);
     }
 
-    // REMOVED: testWithDeduplicatorRejectsNonClosureCallable - withDeduplicator() now accepts array|callable|null to match Laravel, which includes string callables
-
     public function testPrependToChainWithMultipleJobs(): void
     {
         $job = new FakeJob;

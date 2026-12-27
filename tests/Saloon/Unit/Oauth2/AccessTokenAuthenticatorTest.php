@@ -11,7 +11,6 @@ use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Upstream's global clock is the framework Date clock.
 class AccessTokenAuthenticatorTest extends TestCase
 {
     public function testCanReturnIfItHasExpiredOrNot(): void

@@ -17,9 +17,9 @@ HypervelEventWithoutConstructor::dispatch('foo');
 HypervelEventWithoutConstructor::dispatchIf(true);
 HypervelEventWithoutConstructor::dispatchUnless(true, 'foo');
 
-// Hypervel: broadcast() constructs the event too.
+// broadcast() constructs the event.
 HypervelEvent::broadcast('foo');
 
-// Hypervel: dispatch() passes its arguments' values on, so a reference parameter takes any expression.
+// dispatch() forwards values, so a reference parameter can receive an expression.
 HypervelEventWithReference::dispatch(1);
 HypervelEventWithReference::dispatch('foo');

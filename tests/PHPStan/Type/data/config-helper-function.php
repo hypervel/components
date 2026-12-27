@@ -4,8 +4,6 @@ namespace ConfigHelperFunction;
 
 use function PHPStan\Testing\assertType;
 
-// Unlike upstream, a key that is absent returns its default (null without one), a present
-// key ignores the default, and env() keeps its declared bool|string|null return type.
 function test(): void
 {
     assertType('null', config('foo'));

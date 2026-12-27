@@ -768,8 +768,6 @@ class FoundationViteTest extends TestCase
         ViteFacade::asset('resources/js/app.js');
     }
 
-    // REMOVED: ViteManifestNotFoundException is deprecated; use ViteException.
-
     public function testItThrowsWhenUnableToFindAssetChunkInBuildMode(): void
     {
         $this->makeViteManifest();

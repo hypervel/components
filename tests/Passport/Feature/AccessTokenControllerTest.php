@@ -110,8 +110,6 @@ class AccessTokenControllerTest extends PassportTestCase
         $this->assertSame(0, Token::count());
     }
 
-    // REMOVED: Password-grant issuance and invalid-password/client-secret cases; use authorization code with PKCE.
-
     public function testGettingCustomResponseType(): void
     {
         $this->withoutExceptionHandling();

@@ -686,8 +686,6 @@ class QueueRedisQueueTest extends TestCase
         $this->assertSame('queues:{emails}', $queue->testGetQueueRedisKey('emails'));
     }
 
-    // REMOVED: Predis cluster coverage. Hypervel uses phpredis exclusively.
-
     public function testGetRedisKeyDoesNotDoubleWrapExistingHashTags(): void
     {
         $redis = Double::for(Redis::class)->strict();

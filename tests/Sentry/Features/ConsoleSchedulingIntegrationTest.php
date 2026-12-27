@@ -521,7 +521,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
     }
 
     /**
-     * Define the `inspire` command that upstream's tests get from the Laravel application skeleton.
+     * Define the scheduled `inspire` command.
      */
     private function defineInspireCommand(): void
     {

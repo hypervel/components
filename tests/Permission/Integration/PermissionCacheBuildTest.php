@@ -249,7 +249,6 @@ class PermissionCacheBuildTest extends TestCase
         $this->assertSame(['editor'], $permissions->firstWhere('name', 'publish')->roles->pluck('name')->all());
     }
 
-    // Laravel only runs after-query callbacks registered on the relation, not ones a global scope adds.
     public function testItBuildsTheSameCacheAsEagerLoadingWhenARoleGlobalScopeAddsAnAfterQueryCallback(): void
     {
         $this->seedLinks();

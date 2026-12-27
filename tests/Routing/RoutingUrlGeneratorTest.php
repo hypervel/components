@@ -902,8 +902,6 @@ class RoutingUrlGeneratorTest extends TestCase
         $this->assertSame($expectedUrl, $url->asset('app.js'));
     }
 
-    // REMOVED: forceRootUrl() is a deprecated alias; useOrigin() is the
-    // request-isolated URL-origin API.
     public function testUseOrigin(): void
     {
         $url = new UrlGenerator(
@@ -1404,7 +1402,6 @@ class RoutingUrlGeneratorTest extends TestCase
         $this->assertFalse($url->hasValidSignature($request));
     }
 
-    // REMOVED: Vapor raw-query datasets; Swoole supplies QUERY_STRING directly.
     public function testSignatureExpirationIsReadFromTheRawQueryString(): void
     {
         CarbonImmutable::setTestNow($now = CarbonImmutable::now());

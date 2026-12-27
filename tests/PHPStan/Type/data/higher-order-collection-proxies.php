@@ -43,7 +43,6 @@ function test(Collection $importers, Collection $scores): void
     assertType('float|int', $scores->sum->points);
     assertType('float|int', $scores->sum->ratio());
 
-    // Upstream has no proxies for these.
     assertType('bool', $importers->doesntContain->isImported());
     assertType('bool', $importers->hasMany->isImported());
     assertType('bool', $importers->hasSole->isImported);
@@ -66,7 +65,6 @@ class Seeder
 }
 
 /**
- * Hypervel: proxies keep the collection's keys and class where the collection method does.
  *
  * @param Collection<string, Score> $scores
  * @param LazyCollection<string, Score> $lazyScores

@@ -23,6 +23,6 @@ User::query()->whereHas('posts.comments', static function (Builder $query): void
     $query->whereHas('missing');
 });
 
-// Hypervel: a method without a declared return type may be a relation of unknown type, which ends the path.
+// An undeclared return type can hide a relation and prevent following the path.
 Shelf::query()->with(['labels', 'labels.anything', 'owner.anything'])->whereHas('labels');
 Shelf::query()->with(['labelsOfType', 'labelsOfKind', 'title', 'getKey', 'where']);

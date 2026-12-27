@@ -27,7 +27,6 @@ function test(Builder $query): void
         return null;
     }));
 
-    // Hypervel: a false condition returns the instance, so it stays in the type.
     assertType('ConditionableStubs\Foo|int<0, max>', (new Foo())->when(true, function (Foo $foo): int {
         return rand();
     }));
@@ -45,7 +44,6 @@ function test(Builder $query): void
         return null;
     }));
 
-    // Hypervel: a true condition returns the instance, so it stays in the type.
     assertType('ConditionableStubs\Foo|int<0, max>', (new Foo())->unless(true, function (Foo $foo): int {
         return rand();
     }));
@@ -78,8 +76,7 @@ class Logger
 }
 
 /**
- * Hypervel: without a callback, when() and unless() return a proxy. Given a value, it takes the
- * condition from the value; otherwise it takes the condition from the next property or method.
+ * Without a callback the proxy uses the supplied condition or takes it from the next property or method.
  *
  * @param Collection<int, int> $numbers
  */
@@ -123,8 +120,7 @@ function higherOrder(Logger $logger, Collection $numbers, ?string $maybe, callab
 }
 
 /**
- * Hypervel: a model runs the call on a new builder and returns the builder's result, while a relation
- * runs it on its own builder and returns itself in place of that builder.
+ * Models return the new builder's result. Relations replace their own builder with the relation.
  *
  * @template TModel of User
  *

@@ -69,8 +69,6 @@ class BroadcastingInstallCommandTest extends TestCase
      */
     public static function frameworkFiles(): array
     {
-        // REMOVED: Vue's app.ts and app.js cases. Hypervel's command configures Echo
-        // inside the React starter kit only; Vue apps use the standard echo.js setup.
         return [
             ['react', 'app.tsx'],
             ['react', 'app.jsx'],

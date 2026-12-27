@@ -44,9 +44,6 @@ function emptyCollections(iterable $users, Collection $names, bool $flag): void
 
 function queries(int $id, string $role): void
 {
-    // REMOVED: contains(), partition(), some() and reject() value widening. Upstream's stubs redeclare
-    // TValue invariant; Hypervel keeps Laravel's covariant TValue, which PHPStan 2.3.5 does not widen
-    // to a queried value.
     $ids = collect([1, 2, 3]);
     assertType('bool', $ids->contains($id));
 

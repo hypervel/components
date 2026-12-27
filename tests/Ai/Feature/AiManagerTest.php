@@ -129,8 +129,6 @@ class AiManagerTest extends TestCase
         $this->assertThrows(fn (): TextProvider => Ai::textProvider($onDemand->name()), InvalidArgumentException::class, 'was not built in this operation');
     }
 
-    // REMOVED: queue-loop and Octane flush tests; on-demand providers belong to their coroutine.
-
     public function testDriverExtensionsSurviveBetweenQueueJobs(): void
     {
         config(['ai.providers.custom' => ['driver' => 'custom']]);

@@ -25,8 +25,7 @@ use function array_fill;
 use function range;
 
 /**
- * The fixtures are intentionally smaller than Laravel's because this suite
- * enforces a 60-second per-test limit and runs concurrently under ParaTest.
+ * Keep the fixture small enough to prune within the per-test timeout under parallel load.
  * The chunk-boundary behavior and ModelsPruned event counts remain covered.
  */
 class EloquentPrunableTest extends DatabaseTestCase
@@ -126,7 +125,7 @@ class EloquentPrunableTest extends DatabaseTestCase
         $count = (new PrunableWithCustomPruneMethodTestModel)->pruneAll(10);
 
         $this->assertEquals(10, $count);
-        // Unlike the upstream test, order explicitly because PostgreSQL does not guarantee default row order.
+        // PostgreSQL does not guarantee row order without ORDER BY.
         $this->assertTrue((bool) PrunableWithCustomPruneMethodTestModel::orderBy('id')->first()->pruned);
         $this->assertFalse((bool) PrunableWithCustomPruneMethodTestModel::orderBy('id', 'desc')->first()->pruned);
         $this->assertEquals(50, PrunableWithCustomPruneMethodTestModel::count());

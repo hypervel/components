@@ -196,8 +196,7 @@ class CommandTest extends TestCase
         $addTeamsFields->up();
         $addTeamsFields->up(); // test upgrade teams migration fresh
 
-        // Upstream's roles table already has this column, but here it was added after the
-        // seeded roles cached their guardable columns.
+        // Seeding cached the guardable columns before this column was added.
         Model::flushGuardableColumns();
 
         Role::create(['name' => 'new-role', 'team_test_id' => 1]);
@@ -274,8 +273,7 @@ class CommandTest extends TestCase
     {
         config()->set('permission.teams', true);
 
-        // CI runs as root, which can still write to a read-only directory, so
-        // replace upstream's chmod with a destination that cannot be written.
+        // Root can write to read-only directories in CI. Use an unwritable destination even for root.
         $this->app->make(Kernel::class)->registerCommand(new InvalidDestinationUpgradeForTeamsCommand);
 
         $this->artisan('permission:setup-teams')

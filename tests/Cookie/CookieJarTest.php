@@ -40,10 +40,6 @@ class CookieJarTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // =========================================================================
-    // Laravel CookieTest (adapted for Context-based storage)
-    // =========================================================================
-
     public function testCookiesAreCreatedWithProperOptions(): void
     {
         $cookie = new CookieJar;

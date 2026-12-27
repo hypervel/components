@@ -268,8 +268,6 @@ class PermissionRegistrarTest extends TestCase
 
     public function testItRejectsAnUndefinedCacheStore(): void
     {
-        // Upstream silently falls back to the array store, which hides the configuration
-        // error and changes the selected backend.
         config()->set('permission.cache.store', 'this-store-does-not-exist');
 
         app(PermissionRegistrar::class)->initializeCache();
@@ -279,9 +277,6 @@ class PermissionRegistrarTest extends TestCase
 
         app(PermissionRegistrar::class)->getCacheStore();
     }
-
-    // REMOVED: upstream's "retries loading permissions when another load is already in progress".
-    // The loaded catalog is coroutine-local, so there is no shared in-progress load to wait for.
 
     public function testPermissionLookupUsesGuardExactCatalogIndex(): void
     {
@@ -747,10 +742,6 @@ class PermissionRegistrarTest extends TestCase
         ];
     }
 
-    // REMOVED: upstream's unsaved returned-model mutation test; callers save changed roles and permissions before further lookups, which keeps indexed lookups free of rescans.
-
-    // REMOVED: upstream's runtime boolean cast lookup test; its name lookup only matched through a loose `==` comparison of true with the requested name.
-
     public function testItUsesCurrentCustomAccessorsWithoutEagerlyEvaluatingUnrelatedAttributes(): void
     {
         $registrar = $this->app->make(PermissionRegistrar::class);
@@ -927,8 +918,6 @@ class PermissionRegistrarTest extends TestCase
             'list' => [false],
         ];
     }
-
-    // REMOVED: upstream's excluded-primary-key lookup test; required model columns cannot be excluded from the cache (see testInitializeCacheRejectsRequiredDefaultModelColumns).
 
     #[DataProvider('observerMutatedLookupProvider')]
     public function testItPreservesLookupComparisonsWhenAnObserverChangesALaterPermission(

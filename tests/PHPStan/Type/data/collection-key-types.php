@@ -36,7 +36,7 @@ function test(
     assertType('Hypervel\Support\Collection<string, int>', $stringKeys->merge($map));
     assertType('Hypervel\Support\Collection<int, int>', $intKeys->merge([1]));
     assertType('Hypervel\Support\Collection<(int|string), mixed>', $arrayKeys->merge([1]));
-    // Hypervel: mergeRecursive() turns values under a repeated string key into arrays.
+    // Repeated string keys produce arrays.
     assertType('Hypervel\Support\Collection<string, array<mixed>|int>', $stringKeys->mergeRecursive($map));
     assertType('Hypervel\Support\Collection<(int|string), mixed>', $arrayKeys->mergeRecursive([1]));
     assertType('Hypervel\Support\LazyCollection<string, int>', $lazy->merge($map));
@@ -45,7 +45,7 @@ function test(
     assertType('Hypervel\Support\Collection<int|string, int>', $stringKeys->concat($map));
     assertType('Hypervel\Support\Collection<int, int>', $intKeys->concat($map));
     assertType('Hypervel\Support\Collection<(int|string), mixed>', $arrayKeys->concat($map));
-    // Hypervel: the lazy concat() calls values(), as in Laravel, so its keys are always integers.
+    // Lazy concat() calls values(), so the keys are integers.
     assertType('Hypervel\Support\LazyCollection<int, int>', $lazy->concat($map));
 
     assertType('Hypervel\Support\Collection<string, int>', $intKeys->flatMap(fn (int $value) => $map));

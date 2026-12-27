@@ -43,7 +43,7 @@ function ordinaryRelationships(string $relation, string $unknown, User $user): v
     });
 
     User::query()->whereHas($unknown, function (Builder $query) {
-        // Unlike upstream, which uses the declaring model, an unknown relation queries an unknown model.
+        // An unresolved relation queries an unknown model.
         assertType('Hypervel\Database\Eloquent\Builder<Hypervel\Database\Eloquent\Model>', $query);
     });
 

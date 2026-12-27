@@ -11,7 +11,6 @@ use Hypervel\Tests\Saloon\TestCase;
 
 use function sprintf;
 
-// The other upstream cases in this file use fakes and are in tests/Saloon/Feature/Body/HasMultipartBodyTest.php.
 class HasMultipartBodyTest extends TestCase
 {
     use InteractsWithServer;

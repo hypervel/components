@@ -2172,7 +2172,7 @@ class DatabaseConversationStoreTest extends TestCase
             }
 
             /**
-             * Preserve an insert-first override written against the upstream store.
+             * Exercise an insert-first store override.
              */
             public function storeUserMessage(string $conversationId, ?string $participantType, string|int|null $participantId, string $agent, UserMessage $message): string
             {

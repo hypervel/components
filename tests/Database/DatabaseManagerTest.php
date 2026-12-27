@@ -34,9 +34,6 @@ class DatabaseManagerTest extends TestCase
 {
     use VerifiesDoubles;
 
-    // REMOVED: Laravel's ::direct parsing, PDO selection and refresh tests.
-    // Hypervel uses a separate named connection for that endpoint.
-
     protected DB $db;
 
     protected function setUp(): void
@@ -167,9 +164,6 @@ class DatabaseManagerTest extends TestCase
         // PDO should be nulled
         $this->assertNull($connection->getRawPdo());
     }
-
-    // REMOVED: Capsule's setter writes unused configuration and cannot safely
-    // define a connection-wide row shape. Use Query\Builder::fetchUsing() per query.
 
     public function testFlushStateClearsMacros(): void
     {

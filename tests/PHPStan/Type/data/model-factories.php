@@ -140,7 +140,6 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('Database\Factories\Shapes\CircleFactory', Circle::factory());
     assertType('App\Shapes\Circle', Circle::factory()->create());
     assertType('Database\Factories\Shapes\ShapeFactory', Square::factory());
-    // Hypervel: a generic factory keeps its template arguments.
     assertType('Database\Factories\Shapes\PolygonFactory<App\Shapes\Polygon>', Polygon::factory());
     assertType('Database\Factories\Shapes\HexagonFactory', Hexagon::factory());
     assertType('Database\Factories\Shapes\EllipseFactory', Ellipse::factory());
@@ -149,7 +148,7 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('Database\Factories\Shapes\ShapeFactory', Rhombus::factory());
     assertType('Database\Factories\Shapes\RectangleFactory', Cube::factory());
 
-    // Hypervel: merged branches with different counts keep both.
+    // Merging branches preserves both counts.
     $factory = User::factory();
     if ($many) {
         $factory = $factory->count(3);
@@ -168,7 +167,7 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     }
     assertType('App\User|Hypervel\Database\Eloquent\Collection<int, App\User>', $factory->create());
 
-    // Hypervel: new() starts without a count, forEachSequence() sets one, and so do the static entry points.
+    // new() starts without a count. Static entry points and forEachSequence() supply one.
     assertType('App\User', User::factory(3)->new()->create());
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', User::factory()->forEachSequence(['name' => 'a'], ['name' => 'b'])->create());
     assertType('App\User', UserFactory::new()->create());
@@ -183,7 +182,6 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     $factory->makeMany(1);
     assertType('Hypervel\Database\Eloquent\Collection<int, App\User>', $factory->make());
 
-    // Hypervel: a class-string receiver names its model, and an unpacked count is unknown.
     assertType('Database\Factories\UserFactory', $userClass::factory());
     assertType('App\User|Hypervel\Database\Eloquent\Collection<int, App\User>', User::factory(...[3])->create());
 
@@ -191,17 +189,15 @@ function test(?int $foo, bool $many, UserFactory $plainFactory, string $userClas
     assertType('ModelFactories\Gadget', Gadget::factory()->create());
     assertType('ModelFactories\WidgetFactory', Widget::factory());
     assertType('Hypervel\Database\Eloquent\Factories\Factory', $tagOrGizmo::factory());
-    // Hypervel: a receiver union with a model that has no factory() keeps PHPStan's own handling.
+    // Leave the union to PHPStan when a member lacks factory().
     assertType('Hypervel\Database\Eloquent\Factories\Factory', $userOrAccount::factory());
 
-    // Hypervel: only a method returning the factory's own class keeps the factory.
     assertType('mixed', Gadget::factory()->payload());
 
-    // Hypervel: a factory's own count() may set the count differently.
+    // Custom count() methods can change the resulting count.
     assertType('App\User|Hypervel\Database\Eloquent\Collection<int, App\User>', CountingUserFactory::new()->count(2)->create());
 
-    // Hypervel: a factory that declares its own templates keeps its generic type and declared results, so
-    // merged factories keep each model, and a selected one keeps its class and default model.
+    // A factory with its own templates preserves its declared return types.
     assertType('ModelFactories\GenericFactory<ModelFactories\Sprocket>', Sprocket::factory());
     assertType('Hypervel\Database\Eloquent\Collection<int, ModelFactories\Sprocket>|ModelFactories\Sprocket', Sprocket::factory()->make());
     $genericFactory = Sprocket::factory();
@@ -319,7 +315,7 @@ class ImageFactory extends Factory
     }
 }
 
-// Hypervel: no @use generic, so the attribute decides.
+// Without @use the attribute determines the factory.
 #[UseFactory(GadgetFactory::class)]
 class Gadget extends Model
 {
@@ -342,7 +338,7 @@ class GadgetFactory extends Factory
     }
 }
 
-// Hypervel: a newFactory() override takes precedence over the attribute.
+// newFactory() overrides the attribute.
 #[UseFactory(GadgetFactory::class)]
 class Widget extends Model
 {
@@ -368,7 +364,6 @@ class WidgetFactory extends Factory
     }
 }
 
-// Hypervel: no factory is known, so factory() keeps its declaration.
 class Gizmo extends Model
 {
     use HasFactory;

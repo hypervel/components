@@ -164,9 +164,6 @@ class ClearCacheTest extends TestCase
         $this->assertSame(['name' => 'Michael'], $responseC->json());
     }
 
-    // REMOVED: "clearCache throws when called on a connector with another connector" and "clearCache throws when
-    // called on a request with another request" - the request and connector methods type their counterparts natively.
-
     public function testClearCacheOnlyClearsTheCurrentCacheScope(): void
     {
         $scope = 'tenant-a';

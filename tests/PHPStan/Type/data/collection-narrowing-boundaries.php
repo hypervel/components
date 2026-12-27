@@ -10,7 +10,7 @@ use Hypervel\Support\LazyCollection;
 use function PHPStan\Testing\assertType;
 
 /**
- * Upstream narrowed a template's bound, which dropped the template from generic code.
+ * Narrowing the bound would lose the template.
  *
  * @template TValue of int|null
  *
@@ -24,7 +24,7 @@ function templateValues(Collection $values): void
 }
 
 /**
- * Upstream rebuilt a union of collections as its first collection class.
+ * Preserve every collection class in the union.
  *
  * @param Collection<int, int|null>|LazyCollection<int, int|null> $values
  */
@@ -35,7 +35,7 @@ function unionOfCollections(Collection|LazyCollection $values): void
 }
 
 /**
- * Upstream rebuilt a collection with one template as if it took a key and a value.
+ * The collection takes only one type parameter.
  *
  * @param OnlyValueGenericCollection<ModelWithOnlyValueGenericCollection> $models
  */
@@ -102,7 +102,7 @@ function customImplementations(KeepingCollection $keeping, KeepingWhereNotNullCo
 }
 
 /**
- * Hypervel: callbacks receive the key as well as the value, and only callables that are not strings narrow reject() and where().
+ * Only non-string callables narrow reject() and where(). Both pass the key as well as the value.
  *
  * @param Collection<int|string, int|null> $values
  * @param LazyCollection<int|string, int|null> $lazyValues

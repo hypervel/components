@@ -36,8 +36,7 @@ class CacheTest extends TestCase
 
     protected int $cacheLoadCount = 0;
 
-    // Permissions, role pivots and the role catalog. Upstream doesn't cache roles,
-    // so its count is 2 and its role lookups query the database instead.
+    // One query each for permissions, role pivots and the role catalog.
     protected int $cacheRunCount = 3;
 
     protected function setUpInCoroutine(): void
@@ -305,8 +304,7 @@ class CacheTest extends TestCase
 
     public function testItDifferentiatesTheCacheByGuardName(): void
     {
-        // Upstream passes the guard name as a permission name, so its test throws on the
-        // next line before reaching the guard check. Create that permission so it continues.
+        // Create the permission so the lookup reaches the guard check.
         $this->app->make(Permission::class)->create(['name' => 'web']);
         $this->testUserRole->givePermissionTo(['edit-articles', 'web']);
         $this->testUser->assignRole('testRole');
@@ -348,8 +346,7 @@ class CacheTest extends TestCase
         $permissions = $this->registrar->getPermissions();
         $roles = $permissions->flatMap->roles;
 
-        // Each role carries its own role-permission pivot with the deny flag, so permissions
-        // can't share upstream's single role instance. The cache stores role attributes once.
+        // Role attributes are cached once, but each permission needs its own pivot with the deny flag.
         $this->assertNotSame($roles[0], $roles[1]);
         $this->assertSame($roles[0]->getKey(), $roles[1]->getKey());
         $this->assertNotSame(

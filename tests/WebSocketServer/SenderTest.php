@@ -32,8 +32,6 @@ class SenderTest extends TestCase
         $this->assertTrue($sender->check(1));
     }
 
-    // REMOVED: testSenderResult — Tests coroutine-server path (CoroutineServer::class config, setResponse(), direct push via $responses property). All of this code was removed in the Swoole-only simplification of Sender.php.
-
     public function testReturnsVerbatimNativeResultsForLocalConnections(): void
     {
         $server = $this->server();

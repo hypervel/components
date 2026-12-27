@@ -18,9 +18,6 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\RetryUserRequest;
 use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 
-// Upstream's connector retry properties ($tries, $retryInterval, $throwOnMaxTries) and handleRetry() map to the
-// connector's default retry policy, which applies to requests without their own policy. Connectors are read-only,
-// so the middleware in these cases is registered on the request.
 class RetryConnectorTest extends TestCase
 {
     public function testAFailedRequestCanBeRetried(): void
@@ -100,7 +97,6 @@ class RetryConnectorTest extends TestCase
 
         (new RetryConnector(3, 1000))->send(new UserRequest, $mockClient);
 
-        // Upstream waits in real time; the two intervals follow the first and second attempts.
         Sleep::assertSequence([
             Sleep::for(1000)->milliseconds(),
             Sleep::for(1000)->milliseconds(),

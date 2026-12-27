@@ -193,7 +193,7 @@ class HasPermissionsTest extends TestCase
 
     public function testItCanScopeUsersUsingPermissionIds(): void
     {
-        // The inherited test covers both upstream's integer IDs and the custom permission model's UUIDs.
+        // The inherited test covers both integer IDs and the custom model's UUIDs.
         $articles = $this->testUserPermission->getKey();
         $news = $this->testUserPermission::findByName('edit-news')->getKey();
         User::all()->each(fn ($item) => $item->delete());

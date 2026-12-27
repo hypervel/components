@@ -428,8 +428,6 @@ class HttpRequestTest extends TestCase
         $this->assertSame(0, $request->paths);
         $this->assertSame(0, $request->urls);
 
-        // Hypervel intentionally resolves decodedPath() and fullUrl() once per call
-        // rather than once per pattern as upstream Laravel does.
         $this->assertTrue($request->is('missing', 'path/1', 'other'));
         $this->assertTrue($request->fullUrlIs('missing', 'https://example.com/1', 'other'));
         $this->assertSame(1, $request->paths);
@@ -2258,8 +2256,6 @@ class HttpRequestTest extends TestCase
         $this->assertSame(['name' => 'Hypervel'], $request->input('framework'));
     }
 
-    // REMOVED: Request::get() mixes unrelated input sources; callers select
-    // request input, query parameters, or route parameters explicitly.
     public function testInputPrefersRequestBodyOverQueryParameters(): void
     {
         $request = Request::create('/?name=query', 'POST', ['name' => 'body']);

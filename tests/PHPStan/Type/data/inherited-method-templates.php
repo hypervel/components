@@ -16,8 +16,7 @@ use function PHPStan\Testing\assertType;
  */
 function inheritedTemplates(Collection $eager, LazyCollection $lazy, Hub $hub, mixed $unknown, string $name): void
 {
-    // Hypervel: these overrides repeat their parent's method templates, which PHPStan 2.3.5
-    // otherwise leaves unresolved when the arguments do not infer them.
+    // PHPStan needs the parent method templates repeated here when arguments cannot infer them.
     assertType('Hypervel\Support\Collection<(int|string), string>', $eager->keyBy(fn (string $value) => $unknown));
     assertType('Hypervel\Support\LazyCollection<(int|string), string>', $lazy->keyBy(fn (string $value) => $unknown));
     assertType('Hypervel\Support\LazyCollection<(int|string), array<int, mixed>>', $lazy->mapToDictionary(fn (string $value) => $unknown));

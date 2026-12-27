@@ -10,7 +10,6 @@ function test(): void
     assertType("'from app.php'", config('app.v'));
     assertType("'from webapp.php'", config('webapp.v'));
     assertType("'from rcdup.php'", config('rcdup.v'));
-    // Unlike upstream, keys that no file holds are absent, so they return null.
     assertType("'from xrcdup.php'", config('xrcdup.v'));
     assertType('null', config('rcapp.v'));
 

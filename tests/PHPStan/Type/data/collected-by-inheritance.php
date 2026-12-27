@@ -14,7 +14,7 @@ function test(): void
     assertType('CollectedByInheritance\BaseCollection<int, CollectedByInheritance\User>', User::query()->where('id', '>', 1)->get());
     assertType('CollectedByInheritance\BaseCollection<int, CollectedByInheritance\Admin>', Admin::all());
     assertType('CollectedByInheritance\TeamCollection', Team::all());
-    // Hypervel: the attribute is instantiated, so its named argument applies to the model and its child.
+    // The named argument applies to both the model and its child.
     assertType('CollectedByInheritance\TeamCollection', NamedArgumentParent::all());
     assertType('CollectedByInheritance\TeamCollection', NamedArgumentChild::all());
     assertType('CollectedByInheritance\StringCollection<int, CollectedByInheritance\StringChild>', StringChild::all());
@@ -48,7 +48,6 @@ class Team extends BaseModel
     }
 }
 
-/** Laravel only reads a positional argument; Hypervel instantiates the attribute, so this one applies. */
 #[CollectedBy(collectionClass: TeamCollection::class)]
 class NamedArgumentParent extends BaseModel
 {

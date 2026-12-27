@@ -190,8 +190,6 @@ class AgentUserInteractionMessageTest extends TestCase
         $this->assertSame(! $denied, $result->failed);
     }
 
-    // REMOVED: Upstream tests asserting AG-UI tool message ids copy into ToolCall::$resultId and ToolResult::$resultId (see AgentUserInteraction::toolResultFrom()).
-
     public function testSystemAndDeveloperMessagesAreSkippedAndMalformedToolMessagesAreDropped(): void
     {
         $messages = AgentUserInteraction::fromMessages([

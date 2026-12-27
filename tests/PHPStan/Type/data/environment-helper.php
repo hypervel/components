@@ -14,7 +14,7 @@ function test(): void
 }
 
 /**
- * Hypervel: unpacked arguments pass values only when the array is not empty.
+ * Unpacking an empty array passes no arguments.
  *
  * @param list<string> $maybeEmpty
  * @param non-empty-list<string> $nonEmpty

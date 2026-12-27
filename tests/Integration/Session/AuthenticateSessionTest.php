@@ -245,9 +245,6 @@ class AuthenticateSessionTest extends TestCase
         return ['stale hash' => [false], 'raw hash' => [true]];
     }
 
-    // REMOVED: Laravel's raw-hash upgrade and guards without hashPasswordForCookie();
-    // Hypervel supports only HMAC session and remember-cookie artifacts.
-
     #[DataProvider('invalidSessionHashes')]
     public function testItRejectsRawOrMalformedSessionHashes(bool $rawHash): void
     {

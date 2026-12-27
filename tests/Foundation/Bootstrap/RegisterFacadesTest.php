@@ -14,7 +14,6 @@ use function class_exists;
 
 class RegisterFacadesTest extends TestCase
 {
-    // REMOVED: Laravel's AliasLoader and real-time facades.
     public function testBootstrapInitializesFacadesWithoutRegisteringGlobalNames(): void
     {
         $app = new Application;

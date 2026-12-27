@@ -45,7 +45,6 @@ class RequestCloneTest extends TestCase
 
         $clone = clone $original;
 
-        // Upstream's header store replaces a value on add; Hypervel's withHeader appends, so the clone replaces it.
         $clone
             ->replaceHeaders(['X-Test' => 'two'])
             ->withOptions(['timeout' => 20])

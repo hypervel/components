@@ -12,7 +12,6 @@ use Hypervel\Validation\ValidationException;
 use Workbench\App\Models\User;
 use Workbench\Database\Factories\UserFactory;
 
-// REMOVED: Laravel Fortify's deprecated Rules\Password compatibility class is intentionally omitted; Hypervel uses the framework password validation rule directly.
 #[WithMigration]
 class PasswordRuleTest extends TestCase
 {

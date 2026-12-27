@@ -52,8 +52,6 @@ class BootstrapErrorHandlerTest extends TestCase
 
         $result = $output->fetch();
 
-        // Upstream blames the framework for failures under /vendor/; Hypervel gives
-        // every failure the same guidance.
         $this->assertStringContainsString('Application bootstrap failed', $result);
         $this->assertStringContainsString('PHPStan was unable to bootstrap your application.', $result);
         $this->assertStringContainsString('Check your environment variables in the .env file', $result);

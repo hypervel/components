@@ -261,8 +261,6 @@ class KernelTest extends TestCase
             'middleware_b',
         ]);
 
-        // When target middleware not found, appends to end (same as After behavior)
-        // This matches Laravel's behavior - if target doesn't exist, append is the safe fallback
         $kernel->addToMiddlewarePriorityBefore('non_existent', 'new_middleware');
 
         $this->assertSame([

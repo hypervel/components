@@ -75,7 +75,6 @@ function test(Member $member, string $name, bool $condition): void
  */
 function testTemplate(BelongsToMany $relation): void
 {
-    // Unlike upstream, collections keep the pivot; see pivot-types-in-collections.php.
     assertType('Hypervel\Database\Eloquent\Collection<int, object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}&TModel of Hypervel\Database\Eloquent\Model (function BelongsToManyPivotAccessor\testTemplate(), argument)>', $relation->get());
     assertType('Hypervel\Database\Eloquent\Collection<int, object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}&TModel of Hypervel\Database\Eloquent\Model (function BelongsToManyPivotAccessor\testTemplate(), argument)>', $relation->getResults());
     assertType('Hypervel\Database\Eloquent\Collection<int, object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}&TModel of Hypervel\Database\Eloquent\Model (function BelongsToManyPivotAccessor\testTemplate(), argument)>', $relation->findMany([1, 2]));

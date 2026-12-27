@@ -186,8 +186,7 @@ class ActivityTransactionsTest extends TestCase
         $this->assertSame($activity->getKey(), Activity::query()->sole()->getKey());
     }
 
-    // REMOVED: Spatie defers cross-connection writes until the subject commits.
-    // A subject transaction does not own Hypervel's activity connection or its savepoints.
+    // The subject transaction owns neither the separate activity connection nor its savepoints.
     #[TestWith([false])]
     #[TestWith([true])]
     public function testSeparateActivityConnectionIsIndependentOfTheSubjectTransaction(bool $buffered): void

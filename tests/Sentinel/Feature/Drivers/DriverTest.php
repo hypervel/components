@@ -93,9 +93,6 @@ class DriverTest extends TestCase
         Sentinel::driver('testing')->authorizeOrFail($request);
     }
 
-    // REMOVED: testItCanAuthorizeDockerLocalRequest - Driver::isRunningOnDockerLocally() is not ported, since Docker
-    // must not bypass the public-client check. HypervelTest covers the default driver ignoring the marker.
-
     /**
      * Create a request that trusts forwarded headers from the local proxy.
      */

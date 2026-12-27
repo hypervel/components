@@ -72,9 +72,6 @@ class AttachingFromStorageTest extends TestCase
         $this->assertSame($message, $result);
     }
 
-    // REMOVED: testItCanAttachFromCloudStorage - Hypervel omits Laravel's legacy
-    // default-cloud filesystem shortcut. Use Attachment::fromStorageDisk() with a named disk.
-
     public function testItCanCheckForStorageBasedAttachments(): void
     {
         Storage::disk()->put('/dir/foo.png', 'expected body contents');

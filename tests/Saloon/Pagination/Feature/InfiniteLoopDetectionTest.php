@@ -18,7 +18,7 @@ use function hash;
 use function iterator_to_array;
 use function json_encode;
 
-// Retrying a page does not count as another page, so the message names pages instead of upstream's requests.
+// Retrying a page does not advance the page count.
 class InfiniteLoopDetectionTest extends PaginationTestCase
 {
     public function testThePaginationPluginCanDetectAPotentialInfiniteLoop(): void

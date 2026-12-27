@@ -3501,9 +3501,6 @@ class DatabaseConnectionTest extends TestCase
         }
     }
 
-    // REMOVED: Direct PDO configuration, resolution, cleanup and exception details.
-    // Configure that endpoint as a separate named connection instead.
-
     #[TestWith([null, null, null])]
     #[TestWith(['0', null, '0'])]
     #[TestWith(['pgsql', null, 'pgsql'])]

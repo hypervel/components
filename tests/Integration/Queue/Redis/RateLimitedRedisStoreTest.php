@@ -25,7 +25,6 @@ use function serialize;
 use function unserialize;
 
 #[RequiresPhpExtension('redis')]
-// REMOVED: RateLimitedWithRedis is replaced by RateLimited::store('redis').
 class RateLimitedRedisStoreTest extends TestCase
 {
     use InteractsWithRedis;

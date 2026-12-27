@@ -319,7 +319,7 @@ class RelationExistenceRuleTest extends RuleTestCase
             ["Relation 'accounts:id,user_id' is not found in App\\User model.", 28],
             ["Relation 'accounts:id,user_id' is not found in App\\User model.", 29],
             ["Relation 'transactions:id' is not found in App\\Account model.", 30],
-            // Hypervel: withWhereHas() parses the column selection with a callback too, so lines 31 and 32 are valid.
+            // withWhereHas() parses column selections even when given a callback.
             ["Relation 'accounts:id' is not found in App\\User model.", 33],
         ]);
     }

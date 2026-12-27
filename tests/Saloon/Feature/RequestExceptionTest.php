@@ -67,8 +67,6 @@ class RequestExceptionTest extends TestCase
         $response->throw();
     }
 
-    // REMOVED: the two sendAsync() promise cases. Coroutine pools replace promises.
-
     public function testYouCanCustomiseTheExceptionHandlerOnAConnector(): void
     {
         $mockClient = new MockClient([
@@ -219,7 +217,6 @@ class RequestExceptionTest extends TestCase
         $this->assertTrue($responseB->failed());
     }
 
-    // Upstream calls its live not-found endpoint; a mocked 404 response proves the same behavior.
     public function testARequestCanMarkARequestAsNotFailed(): void
     {
         $response = TestConnector::make()->send(new NotFoundFailedRequest, new MockClient([
@@ -228,8 +225,6 @@ class RequestExceptionTest extends TestCase
 
         $this->assertFalse($response->failed());
     }
-
-    // REMOVED: the sendAsync() case. Coroutine pools replace promises; see the pool case below.
 
     public function testARequestCanMarkARequestAsNotFailedWithPools(): void
     {
@@ -256,7 +251,7 @@ class RequestExceptionTest extends TestCase
         $this->assertSame(0, $exceptionCount);
     }
 
-    // Upstream connects to hostnames that do not resolve; a refused loopback port fails the same way without DNS.
+    // A refused loopback connection exercises failure without relying on DNS.
     public function testTheSenderWillThrowAFatalRequestExceptionIfItCannotConnectToASite(): void
     {
         $connector = new TestConnector('http://127.0.0.1:1');
@@ -266,8 +261,6 @@ class RequestExceptionTest extends TestCase
 
         $connector->send($request);
     }
-
-    // REMOVED: the sendAsync() case. Coroutine pools replace promises.
 
     #[DataProvider('incompleteTransfers')]
     public function testATransferThatFailsWhileReceivingTheResponseIsFatal(int $status, string $transportException): void

@@ -50,7 +50,6 @@ function test(User $user, SupportCollection $users): void
     $accounts = $user->accounts()->active()->get();
     assertType('App\AccountCollection<int, App\Account>', $accounts);
 
-    // Hypervel: calls this file's helper; upstream calls a CollectionStubs function that does not exist.
     assertType('App\AccountCollection<int, App\Account>', $accounts->reject(function ($account) {
         return dummyReject($account);
     }));

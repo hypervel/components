@@ -21,7 +21,6 @@ class UnseekableBodyMockResponse extends MockResponse
     {
         $response = parent::createPsrResponse();
 
-        // Guzzle's NoSeekStream replaces upstream's hand-written stream class.
         return $response->withBody(new NoSeekStream($response->getBody()));
     }
 }

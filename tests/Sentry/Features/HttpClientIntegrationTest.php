@@ -384,9 +384,6 @@ class HttpClientIntegrationTest extends TestCase
         $this->assertSpanHasFixtureOrigin($span);
     }
 
-    // REMOVED: testHttpClientOriginThresholdAcceptsNumericStrings - the config file casts the threshold to an integer, like sql_origin_threshold_ms
-    // REMOVED: testHttpClientOriginThresholdFallsBackToDefaultWhenNotNumeric - the config file casts the threshold to an integer, like sql_origin_threshold_ms
-
     public function testHttpClientOriginOfAnAsyncRequestIsWhereTheRequestStarted(): void
     {
         $this->resetApplicationWithOriginConfig([

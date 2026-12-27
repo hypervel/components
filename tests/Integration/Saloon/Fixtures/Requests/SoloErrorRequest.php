@@ -17,7 +17,7 @@ class SoloErrorRequest extends SoloRequest
     /**
      * Create a new request instance.
      *
-     * The engine test server replaces upstream's public test API, so its URL is supplied by the test.
+     * Use the URL of the local test server.
      */
     public function __construct(protected string $serverUrl)
     {

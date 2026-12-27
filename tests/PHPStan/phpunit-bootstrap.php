@@ -28,8 +28,7 @@ use Hypervel\Tests\PHPStan\Fixtures\Console\WithoutArgumentCommand;
 
 require_once __DIR__ . '/../bootstrap.php';
 
-// The fixture application keeps upstream's namespaces, which the Testbench
-// skeleton's own composer.json declares but Components' autoloader does not map.
+// The Testbench skeleton declares these namespaces, but the components autoloader does not map them.
 /** @var ClassLoader $loader */
 $loader = require __DIR__ . '/../../vendor/autoload.php';
 $loader->addPsr4('App\\', __DIR__ . '/application/app/');

@@ -105,9 +105,6 @@ class FormRequestCastTest extends TestCase
         $this->assertArrayNotHasKey('missing_contacts', $validated);
     }
 
-    /**
-     * Test data collection declarations retain Laravel-style positional syntax.
-     */
     public function testDataCollectionDeclarationSyntax(): void
     {
         $this->assertSame(

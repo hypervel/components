@@ -36,8 +36,7 @@ function variableFromIncludeIsUnknown(): void
     assertType('mixed', config('scopeinclude.v'));
 }
 
-// Unlike upstream, a config file reads the configuration as it stands while the file loads:
-// a file's own value is set only after it returns, and later files are not loaded yet.
+// A config file sees only earlier files. Its own values are installed after it returns.
 function selfReference(): void
 {
     assertType("'larastan'", config('scopeself.name'));

@@ -14,8 +14,6 @@ class DefaultPropertiesRequest extends Request
      */
     protected Method $method = Method::GET;
 
-    // Upstream's $connector property is removed: the request does not use HasConnector, so nothing reads it.
-
     /**
      * Define the endpoint for the request.
      */
@@ -43,8 +41,6 @@ class DefaultPropertiesRequest extends Request
             'format' => 'json',
         ];
     }
-
-    // Upstream's defaultData() is removed: nothing calls it, so the request has no default body.
 
     /**
      * Define the default request options.

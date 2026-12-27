@@ -23,11 +23,7 @@ class EventConnectionEstablishedTest extends DatabaseTestCase
     /**
      * Test that ConnectionEstablished fires when a connection is re-established.
      *
-     * Note: Laravel's version of this test uses migrate:fresh to trigger reconnection
-     * (because Laravel's db:wipe disconnects after dropping tables). In Hypervel with
-     * Swoole connection pooling, db:wipe does NOT disconnect - the pooled connection
-     * remains valid after dropping tables. So we explicitly disconnect and query to
-     * trigger the reconnection path.
+     * Dropping tables leaves the pooled connection open. Disconnect explicitly to test reconnection.
      */
     public function testConnectionEstablishedEventFiringOnReconnect(): void
     {

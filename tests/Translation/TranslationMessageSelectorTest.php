@@ -152,6 +152,5 @@ class TranslationMessageSelectorTest extends TestCase
         $this->assertSame('файл', $selector->choose('файл|файла|файлов', -21, 'ru'));
 
         $this->assertSame('minus one', $selector->choose('{-1} minus one|[*,*] other', -1, 'en'));
-        // REMOVED: string and null counts, which choose()'s native float|int type rejects.
     }
 }

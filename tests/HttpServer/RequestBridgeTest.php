@@ -469,7 +469,7 @@ class RequestBridgeTest extends TestCase
 
         $request = RequestBridge::createFromSwoole($swooleRequest);
 
-        // Like Laravel's, the request keeps its trailing slashes; route matching trims them itself.
+        // Route matching trims trailing slashes without changing the request.
         $this->assertSame($expectedUri, $request->server->get('REQUEST_URI'));
         $this->assertSame($expectedUri, $request->getRequestUri());
         $this->assertSame($expectedPath, $request->getPathInfo());

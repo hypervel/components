@@ -414,8 +414,6 @@ class SupportLazyCollectionTest extends TestCase
         $this->assertEquals(['a' => 1, 'b' => 2], $collapsed->all());
     }
 
-    // REMOVED: Tests for Laravel's deprecated containsOneItem() and containsManyItems(); use hasSole() and hasMany().
-
     public function testDoesntContain(): void
     {
         $collection = new LazyCollection([1, 2, 3, 4, 5]);

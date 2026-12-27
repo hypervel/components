@@ -21,8 +21,6 @@ use function usleep;
 
 /**
  * Integration tests for ConcurrencyLimiter with real Redis.
- *
- * Ported from Laravel's tests/Redis/ConcurrentLimiterTest.php.
  */
 class ConcurrencyLimiterIntegrationTest extends TestCase
 {

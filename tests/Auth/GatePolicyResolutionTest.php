@@ -158,7 +158,7 @@ class GatePolicyResolutionTest extends TestCase
     {
         $this->aliasPolicyAboveTheModules();
 
-        // Without a module registry the guess reaches above the module, as it does in Laravel.
+        // Without a module registry the guess reaches above the module.
         $gate = new AccessGate(new Container, fn () => null);
         $this->assertInstanceOf(AuthTestUserPolicy::class, $gate->getPolicyFor(Invoice::class));
 

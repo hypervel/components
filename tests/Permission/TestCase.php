@@ -284,8 +284,7 @@ abstract class TestCase extends TestbenchTestCase
     /**
      * Enable teams before the permission tables are migrated.
      *
-     * Upstream's migration always adds the roles team column under its `permission.testing`
-     * flag. Hypervel's migration adds team columns only when teams are enabled.
+     * The migration adds team columns only when teams are enabled.
      */
     protected function usesTeams(ApplicationContract $app): void
     {

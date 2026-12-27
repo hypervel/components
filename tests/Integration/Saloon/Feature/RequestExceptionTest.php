@@ -14,7 +14,6 @@ use Hypervel\Tests\Saloon\TestCase;
 
 use function sprintf;
 
-// Upstream's live test API is replaced by the engine test server's /error route.
 class RequestExceptionTest extends TestCase
 {
     use InteractsWithServer;
@@ -31,8 +30,7 @@ class RequestExceptionTest extends TestCase
         $this->setUpInteractsWithServer();
     }
 
-    // Upstream's GuzzleSender case also expects Guzzle's ServerException as the previous exception. The HTTP client
-    // does not throw for an error status, so there is none.
+    // An error status alone does not make the HTTP client throw.
     public function testYouCanUseTheToExceptionMethodToGetTheDefaultRequestExceptionExceptionWithARealResponse(): void
     {
         $response = (new TestConnector($this->serverUrl()))->send(new ErrorRequest);

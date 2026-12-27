@@ -254,8 +254,7 @@ class OrderBroadcastPerConnection
     /**
      * Get the broadcaster connections the event should be broadcast on.
      *
-     * The broadcast job only sends a connection its named channels when the event is
-     * broadcast via that connection, which upstream's fixture leaves out.
+     * The job only sends channels for the connection used to broadcast the event.
      *
      * @return array<int, string>
      */
@@ -697,8 +696,6 @@ class LivePropTest extends TestCase
 
     public function testABareStringChannelIsPublicWhereverItIsGiven(): void
     {
-        // Laravel casts a channel to a string without adding a prefix, so a bare
-        // string means the same thing here as it does in [broadcastOn]
         $given = new LiveProp('bar', new OrderUpdated, 'orders');
         $broadcast = new LiveProp('bar', new OrderBroadcastOnString);
 

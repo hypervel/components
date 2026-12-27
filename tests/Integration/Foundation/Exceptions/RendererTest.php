@@ -176,8 +176,6 @@ class RendererTest extends TestCase
             ]);
     }
 
-    // REMOVED: testItExcludesDecorativeAsciiArtInNonBrowserContexts - Laravel ASCII art component was removed
-
     #[WithConfig('app.debug', true)]
     public function testItFallsBackToSymfonyWhenRendererThrows(): void
     {

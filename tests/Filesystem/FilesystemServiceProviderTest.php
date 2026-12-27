@@ -123,7 +123,6 @@ class FilesystemServiceProviderTest extends TestCase
         ];
     }
 
-    // Hypervel serves disks of any driver, so upstream's non-local disk case does not apply.
     public function testDisabledDisksDoNotParticipateInSortingOrConflictDetection(): void
     {
         $provider = $this->provider([

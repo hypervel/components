@@ -289,8 +289,6 @@ class SanctumServiceProviderTest extends TestCase
         (new SanctumServiceProviderFixture($application->instance()))->defineRoutesUsingParent();
     }
 
-    // REMOVED: Hypervel's Middleware::statefulApi() owns middleware priority before kernel construction.
-
     public function testCreateGuardRemainsAProtectedExtensionPoint(): void
     {
         $application = Double::for(Application::class, override: true)->strict();

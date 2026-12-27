@@ -212,7 +212,7 @@ class DebugTest extends TestCase
         $this->assertSame($expected . "\n", $output);
     }
 
-    // Upstream replaces its die handler. Saloon calls exit, which throws Swoole's ExitException inside a coroutine.
+    // Inside a coroutine, exit throws Swoole's ExitException.
     public function testTheDebugMethodCanKillTheApplication(): void
     {
         try {

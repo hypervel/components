@@ -245,7 +245,6 @@ class RedisManagerTest extends TestCase
 
     public function testConnectorDriverExtensionsAreIntentionallyUnavailable(): void
     {
-        // REMOVED: Hypervel has one phpredis pooled transport rather than switchable connector drivers.
         $manager = $this->createManager(['default']);
 
         $this->assertFalse(method_exists($manager, 'extend'));

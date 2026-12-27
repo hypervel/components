@@ -83,11 +83,7 @@ class CallQueuedListenerTest extends TestCase
     }
 
     /**
-     * Simulates cross-version deserialization: a job payload serialized by a
-     * newer Laravel/Hypervel version (which adds extra properties to
-     * CallQueuedListener) is unserialized by an older version that does not
-     * declare those properties. Without #[AllowDynamicProperties], PHP 8.2+
-     * raises an error on the dynamic property assignment during unserialize().
+     * Simulate a queued payload that contains properties the receiving worker does not declare.
      */
     private function assertListenerToleratesUnknownProperties(string $class): void
     {
