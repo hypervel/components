@@ -52,6 +52,7 @@ class ProcessorTest extends TestCase
             'collation' => null,
             'nullable' => $nullable,
             'default' => $kind === 'DEFAULT' ? $expression : null,
+            'default_literal' => null,
             'auto_increment' => false,
             'comment' => 'native',
             'generation' => $generation === null ? null : ['type' => $generation, 'expression' => $expression],

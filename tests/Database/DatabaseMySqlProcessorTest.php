@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Database\Query\Processors\MySqlProcessor;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class DatabaseMySqlProcessorTest extends TestCase
 {
@@ -18,9 +19,9 @@ class DatabaseMySqlProcessorTest extends TestCase
             ['name' => 'email', 'type_name' => 'varchar', 'type' => 'varchar(100)', 'collation' => 'collate', 'nullable' => 'YES', 'default' => 'NULL', 'extra' => 'on update CURRENT_TIMESTAMP', 'comment' => 'NULL', 'expression' => null],
         ];
         $expected = [
-            ['name' => 'id', 'type_name' => 'bigint', 'type' => 'bigint', 'collation' => 'collate', 'nullable' => true, 'default' => '', 'auto_increment' => true, 'comment' => 'bar', 'generation' => null],
-            ['name' => 'name', 'type_name' => 'varchar', 'type' => 'varchar(100)', 'collation' => 'collate', 'nullable' => false, 'default' => 'foo', 'auto_increment' => false, 'comment' => null, 'generation' => null],
-            ['name' => 'email', 'type_name' => 'varchar', 'type' => 'varchar(100)', 'collation' => 'collate', 'nullable' => true, 'default' => 'NULL', 'auto_increment' => false, 'comment' => 'NULL', 'generation' => null],
+            ['name' => 'id', 'type_name' => 'bigint', 'type' => 'bigint', 'collation' => 'collate', 'nullable' => true, 'default' => '', 'default_literal' => '', 'auto_increment' => true, 'comment' => 'bar', 'generation' => null],
+            ['name' => 'name', 'type_name' => 'varchar', 'type' => 'varchar(100)', 'collation' => 'collate', 'nullable' => false, 'default' => 'foo', 'default_literal' => 'foo', 'auto_increment' => false, 'comment' => null, 'generation' => null],
+            ['name' => 'email', 'type_name' => 'varchar', 'type' => 'varchar(100)', 'collation' => 'collate', 'nullable' => true, 'default' => 'NULL', 'default_literal' => 'NULL', 'auto_increment' => false, 'comment' => 'NULL', 'generation' => null],
         ];
         $this->assertEquals($expected, $processor->processColumns($listing));
 
@@ -30,6 +31,30 @@ class DatabaseMySqlProcessorTest extends TestCase
         }
 
         $this->assertEquals($expected, $processor->processColumns($listing));
+    }
+
+    #[TestWith(['pending', '', 'varchar', 'pending'])]
+    #[TestWith(["it's", '', 'varchar', "it's"])]
+    #[TestWith(['(none)', '', 'varchar', '(none)'])]
+    #[TestWith(['CURRENT_TIMESTAMP', '', 'varchar', 'CURRENT_TIMESTAMP'])]
+    #[TestWith(['0', '', 'int', '0'])]
+    #[TestWith(['uuid()', 'DEFAULT_GENERATED', 'varchar', null])]
+    #[TestWith(['(1 + 1)', 'DEFAULT_GENERATED', 'int', null])]
+    #[TestWith(['CURRENT_TIMESTAMP', 'DEFAULT_GENERATED on update CURRENT_TIMESTAMP', 'timestamp', null])]
+    // A bit or binary default is reported in SQL notation, not as its value.
+    #[TestWith(["b'1'", '', 'bit', null])]
+    #[TestWith(['0x61626364', '', 'binary', null])]
+    #[TestWith(['0x616263', '', 'varbinary', null])]
+    // MySQL before 8.0.13 does not mark an expression.
+    #[TestWith(['CURRENT_TIMESTAMP(6)', '', 'datetime', null])]
+    #[TestWith([null, '', 'varchar', null])]
+    public function testALiteralDefaultIsToldFromAnExpression(?string $default, string $extra, string $typeName, ?string $literal): void
+    {
+        $columns = (new MySqlProcessor)->processColumns([
+            ['name' => 'value', 'type_name' => $typeName, 'type' => $typeName, 'collation' => null, 'nullable' => 'NO', 'default' => $default, 'extra' => $extra, 'comment' => '', 'expression' => null],
+        ]);
+
+        $this->assertSame($literal, $columns[0]['default_literal']);
     }
 
     public function testProcessIndexesReportsFullIndexes(): void

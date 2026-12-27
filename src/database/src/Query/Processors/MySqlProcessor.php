@@ -10,6 +10,8 @@ use Override;
 use function array_map;
 use function array_values;
 use function in_array;
+use function str_contains;
+use function str_starts_with;
 use function strtolower;
 
 class MySqlProcessor extends Processor
@@ -43,7 +45,7 @@ class MySqlProcessor extends Processor
                 'type' => $result->type,
                 'collation' => $result->collation,
                 'nullable' => $result->nullable === 'YES',
-                'default' => $result->default,
+                ...$this->columnDefaults($result->default, $result->type_name, $result->extra),
                 'auto_increment' => $result->extra === 'auto_increment',
                 'comment' => $result->comment ?: null,
                 'generation' => $result->expression ? [
@@ -56,6 +58,24 @@ class MySqlProcessor extends Processor
                 ] : null,
             ];
         }, $results);
+    }
+
+    /**
+     * Get the database default and the text of its value when it is a literal.
+     *
+     * @return array{default: null|string, default_literal: null|string}
+     */
+    protected function columnDefaults(?string $default, string $type, string $extra): array
+    {
+        // Before MySQL 8.0.13 only temporal columns could have an expression and it had no marker.
+        // Bit and binary defaults use SQL notation such as b'1' or 0x6162.
+        $expression = str_contains($extra, 'DEFAULT_GENERATED')
+            || (in_array($type, ['timestamp', 'datetime'], true) && str_starts_with((string) $default, 'CURRENT_TIMESTAMP'));
+
+        return [
+            'default' => $default,
+            'default_literal' => $expression || in_array($type, ['bit', 'binary', 'varbinary'], true) ? null : $default,
+        ];
     }
 
     #[Override]

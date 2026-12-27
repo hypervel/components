@@ -60,6 +60,7 @@ class SQLiteProcessor extends Processor
                 'collation' => $collation,
                 'nullable' => (bool) $result->nullable,
                 'default' => $result->default,
+                'default_literal' => $this->literalDefault($result->default),
                 'auto_increment' => (bool) $result->auto_increment,
                 'comment' => null,
                 'generation' => $isGenerated ? [

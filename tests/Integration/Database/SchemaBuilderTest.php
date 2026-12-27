@@ -215,6 +215,17 @@ class SchemaBuilderTest extends DatabaseTestCase
         $defaultBar = collect($columns)->firstWhere('name', 'bar')['default'];
         $defaults = collect($columns)->pluck('default', 'name');
 
+        $this->assertNull($defaults['nullable_value']);
+        $this->assertSame([
+            'foo' => null,
+            'bar' => 'value',
+            'literal_null' => 'NULL',
+            'literal_timestamp' => 'CURRENT_TIMESTAMP',
+            'nullable_value' => null,
+            'zero' => '0',
+            'fractional_timestamp' => null,
+        ], array_column($columns, 'default_literal', 'name'));
+
         Schema::table('test', static function (Blueprint $table) {
             $table->renameColumn('foo', 'new_foo');
             $table->renameColumn('bar', 'new_bar');

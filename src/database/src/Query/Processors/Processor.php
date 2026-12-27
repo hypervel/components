@@ -8,6 +8,8 @@ use Hypervel\Database\Query\Builder;
 
 use function array_map;
 use function is_int;
+use function preg_match;
+use function str_replace;
 
 class Processor
 {
@@ -132,11 +134,33 @@ class Processor
      * Process the results of a columns query.
      *
      * @param list<mixed> $results
-     * @return list<array{name: string, type: string, type_name: string, collation: null|string, nullable: bool, default: mixed, auto_increment: bool, comment: null|string, generation: null|array{type: null|string, expression: null|string}}>
+     * @return list<array{name: string, type: string, type_name: string, collation: null|string, nullable: bool, default: mixed, default_literal: null|string, auto_increment: bool, comment: null|string, generation: null|array{type: null|string, expression: null|string}}>
      */
     public function processColumns(array $results, string $sql = ''): array
     {
         return $results;
+    }
+
+    /**
+     * Get the text of a column default written as a plain number or a quoted string.
+     *
+     * Null means the default is anything else, such as an expression. Each database writes a default
+     * in its own way: this reads the form SQLite and PostgreSQL use, a bare number or a string in
+     * single quotes with a quote inside it doubled.
+     */
+    protected function literalDefault(?string $default): ?string
+    {
+        if ($default === null) {
+            return null;
+        }
+
+        if (preg_match('/^-?\d+(?:\.\d+)?$/D', $default) === 1) {
+            return $default;
+        }
+
+        return preg_match("/^'((?:[^']|'')*)'$/D", $default, $matches) === 1
+            ? str_replace("''", "'", $matches[1])
+            : null;
     }
 
     /**

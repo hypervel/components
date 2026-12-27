@@ -84,6 +84,8 @@ class Processor extends BaseProcessor
                 'collation' => null,
                 'nullable' => $nullable,
                 'default' => $result->default_kind === 'DEFAULT' ? $result->default_expression : null,
+                // A ClickHouse default is an expression in its own syntax, which is not read for a literal.
+                'default_literal' => null,
                 'auto_increment' => false,
                 'comment' => $result->comment,
                 'generation' => $generation === null ? null : ['type' => $generation, 'expression' => $result->default_expression],
