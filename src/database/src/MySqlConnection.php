@@ -43,7 +43,7 @@ class MySqlConnection extends PdoConnection
      */
     public function getDriverTitle(): string
     {
-        return $this->isMaria() ? 'MariaDB' : 'MySQL';
+        return 'MySQL';
     }
 
     /**
@@ -260,14 +260,6 @@ class MySqlConnection extends PdoConnection
     }
 
     /**
-     * Determine if the connected database is a MariaDB database.
-     */
-    public function isMaria(): bool
-    {
-        return str_contains($this->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION), 'MariaDB');
-    }
-
-    /**
      * Determine if the connected database is a Vitess database.
      */
     public function isVitess(): bool
@@ -276,21 +268,11 @@ class MySqlConnection extends PdoConnection
     }
 
     /**
-     * Get the server version for the connection.
-     */
-    public function getServerVersion(): string
-    {
-        return $this->normalizeServerVersion(parent::getServerVersion());
-    }
-
-    /**
      * Resolve whether the server supports skipping locked rows.
      */
     protected function resolveSupportsSkipLocked(): bool
     {
         $version = (string) ($this->getConfig('version') ?? $this->getServerVersion());
-        $isMaria = str_contains($version, 'MariaDB') || $this->isMaria();
-        $version = $this->normalizeServerVersion($version);
 
         // Keep this case-sensitive: default Vitess reports a MySQL version with a "-Vitess"
         // suffix and must use the MySQL comparison below. Overrides such as "19.0.0-vitess"
@@ -299,17 +281,7 @@ class MySqlConnection extends PdoConnection
             return version_compare(Str::before($version, '-'), '19.0', '>=');
         }
 
-        return $isMaria || version_compare($version, '8.0.1', '>=');
-    }
-
-    /**
-     * Normalize the server version reported by MariaDB.
-     */
-    protected function normalizeServerVersion(string $version): string
-    {
-        return str_contains($version, 'MariaDB')
-            ? Str::between($version, '5.5.5-', '-MariaDB')
-            : $version;
+        return version_compare($version, '8.0.1', '>=');
     }
 
     /**

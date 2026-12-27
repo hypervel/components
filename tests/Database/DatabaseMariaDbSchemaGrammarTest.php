@@ -934,11 +934,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
 
     public function testAddingDate(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('isMaria')->returns(true);
-        $conn->expects('getServerVersion')->returns('10.11.0');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->date('foo');
         $statements = $blueprint->toSql();
 
@@ -948,11 +944,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
 
     public function testAddingDateWithDefaultCurrent(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('isMaria')->returns(true);
-        $conn->expects('getServerVersion')->returns('10.11.0');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->date('foo')->useCurrent();
         $statements = $blueprint->toSql();
 
@@ -962,11 +954,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
 
     public function testAddingYear(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('isMaria')->returns(true);
-        $conn->expects('getServerVersion')->returns('10.11.0');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->year('birth_year');
         $statements = $blueprint->toSql();
         $this->assertCount(1, $statements);
@@ -975,11 +963,7 @@ class DatabaseMariaDbSchemaGrammarTest extends TestCase
 
     public function testAddingYearWithDefaultCurrent(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('isMaria')->returns(true);
-        $conn->expects('getServerVersion')->returns('10.11.0');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->year('birth_year')->useCurrent();
         $statements = $blueprint->toSql();
 

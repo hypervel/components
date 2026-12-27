@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Database\Query\Processors\SQLiteProcessor;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
 use function array_column;
@@ -27,10 +28,10 @@ class DatabaseSQLiteProcessorTest extends TestCase
             ['name' => 'with/slash', 'type' => 'tinyint(1)', 'nullable' => '0', 'default' => '1', 'primary' => '0', 'extra' => 1, 'auto_increment' => 0],
         ];
         $expected = [
-            ['name' => 'id', 'type_name' => 'integer', 'type' => 'integer', 'collation' => null, 'nullable' => false, 'default' => '', 'auto_increment' => true, 'comment' => null, 'generation' => null],
-            ['name' => 'name', 'type_name' => 'varchar', 'type' => 'varchar', 'collation' => null, 'nullable' => true, 'default' => 'foo', 'auto_increment' => false, 'comment' => null, 'generation' => null],
-            ['name' => 'is_active', 'type_name' => 'tinyint', 'type' => 'tinyint(1)', 'collation' => null, 'nullable' => false, 'default' => '1', 'auto_increment' => false, 'comment' => null, 'generation' => null],
-            ['name' => 'with/slash', 'type_name' => 'tinyint', 'type' => 'tinyint(1)', 'collation' => null, 'nullable' => false, 'default' => '1', 'auto_increment' => false, 'comment' => null, 'generation' => null],
+            ['name' => 'id', 'type_name' => 'integer', 'type' => 'integer', 'collation' => null, 'nullable' => false, 'default' => '', 'default_literal' => null, 'auto_increment' => true, 'comment' => null, 'generation' => null],
+            ['name' => 'name', 'type_name' => 'varchar', 'type' => 'varchar', 'collation' => null, 'nullable' => true, 'default' => 'foo', 'default_literal' => null, 'auto_increment' => false, 'comment' => null, 'generation' => null],
+            ['name' => 'is_active', 'type_name' => 'tinyint', 'type' => 'tinyint(1)', 'collation' => null, 'nullable' => false, 'default' => '1', 'default_literal' => '1', 'auto_increment' => false, 'comment' => null, 'generation' => null],
+            ['name' => 'with/slash', 'type_name' => 'tinyint', 'type' => 'tinyint(1)', 'collation' => null, 'nullable' => false, 'default' => '1', 'default_literal' => '1', 'auto_increment' => false, 'comment' => null, 'generation' => null],
         ];
 
         $this->assertEquals($expected, $processor->processColumns($listing));
@@ -41,6 +42,32 @@ class DatabaseSQLiteProcessorTest extends TestCase
         }
 
         $this->assertEquals($expected, $processor->processColumns($listing));
+    }
+
+    #[TestWith(["'0'", '0'])]
+    #[TestWith(["'pending'", 'pending'])]
+    #[TestWith(["'it''s'", "it's"])]
+    #[TestWith(["'a\\b'", null])]
+    #[TestWith(['0', '0', 'integer'])]
+    #[TestWith(['8.5510808650544190', null, 'real'])]
+    #[TestWith(["'1.50'", '1.50', 'numeric'])]
+    #[TestWith(['1.50', null, 'TEXT'])]
+    #[TestWith(['0007', null])]
+    #[TestWith(["'0007'", '0007'])]
+    #[TestWith(['1', null, 'ANY'])]
+    #[TestWith(["'value'", null, ''])]
+    #[TestWith(['CURRENT_TIMESTAMP', null])]
+    #[TestWith(['1 + 1', null])]
+    #[TestWith(["lower('ABC')", null])]
+    #[TestWith(["'a' || 'b'", null])]
+    #[TestWith(['"pending"', null])]
+    public function testColumnDefaultLiteral(string $default, ?string $literal, string $type = 'varchar'): void
+    {
+        $columns = (new SQLiteProcessor)->processColumns([
+            ['name' => 'value', 'type' => $type, 'nullable' => '0', 'default' => $default, 'primary' => '0', 'extra' => 1, 'auto_increment' => 0],
+        ]);
+
+        $this->assertSame($literal, $columns[0]['default_literal']);
     }
 
     #[DataProvider('typeNameProvider')]

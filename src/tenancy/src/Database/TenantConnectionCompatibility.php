@@ -6,9 +6,9 @@ namespace Hypervel\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Tenancy\Models\Tenant;
 use Throwable;
@@ -17,7 +17,6 @@ use UnexpectedValueException;
 use function array_any;
 use function array_filter;
 use function array_merge;
-use function array_values;
 use function in_array;
 use function is_array;
 use function realpath;
@@ -33,6 +32,7 @@ class TenantConnectionCompatibility
     public function __construct(
         protected DatabaseManager $database,
         protected Repository $config,
+        protected ConnectionFactory $factory,
     ) {
     }
 
@@ -159,26 +159,9 @@ class TenantConnectionCompatibility
      */
     protected function writeCandidates(string $connection): array
     {
-        $parser = new ConfigurationUrlParser;
-        $configured = $parser->parseConfiguration(
-            $this->config->array("database.connections.{$connection}"),
-        );
+        $config = $this->factory->parseConfig($this->config->array("database.connections.{$connection}"), $connection);
 
-        if (! isset($configured['read'])) {
-            return [$configured];
-        }
-
-        $write = $configured['write'];
-        $writes = isset($write[0]) ? array_values($write) : [$write];
-        $candidates = [];
-
-        foreach ($writes as $candidate) {
-            $merged = array_merge($configured, $candidate);
-            unset($merged['read'], $merged['write']);
-            $candidates[] = $parser->parseConfiguration($merged);
-        }
-
-        return $candidates;
+        return $this->factory->endpoints($config)['write'] ?? [$config];
     }
 
     /**

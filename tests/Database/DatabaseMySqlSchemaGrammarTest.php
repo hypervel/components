@@ -953,10 +953,7 @@ SQL],
 
     public function testAddingDate(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('8.0.13');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->date('foo');
         $statements = $blueprint->toSql();
 
@@ -992,10 +989,7 @@ SQL],
 
     public function testAddingYear(): void
     {
-        $conn = $this->getConnection();
-        $conn->expects('getServerVersion')->returns('8.0.13');
-
-        $blueprint = new Blueprint($conn, 'users');
+        $blueprint = new Blueprint($this->getConnection(), 'users');
         $blueprint->year('birth_year');
         $statements = $blueprint->toSql();
         $this->assertCount(1, $statements);
@@ -1679,7 +1673,6 @@ SQL],
         string $prefix = ''
     ): Connection&DoubleInterface {
         $connection = Double::for(MySqlConnection::class)->strict();
-        $connection->allows('isMaria')->returns(false);
         $connection->allows('usesBackslashEscapes')->returns(true);
         $connection->allows('getTablePrefix')->returns($prefix);
         $connection->allows('getConfig')->with('prefix_indexes')->returns(null);

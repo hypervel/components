@@ -60,6 +60,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Grpc\Fixtures\ClientCallClient;
 use Hypervel\Tests\Grpc\Fixtures\ClientCallClientFactory;
 use Hypervel\Tests\Socialite\Fixtures\GenericTestProviderStub;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
@@ -784,14 +785,11 @@ class DatabaseConnectionLeaseTest extends TestCase
     public static function differentConfiguredIdentities(): array
     {
         $prefixes = [['prefix' => 'first_'], ['prefix' => 'second_']];
-        $drivers = [['driver' => 'mysql'], ['driver' => 'mariadb']];
         $databases = [['database' => 'first'], ['database' => 'second']];
 
         return [
             'read prefixes' => ['identity_leases::read', 'read', $prefixes],
             'write prefixes' => ['identity_leases', 'write', $prefixes],
-            'read drivers' => ['identity_leases::read', 'read', $drivers],
-            'write drivers' => ['identity_leases', 'write', $drivers],
             'read databases' => ['identity_leases::read', 'read', $databases],
             'write databases' => ['identity_leases', 'write', $databases],
         ];
@@ -1054,23 +1052,17 @@ class DatabaseConnectionLeaseTest extends TestCase
         ];
     }
 
-    #[DataProvider('configFirstExtensions')]
-    public function testConfigFirstExtensionsRetainWholeConnectionOwnership(bool $read, bool $listed): void
+    public function testNamedExtensionRetainsWholeConnectionOwnership(): void
     {
         $constructions = 0;
         $created = null;
 
-        if ($read) {
-            $record = ['driver' => 'custom_read'];
-            config(['database.connections.physical_leases.read' => $listed ? [$record] : $record]);
-        }
-
-        DB::extend($read ? 'custom_read' : 'physical_leases', static function (array $config) use (&$constructions, &$created): PostgresConnection {
+        DB::extend('physical_leases', static function (array $config) use (&$constructions, &$created): PostgresConnection {
             ++$constructions;
 
             return $created = new PostgresConnection(new PDO('sqlite::memory:'), $config['database'], '', $config);
         });
-        $name = $read ? 'physical_leases::read' : 'physical_leases';
+        $name = 'physical_leases';
         $connection = DB::connection($name);
         $connection->selectOne('select 1');
 
@@ -1085,16 +1077,17 @@ class DatabaseConnectionLeaseTest extends TestCase
         $this->assertSame(1, $constructions);
     }
 
-    /**
-     * Provide named and effective read-driver extensions.
-     */
-    public static function configFirstExtensions(): array
+    #[TestWith([['driver' => 'custom_read']])]
+    #[TestWith([[['host' => 'replica'], ['driver' => 'custom_read']]])]
+    public function testExplicitReadCannotChangeDriverThroughAnExtension(array $read): void
     {
-        return [
-            'named PDO extension' => [false, false],
-            'single read PDO extension' => [true, false],
-            'listed read PDO extension' => [true, true],
-        ];
+        config(['database.connections.physical_leases.read' => $read]);
+        DB::extend('custom_read', static fn () => throw new LogicException('Unexpected extension resolution.'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('The [read] driver [custom_read] must match the connection driver [pgsql]');
+
+        DB::connection('physical_leases::read');
     }
 
     public function testSessionCapabilitiesAreResolvedAgainAfterEarlyRelease(): void

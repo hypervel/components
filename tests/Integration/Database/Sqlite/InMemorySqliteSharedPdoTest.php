@@ -154,6 +154,7 @@ class InMemorySqliteSharedPdoTest extends TestCase
             'read' => [
                 'database' => 'file::memory:',
             ],
+            'write' => [],
         ]);
 
         $this->expectException(InvalidArgumentException::class);

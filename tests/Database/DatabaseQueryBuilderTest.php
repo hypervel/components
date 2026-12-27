@@ -3729,7 +3729,6 @@ class DatabaseQueryBuilderTest extends TestCase
         $legacy = $driver === 'mysql-legacy';
         if ($driver !== 'sqlite') {
             $inner->getConnection()->allows('getServerVersion')->returns($legacy ? '5.7.44' : '8.4.0');
-            $inner->getConnection()->allows('isMaria')->returns(false);
         }
 
         $inner->select('id')->from('posts')->where('enabled', true)
@@ -8037,7 +8036,6 @@ SQL, ['"John"'])->returns(1);
     public function testSkipLockedUsesTheServerLockSyntax(
         string $factory,
         bool $supported,
-        ?bool $isMaria,
         string $updateSql,
         string $sharedSql,
         string $noKeyUpdateSql,
@@ -8045,10 +8043,6 @@ SQL, ['"John"'])->returns(1);
         $builder = $this->{$factory}()->from('jobs');
         $connection = $builder->getConnection();
         $connection->allows('supportsSkipLocked')->returns($supported);
-
-        if ($isMaria !== null) {
-            $connection->allows('isMaria')->returns($isMaria);
-        }
 
         $builder->lockForUpdate();
         $this->assertSame($builder, $builder->skipLocked());
@@ -8059,23 +8053,19 @@ SQL, ['"John"'])->returns(1);
         $builder = $this->{$factory}()->from('jobs');
         $builder->getConnection()->allows('supportsSkipLocked')->returns($supported);
 
-        if ($isMaria !== null) {
-            $builder->getConnection()->allows('isMaria')->returns($isMaria);
-        }
-
         $this->assertSame($noKeyUpdateSql, $builder->lockForNoKeyUpdate()->skipLocked()->toSql());
     }
 
     public static function skipLockedGrammarProvider(): array
     {
         return [
-            'MySQL' => ['getMySqlBuilder', true, false, 'select * from `jobs` for update skip locked', 'select * from `jobs` for share skip locked', 'select * from `jobs` for update skip locked'],
-            'MariaDB through MySQL' => ['getMySqlBuilder', true, true, 'select * from `jobs` for update skip locked', 'select * from `jobs` lock in share mode skip locked', 'select * from `jobs` for update skip locked'],
-            'older MySQL' => ['getMySqlBuilder', false, null, 'select * from `jobs` for update', 'select * from `jobs` lock in share mode', 'select * from `jobs` for update'],
-            'PostgreSQL' => ['getPostgresBuilder', true, null, 'select * from "jobs" for update skip locked', 'select * from "jobs" for share skip locked', 'select * from "jobs" for no key update skip locked'],
-            'older PostgreSQL' => ['getPostgresBuilder', false, null, 'select * from "jobs" for update', 'select * from "jobs" for share', 'select * from "jobs" for no key update'],
-            'SQLite' => ['getSQLiteBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
-            'base grammar' => ['getBuilder', false, null, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
+            'MySQL' => ['getMySqlBuilder', true, 'select * from `jobs` for update skip locked', 'select * from `jobs` for share skip locked', 'select * from `jobs` for update skip locked'],
+            'MariaDB' => ['getMariaDbBuilder', true, 'select * from `jobs` for update skip locked', 'select * from `jobs` lock in share mode skip locked', 'select * from `jobs` for update skip locked'],
+            'older MySQL' => ['getMySqlBuilder', false, 'select * from `jobs` for update', 'select * from `jobs` lock in share mode', 'select * from `jobs` for update'],
+            'PostgreSQL' => ['getPostgresBuilder', true, 'select * from "jobs" for update skip locked', 'select * from "jobs" for share skip locked', 'select * from "jobs" for no key update skip locked'],
+            'older PostgreSQL' => ['getPostgresBuilder', false, 'select * from "jobs" for update', 'select * from "jobs" for share', 'select * from "jobs" for no key update'],
+            'SQLite' => ['getSQLiteBuilder', false, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
+            'base grammar' => ['getBuilder', false, 'select * from "jobs"', 'select * from "jobs"', 'select * from "jobs"'],
         ];
     }
 

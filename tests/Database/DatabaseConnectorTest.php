@@ -15,6 +15,7 @@ use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
+use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use Pdo\Mysql;
@@ -65,7 +66,7 @@ class DatabaseConnectorTest extends TestCase
     public function testMySqlConnectCallsCreateConnectionWithProperArguments(string $dsn, array $config): void
     {
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->mysqlPdo();
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -88,7 +89,7 @@ class DatabaseConnectorTest extends TestCase
     public function testMySqlDsnOmitsTheCharsetWhenNoneIsConfigured(): void
     {
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->mysqlPdo();
         $config = ['host' => 'foo', 'database' => 'bar', 'use_db_after_connecting' => false, 'modes' => []];
         $connector->expects($this->once())->method('createConnection')->with('mysql:host=foo;dbname=bar', $config)->willReturn($connection);
         $connection->expects('exec')->with("SET SESSION sql_mode='';")->returns(0);
@@ -220,7 +221,7 @@ class DatabaseConnectorTest extends TestCase
     {
         $config = ['host' => 'foo', 'database' => 'app`tenant', 'modes' => []];
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->mysqlPdo();
         $connector->expects($this->once())->method('createConnection')->willReturn($connection);
         $connection->expects('exec')->with('use `app``tenant`;')->returns(0);
         $connection->expects('exec')->with("SET SESSION sql_mode='';")->returns(0);
@@ -235,7 +236,7 @@ class DatabaseConnectorTest extends TestCase
         $config = ['host' => 'foo', 'database' => 'bar', 'collation' => 'utf8_unicode_ci', 'charset' => 'utf8', 'isolation_level' => 'REPEATABLE READ', 'modes' => []];
 
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->mysqlPdo();
         $connector->expects($this->once())->method('getOptions')->with($config)->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->with($dsn, $config, ['options'])->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -258,7 +259,7 @@ class DatabaseConnectorTest extends TestCase
         ];
 
         $connector = $this->getMockBuilder(MySqlConnector::class)->onlyMethods(['createConnection', 'getOptions'])->getMock();
-        $connection = Double::for(PDO::class)->strict();
+        $connection = $this->mysqlPdo();
         $connector->expects($this->once())->method('getOptions')->with($this->equalTo($config))->willReturn(['options']);
         $connector->expects($this->once())->method('createConnection')->willReturn($connection);
         $connection->expects('exec')->with('use `bar`;')->returns(0);
@@ -281,11 +282,26 @@ class DatabaseConnectorTest extends TestCase
     }
 
     #[RequiresPhpExtension('pdo_mysql')]
+    #[TestWith([MySqlConnector::class, '5.5.5-10.11.20-MariaDB', '8.4.0', 'mariadb'])]
+    #[TestWith([MariaDbConnector::class, '8.4.0', '10.11.20-MariaDB', 'mysql'])]
+    public function testDriverMustMatchTheServerGreetingEvenWithAVersionOverride(string $connectorClass, string $server, string $override, string $driver): void
+    {
+        $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
+        $connection = $this->mysqlPdo($server);
+        $connector->expects($this->once())->method('createConnection')->willReturn($connection);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("does not match the server greeting [{$driver}]. Check the driver or configure the proxy");
+
+        $connector->connect(['host' => 'localhost', 'database' => 'app', 'version' => $override, 'strict' => true]);
+    }
+
+    #[RequiresPhpExtension('pdo_mysql')]
     public function testMySqlAndMariaDbRequireAnExplicitSqlModeConfiguration(): void
     {
         foreach ([MySqlConnector::class => 'MySQL', MariaDbConnector::class => 'MariaDB'] as $connectorClass => $driver) {
             $connector = $this->getMockBuilder($connectorClass)->onlyMethods(['createConnection'])->getMock();
-            $connector->expects($this->once())->method('createConnection')->willReturn(Double::for(PDO::class)->strict());
+            $connector->expects($this->once())->method('createConnection')->willReturn($this->mysqlPdo($driver === 'MariaDB' ? '10.11.20-MariaDB' : '8.4.0'));
 
             try {
                 $connector->connect(['host' => 'localhost', 'database' => '']);
@@ -294,6 +310,14 @@ class DatabaseConnectorTest extends TestCase
                 $this->assertSame("{$driver} connections must configure [strict] or [modes] so SQL literals can be escaped correctly.", $exception->getMessage());
             }
         }
+    }
+
+    private function mysqlPdo(string $version = '8.4.0'): PDO&DoubleInterface
+    {
+        $connection = Double::for(PDO::class)->strict();
+        $connection->expects('getAttribute')->with(PDO::ATTR_SERVER_VERSION)->returns($version);
+
+        return $connection;
     }
 
     public function testPostgresConnectCallsCreateConnectionWithProperArguments(): void

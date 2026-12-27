@@ -6,8 +6,8 @@ namespace Hypervel\Tenancy\Database\Rls;
 
 use Closure;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\Arr;
@@ -18,7 +18,6 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use function array_column;
 use function array_diff_key;
 use function array_map;
-use function array_merge;
 use function array_values;
 use function get_object_vars;
 use function implode;
@@ -49,6 +48,7 @@ class RlsManager
         protected DatabaseManager $database,
         protected ConfigRepository $config,
         protected TenantTableGraph $graph,
+        protected ConnectionFactory $factory,
     ) {
     }
 
@@ -277,18 +277,12 @@ class RlsManager
      */
     protected function validateRuntimeEndpoints(string $name): void
     {
-        $parser = new ConfigurationUrlParser;
-        $base = $parser->parseConfiguration($this->config->array("database.connections.{$name}"));
-        if (! isset($base['read'])) {
-            return;
-        }
-
+        $config = $this->factory->parseConfig($this->config->array("database.connections.{$name}"), $name);
         $expected = null;
-        foreach (['write', 'read'] as $side) {
-            $variants = $base[$side];
-            foreach (isset($variants[0]) ? $variants : [$variants] as $variant) {
-                $settings = $parser->parseConfiguration(Arr::except(array_merge($base, $variant), ['read', 'write']));
-                $settings = Arr::except($settings, self::ENDPOINT_TRANSPORT_OPTIONS);
+
+        foreach ($this->factory->endpoints($config) as $endpoints) {
+            foreach ($endpoints as $endpoint) {
+                $settings = Arr::except($endpoint, self::ENDPOINT_TRANSPORT_OPTIONS);
                 ksort($settings);
 
                 if ($expected !== null && $settings !== $expected) {

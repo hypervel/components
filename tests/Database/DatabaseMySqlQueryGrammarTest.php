@@ -190,7 +190,6 @@ SQL],
         yield 'MySQL 5.7' => [MySqlConnection::class, '5.7.44', true];
         yield 'MySQL 8.0.30' => [MySqlConnection::class, '8.0.30', true];
         yield 'MySQL 8.0.31' => [MySqlConnection::class, '8.0.31', false];
-        yield 'MariaDB 10.11 through mysql' => [MySqlConnection::class, '10.11.19-MariaDB', false];
         yield 'MariaDB 10.11' => [MariaDbConnection::class, '10.11.19-MariaDB', false];
     }
 
@@ -199,7 +198,6 @@ SQL],
         $connection = Double::for(MySqlConnection::class)->strict();
         $connection->allows('getTablePrefix')->returns('');
         $connection->expects('getServerVersion')->never();
-        $connection->expects('isMaria')->never();
         $query = new Builder($connection, new MySqlGrammar($connection), new Processor);
         $query->from('posts')->select('id')->unionAll($query->newQuery()->from('archives')->select('id'));
 

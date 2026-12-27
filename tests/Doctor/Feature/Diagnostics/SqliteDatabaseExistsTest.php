@@ -61,6 +61,20 @@ class SqliteDatabaseExistsTest extends TestCase
 
     // REMOVED: testPreservesAnAbsoluteWindowsSqliteDatabasePath and windowsPaths cover native Windows only.
 
+    public function testInvalidSplitDoesNotOfferToCreateADatabaseFile(): void
+    {
+        config([
+            'database.default' => 'testing',
+            'database.connections.testing' => [
+                'driver' => 'sqlite',
+                'database' => $this->basePath . '/base.sqlite',
+                'write' => ['database' => $this->basePath . '/writer.sqlite'],
+            ],
+        ]);
+
+        $this->assertSame('skip', (new SqliteDatabaseExists)->check()->status->value);
+    }
+
     #[DataProvider('splitDatabaseRoles')]
     public function testInspectsAndRepairsTheSelectedSplitDatabase(string $suffix, string $database): void
     {

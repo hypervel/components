@@ -240,11 +240,7 @@ class MySqlSchemaState extends SchemaState
     {
         $versionInfo = $this->detectClientVersion();
 
-        $command = 'mysqldump ' . $this->connectionString($versionInfo) . ' --no-tablespaces --skip-add-locks --skip-comments --skip-set-charset --tz-utc --column-statistics=0';
-
-        if (! $this->connection->isMaria()) {
-            $command .= ' --set-gtid-purged=OFF';
-        }
+        $command = 'mysqldump ' . $this->connectionString($versionInfo) . ' --no-tablespaces --skip-add-locks --skip-comments --skip-set-charset --tz-utc --column-statistics=0 --set-gtid-purged=OFF';
 
         return $command . ' "${:HYPERVEL_LOAD_DATABASE}"';
     }

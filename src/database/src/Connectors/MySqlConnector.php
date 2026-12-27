@@ -13,17 +13,19 @@ use function array_key_exists;
 use function ceil;
 use function implode;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function version_compare;
 
 class MySqlConnector extends Connector implements ConnectorInterface
 {
+    protected const string DRIVER = 'mysql';
+
     /**
      * The default PDO connection options.
      *
-     * Unlike Laravel, prepares are emulated: a prepared query is run once and discarded,
-     * so a server-side prepare only adds a round trip. Emulation would also let one prepared
-     * query carry several statements, so that is turned off as well.
+     * Each prepared statement runs once. Emulation saves a round trip, but it also
+     * allows multiple statements in one call unless we disable them explicitly.
      *
      * @var array<int, mixed>
      */
@@ -48,10 +50,16 @@ class MySqlConnector extends Connector implements ConnectorInterface
 
         $options = $this->getOptions($config);
 
-        // We need to grab the PDO options that should be used while making the brand
-        // new connection instance. The PDO options control various aspects of the
-        // connection's behavior, and some might be specified by the developers.
         $connection = $this->createConnection($dsn, $config, $options);
+        $serverVersion = $connection->getAttribute(PDO::ATTR_SERVER_VERSION);
+        $driver = str_contains($serverVersion, 'MariaDB') ? 'mariadb' : 'mysql';
+
+        if ($driver !== static::DRIVER) {
+            throw new InvalidArgumentException(
+                'The [' . static::DRIVER . "] driver does not match the server greeting [{$driver}]. "
+                . 'Check the driver or configure the proxy to advertise the backend database type.'
+            );
+        }
 
         if (! empty($config['database'])
             && (! isset($config['use_db_after_connecting'])
@@ -61,7 +69,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
             $connection->exec("use `{$database}`;");
         }
 
-        $this->configureConnection($connection, $config);
+        $this->configureConnection($connection, $config, $serverVersion);
 
         return $connection;
     }
@@ -148,7 +156,7 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @param array<string, mixed> $config
      */
-    protected function configureConnection(PDO $connection, #[SensitiveParameter] array $config): void
+    protected function configureConnection(PDO $connection, #[SensitiveParameter] array $config, string $serverVersion): void
     {
         if (isset($config['isolation_level'])) {
             $connection->exec(sprintf('SET SESSION TRANSACTION ISOLATION LEVEL %s;', $config['isolation_level']));
@@ -175,15 +183,11 @@ class MySqlConnector extends Connector implements ConnectorInterface
             $statements[] = sprintf('SESSION lock_wait_timeout=%d', $lockTimeout);
         }
 
-        $sqlMode = $this->getSqlMode($connection, $config);
+        $sqlMode = $this->getSqlMode($serverVersion, $config);
 
-        if ($sqlMode !== null) {
-            $statements[] = sprintf("SESSION sql_mode='%s'", $sqlMode);
-        }
+        $statements[] = sprintf("SESSION sql_mode='%s'", $sqlMode);
 
-        if ($statements !== []) {
-            $connection->exec(sprintf('SET %s;', implode(', ', $statements)));
-        }
+        $connection->exec(sprintf('SET %s;', implode(', ', $statements)));
     }
 
     /**
@@ -193,23 +197,23 @@ class MySqlConnector extends Connector implements ConnectorInterface
      *
      * @throws InvalidArgumentException
      */
-    protected function getSqlMode(PDO $connection, #[SensitiveParameter] array $config): ?string
+    protected function getSqlMode(string $serverVersion, #[SensitiveParameter] array $config): string
     {
         if (isset($config['modes'])) {
             return implode(',', $config['modes']);
         }
 
         if (! isset($config['strict'])) {
-            throw new InvalidArgumentException('MySQL connections must configure [strict] or [modes] so SQL literals can be escaped correctly.');
+            $server = static::DRIVER === 'mysql' ? 'MySQL' : 'MariaDB';
+
+            throw new InvalidArgumentException("{$server} connections must configure [strict] or [modes] so SQL literals can be escaped correctly.");
         }
 
         if (! $config['strict']) {
             return 'NO_ENGINE_SUBSTITUTION';
         }
 
-        $version = $config['version'] ?? $connection->getAttribute(PDO::ATTR_SERVER_VERSION);
-
-        if (version_compare($version, '8.0.11', '>=')) {
+        if (static::DRIVER === 'mariadb' || version_compare($config['version'] ?? $serverVersion, '8.0.11', '>=')) {
             return 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
         }
 

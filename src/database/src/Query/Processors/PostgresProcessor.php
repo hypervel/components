@@ -11,8 +11,11 @@ use function array_map;
 use function array_values;
 use function in_array;
 use function is_object;
+use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
+use function substr;
 
 class PostgresProcessor extends Processor
 {
@@ -96,6 +99,7 @@ class PostgresProcessor extends Processor
                 'collation' => $result->collation,
                 'nullable' => (bool) $result->nullable,
                 'default' => $result->generated ? null : $result->default,
+                'default_literal' => $result->generated ? null : $this->literalDefault($result->default, $result->type_name),
                 'auto_increment' => $autoincrement,
                 'comment' => $result->comment,
                 'generation' => $result->generated ? [
@@ -108,6 +112,38 @@ class PostgresProcessor extends Processor
                 ] : null,
             ];
         }, $results);
+    }
+
+    #[Override]
+    protected function literalDefault(?string $default, string $typeName): ?string
+    {
+        if ($default === null) {
+            return null;
+        }
+
+        if ($typeName === 'bool') {
+            return $default === 'true' || $default === 'false' ? $default : null;
+        }
+
+        // A cast to another type, length or precision can change the value before assignment.
+        if (str_starts_with($default, "'")) {
+            $cast = match ($typeName) {
+                'int2' => '::smallint',
+                'int4' => '::integer',
+                'int8' => '::bigint',
+                'varchar' => '::character varying',
+                'bpchar', 'text', 'numeric' => '::' . $typeName,
+                default => null,
+            };
+
+            if ($cast === null || ! str_ends_with($default, $cast)) {
+                return null;
+            }
+
+            $default = substr($default, 0, -strlen($cast));
+        }
+
+        return parent::literalDefault($default, $typeName);
     }
 
     #[Override]

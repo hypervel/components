@@ -36,6 +36,7 @@ class SQLiteProcessor extends Processor
 
             // SQLite keeps the declared spacing before modifiers, as in "varchar (255)".
             $modifiers = strpos($type, '(');
+            $typeName = $modifiers === false ? $type : rtrim(substr($type, 0, $modifiers));
 
             $safeName = preg_quote($result->name, '/');
 
@@ -55,11 +56,12 @@ class SQLiteProcessor extends Processor
 
             return [
                 'name' => $result->name,
-                'type_name' => $modifiers === false ? $type : rtrim(substr($type, 0, $modifiers)),
+                'type_name' => $typeName,
                 'type' => $type,
                 'collation' => $collation,
                 'nullable' => (bool) $result->nullable,
                 'default' => $result->default,
+                'default_literal' => $this->literalDefault($result->default, $typeName),
                 'auto_increment' => (bool) $result->auto_increment,
                 'comment' => null,
                 'generation' => $isGenerated ? [

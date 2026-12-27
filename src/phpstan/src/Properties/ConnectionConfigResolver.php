@@ -25,7 +25,7 @@ use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_replace;
+use function array_merge;
 use function array_unique;
 use function array_values;
 use function class_exists;
@@ -433,8 +433,20 @@ class ConnectionConfigResolver
 
         /** @var ConnectionFactory $factory */
         $factory = $this->getContainer()->make('db.factory');
-        $config = $factory->parseConfig($config, $connectionName->base);
-        $records = $this->getRecords($factory, $config, $connectionName);
+
+        try {
+            $config = $factory->parseConfig($config, $connectionName->base);
+            $endpoints = $factory->endpoints($config);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        $records = match (true) {
+            $endpoints === [] => [$config],
+            $connectionName->role !== null => $endpoints[$connectionName->role] ?? [$config],
+            default => array_merge(...array_values($endpoints)),
+        };
+
         $identities = array_unique(array_map(static fn (array $record): string => serialize([
             $record['driver'] ?? null,
             $record['prefix'] ?? null,
@@ -488,40 +500,6 @@ class ConnectionConfigResolver
             fetchOptions: $fetchOptions,
             customized: $customized,
         );
-    }
-
-    /**
-     * Get every endpoint configuration a connection name can select.
-     *
-     * A base name reads from either side, so it can reach every read and write record.
-     *
-     * @param array<string, mixed> $config
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function getRecords(ConnectionFactory $factory, array $config, ConnectionName $name): array
-    {
-        if (! $factory->hasReadConfig($config)) {
-            return [$config];
-        }
-
-        $roles = match (true) {
-            $name->isRead() => ['read'],
-            $name->isWrite() => ['write'],
-            default => ['read', 'write'],
-        };
-
-        $records = [];
-
-        // Mirrors DatabasePool::roleEndpoints(), which builds each record a role may select.
-        foreach ($roles as $role) {
-            foreach (isset($config[$role][0]) ? $config[$role] : [$config[$role]] as $record) {
-                $endpoint = array_replace($config, [$role => $record]);
-                $records[] = $role === 'read' ? $factory->configForRead($endpoint) : $factory->configForWrite($endpoint);
-            }
-        }
-
-        return $records;
     }
 
     /**

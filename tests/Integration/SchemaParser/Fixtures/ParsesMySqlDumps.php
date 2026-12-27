@@ -23,6 +23,7 @@ trait ParsesMySqlDumps
     public function testNativeDumpMatchesTheDatabaseSchema(): void
     {
         $connection = DB::connection();
+        $mariaDb = $connection->getDriverName() === 'mariadb';
         $files = $this->app->make(Filesystem::class);
         $directory = ParallelTesting::tempDir('SchemaParserMySql');
         $files->deleteDirectory($directory);
@@ -62,7 +63,7 @@ trait ParsesMySqlDumps
             $path = $directory . '/schema.sql';
             // MariaDB's dump client assumes servers numbered >=10.3 support SHOW PACKAGE STATUS.
             // MySQL 26+ needs Oracle's tools; keep this override local to the dump subprocesses.
-            $environment = ! $connection->isMaria() && version_compare($connection->getServerVersion(), '26', '>=')
+            $environment = ! $mariaDb && version_compare($connection->getServerVersion(), '26', '>=')
                 ? ['PATH' => '/opt/mysql/bin:' . getenv('PATH')]
                 : null;
 
@@ -71,7 +72,7 @@ trait ParsesMySqlDumps
                 ->dump($connection, $path);
 
             $sql = $files->get($path);
-            $schema = ($connection->isMaria() ? new MariaDbParser : new MySqlParser)->parse($sql);
+            $schema = ($mariaDb ? new MariaDbParser : new MySqlParser)->parse($sql);
             $table = $schema->table('parser_children');
             $columns = array_column($connection->getSchemaBuilder()->getColumns('parser_children'), null, 'name');
 
@@ -98,7 +99,7 @@ trait ParsesMySqlDumps
             $this->assertSame(ReferentialAction::Cascade, $table->foreignKeys[0]->onUpdate);
             $this->assertSame(ReferentialAction::SetNull, $table->foreignKeys[0]->onDelete);
 
-            if ($connection->isMaria() || version_compare($connection->getServerVersion(), '8.0.16', '>=')) {
+            if ($mariaDb || version_compare($connection->getServerVersion(), '8.0.16', '>=')) {
                 $this->assertSame('parser_amount', $table->checks[0]->name);
                 $this->assertTrue($table->checks[0]->enforced);
             }
