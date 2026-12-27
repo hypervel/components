@@ -28,7 +28,7 @@ In any test, PHPUnit assertion failures, skips, and incomplete markers extend `A
 
 ### Directory layout
 
-Laravel-ported tests follow upstream placement; the rules below apply to Hypervel-only test files. All tests live in `tests/{PackageName}/` (PascalCase). Tests that require external services go in `tests/Integration/{PackageName}/` — see Integration tests below. When only some integration tests for a package require one service, group them in `tests/Integration/{PackageName}/{ServiceName}/`. When every integration test for the package requires that service, keep them directly in the package directory.
+All tests live in `tests/{PackageName}/` (PascalCase). Tests that require external services go in `tests/Integration/{PackageName}/` — see Integration tests below. When only some integration tests for a package require one service, group them in `tests/Integration/{PackageName}/{ServiceName}/`. When every integration test for the package requires that service, keep them directly in the package directory.
 
 Use these paths for service-specific test directories under `tests/Integration/{PackageName}/`. CI discovers them automatically.
 
@@ -62,7 +62,7 @@ Within test methods, use `config()` directly to read or mutate configuration val
 
 ### Test support files
 
-All **standalone** test support files — PHP classes, non-class PHP files, and non-PHP files (JSON, SQL, images, templates, etc.) — go in a single **`Fixtures/`** directory (capital F). This matches Laravel's predominant convention. PHP classes in `Fixtures/` are PSR-4 autoloaded like any other test file.
+All **standalone** test support files — PHP classes, non-class PHP files, and non-PHP files (JSON, SQL, images, templates, etc.) — go in a single **`Fixtures/`** directory (capital F). PHP classes in `Fixtures/` are PSR-4 autoloaded like any other test file.
 
 Put independently reusable fixture classes and enums in separate PSR-4 files. Keep single-test helpers inline; never share inline helpers between test files. Keep Integration-only fixtures under Integration, and share fixtures across unit and Integration tests only when it makes the tests clearer. Preserve combined files when their structure is itself part of what is being tested.
 
@@ -70,7 +70,7 @@ Put independently reusable fixture classes and enums in separate PSR-4 files. Ke
 
 Tests often define helper classes (models, stubs) with generic names like `User`, `Post`, or `Comment`. When multiple test files use the same namespace and define classes with the same name, PHP throws "Cannot redeclare class" errors.
 
-**Use test-specific namespaces only for collision-prone helper classes** (matching Laravel's pattern):
+**Use test-specific namespaces only for collision-prone helper classes**.
 
 ```php
 // WRONG - shared namespace causes conflicts for generic helper names
@@ -161,17 +161,7 @@ Do not add `Hypervel\Testing\PHPUnit\AfterEachTestCleanup` itself to `AfterEachT
 
 Place `flushState()` at the end of the class. The only exception is when the class has trailing magic dispatch/lifecycle methods (`__call`, `__callStatic`, `__get`, `__set`, `__isset`, `__unset`, `__destruct`) at the end; in that case, place `flushState()` immediately before that trailing magic-method block. `__invoke()` is not a placement anchor.
 
-Use the standard title docblock for `flushState()` methods:
-
-```php
-/**
- * Flush all static state.
- */
-```
-
-Leave `flushState()` unmarked; PHPStan recognizes this cleanup hook by name.
-
-Keep the docblock to the title only — no extra paragraphs. If the method body has a non-obvious WHY worth explaining (ordering constraints, late-static-binding subtleties, etc.), put it as an inline comment above the relevant line inside the method, not as an extra paragraph under the title.
+Leave `flushState()` unmarked. PHPStan recognizes this cleanup hook by name.
 
 When the property's initial value and `flushState()`'s reset value share a literal (a number, string, class name, etc.), extract it to a `DEFAULT_*` class constant and reference it from both sides — this prevents drift if the default ever changes. Make the constant `public` only if tests or external callers reference it; otherwise `protected`. Nullable lazy caches and callback slots are exempt: `null` there is the structural "not yet computed" sentinel required by the `??=` pattern, not a configurable default — initialize and reset with a literal `null`, no constant.
 
@@ -307,7 +297,7 @@ If a test fails with a type error, the source code type may be wrong — not the
 
 - Add `declare(strict_types=1);` at the top of every file
 - Add `: void` return types to test methods. This keeps tests consistent with the repo's full-typing rule.
-- **Use PHPUnit attributes instead of docblock annotations** — prefer `#[DataProvider('...')]`, `#[Depends('...')]`, etc. over their `@dataProvider`/`@depends` docblock equivalents. Do **not** add `@internal`/`@coversNothing` docblocks or `#[CoversNothing]`/`#[CoversClass(…)]` attributes — Hyperf uses both forms but Laravel doesn't, and they serve no purpose outside strict coverage modes
+- **Use PHPUnit attributes instead of docblock annotations** — prefer `#[DataProvider('...')]`, `#[Depends('...')]`, etc. over their `@dataProvider`/`@depends` docblock equivalents. Do **not** add `@internal`/`@coversNothing` docblocks or `#[CoversNothing]`/`#[CoversClass(…)]` attributes.
 
 ### Integration tests
 

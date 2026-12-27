@@ -39,7 +39,7 @@ When working on Hypervel, start from this frame:
 - Singletons, static properties, manager registries, callbacks, config, and cached metadata can persist for the worker lifetime.
 - Per-request state must live in coroutine-scoped storage (CoroutineContext), not process-global state.
 - Hyperf source can be useful for Swoole/coroutine behavior, but Hyperf container/config/listener patterns are not the target architecture.
-- Laravel's rate limiter lives under `Illuminate\Cache`; Hypervel's canonical implementation is the dedicated `hypervel/rate-limiter` package under `Hypervel\RateLimiter`. It uses typed policies and dedicated atomic stores and has no `Hypervel\Cache` alias or primitive counter API. Use this package directly when porting rate-limited Laravel code.
+- Use `hypervel/rate-limiter` under `Hypervel\RateLimiter` for rate limiting. It provides typed policies and dedicated atomic stores.
 
 ## Repository Layout and Commands
 
@@ -69,7 +69,7 @@ Before editing, identify the work as one of:
 - An update from an existing package's upstream.
 - A new package port.
 
-This determines which upstream source and tests to compare. Incremental updates from an existing upstream follow the workflow below together with the applicable [porting policy](docs/agents/porting.md#policy) and [rules](docs/agents/porting.md#porting-rules). New package ports follow the full workflow under [Porting Packages](docs/agents/porting.md#porting-packages). Bug fixes and enhancements follow the workflows below. In every case, read the package `README.md`, `DIFFERENCES.md` (when present), and the relevant Hypervel source and tests before editing.
+This determines which upstream source and tests to compare. Incremental updates from an existing upstream follow the workflow below together with the applicable [porting policy](docs/agents/porting.md#policy) and [rules](docs/agents/porting.md#porting-rules). New package ports follow the full workflow under [Porting Packages](docs/agents/porting.md#porting-packages). Bug fixes and enhancements follow the workflows below. In every case, read the package `README.md` and the relevant Hypervel source and tests before editing.
 
 ### Incremental upstream updates
 
@@ -108,7 +108,7 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 
 ### Framework enhancements
 
-1. Read the related Hypervel APIs and tests. Check Laravel or the package upstream for an established public API and behavior.
+1. Read the related Hypervel APIs and tests.
 2. Decide which state is local, coroutine-scoped, or worker-scoped before writing code — see [Coroutine and Worker-Lifetime State](docs/agents/runtime.md#coroutine-and-worker-lifetime-state).
 3. Choose the clearest checkable API for the task. Apply the [design principles](#background) even when the feature comes from upstream.
 4. Test the public behavior, failure paths, coroutine isolation, and cleanup the feature needs.
@@ -153,10 +153,11 @@ Apply the Working rules and Avoid overengineering rules to all work. Apply the [
 ### Documentation
 
 - **Use one source of truth** — Put all user documentation in `src/docs/`. Package READMEs are intentionally minimal, not a second documentation surface, and must not duplicate user documentation.
-- **Write user documentation in Laravel-docs prose** — Use the simple, direct, human-friendly style of first-party Laravel documentation. Before drafting, read and match the surrounding prose; for new pages, use `src/docs/processes.md` as a style reference. Explain how to use the API in natural prose and examples. Only include implementation details when they affect how the reader must use it. Before finishing, remove repeated guidance, unnecessary caveats, and explanations already clear from the example.
-- **Keep the Laravel porting guide current and focused** — Whenever a framework change means existing Laravel application or package code, configuration, integrations, or data require adaptation or a compatibility check, update `src/docs/porting-from-laravel.md` in the same change. Before adding an entry, ask: “What existing Laravel usage would someone port incorrectly without this entry?” Purely additive, opt-in enhancements belong in feature documentation, not this guide. An enhancement that also changes compatibility qualifies because of that difference, not because it adds functionality. Do not document bug fixes, internal implementation differences, performance work, incidental source drift, or narrow edge cases unless they change what a porter needs to do. For example, a signature change on a rarely overridden protected method usually needs only an entry in the package's `DIFFERENCES.md`. Briefly identify the affected usage and required action or risk, then link to the relevant canonical documentation instead of repeating its detail. The guide is a high-signal starting context for humans and LLMs, not an exhaustive framework diff or feature catalogue. Treat its context size as a design constraint, and remove stale or duplicated guidance whenever editing it.
+- **Write plainly.** Match the surrounding prose and examples. For new pages, use `src/docs/processes.md` as a style reference. Include implementation details only when they affect how callers use the API.
+- **Document Hypervel’s behavior** in the relevant feature docs. Explain non-obvious constraints in code where they matter. Don’t catalogue differences from other frameworks or leave comments for omitted APIs.
+- **Keep the Laravel porting guide focused** on how to port an application or package safely. Link to feature docs for API details.
 
-#### Package READMEs and DIFFERENCES.md
+#### Package READMEs
 
 Use this layout in `src/{package}/README.md`, omitting list items that do not apply (and omitting the list altogether when none apply):
 
@@ -166,23 +167,16 @@ Use this layout in `src/{package}/README.md`, omitting list items that do not ap
 {One-sentence description of the package.}
 
 - Documentation: https://hypervel.org/docs/{documentation-slug}
-- Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)
 - Upstream: https://github.com/{vendor}/{package}
 
 This package is published as a read-only subtree split. Submit issues and pull requests to [hypervel/components](https://github.com/hypervel/components).
 ```
 
-When a package tracks multiple upstream repositories, list them as indented bullets under `- Upstream:`. Keep package-specific sections such as `## Known Issues`, `## Architecture`, or licensing/maintainer notes in `README.md` rather than moving them into `DIFFERENCES.md`.
+When a package tracks multiple upstream repositories, list them as indented bullets under `- Upstream:`. Keep package-specific sections such as `## Known Issues`, `## Architecture`, or licensing/maintainer notes in `README.md`.
 
 Do not add a documentation link merely for completeness. Omit it when there is no meaningful user-facing documentation page for the package.
 
 Do not add upstream links for inspiration or historical lineage. Omit them when the Hypervel package is maintained independently and is not expected to track upstream changes.
-
-Put deliberate, lasting public contract differences in a separate `src/{package}/DIFFERENCES.md` file with the heading `# Differences from upstream` and a bullet list of entries, linked from `README.md` as `[DIFFERENCES.md](DIFFERENCES.md)`. Bug fixes, correctness or safety fixes, performance improvements, and internal implementation differences do not qualify merely because they make Hypervel behave differently from upstream. Omit `DIFFERENCES.md` and its README link when no entries apply.
-
-When porting upstream updates, keep `DIFFERENCES.md` accurate for the code being examined: add missing public-contract differences, correct stale descriptions, and remove entries that no longer qualify. Briefly explain the affected usage, why it differs, and the Hypervel equivalent where applicable. Apply this equally to first-party and third-party upstreams; link to detailed documentation rather than repeating it.
-
-Documented differences record current decisions, not permanent requirements. Preserve supported enhancements, but reassess limitations when upstream changes or a clean, performant implementation make them unnecessary.
 
 ### Avoid overengineering
 
@@ -192,7 +186,7 @@ Build complete, long-term solutions, not MVPs or local workarounds. A broad chan
 - **Weigh machinery against real-world impact.** Rare-but-real failures with serious impact (such as corruption, leaks, or wrong results in supported workflows) must be fixed. Do not build complex machinery or add hot-path cost for rare, low-impact edge cases that do not earn it — prefer a simpler design or a clear fail-fast boundary, and raise the tradeoff with the owner if one remains.
 - Prefer the simplest existing Hypervel API, PHP feature, or database constraint. Do not duplicate framework behavior with package-owned machinery.
 - Do not add a new mechanism merely because it sounds robust, flexible, or potentially useful — for example, a registry, retry loop, configuration option, or extension point. It must solve a verified problem, meet a clear approved requirement, support a clearly likely need whose shape is understood even before its first use, or remove greater complexity elsewhere. Do not add generic flexibility for hypothetical consumers.
-- Do not add machinery to preserve invariants across deliberate Laravel-style escape hatches such as `withoutEvents()`, raw builders, raw SQL, disabled middleware, or direct transport access unless the public contract explicitly promises that behavior.
+- Do not add machinery to preserve invariants across deliberate escape hatches such as `withoutEvents()`, raw builders, raw SQL, disabled middleware, or direct transport access unless the public contract explicitly promises that behavior.
 - For a suspected coroutine race, identify the shared state, which supported calls can overlap in the same worker, and what goes wrong when they do. A `parallel()` test can demonstrate the failure. Before adding synchronization, establish how an application reaches that overlap. For other worker-lifetime concerns, identify what persists between operations and what harm that causes.
 - Fix related symptoms in the lowest shared layer that owns the behavior instead of adding separate defensive paths. The size of the resulting change is not a reason to patch around the defect.
 - Avoiding overengineering never justifies an incomplete fix, weaker correctness, missing security or isolation safeguards, or deferring a worthwhile improvement.
@@ -240,4 +234,4 @@ Cover all applicable second-opinion requirements for worker-lifetime state, cach
 - **Investigate tests broken by your changes before updating them.** When an implementation change causes a previously passing behavioral test to fail, treat the test as evidence of a contract or missed edge case. Trace what it protects through the tested code, callers, upstream source/tests, and relevant history. Before changing the test, reach consensus with your peer agent through a second-opinion loop that the behavior change is correct, including its effects on callers and edge cases.
 - **Easy fixes** (namespace typos, missing return types, a missed namespace update, etc.) — fix and continue.
 - **Non-trivial failures** (behavioral changes, test logic issues, unclear root causes) — trace the failure to its cause before changing the code or test. Investigate all failures thoroughly — don't assume a failure is caused by your change without confirming it.
-- **Do not skip or remove tests except under the rules below.** Never comment out, skip, or avoid porting a test because the required functionality is missing. If Hypervel should support it, follow Framework bug fixes or Framework enhancements. If support is unclear, reach agreement with your peer first. Keep every applicable upstream test, even if it seems redundant, including for redesigned components. When a deliberate architectural or API difference requires adapting a test, preserve its original intent and coverage. Exclude a test only when the behavior it protects is intentionally unsupported or genuinely inapplicable to Hypervel. Remove tests for the approved unsupported features listed under [Porting Laravel Tests](docs/agents/porting.md#approved-unsupported-features) without asking. For any other exclusion or removal, reach consensus through a second-opinion loop on what the test covers and why removal is justified.
+- **Do not skip or remove tests except under the rules below.** Never comment out, skip, or avoid porting a test because the required functionality is missing. If Hypervel should support it, follow Framework bug fixes or Framework enhancements. If support is unclear, reach agreement with your peer first. For packages with a tracked upstream, keep every applicable upstream test, even if redundant. Consolidate duplicate Hypervel tests without losing distinct cases or stronger assertions. When a deliberate architectural or API difference requires adapting a test, preserve its original intent and coverage. Exclude a test only when the behavior it protects is intentionally unsupported or genuinely inapplicable to Hypervel. Remove tests for the approved unsupported features listed under [Porting Laravel Tests](docs/agents/porting.md#approved-unsupported-features) without asking. For any other exclusion or removal, reach consensus through a second-opinion loop on what the test covers and why removal is justified.
