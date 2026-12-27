@@ -289,6 +289,6 @@ class DatabaseConnectionIsReachableTest extends TestCase
         $result = (new DatabaseConnectionIsReachable)->check();
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertSame('The [read] driver [replica] must match the connection driver [sqlite]. Use a separate named connection for a different driver.', $result->details);
+        $this->assertSame('The [read] driver [replica] must match the connection driver [sqlite] for [testing]. Use a separate named connection for a different driver.', $result->details);
     }
 }

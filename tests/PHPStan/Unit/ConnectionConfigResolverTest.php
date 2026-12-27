@@ -89,6 +89,26 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
         });
     }
 
+    #[Test]
+    public function itIncludesTheBaseWriterWhenAnExtensionDefinesOnlyReaders(): void
+    {
+        $this->withConfig(['database.connections.analytics' => [
+            'driver' => 'mysql', 'database' => 'app', 'read' => ['database' => 'reporting'],
+        ]], function (): void {
+            $factory = app('db.factory');
+            $factory->extend('analytics', static fn () => throw new InvalidArgumentException);
+
+            try {
+                $resolver = new ConnectionConfigResolver([]);
+                $this->assertNull($resolver->connection('analytics'));
+                $this->assertSame('app', $this->connection($resolver, 'analytics::write')->defaultSchema);
+                $this->assertSame('reporting', $this->connection($resolver, 'analytics::read')->defaultSchema);
+            } finally {
+                $factory->forgetExtension('analytics');
+            }
+        });
+    }
+
     /**
      * The schema facts belong to the connection the migrations run on, such as a direct connection behind a pooler.
      */

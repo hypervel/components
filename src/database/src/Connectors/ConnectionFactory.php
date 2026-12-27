@@ -302,7 +302,9 @@ class ConnectionFactory
         $driver = $this->getExtension($config, $name) === null ? $this->requiredDriver($config) : null;
 
         if ($driver !== null && ! isset($config['read'], $config['write'])) {
-            throw new InvalidArgumentException('Configure both [read] and [write] or neither. Use [] to inherit the connection settings.');
+            $target = $name === null ? '' : " on database connection [{$name}]";
+
+            throw new InvalidArgumentException("Configure both [read] and [write] or neither{$target}. Use [] to inherit the connection settings.");
         }
 
         $base = $config;
@@ -323,9 +325,10 @@ class ConnectionFactory
 
                 if ($driver !== null && $endpoint['driver'] !== $driver) {
                     $actual = $endpoint['driver'] ?? 'null';
+                    $target = $name === null ? '' : " for [{$name}]";
 
                     throw new InvalidArgumentException(
-                        "The [{$role}] driver [{$actual}] must match the connection driver [{$driver}]. Use a separate named connection for a different driver."
+                        "The [{$role}] driver [{$actual}] must match the connection driver [{$driver}]{$target}. Use a separate named connection for a different driver."
                     );
                 }
 
@@ -427,7 +430,9 @@ class ConnectionFactory
     private function requiredDriver(#[SensitiveParameter] array $config): string
     {
         if (! isset($config['driver']) || $config['driver'] === '') {
-            throw new InvalidArgumentException('Specify a driver or URL on the database connection.');
+            $target = isset($config['name']) ? " [{$config['name']}]" : '';
+
+            throw new InvalidArgumentException("Specify a driver or URL on the database connection{$target}.");
         }
 
         return $config['driver'];

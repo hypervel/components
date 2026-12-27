@@ -444,7 +444,6 @@ class ConnectionConfigResolver
         $records = match (true) {
             $connectionName->role !== null => $endpoints[$connectionName->role],
             ! $factory->hasReadConfig($config) => $endpoints['write'],
-            ! isset($config['write']) => $endpoints['read'],
             default => array_merge($endpoints['read'], $endpoints['write']),
         };
 

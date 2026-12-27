@@ -6,9 +6,9 @@ namespace Hypervel\Database\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
-use Hypervel\Support\Arr;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
@@ -46,9 +46,8 @@ class DbCommand extends Command
         if ($configuration === null) {
             $command = $this->getCommand($connection);
 
-            // MySQL sockets and PostgreSQL without a host key connect locally, as the connector does. An empty
-            // host list or an unselected read / write split has no endpoint.
-            $declaresHost = array_key_exists('host', $connection) || isset($connection['read']) || isset($connection['write']);
+            // MySQL sockets and PostgreSQL without a host key connect locally. An empty host list has no endpoint.
+            $declaresHost = array_key_exists('host', $connection);
             $requiresHost = match ($connection['driver']) {
                 'sqlite' => false,
                 'mysql', 'mariadb' => empty($connection['unix_socket']) || $declaresHost,
@@ -57,7 +56,6 @@ class DbCommand extends Command
 
             if ($requiresHost && ! isset($connection['host'])) {
                 $this->components->error('No host specified for this database connection.');
-                $this->line('  Use the <options=bold>[--read]</> and <options=bold>[--write]</> options to specify a read or write connection.');
                 $this->newLine();
 
                 return self::FAILURE;
@@ -112,10 +110,19 @@ class DbCommand extends Command
             $connection = (new ConfigurationUrlParser)->parseConfiguration($connection);
         }
 
-        if ($this->option('read')) {
-            $connection = $this->mergeConnectionConfiguration($connection, 'read');
-        } elseif ($this->option('write')) {
-            $connection = $this->mergeConnectionConfiguration($connection, 'write');
+        if (isset($connection['read']) || isset($connection['write'])) {
+            /** @var ConnectionFactory $factory */
+            $factory = $this->hypervel->make('db.factory');
+            $read = $this->option('read');
+            $write = $this->option('write');
+
+            if ($read === $write && $factory->getExtension($connection, $connectionName) === null) {
+                throw new UnexpectedValueException("Specify exactly one of --read or --write for database connection [{$connectionName}].");
+            }
+
+            if ($read || $write) {
+                $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
+            }
         }
 
         if (is_array($connection['host'] ?? null)) {
@@ -123,41 +130,6 @@ class DbCommand extends Command
         }
 
         return $connection;
-    }
-
-    /**
-     * Merge a read / write connection configuration for the CLI client.
-     *
-     * @param array<string, mixed> $connection
-     * @return array<string, mixed>
-     */
-    protected function mergeConnectionConfiguration(array $connection, string $type): array
-    {
-        if (empty($connection[$type])) {
-            return Arr::except($connection, ['read', 'write']);
-        }
-
-        $merge = $connection[$type];
-
-        if (isset($merge[0]) && is_array($merge[0])) {
-            $merge = $merge[0];
-        }
-
-        if (! empty($merge['url'])) {
-            $merge = (new ConfigurationUrlParser)->parseConfiguration($merge);
-        }
-
-        if (is_array($merge['host'] ?? null)) {
-            $merge['host'] = $merge['host'][0] ?? null;
-        }
-
-        $connection = array_merge($connection, $merge);
-
-        if (is_array($connection['host'] ?? null)) {
-            $connection['host'] = $connection['host'][0] ?? null;
-        }
-
-        return Arr::except($connection, ['read', 'write']);
     }
 
     /**

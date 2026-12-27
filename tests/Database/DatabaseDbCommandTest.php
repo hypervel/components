@@ -8,6 +8,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\Factory;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Tests\TestCase;
@@ -16,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
@@ -122,7 +124,7 @@ class DatabaseDbCommandTest extends TestCase
     public function testDefaultConnectionIsReadFromConfigRepository(): void
     {
         $connection = $this->getConnection([
-            'mysql' => $this->mysqlConfig(),
+            'mysql' => ['driver' => 'mysql', 'host' => 'write-host'],
         ]);
 
         $this->assertSame('write-host', $connection['host']);
@@ -132,7 +134,7 @@ class DatabaseDbCommandTest extends TestCase
     public function testHostListsAreNormalizedAfterRoleSelection(array $configuration, array $input, ?string $expected): void
     {
         $connection = $this->getConnection([
-            'mysql' => $this->mysqlConfig($configuration),
+            'mysql' => ['driver' => 'mysql'] + $configuration,
         ], $input);
 
         $this->assertSame($expected, $connection['host']);
@@ -145,10 +147,10 @@ class DatabaseDbCommandTest extends TestCase
     {
         return [
             'base hosts' => [['host' => ['first', 'second']], [], 'first'],
-            'empty read override' => [['host' => ['first', 'second'], 'read' => []], ['--read' => true], 'first'],
+            'empty read override' => [['write' => [], 'host' => ['first', 'second'], 'read' => []], ['--read' => true], 'first'],
             'empty base hosts' => [['host' => []], [], null],
-            'empty role hosts' => [['read' => ['host' => []]], ['--read' => true], null],
-            'empty inherited hosts' => [['host' => [], 'read' => ['username' => 'reader']], ['--read' => true], null],
+            'empty role hosts' => [['write' => [], 'read' => ['host' => []]], ['--read' => true], null],
+            'empty inherited hosts' => [['write' => [], 'host' => [], 'read' => ['username' => 'reader']], ['--read' => true], null],
         ];
     }
 
@@ -165,6 +167,7 @@ class DatabaseDbCommandTest extends TestCase
         $connection = $this->getConnection([
             'mysql' => [
                 'url' => 'mysql://root:secret@write-host/app?strict=true',
+                'write' => [],
                 'read' => [
                     'host' => ['read-one', 'read-two'],
                 ],
@@ -226,7 +229,7 @@ class DatabaseDbCommandTest extends TestCase
 
         return [
             'associative read' => ['read', $override],
-            'first write record' => ['write', [$override, ['url' => 'mysql://ignored:invalid/app']]],
+            'first write record' => ['write', [$override, ['url' => 'mysql://ignored/app']]],
             'literal numeric password' => [
                 'read',
                 array_replace($override, [
@@ -266,28 +269,28 @@ class DatabaseDbCommandTest extends TestCase
         $this->assertSame('read-one', $connection['host']);
     }
 
-    public function testMalformedSelectedRoleUrlFails(): void
+    #[TestWith(['read'])]
+    #[TestWith(['write'])]
+    public function testMalformedRoleUrlFailsEvenIfUnselected(string $role): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('The database configuration URL is malformed.');
 
         $this->getConnection([
             'mysql' => $this->mysqlConfig([
-                'read' => ['url' => 'mysql://read-host:invalid/app'],
+                $role => ['url' => 'mysql://host:invalid/app'],
             ]),
         ], ['--read' => true]);
     }
 
-    public function testUnselectedRoleUrlIsNotParsed(): void
+    #[TestWith([[]])]
+    #[TestWith([['--read' => true, '--write' => true]])]
+    public function testSplitRequiresOneRoleEvenWithABaseHost(array $options): void
     {
-        $connection = $this->getConnection([
-            'mysql' => $this->mysqlConfig([
-                'write' => ['url' => 'mysql://write-host:invalid/app'],
-            ]),
-        ], ['--read' => true]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('Specify exactly one of --read or --write for database connection [mysql].');
 
-        $this->assertSame('read-host', $connection['host']);
-        $this->assertArrayNotHasKey('write', $connection);
+        $this->getConnection(['mysql' => $this->mysqlConfig(['host' => 'third-host'])], $options);
     }
 
     #[DataProvider('mysqlDrivers')]
@@ -425,7 +428,7 @@ class DatabaseDbCommandTest extends TestCase
     }
 
     #[DataProvider('connectionsWithoutAnEndpoint')]
-    public function testMissingBuiltInHostReturnsFailureWithTheExistingGuidance(array $connection, array $options): void
+    public function testMissingBuiltInHostReturnsFailure(array $connection, array $options): void
     {
         $command = new DbCommand;
         $application = $this->applicationWithConfig(['mysql' => $connection]);
@@ -449,18 +452,14 @@ class DatabaseDbCommandTest extends TestCase
     public static function connectionsWithoutAnEndpoint(): array
     {
         return [
-            'unselected mysql split' => [
-                ['driver' => 'mysql', 'host' => [], 'database' => 'app', 'read' => ['host' => 'read-host'], 'write' => ['host' => 'write-host']],
-                [],
-            ],
             // The connector rejects an empty host list; only an omitted host means a local server.
             'empty mysql host list with a socket' => [['driver' => 'mysql', 'host' => [], 'unix_socket' => '/tmp/mysql.sock', 'database' => 'app'], []],
-            'unselected mysql socket split' => [
-                ['driver' => 'mysql', 'unix_socket' => '/tmp/mysql.sock', 'database' => 'app', 'read' => ['unix_socket' => '/tmp/read.sock'], 'write' => ['unix_socket' => '/tmp/write.sock']],
-                [],
+            'selected mysql socket with empty hosts' => [
+                ['driver' => 'mysql', 'database' => 'app', 'read' => ['host' => [], 'unix_socket' => '/tmp/read.sock'], 'write' => []],
+                ['--read' => true],
             ],
             'empty postgres host list' => [['driver' => 'pgsql', 'host' => [], 'database' => 'app'], []],
-            'empty postgres read host list' => [['driver' => 'pgsql', 'database' => 'app', 'read' => ['host' => []]], ['--read' => true]],
+            'empty postgres read host list' => [['driver' => 'pgsql', 'database' => 'app', 'write' => [], 'read' => ['host' => []]], ['--read' => true]],
         ];
     }
 
@@ -482,6 +481,7 @@ class DatabaseDbCommandTest extends TestCase
     private function applicationWithConfig(array $connections): DoubleInterface
     {
         $application = Double::for(Application::class, override: true)->strict();
+        $application->allows('make')->with('db.factory')->returns(new ConnectionFactory($application->instance()));
         $application->expects('make')
             ->with('config')
             ->returns(new Repository([

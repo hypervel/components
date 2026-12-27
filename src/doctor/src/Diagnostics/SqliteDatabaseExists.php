@@ -76,37 +76,45 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
                 return $this->skip('not-sqlite');
             }
 
-            if ((isset($configuration['read']) || isset($configuration['write'])) && $factory->getExtension($configuration, $name->base) === null) {
-                $configuration = $name->isRead()
-                    ? $factory->configForRead($configuration)
-                    : $factory->configForWrite($configuration);
-            }
+            $candidates = $factory->getExtension($configuration, $name->base) === null
+                ? $factory->endpoints($configuration)[$name->isRead() ? 'read' : 'write']
+                : [$configuration];
         } catch (InvalidArgumentException) {
             return $this->skip('invalid');
         }
 
-        $database = $configuration['database'] ?? null;
+        $existing = null;
+        $skip = 'not-file';
 
-        if (! is_string($database) || $database === '' || SQLiteDatabase::isInMemory($database)) {
-            return $this->skip('not-file');
+        foreach ($candidates as $candidate) {
+            $database = $candidate['database'] ?? null;
+
+            if (! is_string($database) || $database === '' || SQLiteDatabase::isInMemory($database)) {
+                continue;
+            }
+
+            if (SQLiteDatabase::isUri($database)) {
+                $skip = 'uri';
+
+                continue;
+            }
+
+            if (! str_starts_with($database, '/')) {
+                $database = realpath($database) ?: base_path($database);
+            }
+
+            if (! is_file($database)) {
+                return $this->fail('missing', ['database' => $database])
+                    ->fixable()
+                    ->withContext('database', $database);
+            }
+
+            $existing ??= $database;
         }
 
-        if (SQLiteDatabase::isUri($database)) {
-            return $this->skip('uri');
-        }
-
-        if (! $this->isAbsolutePath($database)) {
-            $database = realpath($database) ?: base_path($database);
-        }
-
-        if (is_file($database)) {
-            return $this->pass('exists')
-                ->withContext('database', $database);
-        }
-
-        return $this->fail('missing', ['database' => $database])
-            ->fixable()
-            ->withContext('database', $database);
+        return $existing === null
+            ? $this->skip($skip)
+            : $this->pass('exists')->withContext('database', $existing);
     }
 
     /**
@@ -134,13 +142,5 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
         fclose($handle);
 
         return $this->fixed('created');
-    }
-
-    /**
-     * Determine whether the database path is absolute.
-     */
-    private function isAbsolutePath(string $path): bool
-    {
-        return str_starts_with($path, '/');
     }
 }

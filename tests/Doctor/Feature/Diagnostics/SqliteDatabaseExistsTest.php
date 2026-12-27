@@ -103,6 +103,31 @@ class SqliteDatabaseExistsTest extends TestCase
         return [['', 'writer.sqlite'], ['::write', 'writer.sqlite'], ['::read', 'reader.sqlite']];
     }
 
+    public function testRepairsMissingFilesInConfigurationOrder(): void
+    {
+        config([
+            'database.default' => 'testing',
+            'database.connections.testing' => [
+                'driver' => 'sqlite',
+                'read' => [],
+                'write' => [
+                    ['database' => ':memory:'],
+                    ['database' => 'first.sqlite'],
+                    ['database' => 'second.sqlite'],
+                ],
+            ],
+        ]);
+
+        $diagnostic = new SqliteDatabaseExists;
+        foreach (['first.sqlite', 'second.sqlite'] as $file) {
+            $result = $diagnostic->check();
+            $this->assertSame($this->basePath . '/' . $file, $result->context['database']);
+            $this->assertSame('pass', $diagnostic->fix($result)->status->value);
+        }
+
+        $this->assertSame('pass', $diagnostic->check()->status->value);
+    }
+
     public function testReportsAMissingSqliteDatabaseFileAndCarriesThePathToTheFix(): void
     {
         $basePath = $this->basePath;
