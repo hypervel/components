@@ -676,6 +676,7 @@ class BootstrapperTest extends TestCase
 
             $this->assertSame([
                 'pid' => getmypid(),
+                'parent_pid' => posix_getppid(),
                 'started_at' => BootstrapperIdentityProbe::startIdentity(getmypid()),
             ], $identity);
             $this->assertSame(0600, fileperms($marker) & 0777);
@@ -996,6 +997,20 @@ class BootstrapperTest extends TestCase
     }
 
     #[Test]
+    public function itDoesNotReapAServerStartedByPidOne(): void
+    {
+        [$runtimePath, $pid] = $this->createServeIdentityRuntime(parentPid: 1);
+
+        try {
+            BootstrapperIdentityProbe::setStartIdentity('start-identity');
+            $this->assertFalse(BootstrapperIdentityProbe::matchesServeProcess($pid, $runtimePath));
+        } finally {
+            BootstrapperIdentityProbe::resetStartIdentity();
+            $this->deleteDirectory($runtimePath);
+        }
+    }
+
+    #[Test]
     public function itRejectsAReusedPidWithADifferentStartIdentity(): void
     {
         [$runtimePath, $pid] = $this->createServeIdentityRuntime();
@@ -1225,6 +1240,7 @@ class BootstrapperTest extends TestCase
         ?int $pid = null,
         string $startIdentity = 'start-identity',
         bool $writePidFile = true,
+        int $parentPid = 1234,
     ): array {
         $runtimePath = $this->temporaryDirectory('serve-identity');
         $pid ??= getmypid();
@@ -1242,6 +1258,7 @@ class BootstrapperTest extends TestCase
             $runtimePath . '/.testbench-process',
             json_encode([
                 'pid' => $pid,
+                'parent_pid' => $parentPid,
                 'started_at' => $startIdentity,
             ], JSON_THROW_ON_ERROR),
         );
