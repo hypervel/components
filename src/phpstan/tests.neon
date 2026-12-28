@@ -5,9 +5,16 @@ parameters:
 
 rules:
     - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
+    - Hypervel\PHPStan\Rules\RemovedMethodRule
+    - PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule
 
 services:
     -
-        class: Hypervel\PHPStan\Rules\Testing\KeepOnlyDoubleModeErrors
+        class: Hypervel\PHPStan\Support\ReportOnlyIdentifiers
+        arguments:
+            identifiers:
+                - hypervel.implicitDoubleMode
+                - hypervel.removedMethod
+                - method.resultDiscarded
         tags:
             - phpstan.ignoreErrorExtension

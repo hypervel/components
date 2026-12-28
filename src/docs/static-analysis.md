@@ -115,9 +115,9 @@ If you disable the installer, add `vendor/hypervel/phpstan/extension.neon` and `
 You should load the extension whenever you analyze Hypervel code. Without it, PHPStan cannot resolve some framework PHPDoc types, such as eager loading arrays, and falls back to the native declarations.
 
 <a name="checking-test-doubles"></a>
-### Checking Test Doubles
+### Checking Tests
 
-Double accepts unexpected calls by default. To check that your tests choose `strict()` or `passthru()` before using a double, add a separate `phpstan.tests.neon.dist` file that includes the package's test configuration:
+Add `phpstan.tests.neon.dist` for checks specific to tests.
 
 ```neon
 includes:
@@ -129,7 +129,9 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This configuration only reports doubles without a mode. If a test intentionally ignores unrelated calls, explain why with a local ignore:
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This checks for discarded method results marked `#[NoDiscard]` and suggests replacements for removed [console test APIs](/docs/{{version}}/console-tests). Check the command result unless the call itself must throw.
+
+Double accepts unexpected calls by default. Choose `strict()` or `passthru()` explicitly. If a test intentionally ignores unrelated calls, explain why with a local ignore.
 
 ```php
 // @phpstan-ignore hypervel.implicitDoubleMode (Logging is incidental to this test.)
