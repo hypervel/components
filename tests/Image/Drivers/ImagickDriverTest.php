@@ -34,6 +34,7 @@ use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 use function array_slice;
+use function file_get_contents;
 use function getimagesizefromstring;
 use function sprintf;
 use function str_contains;

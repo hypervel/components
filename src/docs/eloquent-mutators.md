@@ -368,7 +368,7 @@ protected function casts(): array
 }
 ```
 
-Both casts use Hypervel's configured Eloquent JSON codec and support the `encrypted` and `default` arguments. When storing an object, the casts use PHP property names and include hidden properties. Computed and appended values are omitted, while partial selections are ignored without being consumed. Conditional and relation lazy values must already be included when the model is saved, and saving never loads a relation. Closure and Inertia lazy values cannot be stored.
+Both casts use Hypervel's configured Eloquent JSON codec and support the `encrypted` and `default` arguments. When storing an object, the casts use PHP property names and include hidden properties. Computed and appended values are omitted, while partial selections are ignored without being consumed. Conditional and relation lazy values must already be included when the model is saved, and saving never loads a relation. Closure lazy values cannot be stored.
 
 `Dto` cannot be cast by Eloquent because it does not transform values. Paginated data collections also cannot be cast because their pagination details cannot be recreated from a JSON array. Store their items through a `DataCollection` instead.
 

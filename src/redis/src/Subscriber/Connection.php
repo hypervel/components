@@ -9,6 +9,7 @@ use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use SensitiveParameter;
 
 use function array_key_exists;
+use function fclose;
 use function fgets;
 use function filter_var;
 use function fread;

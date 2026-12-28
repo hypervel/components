@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Session;
 
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 
 use function ctype_alnum;
 use function is_string;
@@ -31,15 +30,5 @@ final class SessionId
         return is_string($id)
             && strlen($id) === self::LENGTH
             && ctype_alnum($id);
-    }
-
-    /**
-     * Validate the given session identifier.
-     */
-    public static function validate(string $id): void
-    {
-        if (! self::isValid($id)) {
-            throw new InvalidArgumentException('The session identifier is invalid.');
-        }
     }
 }

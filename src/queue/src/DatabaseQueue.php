@@ -10,7 +10,6 @@ use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job;
-use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
@@ -25,27 +24,21 @@ use Hypervel\Queue\Concerns\InsertsDatabaseRows;
 use Hypervel\Queue\Jobs\DatabaseJob;
 use Hypervel\Queue\Jobs\DatabaseJobRecord;
 use Hypervel\Queue\Jobs\InspectedJob;
-use Hypervel\Queue\Outbox\OutboxBatchResult;
-use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use LogicException;
 use Throwable;
 use UnitEnum;
 
-use function array_any;
-use function array_column;
 use function array_keys;
 use function array_map;
 use function array_values;
-use function count;
 use function is_object;
-use function max;
 
 /**
  * @phpstan-import-type PreparedBatchJob from Queue
  */
-class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
+class DatabaseQueue extends Queue implements ClearableQueue
 {
     use EnqueuesPreparedBatches;
     use DetectsConcurrencyErrors;
@@ -481,42 +474,6 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
     }
 
     /**
-     * Publish a raw outbox batch atomically across its logical queues.
-     *
-     * @param list<OutboxMessage> $messages
-     */
-    public function publishOutboxMessages(array $messages): OutboxBatchResult
-    {
-        if ($messages === []) {
-            return new OutboxBatchResult;
-        }
-
-        try {
-            $connection = $this->getDatabase();
-            $now = $this->currentTime();
-            $rows = [];
-
-            foreach ($messages as $message) {
-                $rows[] = $this->buildDatabaseRecord(
-                    $this->getQueue($message->queue),
-                    $message->payload,
-                    max($now, $message->deliverAt ?? $now),
-                );
-            }
-
-            $this->insertDatabaseRows($connection, $this->table, $rows);
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return new OutboxBatchResult(failure: $exception);
-        }
-
-        return new OutboxBatchResult(array_column($messages, 'id'));
-    }
-
-    /**
      * Release a reserved job back onto the queue after (n) seconds.
      */
     public function release(string $queue, DatabaseJobRecord $job, int $delay): mixed
@@ -801,7 +758,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
             return;
         }
 
-        $forwarded = CoroutineContext::get(self::OUTBOX_FORWARDED_CONTEXT_KEY);
+        $forwarded = CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY);
         if (($forwarded['job'] ?? null) === $job && isset($forwarded['onFailure']) && $forwarded['afterCommitHandled']) {
             $connection = $this->getDatabase();
             if ($connection->hasApplicableTransaction()) {
@@ -822,8 +779,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
             return;
         }
 
-        $customBulk = $this->usesCustomBatchDelivery();
-        if (array_any($jobs, fn ($job) => $customBulk || ! $this->shouldStageViaOutbox($job))) {
+        if ($jobs !== []) {
             throw new LogicException("Dispatch after the transaction on the queue database [{$delivery->getNameWithReadWriteType()}] commits, or use the batch database [{$connection}].");
         }
     }
@@ -834,59 +790,6 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
     protected function batchWaitsForOwner(string $connection): bool
     {
         return $this->getDatabase()->getNameWithReadWriteType() !== $connection;
-    }
-
-    /**
-     * Avoid a second durable table when the jobs insert already belongs to its owner.
-     */
-    protected function shouldStageViaOutbox(object|string $job): bool
-    {
-        if (! $this->shouldDispatchViaOutbox($job) || ! $this->container->bound('db.transactions')) {
-            return false;
-        }
-
-        /** @var DatabaseTransactionsManager $transactions */
-        $transactions = $this->container->make('db.transactions');
-        $active = [];
-
-        foreach ($transactions->callbackApplicableTransactions() as $transaction) {
-            $active[$transaction->connection] = true;
-        }
-
-        if ($active === []) {
-            return false;
-        }
-
-        $target = $this->getDatabase()->getNameWithReadWriteType() ?? '';
-        $explicit = $job->outboxDatabase ?? null;
-
-        return ! (isset($active[$target]) && ($explicit === null
-            ? count($active) === 1
-            : $this->resolver->connection($explicit)->getNameWithReadWriteType() === $target));
-    }
-
-    /**
-     * Keep an already-atomic outbox-selected insert inside its transaction.
-     */
-    protected function shouldDispatchAfterCommit(object|string $job): bool
-    {
-        return ! $this->shouldDispatchViaOutbox($job) && parent::shouldDispatchAfterCommit($job);
-    }
-
-    /**
-     * Capture the logical destination before publication-time forwarding.
-     */
-    protected function resolveOutboxQueue(?string $queue): ?string
-    {
-        return $queue === null || $queue === '' ? $this->default : $queue;
-    }
-
-    /**
-     * Publish delayed database jobs immediately with their future availability.
-     */
-    protected function availableAtForOutbox(?string $queue, ?int $deliverAt): int
-    {
-        return $this->currentTime();
     }
 
     /**

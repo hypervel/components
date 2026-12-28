@@ -9,6 +9,7 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
+use function fclose;
 use function preg_match;
 use function rewind;
 use function str_repeat;

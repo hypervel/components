@@ -17,7 +17,6 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Contracts\Auth\UserProvider;
-use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Events\QueuedClosure;
 use Hypervel\Jwt\Contracts\ManagerContract;
@@ -27,17 +26,14 @@ use Hypervel\Jwt\Exceptions\TokenExpiredException;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
 use Hypervel\Jwt\Exceptions\UserNotDefinedException;
 use Hypervel\Jwt\Http\Parser\Parser;
-use Hypervel\Jwt\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Timebox;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Tenancy\TenancyManager;
 use SensitiveParameter;
 use stdClass;
 
 use function array_merge;
 use function hash;
-use function is_array;
 use function is_string;
 
 class JwtGuard implements Guard
@@ -60,11 +56,6 @@ class JwtGuard implements Guard
     protected ?Dispatcher $events = null;
 
     /**
-     * The tenancy integration when Tenancy is enabled for the application.
-     */
-    protected ?TenancyIntegration $tenancy = null;
-
-    /**
      * Create a new JWT authentication guard.
      *
      * @param bool $rehashOnLogin indicates if passwords should be rehashed on login if needed
@@ -77,16 +68,12 @@ class JwtGuard implements Guard
         protected ManagerContract $jwtManager,
         protected ClaimFactory $claimFactory,
         protected Parser $parser,
-        Container $app,
         protected bool $rehashOnLogin,
         protected int $timeboxDuration,
         protected ?int $ttl = self::DEFAULT_TTL,
         protected Timebox $timebox = new Timebox,
     ) {
         $this->provider = $provider;
-        $this->tenancy = $app->bound(TenancyManager::class)
-            ? $app->make(TenancyIntegration::class)
-            : null;
     }
 
     /**
@@ -105,19 +92,17 @@ class JwtGuard implements Guard
             if ($user !== null && $this->provider->validateCredentials($user, $credentials)) {
                 $this->fireValidatedEvent($user);
 
-                if ($this->tenancy === null || $this->tenancy->allowsUserForIssuance($user)) {
-                    $result = true;
+                $result = true;
 
-                    if ($login) {
-                        $this->rehashPasswordIfRequired($user, $credentials);
+                if ($login) {
+                    $this->rehashPasswordIfRequired($user, $credentials);
 
-                        $result = $this->login($user);
-                    }
-
-                    $timebox->returnEarly();
-
-                    return $result;
+                    $result = $this->login($user);
                 }
+
+                $timebox->returnEarly();
+
+                return $result;
             }
 
             $this->fireFailedEvent($user, $credentials);
@@ -169,7 +154,7 @@ class JwtGuard implements Guard
 
         $token = $this->getToken();
         $contextKey = $this->getUserContextKey($token);
-        $cached = $this->getCachedUser($contextKey);
+        $cached = RequestContext::getValue($contextKey);
 
         if ($cached === self::$nullUserSentinel) {
             return null;
@@ -180,7 +165,7 @@ class JwtGuard implements Guard
         }
 
         if (! $token) {
-            $this->setCachedUser($contextKey, self::$nullUserSentinel);
+            RequestContext::setValue($contextKey, self::$nullUserSentinel);
 
             return null;
         }
@@ -188,13 +173,7 @@ class JwtGuard implements Guard
         try {
             $payload = $this->decodeToken($token);
         } catch (TokenInvalidException|TokenExpiredException|TokenBlacklistedException) {
-            $this->setCachedUser($contextKey, self::$nullUserSentinel);
-
-            return null;
-        }
-
-        if ($this->tenancy !== null && ! $this->tenancy->validatePayload($payload, $this->name)) {
-            $this->setCachedUser($contextKey, self::$nullUserSentinel);
+            RequestContext::setValue($contextKey, self::$nullUserSentinel);
 
             return null;
         }
@@ -206,16 +185,12 @@ class JwtGuard implements Guard
         $user = $sub !== null ? $this->provider->retrieveById($sub) : null;
 
         if ($user === null) {
-            $this->setCachedUser($contextKey, self::$nullUserSentinel);
+            RequestContext::setValue($contextKey, self::$nullUserSentinel);
 
             return null;
         }
 
-        $this->setCachedUser(
-            $contextKey,
-            $user,
-            $this->tenancy?->discoveryOwnerScope($payload, $this->name),
-        );
+        RequestContext::setValue($contextKey, $user);
         $this->fireAuthenticatedEvent($user);
 
         return $user;
@@ -270,8 +245,6 @@ class JwtGuard implements Guard
         $ttl = $this->getTTL();
 
         try {
-            $this->tenancy?->ensureUserCanIssue($user);
-
             return $this->jwtManager->encode($this->claimFactory->make(
                 user: $user,
                 provider: $this->provider,
@@ -329,10 +302,6 @@ class JwtGuard implements Guard
         try {
             $payload = $this->getPayload();
         } catch (TokenInvalidException|TokenExpiredException|TokenBlacklistedException) {
-            return null;
-        }
-
-        if ($this->tenancy !== null && ! $this->tenancy->validatePayload($payload, $this->name)) {
             return null;
         }
 
@@ -442,35 +411,11 @@ class JwtGuard implements Guard
             return null;
         }
 
-        $cachedUser = $this->getCachedUser($this->getUserContextKey($token));
+        $cachedUser = RequestContext::getValue($this->getUserContextKey($token));
         $customClaims = $this->pullCustomClaims();
         $ttl = $this->getTTL();
 
         try {
-            if ($this->tenancy !== null) {
-                $payload = $this->resolveUnvalidatedPayload($token);
-
-                if (! $this->tenancy->validatePayload($payload, $this->name)) {
-                    throw new TokenInvalidException('The token does not belong to the current tenant.');
-                }
-
-                if (($tenant = $this->tenancy->tenantForPayload($payload)) !== null) {
-                    if (! $this->claimFactory->subjectMatchesProvider($payload, $this->provider)) {
-                        throw new TokenInvalidException('The token subject does not match the authentication provider.');
-                    }
-
-                    $user = $cachedUser instanceof AuthenticatableContract
-                        ? $cachedUser
-                        : (isset($payload['sub']) ? $this->provider->retrieveById($payload['sub']) : null);
-
-                    if ($user === null) {
-                        throw new TokenInvalidException('The token subject could not be found.');
-                    }
-
-                    $this->tenancy->ensureUserCanIssue($user, $tenant);
-                }
-            }
-
             $newToken = $this->jwtManager->refresh($token, $forceForever, $resetClaims, $customClaims, $ttl);
         } finally {
             $this->forgetContextState('ttl');
@@ -496,12 +441,7 @@ class JwtGuard implements Guard
         $token = $this->getToken();
 
         if ($token && $this->jwtManager->hasBlacklistEnabled()) {
-            if (
-                $this->tenancy === null
-                || $this->tenancy->validatePayload($this->resolveUnvalidatedPayload($token), $this->name)
-            ) {
-                $this->jwtManager->invalidate($token, $forceForever);
-            }
+            $this->jwtManager->invalidate($token, $forceForever);
         }
 
         $this->forgetUser();
@@ -521,13 +461,6 @@ class JwtGuard implements Guard
     public function invalidate(bool $forceForever = false): static
     {
         $token = $this->requireToken();
-
-        if (
-            $this->tenancy !== null
-            && ! $this->tenancy->validatePayload($this->resolveUnvalidatedPayload($token), $this->name)
-        ) {
-            throw new TokenInvalidException('The token does not belong to the current tenant.');
-        }
 
         $this->jwtManager->invalidate($token, $forceForever);
         RequestContext::forgetValue($this->getUserContextKey($token));
@@ -550,7 +483,7 @@ class JwtGuard implements Guard
             return $explicitUser;
         }
 
-        $cached = $this->getCachedUser($this->getUserContextKey());
+        $cached = RequestContext::getValue($this->getUserContextKey());
 
         return ($cached === null || $cached === self::$nullUserSentinel) ? null : $cached;
     }
@@ -665,63 +598,11 @@ class JwtGuard implements Guard
     }
 
     /**
-     * Resolve the cached payload or decode without expiry/blacklist checks for token mutations.
-     *
-     * @return array<string, mixed>
-     */
-    private function resolveUnvalidatedPayload(#[SensitiveParameter] string $token): array
-    {
-        $cachedPayload = RequestContext::getValue($this->getPayloadContextKey($token));
-
-        return is_array($cachedPayload)
-            ? $cachedPayload
-            : $this->jwtManager->decode($token, false, false);
-    }
-
-    /**
      * Cache the current user without firing guard events.
      */
     protected function cacheUser(AuthenticatableContract $user): void
     {
-        $this->setCachedUser($this->getUserContextKey(), $user);
-    }
-
-    /**
-     * Read a cached user entry for the current execution scope.
-     */
-    private function getCachedUser(string $contextKey): mixed
-    {
-        $cached = RequestContext::getValue($contextKey);
-
-        if ($this->tenancy === null) {
-            return $cached;
-        }
-
-        return is_array($cached)
-            ? ($cached[$this->tenancy->userCacheScope($this->name)] ?? null)
-            : null;
-    }
-
-    /**
-     * Store a cached user entry for the current execution scope.
-     */
-    private function setCachedUser(string $contextKey, mixed $value, ?string $additionalScope = null): void
-    {
-        if ($this->tenancy === null) {
-            RequestContext::setValue($contextKey, $value);
-
-            return;
-        }
-
-        $cached = RequestContext::getValue($contextKey);
-        $bucket = is_array($cached) ? $cached : [];
-        $bucket[$this->tenancy->userCacheScope($this->name)] = $value;
-
-        if ($additionalScope !== null) {
-            $bucket[$additionalScope] = $value;
-        }
-
-        RequestContext::setValue($contextKey, $bucket);
+        RequestContext::setValue($this->getUserContextKey(), $user);
     }
 
     /**

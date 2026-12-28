@@ -9,7 +9,6 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Broadcasting\ShouldRescue;
 use Hypervel\Contracts\Queue\ShouldQueue;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Queue\Attributes\Backoff;
 use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
@@ -80,16 +79,6 @@ class BroadcastEvent implements ShouldQueue
         $this->timeout = $this->getAttributeValue($event, Timeout::class, 'timeout');
         $this->backoff = $this->getAttributeValue($event, Backoff::class, 'backoff');
         $this->afterCommit = property_exists($event, 'afterCommit') ? ($event->afterCommit ?? null) : null;
-
-        if (isset($event->viaOutbox)) {
-            $this->viaOutbox = $event->viaOutbox;
-        } elseif ($event instanceof ShouldQueueViaOutbox) {
-            $this->viaOutbox = true;
-        }
-
-        if (isset($event->outboxDatabase)) {
-            $this->outboxDatabase = $event->outboxDatabase;
-        }
 
         $this->maxExceptions = $this->getAttributeValue($event, MaxExceptions::class, 'maxExceptions');
         $this->deleteWhenMissingModels = $this->getAttributeValue($event, DeleteWhenMissingModels::class, 'deleteWhenMissingModels', $this->deleteWhenMissingModels);

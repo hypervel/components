@@ -24,6 +24,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function json_decode;
 use function serialize;
+use function tempnam;
+use function unlink;
 
 #[RequiresDatabase('sqlite')]
 class BroadcastBatchingTest extends TestCase

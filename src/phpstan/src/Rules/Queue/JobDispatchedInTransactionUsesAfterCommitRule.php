@@ -7,7 +7,6 @@ namespace Hypervel\PHPStan\Rules\Queue;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\DatabaseManager;
@@ -97,7 +96,7 @@ use function strtolower;
  * database queue on the transaction's own connection inserts inside it. Anything the
  * analysis cannot establish (an environment-dependent connection, a custom driver,
  * failover, an enclosing transaction or a job constructor that changes its settings)
- * stays silent, as do a deliberate `beforeCommit()`, the outbox and `afterResponse()`.
+ * stays silent, as do a deliberate `beforeCommit()` and `afterResponse()`.
  *
  * Scope and limits:
  *
@@ -132,9 +131,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
         'beforecommit' => 'afterCommit',
         'onconnection' => 'connection',
         'allonconnection' => 'connection',
-        'viaoutbox' => 'viaOutbox',
-        'withoutoutbox' => 'viaOutbox',
-        'onoutboxdatabase' => 'viaOutbox',
         'afterresponse' => 'afterResponse',
     ];
 
@@ -143,7 +139,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
      *
      * @var list<string>
      */
-    private const array SETTING_PROPERTIES = ['connection', 'afterCommit', 'viaOutbox', 'outboxDatabase'];
+    private const array SETTING_PROPERTIES = ['connection', 'afterCommit'];
 
     /**
      * The Queueable methods a job constructor may call without changing those settings.
@@ -169,7 +165,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
     /**
      * The dispatch settings of each job class and the files they come from, by class name.
      *
-     * @var array<string, array{null|array{afterCommit: ?bool, afterCommitContract: bool, viaOutbox: ?bool, outboxContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool}, list<string>}>
+     * @var array<string, array{null|array{afterCommit: ?bool, afterCommitContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool}, list<string>}>
      */
     private array $jobSettings = [];
 
@@ -506,7 +502,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
      * Get the job's dispatch settings and the files they come from. The settings are null
      * when the job is not queued through the connection, or its constructor may change them.
      *
-     * @return array{null|array{afterCommit: ?bool, afterCommitContract: bool, viaOutbox: ?bool, outboxContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool}, list<string>}
+     * @return array{null|array{afterCommit: ?bool, afterCommitContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool}, list<string>}
      */
     private function getJobSettings(ClassReflection $job): array
     {
@@ -524,7 +520,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
         }
 
         $afterCommit = $this->getPropertyDefault($job, 'afterCommit');
-        $viaOutbox = $this->getPropertyDefault($job, 'viaOutbox');
         $connection = $this->getPropertyDefault($job, 'connection');
         $connectionAttribute = $attribute === null ? [null] : $this->getIdentifier($attribute[0]->getArgumentTypes()['connection'] ?? null);
         $connectionProperty = $job->hasNativeProperty('connection') ? $job->getNativeProperty('connection') : null;
@@ -534,7 +529,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             ! $job->is(ShouldQueue::class)
             || $job->hasNativeMethod('queue')
             || $afterCommit === null || ! ($afterCommit[0] === null || is_bool($afterCommit[0]))
-            || $viaOutbox === null || ! ($viaOutbox[0] === null || is_bool($viaOutbox[0]))
             || $connection === null || ! ($connection[0] === null || is_string($connection[0]))
             || $connectionAttribute === null
             || $this->constructorChangesSettings($job, $job)
@@ -546,8 +540,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             [
                 'afterCommit' => $afterCommit[0],
                 'afterCommitContract' => $job->is(ShouldQueueAfterCommit::class),
-                'viaOutbox' => $viaOutbox[0],
-                'outboxContract' => $job->is(ShouldQueueViaOutbox::class),
                 'connection' => $connection[0],
                 'connectionAttribute' => $connectionAttribute[0],
                 'connectionOverridesAttribute' => $attribute !== null
@@ -672,7 +664,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
     /**
      * Determine whether the dispatch pushes the job before the transaction commits, to a queue outside it.
      *
-     * @param array{afterCommit: ?bool, afterCommitContract: bool, viaOutbox: ?bool, outboxContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool} $settings
+     * @param array{afterCommit: ?bool, afterCommitContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool} $settings
      * @param array<string, MethodCall|NullsafeMethodCall> $chainCalls
      * @param ?string $transactionConnection the transaction's database connection, or null when unknown
      * @param DependencyTracker&Scope $scope
@@ -702,12 +694,6 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
             return false;
         }
 
-        $viaOutbox = array_key_exists('viaOutbox', $chain) ? $chain['viaOutbox'] : $settings['viaOutbox'];
-
-        if ($viaOutbox === true || ($viaOutbox === null && $settings['outboxContract'])) {
-            return false;
-        }
-
         $connection = $this->getQueueConnection($job, $settings, $chain, $scope);
 
         if ($connection === null) {
@@ -722,9 +708,8 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
         }
 
         $afterCommit = $this->getConfigValue("queue.connections.{$connection}.after_commit", $scope, self::ASYNC_DRIVERS[$driver]);
-        $outbox = $viaOutbox === null ? $this->getConfigValue("queue.connections.{$connection}.outbox", $scope, false) : [false];
 
-        if (($afterCommit[0] ?? true) !== false || ($outbox[0] ?? true) !== false) {
+        if (($afterCommit[0] ?? true) !== false) {
             return false;
         }
 
@@ -757,8 +742,8 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
         $argument = $call->getArgs()[0] ?? null;
 
         return match ($call->name->toLowerString()) {
-            'aftercommit', 'viaoutbox', 'onoutboxdatabase' => [true],
-            'beforecommit', 'withoutoutbox' => [false],
+            'aftercommit' => [true],
+            'beforecommit' => [false],
             'onconnection', 'allonconnection' => $argument === null ? null : $this->getLiteralIdentifier($argument, $scope),
             'afterresponse' => $argument === null ? [true] : $this->getLiteralBoolean($argument, $scope),
             default => null,
@@ -768,7 +753,7 @@ class JobDispatchedInTransactionUsesAfterCommitRule implements Rule
     /**
      * Get the queue connection the job is pushed to, as the dispatcher selects it, or null when it is unknown.
      *
-     * @param array{afterCommit: ?bool, afterCommitContract: bool, viaOutbox: ?bool, outboxContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool} $settings
+     * @param array{afterCommit: ?bool, afterCommitContract: bool, connection: ?string, connectionAttribute: ?string, connectionOverridesAttribute: bool} $settings
      * @param array<string, null|bool|string> $chain
      * @param DependencyTracker&Scope $scope
      */

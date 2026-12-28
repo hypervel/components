@@ -2,7 +2,7 @@ Hypervel Six Month Roadmap
 
 Month 1: Initial release planning and scaffolding improvements.
 
-Month 2: Frontend tooling updates and starter kit refinements.
+Month 2: Frontend tooling updates and Blade template improvements.
 
 Month 3: Improved queue diagnostics and tracing hooks.
 

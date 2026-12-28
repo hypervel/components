@@ -26,7 +26,6 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\InteractsWithTime;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use ReflectionClass;
 use SplFileInfo;
@@ -446,14 +445,12 @@ class Kernel implements KernelContract
             array_unique(array_merge($this->loadedPaths, $paths))
         );
 
-        $modules = $this->app->make(ModuleRegistry::class);
         $namespace = null;
 
         $possibleCommands = new WeakMap;
 
-        $filterCommands = function (SplFileInfo $file) use ($modules, &$namespace, $possibleCommands) {
-            $commandClassName = $modules->classFromFile($file->getRealPath())
-                ?? $this->commandClassFromFile($file, $namespace ??= $this->app->getNamespace());
+        $filterCommands = function (SplFileInfo $file) use (&$namespace, $possibleCommands) {
+            $commandClassName = $this->commandClassFromFile($file, $namespace ??= $this->app->getNamespace());
 
             $possibleCommands[$file] = $commandClassName;
 
@@ -604,32 +601,18 @@ class Kernel implements KernelContract
      */
     protected function discoverCommands(): void
     {
-        $moduleCommandPaths = [];
-        $moduleRoutePaths = [];
-
-        // Like the application's own paths, module paths are only read once the application has booted.
-        if ($this->app->isBooted()) {
-            foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-                $moduleCommandPaths[] = $module->sourcePath('Console/Commands');
-                $moduleRoutePaths[] = $module->path('routes/console.php');
-            }
-        }
-
-        // Load module commands before application commands so application overrides win.
-        $commandPaths = array_unique([...$moduleCommandPaths, ...$this->commandPaths]);
-
         if (static::$alwaysUseDiscoveredCommands !== null) {
             $discoveredCommands = $this->discoveredCommands = $this->app->call(static::$alwaysUseDiscoveredCommands);
 
             $this->loadedPaths = array_values(
-                array_unique(array_merge($this->loadedPaths, array_filter($commandPaths, is_dir(...))))
+                array_unique(array_merge($this->loadedPaths, array_filter($this->commandPaths, is_dir(...))))
             );
 
             array_push($this->kernelCommands, ...$discoveredCommands);
         } else {
             $count = count($this->kernelCommands);
 
-            foreach ($commandPaths as $path) {
+            foreach ($this->commandPaths as $path) {
                 $this->load($path);
             }
 
@@ -637,7 +620,7 @@ class Kernel implements KernelContract
             $this->discoveredCommands = array_slice($this->kernelCommands, $count);
         }
 
-        foreach (array_unique([...$moduleRoutePaths, ...$this->commandRoutePaths]) as $path) {
+        foreach ($this->commandRoutePaths as $path) {
             if (file_exists($path)) {
                 require $path;
             }

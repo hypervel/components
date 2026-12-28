@@ -11,7 +11,9 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
 use function touch;
 
 class SqliteDatabaseExistsTest extends TestCase

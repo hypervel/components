@@ -47,6 +47,7 @@ use function array_unique;
 use function array_values;
 use function count;
 use function error_reporting;
+use function fclose;
 use function iterator_to_array;
 use function restore_error_handler;
 use function set_error_handler;

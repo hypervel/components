@@ -19,11 +19,6 @@ use Hypervel\Oidc\Console\PruneCommand;
 use Hypervel\Oidc\Contracts\LoggedOutResponse as LoggedOutResponseContract;
 use Hypervel\Oidc\Contracts\OidcSettingsResolver;
 use Hypervel\Oidc\Http\Responses\LoggedOutResponse;
-use Hypervel\Oidc\Integrations\Tenancy\TenancyIntegration;
-use Hypervel\Oidc\Integrations\Tenancy\TenantBackChannelLogoutDispatcher;
-use Hypervel\Oidc\Integrations\Tenancy\TenantClientSessionRepository;
-use Hypervel\Oidc\Integrations\Tenancy\TenantOidcSettingsResolver;
-use Hypervel\Oidc\Integrations\Tenancy\TenantUserResolver;
 use Hypervel\Oidc\Listeners\ApproveAuthorizationIdentity;
 use Hypervel\Oidc\Listeners\CaptureAuthorizationIdentity;
 use Hypervel\Oidc\Listeners\ManageBrowserSessions;
@@ -43,7 +38,6 @@ use Hypervel\Passport\RefreshToken as PassportRefreshToken;
 use Hypervel\Passport\RefreshTokenFamily as PassportRefreshTokenFamily;
 use Hypervel\Passport\Token as PassportToken;
 use Hypervel\Support\ServiceProvider;
-use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 
 use function array_replace;
@@ -59,44 +53,13 @@ class OidcServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/oidc.php', 'oidc');
-        $this->app->singletonIf(
-            OidcSettingsResolver::class,
-            static fn ($app) => $app->make(
-                $app->bound(TenancyManager::class) ? TenantOidcSettingsResolver::class : ConfigOidcSettingsResolver::class,
-            ),
-        );
-        $this->app->singletonIf(
-            UserResolver::class,
-            static fn ($app) => $app->build(
-                $app->bound(TenancyManager::class) ? TenantUserResolver::class : UserResolver::class,
-            ),
-        );
-        $this->app->singletonIf(
-            ClientSessionRepository::class,
-            static fn ($app) => $app->build(
-                $app->bound(TenancyManager::class) ? TenantClientSessionRepository::class : ClientSessionRepository::class,
-            ),
-        );
-        $this->app->singletonIf(
-            BackChannelLogoutDispatcher::class,
-            static fn ($app) => $app->build(
-                $app->bound(TenancyManager::class) ? TenantBackChannelLogoutDispatcher::class : BackChannelLogoutDispatcher::class,
-            ),
-        );
+        $this->app->singletonIf(OidcSettingsResolver::class, ConfigOidcSettingsResolver::class);
         $this->app->singletonIf(LoggedOutResponseContract::class, LoggedOutResponse::class);
 
-        $configureDefaults = function (): void {
-            if ($this->app->bound(TenancyManager::class)) {
-                TenancyIntegration::selectDefaultModels($this->app->make(Repository::class));
-            } else {
-                $this->registerModels();
-            }
-        };
-
         if ($this->app->isBooted()) {
-            $configureDefaults();
+            $this->registerModels();
         } else {
-            $this->app->booting($configureDefaults);
+            $this->app->booting($this->registerModels(...));
         }
     }
 
@@ -114,9 +77,6 @@ class OidcServiceProvider extends ServiceProvider
 
         $this->registerRoutes();
 
-        if ($this->app->bound(TenancyManager::class)) {
-            $this->app->make(TenancyIntegration::class)->boot();
-        }
         $events->listen(ClientMetadataValidated::class, function (ClientMetadataValidated $event): void {
             $this->app->make(ValidateClientMetadata::class)->handle($event);
         });

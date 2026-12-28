@@ -16,7 +16,9 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\Http\Client as NativeClient;
 use Swoole\Coroutine\Socket;
 
+use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
 use function preg_match_all;
 use function strlen;
 

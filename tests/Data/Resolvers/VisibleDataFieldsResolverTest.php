@@ -12,13 +12,8 @@ use Hypervel\Data\Exceptions\CannotPerformPartialOnDataField;
 use Hypervel\Data\Lazy;
 use Hypervel\Data\Optional;
 use Hypervel\Data\Support\Lazy\ClosureLazy;
-use Hypervel\Data\Support\Lazy\InertiaDeferred;
-use Hypervel\Data\Support\Lazy\InertiaLazy;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Foundation\Testing\RefreshDatabase;
-use Hypervel\Inertia\DeferProp;
-use Hypervel\Inertia\Inertia;
-use Hypervel\Inertia\OptionalProp;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Data\Fixtures\FakeModelData;
 use Hypervel\Tests\Data\Fixtures\FakeNestedModelData;
@@ -223,60 +218,8 @@ class VisibleDataFieldsResolverTest extends TestCase
         $this->assertSame(['name' => 'Ruben'], $dataClass::create('Ruben')->toArray());
     }
 
-    public function testAlwaysTransformsLazyInertiaDataToInertiaLazyProps(): void
+    public function testAlwaysTransformsClosureLazyIntoClosures(): void
     {
-        // Upstream skips this case until Inertia supports Laravel 12; Hypervel's Inertia adapter is available.
-        $dataClass = new class extends Data {
-            /**
-             * Create a data object with an optional name.
-             */
-            public function __construct(
-                public string|InertiaLazy|null $name = null
-            ) {
-            }
-
-            /**
-             * Create a data object with an Inertia lazy name.
-             */
-            public static function create(string $name): static
-            {
-                return new self(
-                    Lazy::inertia(fn (): string => $name)
-                );
-            }
-        };
-
-        $this->assertInstanceOf(OptionalProp::class, $dataClass::create('Freek')->toArray()['name']);
-    }
-
-    public function testAlwaysTransformsDeferredInertiaDataToInertiaDeferredProps(): void
-    {
-        $dataClass = new class extends Data {
-            /**
-             * Create a data object with an optional name.
-             */
-            public function __construct(
-                public string|InertiaDeferred|null $name = null
-            ) {
-            }
-
-            /**
-             * Create a data object with an Inertia deferred name.
-             */
-            public static function create(string $name): static
-            {
-                return new self(
-                    Lazy::inertiaDeferred(Inertia::defer(fn (): string => $name))
-                );
-            }
-        };
-
-        $this->assertInstanceOf(DeferProp::class, $dataClass::create('Freek')->toArray()['name']);
-    }
-
-    public function testAlwaysTransformsClosureLazyIntoClosuresForInertia(): void
-    {
-        // Upstream skips this case until Inertia supports Laravel 12; it needs no Inertia support here.
         $dataClass = new class extends Data {
             /**
              * Create a data object with an optional name.

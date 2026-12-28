@@ -22,6 +22,8 @@ use function array_key_exists;
 use function array_merge;
 use function array_unique;
 use function file_exists;
+use function file_get_contents;
+use function hash_file;
 use function implode;
 use function in_array;
 use function is_array;

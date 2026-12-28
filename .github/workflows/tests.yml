@@ -30,7 +30,7 @@ jobs:
     name: Code Style and Skeleton Config
 
     container:
-      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.3' }}
 
     steps:
       - name: Checkout code
@@ -66,10 +66,10 @@ jobs:
       matrix: &runtime_matrix
         php: ["8.5"]
 
-    name: Framework Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.2' }})
+    name: Framework Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.3' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     services:
       mailpit:
@@ -104,10 +104,10 @@ jobs:
       fail-fast: false
       matrix: *runtime_matrix
 
-    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.2' }})
+    name: PHPStan and Package Tests (PHP ${{ matrix.php }}, ${{ inputs.swoole || 'swoole6.3.3' }})
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     steps:
       - name: Checkout code
@@ -134,8 +134,6 @@ jobs:
 
       - name: Run Testbench dogfood package suite
         working-directory: dogfood/testbench-package
-        env:
-          OTEL_SDK_DISABLED: true
         run: vendor/bin/testbench package:test --parallel
 
       - name: Install AI demo dependencies
@@ -146,22 +144,11 @@ jobs:
         working-directory: dogfood/ai
         run: vendor/bin/testbench package:test --no-progress
 
-      - name: Install Modules dogfood dependencies
-        working-directory: dogfood/modules
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Run Modules dogfood suite
-        working-directory: dogfood/modules
-        run: php artisan test --no-progress
-
   javascript_tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: "!contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]')"
     name: JavaScript
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php8.5-${{ inputs.swoole || 'swoole6.3.2' }}
 
     steps:
       - name: Checkout code
@@ -169,14 +156,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Trust checkout directory
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
-
-      - name: Install Composer dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
 
       - name: Setup Vite+ and install dependencies
         uses: voidzero-dev/setup-vp@v1.22.0
@@ -207,9 +188,3 @@ jobs:
 
       - name: Run JavaScript tests
         run: vp test
-
-      - name: Run Wayfinder tests against cached routes
-        run: vp run test:wayfinder:cached
-
-      - name: Type-check generated Wayfinder output
-        run: vp run typecheck:wayfinder

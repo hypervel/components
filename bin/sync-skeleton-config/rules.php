@@ -11,6 +11,5 @@ return [
     ],
     'skeletons' => [
         'hypervel' => [],
-        'react-starter-kit' => [],
     ],
 ];

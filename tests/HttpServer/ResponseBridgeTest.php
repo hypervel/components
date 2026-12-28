@@ -37,6 +37,7 @@ use function clearstatcache;
 use function file_put_contents;
 use function Hypervel\Coroutine\parallel;
 use function implode;
+use function mkdir;
 use function ob_get_clean;
 use function ob_get_level;
 use function ob_start;

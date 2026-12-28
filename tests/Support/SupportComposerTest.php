@@ -22,6 +22,7 @@ use function dirname;
 use function file_put_contents;
 use function Hypervel\Support\php_binary;
 use function is_string;
+use function mkdir;
 use function str_replace;
 use function sys_get_temp_dir;
 

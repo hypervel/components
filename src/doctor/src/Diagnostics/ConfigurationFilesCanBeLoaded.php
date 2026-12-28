@@ -9,12 +9,11 @@ use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Support\Str;
 use Symfony\Component\Finder\Finder;
 use Throwable;
 
 use function is_dir;
+use function iterator_to_array;
 use function sprintf;
 
 class ConfigurationFilesCanBeLoaded extends Diagnostic
@@ -44,42 +43,28 @@ class ConfigurationFilesCanBeLoaded extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $files = [];
         $path = config_path();
 
-        if (is_dir($path)) {
-            foreach (Finder::create()->files()->name('*.php')->in($path)->sortByName() as $file) {
-                $files[$file->getRelativePathname()] = $file->getPathname();
-            }
+        if (! is_dir($path)) {
+            return $this->skip('missing');
         }
 
-        $basePrefix = base_path() . DIRECTORY_SEPARATOR;
-
-        foreach (app(ModuleRegistry::class)->enabled() as $module) {
-            if (! $module->local || ! is_dir($moduleConfigPath = $module->path('config'))) {
-                continue;
-            }
-
-            foreach (Finder::create()->files()->depth(0)->name('*.php')->in($moduleConfigPath)->sortByName() as $file) {
-                $pathname = $file->getPathname();
-                $files[Str::replaceStart($basePrefix, '', $pathname)] = $pathname;
-            }
-        }
+        $files = iterator_to_array(Finder::create()->files()->name('*.php')->in($path)->sortByName(), false);
 
         if ($files === []) {
             return $this->skip('missing');
         }
 
-        foreach ($files as $label => $pathname) {
+        foreach ($files as $file) {
             try {
-                (fn (): mixed => require $pathname)();
+                (fn (): mixed => require $file->getPathname())();
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {
                     throw $e;
                 }
 
                 return $this->fail('load-failed')
-                    ->withDetails(sprintf('%s: %s', $label, $e->getMessage()));
+                    ->withDetails(sprintf('%s: %s', $file->getRelativePathname(), $e->getMessage()));
             }
         }
 

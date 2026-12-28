@@ -24,7 +24,7 @@ readonly class ConversationPartition
     /**
      * Resolve the configured column and the current operation's partition together.
      */
-    public static function current(?string $writeTarget = null): ?self
+    public static function current(): ?self
     {
         $manager = Container::getInstance()->make(AiManager::class);
         $column = $manager->conversationPartitionColumn();
@@ -34,10 +34,6 @@ readonly class ConversationPartition
         }
 
         $value = $manager->conversationPartition();
-
-        if ($writeTarget !== null) {
-            $manager->ensureConversationWriteAllowed($writeTarget);
-        }
 
         // @phpstan-ignore argument.type (a partition column is set together with its resolver)
         return new self($column, $value);

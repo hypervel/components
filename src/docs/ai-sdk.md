@@ -9,7 +9,6 @@
     - [On-Demand Providers](#on-demand-providers)
     - [Resolving Provider Configuration](#resolving-provider-configuration)
     - [Amazon Bedrock](#amazon-bedrock)
-    - [Laravel Cloud AI Gateway](#laravel-cloud-ai-gateway)
     - [Provider Support](#provider-support)
 - [Agents](#agents)
     - [Prompting](#prompting)
@@ -118,7 +117,6 @@ OPENAI_COMPATIBLE_API_KEY=
 OPENAI_COMPATIBLE_URL=
 OPENROUTER_API_KEY=
 JINA_API_KEY=
-LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY=
 TYPESAFE_API_KEY=
 VOYAGEAI_API_KEY=
 XAI_API_KEY=
@@ -384,17 +382,6 @@ Configure your region using `AWS_BEDROCK_REGION`. You may authenticate with `AWS
 > [!WARNING]
 > The AWS SDK's event decoder currently has issues with partial checksum reads and the final event at end of stream. Bedrock streaming can fail with a checksum error, omit final usage, or report an incomplete stream instead of a final provider error. See [AWS SDK #3371](https://github.com/aws/aws-sdk-php/issues/3371) and [#3374](https://github.com/aws/aws-sdk-php/issues/3374).
 
-<a name="laravel-cloud-ai-gateway"></a>
-### Laravel Cloud AI Gateway
-
-The `laravel-cloud` provider sends text generation, embeddings, and classification through the Laravel Cloud AI gateway using `LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY`. Name models by their gateway catalog IDs, such as `anthropic/claude-sonnet-5-5` or `openai/gpt-5-4`. Claude models use the gateway's Anthropic Messages endpoint, other text models and embeddings use its OpenAI-compatible endpoints, and classification uses its Cloudflare Clef endpoint:
-
-```php
-$response = (new SalesCoach)->prompt('Analyze this sales transcript...', provider: 'laravel-cloud', model: 'openai/gpt-5-4');
-```
-
-Provider options set for `laravel-cloud` override those set for `anthropic` or `open-responses` on the matching endpoint. The gateway does not accept provider file IDs or remote file URLs, so attach file contents instead. Provider tools the gateway cannot run, such as web search, are skipped and logged as a warning.
-
 <a name="provider-support"></a>
 ### Provider Support
 
@@ -404,13 +391,13 @@ The AI SDK supports a variety of providers across its features. The following ta
 
 | Feature | Providers |
 |---|---|
-| Text | OpenAI, OpenAI Compatible, Open Responses, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter, Laravel Cloud |
+| Text | OpenAI, OpenAI Compatible, Open Responses, Anthropic, Gemini, Azure, Bedrock, Cohere, Groq, xAI, DeepSeek, Mistral, Ollama, OpenRouter |
 | Images | OpenAI, Gemini, xAI, Azure, Bedrock, OpenRouter |
 | TTS | OpenAI, ElevenLabs, Gemini, Mistral, OpenRouter |
 | STT | OpenAI, OpenAI Compatible, ElevenLabs, Groq, Mistral, Gemini, OpenRouter |
-| Embeddings | OpenAI, OpenAI Compatible, Gemini, Azure, Bedrock, Cohere, Mistral, Jina, VoyageAI, Ollama, OpenRouter, Laravel Cloud |
+| Embeddings | OpenAI, OpenAI Compatible, Gemini, Azure, Bedrock, Cohere, Mistral, Jina, VoyageAI, Ollama, OpenRouter |
 | Reranking | Cohere, Jina, VoyageAI, Bedrock, OpenRouter |
-| Classification | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter, Laravel Cloud |
+| Classification | OpenAI, OpenAI Compatible, Gemini, TypeSafe, OpenRouter |
 | Files | OpenAI, Anthropic, Gemini, Azure, OpenRouter |
 | Vector Stores | OpenAI, Gemini, Azure |
 
@@ -897,9 +884,7 @@ Bind your store to `Hypervel\Ai\Contracts\ConversationStore` in an application s
 <a name="conversation-partitions"></a>
 #### Conversation Partitions
 
-When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, the built-in database conversation store and models partition conversations by `tenant_id` and block writes on archived tenants and import shells. Their reads and writes require a current tenant (central use throws `TenantContextMissingException`), and you do not need to call `Ai::resolveConversationPartitionUsing()`. On a fresh installation, the stock migration creates the `tenant_id` columns, tenant-leading indexes, and composite same-tenant conversation foreign key without modification (requiring the `tenants` table on the same database connection). If your existing conversation tables are unpartitioned, convert those tables before switching layouts (see [Tenancy installation](/docs/{{version}}/tenancy#installation)).
-
-Without Tenancy, applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
+Applications that keep several accounts' conversations in the same tables may register a partition column and resolver during boot:
 
 ```php
 use Hypervel\Ai\Ai;
@@ -916,7 +901,7 @@ public function boot(): void
 
 Add the account ID to [Context](/docs/{{version}}/context) in your application's middleware before using conversations. Context carries it into queued jobs, including model restoration. The resolver may return an integer or string. Once partitioning is configured, a null or empty value throws instead of reading unpartitioned data. The database store and conversation models scope their reads and writes to that value. Partitioning does not replace authorization between users within the same account.
 
-Without Tenancy, the published migration is unpartitioned. Before running it, add your partition column to both tables, using the same type as your account key. Prepend it to each conversation and message lookup index. Reuse the migration's `$indexName` closure when naming indexes and foreign keys so names remain distinct and fit database limits. For UUID accounts, the relevant additions to the conversation table are:
+The published migration is unpartitioned. Before running it, add your partition column to both tables, using the same type as your account key. Prepend it to each conversation and message lookup index. Reuse the migration's `$indexName` closure when naming indexes and foreign keys so names remain distinct and fit database limits. For UUID accounts, the relevant additions to the conversation table are:
 
 ```php
 $table->uuid('account_id');
@@ -954,8 +939,6 @@ Without this capability, the SDK calls the store's conversation and message meth
 Resuming stored approvals additionally requires `ClaimsPendingApprovals`. Its `claimPendingApprovals` method must atomically claim the paused turn matching the exact pending tool-call IDs, returning an `ApprovalClaim` or null if unavailable. Its `recordApprovalResult` method must verify that claim and durably merge each outcome before the next approved tool runs. During completion or failure, use `AgentPrompt::approvalClaim()` to settle the same owned turn without losing recorded results, then clear the claim. Never automatically reclaim work just because it is old. See [human tool approval](#human-tool-approval) for interruption and retry behavior.
 
 Stores without `ClaimsPendingApprovals` still support ordinary conversations, but stored approval resumption throws before executing tools. When resuming from caller-supplied history without a store, your application must prevent duplicate submissions itself.
-
-When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, independent `ConversationStore` backends do not inherit the built-in database store's partitioning or write checks. Require a current tenant, scope reads and writes to it, and call `Tenancy::ensureTenantWriteAllowed()` before writes (see [adding Tenancy support](/docs/{{version}}/tenancy#package-development)).
 
 <a name="migrating-conversation-data"></a>
 #### Migrating Conversation Data
@@ -1958,7 +1941,7 @@ The agent receives a `LoadSkill` tool that lists each skill's name and descripti
 
 Provider tools are special tools implemented natively by AI providers, offering capabilities like web searching, URL fetching, and file searching. Unlike regular tools, provider tools are executed by the provider itself rather than your application.
 
-Provider tools can be returned by your agent's `tools` method.
+Return provider tools from your agent's `tools` method. Hypervel skips unsupported provider tools and logs a warning. If the provider doesn't support [deferred tool loading](#deferred-tool-loading), Hypervel sends the tools wrapped by `ToolSearch` as regular tools.
 
 <a name="web-search"></a>
 #### Web Search
@@ -3403,15 +3386,6 @@ Ai::resolveEmbeddingsCacheScopeUsing(function (): ?string {
 
 The scope is resolved for each generation attempt that uses caching. Returning null allows accounts using the same provider configuration to share cached embeddings; an empty string is invalid. If your application requires an account for every operation, throw when it is missing instead of returning null. Scope values must remain stable across workers that share a cache. Credentials are hashed, not written into cache keys.
 
-When [Hypervel Tenancy](/docs/{{version}}/tenancy#ai-sdk) is enabled, cached embeddings automatically include the active tenant alongside any application cache scope. To share a cached embedding for common content across tenants while preserving provider configuration and any application cache scope, call `cacheAcrossTenants`:
-
-```php
-$response = Embeddings::for(['Shared product documentation.'])
-    ->cache(seconds: 3600)
-    ->cacheAcrossTenants()
-    ->generate();
-```
-
 <a name="reranking"></a>
 ## Reranking
 
@@ -3552,7 +3526,7 @@ $result->meta->provider;
 <a name="classifying-images"></a>
 ### Classifying Images
 
-When using the OpenAI, OpenAI-compatible, Gemini, TypeSafe, OpenRouter, or Laravel Cloud providers, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
+When using the OpenAI, OpenAI-compatible, Gemini, TypeSafe, or OpenRouter providers, images may be classified alongside the given content by passing them as the second argument to the `of` method. Images may be created using the same [file classes used for attachments](#attachments):
 
 ```php
 use Hypervel\Ai\Classification;

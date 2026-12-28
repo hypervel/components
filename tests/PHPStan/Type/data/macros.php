@@ -8,13 +8,8 @@ use App\MacroableWithOwnCall;
 use App\Post;
 use App\PostBuilder;
 use App\User;
-use Hypervel\ActivityLog\Facades\ActivityLog;
-use Hypervel\ActivityLog\Support\ActivityLogger;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
-use Hypervel\ClickHouse\ClickHouseManager;
-use Hypervel\ClickHouse\Connection as ClickHouseConnection;
-use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\Console\Scheduling\PendingEventAttributes;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
@@ -62,7 +57,7 @@ use stdClass;
 use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertVariableCertainty;
 
-function test(CacheManager $cache, ClickHouseManager $clickHouse): void
+function test(CacheManager $cache): void
 {
     try {
         Request::validate([]);
@@ -103,7 +98,6 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
     assertType('string', Str::asciiAliasMacro(''));
 
     assertType('mixed', Cache::rememberIf(true, 'key', 60, fn () => 'value'));
-    assertType('Hypervel\ClickHouse\Query\Builder', ClickHouse::eventsQuery());
     assertType('string', Feature::featureName('search'));
     assertType('Hypervel\Mail\PendingMail', Mail::toAdmin());
     assertType('string', Session::sessionName());
@@ -140,16 +134,8 @@ function test(CacheManager $cache, ClickHouseManager $clickHouse): void
         assertType(RedisConnection::class, $this);
     });
 
-    ActivityLog::macro('marked', function () {
-        assertType(ActivityLogger::class, $this);
-    });
-
     $cache->macro('cached', function () {
         assertType(CacheRepository::class, $this);
-    });
-
-    $clickHouse->macro('customQuery', function () {
-        assertType(ClickHouseConnection::class, $this);
     });
 
     assertType('5', User::accounts()->macroOnRelation());

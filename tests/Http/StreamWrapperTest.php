@@ -26,8 +26,10 @@ use XMLReader;
 use XMLWriter;
 
 use function array_values;
+use function fclose;
 use function feof;
 use function fflush;
+use function file_get_contents;
 use function fread;
 use function fseek;
 use function fstat;

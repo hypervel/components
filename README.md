@@ -43,7 +43,7 @@ Hypervel includes the features expected from a modern full-stack framework:
 - First-class [coroutines](https://hypervel.org/docs/coroutines) and [concurrent HTTP requests](https://hypervel.org/docs/http-client#concurrent-requests).
 - Persistent [database](https://hypervel.org/docs/database#connection-pooling) and [Redis](https://hypervel.org/docs/redis#connection-pooling) connection pools.
 - Coroutine-aware [testing](https://hypervel.org/docs/testing), with [Testbench](https://hypervel.org/docs/testbench) for package development.
-- [gRPC](https://hypervel.org/docs/grpc) and [custom server processes](https://hypervel.org/docs/server-processes).
+- [Custom server processes](https://hypervel.org/docs/server-processes).
 
 ## Laravel Compatibility
 
@@ -53,22 +53,14 @@ Moving an existing Laravel application or package to Hypervel is a deliberate po
 
 ## Project Direction
 
-Hypervel will continue to track and port Laravel features where they fit, while building features designed for Hypervel's runtime. Examples include:
+Hypervel includes features designed for its coroutine runtime and long-lived workers.
 
-- First-class [modular monolith support](https://hypervel.org/docs/modules) with self-contained Composer path-package modules wired by convention.
-- Integrated [framework-level multi-tenancy](https://hypervel.org/docs/tenancy) with coroutine-scoped isolation across Eloquent, queues, sessions, authentication, cache, broadcasting, and rate limiters.
 - [Native WebSocket support](https://hypervel.org/docs/websockets), integrated with Hypervel's routing, middleware, dependency injection, and events.
-- [Reverb powered by Swoole's built-in WebSocket server](https://hypervel.org/docs/reverb), running alongside your application with no separate deployment and scaling across multiple workers.
 - Coroutine-aware [PHPStan static analysis](https://hypervel.org/docs/static-analysis), combining framework model and container analysis with checks for coroutine and long-running worker safety.
-- A [transactional queue outbox](https://hypervel.org/docs/queue-outbox) that stores jobs in the same transaction as your database changes, so they survive an application crash or queue outage after commit.
-- [gRPC client and server support](https://hypervel.org/docs/grpc).
-- [OpenTelemetry integration](https://hypervel.org/docs/opentelemetry) for metrics, traces, and logs.
-- First-party [ClickHouse database support](https://hypervel.org/docs/clickhouse) with pooled HTTP connections, streaming queries and ingestion, analytical query builder clauses, Eloquent models, migrations, and cluster-aware schema management.
-- [API integrations and SDKs](https://hypervel.org/docs/saloon), built on Hypervel's HTTP client with coroutine concurrency, caching, rate limiting, and Telescope support.
 - [Typed data objects](https://hypervel.org/docs/data-objects) integrated with request validation, Eloquent, HTTP responses, and contextual dependency injection.
 - [Role and permission management](https://hypervel.org/docs/permission) integrated with Hypervel's authorization system, with explicit allow and deny permissions and tenant partitioning.
 - Authentication caching for [user lookups](https://hypervel.org/docs/authentication#user-lookup-cache), [Sanctum tokens](https://hypervel.org/docs/sanctum#token-caching), and [Passport tokens and clients](https://hypervel.org/docs/passport#token-and-client-caching).
-- A [Redis session system with user-session management](https://hypervel.org/docs/session#managing-user-sessions).
+- A [native Redis session driver](https://hypervel.org/docs/session#redis).
 - A dedicated [rate limiter](https://hypervel.org/docs/rate-limiting).
 - [Layered cache stores](https://hypervel.org/docs/cache#building-cache-stacks).
 - [Dual-mode Redis cache tags](https://hypervel.org/docs/cache#redis-tag-modes).
@@ -81,7 +73,7 @@ Built-in integration with [SonicStack](https://sonicstack.io) is also planned. S
 
 ## Requirements
 
-Hypervel 0.4 requires PHP 8.5 or later and the official Swoole extension 6.3.2 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
+Hypervel 0.4 requires PHP 8.5 or later and the official Swoole extension 6.3.3 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
 
 See the [installation documentation](https://hypervel.org/docs/installation#requirements) for the complete list of required PHP extensions and setup instructions.
 

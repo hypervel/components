@@ -20,6 +20,7 @@ use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function fclose;
 use function fwrite;
 use function hex2bin;
 

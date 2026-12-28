@@ -28,6 +28,7 @@ use function array_fill;
 use function array_map;
 use function count;
 use function dirname;
+use function fclose;
 use function ftell;
 use function implode;
 use function is_resource;

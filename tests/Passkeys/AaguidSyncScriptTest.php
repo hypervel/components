@@ -7,13 +7,16 @@ namespace Hypervel\Tests\Passkeys;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
-use Hypervel\Yaml\Yaml;
 use RuntimeException;
+use Symfony\Component\Yaml\Yaml;
 
 use function array_column;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function glob;
+use function mkdir;
 use function publishAaguids;
 
 require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
@@ -74,9 +77,7 @@ class AaguidSyncScriptTest extends TestCase
 
     public function testTheSynchronizationWorkflowTargetsTheDefaultBranch(): void
     {
-        $workflow = Yaml::parse(
-            (string) file_get_contents(dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml'),
-        );
+        $workflow = Yaml::parseFile(dirname(__DIR__, 2) . '/.github/workflows/sync-passkeys-aaguids.yml');
         $steps = array_column($workflow['jobs']['synchronize']['steps'], null, 'name');
         $defaultBranch = '${{ github.event.repository.default_branch }}';
         $script = 'src/passkeys/scripts/sync-aaguids.php';
@@ -85,7 +86,7 @@ class AaguidSyncScriptTest extends TestCase
         $this->assertArrayHasKey('workflow_dispatch', $workflow['on']);
         $this->assertSame(['contents' => 'write', 'pull-requests' => 'write'], $workflow['permissions']);
         $this->assertSame(
-            'ghcr.io/hypervel/components-ci:php8.5-swoole6.3.2',
+            'ghcr.io/hypervel/components-ci:php8.5-swoole6.3.3',
             $workflow['jobs']['synchronize']['container']['image'],
         );
         $this->assertSame($defaultBranch, $steps['Checkout default branch']['with']['ref']);

@@ -103,7 +103,7 @@ class ComponentMakeCommand extends GeneratorCommand
 
         return str_replace(
             ['DummyView', '{{ view }}'],
-            'view(\'' . $this->qualifyView($this->getView()) . '\')',
+            'view(\'' . $this->getView() . '\')',
             parent::buildClass($name)
         );
     }

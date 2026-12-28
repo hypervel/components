@@ -19,7 +19,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function file_get_contents;
 use function ini_set;
+use function mkdir;
 
 class SafeCallerTest extends TestCase
 {

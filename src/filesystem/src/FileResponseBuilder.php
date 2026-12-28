@@ -19,6 +19,7 @@ use Throwable;
 
 use function array_key_exists;
 use function basename;
+use function fclose;
 use function feof;
 use function fread;
 use function is_array;

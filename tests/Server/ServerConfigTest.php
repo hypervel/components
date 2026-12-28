@@ -61,12 +61,12 @@ class ServerConfigTest extends TestCase
         $config = new ServerConfig([
             'servers' => [
                 'http' => ['type' => ServerInterface::SERVER_HTTP],
-                'grpc' => ['type' => ServerInterface::SERVER_HTTP],
+                'api' => ['type' => ServerInterface::SERVER_HTTP],
             ],
         ]);
 
         $this->assertSame(
-            ['http', 'grpc'],
+            ['http', 'api'],
             array_map(
                 static fn (Port $port): string => $port->getName(),
                 $config->getServers(),
@@ -79,12 +79,12 @@ class ServerConfigTest extends TestCase
         $config = new ServerConfig([
             'servers' => [
                 ['name' => 'http', 'type' => ServerInterface::SERVER_HTTP],
-                ['name' => 'grpc', 'type' => ServerInterface::SERVER_HTTP],
+                ['name' => 'api', 'type' => ServerInterface::SERVER_HTTP],
             ],
         ]);
 
         $this->assertSame(
-            ['http', 'grpc'],
+            ['http', 'api'],
             array_map(
                 static fn (Port $port): string => $port->getName(),
                 $config->getServers(),
@@ -108,7 +108,7 @@ class ServerConfigTest extends TestCase
     public function testDuplicateServerNameIsRejected(array $servers): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Server name [grpc] is duplicated.');
+        $this->expectExceptionMessageIs('Server name [api] is duplicated.');
 
         new ServerConfig(['servers' => $servers]);
     }
@@ -117,12 +117,12 @@ class ServerConfigTest extends TestCase
     {
         return [
             'associative then explicit' => [[
-                'grpc' => ['type' => ServerInterface::SERVER_HTTP],
-                ['name' => 'grpc', 'type' => ServerInterface::SERVER_HTTP],
+                'api' => ['type' => ServerInterface::SERVER_HTTP],
+                ['name' => 'api', 'type' => ServerInterface::SERVER_HTTP],
             ]],
             'explicit then associative' => [[
-                ['name' => 'grpc', 'type' => ServerInterface::SERVER_HTTP],
-                'grpc' => ['type' => ServerInterface::SERVER_HTTP],
+                ['name' => 'api', 'type' => ServerInterface::SERVER_HTTP],
+                'api' => ['type' => ServerInterface::SERVER_HTTP],
             ]],
         ];
     }
@@ -134,21 +134,21 @@ class ServerConfigTest extends TestCase
                 'http' => ['type' => ServerInterface::SERVER_HTTP],
             ],
         ]);
-        $grpc = Port::build([
-            'name' => 'grpc',
+        $api = Port::build([
+            'name' => 'api',
             'type' => ServerInterface::SERVER_HTTP,
         ]);
 
-        $config->addServer($grpc);
+        $config->addServer($api);
 
-        $this->assertSame(['http', 'grpc'], array_map(
+        $this->assertSame(['http', 'api'], array_map(
             static fn (Port $port): string => $port->getName(),
             $config->getServers(),
         ));
 
-        $config->setServers([$grpc]);
+        $config->setServers([$api]);
 
-        $this->assertSame([$grpc], $config->getServers());
+        $this->assertSame([$api], $config->getServers());
     }
 
     #[DataProvider('invalidAddedServers')]
@@ -203,7 +203,7 @@ class ServerConfigTest extends TestCase
                 'Config server.servers not exist.',
             ],
             'non-port' => [
-                [['name' => 'grpc']],
+                [['name' => 'api']],
                 'Server configurations must contain Port instances.',
             ],
             'empty name' => [
@@ -212,10 +212,10 @@ class ServerConfigTest extends TestCase
             ],
             'duplicate name' => [
                 [
-                    Port::build(['name' => 'grpc', 'type' => ServerInterface::SERVER_HTTP]),
-                    Port::build(['name' => 'grpc', 'type' => ServerInterface::SERVER_HTTP]),
+                    Port::build(['name' => 'api', 'type' => ServerInterface::SERVER_HTTP]),
+                    Port::build(['name' => 'api', 'type' => ServerInterface::SERVER_HTTP]),
                 ],
-                'Server name [grpc] is duplicated.',
+                'Server name [api] is duplicated.',
             ],
         ];
     }

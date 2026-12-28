@@ -16,6 +16,7 @@ use Hypervel\Tests\TestCase;
 
 use function chdir;
 use function getcwd;
+use function mkdir;
 use function touch;
 
 class SupportNodePackageManagerTest extends TestCase

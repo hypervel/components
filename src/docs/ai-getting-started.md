@@ -26,4 +26,4 @@ To let AI clients read your application's data or take actions for your users, u
 <a name="building-a-new-agent"></a>
 ## Building a New Agent
 
-For a new agent, [create a Hypervel application](/docs/{{version}}/installation#creating-an-application), [install the AI SDK](/docs/{{version}}/ai-sdk#installation), and follow the [agent guide](/docs/{{version}}/ai-sdk#agents) to define its instructions and tools. If your application needs a web frontend and authentication, you may start from a [starter kit](/docs/{{version}}/starter-kits).
+For a new agent, [create a Hypervel application](/docs/{{version}}/installation#creating-an-application), [install the AI SDK](/docs/{{version}}/ai-sdk#installation), and follow the [agent guide](/docs/{{version}}/ai-sdk#agents) to define its instructions and tools.

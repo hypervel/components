@@ -12,7 +12,6 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 
 use function array_merge_recursive;
@@ -221,8 +220,7 @@ class EventServiceProvider extends ServiceProvider
      * Get the listener directories that should be used to discover events.
      *
      * These are the configured paths, or the application's Listeners directory when
-     * none are configured, followed by the added paths and the Listeners directory
-     * of every enabled module.
+     * none are configured, followed by the added paths.
      *
      * @return iterable<int, string>
      */
@@ -232,12 +230,6 @@ class EventServiceProvider extends ServiceProvider
             ...(static::$eventDiscoveryPaths ?: [$this->app->path('Listeners')]),
             ...static::$addedEventDiscoveryPaths,
         ];
-
-        foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-            if (is_dir($path = $module->sourcePath('Listeners'))) {
-                $paths[] = $path;
-            }
-        }
 
         return array_values(array_unique($paths));
     }

@@ -17,13 +17,18 @@ use RuntimeException;
 use function array_keys;
 use function array_unique;
 use function array_values;
+use function chmod;
 use function dirname;
+use function fclose;
+use function fileperms;
 use function implode;
 use function in_array;
 use function is_dir;
+use function mkdir;
 use function sprintf;
 use function str_replace;
 use function uniqid;
+use function unlink;
 
 class StorageIsWritable extends Diagnostic implements Fixable
 {

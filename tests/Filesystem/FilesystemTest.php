@@ -22,13 +22,16 @@ use Symfony\Component\Process\Process;
 
 use function base_convert;
 use function basename;
+use function chmod;
 use function copy;
 use function dirname;
 use function escapeshellarg;
 use function exec;
 use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
+use function fileperms;
 use function ftruncate;
 use function function_exists;
 use function get_error_handler;
@@ -38,18 +41,19 @@ use function glob;
 use function hex2bin;
 use function Hypervel\Coroutine\go;
 use function Hypervel\Coroutine\parallel;
-use function Hypervel\Grpc\Resources\Proto\publishGrpcHealthProtocolFile;
 use function is_dir;
 use function is_link;
 use function is_writable;
 use function json_encode;
 use function mb_strlen;
 use function min;
+use function mkdir;
 use function posix_geteuid;
 use function publishAaguids;
 use function readlink;
 use function realpath;
 use function restore_error_handler;
+use function scandir;
 use function set_error_handler;
 use function sort;
 use function sprintf;
@@ -65,6 +69,7 @@ use function symlink;
 use function sys_get_temp_dir;
 use function touch;
 use function umask;
+use function unlink;
 use function var_export;
 
 class FilesystemTest extends TestCase
@@ -217,7 +222,6 @@ class FilesystemTest extends TestCase
     }
 
     #[TestWith(['filesystem'])]
-    #[TestWith(['grpc'])]
     #[TestWith(['passkeys'])]
     public function testAtomicPublicationRejectsFallbackToAnotherFilesystem(string $publisher): void
     {
@@ -225,7 +229,6 @@ class FilesystemTest extends TestCase
             $this->markTestSkipped('A second writable filesystem is required.');
         }
 
-        require_once dirname(__DIR__, 2) . '/src/grpc/resources/proto/sync-health-protocol.php';
         require_once dirname(__DIR__, 2) . '/src/passkeys/scripts/sync-aaguids.php';
 
         $directory = '/dev/shm/' . basename($this->tempDir);
@@ -234,7 +237,6 @@ class FilesystemTest extends TestCase
         $files = new Filesystem;
         [$publish, $prefix] = match ($publisher) {
             'filesystem' => [$files->replace(...), $name],
-            'grpc' => [publishGrpcHealthProtocolFile(...), '.grpc-health-'],
             'passkeys' => [publishAaguids(...), '.aaguids-'],
         };
 

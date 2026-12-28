@@ -18,7 +18,9 @@ use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function chmod;
 use function dirname;
+use function fileperms;
 
 class StubPublishCommandTest extends TestCase
 {
@@ -58,17 +60,6 @@ class StubPublishCommandTest extends TestCase
             $this->filesystem->get($this->source),
             $this->filesystem->get($this->stubsPath . '/class.stub')
         );
-    }
-
-    public function testItPublishesModuleStubs(): void
-    {
-        $this->app->make(Dispatcher::class)->forget(PublishingStubs::class);
-
-        $this->artisan('stub:publish')
-            ->assertSuccessful();
-
-        $this->assertFileExists($this->stubsPath . '/module.composer.stub');
-        $this->assertFileExists($this->stubsPath . '/module.routes.stub');
     }
 
     public function testPassiveObserverDoesNotCausePublishingStubsEventToDispatch(): void

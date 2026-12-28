@@ -53,8 +53,6 @@ class BroadcastingInstallCommand extends Command
     protected ?string $signature = 'install:broadcasting
                     {--composer=global : Absolute path to the Composer binary which should be used to install packages}
                     {--force : Overwrite any existing broadcasting routes file}
-                    {--without-reverb : Do not prompt to install Hypervel Reverb}
-                    {--reverb : Install Hypervel Reverb as the default broadcaster}
                     {--pusher : Install Pusher as the default broadcaster}
                     {--ably : Install Ably as the default broadcaster}
                     {--mercure : Install Mercure as the default broadcaster}
@@ -92,11 +90,13 @@ class BroadcastingInstallCommand extends Command
      */
     public function handle(): void
     {
-        if ($this->call('config:publish', ['name' => 'broadcasting']) !== self::SUCCESS) {
+        $files = $this->hypervel->make(Filesystem::class);
+
+        if (! $files->exists($this->hypervel->configPath('broadcasting.php'))
+            && $this->call('config:publish', ['name' => 'broadcasting']) !== self::SUCCESS) {
             throw new RuntimeException('Unable to publish the broadcasting configuration file.');
         }
 
-        $files = $this->hypervel->make(Filesystem::class);
         $broadcastingRoutesPath = $this->hypervel->basePath('routes/channels.php');
 
         // Install channel routes file...
@@ -131,11 +131,7 @@ class BroadcastingInstallCommand extends Command
         $this->installDriverPackages();
         $this->collectDriverConfig();
 
-        if ($this->driver !== 'reverb') {
-            Env::writeVariable('BROADCAST_CONNECTION', $this->driver, $this->hypervel->environmentFilePath(), true);
-        }
-
-        $this->installReverb();
+        Env::writeVariable('BROADCAST_CONNECTION', $this->driver, $this->hypervel->environmentFilePath(), true);
 
         if ($this->isUsingSupportedFramework()) {
             // If this is a supported framework, we will use the framework-specific Echo helpers...
@@ -146,11 +142,6 @@ class BroadcastingInstallCommand extends Command
                 $files->ensureDirectoryExists($this->hypervel->resourcePath('js'));
 
                 $stubPath = __DIR__ . '/stubs/echo-js-' . $this->driver . '.stub';
-
-                if (! $files->exists($stubPath)) {
-                    $stubPath = __DIR__ . '/stubs/echo-js-reverb.stub';
-                }
-
                 $files->replace($echoScriptPath, $files->get($stubPath));
             }
 
@@ -396,8 +387,8 @@ class BroadcastingInstallCommand extends Command
     {
         $files = $this->hypervel->make(Filesystem::class);
 
-        // Laravel also configures @laravel/echo-vue in app.ts or app.js. Hypervel only ships
-        // a React starter kit, so Vue apps use the standard echo.js setup instead.
+        // Laravel also configures @laravel/echo-vue in app.ts or app.js.
+        // Vue apps use the standard echo.js setup in Hypervel.
         $filePaths = [
             $this->hypervel->resourcePath('js/app.tsx'),
             $this->hypervel->resourcePath('js/app.jsx'),
@@ -453,34 +444,6 @@ class BroadcastingInstallCommand extends Command
         }
 
         $this->components->info('Echo configuration added to [' . basename($filePath) . '].');
-    }
-
-    /**
-     * Install Hypervel Reverb into the application if desired.
-     */
-    protected function installReverb(): void
-    {
-        if ($this->driver !== 'reverb') {
-            return;
-        }
-
-        $installed = InstalledVersions::isInstalled('hypervel/reverb');
-        $configure = ! $this->option('without-reverb')
-            && ($installed || confirm('Would you like to install Hypervel Reverb?', default: true));
-
-        if ($configure && ! $installed) {
-            $this->requireComposerPackages((string) $this->option('composer'), [
-                'hypervel/reverb:^0.4',
-            ], (bool) $this->option('pretend'));
-        }
-
-        if ($configure && ! $this->option('pretend')) {
-            $this->runInstallationCommand(['reverb:install']);
-
-            return;
-        }
-
-        Env::writeVariable('BROADCAST_CONNECTION', 'reverb', $this->hypervel->environmentFilePath(), true);
     }
 
     /**
@@ -555,12 +518,10 @@ class BroadcastingInstallCommand extends Command
     protected function resolveDriver(): string
     {
         return match (true) {
-            $this->option('reverb') => 'reverb',
             $this->option('pusher') => 'pusher',
             $this->option('ably') => 'ably',
             $this->option('mercure') => 'mercure',
             default => select('Which broadcasting driver would you like to use?', [
-                'reverb' => 'Hypervel Reverb',
                 'pusher' => 'Pusher',
                 'ably' => 'Ably',
                 'mercure' => 'Mercure',

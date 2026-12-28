@@ -8,6 +8,7 @@ use Hypervel\Tests\TestCase;
 use Hypervel\View\ViewServiceProvider;
 use JsonException;
 
+use function file_get_contents;
 use function json_decode;
 use function trim;
 

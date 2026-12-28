@@ -21,7 +21,9 @@ use function strlen;
 use function strpos;
 use function substr;
 use function sys_get_temp_dir;
+use function tempnam;
 use function touch;
+use function unlink;
 
 class FindDriver extends AbstractDriver
 {

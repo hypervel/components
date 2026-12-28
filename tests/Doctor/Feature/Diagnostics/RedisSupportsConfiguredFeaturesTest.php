@@ -30,7 +30,6 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'cache.default' => 'array',
             'queue.default' => 'sync',
             'session.driver' => 'file',
-            'session.track_user_sessions' => false,
         ]);
     }
 
@@ -56,15 +55,17 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
 
     #[RequiresPhpExtension('redis', '>=' . RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION)]
     #[DataProvider('activeFeatures')]
-    public function testOnlyChecksServersForActiveHashFieldFeatures(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false $cacheConnection = 'data'): void
+    public function testOnlyChecksServersForActiveHashFieldFeatures(TagMode|string $mode, bool $secondCache, array $servers, string $status, string|false $cacheConnection = 'data'): void
     {
         config([
             'cache.default' => 'stack',
-            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['array', 'feature-cache']],
+            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['array', 'feature-cache', 'secondary']],
             'cache.stores.feature-cache' => ['driver' => 'redis', 'connection' => $cacheConnection, 'lock_connection' => 'locks', 'tag_mode' => $mode],
             'session.driver' => 'redis',
             'session.connection' => 'data',
-            'session.track_user_sessions' => $trackSessions,
+            'cache.stores.secondary' => $secondCache
+                ? ['driver' => 'redis', 'connection' => 'data', 'tag_mode' => 'any']
+                : ['driver' => 'array'],
         ]);
         $this->redisInfo($servers);
 
@@ -91,8 +92,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'any-tag cache' => ['any', false, ['data' => ['redis_version' => '7.4.0']], 'fail'],
             'enum any-tag cache' => [TagMode::Any, false, ['data' => ['redis_version' => '8.0.0']], 'pass'],
             'empty cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0']], 'pass', ''],
-            'invalid cache and unsupported session' => ['any', true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
-            'session tracking' => ['all', true, ['data' => ['redis_version' => '7.4.0']], 'fail'],
+            'invalid cache and unsupported cache' => ['any', true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
             'shared feature connection on Valkey' => ['any', true, ['data' => ['valkey_version' => '9.0.0', 'redis_version' => '7.2.0']], 'pass'],
             'no hash-field features' => ['all', false, [], 'pass'],
         ];
@@ -116,8 +116,11 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     #[RequiresPhpExtension('redis', '>=' . RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION)]
     public function testUnknownServerVersionCannotEstablishFeatureSupport(): void
     {
-        config(['session.driver' => 'redis', 'session.connection' => null, 'session.track_user_sessions' => true]);
-        $this->redisInfo(['session' => []]);
+        config([
+            'cache.default' => 'features',
+            'cache.stores.features' => ['driver' => 'redis', 'connection' => 'data', 'tag_mode' => 'any'],
+        ]);
+        $this->redisInfo(['data' => []]);
 
         $result = (new RedisSupportsConfiguredFeatures)->check();
 

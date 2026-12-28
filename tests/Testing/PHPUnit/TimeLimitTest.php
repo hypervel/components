@@ -12,6 +12,7 @@ use Symfony\Component\Process\Process;
 
 use function dirname;
 use function file;
+use function mkdir;
 
 class TimeLimitTest extends TestCase
 {

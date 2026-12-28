@@ -29,9 +29,9 @@ LARAVEL_BRIDGE_QUEUE=true
 ```
 
 > [!NOTE]
-> The bridge applies to **all queue connections** in your Hypervel application. Use the same setting for every Hypervel process that shares those queues, including dispatchers, workers, outbox relays, and Artisan commands.
+> The bridge applies to **all queue connections** in your Hypervel application. Use the same setting for every Hypervel process that shares those queues, including dispatchers, workers, and Artisan commands.
 >
-> Before changing the setting, stop dispatching new jobs and finish processing pending and delayed jobs, outbox messages, and any failed jobs you intend to retry. Then stop workers and relays through your process manager since `queue:restart` uses a different cache key when the bridge is enabled.
+> Before changing the setting, stop dispatching new jobs and finish processing pending and delayed jobs, and any failed jobs you intend to retry. Then stop workers through your process manager since `queue:restart` uses a different cache key when the bridge is enabled.
 
 You may also publish the `laravel-bridge.php` configuration file using the `vendor:publish` Artisan command.
 

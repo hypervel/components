@@ -77,6 +77,8 @@ use function array_unique;
 use function Aws\serialize;
 use function basename;
 use function dirname;
+use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function fwrite;
@@ -88,10 +90,12 @@ use function is_resource;
 use function json_encode;
 use function putenv;
 use function rewind;
+use function rmdir;
 use function spl_object_id;
 use function stream_get_contents;
 use function strlen;
 use function time;
+use function unlink;
 
 enum FilesystemTestStringBackedDisk: string
 {

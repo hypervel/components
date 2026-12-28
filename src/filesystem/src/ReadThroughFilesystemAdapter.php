@@ -18,6 +18,7 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\Visibility;
 use Throwable;
 
+use function fclose;
 use function is_resource;
 use function rewind;
 use function stream_copy_to_stream;

@@ -36,20 +36,11 @@ class Passkeys
     /** @var null|Closure(Request, PasskeyUser, Passkey): bool */
     private static ?Closure $authorizeLoginUsing = null;
 
-    /** @var null|Closure(Request, PasskeyUser, Passkey): bool */
-    private static ?Closure $restrictLoginUsing = null;
-
     /** @var null|Closure(Request): string */
     private static ?Closure $relyingPartyIdResolver = null;
 
-    /** @var null|Closure(Request): ?string */
-    private static ?Closure $defaultRelyingPartyIdResolver = null;
-
     /** @var null|Closure(): iterable<int, string> */
     private static ?Closure $allowedOriginsUsing = null;
-
-    /** @var null|Closure(Request): ?list<string> */
-    private static ?Closure $defaultAllowedOriginsResolver = null;
 
     /** @var null|Closure(Request): (null|string) */
     private static ?Closure $redirectUsingCallback = null;
@@ -81,18 +72,6 @@ class Passkeys
             return $configured;
         }
 
-        if (self::$defaultRelyingPartyIdResolver instanceof Closure && $request instanceof Request) {
-            $resolved = (self::$defaultRelyingPartyIdResolver)($request);
-
-            if ($resolved !== null) {
-                if ($resolved === '') {
-                    throw new RuntimeException("Passkey relying party ID resolver returned no value for host [{$request->getHost()}].");
-                }
-
-                return $resolved;
-            }
-        }
-
         $appUrl = self::config()->nullableString('app.url');
         $relyingPartyId = $appUrl === null ? null : parse_url($appUrl, PHP_URL_HOST);
 
@@ -121,34 +100,18 @@ class Passkeys
     }
 
     /**
-     * Register an internal fallback callback to resolve the relying party ID when unconfigured.
-     *
-     * The callback persists in static state for the worker lifetime and applies only when neither
-     * resolveRelyingPartyIdUsing() nor explicit passkeys.relying_party_id config is set.
-     *
-     * @internal
-     *
-     * @param null|(Closure(Request): ?string) $callback
-     */
-    #[BootOnly]
-    public static function resolveDefaultRelyingPartyIdUsing(?Closure $callback): void
-    {
-        self::$defaultRelyingPartyIdResolver = $callback;
-    }
-
-    /**
      * Get the origins allowed to complete WebAuthn ceremonies.
      *
      * @return list<string>
      */
     public static function allowedOrigins(): array
     {
-        $request = RequestContext::getOrNull();
-
         if (self::$allowedOriginsUsing instanceof Closure) {
             $origins = self::filterOrigins((self::$allowedOriginsUsing)());
 
             if ($origins === []) {
+                $request = RequestContext::getOrNull();
+
                 throw new RuntimeException(
                     $request instanceof Request
                         ? "Passkey allowed origins resolver returned no values for host [{$request->getHost()}]."
@@ -169,20 +132,6 @@ class Passkeys
             }
 
             return $origins;
-        }
-
-        if (self::$defaultAllowedOriginsResolver instanceof Closure && $request instanceof Request) {
-            $resolved = (self::$defaultAllowedOriginsResolver)($request);
-
-            if ($resolved !== null) {
-                $origins = self::filterOrigins($resolved);
-
-                if ($origins === []) {
-                    throw new RuntimeException("Passkey allowed origins resolver returned no values for host [{$request->getHost()}].");
-                }
-
-                return $origins;
-            }
         }
 
         $appUrl = self::config()->nullableString('app.url');
@@ -211,33 +160,11 @@ class Passkeys
     }
 
     /**
-     * Register an internal fallback callback to resolve allowed origins when unconfigured.
-     *
-     * The callback persists in static state for the worker lifetime and applies only when neither
-     * allowedOriginsUsing() nor explicit passkeys.allowed_origins config is set.
-     *
-     * @internal
-     *
-     * @param null|(Closure(Request): ?list<string>) $callback
-     */
-    #[BootOnly]
-    public static function resolveDefaultAllowedOriginsUsing(?Closure $callback): void
-    {
-        self::$defaultAllowedOriginsResolver = $callback;
-    }
-
-    /**
      * Determine if allowed origins are resolved dynamically rather than from static configuration.
      */
     public static function hasDynamicAllowedOrigins(): bool
     {
-        if (self::$allowedOriginsUsing instanceof Closure) {
-            return true;
-        }
-
-        return RequestContext::has()
-            && self::$defaultAllowedOriginsResolver instanceof Closure
-            && self::config()->nullableArray('passkeys.allowed_origins', null) === null;
+        return self::$allowedOriginsUsing instanceof Closure;
     }
 
     /**
@@ -297,21 +224,6 @@ class Passkeys
     }
 
     /**
-     * Register an internal callback to restrict passkey logins after application authorization.
-     *
-     * The callback persists in static state for the worker lifetime and affects every subsequent passkey login.
-     *
-     * @internal
-     *
-     * @param null|(Closure(Request, PasskeyUser, Passkey): bool) $callback
-     */
-    #[BootOnly]
-    public static function restrictLoginUsing(?Closure $callback): void
-    {
-        self::$restrictLoginUsing = $callback;
-    }
-
-    /**
      * Determine if a passkey-verified user should be allowed to log in.
      */
     public static function allowsLogin(Request $request, Passkey $passkey): bool
@@ -322,21 +234,8 @@ class Passkeys
             return false;
         }
 
-        if (
-            self::$authorizeLoginUsing instanceof Closure
-            && ! (bool) (self::$authorizeLoginUsing)($request, $user, $passkey)
-        ) {
-            return false;
-        }
-
-        if (
-            self::$restrictLoginUsing instanceof Closure
-            && ! (self::$restrictLoginUsing)($request, $user, $passkey)
-        ) {
-            return false;
-        }
-
-        return true;
+        return ! self::$authorizeLoginUsing instanceof Closure
+            || (bool) (self::$authorizeLoginUsing)($request, $user, $passkey);
     }
 
     /**
@@ -483,11 +382,8 @@ class Passkeys
         self::$passkeyModel = self::DEFAULT_PASSKEY_MODEL;
         self::$registersRoutes = self::DEFAULT_REGISTERS_ROUTES;
         self::$authorizeLoginUsing = null;
-        self::$restrictLoginUsing = null;
         self::$relyingPartyIdResolver = null;
-        self::$defaultRelyingPartyIdResolver = null;
         self::$allowedOriginsUsing = null;
-        self::$defaultAllowedOriginsResolver = null;
         self::$redirectUsingCallback = null;
     }
 }

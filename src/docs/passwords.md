@@ -16,9 +16,6 @@
 
 Most web applications provide a way for users to reset their forgotten passwords. Rather than forcing you to re-implement this by hand for every application you create, Hypervel provides convenient services for sending password reset links and secure resetting passwords.
 
-> [!NOTE]
-> Want to get started fast? Install a Hypervel [application starter kit](/docs/{{version}}/starter-kits) in a fresh Hypervel application. Hypervel's starter kits will take care of scaffolding your entire authentication system, including resetting forgotten passwords.
-
 <a name="configuration"></a>
 ### Configuration
 
@@ -156,7 +153,7 @@ The `sendResetLink` method returns a "status" slug. This status may be translate
 You may be wondering how Hypervel knows how to retrieve the user record from your application's database when calling the `Password` facade's `sendResetLink` method. The Hypervel password broker utilizes your authentication system's "user providers" to retrieve database records. The user provider used by the password broker is configured within the `passwords` configuration array of your `config/auth.php` configuration file. Bare `Password` calls use the broker declared by the current guard's `passwords` key; pass a name to `Password::broker()` to target another broker. To learn more about writing custom user providers, consult the [authentication documentation](/docs/{{version}}/authentication#adding-custom-user-providers).
 
 > [!NOTE]
-> When manually implementing password resets, you are required to define the contents of the views and routes yourself. If you would like scaffolding that includes all necessary authentication and verification logic, check out the [Hypervel application starter kits](/docs/{{version}}/starter-kits).
+> When manually implementing password resets, you are required to define the contents of the views and routes yourself.
 
 <a name="resetting-the-password"></a>
 ### Resetting the Password

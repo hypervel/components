@@ -16,6 +16,9 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
+use function chmod;
+use function fileperms;
+
 class GeneratorCommandTest extends TestCase
 {
     use VerifiesDoubles;
@@ -25,12 +28,6 @@ class GeneratorCommandTest extends TestCase
         config(['view.paths' => []]);
         $command = new GeneratorCommandStub;
         $command->setHypervel($this->app);
-
-        $input = Double::for(InputInterface::class)->strict();
-        $input->expects('getOption')->times(minimum: 1)
-            ->with('module')
-            ->returns(null);
-        $command->setTestInput($input);
 
         $this->assertSame(
             $this->app->basePath('resources/views/mail'),
@@ -132,9 +129,6 @@ class GeneratorCommandTest extends TestCase
         $input = Double::for(InputInterface::class)->strict();
         $input->expects('getOption')->times(minimum: 1)
             ->with('target-path')
-            ->returns(null);
-        $input->expects('getOption')->times(minimum: 1)
-            ->with('module')
             ->returns(null);
         $command->setTestInput($input);
 

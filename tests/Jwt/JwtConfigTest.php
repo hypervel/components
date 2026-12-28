@@ -17,6 +17,7 @@ use Hypervel\Tests\TestCase;
 use function array_fill_keys;
 use function array_key_exists;
 use function dirname;
+use function file_get_contents;
 use function getenv;
 use function putenv;
 

@@ -15,6 +15,7 @@ use Throwable;
 use function array_reverse;
 use function count;
 use function explode;
+use function file_get_contents;
 use function is_file;
 use function ltrim;
 use function mb_strlen;

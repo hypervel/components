@@ -25,6 +25,7 @@ use Swoole\Coroutine\CanceledException;
 use function array_map;
 use function array_sum;
 use function count;
+use function fclose;
 use function fwrite;
 use function Hypervel\Prompts\task;
 use function implode;

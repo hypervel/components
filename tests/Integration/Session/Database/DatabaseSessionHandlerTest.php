@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Auth\Guard;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\QueryExecuted;
@@ -16,8 +17,6 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Http\Request;
 use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\Store;
-use Hypervel\Session\UserSessionIdentity;
-use Hypervel\Session\UserSessions;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
@@ -27,6 +26,7 @@ use Hypervel\Tests\Integration\Database\DatabaseTestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 use function array_chunk;
@@ -38,7 +38,6 @@ use function json_decode;
 use function json_encode;
 use function serialize;
 use function spl_object_id;
-use function str_repeat;
 use function strtolower;
 use function time;
 use function unserialize;
@@ -49,10 +48,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
     use VerifiesDoubles;
 
     protected const string CURRENT_SESSION_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-
-    protected const string OTHER_SESSION_ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-
-    protected const string THIRD_SESSION_ID = 'cccccccccccccccccccccccccccccccccccccccc';
 
     public function testBasicReadWriteFunctionality(): void
     {
@@ -182,7 +177,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         $session = $connection->table('sessions')->first();
         $this->assertNull($session->user_agent);
         $this->assertNull($session->ip_address);
-        $this->assertNull($session->auth_provider);
         $this->assertNull($session->user_id);
     }
 
@@ -215,7 +209,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         $handler->beforeInsert = function () use ($connection): void {
             $connection->table('sessions')->insert([
                 'id' => self::CURRENT_SESSION_ID,
-                'auth_provider' => 'concurrent-provider',
                 'user_id' => 'concurrent-owner',
                 'payload' => base64_encode('concurrent payload'),
                 'last_activity' => CarbonImmutable::now()->getTimestamp(),
@@ -226,7 +219,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
 
         $session = $connection->table('sessions')->where('id', self::CURRENT_SESSION_ID)->first();
 
-        $this->assertNull($session->auth_provider);
         $this->assertNull($session->user_id);
         $this->assertSame('current payload', base64_decode($session->payload));
         $this->assertSame(1, $handler->readCount);
@@ -240,7 +232,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         Schema::create('invalid_sessions', function (Blueprint $table): void {
             $table->string('id')->primary();
             $table->string('user_id')->nullable();
-            $table->string('auth_provider')->nullable();
             $table->string('required_value');
             $table->longText('payload');
             $table->integer('last_activity');
@@ -271,25 +262,49 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         }
     }
 
-    public function testResolvedIdentityIsStoredAsAString(): void
+    #[DataProvider('userIdentifiers')]
+    public function testSelectedGuardIdentifierIsStoredAsANullableString(int|string|null $userId, ?string $expected): void
     {
-        $this->useGuardIdentity(42);
-
+        $this->useGuardIdentity($userId);
         $handler = $this->handler();
 
-        $this->assertTrue($handler->supportsUserSessionManagement());
-        $this->assertTrue($handler->write(self::CURRENT_SESSION_ID, 'authenticated payload'));
+        $this->assertTrue($handler->write(self::CURRENT_SESSION_ID, 'payload'));
         $this->assertSame(
-            'users',
-            DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('auth_provider'),
-        );
-        $this->assertSame(
-            '42',
-            DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('user_id'),
+            $expected,
+            DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->soleValue('user_id'),
         );
     }
 
-    public function testUnresolvedLiveWritePreservesItsLastProvenOwner(): void
+    /**
+     * Provide supported user identifiers and their stored values.
+     */
+    public static function userIdentifiers(): array
+    {
+        $uuid = '550e8400-e29b-41d4-a716-446655440000';
+        $ulid = '01J5X7M8N9P0Q1R2S3T4V5W6X7';
+
+        return [
+            'guest' => [null, null],
+            'integer' => [42, '42'],
+            'numeric string' => ['42', '42'],
+            'integer zero' => [0, '0'],
+            'string zero' => ['0', '0'],
+            'UUID' => [$uuid, $uuid],
+            'ULID' => [$ulid, $ulid],
+        ];
+    }
+
+    public function testEmptyUserIdentifierIsRejected(): void
+    {
+        $this->useGuardIdentity('');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The user identifier may not be empty.');
+
+        $this->handler()->write(self::CURRENT_SESSION_ID, 'payload');
+    }
+
+    public function testUnresolvedLiveWritePreservesItsUserId(): void
     {
         $this->insertSession(
             self::CURRENT_SESSION_ID,
@@ -302,10 +317,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         $this->assertSame('authenticated payload', $handler->read(self::CURRENT_SESSION_ID));
         $this->assertTrue($handler->write(self::CURRENT_SESSION_ID, 'updated payload'));
 
-        $this->assertSame(
-            'users',
-            DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('auth_provider'),
-        );
         $this->assertSame(
             'user-1',
             DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('user_id'),
@@ -328,16 +339,15 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
 
         $session = DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->first();
 
-        $this->assertNull($session->auth_provider);
         $this->assertNull($session->user_id);
         $this->assertSame('replacement payload', base64_decode($session->payload));
     }
 
     public function testUnownedWriteClearsItsOwnerWithoutResolvingTheGuard(): void
     {
-        $guard = Double::for(Guard::class)->strict();
-        $guard->expects('id')->never();
-        $this->useGuard($guard);
+        $auth = Double::for(AuthFactory::class)->strict();
+        $auth->expects('guard')->never();
+        $this->app->instance('auth', $auth);
 
         $this->insertSession(
             self::CURRENT_SESSION_ID,
@@ -348,18 +358,15 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         $handler = $this->handler();
         $handler->read(self::CURRENT_SESSION_ID);
 
-        UserSessionIdentity::suppress(self::CURRENT_SESSION_ID);
+        CoroutineContext::set(Store::UNOWNED_CONTEXT_KEY_PREFIX . self::CURRENT_SESSION_ID, true);
 
         $this->assertTrue($handler->write(self::CURRENT_SESSION_ID, 'replacement payload'));
-        $this->assertNull(
-            DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('auth_provider'),
-        );
         $this->assertNull(
             DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->value('user_id'),
         );
     }
 
-    public function testProviderlessAuthenticatedGuardClearsItsLastProvenOwner(): void
+    public function testProviderlessAuthenticatedGuardReplacesThePreviousUserId(): void
     {
         $this->useGuardIdentity('custom-user', null);
         $this->insertSession(
@@ -375,8 +382,7 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
 
         $session = DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->first();
 
-        $this->assertNull($session->auth_provider);
-        $this->assertNull($session->user_id);
+        $this->assertSame('custom-user', $session->user_id);
         $this->assertSame('providerless payload', base64_decode($session->payload));
     }
 
@@ -401,7 +407,6 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         $store->save();
 
         $this->assertFalse(DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->exists());
-        $this->assertNull(DB::table('sessions')->where('id', $replacementSessionId)->value('auth_provider'));
         $this->assertNull(DB::table('sessions')->where('id', $replacementSessionId)->value('user_id'));
         $payload = unserialize(base64_decode(
             DB::table('sessions')->where('id', $replacementSessionId)->value('payload'),
@@ -444,229 +449,17 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         }
 
         $this->assertFalse(DB::table('sessions')->where('id', $replacementSessionId)->exists());
-        $this->assertTrue(UserSessionIdentity::resolve($this->app, $replacementSessionId)->isUnowned());
 
         $store->save();
 
         $session = DB::table('sessions')->where('id', $replacementSessionId)->first();
 
-        $this->assertNull($session->auth_provider);
         $this->assertNull($session->user_id);
     }
 
-    public function testManagedSessionsSupportIntegerNumericUuidAndUlidUserIdentifiers(): void
-    {
-        $now = CarbonImmutable::now()->getTimestamp();
-        $uuid = '550e8400-e29b-41d4-a716-446655440000';
-        $ulid = '01J5X7M8N9P0Q1R2S3T4V5W6X7';
-
-        $this->insertSession(self::CURRENT_SESSION_ID, '42', 'first', $now);
-        $this->insertSession(self::OTHER_SESSION_ID, $uuid, 'second', $now);
-        $this->insertSession(self::THIRD_SESSION_ID, $ulid, 'third', $now);
-
-        $handler = $this->handler();
-
-        $this->assertSame([self::CURRENT_SESSION_ID], $handler->userSessions('users', 42)->pluck('id')->all());
-        $this->assertSame([self::CURRENT_SESSION_ID], $handler->userSessions('users', '42')->pluck('id')->all());
-        $this->assertSame([self::OTHER_SESSION_ID], $handler->userSessions('users', $uuid)->pluck('id')->all());
-        $this->assertSame([self::THIRD_SESSION_ID], $handler->userSessions('users', $ulid)->pluck('id')->all());
-    }
-
-    public function testManagementIsolatesEqualUserIdentifiersAcrossProviders(): void
-    {
-        $now = CarbonImmutable::now()->getTimestamp();
-
-        $this->insertSession(self::CURRENT_SESSION_ID, '1', 'web first', $now, authProvider: 'users');
-        $this->insertSession(self::OTHER_SESSION_ID, '1', 'admin', $now, authProvider: 'admins');
-        $this->insertSession(self::THIRD_SESSION_ID, '1', 'web second', $now, authProvider: 'users');
-
-        $handler = $this->handler();
-
-        $this->assertSame(
-            [self::CURRENT_SESSION_ID, self::THIRD_SESSION_ID],
-            $handler->userSessions('users', '1')->pluck('id')->all(),
-        );
-        $this->assertSame(
-            [self::OTHER_SESSION_ID],
-            $handler->userSessions('admins', '1')->pluck('id')->all(),
-        );
-        $this->assertFalse($handler->destroyUserSession('admins', '1', self::CURRENT_SESSION_ID));
-        $this->assertTrue($handler->destroyUserSession('users', '1', self::CURRENT_SESSION_ID));
-        $this->assertSame(1, $handler->destroyUserSessions('users', '1'));
-        $this->assertTrue(DB::table('sessions')->where('id', self::OTHER_SESSION_ID)->exists());
-    }
-
-    public function testListingReturnsActiveSessionsNewestFirstInOneQuery(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(10_000));
-        $expiredSessionId = str_repeat('d', 40);
-        $otherUserSessionId = str_repeat('e', 40);
-
-        $this->insertSession(
-            self::OTHER_SESSION_ID,
-            'user-1',
-            'second',
-            9_990,
-            '203.0.113.2',
-            'Browser/2.0',
-        );
-        $this->insertSession(
-            self::CURRENT_SESSION_ID,
-            'user-1',
-            'first',
-            9_990,
-            '203.0.113.1',
-            'Browser/1.0',
-        );
-        $this->insertSession(self::THIRD_SESSION_ID, 'user-1', 'third', 9_980);
-        $this->insertSession($expiredSessionId, 'user-1', 'expired', 2_800);
-        $this->insertSession($otherUserSessionId, 'user-2', 'other', 9_995);
-
-        $handler = $this->handler();
-        $sessions = null;
-        $queries = $this->recordQueries(function () use ($handler, &$sessions): void {
-            $sessions = $handler->userSessions('users', 'user-1');
-        });
-
-        $this->assertCount(1, $queries);
-        $this->assertStringNotContainsString('payload', strtolower($queries[0]->sql));
-        $this->assertSame(
-            [self::CURRENT_SESSION_ID, self::OTHER_SESSION_ID, self::THIRD_SESSION_ID],
-            $sessions->pluck('id')->all(),
-        );
-
-        $first = $sessions->first();
-        $this->assertSame('203.0.113.1', $first->ipAddress);
-        $this->assertSame('Browser/1.0', $first->userAgent);
-        $this->assertSame(9_990, $first->lastActivity->getTimestamp());
-        $this->assertSame(17_190, $first->expiresAt->getTimestamp());
-    }
-
-    public function testOwnershipAwareSingleDeletionUsesOneQueryAndRequiresAnActiveMatch(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(10_000));
-        $expiredSessionId = str_repeat('d', 40);
-
-        $this->insertSession(self::CURRENT_SESSION_ID, 'user-1', 'active', 9_999);
-        $this->insertSession($expiredSessionId, 'user-1', 'expired', 2_800);
-        $handler = $this->handler();
-
-        $queries = $this->recordQueries(function () use ($handler): void {
-            $this->assertFalse($handler->destroyUserSession('users', 'user-2', self::CURRENT_SESSION_ID));
-        });
-        $this->assertCount(1, $queries);
-        $this->assertTrue(DB::table('sessions')->where('id', self::CURRENT_SESSION_ID)->exists());
-
-        $queries = $this->recordQueries(function () use ($handler): void {
-            $this->assertTrue($handler->destroyUserSession('users', 'user-1', self::CURRENT_SESSION_ID));
-        });
-        $this->assertCount(1, $queries);
-
-        $queries = $this->recordQueries(function () use ($handler, $expiredSessionId): void {
-            $this->assertFalse($handler->destroyUserSession('users', 'user-1', $expiredSessionId));
-        });
-        $this->assertCount(1, $queries);
-        $this->assertTrue(DB::table('sessions')->where('id', $expiredSessionId)->exists());
-    }
-
-    public function testBulkDeletionUsesOneQueryAndPreservesValidatedExceptions(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(10_000));
-        $expiredSessionId = str_repeat('d', 40);
-        $otherUserSessionId = str_repeat('e', 40);
-
-        $this->insertSession(self::CURRENT_SESSION_ID, 'user-1', 'first', 9_999);
-        $this->insertSession(self::OTHER_SESSION_ID, 'user-1', 'second', 9_998);
-        $this->insertSession(self::THIRD_SESSION_ID, 'user-1', 'third', 9_997);
-        $this->insertSession($expiredSessionId, 'user-1', 'expired', 2_800);
-        $this->insertSession($otherUserSessionId, 'user-2', 'other', 9_999);
-        $handler = $this->handler();
-
-        $destroyed = null;
-        $queries = $this->recordQueries(function () use ($handler, &$destroyed): void {
-            $destroyed = $handler->destroyUserSessions(
-                'users',
-                'user-1',
-                [self::OTHER_SESSION_ID, self::OTHER_SESSION_ID],
-            );
-        });
-
-        $this->assertCount(1, $queries);
-        $this->assertSame(2, $destroyed);
-        $this->assertSame(
-            [self::OTHER_SESSION_ID, $expiredSessionId, $otherUserSessionId],
-            DB::table('sessions')->orderBy('id')->pluck('id')->all(),
-        );
-    }
-
-    public function testRepositoryBulkDeletionUsesOneOrTwoStatementsBasedOnCurrentSessionState(): void
-    {
-        $now = CarbonImmutable::now()->getTimestamp();
-        $handler = $this->handler();
-
-        $this->insertSession(self::CURRENT_SESSION_ID, 'user-1', serialize([]), $now);
-        $this->insertSession(self::OTHER_SESSION_ID, 'user-1', serialize([]), $now);
-        $this->insertSession(self::THIRD_SESSION_ID, 'user-1', serialize([]), $now);
-
-        $unstartedStore = new Store('name', $handler, self::CURRENT_SESSION_ID);
-        $unstartedSessions = new UserSessions('users', 'user-1', $handler, $unstartedStore);
-        $destroyed = null;
-        $queries = $this->recordQueries(function () use ($unstartedSessions, &$destroyed): void {
-            $destroyed = $unstartedSessions->invalidateAll();
-        });
-
-        $this->assertSame(3, $destroyed);
-        $this->assertCount(1, $queries);
-        $this->assertSame(self::CURRENT_SESSION_ID, $unstartedStore->getId());
-
-        $this->insertSession(self::CURRENT_SESSION_ID, 'user-1', serialize([]), $now);
-        $this->insertSession(self::OTHER_SESSION_ID, 'user-1', serialize([]), $now);
-        $this->insertSession(self::THIRD_SESSION_ID, 'user-1', serialize([]), $now);
-
-        $startedHandler = $this->handler();
-        $startedStore = new Store('name', $startedHandler, self::CURRENT_SESSION_ID);
-        $startedStore->start();
-        $startedSessions = new UserSessions('users', 'user-1', $startedHandler, $startedStore);
-        $destroyed = null;
-        $queries = $this->recordQueries(function () use ($startedSessions, &$destroyed): void {
-            $destroyed = $startedSessions->invalidateAll();
-        });
-
-        $this->assertSame(3, $destroyed);
-        $this->assertCount(2, $queries);
-        $this->assertNotSame(self::CURRENT_SESSION_ID, $startedStore->getId());
-    }
-
-    public function testInvalidManagementIdentifiersFailBeforeQuerying(): void
-    {
-        $handler = $this->handler();
-        $queryCount = 0;
-        DB::listen(static function () use (&$queryCount): void {
-            ++$queryCount;
-        });
-
-        foreach ([
-            fn () => $handler->userSessions('', 'user-1'),
-            fn () => $handler->userSessions('users', ''),
-            fn () => $handler->destroyUserSession('users', 'user-1', 'invalid'),
-            fn () => $handler->destroyUserSessions('users', 'user-1', ['invalid']),
-        ] as $operation) {
-            try {
-                $operation();
-
-                $this->fail('Expected an invalid management identifier to be rejected.');
-            } catch (InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
-        }
-
-        $this->assertSame(0, $queryCount);
-    }
-
-    public function testSessionSchemaUsesStringUserIdentifiersAndProviderOwnership(): void
+    public function testSessionSchemaUsesStringUserIdentifiers(): void
     {
         $this->assertSame('varchar', Schema::getColumnType('sessions', 'user_id'));
-        $this->assertSame('varchar', Schema::getColumnType('sessions', 'auth_provider'));
     }
 
     #[RequiresDatabase('pgsql')]
@@ -801,16 +594,10 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
         ?string $userId,
         string $payload,
         int $lastActivity,
-        ?string $ipAddress = null,
-        ?string $userAgent = null,
-        ?string $authProvider = 'users',
     ): void {
         DB::table('sessions')->insert([
             'id' => $sessionId,
-            'auth_provider' => $authProvider,
             'user_id' => $userId,
-            'ip_address' => $ipAddress,
-            'user_agent' => $userAgent,
             'payload' => base64_encode($payload),
             'last_activity' => $lastActivity,
         ]);
@@ -832,12 +619,11 @@ class DatabaseSessionHandlerTest extends DatabaseTestCase
             $guardConfig['provider'] = $authProvider;
         }
 
-        $config = $this->app->make('config');
-        $config->set('auth.defaults.guard', 'web');
-        $config->set('auth.guards.web', $guardConfig);
+        config(['auth.guards.selected' => $guardConfig]);
 
         $auth = new AuthManager($this->app);
         $auth->extend('custom', static fn () => $guard);
+        $auth->shouldUse('selected');
         $this->app->instance('auth', $auth);
     }
 

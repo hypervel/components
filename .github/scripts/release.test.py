@@ -156,12 +156,12 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(self.remote_git(package, "show", f"refs/heads/{self.branch}:contents").stdout, "initial")
 
     def test_release_splits_and_tags_packages_and_skeletons_together(self):
-        for name in ("hypervel", "react-starter-kit"):
+        for name in ("hypervel", "example-app"):
             self.add_skeleton(name)
         commit = self.commit("release")
         self.release()
         self.assert_release(commit, "release")
-        for name in ("hypervel", "react-starter-kit"):
+        for name in ("hypervel", "example-app"):
             expected_tree = self.run_command("git", "rev-parse", f"{commit}:skeletons/{name}").stdout
             self.assertEqual(self.remote_git(name, "rev-parse", f"refs/heads/{self.branch}^{{tree}}").stdout, expected_tree)
             self.assertEqual(self.remote_git(name, "rev-parse", f"refs/tags/{self.version}^{{tree}}").stdout, expected_tree)

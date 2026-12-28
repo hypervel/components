@@ -21,6 +21,7 @@ use Throwable;
 
 use function dirname;
 use function escapeshellarg;
+use function file_get_contents;
 use function implode;
 use function json_decode;
 use function openssl_get_cert_locations;

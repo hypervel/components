@@ -1613,7 +1613,6 @@ class JwtGuardTest extends TestCase
                 ],
             ])),
             parser: new Parser([new AuthHeaders, new InputSource]),
-            app: $this->app,
             rehashOnLogin: $rehashOnLogin,
             timeboxDuration: $timeboxDuration,
             ttl: $ttl,

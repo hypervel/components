@@ -199,7 +199,7 @@ class FoundationConfigTest extends TestCase
         $redisConfig = $this->app->make(RedisConfig::class);
         $sharedPrefix = config()->string('database.redis.options.prefix');
 
-        foreach (['default', 'cache', 'session', 'queue', 'reverb'] as $name) {
+        foreach (['default', 'cache', 'session', 'queue'] as $name) {
             $connection = config()->array("database.redis.{$name}");
 
             $this->assertSame([], array_diff($visibleMembers, array_keys($connection)));
@@ -315,7 +315,7 @@ class FoundationConfigTest extends TestCase
         foreach (['HEARTBEAT_INTERVAL', 'MAX_IDLE_TIME', 'MAX_LIFETIME'] as $option) {
             $environment["REDIS_{$option}"] = $inherited;
 
-            foreach (['CACHE', 'SESSION', 'QUEUE', 'REVERB'] as $prefix) {
+            foreach (['CACHE', 'SESSION', 'QUEUE'] as $prefix) {
                 $environment["REDIS_{$prefix}_{$option}"] = $override;
             }
         }
@@ -324,7 +324,7 @@ class FoundationConfigTest extends TestCase
             return require dirname(__DIR__, 2) . '/src/foundation/config/database.php';
         });
 
-        foreach (['cache', 'session', 'queue', 'reverb'] as $name) {
+        foreach (['cache', 'session', 'queue'] as $name) {
             $options = PoolOptions::fromArray($config['redis'][$name]['pool']);
 
             $this->assertSame($expected, $options->heartbeatInterval);

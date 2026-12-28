@@ -32,21 +32,7 @@ php artisan serve
 
 Once the development server has started, the application will be available at [http://localhost:8000](http://localhost:8000).
 
-For applications with a React frontend, see the official [React starter kit](https://github.com/hypervel/react-starter-kit).
-
-See the [installation documentation](https://hypervel.org/docs/installation) and [starter kit documentation](https://hypervel.org/docs/starter-kits) for complete setup instructions.
-
-## AI-Assisted Development
-
-[Hypervel Boost](https://github.com/hypervel/boost) gives AI coding agents Hypervel-specific documentation, tools, and guidelines for the packages installed in your application. Install Boost as a development dependency, then run its installer:
-
-```bash
-composer require hypervel/boost --dev
-
-php artisan boost:install
-```
-
-Boost can search version-specific documentation, inspect your application, query its database, read browser logs, generate tests, and execute code through Tinker. Its guidelines help coding agents follow Hypervel conventions.
+See the [installation documentation](https://hypervel.org/docs/installation) for complete setup instructions.
 
 ## Resources
 

@@ -115,7 +115,6 @@ namespace Hypervel\Support\Facades;
  * @method static string host()
  * @method static string httpHost()
  * @method static \Hypervel\Image\Image|null image(string $key)
- * @method static bool inertia() Registered as a macro by Hypervel\Inertia\InertiaServiceProvider.
  * @method static void initialize(array<array-key, mixed> $query = [], array<array-key, mixed> $request = [], array<string, mixed> $attributes = [], array<array-key, mixed> $cookies = [], array<array-key, mixed> $files = [], array<string, mixed> $server = [], string|resource|null $content = null)
  * @method static mixed input(string|null $key = null, mixed $default = null)
  * @method static array<int, string> inputFileCollisions()

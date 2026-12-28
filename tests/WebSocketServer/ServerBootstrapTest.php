@@ -31,9 +31,9 @@ class ServerBootstrapTest extends TestCase
         $container->instance(Kernel::class, $kernel);
 
         $server = new BootstrapRouterServer($container, $router);
-        $server->bootstrapForServer('reverb');
+        $server->bootstrapForServer('chat');
 
-        $this->assertSame('reverb', $server->getServerName());
+        $this->assertSame('chat', $server->getServerName());
     }
 }
 

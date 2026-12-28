@@ -26,6 +26,7 @@ use function array_unique;
 use function count;
 use function dirname;
 use function end;
+use function fclose;
 use function fgets;
 use function Hypervel\Coroutine\parallel;
 use function Hypervel\Coroutine\run;

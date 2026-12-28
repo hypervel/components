@@ -38,6 +38,7 @@ use Throwable;
 use TypeError;
 
 use function array_map;
+use function fclose;
 use function fwrite;
 use function ini_set;
 use function is_resource;

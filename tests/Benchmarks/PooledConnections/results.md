@@ -80,7 +80,7 @@ With spare PostgreSQL capacity and another query after sending, throughput was 1
 
 ## Locks, rate limits and retry delays
 
-Idle sessions are released immediately before positive waits in cache locks/funnels, Redis funnels/throttles, Saloon delays and the shared `retry()` helper. An operation that doesn't wait doesn't release. Retry callbacks still run in their existing order, so sessions borrowed by a delay callback can be returned before sleeping.
+Idle sessions are released immediately before positive waits in cache locks/funnels, Redis funnels/throttles, and the shared `retry()` helper. An operation that doesn't wait doesn't release. Retry callbacks still run in their existing order, so sessions borrowed by a delay callback can be returned before sleeping.
 
 | Wait under database pool pressure | Operations/s, before | After | Database hold per operation, before | After |
 | --- | ---: | ---: | ---: | ---: |
@@ -88,30 +88,25 @@ Idle sessions are released immediately before positive waits in cache locks/funn
 | Cache funnel | 169.9 | 574.7 | 23.03 ms | 1.00 ms |
 | Redis funnel | 165.1 | 562.9 | 23.73 ms | 1.27 ms |
 | Redis throttle | 166.3 | 567.9 | 23.69 ms | 1.19 ms |
-| Saloon request delay | 178.2 | 582.0 | 22.21 ms | 0.85 ms |
-| Saloon retry delay | 172.8 | 524.1 | 22.84 ms | 1.91 ms |
-| Saloon rate limit | 2.00 | 7.96 | 1002.43 ms | 0.60 ms |
 | Database-backed lock | 1.00 | 3.97 | 1994.16 ms | 80.79 ms |
 | HTTP retry delay | 165.8 | 535.8 | 24.04 ms | 2.92 ms |
 
-Cache/Redis contention and ordinary delays use 20 ms waits. Saloon rate limits allow one request per second. The database lock uses a one-second TTL whose rounded expiry can produce waits approaching two seconds. Saloon and HTTP retry use HTTP fakes to isolate their wait logic.
+Cache/Redis contention and ordinary delays use 20 ms waits. The database lock uses a one-second TTL whose rounded expiry can produce waits approaching two seconds. HTTP retries use HTTP fakes to isolate their wait logic.
 
 The database lock has the largest measured reacquisition cost: with spare capacity, CPU rises from 18.22 → 19.05 ms/operation and borrows rise from one to about eighteen because each retry queries the database. It performs the same SQL and reduces database hold from 1885.68 → 206.62 ms. HTTP retry adds about 58 µs per operation in its spare-capacity case. These changes improve shared capacity, rather than making every uncontended operation faster.
 
 ## Child tasks and process waits
 
-The coroutine concurrency driver releases idle sessions before starting its tasks. Saloon releases before admitting requests and before its final join, including when a request generator fails. Process run/wait/waitUntil and positive graceful-stop waits release at entry. Already-finished processes and zero-grace stops don't release unnecessarily.
+The coroutine concurrency driver releases idle sessions before starting its tasks. Process run/wait/waitUntil and positive graceful-stop waits release at entry. Already-finished processes and zero-grace stops don't release unnecessarily.
 
 | Pool-pressure case | Operations/s, before | After | Database hold per operation, before | After |
 | --- | ---: | ---: | ---: | ---: |
 | Two concurrent tasks | 96.22 | 363.95 | 20.68 ms | 0.32 ms |
-| Saloon fixed requests | 46.47 | 167.25 | 42.88 ms | 1.10 ms |
-| Saloon querying generator | 46.99 | 175.55 | 42.43 ms | 2.86 ms |
 | Process run | 26.86 | 58.29 | 73.95 ms | 4.88 ms |
 | Process start/wait | 26.93 | 57.67 | 73.77 ms | 6.34 ms |
 | Process start through graceful stop | 62.25 | 153.99 | 27.23 ms | 0.45 ms |
 
-Tasks and Saloon requests use controlled 20 ms waits; process cases launch real local processes. Under pool pressure, process run/wait uses more calling-process CPU as more processes run concurrently. With equal capacity, CPU is effectively unchanged; process-run throughput is about 3% lower in paired comparisons. The querying Saloon generator adds about 94 µs per operation with spare capacity because its intermediate queries require fresh borrows.
+Tasks use controlled 20 ms waits. Process cases launch real local processes. Under pool pressure, process run/wait uses more calling-process CPU as more processes run concurrently. With equal capacity, CPU is effectively unchanged; process-run throughput is about 3% lower in paired comparisons.
 
 The recorded stop case resolved its database connection before starting the child, which already borrowed a session even though its first query followed readiness. These figures therefore include startup and shutdown. The retained harness now resolves after readiness, except when transaction mode deliberately establishes ownership first. That correction was smoke-tested, not remeasured; the table does not claim isolated shutdown timings.
 
@@ -147,19 +142,6 @@ Pooled queue dispatch releases idle database sessions before borrowing a backend
 | Spare capacity, then another query | 301.96 | 302.81 | 24.38 ms | 3.18 ms |
 
 This measures publication through the queue proxy, not worker job throughput. Spare-capacity CPU is 1210 → 1211 µs per publication.
-
-## gRPC calls and retries
-
-Native gRPC releases before initial and retry transport startup, and before positive retry delays. It doesn't add a release call to every streamed message.
-
-| Local native HTTP/2 call under database pool pressure | Operations/s, before | After | Database hold per operation, before | After |
-| --- | ---: | ---: | ---: | ---: |
-| Unary call | 90.73 | 329.04 | 21.97 ms | 0.41 ms |
-| Retry after an intervening database query | 91.86 | 306.57 | 21.17 ms | 0.74 ms |
-
-With spare capacity and another query, CPU changes from 483 → 484 µs for unary calls and 708 → 714 µs for retries; throughput remains effectively unchanged.
-
-The recorded retry case includes initial call creation with an already resolved database connection. The retained harness now defers that resolution until the intervening query. These numbers describe complete call/retry operations before that harness correction; they are not replacement measurements of the corrected case.
 
 ## Behavior, coverage and reproduction
 

@@ -17,10 +17,13 @@ use Throwable;
 use function array_slice;
 use function array_unshift;
 use function basename;
+use function chmod;
 use function count;
 use function dirname;
 use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_array;
 use function is_file;
 use function is_null;
@@ -29,9 +32,12 @@ use function json_decode;
 use function json_encode;
 use function mb_convert_encoding;
 use function realpath;
+use function rename;
 use function strlen;
+use function tempnam;
 use function trim;
 use function umask;
+use function unlink;
 
 class FileFailedJobProvider implements CountableFailedJobProvider, FailedJobProviderInterface, PrunableFailedJobProvider
 {

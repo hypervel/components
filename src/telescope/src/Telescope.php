@@ -33,6 +33,7 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function call_user_func;
+use function file_get_contents;
 use function in_array;
 
 class Telescope
@@ -577,14 +578,6 @@ class Telescope
     public static function recordClientRequest(IncomingEntry $entry): void
     {
         static::record(EntryType::CLIENT_REQUEST, $entry);
-    }
-
-    /**
-     * Record the given entry.
-     */
-    public static function recordReverb(IncomingEntry $entry): void
-    {
-        static::record(EntryType::REVERB, $entry);
     }
 
     /**

@@ -1,4 +1,0 @@
-services:
-    -
-        class: Hypervel\Tenancy\PHPStan\TenancyBlueprintMacros
-        tags: [hypervel.blueprintMacroExtension]

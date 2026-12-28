@@ -13,5 +13,5 @@
         "resolveJsonModule": true,
         "types": ["node"]
     },
-    "include": []
+    "include": ["vite.config.ts"]
 }

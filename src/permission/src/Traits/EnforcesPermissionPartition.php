@@ -175,13 +175,10 @@ trait EnforcesPermissionPartition
     }
 
     /**
-     * Ensure a pivot mutation is allowed for the captured partition and team.
+     * Check the team captured by the pivot relation before writing.
      */
     private function ensureMutationAllowedForPivot(): void
     {
-        $this->permissionPartitionRegistrar->ensureMutationAllowed(
-            $this->permissionRelationContext,
-            $this->table,
-        );
+        $this->permissionPartitionRegistrar->ensureTeamIsSelectedForMutation($this->permissionRelationContext);
     }
 }

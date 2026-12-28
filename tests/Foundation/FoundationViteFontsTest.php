@@ -26,9 +26,12 @@ use function glob;
 use function Hypervel\Coroutine\parallel;
 use function is_dir;
 use function json_encode;
+use function mkdir;
+use function rmdir;
 use function stream_wrapper_unregister;
 use function strpos;
 use function substr_count;
+use function unlink;
 use function usleep;
 
 class FoundationViteFontsTest extends TestCase

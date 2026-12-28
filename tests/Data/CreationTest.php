@@ -13,8 +13,6 @@ use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Data\Attributes\AutoClosureLazy;
-use Hypervel\Data\Attributes\AutoInertiaDeferred;
-use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\AutoWhenLoadedLazy;
 use Hypervel\Data\Attributes\Computed;
@@ -40,15 +38,10 @@ use Hypervel\Data\Optional;
 use Hypervel\Data\Support\Creation\CreationContext;
 use Hypervel\Data\Support\DataProperty;
 use Hypervel\Data\Support\Lazy\ClosureLazy;
-use Hypervel\Data\Support\Lazy\InertiaDeferred;
-use Hypervel\Data\Support\Lazy\InertiaLazy;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
-use Hypervel\Inertia\DeferProp;
-use Hypervel\Inertia\Inertia;
-use Hypervel\Inertia\OptionalProp;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
@@ -1610,19 +1603,6 @@ class CreationTest extends TestCase
         ], $data->include('data', 'dataCollection', 'string', 'overwrittenLazy')->toArray());
     }
 
-    public function testCanUseAutoLazyToConstructAnInertiaLazy(): void
-    {
-        $dataClass = new class extends Data {
-            #[AutoInertiaLazy]
-            public string|Lazy $string;
-        };
-
-        $data = $dataClass::from(['string' => 'Hello World']);
-
-        $this->assertInstanceOf(InertiaLazy::class, $data->string);
-        $this->assertInstanceOf(OptionalProp::class, $data->toArray()['string']);
-    }
-
     public function testCanUseAutoLazyToConstructAClosureLazy(): void
     {
         $dataClass = new class extends Data {
@@ -1726,106 +1706,6 @@ class CreationTest extends TestCase
 
         $this->assertSame('child', $data->string);
         $this->assertSame(DummyBackedEnum::FOO, $data->enum);
-    }
-
-    public function testCanCreateADataObjectWithInertiaDeferredProperties(): void
-    {
-        $dataClass = new class extends Data {
-            public InertiaDeferred|string $deferred;
-
-            public InertiaDeferred|string $deferredWithGroup;
-
-            /**
-             * Create the data object without constructor values.
-             */
-            public function __construct()
-            {
-            }
-        };
-
-        $data = $dataClass::from([
-            'deferred' => Lazy::inertiaDeferred(Inertia::defer(fn (): string => 'Deferred Value')),
-            'deferredWithGroup' => Lazy::inertiaDeferred(Inertia::defer(fn (): string => 'Deferred Value', 'deferred-group')),
-        ]);
-
-        $this->assertDeferredProperties($data);
-    }
-
-    public function testCanCreateADataObjectWithInertiaDeferredClosure(): void
-    {
-        $dataClass = new class extends Data {
-            public InertiaDeferred|string $deferred;
-
-            public InertiaDeferred|string $deferredWithGroup;
-
-            /**
-             * Create the data object without constructor values.
-             */
-            public function __construct()
-            {
-            }
-        };
-
-        $data = $dataClass::from([
-            'deferred' => Lazy::inertiaDeferred(fn (): string => 'Deferred Value'),
-            'deferredWithGroup' => Lazy::inertiaDeferred(fn (): string => 'Deferred Value', 'deferred-group'),
-        ]);
-
-        $this->assertDeferredProperties($data);
-    }
-
-    public function testCanCreateADataObjectWithInertiaDeferredValue(): void
-    {
-        $dataClass = new class extends Data {
-            public InertiaDeferred|string $deferred;
-
-            public InertiaDeferred|string $deferredWithGroup;
-
-            /**
-             * Create the data object without constructor values.
-             */
-            public function __construct()
-            {
-            }
-        };
-
-        $data = $dataClass::from([
-            'deferred' => Lazy::inertiaDeferred('Deferred Value'),
-            'deferredWithGroup' => Lazy::inertiaDeferred('Deferred Value', 'deferred-group'),
-        ]);
-
-        $this->assertDeferredProperties($data);
-    }
-
-    public function testCanUseAutoDeferredToConstructAInertiaDeferredProperty(): void
-    {
-        $dataClass = new class extends Data {
-            #[AutoInertiaDeferred]
-            public InertiaDeferred|string $string;
-
-            #[AutoInertiaDeferred('deferred-group')]
-            public InertiaDeferred|string $deferredWithGroup;
-        };
-
-        $data = $dataClass::from(['string' => 'Deferred Value', 'deferredWithGroup' => 'Deferred Value']);
-
-        $this->assertInstanceOf(InertiaDeferred::class, $data->string);
-        $this->assertInstanceOf(DeferProp::class, $data->all()['string']);
-        $this->assertSame('Deferred Value', $data->all()['string']());
-
-        $this->assertInstanceOf(InertiaDeferred::class, $data->deferredWithGroup);
-        $this->assertInstanceOf(DeferProp::class, $data->all()['deferredWithGroup']);
-        $this->assertSame('Deferred Value', $data->all()['deferredWithGroup']());
-        $this->assertSame('deferred-group', $data->all()['deferredWithGroup']->group());
-    }
-
-    public function testCanUseClassLevelAutoDeferredToConstructAInertiaDeferredProperty(): void
-    {
-        $data = AutoDeferredData::from(['string' => 'Deferred Value']);
-
-        $this->assertInstanceOf(InertiaDeferred::class, $data->string);
-        $this->assertInstanceOf(DeferProp::class, $data->all()['string']);
-        $this->assertSame('Deferred Value', $data->all()['string']());
     }
 
     public function testWillAllowPropertyMorphableDataToBeCreated(): void
@@ -1995,21 +1875,6 @@ class CreationTest extends TestCase
             static fn (): Data => TestPropertyMorphableDataWithoutRules::validateAndCreate(['variant' => 'c']),
             CannotCreateAbstractClass::class,
         ];
-    }
-
-    /**
-     * Assert the deferred properties resolve to grouped Inertia deferred props.
-     */
-    protected function assertDeferredProperties(Data $data): void
-    {
-        $this->assertInstanceOf(InertiaDeferred::class, $data->deferred);
-        $this->assertInstanceOf(DeferProp::class, $data->all()['deferred']);
-        $this->assertSame('Deferred Value', $data->all()['deferred']());
-
-        $this->assertInstanceOf(InertiaDeferred::class, $data->deferredWithGroup);
-        $this->assertInstanceOf(DeferProp::class, $data->all()['deferredWithGroup']);
-        $this->assertSame('Deferred Value', $data->all()['deferredWithGroup']());
-        $this->assertSame('deferred-group', $data->all()['deferredWithGroup']->group());
     }
 
     /**
@@ -2220,12 +2085,6 @@ class TestAutoLazyClassAttributeData extends Data
     public string|Lazy|null $nullableLazy;
 
     public string $regularString;
-}
-
-#[AutoInertiaDeferred]
-class AutoDeferredData extends Data
-{
-    public InertiaDeferred|string $string;
 }
 
 class NestedPropertyMorphableData extends Data

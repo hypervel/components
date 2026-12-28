@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Session;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function file_get_contents;
 use function json_decode;
 use function trim;
 
@@ -54,7 +55,7 @@ class PackageMetadataTest extends TestCase
         }
 
         $this->assertSame(
-            'Required to use the Redis session driver (^6.1); user session tracking requires ^6.3.',
+            'Required to use the Redis session driver (^6.1).',
             $composer['suggest']['ext-redis'],
         );
     }

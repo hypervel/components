@@ -14,10 +14,12 @@ use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
 
 use function bin2hex;
+use function file_get_contents;
 use function file_put_contents;
 use function getmypid;
 use function is_dir;
 use function is_string;
+use function mkdir;
 use function pcntl_fork;
 use function pcntl_waitpid;
 use function pcntl_wexitstatus;

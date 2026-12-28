@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Tests\TestCase;
 
+use function fclose;
 use function fwrite;
 use function rewind;
 use function stream_get_contents;

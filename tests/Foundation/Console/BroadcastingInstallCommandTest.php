@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
+use function file_get_contents;
 use function file_put_contents;
 use function json_encode;
 
@@ -56,7 +57,7 @@ class BroadcastingInstallCommandTest extends TestCase
 
         $command = new BroadcastingInstallCommandTestStub;
         $command->setHypervel($app);
-        $command->injectEchoConfiguration('reverb');
+        $command->injectEchoConfiguration('pusher');
 
         $this->assertStringContainsString(
             "import { configureEcho } from '@laravel/echo-{$package}';",
@@ -69,8 +70,8 @@ class BroadcastingInstallCommandTest extends TestCase
      */
     public static function frameworkFiles(): array
     {
-        // REMOVED: Vue's app.ts and app.js cases. Hypervel's command configures Echo
-        // inside the React starter kit only; Vue apps use the standard echo.js setup.
+        // REMOVED: Vue's app.ts and app.js cases. Only React apps receive inline Echo
+        // configuration. Vue apps use the standard echo.js setup.
         return [
             ['react', 'app.tsx'],
             ['react', 'app.jsx'],

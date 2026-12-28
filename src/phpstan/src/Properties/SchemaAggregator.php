@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Properties;
 
-use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Concerns\HasUlids;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Migrations\Migration;
@@ -202,9 +201,6 @@ class SchemaAggregator
      */
     private WeakMap $builderVariables;
 
-    /** The migration file currently being aggregated, or null when unknown. */
-    private ?string $currentFile = null;
-
     /**
      * @var array<string, true> the PHP files besides the migrations that the facts were read from, such as
      *                          a constant naming a table; those read for one table's columns are its sources
@@ -233,23 +229,17 @@ class SchemaAggregator
      *
      * @param array<int, PhpParser\Node\Stmt> $stmts
      */
-    public function addStatements(array $stmts, ?string $file = null): void
+    public function addStatements(array $stmts): void
     {
-        $this->currentFile = $file;
+        $nodeFinder = new NodeFinder;
 
-        try {
-            $nodeFinder = new NodeFinder;
+        /** @var PhpParser\Node\Stmt\Class_[] $classes */
+        $classes = $nodeFinder->findInstanceOf($stmts, PhpParser\Node\Stmt\Class_::class);
 
-            /** @var PhpParser\Node\Stmt\Class_[] $classes */
-            $classes = $nodeFinder->findInstanceOf($stmts, PhpParser\Node\Stmt\Class_::class);
-
-            foreach ($classes as $stmt) {
-                if (! $stmt->isAbstract()) {
-                    $this->addClassStatements($stmt);
-                }
+        foreach ($classes as $stmt) {
+            if (! $stmt->isAbstract()) {
+                $this->addClassStatements($stmt);
             }
-        } finally {
-            $this->currentFile = null;
         }
     }
 
@@ -1202,8 +1192,8 @@ class SchemaAggregator
     /**
      * Decide a condition from established schema or boot-time facts, or return null when it is unknown.
      *
-     * Supports Schema::hasTable() / hasColumn(), config booleans, tenancy binding and global-table
-     * declarations, tracked local booleans, negation, short-circuit && / ||, and comparison with true or false.
+     * Supports Schema::hasTable() / hasColumn(), config and local booleans, enum comparisons,
+     * negation, short-circuit && / ||, and comparison with true or false.
      *
      * @param Scope $scope
      */
@@ -1222,22 +1212,21 @@ class SchemaAggregator
         PhpParser\Node\Expr $expr,
         array $booleans,
         ?array $scope = null,
-        ?ConnectionConfig $migrationConnection = null,
     ): ?bool {
         if ($expr instanceof PhpParser\Node\Expr\BooleanNot) {
-            $decision = $this->evaluateBooleanExpression($expr->expr, $booleans, $scope, $migrationConnection);
+            $decision = $this->evaluateBooleanExpression($expr->expr, $booleans, $scope);
 
             return $decision === null ? null : ! $decision;
         }
 
         if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanAnd) {
-            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope, $migrationConnection);
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
 
             if ($left === false) {
                 return false;
             }
 
-            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope, $migrationConnection);
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
 
             if ($right === false) {
                 return false;
@@ -1247,13 +1236,13 @@ class SchemaAggregator
         }
 
         if ($expr instanceof PhpParser\Node\Expr\BinaryOp\BooleanOr) {
-            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope, $migrationConnection);
+            $left = $this->evaluateBooleanExpression($expr->left, $booleans, $scope);
 
             if ($left === true) {
                 return true;
             }
 
-            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope, $migrationConnection);
+            $right = $this->evaluateBooleanExpression($expr->right, $booleans, $scope);
 
             if ($right === true) {
                 return true;
@@ -1267,7 +1256,7 @@ class SchemaAggregator
                 $expected = $this->resolveBoolean($constant);
 
                 if ($expected !== null) {
-                    $decision = $this->evaluateBooleanExpression($guard, $booleans, $scope, $migrationConnection);
+                    $decision = $this->evaluateBooleanExpression($guard, $booleans, $scope);
 
                     if ($decision === null) {
                         return null;
@@ -1308,17 +1297,11 @@ class SchemaAggregator
             return $present || $read[2] === null ? $value : $this->resolveBoolean($read[2]);
         }
 
-        $tenancyDecision = $this->evaluateTenancyCondition($expr, $migrationConnection ?? $scope['connection'] ?? null);
-
-        if ($tenancyDecision !== null) {
-            return $tenancyDecision;
-        }
-
         if ($this->isFacadeCall($expr, DB::class, 'withoutpretending')
             && count($expr->getRawArgs()) === 1
             && ($callback = $this->getArgument($expr, 0, 'callback')) instanceof PhpParser\Node\Expr\ArrowFunction
             && $callback->params === []) {
-            return $this->evaluateBooleanExpression($callback->expr, $booleans, $scope, $migrationConnection);
+            return $this->evaluateBooleanExpression($callback->expr, $booleans, $scope);
         }
 
         if ($scope === null) {
@@ -1399,116 +1382,6 @@ class SchemaAggregator
         }
 
         return ($actualCase === $expectedCase) === $identical;
-    }
-
-    /**
-     * Evaluate supported tenancy boot-time container checks, or return null when unrecognized or indeterminate.
-     */
-    private function evaluateTenancyCondition(PhpParser\Node\Expr $expr, ?ConnectionConfig $migrationConnection): ?bool
-    {
-        if (! $expr instanceof PhpParser\Node\Expr\MethodCall
-            || $expr->isFirstClassCallable()
-            || ! $expr->name instanceof PhpParser\Node\Identifier) {
-            return null;
-        }
-
-        $method = $expr->name->toLowerString();
-
-        if ($method === 'bound' && $this->isContainerInstanceExpr($expr->var)) {
-            $abstract = $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract'));
-
-            return $abstract === ConnectionConfigResolver::TENANCY_MANAGER
-                ? $this->connectionConfigResolver->isTenancyBound()
-                : null;
-        }
-
-        if ($method === 'declaresglobal'
-            && $this->isContainerMakeExpr($expr->var, ConnectionConfigResolver::TENANCY_TABLE_POLICY_REGISTRAR)) {
-            $tableArg = $this->getArgument($expr, 0, 'table');
-            $table = $tableArg === null ? null : $this->resolveConfiguredString($tableArg);
-
-            return $table === null ? null : $this->connectionConfigResolver->declaresGlobalTable($table);
-        }
-
-        if ($method === 'usestenanttablelayout'
-            && $this->isContainerMakeExpr($expr->var, ConnectionConfigResolver::PENNANT_TENANCY_INTEGRATION)) {
-            $tableArg = $this->getArgument($expr, 0, 'table');
-            $table = $tableArg === null ? null : $this->resolveConfiguredString($tableArg);
-
-            if ($table === null) {
-                return null;
-            }
-
-            $connectionArg = $this->getArgument($expr, 1, 'targetConnection');
-
-            if ($connectionArg === null || $this->isNullLiteral($connectionArg)) {
-                $targetConnection = null;
-            } elseif ($this->isSchemaConnectionNameExpr($connectionArg)) {
-                if ($migrationConnection === null) {
-                    return null;
-                }
-
-                $targetConnection = $migrationConnection->base;
-            } else {
-                $targetConnection = $this->resolveConfiguredString($connectionArg);
-
-                if ($targetConnection === null) {
-                    return null;
-                }
-            }
-
-            return $this->connectionConfigResolver->usesTenantPennantTableLayout($table, $targetConnection);
-        }
-
-        return null;
-    }
-
-    /**
-     * Determine whether an expression returns the global application container instance.
-     */
-    private function isContainerInstanceExpr(PhpParser\Node\Expr $expr): bool
-    {
-        return $expr instanceof PhpParser\Node\Expr\StaticCall
-            && ! $expr->isFirstClassCallable()
-            && $expr->getArgs() === []
-            && $expr->name instanceof PhpParser\Node\Identifier
-            && $expr->name->toLowerString() === 'getinstance'
-            && $this->isClass($expr->class, Container::class);
-    }
-
-    /**
-     * Determine whether an expression resolves the given abstract from the global container.
-     */
-    private function isContainerMakeExpr(PhpParser\Node\Expr $expr, string $abstract): bool
-    {
-        if (! $expr instanceof PhpParser\Node\Expr\MethodCall
-            || $expr->isFirstClassCallable()
-            || ! $expr->name instanceof PhpParser\Node\Identifier
-            || $expr->name->toLowerString() !== 'make'
-            || ! $this->isContainerInstanceExpr($expr->var)
-            || count($expr->getArgs()) !== 1) {
-            return false;
-        }
-
-        return $this->resolveClassOrStringName($this->getArgument($expr, 0, 'abstract')) === $abstract;
-    }
-
-    /**
-     * Determine whether an expression is Schema::getConnection()->getName().
-     */
-    private function isSchemaConnectionNameExpr(PhpParser\Node\Expr $expr): bool
-    {
-        return $expr instanceof PhpParser\Node\Expr\MethodCall
-            && ! $expr->isFirstClassCallable()
-            && $expr->getArgs() === []
-            && $expr->name instanceof PhpParser\Node\Identifier
-            && $expr->name->toLowerString() === 'getname'
-            && $expr->var instanceof PhpParser\Node\Expr\StaticCall
-            && ! $expr->var->isFirstClassCallable()
-            && $expr->var->getArgs() === []
-            && $expr->var->name instanceof PhpParser\Node\Identifier
-            && $expr->var->name->toLowerString() === 'getconnection'
-            && $this->isClass($expr->var->class, Schema::class);
     }
 
     /**
@@ -2125,7 +1998,6 @@ class SchemaAggregator
             $function,
             $function instanceof PhpParser\Node\Expr\Closure ? $scope['booleans'] : [],
             $analysis,
-            $scope['connection'],
         );
         $names = $this->getNameVariables(
             $function,
@@ -2159,7 +2031,6 @@ class SchemaAggregator
         PhpParser\Node\Stmt\ClassMethod|PhpParser\Node\Expr\Closure $function,
         array $outerBooleans,
         ?array $analysis = null,
-        ?ConnectionConfig $migrationConnection = null,
     ): array {
         $stmts = $function->stmts ?? [];
         [
@@ -2248,7 +2119,7 @@ class SchemaAggregator
                 continue;
             }
 
-            $value = $this->evaluateBooleanExpression($expr, $booleans, migrationConnection: $migrationConnection);
+            $value = $this->evaluateBooleanExpression($expr, $booleans);
 
             if ($value !== null) {
                 $booleans[$name] = $value;
@@ -3090,11 +2961,8 @@ class SchemaAggregator
             if ($firstTable === null || $secondTable === null) {
                 if (! ($firstTable === null ? $first : $second)->complete) {
                     $table->columns = [];
-                    $table->createdInFile = null;
                 }
             } else {
-                $table->createdInFile = $firstTable->createdInFile === $secondTable->createdInFile ? $firstTable->createdInFile : null;
-
                 foreach ($firstTable->columns + $secondTable->columns as $name => $column) {
                     $firstColumn = $firstTable->columns[$name] ?? null;
                     $secondColumn = $secondTable->columns[$name] ?? null;
@@ -3141,7 +3009,6 @@ class SchemaAggregator
             $before = isset($owner->tables[$key]) ? clone $owner->tables[$key] : null;
             $owner->tables[$key] = new SchemaTable($name, $schema);
             $owner->tables[$key]->searchPath = $schema === null ? $connection->searchPath : null;
-            $owner->tables[$key]->createdInFile = $this->currentFile;
         } else {
             $key = $this->resolveTable($connection, $schema, $name);
             $owner->forgetDescendants($key);
@@ -4162,7 +4029,7 @@ class SchemaAggregator
                 continue;
             }
 
-            $owner->addTable($definition, $connection, $schema->issues === [], $this->currentFile);
+            $owner->addTable($definition, $connection, $schema->issues === []);
         }
 
         // A type definition with an issue could have other labels or a different base.

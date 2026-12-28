@@ -22,6 +22,7 @@ use function is_string;
 use function serialize;
 use function str_replace;
 use function sys_get_temp_dir;
+use function tempnam;
 use function unserialize;
 use function var_export;
 

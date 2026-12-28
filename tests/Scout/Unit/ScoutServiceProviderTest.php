@@ -52,6 +52,7 @@ use function implode;
 use function restore_error_handler;
 use function set_error_handler;
 use function trigger_error;
+use function unlink;
 
 class ScoutServiceProviderTest extends TestCase
 {

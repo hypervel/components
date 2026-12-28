@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -14,14 +12,8 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
-
-        Schema::create('oauth_refresh_tokens', function (Blueprint $table) use ($usesTenancy): void {
+        Schema::create('oauth_refresh_tokens', function (Blueprint $table): void {
             $table->char('id', 80)->primary();
-
-            if ($usesTenancy) {
-                $table->tenantUuid();
-            }
 
             // Used refresh tokens remain as replay evidence after their access token is purged.
             $table->char('access_token_id', 80)->index();

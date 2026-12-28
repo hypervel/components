@@ -156,22 +156,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Tenancy Attribution
-    |--------------------------------------------------------------------------
-    |
-    | When Hypervel Tenancy is enabled, Telescope automatically adds a
-    | "tenant:{uuid}" tag to entries recorded under an active tenant. You may
-    | disable entry tagging below while keeping Telescope's monitoring tables
-    | classified as global.
-    |
-    */
-
-    'tenancy' => [
-        'tag_entries' => (bool) env('TELESCOPE_TENANCY_TAG_ENTRIES', true),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Telescope Watchers
     |--------------------------------------------------------------------------
     |
@@ -257,23 +241,6 @@ return [
         ],
 
         Watchers\RedisWatcher::class => (bool) env('TELESCOPE_REDIS_WATCHER', true),
-
-        // Reverb — enabling message_received or message_sent adds a database write per
-        // WebSocket message and should only be used for targeted debugging, not sustained
-        // production use.
-        Watchers\ReverbWatcher::class => [
-            'enabled' => (bool) env('TELESCOPE_REVERB_WATCHER', true),
-            'events' => [
-                'connection_established',
-                'connection_closed',
-                'channel_created',
-                'channel_removed',
-                'connection_pruned',
-                // 'message_received',
-                // 'message_sent',  // Warning: fires per subscriber per broadcast — high volume.
-            ],
-            'message_size_limit' => (int) env('TELESCOPE_REVERB_MESSAGE_SIZE_LIMIT', 64), // KB
-        ],
 
         Watchers\RequestWatcher::class => [
             'enabled' => (bool) env('TELESCOPE_REQUEST_WATCHER', true),

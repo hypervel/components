@@ -323,31 +323,4 @@ return [
             // ],
         ],
     ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Tenancy
-    |--------------------------------------------------------------------------
-    |
-    | Tenant-scoped searchable models in your application and enabled module
-    | Models directories are discovered automatically. List models here when
-    | they live outside those directories or declare additional index names
-    | beyond indexableAs() and searchableAs(). Browser search credentials only
-    | expose models explicitly listed under credentials.models. Omitted
-    | models, credentials.models, or credentials.ttl_seconds entries default
-    | to [], [], and 300 seconds respectively.
-    |
-    */
-
-    'tenancy' => [
-        'models' => [
-            // App\Models\Deploy::class => ['indexes' => ['myapp_deploys_popularity_desc']],
-        ],
-        'credentials' => [
-            'models' => [
-                // App\Models\Deploy::class,
-            ],
-            'ttl_seconds' => 300,
-        ],
-    ],
 ];

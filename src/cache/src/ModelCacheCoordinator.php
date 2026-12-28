@@ -18,7 +18,6 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
-use RuntimeException;
 use Throwable;
 
 use function array_chunk;
@@ -77,8 +76,6 @@ class ModelCacheCoordinator
      */
     public function __construct(
         protected Container $container,
-        protected bool $allowStackStores = false,
-        protected bool $throwOnFailedWrites = false,
     ) {
     }
 
@@ -112,7 +109,6 @@ class ModelCacheCoordinator
         Closure $read,
         bool $cacheNull = true,
         ?Closure $writeCache = null,
-        ?int $nullTtl = null,
         ?Closure $prefetchKeys = null,
     ): mixed {
         if ($this->hasApplicableTransaction($source)) {
@@ -132,7 +128,7 @@ class ModelCacheCoordinator
         $lock = $this->lock($backend, $key);
         $contextKey = $this->fillContextKey($backend, $key);
         $acquired = false;
-        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, $contextKey, &$acquired): mixed {
+        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $lock, $contextKey, &$acquired): mixed {
             $acquired = true;
 
             // A nested fill can acquire this lock only after the earlier lease expires.
@@ -173,7 +169,7 @@ class ModelCacheCoordinator
                 $published = false;
 
                 try {
-                    $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+                    $published = $writer->put($key, $envelope, $ttl);
                 } catch (Throwable $exception) {
                     $failure = $exception;
                 }
@@ -189,10 +185,6 @@ class ModelCacheCoordinator
 
                 if ($failure !== null) {
                     throw $failure;
-                }
-
-                if (! $published && $this->throwOnFailedWrites) {
-                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $writer->getName() ?? $writer->getStore()::class));
                 }
 
                 if ($published && ! $fill->invalidated && $writeCache === null) {
@@ -352,17 +344,13 @@ class ModelCacheCoordinator
      *
      * @throws UnsupportedModelCacheStoreException
      */
-    public function ensureSupportedStore(Store $store): LockProvider
+    private function ensureSupportedStore(Store $store): LockProvider
     {
         $validatedStore = $store instanceof MemoizedStore
             ? $store->getInnerStore()
             : $store;
 
-        if ($this->allowStackStores && $validatedStore instanceof StackStore && ! $validatedStore->supportsCoordinatedFills()) {
-            throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each non-memoized upper layer and a stable lock-capable bottom store.', $validatedStore::class));
-        }
-
-        if (($validatedStore instanceof StackStore && ! $this->allowStackStores) || $validatedStore instanceof FailoverStore) {
+        if ($validatedStore instanceof StackStore || $validatedStore instanceof FailoverStore) {
             throw new UnsupportedModelCacheStoreException(sprintf(
                 'Model caching does not support cache store [%s] because stack and failover stores cannot guarantee that cached values and locks use the same backend.',
                 $validatedStore::class,

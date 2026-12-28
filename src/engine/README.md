@@ -6,4 +6,4 @@ This package is published as a read-only subtree split. Submit issues and pull r
 
 ## Architecture
 
-Hypervel supports Swoole only. Its HTTP, WebSocket, and Reverb servers use the Swoole-specific request and response bridges from `hypervel/http-server`; Hyperf's interchangeable Swoole/Swow HTTP server and response-emitter portability layer is intentionally not part of Engine.
+Hypervel supports Swoole only. Its HTTP and WebSocket servers use the Swoole-specific request and response bridges from `hypervel/http-server`; Hyperf's interchangeable Swoole/Swow HTTP server and response-emitter portability layer is intentionally not part of Engine.

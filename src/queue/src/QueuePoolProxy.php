@@ -10,7 +10,6 @@ use DateTimeInterface;
 use Hypervel\Contracts\ObjectPool\Factory;
 use Hypervel\Contracts\Queue\IndexAwareQueue;
 use Hypervel\Contracts\Queue\Job;
-use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
@@ -19,9 +18,6 @@ use Hypervel\ObjectPool\PoolDefinition;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\ObjectPool\PoolProxy;
 use Hypervel\Queue\Jobs\Job as PoolLeaseAwareJob;
-use Hypervel\Queue\Outbox\Concerns\PublishesOutboxMessagesSequentially;
-use Hypervel\Queue\Outbox\OutboxBatchResult;
-use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
@@ -32,10 +28,8 @@ use UnitEnum;
 use function array_keys;
 use function func_get_args;
 
-class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJobs, IndexAwareQueue, PublishesOutboxMessages
+class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJobs, IndexAwareQueue
 {
-    use PublishesOutboxMessagesSequentially;
-
     /**
      * The logical connection name applied to each borrowed queue.
      */
@@ -277,18 +271,6 @@ class QueuePoolProxy extends PoolProxy implements QueueContract, EnqueuesBatchJo
                 $result->rejected,
             );
         }
-    }
-
-    /**
-     * Publish a stored batch while borrowing its transport only once.
-     *
-     * @param list<OutboxMessage> $messages
-     */
-    public function publishOutboxMessages(array $messages): OutboxBatchResult
-    {
-        return $this->usingConnection(fn (QueueContract $queue): OutboxBatchResult => $queue instanceof PublishesOutboxMessages
-            ? $queue->publishOutboxMessages($messages)
-            : $this->publishOutboxMessagesSequentially($queue, $messages));
     }
 
     /**

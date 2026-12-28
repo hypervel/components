@@ -101,9 +101,13 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function getTestPath(): string
     {
-        $relative = Str::replaceFirst($this->testNamespacePrefix(), '', $this->testClassFullyQualifiedName());
-
-        return $this->testsPath(str_replace('\\', '/', $relative) . 'Test.php');
+        return base_path(
+            (new Stringable($this->testClassFullyQualifiedName()))
+                ->replace('\\', '/')
+                ->replaceFirst('Tests/Feature', 'tests/Feature')
+                ->append('Test.php')
+                ->value()
+        );
     }
 
     /**
@@ -170,17 +174,7 @@ class ViewMakeCommand extends GeneratorCommand
             ->map(fn ($part) => (new Stringable($part))->ucfirst())
             ->implode('');
 
-        return $this->testNamespacePrefix() . 'Feature\View\\' . $namespacedName;
-    }
-
-    /**
-     * Get the root test namespace prefix for the target application or module.
-     */
-    protected function testNamespacePrefix(): string
-    {
-        return ($module = $this->localModule())
-            ? $module->namespace() . 'Tests\\'
-            : 'Tests\\';
+        return 'Tests\Feature\View\\' . $namespacedName;
     }
 
     /**
@@ -196,11 +190,9 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function testViewName(): string
     {
-        return $this->qualifyView(
-            (new Stringable($this->getNameInput()))
-                ->replace('/', '.')
-                ->lower()
-                ->value()
-        );
+        return (new Stringable($this->getNameInput()))
+            ->replace('/', '.')
+            ->lower()
+            ->value();
     }
 }

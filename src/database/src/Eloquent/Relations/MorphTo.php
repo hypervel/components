@@ -47,8 +47,7 @@ class MorphTo extends BelongsTo
      */
     protected bool $ownerKeyInferred = false;
 
-    /** @internal */
-    public private(set) bool $eagerLoadingPlaceholder = false;
+    private bool $eagerLoadingPlaceholder = false;
 
     /**
      * The models whose relations are being eager loaded.

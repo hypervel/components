@@ -13,6 +13,7 @@ use function file_put_contents;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\refresh_router_lookups;
 use function is_file;
+use function unlink;
 
 class BootstrapCachedRoutesTest extends TestCase
 {

@@ -16,7 +16,7 @@
     - [Guzzle Options](#guzzle-options)
         - [Proxies](#proxies)
     - [Telescope Recording](#telescope-recording)
-    - [OpenTelemetry Tracing](#opentelemetry-tracing)
+    - [Trace Propagation](#trace-propagation)
 - [Concurrent Requests](#concurrent-requests)
     - [Dispatching Concurrent Requests](#dispatching-concurrent-requests)
     - [Limiting Concurrency](#limiting-concurrency)
@@ -773,18 +773,14 @@ Tags from global options, the selected connection, and the request accumulate. C
 
 These methods only set options that the Telescope watcher reads, so they are safe to call when Telescope is disabled or not installed.
 
-<a name="opentelemetry-tracing"></a>
-### OpenTelemetry Tracing
+<a name="trace-propagation"></a>
+### Trace Propagation
 
-When [OpenTelemetry](/docs/{{version}}/opentelemetry#http) tracing is enabled, outgoing requests are traced automatically and send the current trace context to the server they call. You may skip OpenTelemetry tracing for a request using the `withoutTrace` method.
-
-To keep local traces while preventing OpenTelemetry and [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers, use `withoutTracePropagation`. This leaves headers you supplied yourself unchanged. For example, you may wish to keep internal trace identifiers off requests to customer-supplied URLs:
+When sending a request to a customer-supplied URL, you may want to keep internal trace identifiers private. Use `withoutTracePropagation` to prevent [Sentry](/docs/{{version}}/sentry#distributed-tracing) from adding trace headers. This preserves local tracing and any headers you set yourself.
 
 ```php
 $response = Http::withoutTracePropagation()->post($webhookUrl, $payload);
 ```
-
-Like the Telescope methods, these methods are safe to call whether or not OpenTelemetry is installed or enabled.
 
 <a name="concurrent-requests"></a>
 ## Concurrent Requests
@@ -1080,7 +1076,7 @@ Calling `registerConnection()` or `setConnectionConfig()` again invalidates both
 ### Using the Swoole Transport
 
 > [!WARNING]
-> Use Swoole only for short, buffered HTTP/1.1 requests to known services, such as a local Inertia SSR server. Keep the default cURL transport for general use, unfamiliar APIs, streaming and large responses. Hypervel checks each prepared request, including redirects. Unsupported requests raise `Hypervel\Http\Client\UnsupportedTransportException` without retrying or falling back to cURL.
+> Use Swoole only for short, buffered HTTP/1.1 requests to known services, such as a local API. Keep the default cURL transport for general use, unfamiliar APIs, streaming and large responses. Hypervel checks each prepared request, including redirects. Unsupported requests raise `Hypervel\Http\Client\UnsupportedTransportException` without retrying or falling back to cURL.
 
 For example, you may register a Swoole connection for an internal catalog service in your application's `AppServiceProvider`.
 
@@ -1108,7 +1104,7 @@ Http::transport(HttpTransport::Swoole)->post($url, $data);
 
 Swoole buffers the request and response in memory. It supports JSON, form data and seekable memory or temporary streams with a known length. Guzzle still handles cookies, Basic and Digest authentication, redirects and retries.
 
-Guzzle normally adds an `Expect` header for request bodies of 1 MiB or larger. If your service accepts the body immediately, you may disable this behavior with `withOptions(['expect' => false])`. [Inertia SSR](/docs/{{version}}/inertia#server-side-rendering-configuring-the-ssr-request) does this automatically for Swoole render requests.
+Guzzle normally adds an `Expect` header for request bodies of 1 MiB or larger. If your service accepts the body immediately, you may disable this behavior with `withOptions(['expect' => false])`.
 
 Use `parallel()` inside a coroutine for concurrent requests. Each Swoole handler keeps up to 32 idle connections per worker across all origins by default. Set `max_idle_handles` to zero to disable reuse. Active requests can open additional connections. Swoole only reuses connections with matching TLS settings. HTTPS uses TLS 1.2 or later by default and supports a CA file and an unencrypted PEM client certificate and key pair.
 

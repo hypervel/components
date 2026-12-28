@@ -13,10 +13,14 @@ use Hypervel\Testing\ParallelTesting;
 use Override;
 use RuntimeException;
 
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_dir;
+use function mkdir;
 use function sprintf;
 use function substr;
+use function unlink;
 
 class JwtGenerateCertsCommandTest extends TestCase
 {

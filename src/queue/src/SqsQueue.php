@@ -14,13 +14,10 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\ObjectPool\PoolErrorReporter;
 use Hypervel\Queue\Concerns\EnqueuesPreparedBatches;
 use Hypervel\Queue\Jobs\SqsJob;
-use Hypervel\Queue\Outbox\OutboxBatchResult;
-use Hypervel\Queue\Outbox\OutboxMessage;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
@@ -44,9 +41,7 @@ use function is_object;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function max;
 use function method_exists;
-use function min;
 use function rtrim;
 use function sprintf;
 use function str_ends_with;
@@ -56,7 +51,7 @@ use function strlen;
  * @phpstan-import-type PreparedBatchJob from Queue
  * @phpstan-type SqsBatchEntry array{Id: decimal-int-string, MessageBody: string, ...<string, mixed>}
  */
-class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
+class SqsQueue extends Queue implements ClearableQueue
 {
     use EnqueuesPreparedBatches;
 
@@ -318,13 +313,11 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
         $queue = $this->normalizeQueue($queue);
         $queueName = $this->resolveQueueName($queue);
 
-        if (! $this->shouldStageViaOutbox($job)) {
-            try {
-                $this->ensureDelayIsSupported($delay, $queueName);
-            } catch (Throwable $failure) {
-                $this->reportForwardedFailure($job, false);
-                throw $failure;
-            }
+        try {
+            $this->ensureDelayIsSupported($delay, $queueName);
+        } catch (Throwable $failure) {
+            $this->reportForwardedFailure($job, false);
+            throw $failure;
         }
 
         return $this->enqueueUsing(
@@ -371,7 +364,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     }
 
     /**
-     * Reuse SQS payload preparation for set-based outbox staging.
+     * Prepare SQS messages for bulk delivery.
      *
      * @param array<int, object|string> $jobs
      * @return array<int, PreparedBatchJob>
@@ -602,102 +595,6 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
             throw $cancellation === null ? $failure : FailureReporter::preferCancellation($failure, $cancellation);
         }
-    }
-
-    /**
-     * Publish stored SQS messages with attempt-owned overflow payloads.
-     *
-     * @param list<OutboxMessage> $messages
-     */
-    public function publishOutboxMessages(array $messages): OutboxBatchResult
-    {
-        $accepted = [];
-
-        try {
-            $groups = [];
-
-            foreach ($messages as $message) {
-                $groups[$this->getQueue($message->queue)][$message->id] = $message;
-            }
-
-            foreach ($groups as $queueUrl => $group) {
-                $entries = [];
-                $overflow = [];
-
-                foreach ($group as $message) {
-                    $payload = $message->payload;
-
-                    if ($this->willOverflow($payload)) {
-                        $path = static::EXTENDED_PAYLOAD_CACHE_PREFIX . $message->uuid . ':' . $message->leaseToken;
-                        $overflow[$message->id] = ['path' => $path, 'payload' => $payload];
-                        $payload = json_encode(['@pointer' => $path], JSON_THROW_ON_ERROR);
-                    }
-
-                    $entries[] = [
-                        'Id' => (string) $message->id,
-                        'MessageBody' => $payload,
-                        ...($message->options['transport']['sqs'] ?? []),
-                    ];
-                }
-
-                $store = $overflow === [] ? null : $this->overflowStore();
-                $fifo = str_ends_with($queueUrl, '.fifo');
-
-                // @phpstan-ignore argument.type (the stored options only add delay and FIFO fields)
-                foreach ($this->chunkBatchEntries($entries) as $chunk) {
-                    if ($store !== null) {
-                        $this->storeBatchOverflowPayloads($chunk, $overflow, $store);
-                    }
-                    $now = $this->currentTime();
-
-                    if (! $fifo) {
-                        foreach ($chunk as &$entry) {
-                            $deliverAt = $group[$entry['Id']]->deliverAt;
-
-                            if ($deliverAt !== null) {
-                                $entry['DelaySeconds'] = min(900, max(0, $deliverAt - $now));
-                            }
-                        }
-
-                        unset($entry);
-                    }
-
-                    // SDK failures are ambiguous; only sender-fault rejects are cleaned up.
-                    $result = $this->sqs->sendMessageBatch(['QueueUrl' => $queueUrl, 'Entries' => $chunk]);
-                    $chunkIds = array_fill_keys(array_column($chunk, 'Id'), true);
-
-                    foreach ($result['Successful'] ?? [] as $success) {
-                        if (isset($chunkIds[$success['Id']])) {
-                            $accepted[] = (int) $success['Id'];
-                        }
-                    }
-
-                    if (! empty($result['Failed'])) {
-                        if ($store !== null) {
-                            $paths = [];
-
-                            foreach ($result['Failed'] as $rejected) {
-                                if (isset($chunkIds[$rejected['Id']], $overflow[$rejected['Id']]) && $this->isSenderFaultRejection($rejected)) {
-                                    $paths[] = $overflow[$rejected['Id']]['path'];
-                                }
-                            }
-
-                            $this->cleanupOverflowPayloads($store, $paths);
-                        }
-
-                        throw $this->batchRejectionException($queueUrl, $chunk, $result);
-                    }
-                }
-            }
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return new OutboxBatchResult($accepted, failure: $exception);
-        }
-
-        return new OutboxBatchResult($accepted);
     }
 
     /**
@@ -1082,42 +979,6 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
         return filter_var($queue, FILTER_VALIDATE_URL) === false
             ? $this->suffixQueue($queue, $this->suffix)
             : $queue;
-    }
-
-    /**
-     * Capture the logical destination before publication-time forwarding.
-     */
-    protected function resolveOutboxQueue(?string $queue): ?string
-    {
-        return $queue === null || $queue === '' ? $this->default : $queue;
-    }
-
-    /**
-     * Capture FIFO options once while the original job and callbacks are available.
-     *
-     * @return array<string, mixed>
-     */
-    protected function prepareOutboxOptions(object|string $job, ?string $queue, string $payload): array
-    {
-        $options = $this->getQueueableOptions($job, $queue, $payload);
-
-        return $options === [] ? [] : ['transport' => ['sqs' => $options]];
-    }
-
-    /**
-     * Keep a delayed job staged until SQS can honor its remaining delay.
-     */
-    protected function availableAtForOutbox(?string $queue, ?int $deliverAt): int
-    {
-        $now = $this->currentTime();
-
-        if ($deliverAt === null) {
-            return $now;
-        }
-
-        return str_ends_with($this->resolveQueueName($queue), '.fifo')
-            ? $deliverAt
-            : max($now, $deliverAt - 900);
     }
 
     /**

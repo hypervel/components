@@ -8,6 +8,7 @@ use Hypervel\Support\Env;
 use RuntimeException;
 use Throwable;
 
+use function fclose;
 use function fsockopen;
 use function sprintf;
 
@@ -19,7 +20,7 @@ use function sprintf;
  * - Fast-fail: Fails if the configured test server is unreachable
  *
  * Usage: Add `use InteractsWithServer;` to your test case. Declare
- * `protected int $serverPort = 19510;` on the class to set the port.
+ * `protected int $serverPort = 19503;` on the class to set the port.
  * Set TEST_SERVER_HOST to opt into server integration tests.
  */
 trait InteractsWithServer

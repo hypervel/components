@@ -35,8 +35,8 @@ class RedisCancellation
             return $exception;
         }
 
-        // phpredis may close the failed stream before throwing, clearing the socket error.
-        // Without a cancellation cause or that error, preserve the original Redis exception.
+        // A handled cancellation can leave the coroutine marked canceled. Require
+        // evidence from the current operation before replacing a Redis exception.
         if (($exception instanceof RedisException || $exception instanceof RedisClusterException)
             && (Coroutine::causedByCancellation($exception) || self::socketWasCanceled())
         ) {
@@ -59,8 +59,8 @@ class RedisCancellation
      */
     public static function closeAfterFailedExec(Redis|RedisCluster $client, ?Throwable $failure = null): false
     {
-        // Closing clears the socket error. Leave failures that already carry cancellation
-        // intact so the caller can still identify the operation that was interrupted.
+        // A failed close can replace the socket error. Preserve any cancellation
+        // already carried by the failure so callers can identify the interrupted operation.
         if (self::socketWasCanceled() && ($failure === null || ! Coroutine::causedByCancellation($failure))) {
             $failure = new CanceledException('Executing the Redis transaction was canceled.', previous: $failure);
         }

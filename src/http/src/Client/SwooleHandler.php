@@ -177,7 +177,7 @@ class SwooleHandler
                 'http_errors', 'idn_conversion', 'json', 'map_request', 'query', 'request_factory', 'retries',
                 'uri_factory', 'version', '__redirect_count', '__guzzle_digest_retries',
                 PendingRequest::DATA_OPTION, PendingRequest::PRIOR_SENDS_OPTION,
-                PendingRequest::TRACE_OPTION, PendingRequest::TRACE_PROPAGATION_OPTION,
+                PendingRequest::TRACE_PROPAGATION_OPTION,
                 'sentry_enabled', 'telescope_enabled', 'telescope_tags',
                 'cert', 'cert_type', 'connect_timeout', 'crypto_method', 'crypto_method_max', 'decode_content',
                 'delay', 'on_stats', 'protocols', 'proxy', 'response_factory', 'ssl_key', 'ssl_key_type',
@@ -483,7 +483,7 @@ class SwooleHandler
     }
 
     /**
-     * Check Swoole's build because 6.3.2 omits the zstd capability constant.
+     * Check for zstd support even when Swoole omits the capability constant.
      */
     private function supportsZstd(): bool
     {

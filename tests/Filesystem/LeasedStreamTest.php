@@ -23,6 +23,7 @@ use Throwable;
 
 use function array_slice;
 use function dirname;
+use function fclose;
 use function feof;
 use function fread;
 use function fseek;

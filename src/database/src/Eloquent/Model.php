@@ -505,13 +505,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     protected static array $defaultCollectionSerialization = [];
 
     /**
-     * Whether each class declares its own key type or incrementing setting.
-     *
-     * @var array<class-string<self>, bool>
-     */
-    protected static array $explicitPrimaryKeySettings = [];
-
-    /**
      * Cache of whether methods are attributed local scopes.
      *
      * @var array<string, bool>
@@ -916,7 +909,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         self::$supportsArrayBatches = [];
         self::$verifiedPrototypes = [];
         static::$serializationPlans = [];
-        static::$explicitPrimaryKeySettings = [];
         self::flushScopeCaches();
 
         static::$globalScopes = [];
@@ -3400,15 +3392,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
     }
 
     /**
-     * Determine whether this model explicitly declares a primary key type or incrementing setting.
-     */
-    protected static function hasExplicitPrimaryKeySettings(): bool
-    {
-        return static::$explicitPrimaryKeySettings[static::class] ??= (new ReflectionProperty(static::class, 'keyType'))->class !== self::class
-            || (new ReflectionProperty(static::class, 'incrementing'))->class !== self::class;
-    }
-
-    /**
      * Get the table associated with the model.
      */
     public function getTable(): string
@@ -3613,8 +3596,8 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
      *
      * Text keys are compared as the database returns them. Reading them all as dates would spread date rules
      * through every relationship, so both models need the cast, and columns without it need the same type.
-     * SQLite compares dates as text, so there they need the default date format. Except on ClickHouse, dates
-     * match without their UTC offset, so both passes of an hour that a clock change repeats match each other.
+     * SQLite compares dates as text, so it needs the default date format. The built-in drivers match dates
+     * without their UTC offset, so both occurrences of a repeated hour match each other.
      *
      * @internal
      *
@@ -4069,7 +4052,6 @@ abstract class Model implements Arrayable, ArrayAccess, CanBeEscapedWhenCastToSt
         static::$defaultRelationSerialization = [];
         static::$defaultCollectionSerialization = [];
         static::$classAttributes = [];
-        static::$explicitPrimaryKeySettings = [];
         static::$guessedResources = [];
         static::$resourceAttributes = [];
         self::flushScopeCaches();

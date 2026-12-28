@@ -39,6 +39,7 @@ use Symfony\Component\Uid\Uuid;
 use function array_filter;
 use function array_key_exists;
 use function array_values;
+use function file_get_contents;
 use function ini_set;
 
 class JwtManagerTest extends TestCase

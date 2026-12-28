@@ -84,7 +84,7 @@ class ExampleTest extends TestCase
 
     protected array $connectionsToTransact = ['sqlite'];
 
-    protected array $connectionsToTruncate = ['clickhouse'];
+    protected array $connectionsToTruncate = ['analytics'];
 }
 ```
 

@@ -37,7 +37,9 @@ use Throwable;
 use function dirname;
 use function file_put_contents;
 use function json_encode;
+use function mkdir;
 use function sprintf;
+use function unlink;
 
 class FoundationApplicationTest extends TestCase
 {

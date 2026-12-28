@@ -16,6 +16,8 @@ use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function file_get_contents;
+use function mkdir;
 use function restore_error_handler;
 use function set_error_handler;
 use function var_export;

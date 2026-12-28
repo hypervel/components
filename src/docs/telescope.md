@@ -31,7 +31,6 @@
     - [Notification Watcher](#notification-watcher)
     - [Query Watcher](#query-watcher)
     - [Redis Watcher](#redis-watcher)
-    - [Reverb Watcher](#reverb-watcher)
     - [Request Watcher](#request-watcher)
     - [Schedule Watcher](#schedule-watcher)
     - [View Watcher](#view-watcher)
@@ -259,7 +258,7 @@ public function register(): void
 }
 ```
 
-This callback controls whether recording begins. For tenant-aware commands (as with HTTP requests), it runs before tenant selection; use `Telescope::filter()` to keep individual entries by tenant tag. To choose which collected entries are stored, use Telescope's [entry and batch filters](#filtering).
+This callback controls whether recording begins. To choose which collected entries are stored, use Telescope's [entry and batch filters](#filtering).
 
 Ordinary child coroutines inherit the parent's recording state and batch. [Detached background coroutines](/docs/{{version}}/coroutines#detached-background-work) start with recording disabled and no parent batch, unless those values were explicitly copied into the child. Recording can then begin through the usual request, command, job, or scheduled-task lifecycle.
 
@@ -363,8 +362,6 @@ In the dashboard, clicking a tag shows entries with that exact tag. To find entr
 
 When Telescope inspects an object for model tags or records the properties of a job or event, it skips static properties and properties with a PHP `get` hook. This avoids running application code or exposing a value the hook hides.
 
-When `hypervel/tenancy` is enabled, Telescope tags tenant entries with `tenant:{uuid}` (controlled by `TELESCOPE_TENANCY_TAG_ENTRIES`) and classifies its database monitoring tables as global on the tenant database; see [Tenancy Telescope](/docs/{{version}}/tenancy#telescope).
-
 <a name="available-watchers"></a>
 ## Available Watchers
 
@@ -458,11 +455,8 @@ Each entry is tagged with the destination host. You can also filter by the frame
 | `api-client` | Requests made through Hypervel's API Client |
 | `broadcasting` | Pusher and Reverb broadcast API calls |
 | `image` | Remote images fetched by `Image::fromUrl()` |
-| `inertia-ssr` | Inertia server-side rendering, health checks, and shutdown |
 | `mcp` | MCP client HTTP requests, including OAuth discovery and authorization server requests |
 | `passport` | Remote OAuth documents fetched by Passport |
-| `reverb-webhook` | Webhooks delivered by Reverb |
-| `saloon` | Requests sent by Saloon connectors |
 | `schedule-ping` | HTTP pings before or after scheduled tasks |
 | `scout` | Scout search service requests, also tagged with `algolia`, `meilisearch`, `turbopuffer`, or `typesense` |
 | `slack-notification` | Slack notifications sent through the Slack API or an incoming webhook |
@@ -585,33 +579,6 @@ The query watcher records the raw SQL, bindings, and execution time for all quer
 ### Redis Watcher
 
 The Redis watcher records all [Redis](/docs/{{version}}/redis) commands executed by your application. If you are using Redis for caching, cache commands will also be recorded by the Redis watcher.
-
-<a name="reverb-watcher"></a>
-### Reverb Watcher
-
-The Reverb watcher records [Reverb](/docs/{{version}}/reverb) WebSocket events such as established and closed connections, created and removed channels, and pruned connections:
-
-```php
-'watchers' => [
-    Watchers\ReverbWatcher::class => [
-        'enabled' => (bool) env('TELESCOPE_REVERB_WATCHER', true),
-        'events' => [
-            'connection_established',
-            'connection_closed',
-            'channel_created',
-            'channel_removed',
-            'connection_pruned',
-        ],
-        'message_size_limit' => (int) env('TELESCOPE_REVERB_MESSAGE_SIZE_LIMIT', 64),
-    ],
-
-    // ...
-],
-```
-
-You may also add `message_received` or `message_sent` to the `events` array to record WebSocket message payloads. These events can create a large number of Telescope entries, so they should only be enabled for targeted debugging.
-
-The `message_size_limit` option is measured in kilobytes and limits the payload recorded for each message event. Lower this value when observing high-volume message traffic to reduce Telescope's storage usage.
 
 <a name="request-watcher"></a>
 ### Request Watcher

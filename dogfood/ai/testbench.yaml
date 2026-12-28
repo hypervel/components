@@ -1,8 +1,5 @@
 hypervel: '@testbench'
 
-env:
-  OTEL_SDK_DISABLED: true
-
 providers:
   # - Workbench\App\Providers\WorkbenchServiceProvider
 

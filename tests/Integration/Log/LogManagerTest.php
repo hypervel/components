@@ -48,6 +48,7 @@ use function array_keys;
 use function array_map;
 use function count;
 use function date;
+use function file_get_contents;
 use function file_put_contents;
 use function get_class;
 use function Hypervel\Coroutine\parallel;

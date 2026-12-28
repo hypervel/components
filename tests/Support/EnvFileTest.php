@@ -11,9 +11,12 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function chmod;
 use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function implode;
+use function mkdir;
 
 class EnvFileTest extends TestCase
 {

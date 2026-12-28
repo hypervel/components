@@ -199,13 +199,12 @@ class BatchChainRedeliveryTest extends TestCase
         $other = new BatchChainJob('other');
         $tail = new BatchChainJob('repeat');
         $batch = Bus::batch([[$shared, $tail, $tail], [$shared, new BatchChainJob('last')], $shared, [$other, $shared], [$tail, new BatchChainJob('final')]])
-            ->onQueue('batch-route')->viaOutbox()->dispatch();
+            ->onQueue('batch-route')->dispatch();
 
         $this->assertNull($shared->batchPositionId);
         $tail->assertHasChain([BatchChainJob::class]);
         $sharedTail = unserialize($other->chained[0]);
         $this->assertSame('tail-route', $sharedTail->queue);
-        $this->assertNull($sharedTail->viaOutbox ?? null);
         while ($job = Queue::pop('batch-route') ?? Queue::pop('tail-route')) {
             $job->fire();
         }

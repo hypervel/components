@@ -11,7 +11,6 @@ use Hypervel\Data\Support\Lazy\ConditionalLazy;
 use Hypervel\Data\Support\Lazy\DefaultLazy;
 use Hypervel\Data\Support\Lazy\RelationalLazy;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Inertia\DeferProp;
 use Hypervel\Testbench\TestCase;
 
 use function serialize;
@@ -59,35 +58,6 @@ class LazyTest extends TestCase
         $this->assertSame(0, $calls);
         $this->assertSame('value', $resolved());
         $this->assertSame(1, $calls);
-    }
-
-    public function testItCreatesInertiaDeferredProperties(): void
-    {
-        $deferred = Lazy::inertiaDeferred('deferred', 'analytics', true);
-
-        $prop = $deferred->resolve();
-
-        $this->assertTrue($deferred->shouldBeIncluded());
-        $this->assertFalse($deferred->resolvesToData());
-        $this->assertSame('analytics', $prop->group());
-        $this->assertTrue($prop->shouldRescue());
-        $this->assertSame('deferred', $prop());
-    }
-
-    public function testItPreservesExistingInertiaDeferredProperties(): void
-    {
-        $prop = (new DeferProp(static fn (): string => 'value', 'original', true))
-            ->merge()
-            ->once(as: 'users');
-
-        $resolved = Lazy::inertiaDeferred($prop, 'ignored')->resolve();
-
-        $this->assertSame($prop, $resolved);
-        $this->assertSame('original', $resolved->group());
-        $this->assertTrue($resolved->shouldRescue());
-        $this->assertTrue($resolved->shouldMerge());
-        $this->assertTrue($resolved->shouldResolveOnce());
-        $this->assertSame('users', $resolved->getKey());
     }
 
     public function testItIncludesRelationshipValuesOnlyWhenTheRelationIsLoaded(): void
@@ -151,25 +121,6 @@ class LazyTest extends TestCase
         $this->assertTrue($restored->shouldBeIncluded());
         $this->assertTrue($restored->isDefaultIncluded());
         $this->assertSame('value', $restored->resolve());
-    }
-
-    public function testSerializableInertiaLazyValuesRetainTheirBehavior(): void
-    {
-        $lazyValue = fn () => 'lazy';
-        $deferredValue = fn () => 'deferred';
-        $lazy = Lazy::inertia($lazyValue)->defaultIncluded();
-        $deferred = Lazy::inertiaDeferred($deferredValue, 'analytics', true)->defaultIncluded();
-
-        $restoredLazy = unserialize(serialize($lazy));
-        $restoredDeferred = unserialize(serialize($deferred));
-        $deferredProp = $restoredDeferred->resolve();
-
-        $this->assertTrue($restoredLazy->isDefaultIncluded());
-        $this->assertSame('lazy', ($restoredLazy->resolve())());
-        $this->assertTrue($restoredDeferred->isDefaultIncluded());
-        $this->assertSame('analytics', $deferredProp->group());
-        $this->assertTrue($deferredProp->shouldRescue());
-        $this->assertSame('deferred', $deferredProp());
     }
 }
 

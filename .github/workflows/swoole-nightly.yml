@@ -28,21 +28,9 @@ jobs:
     with:
       swoole: swoole-nightly
 
-  grpc:
-    needs: images
-    uses: ./.github/workflows/grpc.yml
-    with:
-      swoole: swoole-nightly
-
   databases:
     needs: images
     uses: ./.github/workflows/databases.yml
-    with:
-      swoole: swoole-nightly
-
-  clickhouse:
-    needs: images
-    uses: ./.github/workflows/clickhouse.yml
     with:
       swoole: swoole-nightly
 
@@ -59,12 +47,6 @@ jobs:
       swoole: swoole-nightly
     secrets: inherit
 
-  reverb:
-    needs: images
-    uses: ./.github/workflows/reverb.yml
-    with:
-      swoole: swoole-nightly
-
   mercure:
     needs: images
     uses: ./.github/workflows/mercure.yml
@@ -74,12 +56,6 @@ jobs:
   static-analysis:
     needs: images
     uses: ./.github/workflows/static-analysis.yml
-    with:
-      swoole: swoole-nightly
-
-  ssh:
-    needs: images
-    uses: ./.github/workflows/ssh.yml
     with:
       swoole: swoole-nightly
 

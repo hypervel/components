@@ -8,19 +8,15 @@ use App\Post;
 use App\Role;
 use App\User;
 use Composer\Autoload\ClassLoader;
-use Hypervel\ClickHouse\ClickHouseServiceProvider;
 use Hypervel\Console\Application;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Relations\HasMany;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\ClosureCommand;
-use Hypervel\Foundation\Providers\ModulesServiceProvider;
 use Hypervel\NestedSet\NestedSetServiceProvider;
 use Hypervel\Scout\SearchableSchema;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\Bootstrapper;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\PHPStan\Fixtures\Config\ConfigFixtureServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Config\OverlappingConfigServiceProvider;
 use Hypervel\Tests\PHPStan\Fixtures\Console\WithArgumentCommand;
@@ -65,17 +61,6 @@ $_SERVER['AUTH_MODEL'] = $_ENV['AUTH_MODEL'] = 'App\User';
 // stay out of PHPUnit's per-test handler checks.
 require_once __DIR__ . '/../../src/phpstan/bootstrap.php';
 
-// Register the shared fixture modules and their resources (views, Blade components,
-// translations, and migrations) on the booted analyzer application.
-$fixtureModules = ModuleFixtures::registry();
-Container::getInstance()->instance(ModuleRegistry::class, $fixtureModules);
-
-if (($modulesProvider = Container::getInstance()->getProvider(ModulesServiceProvider::class)) instanceof ModulesServiceProvider) {
-    foreach ($fixtureModules->all() as $module) {
-        $modulesProvider->registerResources($module);
-    }
-}
-
 // Dynamic relations, registered at boot as a provider would.
 User::resolveRelationUsing('dynamicAccounts', static fn (User $user): HasMany => $user->hasMany(Account::class));
 User::resolveRelationUsing('untypedAccounts', static fn (User $user) => $user->hasMany(Account::class));
@@ -87,7 +72,6 @@ Relation::morphMap(['post' => Post::class, Group::class => Role::class]);
 // First-party schema macros and package providers used by the fixtures.
 SearchableSchema::register();
 Container::getInstance()->register(NestedSetServiceProvider::class);
-Container::getInstance()->register(ClickHouseServiceProvider::class);
 
 // Package configuration sources, which the config analysis reads from the loaded providers.
 Container::getInstance()->register(ConfigFixtureServiceProvider::class);

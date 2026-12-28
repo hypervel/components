@@ -6,8 +6,6 @@ namespace Hypervel\PHPStan\Methods;
 
 use Closure;
 use Hypervel\Auth\AuthManager;
-use Hypervel\ClickHouse\ClickHouseManager;
-use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Mail\Mailer;
@@ -71,7 +69,6 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
         private ReflectionProvider $reflectionProvider,
         private ClosureTypeFactory $closureTypeFactory,
         private MacroClosureBodyResolver $closureBodyResolver,
-        private WithHeadExtension $withHeadExtension,
         private AuthGuardHelper $authGuardHelper,
         private RuntimeInputs $runtimeInputs,
     ) {
@@ -86,12 +83,11 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
             return false;
         }
 
-        // Hypervel: Head's withHead() signature and an @method tag on the class or the macro's host declare
-        // the macro's type, such as Request::validate()'s array and the Eloquent builder's $this returns, and
-        // take precedence over the type its callable gives. MacroThrowTypeExtension adds the macro's exceptions.
-        // A mixin does not count, because the macro runs before a call reaches the mixin.
-        return ! $this->withHeadExtension->hasMethod($classReflection, $methodName)
-            && ! $this->hasMethodTag($classReflection, $methodName);
+        // Hypervel: An @method tag on the class or the macro's host takes precedence over the callable's
+        // type, as in Request::validate()'s array and the Eloquent builder's $this returns.
+        // MacroThrowTypeExtension adds the macro's exceptions. A mixin does not count, because
+        // the macro runs before a call reaches the mixin.
+        return ! $this->hasMethodTag($classReflection, $methodName);
     }
 
     /**
@@ -407,7 +403,6 @@ class MacroMethodsClassReflectionExtension implements MethodsClassReflectionExte
 
                 // These roots forward calls to another macro registry. Process checks its own first.
                 $classNames = match ($concrete::class) {
-                    ClickHouseManager::class => [ClickHouseConnection::class],
                     FeatureManager::class => [Decorator::class],
                     MailManager::class => [Mailer::class],
                     ProcessFactory::class => [ProcessFactory::class, PendingProcess::class],

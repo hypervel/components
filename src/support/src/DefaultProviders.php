@@ -15,7 +15,7 @@ use function is_int;
  * encryption, validation, etc.) plus Swoole infrastructure (engine, server,
  * object-pool, signal).
  *
- * Optional/standalone packages (Reverb, Scout, Horizon, Sanctum, etc.) must
+ * Optional/standalone packages (Scout, Horizon, Sanctum, etc.) must
  * not be added here. They register their own providers via composer.json
  * extra.hypervel.providers and are auto-discovered when installed. Tests for
  * these packages register the provider via the test class's
@@ -52,7 +52,6 @@ class DefaultProviders
             \Hypervel\Filesystem\FilesystemServiceProvider::class,
             \Hypervel\Foundation\Providers\FormRequestServiceProvider::class,
             \Hypervel\Foundation\Providers\FoundationServiceProvider::class,
-            \Hypervel\Foundation\Providers\ModulesServiceProvider::class,
             \Hypervel\Hashing\HashingServiceProvider::class,
             \Hypervel\Http\HttpServiceProvider::class,
             \Hypervel\Mail\MailServiceProvider::class,

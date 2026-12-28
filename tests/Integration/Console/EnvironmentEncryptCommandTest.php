@@ -17,7 +17,9 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 use function base64_encode;
+use function chmod;
 use function explode;
+use function fileperms;
 use function rtrim;
 use function str_repeat;
 use function str_starts_with;

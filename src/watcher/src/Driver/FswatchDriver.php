@@ -20,6 +20,7 @@ use function array_push;
 use function array_values;
 use function clearstatcache;
 use function dirname;
+use function fclose;
 use function feof;
 use function fread;
 use function is_dir;

@@ -15,6 +15,7 @@ use Symfony\Component\Finder\Finder;
 
 use function array_keys;
 use function basename;
+use function file_get_contents;
 use function ksort;
 
 #[UsesFrameworkConfiguration]

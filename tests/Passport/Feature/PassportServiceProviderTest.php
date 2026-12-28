@@ -22,7 +22,6 @@ use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passport\Fixtures\User;
@@ -33,6 +32,7 @@ use UnitEnum;
 use function array_any;
 use function array_filter;
 use function dirname;
+use function file_get_contents;
 use function str_contains;
 use function str_starts_with;
 use function strtolower;
@@ -219,12 +219,9 @@ class PassportServiceProviderTest extends PassportTestCase
         $provider->validateConfiguration();
     }
 
-    public function testPretendMigrationsSkipTenancyOnlyFilesWhenTenancyIsDisabled(): void
+    public function testPretendMigrationsPreviewThePassportSchemaWithoutCreatingTables(): void
     {
-        $this->assertFalse($this->app->bound(TenancyManager::class));
-
         config()->set([
-            'passport.tenancy.clients' => 'shared',
             'database.connections.passport_pretend_stock' => [
                 'driver' => 'sqlite',
                 'database' => ':memory:',
@@ -253,12 +250,6 @@ class PassportServiceProviderTest extends PassportTestCase
         $this->assertTrue(array_any(
             $sql,
             static fn (string $query): bool => str_starts_with(strtolower($query), 'create table "oauth_access_tokens"'),
-        ));
-        $this->assertFalse(array_any(
-            $sql,
-            static fn (string $query): bool => str_contains(strtolower($query), 'oauth_client_tenant')
-                || str_contains(strtolower($query), 'tenant_id')
-                || str_contains($query, 'cannot preview table rebuild'),
         ));
         $this->assertFalse(Schema::connection('passport_pretend_stock')->hasTable('oauth_clients'));
     }

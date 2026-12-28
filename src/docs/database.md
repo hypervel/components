@@ -438,16 +438,13 @@ Hypervel automatically returns the current execution's idle database sessions to
 - During `scout:import`, after each chunk finishes and before the command waits for the remaining chunks.
 - Before sleeping while waiting for a cache lock, a cache or Redis funnel, or a Redis throttle.
 - Before a Redis [`subscribe` or `psubscribe`](/docs/{{version}}/redis#pubsub) call connects, and each time it waits for its next message.
-- Before [Reverb](/docs/{{version}}/reverb) waits for a new Redis message or a reconnect delay. Messages already queued for delivery can reuse the same session.
-- Before Saloon waits for a rate limit, a request delay or a retry delay.
 - Before the `retry` helper sleeps between attempts, including HTTP client retry delays.
-- Before the [Concurrency](/docs/{{version}}/concurrency) coroutine driver starts its tasks, and before a [Saloon pool](/docs/{{version}}/saloon#concurrent-requests) admits or waits for requests.
+- Before the [Concurrency](/docs/{{version}}/concurrency) coroutine driver starts its tasks.
 - Before running or waiting for a [process](/docs/{{version}}/processes), and before stopping one with a positive grace period.
 - Before [filesystem](/docs/{{version}}/filesystem) operations on built-in S3, GCS, FTP and SFTP disks, and custom disks registered with `poolable: true`, except path formatting and temporary-URL capability checks.
 - Before requests from [Socialite's](/docs/{{version}}/socialite) default HTTP client and the default [Slack webhook](/docs/{{version}}/notifications#slack-notifications) client.
 - Before borrowing a pooled SQS or Beanstalkd queue connection.
 - Before each command from the S3, SQS and SES clients Hypervel creates, including commands sent inside a pooled disk's or queue's borrow callback. This happens before credentials are fetched.
-- Before starting a [gRPC](/docs/{{version}}/grpc) call or retry attempt, and before waiting for a retry delay.
 - Before a [streamed response](/docs/{{version}}/responses#streamed-responses) starts sending its content and before each chunk it writes to the client, including event streams and streamed downloads. A file sent in chunks releases once, before its first chunk.
 
 The next database operation borrows a session automatically. Existing connection objects, builders, query logs and sticky reads remain valid. No database connection is opened merely to release it.
@@ -476,7 +473,7 @@ Faked HTTP requests do not release connections. If you provide your own Guzzle c
 
 Process waits release idle sessions when the wait begins. If an output callback performs database work, it may call `DB::releaseIdleConnections()` before returning to wait for more output.
 
-The same applies to filesystem and gRPC streams: opening a stream releases idle sessions, but reading each chunk or message does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
+Opening a stream on a pooled disk releases idle sessions. Reading individual chunks does not. Consumers and raw-access callbacks that query the database may release their sessions before further external work. Commands from an S3 disk's client already release before each command, including inside raw-access callbacks.
 
 A streamed response releases idle sessions before its callback or generator runs and before each chunk is written to the client. If a callback queries the database and then waits on something else before writing a chunk, such as sleeping between the events of an event stream, it may call `DB::releaseIdleConnections()` before that wait.
 
@@ -626,12 +623,12 @@ For a custom PDO driver name, also bind `db.connector.{driver}` in your service 
 If your driver uses an HTTP client, native extension, or another non-PDO transport, extend the driver-neutral `Connection` class and register it during application boot using the `DB::extend` method:
 
 ```php
-use App\Database\ClickHouseConnection;
+use App\Database\AnalyticsConnection;
 use Hypervel\Database\Connection;
 use Hypervel\Support\Facades\DB;
 
-DB::extend('clickhouse', function (array $config, ?string $name): Connection {
-    return new ClickHouseConnection(
+DB::extend('analytics', function (array $config, ?string $name): Connection {
+    return new AnalyticsConnection(
         database: $config['database'] ?? '',
         tablePrefix: $config['prefix'],
         config: $config,
@@ -641,7 +638,7 @@ DB::extend('clickhouse', function (array $config, ?string $name): Connection {
 
 The extension name may be a driver name or a configured connection name. A connection-specific extension takes precedence over a driver extension. The resolver receives the complete connection configuration with its base URL parsed and any `read` and `write` records retained. The driver owns endpoint selection and parsing of role-specific URLs. Pooled connections also include the normalized `connect_timeout` value, allowing the driver to apply the pool's connection deadline to its client.
 
-Custom connections implement their own query execution, transactions, escaping, health check, reconnection, and cleanup behavior. They must also return their driver key, such as `clickhouse`, from the protected `getDefaultDriverName` method. Hypervel uses this value when the connection has no configured driver name; an explicitly configured driver name still takes precedence.
+Custom connections implement their own query execution, transactions, escaping, health check, reconnection, and cleanup behavior. They must also return their driver key, such as `analytics`, from the protected `getDefaultDriverName` method. Hypervel uses this value when the connection has no configured driver name; an explicitly configured driver name still takes precedence.
 
 Hypervel's database pool calls these connection methods without assuming PDO, so a native or HTTP driver does not need to create a fake PDO instance.
 
@@ -730,7 +727,7 @@ use Closure;
 use Hypervel\Database\Connection;
 use Hypervel\Database\LeasableConnection;
 
-class ClickHouseConnection extends Connection implements LeasableConnection
+class AnalyticsConnection extends Connection implements LeasableConnection
 {
     protected ?Closure $physical = null;
 

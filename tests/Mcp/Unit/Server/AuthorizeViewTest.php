@@ -98,7 +98,7 @@ class AuthorizeViewTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
     }
 
-    public function testFallsBackToTheStarterKitThemeForEveryThemeColorItUses(): void
+    public function testProvidesLightAndDarkFallbacksForEveryThemeColorItUses(): void
     {
         $this->withoutVite();
 

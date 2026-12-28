@@ -17,6 +17,7 @@ use Hypervel\Doctor\Support\Configured;
 use Hypervel\Support\Facades\File;
 
 use function dirname;
+use function fclose;
 use function is_file;
 use function is_string;
 use function realpath;

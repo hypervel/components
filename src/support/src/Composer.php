@@ -23,6 +23,7 @@ use function array_merge;
 use function call_user_func;
 use function clearstatcache;
 use function explode;
+use function fileperms;
 use function get_object_vars;
 use function is_array;
 use function is_file;

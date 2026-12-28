@@ -9,8 +9,6 @@ use ArrayIterator;
 use BackedEnum;
 use Closure;
 use DateTimeImmutable;
-use Hypervel\Data\Attributes\AutoInertiaDeferred;
-use Hypervel\Data\Attributes\AutoInertiaLazy;
 use Hypervel\Data\Attributes\AutoLazy;
 use Hypervel\Data\Attributes\Computed;
 use Hypervel\Data\Attributes\DataCollectionOf;
@@ -36,8 +34,6 @@ use Hypervel\Data\Support\Transformation\TransformationContext;
 use Hypervel\Data\Support\Transformation\TransformationContextFactory;
 use Hypervel\Data\Transformers\Transformer;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Inertia\DeferProp;
-use Hypervel\Inertia\OptionalProp;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
@@ -557,36 +553,21 @@ class DataTransformerTest extends TestCase
         $this->assertSame(['temporary' => 'temporary'], $item->toArray());
     }
 
-    /**
-     * Test automatic lazy values retain their owning transformation semantics.
-     */
-    public function testTransformsAutomaticLazyAndInertiaValues(): void
+    public function testTransformsAutomaticLazyChildOnlyWhenIncluded(): void
     {
         AutoLazyTransformNormalizer::$calls = 0;
         $data = AutoLazyTransformData::from([
             'child' => ['value' => 'nested'],
-            'inertia' => 'lazy',
-            'deferred' => 'deferred',
         ]);
 
         $withoutChild = $data->toArray();
 
         $this->assertSame(0, AutoLazyTransformNormalizer::$calls);
         $this->assertArrayNotHasKey('child', $withoutChild);
-        $this->assertInstanceOf(OptionalProp::class, $withoutChild['inertia']);
-        $this->assertInstanceOf(DeferProp::class, $withoutChild['deferred']);
-        $this->assertSame('analytics', $withoutChild['deferred']->group());
-        $this->assertTrue($withoutChild['deferred']->shouldRescue());
 
         $withChild = $data->include('child')->toArray();
 
         $this->assertSame(['value' => 'nested'], $withChild['child']);
-        $this->assertInstanceOf(OptionalProp::class, $withChild['inertia']);
-        $this->assertSame('lazy', $withChild['inertia']());
-        $this->assertInstanceOf(DeferProp::class, $withChild['deferred']);
-        $this->assertSame('analytics', $withChild['deferred']->group());
-        $this->assertTrue($withChild['deferred']->shouldRescue());
-        $this->assertSame('deferred', $withChild['deferred']());
         $this->assertSame(1, AutoLazyTransformNormalizer::$calls);
     }
 
@@ -1524,10 +1505,6 @@ class AutoLazyTransformData extends Data
     public function __construct(
         #[AutoLazy]
         public Lazy|AutoLazyTransformChildData $child,
-        #[AutoInertiaLazy]
-        public Lazy|string $inertia,
-        #[AutoInertiaDeferred('analytics', rescue: true)]
-        public Lazy|string $deferred,
     ) {
     }
 }

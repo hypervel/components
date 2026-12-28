@@ -23,6 +23,8 @@ use function array_key_exists;
 use function array_pop;
 use function array_unique;
 use function array_values;
+use function chmod;
+use function fileperms;
 use function Hypervel\Testbench\testbench_path;
 use function implode;
 use function is_array;

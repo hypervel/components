@@ -63,8 +63,6 @@ Use the same name only when every callback creates the same kind of object with 
 
 Named pools share one registry within each worker. Prefix names with your application or package name, such as `app:reports`, to avoid collisions.
 
-If pool names contain dynamic values, review the [OpenTelemetry pool metric guidance](/docs/{{version}}/opentelemetry#runtime-pool-metrics) before exporting them as metric attributes.
-
 Call `pool()` immediately before each borrow instead of keeping the returned pool in a long-lived property. An idle managed pool may be removed and closed between operations.
 
 If the callback depends on credentials or other values that may change, use a pool definition and build its fingerprint from those values.

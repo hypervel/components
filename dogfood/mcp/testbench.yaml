@@ -1,8 +1,6 @@
 hypervel: '@testbench'
 
 env:
-  OTEL_SDK_DISABLED: true
-  REVERB_ENABLED: false
   SESSION_DRIVER: array
 
 providers:

@@ -7,19 +7,26 @@ namespace Hypervel\Database\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Database\Eloquent\ModelDiscovery;
 use Hypervel\Database\Events\ModelPruningFinished;
 use Hypervel\Database\Events\ModelPruningStarting;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
+use Symfony\Component\Finder\Finder;
 
 use function class_exists;
 use function in_array;
 use function is_a;
+use function is_string;
 use function property_exists;
+use function realpath;
 use function sprintf;
+use function str_ends_with;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 class PruneCommand extends Command
 {
@@ -138,8 +145,13 @@ class PruneCommand extends Command
             return new Collection($prunable);
         }
 
-        return $this->hypervel->make(ModelDiscovery::class)
-            ->classesIn($this->getPath())
+        return (new Collection(Finder::create()->in($this->getPath())->files()->name('*.php')))
+            ->map(function ($file): ?string {
+                $realPath = $file->getRealPath();
+
+                return is_string($realPath) ? $this->classFromFile($realPath) : null;
+            })
+            ->filter(static fn (?string $class): bool => $class !== null)
             ->when(! empty($except), fn ($models) => $models->reject(fn ($model) => in_array($model, $except)))
             ->filter(fn ($model) => $this->isPrunable($model))
             ->values();
@@ -147,9 +159,6 @@ class PruneCommand extends Command
 
     /**
      * Get the path where models are located.
-     *
-     * Without the path option, these are the application's Models directory and
-     * the Models directory of every enabled module.
      *
      * @return string|string[]
      */
@@ -161,10 +170,35 @@ class PruneCommand extends Command
                 ->all();
         }
 
-        $paths = $this->hypervel->make(ModelDiscovery::class)->directories();
+        return $this->hypervel->path('Models');
+    }
 
-        // Preserve Symfony Finder's missing-directory failure when neither app/Models nor a module Models directory exists.
-        return $paths === [] ? [$this->hypervel->path('Models')] : $paths;
+    /**
+     * Resolve the conventional class name for a file's real path.
+     */
+    protected function classFromFile(string $realPath): ?string
+    {
+        if (! str_ends_with($realPath, '.php')) {
+            return null;
+        }
+
+        $appPath = realpath($this->hypervel->path());
+
+        if ($appPath === false) {
+            return null;
+        }
+
+        $prefix = $appPath . DIRECTORY_SEPARATOR;
+
+        if (! str_starts_with($realPath, $prefix)) {
+            return null;
+        }
+
+        return $this->hypervel->getNamespace() . str_replace(
+            '/',
+            '\\',
+            substr($realPath, strlen($prefix), -4),
+        );
     }
 
     /**

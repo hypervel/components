@@ -32,8 +32,10 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function count;
+use function file_get_contents;
 use function hrtime;
 use function ini_set;
+use function mkdir;
 use function str_contains;
 use function str_repeat;
 use function uniqid;

@@ -1,19 +1,18 @@
 # HTTP transport benchmark
 
-This developer harness compares the public HTTP client against separate local origins. TLS verification stays enabled. It measures cold startup and repeated bursts, named and default transport reuse, buffered requests, Inertia SSR, incremental event delivery and slow consumers. Results describe local workloads and aren't CI thresholds.
+This developer harness compares the public HTTP client against separate local origins. TLS verification stays enabled. It measures cold startup and repeated bursts, named and default transport reuse, buffered requests, incremental event delivery and slow consumers. Results describe local workloads and aren't CI thresholds.
 
-Measurements cover [buffered HTTP and Inertia SSR](native-results.md), [receive-buffer copying](results.md) and [pausing reads at the buffer's high-water mark](high-water-results.md).
+Measurements cover [buffered HTTP](native-results.md), [receive-buffer copying](results.md) and [pausing reads at the buffer's high-water mark](high-water-results.md).
 
 Run measurements on an idle machine. Use independently installed baseline and modified worktrees with identical dependencies, PHP settings, opcache, JIT and GC. Copy this harness into an older checkout when necessary; do not change its production source.
 
-## Buffered transfers and Inertia SSR
+## Buffered transfers
 
-Run the Node origin from an application with `@inertiajs/react`, `react` and `react-dom` installed. Set `root` to the absolute path of this components checkout. The origin prints two loopback ports, HTTP followed by HTTPS. It renders `/render` through Inertia and React's `renderToString`. The other routes echo a payload or deliberately end a response early.
+Run the Node origin from the components checkout. It prints two loopback ports, HTTP followed by HTTPS. The routes echo a payload or deliberately end a response early.
 
 ```shell
-tls="$root/tests/Integration/HttpServer/Fixtures/Tls"
-node --input-type=module - "$tls/server.crt" "$tls/server.key" \
-  < "$root/tests/Benchmarks/HttpTransport/Fixtures/origin.mjs"
+tls=tests/Integration/HttpServer/Fixtures/Tls
+node tests/Benchmarks/HttpTransport/Fixtures/origin.mjs "$tls/server.crt" "$tls/server.key"
 ```
 
 In the components checkout, substitute the HTTP port and run:
@@ -21,10 +20,10 @@ In the components checkout, substitute the HTTP port and run:
 ```shell
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable \
   tests/Benchmarks/HttpTransport/buffered.php --endpoint=http://127.0.0.1:PORT \
-  --ssr --swoole --bytes=256 --requests=512 --concurrency=8
+  --swoole --bytes=256 --requests=512 --concurrency=8
 ```
 
-Use `--check` for a single untimed request. Omit `--swoole` to measure the default transport. Each SSR call configures the real `inertia-ssr` connection in its own coroutine. Omit `--ssr` for a buffered POST. For HTTPS, use the second port and pass `--ca=tests/Integration/HttpServer/Fixtures/Tls/ca.crt`.
+Use `--check` for a single untimed request. Omit `--swoole` to measure the default transport. For HTTPS, use the second port and pass `--ca=tests/Integration/HttpServer/Fixtures/Tls/ca.crt`.
 
 Use `--delay=2` for a two-millisecond server wait, `--alternate=URL` to alternate origins, `--copies=5` to return five copies of the message, `--truncated` for a failed transfer or `--sentry` to include the Sentry HTTP integration. The client verifies transport selection, propagation and response content. Compare the output digest across processes. Truncated responses must fail and have no digest or returned connection ID.
 

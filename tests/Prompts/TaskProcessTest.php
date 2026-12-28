@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionProperty;
 use RuntimeException;
 
+use function fclose;
 use function feof;
 use function fread;
 use function Hypervel\Coroutine\run;

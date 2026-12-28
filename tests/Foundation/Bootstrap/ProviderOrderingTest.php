@@ -141,7 +141,6 @@ use App\Providers\ProviderOrderingTest\AppBetaProvider;
 use Hypervel\Config\Repository;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use ReflectionMethod;
@@ -416,7 +415,6 @@ class ProviderOrderingTest extends TestCase
         $app = new TestApplication($this->app->basePath(), $discoveredProviders);
 
         $app->singleton('config', fn () => $config);
-        $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
 
         // Track registration order
         $app->instance('registration_order', []);

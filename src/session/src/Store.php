@@ -67,6 +67,8 @@ class Store implements Session
      */
     public const string STATE_CONTEXT_KEY_PREFIX = '__session.store.state.';
 
+    public const string UNOWNED_CONTEXT_KEY_PREFIX = '__session.store.unowned.';
+
     /**
      * Context key for whether the session is read-only.
      */
@@ -763,7 +765,7 @@ class Store implements Session
         if ($migrated) {
             // The selected guard may still cache the invalidated user. Keep the
             // empty replacement unowned until a later login rotates it again.
-            UserSessionIdentity::suppress($this->getId());
+            CoroutineContext::set(self::UNOWNED_CONTEXT_KEY_PREFIX . $this->getId(), true);
         }
 
         return $migrated;

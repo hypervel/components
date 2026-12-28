@@ -393,7 +393,6 @@ class JwtGuardEventTest extends TestCase
                 ],
             ])),
             parser: new Parser([new AuthHeaders, new InputSource]),
-            app: $this->app,
             rehashOnLogin: false,
             timeboxDuration: 0,
         );

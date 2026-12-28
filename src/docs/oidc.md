@@ -37,7 +37,7 @@ Discovery is available at `{issuer}/.well-known/openid-configuration`. It publis
 | `oidc.logout.store` | POST `/oidc/logout` |
 | `oidc.logout.confirm` | POST `/oidc/logout/confirm` |
 
-The `oidc.middleware` list applies to every OIDC route, including discovery. Use it for tenant resolution or other protocol-wide middleware; do not add `web`, browser authentication or CSRF middleware to this list. Change `oidc.path` and `oidc.middleware` for your application, or call `Oidc::ignoreRoutes()` in your application's provider `register()` method and mount them inside your own route group (without a route name prefix) with `Oidc::routes()`. Preserve the browser routes' web middleware, frame protection and session blocking if you define custom routes. The protocol logout POST and UserInfo do not use browser authentication or CSRF middleware.
+The `oidc.middleware` list applies to every OIDC route, including discovery. Use it for protocol-wide middleware. Do not add `web`, browser authentication or CSRF middleware to this list. Change `oidc.path` and `oidc.middleware` for your application, or call `Oidc::ignoreRoutes()` in your application's provider `register()` method and mount them inside your own route group (without a route name prefix) with `Oidc::routes()`. Preserve the browser routes' web middleware, frame protection and session blocking if you define custom routes. The protocol logout POST and UserInfo do not use browser authentication or CSRF middleware.
 
 For browser-based relying parties, include the UserInfo and discovery paths in the application's `config/cors.php` paths, alongside Passport's token and key endpoints. Use the framework's CORS middleware and configure the permitted origins, methods and headers for your clients; OIDC does not maintain a second CORS policy.
 
@@ -124,7 +124,7 @@ $authentication->recordAuthentication(
 );
 ```
 
-Inject `AuthenticationContext` into the class performing this work. Fortify and Passkeys confirmation-response bindings run after the session confirmation and can record the assurance established by their flow. Use assurance values that your authentication process actually proves; a client's request is not evidence.
+Inject `AuthenticationContext` into the class performing this work. For [passkey confirmation](/docs/{{version}}/passkeys#confirming-password-with-passkeys), you can record the assurance in a custom `PasskeyConfirmationResponse` after the session has been confirmed. Only record what your authentication process proves, regardless of what the client requested.
 
 `authenticationTime($guard)` returns the recorded Unix timestamp or `null` when no evidence matches the current user and provider. `requestedAcrValues()` and `loginHint()` expose validated authorization-request preferences to your login UI across redirects. Browser authorization replaces these session values, and approval clears them; PAR submission does not write them. With multiple tabs, the most recent preferences may be displayed, but the package enforces each interaction's own saved authorization and assurance requirements. A login hint may help display or route the request, but never authenticates the user.
 
@@ -144,7 +144,7 @@ Post-logout callbacks use Passport's HTTPS and native-application URI rules. Bac
 
 ## Models and Storage
 
-The service provider installs OIDC credential and client subclasses when the application still uses Passport's defaults. When [Tenancy](/docs/{{version}}/tenancy#openid-connect) is enabled, OIDC automatically selects its combined tenant-aware credential, client and session models unless you register custom overrides. It preserves explicitly configured application models. Custom client models use `HasOidcClientMetadata`; custom auth-code, device-code, access-token, refresh-token and refresh-family models use `HasOidcContext`. These concerns preserve the existing casts.
+The service provider installs OIDC credential and client subclasses when the application still uses Passport's defaults. It preserves explicitly configured application models. Custom client models use `HasOidcClientMetadata`; custom auth-code, device-code, access-token, refresh-token and refresh-family models use `HasOidcContext`. These concerns preserve the existing casts.
 
 The identity migrations add client metadata, nullable credential context and `oidc_client_sessions`. Browser participation belongs on the same database connection as Passport credentials so authorization and redemption can update it atomically. There is no separate token cache or signing-key store.
 

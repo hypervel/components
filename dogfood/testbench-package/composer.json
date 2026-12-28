@@ -42,19 +42,9 @@
         "symfony/yaml": "^8.2.2"
     },
     "config": {
-        "allow-plugins": {
-            "php-http/discovery": true,
-            "tbachert/spi": true
-        },
         "policy": {
             "cooldown": {
-                "period": "1 day",
-                "ignore": {
-                    "nesbot/carbon": {
-                        "constraint": "3.17.0",
-                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
-                    }
-                }
+                "period": "1 day"
             }
         }
     },
@@ -66,7 +56,7 @@
         }
     },
     "scripts": {
-        "test": "env OTEL_SDK_DISABLED=true testbench package:test --parallel"
+        "test": "testbench package:test --parallel"
     },
     "minimum-stability": "dev",
     "prefer-stable": true

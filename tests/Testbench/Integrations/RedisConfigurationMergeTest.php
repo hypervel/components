@@ -20,7 +20,6 @@ class RedisConfigurationMergeTest extends TestCase
         $this->assertSame('redis-fixture-host', config('database.redis.fixture.host'));
         $this->assertSame(6381, config('database.redis.fixture.port'));
         $this->assertSame(9, config('database.redis.fixture.database'));
-        $this->assertNotNull(config('database.redis.reverb'));
         $this->assertNotNull(config('database.redis.cache'));
         $this->assertNotNull(config('database.redis.session'));
         $this->assertNotNull(config('database.redis.queue'));

@@ -54,6 +54,7 @@ use function dirname;
 use function realpath;
 use function str_contains;
 use function symlink;
+use function unlink;
 
 class ServiceProviderTest extends TestCase
 {

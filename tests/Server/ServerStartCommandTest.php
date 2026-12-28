@@ -94,7 +94,7 @@ class ServerStartCommandTest extends TestCase
         $serverConfig = [
             'servers' => [
                 [
-                    'name' => 'reverb',
+                    'name' => 'chat',
                     'type' => ServerInterface::SERVER_WEBSOCKET,
                     'host' => '0.0.0.0',
                     'port' => 8080,
@@ -110,7 +110,7 @@ class ServerStartCommandTest extends TestCase
 
         $expectedServers = [
             [
-                'name' => 'reverb',
+                'name' => 'chat',
                 'type' => ServerInterface::SERVER_WEBSOCKET,
                 'host' => '0.0.0.0',
                 'port' => 8080,
@@ -322,7 +322,7 @@ class ServerStartCommandTest extends TestCase
         $config = new Repository(['server' => [
             'servers' => [
                 [
-                    'name' => 'reverb',
+                    'name' => 'chat',
                     'type' => ServerInterface::SERVER_WEBSOCKET,
                     'host' => '0.0.0.0',
                     'port' => 8080,

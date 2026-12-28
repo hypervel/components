@@ -1,6 +1,6 @@
 # Hypervel Queue
 
-Background job queues, workers, failed job tracking, and transactional outbox support for Hypervel.
+Background job queues, workers, and failed job tracking for Hypervel.
 
 - Documentation: https://hypervel.org/docs/queues
 - Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)

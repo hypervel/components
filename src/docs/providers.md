@@ -241,8 +241,6 @@ Hypervel calls `isEnabled` before the provider's `register` method, so configura
 
 When this method returns `false`, the provider's `register` and `boot` methods will not be called, its `bindings` and `singletons` properties will not be processed, and the provider will not be marked as loaded.
 
-Inside a [module](/docs/{{version}}/modules#disabling-modules), returning `false` from `isEnabled` skips only that provider — the module itself remains enabled and its conventional routes, views, migrations, commands, and listeners continue to load. To disable an entire module, add its name to `modules.disabled`.
-
 <a name="advanced-provider-apis"></a>
 ### Advanced Provider APIs
 
@@ -311,7 +309,7 @@ Package service providers are typically registered using package discovery. To l
 <a name="provider-priority"></a>
 ### Provider Priority
 
-Auto-discovered package providers and [module](/docs/{{version}}/modules#service-providers) providers may define a `priority` property to control their registration order. Providers default to a priority of `0`. Providers with a higher priority are registered first:
+Auto-discovered package providers may define a `priority` property to control their registration order. Providers default to a priority of `0`. Providers with a higher priority are registered first:
 
 ```php
 use Hypervel\Support\ServiceProvider;
@@ -325,7 +323,7 @@ class RiakServiceProvider extends ServiceProvider
 }
 ```
 
-Providers are registered in four tiers: framework providers, discovered package providers, module providers, and application providers. Within discovered packages, `$priority` orders all providers relative to one another. Within modules, requirements determine module order first, while `$priority` orders providers within a module and breaks ties between independent modules.
+Priority applies only to discovered package providers. Hypervel registers framework providers first and application providers last.
 
 > [!NOTE]
 > Hypervel does not support deferred service providers. Provider registration and booting happen once before the server forks its workers, so their cost is shared across the lifetime of those workers instead of being paid for every request.

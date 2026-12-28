@@ -41,7 +41,6 @@ use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Contracts\Routing\UrlGenerator as UrlGeneratorContract;
 use Hypervel\Database\DatabaseTransactionsManager;
@@ -1156,7 +1155,7 @@ class BroadcastManagerTest extends TestCase
     }
 
     #[DataProvider('mercureQueueSemantics')]
-    public function testMercurePreservesExplicitQueueSemantics(ShouldBroadcast $event, bool $queued): void
+    public function testMercurePreservesExplicitQueueSemantics(ShouldBroadcast $event): void
     {
         Bus::fake();
         Queue::fake();
@@ -1168,32 +1167,20 @@ class BroadcastManagerTest extends TestCase
 
         Broadcast::queue($event);
 
-        if ($queued) {
-            Bus::assertNotDispatched(BroadcastEvent::class);
-            Queue::assertPushed($event instanceof ShouldBeUnique ? UniqueBroadcastEvent::class : BroadcastEvent::class);
-        } else {
-            Bus::assertDispatched(BroadcastEvent::class);
-            Queue::assertNothingPushed();
-        }
+        Bus::assertDispatched(BroadcastEvent::class);
+        Queue::assertNothingPushed();
     }
 
     /**
-     * Provide Mercure events with their expected queue routing.
+     * Provide Mercure events that broadcast immediately.
      */
     public static function mercureQueueSemantics(): array
     {
         return [
-            'outbox contract' => [new class extends TestEvent implements ShouldQueueViaOutbox {}, true],
-            'outbox property' => [new class extends TestEvent {
-                public bool $viaOutbox = true;
-            }, true],
             'before commit' => [new class extends TestEvent {
                 public bool $afterCommit = false;
-            }, false],
-            'outbox explicitly disabled' => [new class extends TestEvent implements ShouldQueueViaOutbox {
-                public bool $viaOutbox = false;
-            }, false],
-            'explicit immediate unique event' => [new class extends TestEventUnique implements ShouldBroadcastNow {}, false],
+            }],
+            'explicit immediate unique event' => [new class extends TestEventUnique implements ShouldBroadcastNow {}],
         ];
     }
 
@@ -1752,24 +1739,19 @@ class BroadcastManagerTest extends TestCase
         $this->assertArrayNotHasKey('pool', $received);
     }
 
-    public function testFlushStateClearsDefaultRouteMiddlewareAndBroadcasterState(): void
+    public function testFlushStateClearsBroadcasterState(): void
     {
-        Broadcast::appendDefaultRouteMiddleware('tenancy.example');
         Broadcast::channel('orders.{order}', static fn (): bool => true);
         Broadcast::channel('status', static fn (): bool => true, ['global' => true]);
         BaseBroadcaster::formatChannelsUsing(static fn (array $channels): array => $channels);
         BaseBroadcaster::authorizeChannelsUsing(static fn (Request $request, string $channel): string => $channel);
 
-        Broadcast::flushState();
+        BaseBroadcaster::flushState();
 
         $this->assertSame([], Broadcast::getChannels()->all());
         $this->assertSame([], BaseBroadcaster::scopedChannels());
         $this->assertSame([], BaseBroadcaster::globalChannels());
         $this->assertNull(BaseBroadcaster::channelFormatter());
-
-        Broadcast::routes();
-        $route = $this->app->make(Router::class)->getRoutes()->match(Request::create('/broadcasting/auth', 'POST'));
-        $this->assertSame(['web'], $route->middleware());
     }
 
     /**

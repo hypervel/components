@@ -9,6 +9,7 @@ use RuntimeException;
 
 use function clearstatcache;
 use function is_file;
+use function unlink;
 
 class ClearCompiledCommand extends Command
 {

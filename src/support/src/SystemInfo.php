@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use function file_exists;
+use function file_get_contents;
 use function function_exists;
 use function ini_get;
 use function preg_match;

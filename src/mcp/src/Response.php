@@ -31,6 +31,7 @@ use function array_filter;
 use function array_merge;
 use function base64_encode;
 use function file_exists;
+use function file_get_contents;
 use function is_string;
 use function is_subclass_of;
 use function json_encode;

@@ -15,6 +15,7 @@ use Hypervel\Testbench\TestCase as TestbenchTestCase;
 use Hypervel\Tests\Mcp\Fixtures\Workbench\Providers\WorkbenchServiceProvider;
 
 use function array_merge;
+use function file_get_contents;
 use function is_array;
 use function mime_content_type;
 

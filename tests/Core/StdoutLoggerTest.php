@@ -25,6 +25,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function fclose;
 use function json_decode;
 
 class StdoutLoggerTest extends TestCase

@@ -8,6 +8,7 @@ use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function fclose;
 use function fsockopen;
 use function hrtime;
 use function Hypervel\Testbench\remote;

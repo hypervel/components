@@ -24,10 +24,6 @@ use Hypervel\Pagination\AbstractPaginator;
 use Hypervel\Pagination\CursorPaginator;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
-use Hypervel\Saloon\Enums\Method;
-use Hypervel\Saloon\Http\Connector;
-use Hypervel\Saloon\Http\Request;
-use Hypervel\Saloon\Http\Response;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\LazyCollection;
@@ -238,37 +234,6 @@ dataTypeAcceptsResponsable(new DataTypeUserData(1));
 dataTypeAcceptsResponsable(new DataTypeUserResource(1));
 dataTypeAcceptsCastable(new DataTypeUserData(1));
 dataTypeAcceptsCastable(new DataTypeUserResource(1));
-
-/** @extends Request<DataTypeUserData> */
-class DataTypeUserRequest extends Request
-{
-    protected Method $method = Method::GET;
-
-    public function resolveEndpoint(): string
-    {
-        return '/user';
-    }
-
-    /** @param Response<DataTypeUserData> $response */
-    public function createDtoFromResponse(Response $response): DataTypeUserData
-    {
-        return DataTypeUserData::from($response->json());
-    }
-}
-
-/** @extends Connector<DataTypeUserData> */
-class DataTypeConnector extends Connector
-{
-    public function resolveBaseUrl(): string
-    {
-        return 'https://example.com';
-    }
-}
-
-$response = (new DataTypeConnector)->send(new DataTypeUserRequest);
-
-assertType('Hypervel\Saloon\Http\Response<DataTypeUserData>', $response);
-assertType(DataTypeUserData::class, $response->dto());
 
 /** @var ArrayIterator<string, array{id: int}> $unsupportedIterator */
 $unsupportedIterator = new ArrayIterator(dataTypeStringKeyedRows());

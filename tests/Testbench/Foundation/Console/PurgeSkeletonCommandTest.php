@@ -31,6 +31,7 @@ use function is_link;
 use function is_string;
 use function readlink;
 use function symlink;
+use function unlink;
 
 class PurgeSkeletonCommandTest extends TestCase
 {

@@ -16,6 +16,7 @@ use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
 use function json_decode;
+use function mkdir;
 use function touch;
 
 #[RequiresPhpExtension('pdo_sqlite')]

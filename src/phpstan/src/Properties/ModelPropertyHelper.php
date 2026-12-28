@@ -18,8 +18,6 @@ use Hypervel\PHPStan\Support\RuntimeInputs;
 use Hypervel\Support\Str;
 use PDO;
 use PHPStan\Analyser\DeclarationDependencyTracker;
-use PHPStan\Analyser\DependencyTracker;
-use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Reflection\ClassReflection;
@@ -41,7 +39,6 @@ use function array_key_exists;
 use function array_keys;
 use function array_values;
 use function in_array;
-use function is_string;
 use function method_exists;
 use function realpath;
 use function spl_object_id;
@@ -171,43 +168,6 @@ class ModelPropertyHelper
         $lookup = $this->findTable($classReflection, $modelInstance, $table);
 
         return $lookup === null || $lookup['table'] === null || ! $this->hasColumn($lookup, $column)->no();
-    }
-
-    /**
-     * Get the migration files that created each matching table across the configured connections.
-     *
-     * Entries are null when a matching table comes from a schema dump, an ambiguous lookup, an
-     * uncertain branch, or is missing from a connection whose schema is incomplete.
-     *
-     * @return list<null|string>
-     */
-    public function getTableCreationFiles(string $table): array
-    {
-        if (! $this->migrationsLoaded()) {
-            $this->loadMigrations();
-        }
-
-        $files = [];
-
-        foreach ($this->connectionConfigResolver->getConnectionNames() as $connectionName) {
-            $config = $this->connectionConfigResolver->connection($connectionName);
-
-            if ($config === null || ! isset($this->connections[$config->owner])) {
-                continue;
-            }
-
-            $schema = $this->connections[$config->owner];
-            [$tableSchema, $name] = $config->physicalTable($table);
-            $key = $schema->findTableKey($tableSchema, $name, $config->defaultSchema, $config->searchPath);
-
-            if ($key === false || ($key === null && ! $schema->complete)) {
-                $files[] = null;
-            } elseif (is_string($key)) {
-                $files[] = $schema->tables[$key]->createdInFile;
-            }
-        }
-
-        return $files;
     }
 
     /**
@@ -696,17 +656,15 @@ class ModelPropertyHelper
     }
 
     /**
-     * Track the schema inputs as dependencies of the class or current file.
+     * Track the schema inputs as dependencies of the class.
      *
-     * What the dependent reads depends on the database schema, which comes from
+     * The class depends on the database schema, which comes from
      * the migrations, the schema dumps, the config they read and the PHP files
      * naming their tables and connections. Each file depending on it is analyzed
      * again when one of them is created, changed or deleted. The files a table's
      * columns were read from are tracked on the models reading it.
-     *
-     * @param ClassReflection|(DependencyTracker&Scope) $dependent
      */
-    public function trackSchemaDependency(Scope|ClassReflection $dependent): void
+    public function trackSchemaDependency(ClassReflection $dependent): void
     {
         if (! $this->migrationsLoaded()) {
             $this->loadMigrations();
@@ -717,18 +675,18 @@ class ModelPropertyHelper
 
         foreach ($this->migrationHelper->getMigrationPaths() as $path => $pattern) {
             if ($pattern === null) {
-                $this->trackFile($dependent, $this->runtimeInputs->sourcePath($path));
+                $this->declarationDependencyTracker->trackFileDependency($dependent, $this->runtimeInputs->sourcePath($path));
             } else {
-                $this->trackDirectory($dependent, $this->runtimeInputs->sourceDirectory($path, $pattern), $pattern);
+                $this->declarationDependencyTracker->trackDirectoryDependency($dependent, $this->runtimeInputs->sourceDirectory($path, $pattern), $pattern);
             }
         }
 
         foreach ($this->squashedMigrationHelper->getSchemaDirectories() as $directory) {
-            $this->trackDirectory($dependent, $this->runtimeInputs->sourceDirectory($directory));
+            $this->declarationDependencyTracker->trackDirectoryDependency($dependent, $this->runtimeInputs->sourceDirectory($directory));
         }
 
         foreach (array_keys($this->schemaSources) as $source) {
-            $this->trackFile($dependent, $this->runtimeInputs->sourcePath($source));
+            $this->declarationDependencyTracker->trackFileDependency($dependent, $this->runtimeInputs->sourcePath($source));
         }
 
         $this->trackConfigSources($dependent, $this->getSchemaConfigSources());
@@ -737,49 +695,20 @@ class ModelPropertyHelper
     /**
      * Track config sources, each mapped to whether it is a directory of config files, as dependencies.
      *
-     * @param ClassReflection|(DependencyTracker&Scope) $dependent
      * @param array<string, bool> $sources
      */
-    private function trackConfigSources(Scope|ClassReflection $dependent, array $sources): void
+    private function trackConfigSources(ClassReflection $dependent, array $sources): void
     {
         foreach ($sources as $path => $directory) {
             if ($directory) {
-                $this->trackDirectory(
+                $this->declarationDependencyTracker->trackDirectoryDependency(
                     $dependent,
                     $this->runtimeInputs->sourceDirectory($path, ConfigSourceResolver::CONFIG_FILE_PATTERN),
                     ConfigSourceResolver::CONFIG_FILE_PATTERN,
                 );
             } else {
-                $this->trackFile($dependent, $this->runtimeInputs->sourcePath($path));
+                $this->declarationDependencyTracker->trackFileDependency($dependent, $this->runtimeInputs->sourcePath($path));
             }
-        }
-    }
-
-    /**
-     * Track a file dependency on a class or file scope.
-     *
-     * @param ClassReflection|(DependencyTracker&Scope) $dependent
-     */
-    private function trackFile(Scope|ClassReflection $dependent, string $file): void
-    {
-        if ($dependent instanceof ClassReflection) {
-            $this->declarationDependencyTracker->trackFileDependency($dependent, $file);
-        } else {
-            $dependent->trackFileDependency($file);
-        }
-    }
-
-    /**
-     * Track a directory dependency on a class or file scope.
-     *
-     * @param ClassReflection|(DependencyTracker&Scope) $dependent
-     */
-    private function trackDirectory(Scope|ClassReflection $dependent, string $directory, string $pattern = '*'): void
-    {
-        if ($dependent instanceof ClassReflection) {
-            $this->declarationDependencyTracker->trackDirectoryDependency($dependent, $directory, $pattern);
-        } else {
-            $dependent->trackDirectoryDependency($directory, $pattern);
         }
     }
 

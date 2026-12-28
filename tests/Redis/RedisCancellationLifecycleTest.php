@@ -30,12 +30,10 @@ use function fread;
 use function fwrite;
 use function implode;
 use function is_string;
-use function phpversion;
 use function sprintf;
 use function str_contains;
 use function stream_set_timeout;
 use function usleep;
-use function version_compare;
 
 class RedisCancellationLifecycleTest extends TestCase
 {
@@ -47,7 +45,7 @@ class RedisCancellationLifecycleTest extends TestCase
         $commandReceived = new Channel(1);
         $releaseServer = new Channel(1);
         $server->start(function ($client) use ($commandReceived, $releaseServer): void {
-            // Queue a partial reply so cancellation interrupts the bulk read, where PhpRedis 6.3 preserves the socket error.
+            // Queue a partial reply so cancellation interrupts the bulk read.
             fwrite($client, '$4' . "\r\nab");
             $command = fread($client, 4096);
 
@@ -88,9 +86,9 @@ class RedisCancellationLifecycleTest extends TestCase
                 $throwException,
             );
 
-            $this->assertCancellation('Executing Redis command [get] was canceled.', $exception, $throwException);
+            $this->assertCancellation('Executing Redis command [get] was canceled.', $exception);
             $this->assertSame(0, $executed);
-            $this->assertSame($exception instanceof CanceledException ? 0 : 1, $failed);
+            $this->assertSame(0, $failed);
 
             // The pool already owns this lease, so cancellation returns it invalidated.
             $this->assertSame(1, $pool->getManagedCount());
@@ -144,13 +142,7 @@ class RedisCancellationLifecycleTest extends TestCase
                     $throwException,
                 );
 
-                if ($throwException) {
-                    $this->assertInstanceOf(CanceledException::class, $exception);
-                    $this->assertSame('Connecting to Redis was canceled.', $exception->getMessage());
-                    $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
-                } else {
-                    $this->assertInstanceOf(RedisException::class, $exception);
-                }
+                $this->assertCancellation('Connecting to Redis was canceled.', $exception);
 
                 // Initial SELECT was canceled before admission, so the pool discards the lease.
                 $this->assertSame(0, $pool->getManagedCount());
@@ -211,7 +203,7 @@ class RedisCancellationLifecycleTest extends TestCase
         try {
             $exception = $this->cancelAfter(static fn () => $operation($redis), $entered, $throwException);
 
-            $this->assertCancellation($message, $exception, $throwException);
+            $this->assertCancellation($message, $exception);
 
             $pool = $this->app->make(PoolManager::class)->pool($connectionName);
             $connection = $pool->borrow();
@@ -454,17 +446,11 @@ class RedisCancellationLifecycleTest extends TestCase
     /**
      * Assert how a cancellation that interrupted a reply was reported.
      */
-    private function assertCancellation(string $message, Throwable $exception, bool $throwException): void
+    private function assertCancellation(string $message, Throwable $exception): void
     {
-        // @TODO Remove the version check when the minimum PhpRedis version reaches 6.4.0. Since 6.4.0RC1, PhpRedis
-        // closes the socket after a partial reply, which clears the error that identifies a non-throwing cancellation.
-        if ($throwException || version_compare(phpversion('redis'), '6.4.0RC1', '<')) {
-            $this->assertInstanceOf(CanceledException::class, $exception);
-            $this->assertSame($message, $exception->getMessage());
-            $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
-        } else {
-            $this->assertInstanceOf(RedisException::class, $exception);
-        }
+        $this->assertInstanceOf(CanceledException::class, $exception);
+        $this->assertSame($message, $exception->getMessage());
+        $this->assertInstanceOf(RedisException::class, $exception->getPrevious());
     }
 
     /**

@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     strategy:
       fail-fast: false
@@ -56,5 +56,3 @@ jobs:
         run: |
           vendor/bin/paratest tests/Integration/Engine
           vendor/bin/paratest tests/Integration/HttpServer
-          vendor/bin/paratest tests/Integration/OpenTelemetry/Server
-          vendor/bin/paratest tests/Integration/Saloon

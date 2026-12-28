@@ -15,7 +15,8 @@ enum Lab: string
     case Gemini = 'gemini';
     case Groq = 'groq';
     case Jina = 'jina';
-    case LaravelCloud = 'laravel-cloud';
+
+    // Laravel Cloud is intentionally excluded from the supported providers.
     case Mistral = 'mistral';
     case Ollama = 'ollama';
     case OpenAI = 'openai';

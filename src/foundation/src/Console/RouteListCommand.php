@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Closure;
 use Hypervel\Console\Command;
-use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Routing\Route;
 use Hypervel\Routing\Router;
@@ -14,7 +13,6 @@ use Hypervel\Routing\ViewController;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use ReflectionClass;
@@ -53,8 +51,6 @@ use function substr;
 
 class RouteListCommand extends Command
 {
-    use InteractsWithModules;
-
     /**
      * The name and signature of the console command.
      */
@@ -70,8 +66,7 @@ class RouteListCommand extends Command
                     {--r|reverse : Reverse the ordering of the routes}
                     {--sort=uri : The column (domain, method, uri, name, action, middleware, definition) to sort by}
                     {--except-vendor : Do not display routes defined by vendor packages}
-                    {--only-vendor : Only display routes defined by vendor packages}
-                    {--M|module= : Only show routes belonging to the given module}';
+                    {--only-vendor : Only display routes defined by vendor packages}';
 
     /**
      * The console command description.
@@ -121,8 +116,6 @@ class RouteListCommand extends Command
      */
     public function handle(): void
     {
-        $this->module();
-
         if (! $this->router->getRoutes()->count()) {
             if ($this->option('json')) {
                 $this->output->writeln('[]');
@@ -153,10 +146,7 @@ class RouteListCommand extends Command
      */
     protected function getRoutes(): array
     {
-        $module = $this->module();
-
         $routes = (new Collection($this->router->getRoutes()))
-            ->filter(fn (Route $route): bool => $module === null || $this->isModuleRoute($route, $module))
             ->map(fn ($route) => $this->getRouteInformation($route))
             ->filter()
             ->all();
@@ -306,20 +296,6 @@ class RouteListCommand extends Command
         $path = $this->routeFilePath($route);
 
         return $path !== null && str_starts_with($path, base_path('vendor') . DIRECTORY_SEPARATOR);
-    }
-
-    /**
-     * Determine if the route belongs to the given module.
-     */
-    protected function isModuleRoute(Route $route, Module $module): bool
-    {
-        if (isset($route->action['_module'])) {
-            return $route->action['_module'] === $module->name;
-        }
-
-        $path = $this->routeFilePath($route);
-
-        return $path !== null && str_starts_with($path, $module->path() . DIRECTORY_SEPARATOR);
     }
 
     /**

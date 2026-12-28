@@ -13,6 +13,7 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\WhitespacePathNormalizer;
 use UnitEnum;
 
+use function fclose;
 use function is_resource;
 use function is_string;
 use function rewind;

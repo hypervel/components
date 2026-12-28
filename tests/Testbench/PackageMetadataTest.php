@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 
 use function class_exists;
+use function file_get_contents;
 use function Hypervel\Testbench\package_version_compare;
 use function json_decode;
 

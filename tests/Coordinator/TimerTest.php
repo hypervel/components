@@ -29,9 +29,11 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
 use function array_values;
+use function file_get_contents;
 use function hrtime;
 use function ini_set;
 use function is_int;
+use function mkdir;
 use function uniqid;
 use function usleep;
 

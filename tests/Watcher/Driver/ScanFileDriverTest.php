@@ -21,11 +21,14 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 use function array_keys;
 use function array_reverse;
+use function chmod;
 use function clearstatcache;
 use function dirname;
 use function file_put_contents;
 use function filemtime;
+use function hash_file;
 use function is_readable;
+use function rename;
 use function symlink;
 use function touch;
 

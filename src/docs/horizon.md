@@ -765,15 +765,13 @@ class SendRenderNotifications implements ShouldQueue
 }
 ```
 
-When `hypervel/tenancy` is enabled, Horizon appends a `tenant:{uuid}` tag to tenant-scoped job payloads and preserves stored tags across retries and outbox relays; see [Tenancy Horizon](/docs/{{version}}/tenancy#horizon).
-
 <a name="notifications"></a>
 ## Notifications
 
 > [!NOTE]
-> When configuring Horizon to send Slack or SMS notifications, you should review the [prerequisites for the relevant notification channel](/docs/{{version}}/notifications).
+> When configuring Horizon to send Slack notifications, you should review the [prerequisites for the relevant notification channel](/docs/{{version}}/notifications).
 
-If you would like to be notified when one of your queues has a long wait time, you may use the `Horizon::routeMailNotificationsTo`, `Horizon::routeSlackNotificationsTo`, and `Horizon::routeSmsNotificationsTo` methods. You may call these methods from the `boot` method of your application's `App\Providers\HorizonServiceProvider`:
+If you would like to be notified when one of your queues has a long wait time, you may use the `Horizon::routeMailNotificationsTo` and `Horizon::routeSlackNotificationsTo` methods. You may call these methods from the `boot` method of your application's `App\Providers\HorizonServiceProvider`:
 
 ```php
 /**
@@ -783,7 +781,6 @@ public function boot(): void
 {
     parent::boot();
 
-    Horizon::routeSmsNotificationsTo('15556667777');
     Horizon::routeMailNotificationsTo('example@example.com');
     Horizon::routeSlackNotificationsTo('slack-webhook-url', '#channel');
 }

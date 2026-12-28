@@ -22,7 +22,6 @@
     - [Coroutine-Aware Dependencies](#coroutine-aware-dependencies)
 - [Configuration](#configuration)
 - [Other API Differences](#other-api-differences)
-    - [Modules](#modules)
     - [Development Processes](#development-processes)
     - [Doctor](#doctor)
     - [Static Analysis](#static-analysis)
@@ -32,14 +31,12 @@
     - [Native Request Functions](#native-request-functions)
     - [AI SDK](#ai-sdk)
     - [MCP](#mcp)
-    - [Saloon](#saloon)
     - [Broadcasting](#broadcasting)
     - [Notifications](#notifications)
     - [Eloquent Resources](#eloquent-resources)
     - [JSON:API Resources](#jsonapi-resources)
     - [CSRF Protection](#csrf-protection)
-    - [Fortify](#fortify)
-    - [Head](#head)
+    - [Passkeys](#passkeys)
     - [Passport](#passport)
     - [Pennant](#pennant)
     - [Permission](#permission)
@@ -47,7 +44,6 @@
     - [Scout](#scout)
     - [Sentry](#sentry)
     - [Socialite](#socialite)
-    - [Tenancy](#tenancy)
     - [JSON Schema](#json-schema)
     - [Validation](#validation)
     - [Request and Input Data](#request-and-input-data)
@@ -81,7 +77,7 @@ Laravel code is often straightforward to port, but it should not be copied into 
 
 Do not use a complete class-by-class diff between Laravel and Hypervel as a migration plan. Begin with the code you are actually porting, identify the framework features and integrations it uses, and verify each of those against the documentation and source for your target Hypervel version.
 
-Hypervel actively monitors upstream Laravel changes and ports compatible additions when they make sense for Hypervel's architecture. If an application or package depends on a recent Laravel API that is not available, verify the current source and raise the concrete use case with the maintainers rather than assuming that every difference is permanent or accidental.
+If an API you need is missing, check the package's documented differences before [reporting the omission](/docs/{{version}}/contributions#missing-upstream-functionality).
 
 If you are building a new Hypervel package from scratch, you should also read the [package development documentation](/docs/{{version}}/packages). If you are testing a package, read the [Testbench documentation](/docs/{{version}}/testbench).
 
@@ -534,11 +530,6 @@ Application code should keep request-specific values in the request, session, co
 
 Many Laravel APIs have direct Hypervel equivalents under the `Hypervel` namespace. The following differences commonly require more than a namespace replacement.
 
-<a name="modules"></a>
-### Modules
-
-Replace `nwidart/laravel-modules` or `internachi/modular` with Hypervel's built-in module support rather than porting those packages. Move local modules into `modules/<name>` with `"type": "hypervel-module"` in each `composer.json` (removing `module.json`, `modules_statuses.json`, `wikimedia/composer-merge-plugin`, and boilerplate route/view/migration wiring), switch disabled modules to `MODULES_DISABLED`, and run `php artisan module:sync`. See [Modules](/docs/{{version}}/modules).
-
 <a name="development-processes"></a>
 ### Development Processes
 
@@ -581,7 +572,7 @@ For concurrent HTTP requests, replace Laravel's `Http::pool` and `Http::batch` p
 
 Hypervel installs `hypervel/guzzle`, a Guzzle 8 fork that replaces `guzzlehttp/guzzle`, and `hypervel/guzzle-promises`, which replaces `guzzlehttp/promises`. Widen or remove direct `guzzlehttp/guzzle ^7`, `guzzlehttp/promises ^2` and `guzzlehttp/psr7 ^2` requirements; SDKs must support Guzzle 8, promises 3 and PSR-7 3. Create and finish pending Guzzle operations within one coroutine, then share completed results. See [Guzzle promises](/docs/{{version}}/http-client#guzzle-promises).
 
-`withNtlmAuth()` and Saloon's NTLM authenticator are not provided. Integrations requiring NTLM must supply their own authentication implementation.
+`withNtlmAuth()` is not provided. Integrations requiring NTLM must supply their own authentication implementation.
 
 Hypervel's `Concurrency` facade provides `coroutine`, `process`, and `sync` drivers. Laravel's `fork` driver is not available because coroutines are Hypervel's native lightweight execution model. Use the default `coroutine` driver for normal concurrent application work and reserve `process` for work that requires operating system process isolation. See the [concurrency documentation](/docs/{{version}}/concurrency#choosing-a-driver).
 
@@ -595,6 +586,8 @@ PHP's native request functions act on the worker process, not the request being 
 <a name="ai-sdk"></a>
 ### AI SDK
 
+If you use Laravel Cloud's AI gateway, switch to a [supported provider](/docs/{{version}}/ai-sdk#provider-support). Update the provider name, credentials and model IDs in your configuration and prompts.
+
 Agent and stream-event `broadcast` calls send immediately by default; pass `now: false` where you relied on queued delivery. See [broadcasting](/docs/{{version}}/ai-sdk#broadcasting).
 
 Agent broadcasts also batch adjacent text, reasoning, and tool input deltas by default. Each batch retains the first delta's ID and timestamp; the response's original events remain unchanged. Clients that depend on individual provider chunks, match broadcasts one-for-one against response events, or order their own broadcasts against those deltas should set `ai.broadcasting.batching.enabled` to `false` or adapt to [batched delivery](/docs/{{version}}/ai-sdk#broadcast-batching).
@@ -605,7 +598,7 @@ Remote attachments share the HTTP client's destination checks instead of `Untrus
 
 Tools that throw to tell the model why they failed only pass that message along when `app.debug` is enabled; in production the model receives a generic failure such as `The tool call failed.` Return the explanation as the tool's result instead. See [handling tool failures](/docs/{{version}}/ai-sdk#handling-tool-failures).
 
-Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. `Skill::fromDirectory()` parses `SKILL.md` frontmatter with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so update catch blocks expecting `Symfony\Component\Yaml\Exception\ParseException` to handle `Hypervel\Yaml\Exceptions\ParseException`, `ConversionException`, and `DepthLimitException`. See [skills](/docs/{{version}}/ai-sdk#skills).
+Skill definitions in `resources/skills` are cached across requests. If your application changes them at runtime, use a closure or an uncached directory, or set `ai.skills.cached_paths` to `[]`. See [skills](/docs/{{version}}/ai-sdk#skills).
 
 AG-UI approval interrupts use the protocol's `tool_call` reason instead of `approval_required`. Update clients that check the reason, or check `metadata.kind`, which is `approval` in both. See [stream protocols](/docs/{{version}}/ai-sdk#stream-protocols).
 
@@ -640,19 +633,10 @@ Reformat `LastModified` attribute values as complete date-times with seconds and
 
 If subclasses redeclare protected properties, use `mixed` for `JsonRpcException::$data` and `?Hypervel\Mcp\Client\Transport\StdioInput` for the client `StdioTransport::$input`. Error data preserves all JSON values, and stdio uses a live input queue so notifications can be sent without waiting for the next request.
 
-`SKILL.md` frontmatter is parsed and emitted with `hypervel/yaml` (YAML 1.2 core schema) instead of `symfony/yaml`, so unquoted dates and timestamps remain verbatim strings instead of being normalized through `DateTime`, and `InlineSkill` omits unnecessary quotes on plain descriptions, which changes rendered `SKILL.md` SHA-256 digests compared to Laravel MCP. See [skills](/docs/{{version}}/mcp#skills).
-
-<a name="saloon"></a>
-### Saloon
-
-Integrations built with `saloonphp/saloon`, its Laravel plugin, and its cache, pagination, and rate limit plugins use the single `hypervel/saloon` package. Replace the `Saloon\` and `Saloon\Laravel\` namespaces with `Hypervel\Saloon\`, and the plugins' `Saloon\CachePlugin\`, `Saloon\PaginationPlugin\`, and `Saloon\RateLimitPlugin\` namespaces with `Hypervel\Saloon\Cache\`, `Hypervel\Saloon\Pagination\`, and `Hypervel\Saloon\RateLimit\`.
-
-Connectors may be shared by concurrent requests, so they are read-only. Move code that changes a connector's headers, query parameters, options, authenticator, delay, middleware, or mock client at runtime to the request, the `send` call, or the connector's `boot` method. Requests use fluent methods such as `withHeaders` and `withQueryParameters` instead of `headers()->add()` and `query()->add()`. Replace `sendAsync` and promises with pools, retry properties with `retry` or `defaultRetryPolicy`, custom senders with HTTP connections, and the rate limit plugin's limits and stores with rate limiter policies. Request exceptions extend the HTTP client's `RequestException`, so `catch (SaloonException $e)` no longer catches failed responses. See [Differences From Saloon](/docs/{{version}}/saloon#differences-from-saloon).
-
-Custom OAuth authenticators must implement `getScopes(): ?array`. Overrides of either grant's `createOAuthAuthenticator()` factory append `?array $scopes = null` and pass it to the authenticator. Return `null` for unreported scopes and `[]` for an explicitly empty set. See [customizing OAuth requests](/docs/{{version}}/saloon#customizing-oauth-requests).
-
 <a name="broadcasting"></a>
 ### Broadcasting
+
+If your application runs Reverb, host it separately and [configure the `reverb` connection](/docs/{{version}}/broadcasting#reverb) in Hypervel.
 
 For Pusher and Reverb, replace Guzzle's `max_host_connections` and `max_total_connections` client options with bounded coroutine concurrency or rate limiting. The default client rejects these options because their shared transport cannot be driven safely by concurrent coroutines. See [Pusher broadcasting](/docs/{{version}}/broadcasting#pusher-manual-installation).
 
@@ -680,19 +664,10 @@ Included resources and relationship identifiers are unique by type and ID. Move 
 
 Replace references to Laravel's deprecated `VerifyCsrfToken` and `ValidateCsrfToken` middleware with `Hypervel\Foundation\Http\Middleware\PreventRequestForgery`. If your application extends either class, extend `PreventRequestForgery` instead and declare any overridden exclusions as `protected array $except`. Replace `validateCsrfTokens()` configuration calls with `preventRequestForgery()`. See the [CSRF protection documentation](/docs/{{version}}/csrf).
 
-<a name="fortify"></a>
-### Fortify
+<a name="passkeys"></a>
+### Passkeys
 
-Replace `fortify.home` and `passkeys.redirect` with `Auth::redirectUsersTo()` for the shared signed-in destination. See [authentication redirects](/docs/{{version}}/authentication#redirecting-authenticated-users).
-
-User models that use Fortify's `TwoFactorAuthenticatable` trait must also implement `Hypervel\Fortify\Contracts\TwoFactorAuthenticationUser`, or two-factor challenges will fail. See [two-factor authentication](/docs/{{version}}/fortify#two-factor-authentication).
-
-Fortify ignores Laravel's `fortify.passwords` setting. Declare the password reset broker with the guard's `passwords` key in `config/auth.php` instead. See [password resets](/docs/{{version}}/fortify#password-resets). Laravel's deprecated `Laravel\Fortify\Rules\Password` rule is not available; use `Hypervel\Validation\Rules\Password`.
-
-<a name="head"></a>
-### Head
-
-Head defaults, error definitions, and Inertia globals are shared for the worker lifetime. Register them during provider boot. Move request-dependent defaults and error definitions to `resolveDefaultsUsing()` and `resolveErrorsUsing()` so they read the current request when metadata is rendered. See [runtime defaults](/docs/{{version}}/head#runtime-defaults).
+Replace `passkeys.redirect` with `Auth::redirectUsersTo()` for the [shared signed-in destination](/docs/{{version}}/authentication#redirecting-authenticated-users). To change only the [passkey login redirect](/docs/{{version}}/passkeys#authenticating-with-passkeys), use `Passkeys::redirectUsing()`.
 
 <a name="passport"></a>
 ### Passport
@@ -709,7 +684,7 @@ Remembered approvals use the `oauth_consents` table instead of being inferred fr
 
 Consent forms still use the named `passport.authorizations.approve` and `passport.authorizations.deny` routes, but their URL is `/oauth/authorize/consent`. Update hardcoded URLs and submit `auth_token` with a CSRF token; protocol parameters are retained in the session. POST `/oauth/authorize` now accepts protocol authorization requests. Use server-side sessions with a shared session blocking store for one-time decisions and independent browser tabs.
 
-`prompt=login` requests fresh confirmation without logging the user out. Provide a `password.confirm` route, such as Fortify's confirmation flow, or bind `Hypervel\Passport\Contracts\ReauthenticationResponse` for your application's confirmation UI. Custom flows record successful confirmation with `$request->session()->passwordConfirmed($guard)`. Account switching is a separate explicit interaction. See [authorization interactions](/docs/{{version}}/passport#requesting-tokens-redirecting-for-authorization).
+`prompt=login` requests fresh confirmation without logging the user out. Provide a `password.confirm` route or bind `Hypervel\Passport\Contracts\ReauthenticationResponse` for your application's confirmation UI. Custom flows record successful confirmation with `$request->session()->passwordConfirmed($guard)`. Account switching is a separate explicit interaction. See [authorization interactions](/docs/{{version}}/passport#requesting-tokens-redirecting-for-authorization).
 
 Exchange each authorization code once: authenticated reuse revokes its issued access token and refresh family. If the exchange outcome is unknown, start a new authorization rather than retrying the code. Clients must also serialize refresh requests: reusing a refresh token revokes its grant. Rotation can only be disabled for confidential clients or public clients using [DPoP-bound refresh tokens](/docs/{{version}}/passport#proof-bound-tokens). Keep the token endpoint outside application transactions, including transaction-per-request middleware. Credential, consent, pushed-authorization-request and database signing-key models must share a connection; clients and users may use separate connections.
 
@@ -764,13 +739,6 @@ Remove registrations of `Integration::missingAttributeViolationReporter()`. Sent
 Custom Socialite providers should read request-specific state through getters such as `getRequest()`, `getParameters()`, `getScopes()`, and `getClientId()`. Properties such as `$parameters`, `$scopes`, and `$clientId` only hold the defaults shared by every request, so reading them directly ignores `with()`, `scopes()`, and `setConfig()` calls. Build custom OAuth 2.0 drivers with `buildOAuth2Provider()` instead of `buildProvider()`. See [custom providers](/docs/{{version}}/socialite#custom-providers).
 
 Google users' raw data does not include Laravel's deprecated `id`, `verified_email`, and `link` keys. Read `sub`, `email_verified`, and `profile` instead.
-
-<a name="tenancy"></a>
-### Tenancy
-
-When adopting `hypervel/tenancy` in a ported Laravel application, map your existing tenant identifier to a UUID because `tenants.id` and `tenant_id` foreign keys always use UUIDs. Keep your existing user and application record primary keys as they are: stock integer keys need no ID setup, and UUID or ULID layouts use `Schema::morphUsingUuids()` or `Schema::morphUsingUlids()` before migrating. Auto-incrementing keys work for ordinary queries, purges, and PostgreSQL RLS, while tenant export and import require non-incrementing portable row identities on exported tables. See the [Tenancy documentation](/docs/{{version}}/tenancy#installation).
-
-With `hypervel/tenancy` enabled, standard database `unique` and `exists` validation rules scope automatically to the current tenant on tables with a `tenant_id` column on the tenant database connection and throw `TenantContextMissingException` when no tenant context is active. Manual `where('tenant_id', ...)` constraints on those rules are no longer needed, and deliberate cross-tenant checks must run inside `Tenancy::withoutTenantScope()`. See [Tenancy validation](/docs/{{version}}/tenancy#validation).
 
 <a name="json-schema"></a>
 ### JSON Schema
@@ -857,7 +825,7 @@ Hypervel's date factory, `now()` and `today()` helpers, ordinary Eloquent date c
 $expiresAt = $expiresAt->addMinutes(5);
 ```
 
-Review concrete `Hypervel\Support\Carbon` type declarations that receive factory-created values. Use `Carbon\CarbonInterface` at boundaries that may receive mutable or immutable dates, or `CarbonImmutable` when immutability is required. Use `toMutable()` for an integration that needs a mutable date. Remove boot-time calls such as `Date::use(\Carbon\Carbon::class)` that select a mutable class. You can also remove a Laravel starter kit's `Date::use(\Carbon\CarbonImmutable::class)` override to use Hypervel's default class and its additional methods. Keep per-request formatting local with `$date->locale($locale)`, since Carbon's global locale is shared across requests. See the [date and time documentation](/docs/{{version}}/helpers#dates).
+Review concrete `Hypervel\Support\Carbon` type declarations that receive factory-created values. Use `Carbon\CarbonInterface` at boundaries that may receive mutable or immutable dates, or `CarbonImmutable` when immutability is required. Use `toMutable()` for an integration that needs a mutable date. Remove boot-time calls such as `Date::use(\Carbon\Carbon::class)` that select a mutable class. You can also remove an existing `Date::use(\Carbon\CarbonImmutable::class)` override to use Hypervel's default class and its additional methods. Keep per-request formatting local with `$date->locale($locale)`, since Carbon's global locale is shared across requests. See the [date and time documentation](/docs/{{version}}/helpers#dates).
 
 The framework binds `date` to `DateFactory`, so a `Date` facade subclass that overrides `DEFAULT_FACADE` no longer supplies the factory in a booted application. Bind `date` to your factory in a service provider instead.
 

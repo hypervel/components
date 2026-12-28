@@ -12,6 +12,7 @@ use function array_find_key;
 use function array_slice;
 use function count;
 use function explode;
+use function file_get_contents;
 use function in_array;
 use function ltrim;
 use function ord;

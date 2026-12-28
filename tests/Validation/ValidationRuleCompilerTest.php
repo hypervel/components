@@ -22,6 +22,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Stringable;
 use WeakMap;
 
+use function fclose;
+
 class ValidationRuleCompilerTest extends TestCase
 {
     private const array NUMERIC_RULES = ['Numeric', 'Integer', 'Decimal'];

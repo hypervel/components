@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Generators;
 
-use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
-
 class TestMakeCommandTest extends TestCase
 {
-    use CreatesTemporaryModules;
-
     protected $files = [
         'tests/Feature/FooTest.php',
         'tests/Unit/FooTest.php',
+        'tests/Checks/Tests/SmokeTest.php',
     ];
 
     public function testItCanGenerateFeatureTest(): void
@@ -29,6 +26,17 @@ class TestMakeCommandTest extends TestCase
         ], 'tests/Feature/FooTest.php');
     }
 
+    public function testItGeneratesCustomNamespacesUnderTheTestsDirectory(): void
+    {
+        $this->artisan('make:test', ['name' => 'SmokeTest', '--target-namespace' => 'Checks\Tests'])
+            ->assertExitCode(0);
+
+        $this->assertFileContains([
+            'namespace Checks\Tests;',
+            'class SmokeTest extends TestCase',
+        ], 'tests/Checks/Tests/SmokeTest.php');
+    }
+
     public function testItCanGenerateUnitTest(): void
     {
         $this->artisan('make:test', ['name' => 'FooTest', '--unit' => true])
@@ -41,24 +49,5 @@ class TestMakeCommandTest extends TestCase
             'class FooTest extends TestCase',
             '#[UnitTest]',
         ], 'tests/Unit/FooTest.php');
-    }
-
-    public function testItCanGenerateFeatureAndUnitTestsForAModule(): void
-    {
-        $module = $this->createTemporaryModule();
-
-        $this->artisan('make:test', ['name' => 'OrderTest', '--module' => $module->name])
-            ->assertExitCode(0);
-
-        $featurePath = $module->path('tests/Feature/OrderTest.php');
-        $this->assertFileExists($featurePath);
-        $this->assertStringContainsString('namespace Modules\Shop\Tests\Feature;', file_get_contents($featurePath));
-
-        $this->artisan('make:test', ['name' => 'PriceCalculatorTest', '--unit' => true, '--module' => $module->name])
-            ->assertExitCode(0);
-
-        $unitPath = $module->path('tests/Unit/PriceCalculatorTest.php');
-        $this->assertFileExists($unitPath);
-        $this->assertStringContainsString('namespace Modules\Shop\Tests\Unit;', file_get_contents($unitPath));
     }
 }

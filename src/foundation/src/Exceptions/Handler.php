@@ -570,7 +570,7 @@ class Handler implements ExceptionHandlerContract
         $context = $this->whileReporting($e, fn (): array => $this->buildExceptionContext($e, $context));
 
         // Reportable callbacks run outside the reporting marker, so exceptions they log themselves
-        // still receive JsonFormatter enrichment and are not suppressed by OpenTelemetry's handler.
+        // still receive JsonFormatter enrichment.
         foreach ($this->reportCallbacks as $reportCallback) {
             if ($reportCallback->handles($e) && $reportCallback($e, $context) === false) {
                 return;

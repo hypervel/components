@@ -29,8 +29,8 @@ jobs:
       matrix:
         php: ["8.5"]
         swoole:
-          - tag: swoole6.3.2
-            ref: 864072a0e8fa8d703a1bbd23a1f05402bf433229 # v6.3.2
+          - tag: swoole6.3.3
+            ref: 8c4f6ce25a7c853f6f2e6a4b97b5baff56f127bd # v6.3.3
             exact: "true"
           - tag: swoole-nightly
             ref: master
@@ -69,7 +69,7 @@ jobs:
             --provenance=false \
             --build-arg PHP_VERSION=${{ matrix.php }} \
             --build-arg SWOOLE_REF="$swoole_ref" \
-            --build-arg SWOOLE_VERSION=6.3.2 \
+            --build-arg SWOOLE_VERSION=6.3.3 \
             --build-arg SWOOLE_EXPECT_EXACT=${{ matrix.swoole.exact }} \
             --tag "$IMAGE" \
             --file .github/docker/ci/Dockerfile \

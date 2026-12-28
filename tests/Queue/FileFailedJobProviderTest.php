@@ -15,11 +15,15 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
+use function chmod;
 use function clearstatcache;
+use function fclose;
 use function file_put_contents;
+use function fileperms;
 use function glob;
 use function json_encode;
 use function mb_convert_encoding;
+use function mkdir;
 use function stream_socket_server;
 use function umask;
 

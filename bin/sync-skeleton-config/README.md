@@ -42,7 +42,7 @@ return [
     ],
     'skeletons' => [
         'hypervel' => [],
-        'react-starter-kit' => [
+        'example-app' => [
             'files' => [
                 'auth.php' => [
                     'replace' => ['defaults.guard' => "env('AUTH_GUARD', 'web')"],
@@ -53,7 +53,7 @@ return [
 ];
 ```
 
-The replacement above illustrates the syntax; it is not a required React setting. Add rules only for deliberate differences and explain their purpose with a short comment. For example, adding `'broadcasting.php'` to `exclude` would remove that config from both skeletons while keeping it publishable. Removing the exclusion restores the generated copies. Exclusions must name existing framework configs, and skeleton rules cannot target excluded files.
+The replacement above illustrates the syntax. Add rules only for deliberate differences and explain their purpose with a short comment. For example, adding `'broadcasting.php'` to `exclude` would remove that config from both skeletons while keeping it publishable. Removing the exclusion restores the generated copies. Exclusions must name existing framework configs, and skeleton rules cannot target excluded files.
 
 `omit` lists existing keys to remove. `replace` maps existing keys to PHP source expressions, represented as strings. Dotted keys address nested literal arrays. Rules cannot traverse a function call or other computed value. Missing keys, missing source files, unknown operations, and unregistered directory names in rules fail rather than silently doing nothing. Register a new skeleton by creating its directory and adding its name under `skeletons`; its `config/` directory is created by sync.
 
@@ -61,11 +61,11 @@ The tool parses PHP without executing it, preserving environment expressions, co
 
 Both sync and check reject unexpected skeleton config files before writing anything. When removing or renaming a framework config, remove its old skeleton copies too; the error lists any that remain.
 
-For a config owned by a skeleton, such as an optional package's `fortify.php`, add its filename to that skeleton's `preserve` list. The file must already exist and must not also be a framework config. Its contents remain untouched by sync:
+For a config owned by a skeleton, such as an optional package's `passkeys.php`, add its filename to that skeleton's `preserve` list. The file must already exist and must not also be a framework config. Its contents remain untouched by sync:
 
 ```php
 'hypervel' => [
-    'preserve' => ['fortify.php'],
+    'preserve' => ['passkeys.php'],
 ],
 ```
 

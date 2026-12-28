@@ -12,9 +12,12 @@ use Hypervel\Tests\TestCase;
 use Swoole\Coroutine\Http\Client;
 
 use function dirname;
+use function fclose;
+use function file_get_contents;
 use function is_file;
 use function is_string;
 use function microtime;
+use function mkdir;
 use function str_contains;
 use function stream_socket_get_name;
 use function stream_socket_server;

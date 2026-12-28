@@ -445,11 +445,9 @@ $planner->days()->sync(
 );
 ```
 
-When using ClickHouse, you should not retrieve these keys with the `getRawOriginal` method. Models return dates in a different format than the pivot table, so `sync` would replace the existing records and lose their pivot data.
-
 SQLite compares dates as text, so models with date keys should use the default date format there.
 
-On databases other than ClickHouse, dates are matched without their UTC offset. If your application's timezone observes daylight saving time, keys within the hour that repeats when the clocks go back may match the wrong record. To avoid this, use the `UTC` timezone or a key that is not a date.
+Hypervel's built-in database drivers match dates without their UTC offset. If your application's timezone observes daylight saving time, keys within the hour that repeats when the clocks go back may match the wrong record. To avoid this, use the `UTC` timezone or a key that is not a date.
 
 <a name="has-one-of-many"></a>
 ### Has One of Many

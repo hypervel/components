@@ -16,6 +16,7 @@ use Hypervel\Support\ServiceProvider;
 use ReflectionClass;
 
 use function dirname;
+use function file_get_contents;
 use function getenv;
 use function sys_get_temp_dir;
 

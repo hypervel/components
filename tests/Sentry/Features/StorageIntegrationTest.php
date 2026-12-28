@@ -53,6 +53,7 @@ use Sentry\Tracing\Span;
 
 use function array_map;
 use function array_slice;
+use function fclose;
 use function sort;
 use function stream_get_contents;
 

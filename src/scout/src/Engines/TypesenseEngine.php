@@ -15,7 +15,6 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
-use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Exceptions\NotSupportedException;
@@ -84,7 +83,7 @@ use function trim;
  *
  * Provides full-text, semantic, and hybrid search using Typesense as the backend.
  */
-class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch
+class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, SupportsSemanticSearch
 {
     /**
      * The maximum number of results that can be fetched per page.
@@ -983,12 +982,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     {
         Scout::prepareBuilder($builder, $this);
 
-        // Reuse search parameter assembly on ordinary deletes so model-level filters stay intact,
-        // while explicit-filter purges compile only Builder filters so model defaults cannot leave records behind.
         /** @var string $filters */
-        $filters = $builder->explicitFiltersOnly
-            ? $this->combineFilters($builder->options['filter_by'] ?? '', $this->filters($builder))
-            : $this->buildSearchParameters($builder, 1, null)['filter_by'];
+        $filters = $this->buildSearchParameters($builder, 1, null)['filter_by'];
 
         if (trim($filters) === '') {
             throw new InvalidArgumentException('Typesense filter deletion requires a non-empty filter.');

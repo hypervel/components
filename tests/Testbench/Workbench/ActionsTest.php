@@ -19,6 +19,7 @@ use RuntimeException;
 
 use function basename;
 use function dirname;
+use function file_get_contents;
 use function Hypervel\Filesystem\join_paths;
 use function Hypervel\Testbench\is_symlink;
 use function Hypervel\Testbench\package_path;

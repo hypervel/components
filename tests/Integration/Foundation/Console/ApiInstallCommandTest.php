@@ -23,11 +23,15 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Exception\ProcessFailedException as SymfonyProcessFailedException;
 
 use function array_slice;
+use function chmod;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function implode;
 use function is_array;
 use function is_dir;
+use function mkdir;
 use function str_contains;
 
 class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase

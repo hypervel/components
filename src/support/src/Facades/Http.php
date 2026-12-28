@@ -120,7 +120,6 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\PendingRequest withOptions(array<string, mixed> $options)
  * @method static \Hypervel\Http\Client\PendingRequest withoutRedirecting()
  * @method static \Hypervel\Http\Client\PendingRequest withoutTelescope()
- * @method static \Hypervel\Http\Client\PendingRequest withoutTrace()
  * @method static \Hypervel\Http\Client\PendingRequest withoutTracePropagation()
  * @method static \Hypervel\Http\Client\PendingRequest withoutVerifying()
  * @method static \Hypervel\Http\Client\PendingRequest withQueryParameters(array<array-key, mixed> $parameters)
@@ -128,7 +127,6 @@ use Hypervel\Support\Attributes\TestsOnly;
  * @method static \Hypervel\Http\Client\PendingRequest withResponseMiddleware(callable $middleware)
  * @method static \Hypervel\Http\Client\PendingRequest withTelescopeTags(array<int, string|\UnitEnum> $tags)
  * @method static \Hypervel\Http\Client\PendingRequest withToken(string $token, string $type = 'Bearer')
- * @method static \Hypervel\Http\Client\PendingRequest withTrace()
  * @method static \Hypervel\Http\Client\PendingRequest withUrlParameters(array<array-key, mixed> $parameters = [])
  * @method static \Hypervel\Http\Client\PendingRequest withUserAgent(string|bool $userAgent)
  *

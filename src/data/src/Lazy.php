@@ -8,8 +8,6 @@ use Closure;
 use Hypervel\Data\Support\Lazy\ClosureLazy;
 use Hypervel\Data\Support\Lazy\ConditionalLazy;
 use Hypervel\Data\Support\Lazy\DefaultLazy;
-use Hypervel\Data\Support\Lazy\InertiaDeferred;
-use Hypervel\Data\Support\Lazy\InertiaLazy;
 use Hypervel\Data\Support\Lazy\RelationalLazy;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Traits\Macroable;
@@ -44,25 +42,6 @@ abstract class Lazy
     public static function whenLoaded(string $relation, Model $model, Closure $value): RelationalLazy
     {
         return new RelationalLazy($relation, $model, $value);
-    }
-
-    /**
-     * Create an Inertia lazy prop.
-     */
-    public static function inertia(Closure $value): InertiaLazy
-    {
-        return new InertiaLazy($value);
-    }
-
-    /**
-     * Create an Inertia deferred prop.
-     */
-    public static function inertiaDeferred(
-        mixed $value,
-        ?string $group = null,
-        bool $rescue = false,
-    ): InertiaDeferred {
-        return new InertiaDeferred($value, $group, $rescue);
     }
 
     /**

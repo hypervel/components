@@ -14,6 +14,7 @@ use function is_link;
 use function readlink;
 use function str_starts_with;
 use function symlink;
+use function unlink;
 
 class StorageCommandTest extends TestCase
 {

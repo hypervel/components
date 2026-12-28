@@ -19,7 +19,6 @@ use Hypervel\Cache\Limiters\ConcurrencyLimiter as CacheLimiter;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Concurrency\CoroutineDriver;
 use Hypervel\Contracts\ConnectionPool\Connection as PoolConnection;
-use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Queue\Queue;
 use Hypervel\Contracts\Routing\UrlGenerator;
@@ -30,14 +29,12 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\DatabasePool;
 use Hypervel\Database\Pool\PoolManager;
-use Hypervel\Engine\Http\V2\ClientFactory;
 use Hypervel\Filesystem\AwsS3V3Adapter;
 use Hypervel\Filesystem\ClientPooledFilesystem;
 use Hypervel\Filesystem\FilesystemAdapter;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Filesystem\FilesystemPoolProxy;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
-use Hypervel\Grpc\Client\RetryPolicy;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Request;
 use Hypervel\Mail\MailManager;
@@ -52,12 +49,9 @@ use Hypervel\ObjectPool\PoolOptions;
 use Hypervel\Process\Factory as ProcessFactory;
 use Hypervel\Queue\ClearableQueuePoolProxy;
 use Hypervel\Queue\Connectors\SqsConnector;
-use Hypervel\RateLimiter\Limit;
-use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Redis\Limiters\ConcurrencyLimiter as RedisLimiter;
 use Hypervel\Redis\Limiters\DurationLimiter;
 use Hypervel\Redis\RedisManager;
-use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Scout\Console\ConcurrentImportRunner;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Support\ClassInvoker;
@@ -65,11 +59,6 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
-use Hypervel\Tests\Grpc\Fixtures\TestRequest;
-use Hypervel\Tests\Grpc\Fixtures\TestServiceClient;
-use Hypervel\Tests\Saloon\Fixtures\Connectors\TestConnector;
-use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
-use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector as RateLimitedConnector;
 use Hypervel\Tests\Socialite\Fixtures\GenericTestProviderStub;
 use JMac\Testing\Double;
 use League\Flysystem\Filesystem;
@@ -89,13 +78,13 @@ use function Hypervel\Coroutine\run;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
-$options = getopt('', ['case:', 'requests:', 'concurrency:', 'pool:', 'samples:', 'after-query', 'transaction', 'endpoint:', 'ca:', 'grpc:', 'redis-port:', 'smtp-port:', 'help']);
-$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'saloon-delay', 'saloon-retry', 'saloon-rate-limit', 'concurrency', 'saloon-pool', 'saloon-generator', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'grpc', 'grpc-retry', 'scout-algolia', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
+$options = getopt('', ['case:', 'requests:', 'concurrency:', 'pool:', 'samples:', 'after-query', 'transaction', 'endpoint:', 'ca:', 'redis-port:', 'smtp-port:', 'help']);
+$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'concurrency', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'scout-algolia', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
 
 if (isset($options['help'])) {
     echo "Usage: php benchmark.php --case=CASE [--requests=16 --concurrency=8 --pool=2 --samples=2 --after-query --transaction]\n"
         . "HTTPS cases: --endpoint=https://127.0.0.1:PORT --ca=/path/to/ca.pem\n"
-        . "Other services: --smtp-port=PORT --redis-port=PORT --grpc=127.0.0.1:PORT\n"
+        . "Other services: --smtp-port=PORT --redis-port=PORT\n"
         . 'Cases: ' . implode(', ', $cases) . "\n";
     exit(0);
 }
@@ -370,27 +359,6 @@ function createOperation(string $case, ApplicationContract $app, array $settings
                 }
             }, null];
 
-        case 'grpc':
-        case 'grpc-retry':
-            $app->instance(ClientFactoryInterface::class, new ClientFactory);
-            $client = new TestServiceClient($options['grpc'], ['timeout' => 3]);
-            $database = $app->make(DatabaseManager::class);
-
-            return [static function (?Connection $connection) use ($client, $case, $database): void {
-                if ($case === 'grpc-retry') {
-                    $call = $client->unary((new TestRequest)->setValue('retry:pre'), options: ['retry' => new RetryPolicy(2, initialBackoff: 0.02, maxBackoff: 0.02)]);
-                    $connection ??= $database->connection('benchmark');
-                    $connection->selectOne('select 1');
-                    $expected = 'retried:1';
-                } else {
-                    $call = $client->unary((new TestRequest)->setValue('delay:0.02'));
-                    $expected = 'delayed';
-                }
-                if ($call->wait()->getValue() !== $expected) {
-                    throw new RuntimeException('Unexpected gRPC response.');
-                }
-            }, $client->close(...)];
-
         case 'mail':
             $app->make('config')->set('mail.mailers.benchmark', [
                 'transport' => 'smtp', 'host' => '127.0.0.1', 'port' => (int) $options['smtp-port'],
@@ -465,73 +433,26 @@ function createOperation(string $case, ApplicationContract $app, array $settings
                 }
             }, null];
         case 'http-retry':
-        case 'saloon-delay':
-        case 'saloon-retry':
-        case 'saloon-rate-limit':
-        case 'saloon-pool':
-        case 'saloon-generator':
             $attempts = [];
-            Http::fake(static function () use ($case, &$attempts): PromiseInterface {
-                if (in_array($case, ['saloon-pool', 'saloon-generator'], true)) {
-                    usleep(20_000);
-                }
+            Http::fake(static function () use (&$attempts): PromiseInterface {
+                $identity = Coroutine::id();
+                $attempts[$identity] = ($attempts[$identity] ?? 0) + 1;
 
-                if (in_array($case, ['saloon-retry', 'http-retry'], true)) {
-                    $identity = Coroutine::id();
-                    $attempts[$identity] = ($attempts[$identity] ?? 0) + 1;
-
-                    return Http::response('OK', $attempts[$identity] === 1 ? 500 : 200);
-                }
-
-                return Http::response('OK');
+                return Http::response('OK', $attempts[$identity] === 1 ? 500 : 200);
             });
-            if ($case === 'saloon-rate-limit') {
-                $app->make('config')->set('saloon.rate_limiter.store', 'worker-array');
-            }
-            $rateLimiter = $case === 'saloon-rate-limit' ? $app->make(RateLimiter::class)->store('worker-array') : null;
-            if ($case === 'http-retry') {
-                $database = $app->make(DatabaseManager::class);
-                Event::listen(ResponseReceived::class, static function () use ($database): void {
-                    $database->connection('benchmark')->selectOne('select 1');
-                });
-            }
+            $database = $app->make(DatabaseManager::class);
+            Event::listen(ResponseReceived::class, static function () use ($database): void {
+                $database->connection('benchmark')->selectOne('select 1');
+            });
 
-            return [static function (Connection $connection) use ($case, $rateLimiter, &$attempts): void {
+            return [static function (Connection $connection) use (&$attempts): void {
                 try {
-                    if ($case === 'http-retry') {
-                        $response = Http::retry(2, static function () use ($connection): int {
-                            $connection->selectOne('select 1');
-                            return 20;
-                        })->get('https://example.test/retry');
-                        if (! $response->successful()) {
-                            throw new RuntimeException('HTTP retry failed.');
-                        }
-                    } elseif ($case === 'saloon-pool' || $case === 'saloon-generator') {
-                        $requests = $case === 'saloon-generator' ? static function () use ($connection): Generator {
-                            for ($index = 0; $index < 3; ++$index) {
-                                $connection->selectOne('select 1');
-                                yield new UserRequest;
-                            }
-                            $connection->selectOne('select 1');
-                        } : [new UserRequest, new UserRequest, new UserRequest];
-                        if (count((new TestConnector)->pool($requests)->setConcurrency(2)->send()) !== 3) {
-                            throw new RuntimeException('Saloon pool did not complete.');
-                        }
-                    } else {
-                        $request = new UserRequest;
-                        $connector = new TestConnector;
-                        if ($case === 'saloon-rate-limit') {
-                            $policy = Limit::perSecond(1)->by('benchmark:' . Coroutine::id());
-                            $connector = new RateLimitedConnector([$policy], [$policy]);
-                            $rateLimiter->consume($policy, 'saloon:' . $connector::class);
-                        } elseif ($case === 'saloon-retry') {
-                            $request->retry(2, 20);
-                        } else {
-                            $request->delay(20);
-                        }
-                        if (! $connector->send($request)->successful()) {
-                            throw new RuntimeException('Saloon failed.');
-                        }
+                    $response = Http::retry(2, static function () use ($connection): int {
+                        $connection->selectOne('select 1');
+                        return 20;
+                    })->get('https://example.test/retry');
+                    if (! $response->successful()) {
+                        throw new RuntimeException('HTTP retry failed.');
                     }
                 } finally {
                     unset($attempts[Coroutine::id()]);
@@ -638,7 +559,6 @@ if ($https && (! str_starts_with($endpoint, 'https://127.0.0.1:') || ! is_file($
 $serviceOption = match ($case) {
     'mail' => 'smtp-port',
     'redis-funnel', 'redis-throttle' => 'redis-port',
-    'grpc', 'grpc-retry' => 'grpc',
     default => null,
 };
 if ($serviceOption !== null && ! isset($options[$serviceOption])) {
@@ -661,7 +581,6 @@ try {
         'load_environment_variables' => false,
         'extra' => ['providers' => match (true) {
             str_starts_with($case, 'scout-') && $case !== 'scout-join' => [ScoutServiceProvider::class],
-            str_starts_with($case, 'saloon-') => [SaloonServiceProvider::class],
             $case === 'slack' => [SlackChannelServiceProvider::class],
             default => [],
         }],
@@ -704,7 +623,7 @@ try {
                     Coroutine::defer(static function () use ($started, &$latencies): void {
                         $latencies[] = (hrtime(true) - $started) / 1e6;
                     });
-                    $deferConnection = in_array($case, ['grpc-retry', 'process-stop'], true);
+                    $deferConnection = $case === 'process-stop';
                     $connection = $deferConnection && ! isset($options['transaction'])
                         ? null
                         : $database->connection('benchmark');

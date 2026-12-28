@@ -16,6 +16,7 @@ use ReflectionClass;
 
 use function fread;
 use function fwrite;
+use function mkdir;
 use function parse_url;
 use function str_repeat;
 use function strlen;

@@ -44,6 +44,7 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function base64_encode;
+use function fclose;
 use function fread;
 use function ftruncate;
 use function fwrite;

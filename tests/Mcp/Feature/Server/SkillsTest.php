@@ -15,9 +15,6 @@ use Hypervel\Mcp\Transport\JsonRpcRequest;
 use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\ParallelTesting;
-use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
-use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Mcp\Skills\BlogSkill;
 use Hypervel\Tests\Mcp\Fixtures\ArrayTransport;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
 use Hypervel\Tests\Mcp\Fixtures\HouseStyleSkill;
@@ -38,13 +35,17 @@ use function array_values;
 use function base64_encode;
 use function count;
 use function end;
+use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function filesize;
 use function ftruncate;
 use function hash;
+use function hash_file;
 use function Hypervel\Tests\Mcp\Fixtures\protocolMeta;
 use function json_decode;
 use function json_encode;
+use function mkdir;
 use function range;
 use function str_contains;
 use function str_repeat;
@@ -289,6 +290,7 @@ class SkillsTest extends TestCase
             'sequence frontmatter' => ['- demo', 'The frontmatter must be a YAML mapping.'],
             'invalid yaml' => ["name: [demo\ndescription: A demo skill.", 'has an invalid SKILL.md frontmatter'],
             'php object tag' => ["name: demo\ndescription: A demo skill.\nobject: !php/object 'O:8:\"stdClass\":0:{}'", 'has an invalid SKILL.md frontmatter'],
+            'explicit timestamp' => ["name: demo\ndescription: A demo skill.\nupdated: !!timestamp 2024-01-02", 'has an invalid SKILL.md frontmatter'],
             'non-finite float' => ["name: demo\ndescription: A demo skill.\nrevision: .inf", 'must not contain non-finite numbers'],
             'nan float' => ["name: demo\ndescription: A demo skill.\nrevision: .nan", 'must not contain non-finite numbers'],
             'name not matching the directory' => ["name: other\ndescription: A demo skill.", 'must match its directory'],
@@ -306,19 +308,26 @@ class SkillsTest extends TestCase
         $skill->frontmatter();
     }
 
-    public function testKeepsFrontmatterDatesAsWritten(): void
+    public function testAcceptsAByteOrderMarkAndAClosingDelimiterAtEndOfFile(): void
+    {
+        $skill = $this->temporarySkill($this->temporary . '/demo');
+        file_put_contents($this->temporary . '/demo/SKILL.md', "\xEF\xBB\xBF---\t\r\nname: demo\r\ndescription: A demo skill.\r\n--- ");
+
+        $this->assertSame(['name' => 'demo', 'description' => 'A demo skill.'], $skill->frontmatter());
+    }
+
+    public function testNormalizesFrontmatterDatesForJson(): void
     {
         $skill = $this->temporarySkill(
             $this->temporary . '/demo',
-            "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00\nmidnight: 2024-01-01T00:00:00Z\nnano: 2024-01-01T10:30:00.123456789Z\nexplicit: !!timestamp 2024-01-02",
+            "name: demo\ndescription: A demo skill.\nupdated: 2024-01-01\nreleased: 2024-01-01T10:30:00+02:00\nmidnight: 2024-01-01T00:00:00Z\nnano: 2024-01-01T10:30:00.123456789Z",
         );
         $frontmatter = $skill->frontmatter();
 
         $this->assertSame('2024-01-01', $frontmatter['updated']);
         $this->assertSame('2024-01-01T10:30:00+02:00', $frontmatter['released']);
-        $this->assertSame('2024-01-01T00:00:00Z', $frontmatter['midnight']);
-        $this->assertSame('2024-01-01T10:30:00.123456789Z', $frontmatter['nano']);
-        $this->assertSame('2024-01-02', $frontmatter['explicit']);
+        $this->assertSame('2024-01-01', $frontmatter['midnight']);
+        $this->assertSame('2024-01-01T10:30:00+00:00', $frontmatter['nano']);
     }
 
     public function testNormalizesBigIntegerFrontmatterValuesToDecimalStrings(): void
@@ -682,16 +691,6 @@ class SkillsTest extends TestCase
         $this->assertGreaterThan($sentBefore, count($transport->sent));
 
         return json_decode((string) end($transport->sent), true);
-    }
-
-    public function testResolvesRelativeSkillDirectoryInsideOwningModule(): void
-    {
-        $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
-
-        $this->assertSame(
-            ModuleFixtures::path('blog', 'resources/skills/editorial-guide'),
-            (new BlogSkill)->directory(),
-        );
     }
 
     /**

@@ -11,10 +11,13 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use RuntimeException;
 
+use function file_get_contents;
+use function fileperms;
 use function is_dir;
 use function is_file;
 use function is_string;
 use function preg_match;
+use function scandir;
 use function str_replace;
 
 class InstallCommand extends Command

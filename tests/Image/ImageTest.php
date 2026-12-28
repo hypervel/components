@@ -52,6 +52,7 @@ use function array_map;
 use function base64_decode;
 use function base64_encode;
 use function count;
+use function file_get_contents;
 use function getimagesizefromstring;
 use function in_array;
 use function serialize;

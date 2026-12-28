@@ -42,7 +42,7 @@ Coroutines are especially useful for applications that make frequent database, R
 
 Hypervel provides the features expected from a modern full-stack framework, including [routing](/docs/{{version}}/routing), [middleware](/docs/{{version}}/middleware), [dependency injection](/docs/{{version}}/container), [Eloquent](/docs/{{version}}/eloquent), [database migrations](/docs/{{version}}/migrations), [sessions](/docs/{{version}}/session), [caching](/docs/{{version}}/cache), [queues](/docs/{{version}}/queues), [scheduling](/docs/{{version}}/scheduling), [broadcasting](/docs/{{version}}/broadcasting), [authentication](/docs/{{version}}/authentication), [validation](/docs/{{version}}/validation), [Blade templates](/docs/{{version}}/blade), and [testing](/docs/{{version}}/testing).
 
-Hypervel also includes [coroutine APIs](/docs/{{version}}/coroutines), the [Concurrency facade](/docs/{{version}}/concurrency), persistent [database](/docs/{{version}}/database#connection-pooling) and [Redis](/docs/{{version}}/redis#connection-pooling) connection pools, [WebSocket servers](/docs/{{version}}/websockets), [gRPC services](/docs/{{version}}/grpc), and [custom server processes](/docs/{{version}}/server-processes).
+Hypervel also includes [coroutine APIs](/docs/{{version}}/coroutines), the [Concurrency facade](/docs/{{version}}/concurrency), persistent [database](/docs/{{version}}/database#connection-pooling) and [Redis](/docs/{{version}}/redis#connection-pooling) connection pools, [WebSocket servers](/docs/{{version}}/websockets), and [custom server processes](/docs/{{version}}/server-processes).
 
 <a name="long-running-applications"></a>
 ## Long-Running Applications
@@ -62,12 +62,12 @@ Hypervel aims for Laravel API compatibility wherever it fits, while having its o
 
 Moving an existing Laravel application or package to Hypervel is a deliberate port, not a namespace replacement. Hypervel differs in its runtime, service lifecycles, supported drivers, package structure, and some public APIs. The [porting guide](/docs/{{version}}/porting-from-laravel) explains the differences that commonly affect application and package code.
 
-Hypervel actively monitors Laravel changes and ports compatible additions when they make sense for Hypervel's architecture. If your application or package depends on a recent Laravel API that is not available, check the current Hypervel source and raise the concrete use case with the maintainers.
+If your application or package depends on a Laravel API that Hypervel doesn't provide, see [Missing Upstream Functionality](/docs/{{version}}/contributions#missing-upstream-functionality).
 
 <a name="hypervels-direction"></a>
 ## Hypervel's Direction
 
-When a different design is better suited to long-running workers, coroutines, or Hypervel's performance requirements, Hypervel uses it. The dedicated [rate limiter](/docs/{{version}}/rate-limiting), [dual-mode Redis cache tags](/docs/{{version}}/cache#redis-tag-modes), [layered cache stores](/docs/{{version}}/cache#building-cache-stacks), [Redis session system with user-session management](/docs/{{version}}/session#managing-user-sessions), and [ClickHouse integration](/docs/{{version}}/clickhouse) are examples of features developed for Hypervel. The framework will continue tracking and porting Laravel features where they fit while also developing its own features and integrations.
+When a different design is better suited to long-running workers, coroutines, or Hypervel's performance requirements, Hypervel uses it. The dedicated [rate limiter](/docs/{{version}}/rate-limiting), [dual-mode Redis cache tags](/docs/{{version}}/cache#redis-tag-modes), [layered cache stores](/docs/{{version}}/cache#building-cache-stacks), and [native Redis session driver](/docs/{{version}}/session#redis) are examples of features developed for Hypervel.
 
 Built-in integration with [SonicStack](https://sonicstack.io) is also planned. SonicStack is Hypervel's fully managed deployment platform, built specifically for running and maintaining Hypervel applications. It is also how we plan to fund ongoing framework development.
 

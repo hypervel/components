@@ -2,29 +2,20 @@
 
 declare(strict_types=1);
 
-use Hypervel\Container\Container;
 use Hypervel\Passkeys\Http\Controllers\PasskeyConfirmationController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyLoginController;
 use Hypervel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 use Hypervel\Support\Facades\Route;
-use Hypervel\Tenancy\TenancyManager;
 
-$usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 $groupMiddleware = config()->array('passkeys.middleware');
 $guard = config()->nullableString('passkeys.guard');
-
-if ($usesTenancy) {
-    $groupMiddleware[] = 'tenancy.resolve-domain:optional';
-    $groupMiddleware[] = ($guard !== null && $guard !== '') ? 'tenancy.session:' . $guard : 'tenancy.session';
-}
 
 if ($guard !== null && $guard !== '') {
     $groupMiddleware[] = 'auth.guard:' . $guard;
 }
 
-Route::group(['middleware' => $groupMiddleware], function () use ($usesTenancy) {
+Route::group(['middleware' => $groupMiddleware], function () {
     $managementMiddleware = array_values(array_filter(config()->array('passkeys.management_middleware')));
-    $authenticatedMiddleware = $usesTenancy ? ['auth', 'tenancy.access:optional'] : ['auth'];
 
     $middleware = function (string ...$middleware): array {
         $throttle = config()->nullableString('passkeys.throttle', 'throttle:6,1');
@@ -40,7 +31,7 @@ Route::group(['middleware' => $groupMiddleware], function () use ($usesTenancy) 
         ->middleware($middleware('guest'))
         ->name('passkey.login');
 
-    Route::middleware($authenticatedMiddleware)->group(function () use ($managementMiddleware, $middleware) {
+    Route::middleware('auth')->group(function () use ($managementMiddleware, $middleware) {
         Route::get('/passkeys/confirm/options', [PasskeyConfirmationController::class, 'index'])
             ->middleware($middleware())
             ->name('passkey.confirm-options');

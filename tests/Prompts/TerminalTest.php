@@ -13,6 +13,7 @@ use Symfony\Component\Process\Process;
 
 use function array_unique;
 use function dirname;
+use function fclose;
 use function fwrite;
 use function get_resource_id;
 use function is_resource;

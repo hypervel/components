@@ -8,11 +8,7 @@ use Hypervel\Engine\Http\V2\Client as Http2Client;
 use Hypervel\Engine\Http\V2\Request as Http2Request;
 use Swoole\Coroutine\Socket;
 
-use function curl_exec;
-use function curl_getinfo;
-use function curl_init;
-use function curl_setopt;
-use function curl_setopt_array;
+use function fclose;
 use function fgets;
 use function fread;
 use function fsockopen;
@@ -133,21 +129,39 @@ class ResponseStreamingTest extends HttpServerIntegrationTestCase
 
     public function testShortFileResponseLeavesTheHttpTwoConnectionUsable(): void
     {
-        $origin = 'http://' . $this->getServerHost() . ':' . $this->getServerPort();
-        $client = curl_init($origin . '/shrinking-binary');
-        curl_setopt_array($client, [
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 5,
-        ]);
+        // Some libcurl builds close the entire connection on a length mismatch.
+        $client = new Http2Client($this->getServerHost(), $this->getServerPort());
 
-        $this->assertFalse(curl_exec($client));
-        $this->assertSame(200, curl_getinfo($client, CURLINFO_RESPONSE_CODE));
-        $this->assertSame(5, curl_getinfo($client, CURLINFO_SIZE_DOWNLOAD_T));
+        try {
+            $shortStreamId = $client->send(new Http2Request('/shrinking-binary', usePipelineRead: true));
+            $event = $client->recv(5);
+            $this->assertNotNull($event);
+            $this->assertSame($shortStreamId, $event->getStreamId());
+            $this->assertSame(200, $event->getStatusCode());
+            $this->assertSame('17', $event->getHeaders()['content-length']);
 
-        curl_setopt($client, CURLOPT_URL, $origin . '/binary');
-        $this->assertSame(self::BINARY_CONTENTS, curl_exec($client));
-        $this->assertSame(0, curl_getinfo($client, CURLINFO_NUM_CONNECTS));
+            $body = $event->getBody() ?? '';
+            while (! $event->isEndStream()) {
+                $event = $client->recv(5);
+                $this->assertNotNull($event);
+                $this->assertSame($shortStreamId, $event->getStreamId());
+                $body .= $event->getBody() ?? '';
+            }
+
+            $this->assertSame('short', $body);
+            $this->assertSame(SWOOLE_HTTP_CLIENT_ESTATUS_SERVER_RESET, $event->getStatusCode());
+            $this->assertSame(SWOOLE_HTTP2_ERROR_PROTOCOL_ERROR, $event->getResetCode());
+
+            $nextStreamId = $client->send(new Http2Request('/binary'));
+            $this->assertGreaterThan($shortStreamId, $nextStreamId);
+            $response = $client->recv(5);
+            $this->assertNotNull($response);
+            $this->assertSame($nextStreamId, $response->getStreamId());
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame(self::BINARY_CONTENTS, $response->getBody());
+        } finally {
+            $client->close();
+        }
     }
 
     public function testHttpTwoPingWhileALargeResponseWaitsForTheClientDoesNotKillTheWorker(): void

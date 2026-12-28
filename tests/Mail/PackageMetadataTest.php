@@ -10,6 +10,7 @@ use Hypervel\Tests\TestCase;
 use JsonException;
 use ReflectionClass;
 
+use function file_get_contents;
 use function json_decode;
 use function trim;
 

@@ -45,6 +45,7 @@ use Throwable;
 
 use function basename;
 use function dirname;
+use function fclose;
 use function fwrite;
 use function gc_collect_cycles;
 use function rewind;

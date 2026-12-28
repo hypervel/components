@@ -1,6 +1,6 @@
 # Hypervel Session
 
-HTTP session management, drivers, and user-session tracking for Hypervel.
+HTTP sessions and storage drivers for Hypervel.
 
 - Documentation: https://hypervel.org/docs/session
 - Differences from upstream: [DIFFERENCES.md](DIFFERENCES.md)

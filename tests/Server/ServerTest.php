@@ -38,7 +38,9 @@ use Swoole\Server as SwooleServer;
 use Swoole\Server\Port as SwoolePort;
 
 use function array_map;
+use function file_get_contents;
 use function ini_set;
+use function mkdir;
 
 class ServerTest extends TestCase
 {
@@ -436,7 +438,7 @@ class ServerTest extends TestCase
                     'settings' => ['open_http2_protocol' => true],
                 ],
                 [
-                    'name' => 'grpc',
+                    'name' => 'api',
                     'host' => '127.0.0.1',
                     'port' => 8001,
                     'settings' => [
@@ -614,7 +616,7 @@ class ServerTest extends TestCase
         $server->init(new ServerConfig([
             'servers' => [
                 ['name' => 'http'],
-                ['name' => 'grpc', 'host' => '127.0.0.1', 'port' => 8001],
+                ['name' => 'api', 'host' => '127.0.0.1', 'port' => 8001],
             ],
         ]));
     }
@@ -763,11 +765,11 @@ class ServerTest extends TestCase
 
         $ports = [
             $this->port('http', ServerInterface::SERVER_HTTP),
-            $this->port('grpc', ServerInterface::SERVER_HTTP),
+            $this->port('api', ServerInterface::SERVER_HTTP),
         ];
 
         $this->assertSame(
-            ['http', 'grpc'],
+            ['http', 'api'],
             array_map(
                 static fn (Port $port): string => $port->getName(),
                 $server->sortedServers($ports),

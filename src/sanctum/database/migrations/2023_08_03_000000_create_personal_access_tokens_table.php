@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-use Hypervel\Container\Container;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\Schema;
-use Hypervel\Tenancy\TenancyManager;
 
 return new class extends Migration {
     /**
@@ -14,19 +12,13 @@ return new class extends Migration {
      */
     public function up(): void
     {
-        $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
-
-        Schema::create('personal_access_tokens', function (Blueprint $table) use ($usesTenancy): void {
+        Schema::create('personal_access_tokens', function (Blueprint $table): void {
             $table->id();
             // Short qualified index name stays within PostgreSQL's 63-byte / MySQL's 64-byte identifier limit with table prefixes.
             $table->morphs(
                 'tokenable',
                 Schema::qualifyIndexName('personal_access_tokens_tokenable_index'),
             );
-
-            if ($usesTenancy) {
-                $table->tenantUuid();
-            }
 
             $table->text('name');
             $table->string('token', 64)->unique();

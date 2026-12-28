@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\FacadeDocumenter;
 
+use function chmod;
+use function fileperms;
+
 class FilePublicationTest extends TestCase
 {
     /**

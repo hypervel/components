@@ -21,10 +21,11 @@ trait EnqueuesPreparedBatches
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
-        $jobs = $this->stageOutboxJobs($jobs, $data, $queue, $attempt);
         if ($jobs === []) {
             return null;
         }
+
+        $this->validateBulkJobs($jobs, $queue);
 
         $transactions = $this->container->has('db.transactions') ? $this->container->make('db.transactions') : null;
         $connection = $attempt?->batchTransactionConnection;

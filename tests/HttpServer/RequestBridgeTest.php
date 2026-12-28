@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use function base64_encode;
 use function file_put_contents;
 use function json_decode;
+use function mkdir;
+use function unlink;
 
 class RequestBridgeTest extends TestCase
 {

@@ -30,12 +30,15 @@ use function array_slice;
 use function array_unique;
 use function file_put_contents;
 use function implode;
+use function mkdir;
+use function rename;
 use function str_contains;
 use function strpos;
 use function substr;
 use function substr_count;
 use function symlink;
 use function touch;
+use function unlink;
 
 class FindDriverTest extends TestCase
 {

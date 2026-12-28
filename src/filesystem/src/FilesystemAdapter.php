@@ -63,6 +63,7 @@ use Throwable;
 use function call_user_func;
 use function clearstatcache;
 use function count;
+use function fclose;
 use function feof;
 use function fread;
 use function fseek;

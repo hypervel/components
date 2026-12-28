@@ -33,6 +33,7 @@ use ValueError;
 
 use function date_default_timezone_get;
 use function date_default_timezone_set;
+use function fclose;
 
 class DataObjectTest extends TestCase
 {

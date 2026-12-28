@@ -126,7 +126,7 @@ To use a facade in a Tinker session, import it as you would in a PHP file, for e
 ],
 ```
 
-You may also prevent application or local module classes from being aliased by adding them to the `dont_alias` array. Enabled local module classes are aliased automatically alongside application classes, with application classes winning any short-name collision:
+You may also prevent application classes from being aliased by adding them to the `dont_alias` array.
 
 ```php
 'dont_alias' => [
@@ -173,8 +173,6 @@ To create a new command, you may use the `make:command` Artisan command. This co
 ```shell
 php artisan make:command SendEmails
 ```
-
-Every `make:*` generator accepts `--module` (or `-M`) to generate files inside a local [module](/docs/{{version}}/modules) using that module's namespace and paths. For example, `php artisan make:command SendEmails --module=blog` creates the command inside the `blog` module with the default `blog:` command name prefix.
 
 <a name="command-structure"></a>
 ### Command Structure
@@ -1214,14 +1212,14 @@ The Artisan console's `make` commands are used to create a variety of classes, s
 php artisan stub:publish
 ```
 
-The published stubs will be located within a `stubs` directory in the root of your application. Any changes you make to these stubs will be reflected when you generate their corresponding classes using Artisan's `make` commands, including when targeting a [module](/docs/{{version}}/modules) with `--module`.
+The published stubs will be located within a `stubs` directory in the root of your application. Any changes you make to these stubs will be reflected when you generate their corresponding classes using Artisan's `make` commands.
 
 <a name="events"></a>
 ## Events
 
 Artisan dispatches three framework-level events outside the command's execution boundary: `Hypervel\Console\Events\ArtisanStarting`, `Hypervel\Console\Events\CommandStarting`, and `Hypervel\Console\Events\CommandFinished`. The `ArtisanStarting` event is dispatched immediately when Artisan starts running. Next, the `CommandStarting` event is dispatched immediately before a command runs. Finally, the `CommandFinished` event is dispatched once a command finishes executing.
 
-Hypervel also dispatches command lifecycle events inside that execution boundary: `Hypervel\Console\Events\BeforeExecute`, `Hypervel\Console\Events\BeforeHandle`, `Hypervel\Console\Events\AfterHandle`, and `Hypervel\Console\Events\AfterExecute`. Once a command passes any isolation check, `BeforeExecute` runs at execution start (before tenant selection on tenant-aware commands) with the original console input, and `AfterExecute` runs when execution ends, whether the command succeeded or failed, with the original input, normalized exit code, and any thrown exception. `BeforeHandle` and `AfterHandle` wrap each invocation of the command's `handle` method and may fire zero times (for example when a command exits before handling) or several times within a single execution (such as a command iterating across tenants). `BeforeHandle` includes the original console input, and `AfterHandle` runs after a handler invocation completes successfully. Commands normally run in a coroutine, but a command may disable coroutine execution, so listeners should check before using coroutine-only APIs.
+Hypervel also dispatches command lifecycle events inside that execution boundary: `Hypervel\Console\Events\BeforeExecute`, `Hypervel\Console\Events\BeforeHandle`, `Hypervel\Console\Events\AfterHandle`, and `Hypervel\Console\Events\AfterExecute`. Once a command passes any isolation check, `BeforeExecute` runs at execution start with the original console input, and `AfterExecute` runs when execution ends, whether the command succeeded or failed, with the original input, normalized exit code, and any thrown exception. `BeforeHandle` and `AfterHandle` wrap the command's handler. `BeforeHandle` includes the original console input, and `AfterHandle` runs after a handler invocation completes successfully. Commands normally run in a coroutine, but a command may disable coroutine execution, so listeners should check before using coroutine-only APIs.
 
 <a name="credits"></a>
 ## Credits

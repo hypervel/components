@@ -47,6 +47,7 @@ use function file_put_contents;
 use function getenv;
 use function gmdate;
 use function json_encode;
+use function mkdir;
 use function putenv;
 use function time;
 

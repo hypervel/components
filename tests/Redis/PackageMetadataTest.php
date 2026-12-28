@@ -15,6 +15,7 @@ use function array_count_values;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function file_get_contents;
 use function json_decode;
 use function preg_match_all;
 use function substr_count;

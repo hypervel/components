@@ -32,6 +32,7 @@ use function array_values;
 use function clearstatcache;
 use function count;
 use function explode;
+use function fileperms;
 use function implode;
 use function is_null;
 use function is_string;

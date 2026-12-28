@@ -324,24 +324,6 @@ class BeanstalkdQueue extends Queue
     }
 
     /**
-     * Capture the logical destination before publication-time forwarding.
-     */
-    protected function resolveOutboxQueue(?string $queue): ?string
-    {
-        return $queue === null || $queue === '' ? $this->default : $queue;
-    }
-
-    /**
-     * Prepare bulk payloads with the same hook destination as individual pushes.
-     *
-     * @param array<int, object|string> $jobs
-     */
-    protected function prepareBatchJobs(array $jobs, mixed $data, ?string $queue): array
-    {
-        return parent::prepareBatchJobs($jobs, $data, $this->getQueue($queue));
-    }
-
-    /**
      * Get the underlying Pheanstalk instance.
      *
      * @return PheanstalkManagerInterface&PheanstalkPublisherInterface&PheanstalkSubscriberInterface

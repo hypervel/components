@@ -30,6 +30,7 @@ use function array_map;
 use function array_merge;
 use function chdir;
 use function dirname;
+use function file_get_contents;
 use function file_put_contents;
 use function getcwd;
 use function is_string;

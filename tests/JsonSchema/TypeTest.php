@@ -19,6 +19,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Stringable;
 
+use function fclose;
+use function file_get_contents;
+
 class TypeTest extends TestCase
 {
     public function testAsAArrayRepresentation(): void

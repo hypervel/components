@@ -33,6 +33,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 
 use function call_user_func;
+use function fclose;
 use function fwrite;
 use function Hypervel\Prompts\autocomplete;
 use function Hypervel\Prompts\confirm;

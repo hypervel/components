@@ -30,6 +30,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\Question;
 
 use function array_keys;
+use function file_get_contents;
 use function json_decode;
 use function strlen;
 

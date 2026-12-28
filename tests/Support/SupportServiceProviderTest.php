@@ -16,8 +16,12 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function chmod;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function is_null;
+use function mkdir;
 use function trim;
 
 class SupportServiceProviderTest extends TestCase

@@ -12,24 +12,22 @@ use Hypervel\Mcp\Server\Concerns\ReadsAttributes;
 use Hypervel\Mcp\Server\Skills\InlineSkill;
 use Hypervel\Mcp\Server\Skills\SkillResource;
 use Hypervel\Support\Facades\Validator;
-use Hypervel\Support\Modules\ModuleRegistry;
-use Hypervel\Yaml\BigInteger;
-use Hypervel\Yaml\Exceptions\ConversionException;
-use Hypervel\Yaml\Exceptions\DepthLimitException;
-use Hypervel\Yaml\Exceptions\ParseException;
-use Hypervel\Yaml\Frontmatter;
 use InvalidArgumentException;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 use Stringable;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
+use function array_is_list;
 use function array_map;
 use function basename;
 use function count;
 use function explode;
+use function file_get_contents;
 use function filesize;
 use function hash;
 use function implode;
@@ -39,8 +37,8 @@ use function is_dir;
 use function is_file;
 use function is_finite;
 use function is_float;
-use function ltrim;
 use function method_exists;
+use function preg_match;
 use function rawurldecode;
 use function realpath;
 use function rtrim;
@@ -89,10 +87,6 @@ abstract class Skill implements Arrayable
 
         if (str_starts_with($path, '/')) {
             return $path;
-        }
-
-        if (($module = Container::getInstance()->make(ModuleRegistry::class)->forClass(static::class)) !== null) {
-            return $module->path($path === '' ? 'resources' : 'resources/' . ltrim($path, '/'));
         }
 
         return resource_path($path);
@@ -260,23 +254,18 @@ abstract class Skill implements Arrayable
      */
     protected function parse(string $contents): array
     {
-        // Use hypervel/yaml (YAML 1.2 core schema) instead of symfony/yaml as in upstream Laravel.
-        $parts = Frontmatter::split($contents);
-
-        if (! $parts->hasFrontmatter()) {
+        if (preg_match('/(*ANYCRLF)\A(?:\xEF\xBB\xBF)?---[ \t]*\R(.*?)^---[ \t]*(?:\R|\z)/ms', $contents, $matches) !== 1) {
             throw $this->invalidFrontmatter('The SKILL.md file must start with a YAML frontmatter block.');
         }
 
         try {
-            $frontmatter = $parts->metadata();
-        } catch (ParseException $parseException) {
-            $reason = $parseException->diagnostic->code === 'NON_MAPPING_ROOT'
-                ? 'The frontmatter must be a YAML mapping.'
-                : $parseException->getMessage();
-
-            throw $this->invalidFrontmatter($reason, $parseException);
-        } catch (ConversionException|DepthLimitException $exception) {
+            $frontmatter = Yaml::parse($matches[1], Yaml::PARSE_DATETIME | Yaml::PARSE_EXCEPTION_ON_INVALID_TYPE);
+        } catch (ParseException $exception) {
             throw $this->invalidFrontmatter($exception->getMessage(), $exception);
+        }
+
+        if (! is_array($frontmatter) || array_is_list($frontmatter)) {
+            throw $this->invalidFrontmatter('The frontmatter must be a YAML mapping.');
         }
 
         $frontmatter = $this->normalize($frontmatter);
@@ -310,10 +299,6 @@ abstract class Skill implements Arrayable
             return $value->format('H:i:s') === '00:00:00' && $value->getOffset() === 0
                 ? $value->format('Y-m-d')
                 : $value->format(DateTimeInterface::ATOM);
-        }
-
-        if ($value instanceof BigInteger) {
-            return $value->toString();
         }
 
         if (is_float($value) && ! is_finite($value)) {

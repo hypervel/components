@@ -15,16 +15,13 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Sanctum\Contracts\HasApiTokens as HasApiTokensContract;
 use Hypervel\Sanctum\Events\TokenAuthenticated;
-use Hypervel\Sanctum\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use SensitiveParameter;
 use stdClass;
 
 use function hash;
 use function Hypervel\Support\now;
-use function is_array;
 use function is_callable;
 use function method_exists;
 
@@ -52,11 +49,6 @@ class SanctumGuard implements GuardContract
     private static object $nullUserSentinel;
 
     /**
-     * The tenancy integration when Tenancy is enabled for the application.
-     */
-    protected ?TenancyIntegration $tenancy = null;
-
-    /**
      * Create a new guard instance.
      *
      * @param array<int, string> $sessionGuards
@@ -72,9 +64,6 @@ class SanctumGuard implements GuardContract
         protected bool $trackLastUsedAt = true,
     ) {
         $this->provider = $provider;
-        $this->tenancy = $app->bound(TenancyManager::class)
-            ? $app->make(TenancyIntegration::class)
-            : null;
     }
 
     /**
@@ -97,7 +86,7 @@ class SanctumGuard implements GuardContract
 
         $token = $this->getTokenFromRequest();
         $contextKey = $this->getContextKeyForToken($token);
-        $cached = $this->getCachedUser($contextKey);
+        $cached = RequestContext::getValue($contextKey);
 
         if ($cached === self::$nullUserSentinel) {
             return null;
@@ -129,7 +118,7 @@ class SanctumGuard implements GuardContract
                 $user = $tokenUser->withAccessToken(new TransientToken);
             }
 
-            $this->setCachedUser($contextKey, $user);
+            RequestContext::setValue($contextKey, $user);
 
             return $user;
         }
@@ -154,18 +143,14 @@ class SanctumGuard implements GuardContract
                         $accessToken->updateLastUsedAt();
                     }
 
-                    $this->setCachedUser(
-                        $contextKey,
-                        $user,
-                        $this->tenancy?->discoveryOwnerScope($accessToken, $this->name),
-                    );
+                    RequestContext::setValue($contextKey, $user);
 
                     return $user;
                 }
             }
         }
 
-        $this->setCachedUser($contextKey, self::$nullUserSentinel);
+        RequestContext::setValue($contextKey, self::$nullUserSentinel);
 
         return null;
     }
@@ -218,10 +203,6 @@ class SanctumGuard implements GuardContract
             $isValid = (bool) (Sanctum::$accessTokenAuthenticationCallback)($accessToken, $isValid);
         }
 
-        if ($this->tenancy !== null) {
-            $isValid = $this->tenancy->validateAccessToken($accessToken, $isValid, $this->name);
-        }
-
         return $isValid;
     }
 
@@ -250,7 +231,7 @@ class SanctumGuard implements GuardContract
             return true;
         }
 
-        $cached = $this->getCachedUser($this->getContextKeyForToken($this->getTokenFromRequest()));
+        $cached = RequestContext::getValue($this->getContextKeyForToken($this->getTokenFromRequest()));
 
         return $cached !== null && $cached !== self::$nullUserSentinel;
     }
@@ -314,44 +295,6 @@ class SanctumGuard implements GuardContract
         }
 
         return $this->contextKey('user.' . hash('xxh128', $token));
-    }
-
-    /**
-     * Read a cached user entry for the current execution scope.
-     */
-    private function getCachedUser(string $contextKey): mixed
-    {
-        $cached = RequestContext::getValue($contextKey);
-
-        if ($this->tenancy === null) {
-            return $cached;
-        }
-
-        return is_array($cached)
-            ? ($cached[$this->tenancy->userCacheScope($this->name)] ?? null)
-            : null;
-    }
-
-    /**
-     * Store a cached user entry for the current execution scope.
-     */
-    private function setCachedUser(string $contextKey, mixed $value, ?string $additionalScope = null): void
-    {
-        if ($this->tenancy === null) {
-            RequestContext::setValue($contextKey, $value);
-
-            return;
-        }
-
-        $cached = RequestContext::getValue($contextKey);
-        $bucket = is_array($cached) ? $cached : [];
-        $bucket[$this->tenancy->userCacheScope($this->name)] = $value;
-
-        if ($additionalScope !== null) {
-            $bucket[$additionalScope] = $value;
-        }
-
-        RequestContext::setValue($contextKey, $bucket);
     }
 
     /**

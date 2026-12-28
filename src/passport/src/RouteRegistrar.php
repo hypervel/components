@@ -23,11 +23,6 @@ use Hypervel\Passport\Http\Controllers\PushedAuthorizationRequestController;
 use Hypervel\Passport\Http\Controllers\ServerMetadataController;
 use Hypervel\Passport\Http\Controllers\TokenManagementController;
 use Hypervel\Passport\Http\Controllers\TransientTokenController;
-use Hypervel\Tenancy\TenancyManager;
-
-use function preg_match;
-use function preg_quote;
-use function trim;
 
 class RouteRegistrar
 {
@@ -55,7 +50,7 @@ class RouteRegistrar
         $path ??= $this->config->string('passport.path');
         $middleware ??= $this->config->array('passport.middleware');
 
-        $this->forMetadata($middleware, $path);
+        $this->forMetadata($middleware);
 
         $this->router->group([
             'as' => 'passport.',
@@ -73,9 +68,9 @@ class RouteRegistrar
      *
      * @param array<int, mixed> $middleware
      */
-    public function forMetadata(array $middleware = [], ?string $path = null): void
+    public function forMetadata(array $middleware = []): void
     {
-        $this->router->get($this->metadataDiscoveryUri($path), [ServerMetadataController::class, 'show'])
+        $this->router->get('/.well-known/oauth-authorization-server/{issuerPath?}', [ServerMetadataController::class, 'show'])
             ->where('issuerPath', '.*')
             ->name('passport.metadata')
             ->middleware([...$middleware, SetCacheHeaders::using('etag')]);
@@ -83,16 +78,11 @@ class RouteRegistrar
 
     /**
      * Register the stateless OAuth protocol routes.
-     *
-     * @param array<int, mixed> $introspectMiddleware
-     * @param array<int, mixed> $registrationMiddleware
      */
-    public function forProtocol(
-        string $throttle = 'throttle:passport',
-        array $introspectMiddleware = [],
-        array $registrationMiddleware = [],
-        bool $allowRegistration = true,
-    ): void {
+    public function forProtocol(): void
+    {
+        $throttle = 'throttle:passport';
+
         $this->router->get('/jwks', [ServerMetadataController::class, 'jwks'])
             ->name('jwks')
             ->middleware(SetCacheHeaders::using('etag'));
@@ -105,21 +95,17 @@ class RouteRegistrar
             ->name('token.revoke')
             ->middleware($throttle);
 
-        $introspect = $this->router->post('/introspect', [TokenManagementController::class, 'introspect'])
+        $this->router->post('/introspect', [TokenManagementController::class, 'introspect'])
             ->name('token.introspect');
-
-        if ($introspectMiddleware !== []) {
-            $introspect->middleware($introspectMiddleware);
-        }
 
         $this->router->post('/par', [PushedAuthorizationRequestController::class, 'store'])
             ->name('par')
             ->middleware($throttle);
 
-        if ($allowRegistration && Passport::$dynamicClientRegistrationEnabled) {
+        if (Passport::$dynamicClientRegistrationEnabled) {
             $this->router->post('/register', [ClientRegistrationController::class, 'store'])
                 ->name('clients.register')
-                ->middleware([...$registrationMiddleware, $throttle]);
+                ->middleware($throttle);
         }
 
         if (Passport::$deviceCodeGrantEnabled) {
@@ -130,22 +116,14 @@ class RouteRegistrar
     }
 
     /**
-     * Register the browser authorization entry route.
-     */
-    public function forAuthorizeEndpoint(string $name = 'authorizations.authorize'): void
-    {
-        $this->router->get('/authorize', [AuthorizationController::class, 'authorize'])
-            ->name($name)
-            ->middleware(['web', ...$this->sessionMiddleware(), FrameGuard::class])
-            ->block();
-    }
-
-    /**
      * Register the stock browser entry routes for authorization and device verification.
      */
     public function forAuthorizationEntry(): void
     {
-        $this->forAuthorizeEndpoint();
+        $this->router->get('/authorize', [AuthorizationController::class, 'authorize'])
+            ->name('authorizations.authorize')
+            ->middleware(['web', FrameGuard::class])
+            ->block();
 
         $this->router->post('/authorize', [AuthorizationController::class, 'store'])
             ->name('authorizations.store');
@@ -153,7 +131,7 @@ class RouteRegistrar
         if (Passport::$deviceCodeGrantEnabled) {
             $this->router->get('/device', DeviceUserCodeController::class)
                 ->name('device')
-                ->middleware(['web', ...$this->sessionMiddleware(), FrameGuard::class]);
+                ->middleware(['web', FrameGuard::class]);
         }
     }
 
@@ -162,94 +140,57 @@ class RouteRegistrar
      */
     public function forAuthorization(): void
     {
-        $sessionMiddleware = $this->sessionMiddleware();
         $guard = $this->config->nullableString('passport.guard');
-        $accessMiddleware = $this->app->bound(TenancyManager::class) ? ['tenancy.access:optional'] : [];
 
         $this->router->get('/authorize/resume/{authorization}', [AuthorizationController::class, 'resume'])
             ->name('authorizations.resume')
-            ->middleware(['web', ...$sessionMiddleware, FrameGuard::class])
+            ->middleware(['web', FrameGuard::class])
             ->block();
 
         $this->router->group([
-            'middleware' => ['web', ...$sessionMiddleware, $guard ? 'auth:' . $guard : 'auth'],
-        ], function () use ($accessMiddleware): void {
-            // Switching accounts logs the user out, so non-members on a shared platform cookie must still reach it.
+            'middleware' => ['web', $guard ? 'auth:' . $guard : 'auth'],
+        ], function (): void {
             $this->router->post('/authorize/account/switch', [AuthorizationController::class, 'switchAccount'])
                 ->name('authorizations.account.switch')
                 ->middleware(FrameGuard::class)
                 ->block();
 
-            $this->router->group(['middleware' => $accessMiddleware], function (): void {
-                $this->router->post('/token/refresh', [TransientTokenController::class, 'refresh'])
-                    ->name('token.refresh');
+            $this->router->post('/token/refresh', [TransientTokenController::class, 'refresh'])
+                ->name('token.refresh');
 
-                $this->router->post('/authorize/consent', [ApproveAuthorizationController::class, 'approve'])
-                    ->name('authorizations.approve')
+            $this->router->post('/authorize/consent', [ApproveAuthorizationController::class, 'approve'])
+                ->name('authorizations.approve')
+                ->middleware(FrameGuard::class)
+                ->block();
+
+            $this->router->delete('/authorize/consent', [DenyAuthorizationController::class, 'deny'])
+                ->name('authorizations.deny')
+                ->middleware(FrameGuard::class)
+                ->block();
+
+            $this->router->post('/authorize/account/continue', [AuthorizationController::class, 'continueAsCurrentAccount'])
+                ->name('authorizations.account.continue')
+                ->middleware(FrameGuard::class)
+                ->block();
+
+            if (Passport::$deviceCodeGrantEnabled) {
+                $this->router->get('/device/authorize', DeviceAuthorizationController::class)
+                    ->name('device.authorizations.authorize')
+                    ->middleware([FrameGuard::class, 'throttle:passport'])
+                    ->block();
+
+                $this->router->post('/device/authorize', ApproveDeviceAuthorizationController::class)
+                    ->name('device.authorizations.approve')
                     ->middleware(FrameGuard::class)
                     ->block();
 
-                $this->router->delete('/authorize/consent', [DenyAuthorizationController::class, 'deny'])
-                    ->name('authorizations.deny')
+                $this->router->delete('/device/authorize', DenyDeviceAuthorizationController::class)
+                    ->name('device.authorizations.deny')
                     ->middleware(FrameGuard::class)
                     ->block();
-
-                $this->router->post('/authorize/account/continue', [AuthorizationController::class, 'continueAsCurrentAccount'])
-                    ->name('authorizations.account.continue')
-                    ->middleware(FrameGuard::class)
-                    ->block();
-
-                if (Passport::$deviceCodeGrantEnabled) {
-                    $this->router->get('/device/authorize', DeviceAuthorizationController::class)
-                        ->name('device.authorizations.authorize')
-                        ->middleware([FrameGuard::class, 'throttle:passport'])
-                        ->block();
-
-                    $this->router->post('/device/authorize', ApproveDeviceAuthorizationController::class)
-                        ->name('device.authorizations.approve')
-                        ->middleware(FrameGuard::class)
-                        ->block();
-
-                    $this->router->delete('/device/authorize', DenyDeviceAuthorizationController::class)
-                        ->name('device.authorizations.deny')
-                        ->middleware(FrameGuard::class)
-                        ->block();
-                }
-            });
+            }
 
             // Deprecated JSON management routes are omitted; applications define their own routes.
         });
-    }
-
-    /**
-     * Resolve the RFC 8414 discovery URI, preserving a path-resolved tenant placeholder when present.
-     */
-    protected function metadataDiscoveryUri(?string $path): string
-    {
-        if ($path !== null && $this->app->bound(TenancyManager::class)) {
-            $parameter = preg_quote($this->config->string('tenancy.resolvers.path.parameter'), '#');
-
-            if (preg_match('#^(?:[^/]+/)*\{' . $parameter . '(?::[^}]+)?\}(?=/|$)#', trim($path, '/'), $matches) === 1) {
-                return '/.well-known/oauth-authorization-server/' . $matches[0] . '/{issuerPath?}';
-            }
-        }
-
-        return '/.well-known/oauth-authorization-server/{issuerPath?}';
-    }
-
-    /**
-     * Resolve the tenant session verification middleware for Passport's browser routes.
-     *
-     * @return list<string>
-     */
-    protected function sessionMiddleware(): array
-    {
-        if (! $this->app->bound(TenancyManager::class)) {
-            return [];
-        }
-
-        $guard = $this->config->nullableString('passport.guard');
-
-        return [$guard ? 'tenancy.session:' . $guard : 'tenancy.session'];
     }
 }

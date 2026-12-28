@@ -11,6 +11,7 @@ use Swoole\Coroutine;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
 
+use function file_get_contents;
 use function gc_collect_cycles;
 use function gc_status;
 use function getmypid;

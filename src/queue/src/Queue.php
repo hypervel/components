@@ -33,7 +33,6 @@ use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\RetryFor;
 use Hypervel\Queue\Attributes\Timeout;
 use Hypervel\Queue\Attributes\Tries;
-use Hypervel\Queue\Concerns\StagesOutboxJobs;
 use Hypervel\Queue\Events\JobPayloadFinalizing;
 use Hypervel\Queue\Events\JobQueued;
 use Hypervel\Queue\Events\JobQueueing;
@@ -87,10 +86,11 @@ use const JSON_UNESCAPED_UNICODE;
  */
 abstract class Queue implements EnqueuesBatchJobs, QueueContract
 {
-    use StagesOutboxJobs;
     use InteractsWithTime;
     use ReadsQueueAttributes;
     use ResolvesQueueRoutes;
+
+    protected const string FAILOVER_FORWARDED_CONTEXT_KEY = '__queue.failover.forwarded';
 
     /**
      * The IoC container instance.
@@ -182,9 +182,8 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return;
         }
 
-        $customBulk = $this->usesCustomBatchDelivery();
-        if (($customBulk || $this->batchWaitsForOwner($connection))
-            && array_any($jobs, fn ($job) => ($job->afterCommit ?? null) === false && ($customBulk || ! $this->shouldStageViaOutbox($job)))) {
+        if (($this->usesCustomBatchDelivery() || $this->batchWaitsForOwner($connection))
+            && array_any($jobs, static fn ($job) => ($job->afterCommit ?? null) === false)) {
             throw new LogicException("A batched job cannot use beforeCommit() while its batch database [{$connection}] has an open transaction.");
         }
     }
@@ -286,13 +285,15 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     }
 
     /**
-     * Stage durable sends before publishing the remaining jobs to this transport.
+     * Enqueue the jobs one at a time, tracking each batch member's delivery.
      *
      * @param array<int, object|string> $jobs
      */
     protected function enqueueBulk(array $jobs, mixed $data, ?string $queue, ?BatchEnqueueAttempt $attempt): mixed
     {
-        $jobs = $this->stageOutboxJobs($jobs, $data, $queue, $attempt);
+        if ($jobs !== []) {
+            $this->validateBulkJobs($jobs, $queue);
+        }
 
         foreach ($jobs as $offset => $job) {
             $delay = $this->getJobDelay($job);
@@ -331,7 +332,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     }
 
     /**
-     * Validate driver-specific constraints on direct jobs before staging or publishing any jobs.
+     * Validate driver-specific constraints before preparing any jobs.
      *
      * @param array<int, object|string> $jobs
      */
@@ -898,18 +899,6 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
      */
     protected function enqueueUsing(object|string $job, string $payload, ?string $queue, DateInterval|DateTimeInterface|int|null $delay, callable $callback): mixed
     {
-        try {
-            $stageViaOutbox = $this->shouldStageViaOutbox($job);
-        } catch (Throwable $exception) {
-            $this->raiseJobQueueingFailedEvent($queue, $job, $payload, $delay, $exception, sendAttempted: false);
-
-            throw $exception;
-        }
-
-        if ($stageViaOutbox) {
-            return $this->enqueueViaOutbox($job, $payload, $queue, $delay);
-        }
-
         if ($this->shouldDispatchAfterCommit($job)
             && $this->container->has('db.transactions')
         ) {
@@ -1239,9 +1228,50 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
             return false;
         }
 
-        $forwarded = CoroutineContext::get(self::OUTBOX_FORWARDED_CONTEXT_KEY);
+        $forwarded = CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY);
 
         return ($forwarded['job'] ?? null) !== $job || ! $forwarded['afterCommitHandled'];
+    }
+
+    /**
+     * Run a child attempt or handler with its own forwarding context.
+     *
+     * @param null|array{job: object|string, afterCommitHandled: bool, onFailure?: Closure(?bool): void} $forwarded
+     */
+    protected function withFailoverForwarding(?array $forwarded, callable $callback): mixed
+    {
+        $previous = CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY);
+
+        if ($previous === $forwarded) {
+            return $callback();
+        }
+
+        $forwarded === null
+            ? CoroutineContext::forget(self::FAILOVER_FORWARDED_CONTEXT_KEY)
+            : CoroutineContext::set(self::FAILOVER_FORWARDED_CONTEXT_KEY, $forwarded);
+
+        try {
+            return $callback();
+        } finally {
+            $previous === null
+                ? CoroutineContext::forget(self::FAILOVER_FORWARDED_CONTEXT_KEY)
+                : CoroutineContext::set(self::FAILOVER_FORWARDED_CONTEXT_KEY, $previous);
+        }
+    }
+
+    /**
+     * Report a known single-send outcome to the failover attempt handling this job.
+     *
+     * @param array<array-key, mixed>|object|string $job
+     */
+    protected function reportForwardedFailure(array|object|string $job, bool $queued): void
+    {
+        if (is_object($job) && isset($job->batchId)) {
+            $forwarded = CoroutineContext::get(self::FAILOVER_FORWARDED_CONTEXT_KEY);
+            if (($forwarded['job'] ?? null) === $job && isset($forwarded['onFailure'])) {
+                ($forwarded['onFailure'])($queued);
+            }
+        }
     }
 
     /**
@@ -1493,7 +1523,6 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     public function setConfig(#[SensitiveParameter] array $config): static
     {
         $this->config = $config;
-        $this->dispatchViaOutbox = $config['outbox'] ?? false;
 
         return $this;
     }

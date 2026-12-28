@@ -7,7 +7,10 @@ namespace Hypervel\Tests\Passport\Feature;
 use Hypervel\Filesystem\Filesystem;
 use OpenSSLAsymmetricKey;
 
+use function chmod;
 use function clearstatcache;
+use function file_get_contents;
+use function fileperms;
 use function openssl_pkey_get_details;
 use function openssl_pkey_get_private;
 use function openssl_pkey_get_public;

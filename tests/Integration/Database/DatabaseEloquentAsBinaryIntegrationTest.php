@@ -30,6 +30,7 @@ use function array_push;
 use function array_reverse;
 use function array_values;
 use function count;
+use function fclose;
 use function ftell;
 use function fwrite;
 use function in_array;

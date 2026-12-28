@@ -32,6 +32,8 @@ use Hypervel\Ai\Responses\StreamedAgentResponse;
 use Hypervel\Ai\Streaming\Events\TextDelta;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
@@ -51,10 +53,24 @@ use Throwable;
 
 use function array_column;
 use function iterator_to_array;
+use function json_encode;
 use function strstr;
 
 class AgentStreamFailoverTest extends TestCase
 {
+    /**
+     * Supply test credentials for the providers returning streamed errors.
+     */
+    protected function defineEnvironment(Application $app): void
+    {
+        parent::defineEnvironment($app);
+
+        $app->make('config')->set([
+            'ai.providers.anthropic.key' => 'test-key',
+            'ai.providers.openai.key' => 'test-key',
+        ]);
+    }
+
     #[DataProvider('streamTimeouts')]
     public function testStreamFailsOverOnAReadTimeoutOnlyBeforeItsFirstEvent(string $driver, bool $sendEvent, Throwable $timeout, int $expectedRequests): void
     {
@@ -116,6 +132,83 @@ class AgentStreamFailoverTest extends TestCase
         ];
     }
 
+    #[TestWith(['anthropic', 404, ['type' => 'error', 'error' => ['type' => 'not_found_error', 'code' => 'unknown_model', 'message' => 'Unknown model.']]])]
+    #[TestWith(['openai', 400, ['error' => ['message' => 'This model does not support tools.', 'type' => 'invalid_request_error', 'code' => 'invalid_request']]])]
+    public function testStreamedErrorResponsesKeepTheProviderMessage(string $provider, int $status, array $body): void
+    {
+        Http::fake(fn () => Create::promiseFor(new PsrResponse($status, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
+
+        try {
+            iterator_to_array((new AssistantAgent)->stream('Hello', provider: $provider), false);
+
+            $this->fail('The rejected request did not throw.');
+        } catch (RequestException $exception) {
+            $this->assertStringStartsWith("HTTP request returned status code {$status}:\n{", $exception->getMessage());
+            $this->assertSame($body, $exception->response->json());
+            $this->assertNotNull($exception->response->effectiveUri());
+        }
+    }
+
+    #[TestWith([[]], 'insufficient quota')]
+    #[TestWith([['Retry-After' => '0']], 'quota with retry header')]
+    public function testStreamedQuotaErrorsAreNotRetried(array $headers): void
+    {
+        $body = ['error' => ['code' => 'insufficient_quota', 'message' => 'Balance exhausted']];
+        Http::fake(fn () => Create::promiseFor(new PsrResponse(429, ['Content-Type' => 'application/json', ...$headers], new NoSeekStream(Utils::streamFor(json_encode($body))))));
+
+        try {
+            iterator_to_array((new AssistantAgent)->stream('Hello', provider: 'openai'), false);
+            $this->fail('The quota error was not thrown.');
+        } catch (InsufficientCreditsException $exception) {
+            $this->assertStringContainsString('Balance exhausted', $exception->getPrevious()->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function testStreamedQuotaResponseAlreadyDecodedByAListenerRetainsItsClassification(): void
+    {
+        Event::listen(ResponseReceived::class, static function (ResponseReceived $event): void {
+            if ($event->response->failed()) {
+                $event->response->json(flags: 0);
+            }
+        });
+        Http::fake(fn () => Create::promiseFor(new PsrResponse(429, [], new NoSeekStream(Utils::streamFor('{"error":{"code":"insufficient_quota"}}')))));
+
+        $this->expectException(InsufficientCreditsException::class);
+        iterator_to_array((new AssistantAgent)->stream('Hello', provider: 'openai'), false);
+    }
+
+    public function testOverloadStatusDoesNotRequireReadingTheErrorBody(): void
+    {
+        $stream = FnStream::decorate(new NoSeekStream(Utils::streamFor('')), [
+            'getContents' => static fn () => throw new RuntimeException('Body read timed out.'),
+        ]);
+        Http::fake(fn () => Create::promiseFor(new PsrResponse(503, [], $stream)));
+
+        $this->expectException(ProviderOverloadedException::class);
+        iterator_to_array((new AssistantAgent)->stream('Hello', provider: 'openai'), false);
+    }
+
+    public function testARequestExceptionDuringCancellationIsNotRetriedOrTranslated(): void
+    {
+        $canceled = new CanceledException;
+        Event::listen(ResponseReceived::class, static function (ResponseReceived $event) use ($canceled): void {
+            try {
+                throw $canceled;
+            } finally {
+                $event->response->throw();
+            }
+        });
+        Http::fake(fn () => Create::promiseFor(new PsrResponse(503, ['Retry-After' => '0'], new NoSeekStream(Utils::streamFor('busy')))));
+
+        $this->assertThrows(
+            fn () => iterator_to_array((new AssistantAgent)->stream('Hello', provider: 'openai'), false),
+            fn (RequestException $exception): bool => $exception->getPrevious() === $canceled,
+        );
+        Http::assertSentCount(1);
+    }
+
     #[DataProvider('unreadableErrorBodies')]
     public function testStreamUsesTheHttpStatusWhenTheErrorBodyCannotBeRead(string $driver, int $status, Throwable $failure, ?string $expected): void
     {
@@ -157,12 +250,12 @@ class AgentStreamFailoverTest extends TestCase
         $callback = new ResponseException('Trailer callback failed.', $request, new PsrResponse(429), new DomainException('Invalid trailer.'));
 
         return [
-            'invalid key' => ['laravel-cloud', 401, $timeout, InvalidApiKeyException::class],
+            'invalid key' => ['groq', 401, $timeout, InvalidApiKeyException::class],
             'forbidden' => ['gemini', 403, $timeout, RequestException::class],
-            'credits' => ['laravel-cloud', 402, new ResponseTimeoutException('Transfer timed out.', $request, new PsrResponse(402)), InsufficientCreditsException::class],
-            'plain stream read failure' => ['laravel-cloud', 402, new RuntimeException('Unable to read stream contents'), InsufficientCreditsException::class],
-            'trailer callback' => ['laravel-cloud', 429, $callback, null],
-            'wrapped cancellation' => ['laravel-cloud', 402, new TimeoutException('Read interrupted.', 0, new CanceledException), null],
+            'credits' => ['groq', 402, new ResponseTimeoutException('Transfer timed out.', $request, new PsrResponse(402)), InsufficientCreditsException::class],
+            'plain stream read failure' => ['groq', 402, new RuntimeException('Unable to read stream contents'), InsufficientCreditsException::class],
+            'trailer callback' => ['groq', 429, $callback, null],
+            'wrapped cancellation' => ['groq', 402, new TimeoutException('Read interrupted.', 0, new CanceledException), null],
         ];
     }
 

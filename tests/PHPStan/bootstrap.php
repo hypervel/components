@@ -6,7 +6,6 @@ use App\MacroableWithOwnCall;
 use Hypervel\Auth\RequestGuard;
 use Hypervel\Auth\SessionGuard;
 use Hypervel\Cache\Repository as CacheRepository;
-use Hypervel\ClickHouse\Connection as ClickHouseConnection;
 use Hypervel\Console\Scheduling\Event as ScheduledEvent;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Database\DatabaseManager;
@@ -227,7 +226,6 @@ Mailable::macro('mailableMacro', function () {
 });
 
 Mailer::macro('toAdmin', fn () => $this->to('admin@example.com'));
-ClickHouseConnection::macro('eventsQuery', fn () => $this->table('events'));
 Decorator::macro('featureName', fn (string $feature) => $this->name($feature));
 SessionStore::macro('sessionName', fn () => $this->getName());
 PendingProcess::macro('withTimeout', fn () => $this->timeout(30));

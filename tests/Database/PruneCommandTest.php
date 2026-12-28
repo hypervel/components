@@ -14,14 +14,11 @@ use Hypervel\Database\Events\ModelsPruned;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Application;
-use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Tests\Database\Fixtures\Pruning\Models\NonPrunableTestModel;
 use Hypervel\Tests\Database\Fixtures\Pruning\Models\NonPrunableTrait;
 use Hypervel\Tests\Database\Fixtures\Pruning\Models\PrunableTestModelWithoutPrunableRecords;
 use Hypervel\Tests\Database\Fixtures\Pruning\Models\PrunableTestModelWithPrunableRecords;
 use Hypervel\Tests\Database\Fixtures\Pruning\Models\PrunableTestSoftDeletedModelWithPrunableRecords;
-use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
-use Hypervel\Tests\Foundation\Fixtures\Modules\Reports\Models\Report;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -54,7 +51,6 @@ class PruneCommandTest extends TestCase
         $container->alias(DispatcherContract::class, 'events');
 
         $container->instance('env', 'development');
-        $container->instance(ModuleRegistry::class, new ModuleRegistry([], __DIR__ . '/Fixtures/Pruning/vendor'));
     }
 
     public function testPrunableModelAndExceptWithEachOther(): void
@@ -181,18 +177,7 @@ class PruneCommandTest extends TestCase
 
     public function testNonModelFilesAreIgnoredTest(): void
     {
-        $db = new DB;
-        $db->addConnection([
-            'driver' => 'sqlite',
-            'database' => ':memory:',
-        ]);
-        $db->bootEloquent();
-        $db->setAsGlobal();
-        DB::connection('default')->getSchemaBuilder()->create('prunables', function (Blueprint $table): void {
-            $table->string('name')->nullable();
-            $table->string('value')->nullable();
-            $table->datetime('deleted_at')->nullable();
-        });
+        $this->createPruningTable();
 
         $output = $this->artisan(['--path' => 'Models']);
 
@@ -221,47 +206,14 @@ class PruneCommandTest extends TestCase
         );
     }
 
-    public function testModuleModelsArePrunedWithoutThePathOption(): void
-    {
-        Application::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        $this->createModulePruningTables();
-
-        $output = $this->artisan([])->fetch();
-
-        $this->assertStringContainsString('Pruning [' . Report::class . '] records.', $output);
-        $this->assertSame(['current'], DB::connection('default')->table('reports')->pluck('name')->all());
-        $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
-    }
-
     public function testExceptOptionAcceptsASingleModel(): void
     {
-        Application::getInstance()->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        $this->createModulePruningTables();
+        $this->createPruningTable();
 
-        $output = $this->artisan(['--except' => Report::class])->fetch();
+        $output = $this->artisan(['--except' => PrunableTestSoftDeletedModelWithPrunableRecords::class])->fetch();
 
-        $this->assertStringNotContainsString('Pruning [' . Report::class . '] records.', $output);
+        $this->assertStringNotContainsString('Pruning [' . PrunableTestSoftDeletedModelWithPrunableRecords::class . '] records.', $output);
         $this->assertStringContainsString('Pruning [' . PrunableTestModelWithPrunableRecords::class . '] records.', $output);
-    }
-
-    public function testModuleModelsArePrunedWhenTheApplicationHasNoModelsDirectory(): void
-    {
-        $app = Application::getInstance();
-
-        // Forget the namespace so the command fails if it asks for one while every model is in a module.
-        Closure::bind(
-            fn () => $this->namespace = null,
-            $app,
-            Application::class,
-        )();
-
-        $app->useAppPath(__DIR__ . '/Fixtures/Pruning/Models');
-        $app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        $this->createModulePruningTables();
-
-        $output = $this->artisan([])->fetch();
-
-        $this->assertStringContainsString('Pruning [' . Report::class . '] records.', $output);
     }
 
     public function testTheCommandMayBePretended(): void
@@ -375,9 +327,9 @@ class PruneCommandTest extends TestCase
     }
 
     /**
-     * Create the tables of the application's prunable models and the reports module's model.
+     * Create the table used by the prunable models.
      */
-    private function createModulePruningTables(): void
+    private function createPruningTable(): void
     {
         $db = new DB;
         $db->addConnection([
@@ -387,16 +339,10 @@ class PruneCommandTest extends TestCase
         $db->bootEloquent();
         $db->setAsGlobal();
         DB::connection('default')->getSchemaBuilder()->create('prunables', function (Blueprint $table): void {
+            $table->string('name')->nullable();
             $table->string('value')->nullable();
             $table->datetime('deleted_at')->nullable();
         });
-        DB::connection('default')->getSchemaBuilder()->create('reports', function (Blueprint $table): void {
-            $table->string('name');
-        });
-        DB::connection('default')->table('reports')->insert([
-            ['name' => 'expired'],
-            ['name' => 'current'],
-        ]);
     }
 
     protected function artisan($arguments)

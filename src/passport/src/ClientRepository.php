@@ -157,12 +157,8 @@ class ClientRepository
      */
     protected function allowsClient(Client $client): bool
     {
-        if (Passport::$clientAuthenticationCallback !== null
-            && ! (Passport::$clientAuthenticationCallback)($client)) {
-            return false;
-        }
-
-        return Passport::tenancyIntegration()?->allowsClient($client) ?? true;
+        return Passport::$clientAuthenticationCallback === null
+            || (Passport::$clientAuthenticationCallback)($client);
     }
 
     // Deprecated user lookup helpers are omitted; use the user's oauthApps() relation.

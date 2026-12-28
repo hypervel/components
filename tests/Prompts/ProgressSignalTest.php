@@ -17,11 +17,13 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use WeakReference;
 
+use function file_get_contents;
 use function file_put_contents;
 use function gc_collect_cycles;
 use function getmypid;
 use function Hypervel\Coroutine\run;
 use function implode;
+use function mkdir;
 use function pcntl_async_signals;
 use function pcntl_fork;
 use function pcntl_signal;

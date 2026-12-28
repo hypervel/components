@@ -11,7 +11,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 use function file_exists;
 use function Hypervel\Prompts\select;
-use function rtrim;
 use function str_replace;
 use function trim;
 
@@ -59,9 +58,9 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function getPath(string $name): string
     {
-        $name = Str::replaceFirst($this->rootNamespace(), '', $name);
+        $name = Str::chopStart($name, $this->rootNamespace() . '\\');
 
-        return $this->testsPath(str_replace('\\', '/', $name) . '.php');
+        return $this->hypervel->basePath('tests/' . str_replace('\\', '/', $name) . '.php');
     }
 
     /**
@@ -81,10 +80,6 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function rootNamespace(): string
     {
-        if ($module = $this->localModule()) {
-            return rtrim($module->namespace(), '\\') . '\Tests';
-        }
-
         return 'Tests';
     }
 

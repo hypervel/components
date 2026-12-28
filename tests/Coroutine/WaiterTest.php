@@ -30,6 +30,7 @@ use Throwable;
 
 use function array_filter;
 use function array_values;
+use function fclose;
 use function fwrite;
 use function hrtime;
 use function Hypervel\Coroutine\wait;

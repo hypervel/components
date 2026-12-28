@@ -16,6 +16,7 @@ use ReflectionClass;
 use Symfony\Component\Process\Process;
 
 use function array_key_exists;
+use function file_get_contents;
 use function glob;
 use function htmlspecialchars;
 use function Hypervel\Testbench\package_path;
@@ -26,6 +27,7 @@ use function realpath;
 use function sprintf;
 use function str_replace;
 use function symlink;
+use function unlink;
 
 class TestCommandTest extends TestCase
 {

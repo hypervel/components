@@ -41,7 +41,7 @@ class ConfigMakeCommand extends GeneratorCommand
      */
     protected function getPath(string $name): string
     {
-        return $this->configPath(Str::finish($this->argument('name'), '.php'));
+        return config_path(Str::finish($this->argument('name'), '.php'));
     }
 
     /**

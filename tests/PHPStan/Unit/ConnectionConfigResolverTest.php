@@ -9,8 +9,6 @@ use Hypervel\Container\Container;
 use Hypervel\Passport\Enums\KeyStore;
 use Hypervel\PHPStan\Properties\ConnectionConfig;
 use Hypervel\PHPStan\Properties\ConnectionConfigResolver;
-use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
-use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tests\PHPStan\Fixtures\OverridesConfig;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingConfiguration;
 use Hypervel\Tests\PHPStan\Fixtures\SchemaAggregator\BillingMigration;
@@ -19,7 +17,6 @@ use InvalidArgumentException;
 use PDO;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\Test;
-use stdClass;
 
 use function array_keys;
 use function array_map;
@@ -155,46 +152,6 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(BillingMigration::class);
         $resolver->resolveMigrationConnection(BillingMigration::class);
-    }
-
-    #[Test]
-    public function itTracksTenancyBindingAndDeclaredGlobalTablesInSchemaConfiguration(): void
-    {
-        $config = new ConfigRepository([
-            'database' => ['default' => 'sqlite', 'connections' => []],
-            'tenancy' => ['schema' => ['global_tables' => ['users']]],
-        ]);
-        $container = new Container;
-        $container->instance('config', $config);
-
-        $resolver = new ConnectionConfigResolver([]);
-        $resolver->setContainer($container);
-
-        $this->assertFalse($resolver->isTenancyBound());
-        $this->assertNull($resolver->declaresGlobalTable('users'));
-
-        $unboundConfiguration = $resolver->getSchemaConfiguration();
-        $this->assertFalse($unboundConfiguration['tenancyBound']);
-        $this->assertArrayNotHasKey('declaredGlobalTables', $unboundConfiguration);
-        $this->assertNotContains('tenancy.schema.global_tables', $resolver->getConsumedKeys());
-
-        $registrar = new TenantTablePolicyRegistrar($config);
-        $registrar->registerGlobal('test', 'audit_events');
-        $container->instance(TenancyManager::class, new stdClass);
-        $container->instance(TenantTablePolicyRegistrar::class, $registrar);
-
-        $boundResolver = new ConnectionConfigResolver([]);
-        $boundResolver->setContainer($container);
-
-        $this->assertTrue($boundResolver->isTenancyBound());
-        $this->assertTrue($boundResolver->declaresGlobalTable('users'));
-        $this->assertTrue($boundResolver->declaresGlobalTable('audit_events'));
-        $this->assertFalse($boundResolver->declaresGlobalTable('posts'));
-
-        $boundConfiguration = $boundResolver->getSchemaConfiguration();
-        $this->assertTrue($boundConfiguration['tenancyBound']);
-        $this->assertSame(['audit_events', 'users'], $boundConfiguration['declaredGlobalTables']);
-        $this->assertContains('tenancy.schema.global_tables', $boundResolver->getConsumedKeys());
     }
 
     #[Test]

@@ -12,6 +12,7 @@ use RuntimeException;
 use function dirname;
 use function intval;
 use function preg_match;
+use function scandir;
 use function str_contains;
 use function str_replace;
 

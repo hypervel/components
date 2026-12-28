@@ -4,8 +4,6 @@
 - [Using PHP](#using-php)
     - [PHP and Blade](#php-and-blade)
 - [Using React, Svelte, or Vue](#using-react-svelte-or-vue)
-    - [Inertia](#inertia)
-    - [Starter Kits](#inertia-starter-kits)
 - [Bundling Assets](#bundling-assets)
 
 <a name="introduction"></a>
@@ -48,97 +46,19 @@ When building applications in this fashion, form submissions and other page inte
 
 However, as user expectations regarding web applications have matured, many developers have found the need to build more dynamic frontends with interactions that feel more polished. In light of this, some developers choose to begin building their application's frontend using JavaScript frameworks such as React, Svelte, and Vue.
 
-Others, preferring to keep server-rendered HTML at the center of their application, may use Blade alongside small JavaScript libraries such as [Alpine.js](https://alpinejs.dev/) to add interactivity only where it is needed. For more ambitious JavaScript-driven interfaces, Hypervel pairs naturally with Inertia.
+Others, preferring to keep server-rendered HTML at the center of their application, may use Blade alongside small JavaScript libraries such as [Alpine.js](https://alpinejs.dev/) to add interactivity only where it is needed.
 
 <a name="using-react-svelte-or-vue"></a>
 ## Using React, Svelte, or Vue
 
-Many developers prefer to leverage the power of a JavaScript framework like React, Svelte, or Vue. This allows developers to take advantage of the rich ecosystem of JavaScript packages and tools available via NPM.
+You can mount a [React](/docs/{{version}}/vite#react), [Svelte](/docs/{{version}}/vite#svelte), or [Vue](/docs/{{version}}/vite#vue) component in a Blade view. This lets you add interactive features to individual pages while Hypervel handles routing and renders the rest of the HTML.
 
-However, without additional tooling, pairing Hypervel with React, Svelte, or Vue would leave us needing to solve a variety of complicated problems such as client-side routing, data hydration, and authentication. Client-side routing is often simplified by using opinionated React / Svelte / Vue frameworks such as [Next](https://nextjs.org/) and [Nuxt](https://nuxt.com/); however, data hydration and authentication remain complicated and cumbersome problems to solve when pairing a backend framework like Hypervel with these frontend frameworks.
-
-In addition, developers are left maintaining two separate code repositories, often needing to coordinate maintenance, releases, and deployments across both repositories. While these problems are not insurmountable, we don't believe it's a productive or enjoyable way to develop applications.
-
-<a name="inertia"></a>
-### Inertia
-
-Thankfully, Hypervel offers the best of both worlds. [Inertia](/docs/{{version}}/inertia) bridges the gap between your Hypervel application and your modern React, Svelte, or Vue frontend, allowing you to build full-fledged, modern frontends using React, Svelte, or Vue while leveraging Hypervel routes and controllers for routing, data hydration, and authentication — all within a single code repository. With this approach, you can enjoy the full power of both Hypervel and React / Svelte / Vue without crippling the capabilities of either tool.
-
-After installing Inertia into your Hypervel application, you will write routes and controllers like normal. However, instead of returning a Blade template from your controller, you will return an Inertia page:
-
-```php
-<?php
-
-namespace App\Http\Controllers;
-
-use App\Models\User;
-use Hypervel\Inertia\Inertia;
-use Hypervel\Inertia\Response;
-
-class UserController extends Controller
-{
-    /**
-     * Show the profile for a given user.
-     */
-    public function show(string $id): Response
-    {
-        return Inertia::render('users/show', [
-            'user' => User::findOrFail($id)
-        ]);
-    }
-}
-```
-
-An Inertia page corresponds to a React, Svelte, or Vue component, typically stored within the `resources/js/pages` directory of your application. The data given to the page via the `Inertia::render` method will be used to hydrate the "props" of the page component:
-
-```jsx
-import Layout from '@/layouts/authenticated';
-import { Head } from '@inertiajs/react';
-
-export default function Show({ user }) {
-    return (
-        <Layout>
-            <Head title="Welcome" />
-            <h1>Welcome</h1>
-            <p>Hello {user.name}, welcome to Inertia.</p>
-        </Layout>
-    )
-}
-```
-
-As you can see, Inertia allows you to leverage the full power of React, Svelte, or Vue when building your frontend, while providing a light-weight bridge between your Hypervel-powered backend and your JavaScript powered frontend.
-
-For installation instructions and guidance on pages, forms, navigation, and props, see the [Inertia documentation](/docs/{{version}}/inertia).
-
-#### Server-Side Rendering
-
-If you're concerned about diving into Inertia because your application requires server-side rendering, don't worry. Inertia offers [server-side rendering support](/docs/{{version}}/inertia#server-side-rendering). And, when deploying your application via [SonicStack](https://sonicstack.io), it's a breeze to ensure that Inertia's server-side rendering process is always running.
-
-#### DevTools
-
-[Inertia DevTools](/docs/{{version}}/inertia#devtools) is a browser extension that records every Inertia visit and displays it in a dedicated DevTools panel. Hypervel's Inertia adapter includes the recorder; see the Inertia guide for setup, redaction, and access controls.
-
-#### Previous URL
-
-You may opt into [tracking the previous location](/docs/{{version}}/inertia#redirects-previous-url) for Inertia visits using the `store_previous_url` configuration option.
-
-#### Big Integers
-
-Inertia can [preserve large integers](/docs/{{version}}/inertia#big-integers) as native JavaScript `BigInt` values, avoiding precision loss for values such as 64-bit database IDs.
-
-<a name="inertia-starter-kits"></a>
-### Starter Kits
-
-If you would like to build your frontend using Inertia and React, you can leverage our [React application starter kit](/docs/{{version}}/starter-kits) to jump-start your application's development. The starter kit scaffolds your application's backend and frontend authentication flow using Inertia, React, [Tailwind](https://tailwindcss.com), and [Vite](https://vitejs.dev) so that you can start building your next big idea.
+For a single-page application, you may prefer to handle navigation in JavaScript and have your Hypervel routes return [JSON responses](/docs/{{version}}/responses#json-responses). If your frontend and API share the same top-level domain, you can use [Sanctum](/docs/{{version}}/sanctum#spa-authentication) to authenticate requests using session cookies.
 
 <a name="bundling-assets"></a>
 ## Bundling Assets
 
-Regardless of whether you choose to develop your frontend using Blade or React / Svelte / Vue and Inertia, you will likely need to bundle your application's CSS into production-ready assets. Of course, if you choose to build your application's frontend with React, Svelte, or Vue, you will also need to bundle your components into browser ready JavaScript assets.
-
-By default, Hypervel utilizes [Vite](https://vitejs.dev) to bundle your assets. Vite provides lightning-fast build times and near instantaneous Hot Module Replacement (HMR) during local development. In all new Hypervel applications, including those using our [starter kits](/docs/{{version}}/starter-kits), you will find a `vite.config.js` file that loads the `laravel-vite-plugin` npm package, which Hypervel uses to integrate Vite with the framework.
-
-The fastest way to get started with Hypervel and Vite is by beginning your application's development using [our application starter kits](/docs/{{version}}/starter-kits), which jump-starts your application by providing frontend and backend authentication scaffolding.
+Hypervel uses [Vite](https://vitejs.dev) to bundle your application's CSS and JavaScript for production and to reload changes during development. The application's `vite.config.js` file registers the `laravel-vite-plugin` package and defines the entry points for your assets.
 
 > [!NOTE]
 > For more detailed documentation on utilizing Vite with Hypervel, please see our [dedicated documentation on bundling and compiling your assets](/docs/{{version}}/vite).

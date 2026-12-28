@@ -213,13 +213,8 @@ trait Searchable
             return;
         }
 
-        $firstModel = $models->first();
-        $engine = $firstModel->searchableUsing();
-
-        Scout::guardEngine($firstModel, $engine);
-
         // @phpstan-ignore argument.type (Eloquent Collection TModel is invariant; Engine::runUpdate() reads models covariantly as Model)
-        $engine->runUpdate($models);
+        $models->first()->searchableUsing()->runUpdate($models);
     }
 
     /**
@@ -262,13 +257,8 @@ trait Searchable
             return;
         }
 
-        $firstModel = $models->first();
-        $engine = $firstModel->searchableUsing();
-
-        Scout::guardEngine($firstModel, $engine);
-
         // @phpstan-ignore argument.type (Eloquent Collection TModel is invariant; Engine::runDelete() reads models covariantly as Model)
-        $engine->runDelete($models);
+        $models->first()->searchableUsing()->runDelete($models);
     }
 
     /**

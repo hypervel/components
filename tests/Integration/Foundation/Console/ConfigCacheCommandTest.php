@@ -16,7 +16,9 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
 use function array_key_exists;
+use function chmod;
 use function dirname;
+use function fileperms;
 
 class ConfigCacheCommandTest extends TestCase
 {

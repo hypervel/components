@@ -6,9 +6,9 @@ body:
       value: |
         Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Incomplete or ineligible reports will be closed without a detailed review.
 
-        The Hypervel team handles ports and upstream synchronization. Do not submit a porting pull request. This form covers Laravel and third-party packages Hypervel tracks, including Saloon, Data, and Permission.
+        Use this form to report functionality Hypervel may have missed from Laravel or a third-party package such as Data or Permission. Please don't submit a pull request to port the feature.
 
-        Check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences, and check [deferred work](https://github.com/hypervel/components/blob/0.4/docs/todo.md). Recent upstream changes may be awaiting the next sync. If you are unsure whether the functionality belongs in Hypervel, ask in [Q&A](https://github.com/hypervel/components/discussions/categories/q-a) first.
+        Check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences, and check [deferred work](https://github.com/hypervel/components/blob/next/docs/todo.md). If you are unsure whether the functionality belongs in Hypervel, ask in [Q&A](https://github.com/hypervel/components/discussions/categories/q-a) first.
   - type: checkboxes
     id: requirements
     attributes:

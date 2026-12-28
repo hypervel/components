@@ -14,7 +14,6 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
 use Hypervel\ConnectionPool\Events\ConnectionReleasing;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Engine\Http\V2\ClientFactoryInterface;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Connectors\ConnectorInterface;
@@ -32,11 +31,6 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\SessionConfigurator;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Engine\Channel;
-use Hypervel\Engine\Http\V2\Response as Http2Response;
-use Hypervel\Grpc\Client\RetryPolicy;
-use Hypervel\Grpc\Health\HealthClient;
-use Hypervel\Grpc\Health\V1\HealthCheckRequest;
-use Hypervel\Grpc\StatusCode;
 use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\HttpTransport;
@@ -57,8 +51,6 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Grpc\Fixtures\ClientCallClient;
-use Hypervel\Tests\Grpc\Fixtures\ClientCallClientFactory;
 use Hypervel\Tests\Socialite\Fixtures\GenericTestProviderStub;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -394,65 +386,6 @@ class DatabaseConnectionLeaseTest extends TestCase
             $this->assertSame(2, $proxy->pendingSize());
         } finally {
             $pools->purgeAll();
-        }
-    }
-
-    public function testGrpcCallStartupReturnsIdleDatabaseSessions(): void
-    {
-        $engineClient = new ClientCallClient;
-        $this->app->instance(ClientFactoryInterface::class, new ClientCallClientFactory($engineClient));
-        $client = new HealthClient('health.example.test:50051');
-        DB::connection('leases')->selectOne('select 1');
-
-        try {
-            $client->check(new HealthCheckRequest);
-
-            $this->assertCount(1, $engineClient->sentRequests);
-            $this->assertSame(1, $this->pool()->getIdleCount());
-        } finally {
-            $client->close();
-        }
-    }
-
-    public function testAnotherCoroutineCanQueryDuringGrpcRetryBackoff(): void
-    {
-        $engineClient = new ClientCallClient;
-        $this->app->instance(ClientFactoryInterface::class, new ClientCallClientFactory($engineClient));
-        $client = new HealthClient('health.example.test:50051');
-        $ready = new Channel(1);
-
-        try {
-            $call = $client->check(new HealthCheckRequest, options: [
-                'retry' => new RetryPolicy(2, initialBackoff: 60, maxBackoff: 60),
-            ]);
-            $engineClient->respond(new Http2Response(1, 200, [
-                'content-type' => 'application/grpc+proto',
-                'grpc-status' => (string) StatusCode::Unavailable->value,
-                'grpc-retry-pushback-ms' => '60000',
-            ], '', false));
-
-            $results = parallel([
-                static function () use ($call, $ready): StatusCode {
-                    DB::connection('leases')->selectOne('select 1');
-                    $ready->push(true);
-
-                    return $call->status()->code();
-                },
-                function () use ($call, $ready): int {
-                    try {
-                        $this->assertTrue($ready->pop(3));
-
-                        return DB::connection('leases')->selectOne('select 2 as value')->value;
-                    } finally {
-                        $call->cancel();
-                    }
-                },
-            ]);
-
-            $this->assertSame([StatusCode::Cancelled, 2], $results);
-            $this->assertCount(1, $engineClient->sentRequests);
-        } finally {
-            $client->close();
         }
     }
 

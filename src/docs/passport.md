@@ -320,7 +320,7 @@ public function boot(): void
 }
 ```
 
-Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship. When [Tenancy](/docs/{{version}}/tenancy#passport) is enabled, Passport automatically selects its tenant-aware models according to `passport.tenancy.clients` and `passport.tenancy.servers` unless you register custom overrides.
+Token, consent, authorization-code, device-code, refresh-token, refresh-token-family, pushed-authorization-request and database signing-key models must use the same database connection. Client models may use a different connection. If an application's user or client-owner model uses the default connection while Passport uses another, declare that default connection explicitly on the owner model so Eloquent does not inherit Passport's connection for the owner relationship.
 
 Do not wrap the OAuth token endpoint in application transaction middleware. Reuse detection and device polling must remain committed when an exchange fails. Personal access token creation and explicit token revocation may run inside an application transaction and follow its commit or rollback.
 
@@ -364,7 +364,7 @@ use Hypervel\Passport\Passport;
 )
 ```
 
-Pass `path` or `middleware` to `Passport::routes()` when you need different values than `config/passport.php`. If you need to replace or customize individual endpoints, resolve `Hypervel\Passport\RouteRegistrar` and mirror `register()`: call `$routes->forMetadata($middleware, $path)` outside the OAuth prefix with your configured Passport middleware and path, then call only the groups you want to keep (`forProtocol()`, `forAuthorizationEntry()`, `forAuthorization()`) inside `Route::group(['as' => 'passport.', 'prefix' => $path, 'middleware' => $middleware], ...)` (without a controller `namespace` attribute, since Passport registers fully qualified controller classes) and define your custom routes beside them.
+Pass `path` or `middleware` to `Passport::routes()` when you need different values than `config/passport.php`. If you need to replace or customize individual endpoints, resolve `Hypervel\Passport\RouteRegistrar` and mirror `register()`: call `$routes->forMetadata($middleware)` outside the OAuth prefix with your configured Passport middleware, then call only the groups you want to keep (`forProtocol()`, `forAuthorizationEntry()`, `forAuthorization()`) inside `Route::group(['as' => 'passport.', 'prefix' => $path, 'middleware' => $middleware], ...)` (without a controller `namespace` attribute, since Passport registers fully qualified controller classes) and define your custom routes beside them.
 
 For more information, see [customizing routing](/docs/{{version}}/routing#routing-customization).
 
@@ -438,7 +438,7 @@ Clients can discover the server's endpoints and supported features by requesting
 
 The public JSON Web Key Set is available at `GET /oauth/jwks`, named `passport.jwks`. It contains the selected server's current, upcoming and retained public keys. Configure external resource servers to use the `jwks_uri` published in discovery.
 
-The discovery route is named `passport.metadata`. When `passport.path` contains a path-resolved tenant placeholder (such as `{tenant}/oauth`), stock discovery places the prefix through that placeholder after `/.well-known/oauth-authorization-server/`; otherwise it is independent of `passport.path`. If a tenant issuer uses a different path layout than `passport.path` (for example, issuer `/accounts/first` with OAuth endpoints under `{tenant}/oauth`), call `Passport::ignoreRoutes()` and register discovery outside the OAuth group with `$routes->forMetadata($middleware, 'accounts/{tenant}')` alongside the other `RouteRegistrar` groups. Both discovery and the ordinary Passport routes use `passport.middleware`. Endpoint URLs use named routes, so your configured prefix, route defaults and trusted proxy headers are honored. Behind a proxy with an application prefix, forward the canonical well-known URL to the application while keeping the normal `X-Forwarded-Prefix` header for endpoint URL generation. Applications defining their own routes should retain these route names and apply `Hypervel\Http\Middleware\SetCacheHeaders::using('etag')` to discovery and JWKS.
+The discovery route is named `passport.metadata`. It is registered independently of the OAuth prefix. Both discovery and the ordinary Passport routes use `passport.middleware`. Endpoint URLs use named routes, so your configured prefix, route defaults and trusted proxy headers are honored. Behind a proxy with an application prefix, forward the canonical well-known URL to the application while keeping the normal `X-Forwarded-Prefix` header for endpoint URL generation. Applications defining their own routes should retain these route names and apply `Hypervel\Http\Middleware\SetCacheHeaders::using('etag')` to discovery and JWKS.
 
 Resource-server integrations may add a protected-resource metadata URL to Passport's Bearer and DPoP authentication challenges. Register `Passport::resolveResourceMetadataUsing` during provider boot with a callback accepting the current `Request` and returning a URL, or `null` for routes it does not serve. The callback runs only when a challenge is needed. [MCP](/docs/{{version}}/mcp#oauth) registers this callback automatically; ordinary API requests do not need additional configuration.
 
@@ -656,12 +656,9 @@ Deleting a user row does not revoke OAuth credentials. When deleting an account,
 
 Using OAuth2 via authorization codes is how most developers are familiar with OAuth2. When using authorization codes, a client application will redirect a user to your server where they will either approve or deny the request to issue an access token to the client.
 
-To get started, we need to instruct Passport how to return our "authorization" view.
-
-All the authorization view's rendering logic may be customized using the appropriate methods available via the `Hypervel\Passport\Passport` class. Typically, you should call this method from the `boot` method of your application's `App\Providers\AppServiceProvider` class:
+In the `boot` method of your application's `App\Providers\AppServiceProvider`, tell Passport which view to render when a user is asked to authorize a client.
 
 ```php
-use Hypervel\Inertia\Inertia;
 use Hypervel\Passport\Passport;
 
 /**
@@ -669,25 +666,19 @@ use Hypervel\Passport\Passport;
  */
 public function boot(): void
 {
-    // By providing a view name...
     Passport::authorizationView('auth.oauth.authorize');
-
-    // By providing a closure...
-    Passport::authorizationView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Authorize', [
-            'request' => $parameters['request'],
-            'authToken' => $parameters['authToken'],
-            'client' => $parameters['client'],
-            'redirectUri' => $parameters['redirectUri'],
-            'user' => $parameters['user'],
-            'scopes' => $parameters['scopes'],
-            'permissions' => $parameters['permissions'],
-        ])
-    );
 }
 ```
 
-Passport automatically defines the `/oauth/authorize` route that returns this view. Your `auth.oauth.authorize` template should include a form that makes a POST request to the `passport.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.authorizations.deny` route to deny it. Both routes use `/oauth/authorize/consent` and require the `auth_token` supplied to the view and the application's CSRF token. Passport retains the client, callback and protocol parameters in the session; the forms do not need to submit them again.
+If you need to customize the response, you may pass a closure instead of a view name. The closure receives the view parameters for the current request.
+
+```php
+Passport::authorizationView(
+    fn (array $parameters) => response()->view('auth.oauth.authorize', $parameters)
+);
+```
+
+Passport automatically defines the `/oauth/authorize` route that returns this view. Your `auth.oauth.authorize` template should include a form that makes a POST request to the `passport.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.authorizations.deny` route to deny it. Both routes use `/oauth/authorize/consent` and require the `auth_token` field set to the view's `$authToken` value and the application's CSRF token. Passport retains the client, callback and protocol parameters in the session; the forms do not need to submit them again.
 
 The `redirectUri` view parameter contains the saved, validated callback, including when the client omitted it from the authorization request or used a pushed request. For HTTP and HTTPS callbacks, display its host on third-party consent screens so users can recognize the destination; client names and logos are supplied by the client itself. For other callback schemes, display the complete URI so users can identify the receiving application by its scheme. Escape these values as you would any other client-supplied text.
 
@@ -870,7 +861,7 @@ If the `prompt` value is `none`, Passport returns a protocol error when login, a
 
 If no `prompt` value is provided, Passport requests consent when remembered approval does not cover the requested permissions, unless the client's trusted `skipsAuthorization()` policy permits access.
 
-Passport's default reauthentication response redirects to your application's `password.confirm` route. Fortify and Passkeys can provide this confirmation flow. Applications with their own confirmation screens may bind `Hypervel\Passport\Contracts\ReauthenticationResponse`; after verifying the user, call `$request->session()->passwordConfirmed($guard)` and return to the response's `returnUrl`. The response receives `client`, `user` and `authToken` as well. Starting a challenge clears that guard's earlier password-confirmation timestamp, so it also expires the application's previous confirmation window for that guard.
+Passport's default reauthentication response redirects to your application's `password.confirm` route. You can use the [passkey confirmation endpoints](/docs/{{version}}/passkeys#confirming-password-with-passkeys) from the screen you serve at that route. Applications with their own confirmation screens may bind `Hypervel\Passport\Contracts\ReauthenticationResponse`; after verifying the user, call `$request->session()->passwordConfirmed($guard)` and return to the response's `returnUrl`. The response receives `client`, `user` and `authToken` as well. Starting a challenge clears that guard's earlier password-confirmation timestamp, so it also expires the application's previous confirmation window for that guard.
 
 The `select_account` prompt displays the view registered with `Passport::accountSelectionView()`. Register this view explicitly; `viewPrefix()` does not register an account-selection view. Without one, Passport returns the `account_selection_required` protocol error. The view receives `client`, `user`, `request` and `authToken`. Submit `auth_token` and a CSRF token to `passport.authorizations.account.continue` to continue as that user, or to `passport.authorizations.account.switch` to sign out and choose another account. Both routes accept POST requests. A new login after an explicit account switch must still complete account selection.
 
@@ -1183,12 +1174,9 @@ Route::get('/callback', function (Request $request) {
 
 The OAuth2 device authorization grant allows browserless or limited input devices, such as TVs and game consoles, to obtain an access token by exchanging a "device code". When using device flow, the device client will instruct the user to use a secondary device, such as a computer or a smartphone and connect to your server where they will enter the provided "user code" and either approve or deny the access request.
 
-To get started, we need to instruct Passport how to return our "user code" and "authorization" views.
-
-All the authorization view's rendering logic may be customized using the appropriate methods available via the `Hypervel\Passport\Passport` class. Typically, you should call this method from the `boot` method of your application's `App\Providers\AppServiceProvider` class.
+In the `boot` method of your application's `App\Providers\AppServiceProvider`, tell Passport which views to render when the user enters a code and authorizes the device.
 
 ```php
-use Hypervel\Inertia\Inertia;
 use Hypervel\Passport\Passport;
 
 /**
@@ -1196,32 +1184,26 @@ use Hypervel\Passport\Passport;
  */
 public function boot(): void
 {
-    // By providing a view name...
     Passport::deviceUserCodeView('auth.oauth.device.user-code');
     Passport::deviceAuthorizationView('auth.oauth.device.authorize');
-
-    // By providing a closure...
-    Passport::deviceUserCodeView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Device/UserCode')
-    );
-
-    Passport::deviceAuthorizationView(
-        fn ($parameters) => Inertia::render('Auth/OAuth/Device/Authorize', [
-            'request' => $parameters['request'],
-            'authToken' => $parameters['authToken'],
-            'client' => $parameters['client'],
-            'user' => $parameters['user'],
-            'scopes' => $parameters['scopes'],
-        ])
-    );
-
-    // ...
 }
+```
+
+Both methods also accept a closure that receives the view parameters.
+
+```php
+Passport::deviceUserCodeView(
+    fn (array $parameters) => response()->view('auth.oauth.device.user-code', $parameters)
+);
+
+Passport::deviceAuthorizationView(
+    fn (array $parameters) => response()->view('auth.oauth.device.authorize', $parameters)
+);
 ```
 
 Passport will automatically define routes that return these views. Your `auth.oauth.device.user-code` template should include a form that makes a GET request to the `passport.device.authorizations.authorize` route. The `passport.device.authorizations.authorize` route expects a `user_code` query parameter.
 
-Your `auth.oauth.device.authorize` template should include a form that makes a POST request to the `passport.device.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.device.authorizations.deny` route to deny the authorization. Submit the supplied `auth_token` and the application's CSRF token. Passport retains the device request and client information; forms may also submit the [selected scopes and remember choice](#remembering-consent).
+Your `auth.oauth.device.authorize` template should include a form that makes a POST request to the `passport.device.authorizations.approve` route to approve the authorization and a form that makes a DELETE request to the `passport.device.authorizations.deny` route to deny the authorization. Submit the view's `$authToken` value as `auth_token` along with the application's CSRF token. Passport retains the device request and client information; forms may also submit the [selected scopes and remember choice](#remembering-consent).
 
 <a name="creating-a-device-authorization-grant-client"></a>
 ### Creating a Device Authorization Grant Client

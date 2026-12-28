@@ -35,14 +35,14 @@ class SyncSkeletonConfigTest extends TestCase
         $this->files = new Filesystem;
         $this->files->deleteDirectory($this->root);
 
-        foreach (['src/foundation/config', 'src/foundation/config-stubs', 'skeletons/hypervel', 'skeletons/react-starter-kit', 'bin/sync-skeleton-config'] as $directory) {
+        foreach (['src/foundation/config', 'src/foundation/config-stubs', 'skeletons/hypervel', 'skeletons/example-app', 'bin/sync-skeleton-config'] as $directory) {
             $this->files->makeDirectory($this->root . '/' . $directory, 0755, true);
         }
 
         $this->rules = [
             'exclude' => [],
             'stubs' => ['app.php' => ['omit' => ['providers', 'aliases']]],
-            'skeletons' => ['hypervel' => [], 'react-starter-kit' => []],
+            'skeletons' => ['hypervel' => [], 'example-app' => []],
         ];
 
         $this->files->put($this->root . '/src/foundation/config/app.php', <<<'PHP'
@@ -74,7 +74,7 @@ declare(strict_types=1);
 
 return [
     'defaults' => [
-        // Starter kits can choose their default guard.
+        // Skeletons can choose their default guard.
         'guard' => env('AUTH_GUARD', 'web'),
     ],
     'model' => App\Models\User::class, // @phpstan-ignore class.notFound (the application's default user model)
@@ -108,7 +108,7 @@ PHP);
         $this->assertStringNotContainsString('Aliases are omitted', $stub);
         $this->assertSame($source, $this->files->get($this->root . '/src/foundation/config/app.php'));
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             $this->assertSame($stub, $this->files->get($this->root . "/skeletons/{$skeleton}/config/app.php"));
             $auth = $this->files->get($this->root . "/skeletons/{$skeleton}/config/auth.php");
             $this->assertStringContainsString("'model' => App\\Models\\User::class,\n", $auth);
@@ -121,12 +121,12 @@ PHP);
     public function testCheckReportsSkeletonDriftWithoutOverwritingIt(): void
     {
         $this->assertSuccessful($this->runScript());
-        $path = $this->root . '/skeletons/react-starter-kit/config/auth.php';
+        $path = $this->root . '/skeletons/example-app/config/auth.php';
         $this->files->put($path, 'outdated skeleton');
         $process = $this->runScript('--check');
 
         $this->assertSame(1, $process->getExitCode());
-        $this->assertStringContainsString('Out of sync: skeletons/react-starter-kit/config/auth.php', $process->getErrorOutput());
+        $this->assertStringContainsString('Out of sync: skeletons/example-app/config/auth.php', $process->getErrorOutput());
         $this->assertSame('outdated skeleton', $this->files->get($path));
         $this->assertSuccessful($this->runScript());
         $this->assertSuccessful($this->runScript('--check'));
@@ -145,17 +145,17 @@ PHP);
 
     public function testSkeletonRulesApplyAfterSharedStubRules(): void
     {
-        $this->rules['skeletons']['react-starter-kit']['files'] = [
+        $this->rules['skeletons']['example-app']['files'] = [
             'app.php' => ['omit' => ['logger']],
-            'auth.php' => ['replace' => ['defaults.guard' => "env('REACT_GUARD', 'web')"]],
+            'auth.php' => ['replace' => ['defaults.guard' => "env('EXAMPLE_GUARD', 'web')"]],
         ];
         $this->assertSuccessful($this->runScript());
 
-        $reactApp = $this->files->get($this->root . '/skeletons/react-starter-kit/config/app.php');
-        $this->assertStringNotContainsString('Logger', $reactApp);
-        $this->assertStringNotContainsString('providers', $reactApp);
+        $exampleApp = $this->files->get($this->root . '/skeletons/example-app/config/app.php');
+        $this->assertStringNotContainsString('Logger', $exampleApp);
+        $this->assertStringNotContainsString('providers', $exampleApp);
         $this->assertStringContainsString('Logger', $this->files->get($this->root . '/skeletons/hypervel/config/app.php'));
-        $this->assertStringContainsString("// Starter kits can choose their default guard.\n        'guard' => env('REACT_GUARD', 'web'),", $this->files->get($this->root . '/skeletons/react-starter-kit/config/auth.php'));
+        $this->assertStringContainsString("// Skeletons can choose their default guard.\n        'guard' => env('EXAMPLE_GUARD', 'web'),", $this->files->get($this->root . '/skeletons/example-app/config/auth.php'));
         $this->assertStringContainsString("env('AUTH_GUARD', 'web')", $this->files->get($this->root . '/skeletons/hypervel/config/auth.php'));
     }
 
@@ -165,7 +165,7 @@ PHP);
 
         $this->assertSame(1, $process->getExitCode());
 
-        foreach (['src/foundation/config-stubs/app.php', 'skeletons/hypervel/config/app.php', 'skeletons/react-starter-kit/config/auth.php'] as $path) {
+        foreach (['src/foundation/config-stubs/app.php', 'skeletons/hypervel/config/app.php', 'skeletons/example-app/config/auth.php'] as $path) {
             $this->assertStringContainsString($path, $process->getErrorOutput());
             $this->assertFileDoesNotExist($this->root . '/' . $path);
         }
@@ -237,7 +237,7 @@ PHP);
             $process = $this->runScript(...$arguments);
             $this->assertSame(1, $process->getExitCode());
 
-            foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+            foreach (['hypervel', 'example-app'] as $skeleton) {
                 $path = "skeletons/{$skeleton}/config/auth.php";
                 $this->assertStringContainsString("Unexpected skeleton config: {$path}", $process->getErrorOutput());
                 $this->assertFileExists($this->root . '/' . $path);
@@ -249,7 +249,7 @@ PHP);
             $this->assertSame($stub, $this->files->get($this->root . '/src/foundation/config-stubs/app.php'));
         }
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             $this->files->delete($this->root . "/skeletons/{$skeleton}/config/auth.php");
         }
 
@@ -321,7 +321,7 @@ PHP);
 
         $this->assertSame(1, $process->getExitCode());
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             foreach (['app.php', 'auth.php'] as $name) {
                 $path = "skeletons/{$skeleton}/config/{$name}";
                 $this->assertStringContainsString("Out of sync: {$path} (must be absent)", $process->getErrorOutput());
@@ -331,7 +331,7 @@ PHP);
 
         $this->assertSuccessful($this->runScript());
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             foreach (['app.php', 'auth.php'] as $name) {
                 $this->assertFileDoesNotExist($this->root . "/skeletons/{$skeleton}/config/{$name}");
             }
@@ -346,7 +346,7 @@ PHP);
         $this->assertSame(1, $this->runScript('--check')->getExitCode());
         $this->assertSuccessful($this->runScript());
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             $this->assertSame($stub, $this->files->get($this->root . "/skeletons/{$skeleton}/config/app.php"));
             $this->assertFileExists($this->root . "/skeletons/{$skeleton}/config/auth.php");
         }
@@ -359,7 +359,7 @@ PHP);
         $this->rules['exclude'] = ['auth.php'];
         $this->assertSuccessful($this->runScript());
 
-        foreach (['hypervel', 'react-starter-kit'] as $skeleton) {
+        foreach (['hypervel', 'example-app'] as $skeleton) {
             $this->assertFileDoesNotExist($this->root . "/skeletons/{$skeleton}/config/auth.php");
             $this->assertFileExists($this->root . "/skeletons/{$skeleton}/config/app.php");
         }

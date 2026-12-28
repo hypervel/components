@@ -30,7 +30,9 @@ use function parse_url;
 use function reset;
 use function sprintf;
 use function sys_get_temp_dir;
+use function tempnam;
 use function trim;
+use function unlink;
 
 class InspectorCommand extends Command
 {

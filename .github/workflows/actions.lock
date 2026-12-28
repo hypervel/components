@@ -7,8 +7,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/delete-package-versions@v5.0.0'
         - 'docker/login-action@v4.8.0'
-    '.github/workflows/clickhouse.yml':
-        - 'actions/checkout@v7.0.1'
     '.github/workflows/databases-nightly.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/databases.yml':
@@ -20,9 +18,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/framework.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/grpc.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'actions/setup-go@v7.1.0'
     '.github/workflows/mercure.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/oidc-conformance.yml':
@@ -37,16 +32,12 @@ workflows:
         - 'actions/github-script@v9.0.0'
         - 'softprops/action-gh-release@v3.0.4'
         - 'stefanzweifel/git-auto-commit-action@v7.2.1'
-    '.github/workflows/reverb.yml':
-        - 'actions/checkout@v7.0.1'
     '.github/workflows/scout.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/skeletons.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
     '.github/workflows/split.yml':
-        - 'actions/checkout@v7.0.1'
-    '.github/workflows/ssh.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/static-analysis.yml':
         - 'actions/checkout@v7.0.1'
@@ -55,9 +46,6 @@ workflows:
         - 'actions/github-script@v9.0.0'
         - 'actions/setup-node@v7.1.0'
     '.github/workflows/swoole-nightly.yml': []
-    '.github/workflows/sync-grpc-health-protocol.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/sync-passkeys-aaguids.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'
@@ -80,11 +68,6 @@ dependencies:
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
-    'actions/setup-go@v7.1.0':
-        ref: 'v7.1.0'
-        commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        owner_id: 44036562
-        repo_id: 192624594
     'actions/setup-node@v7.1.0':
         ref: 'v7.1.0'
         commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'

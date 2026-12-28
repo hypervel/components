@@ -19,6 +19,7 @@ use Throwable;
 use function array_shift;
 use function count;
 use function explode;
+use function fclose;
 use function feof;
 use function fread;
 use function function_exists;

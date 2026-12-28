@@ -18,6 +18,7 @@ use ReflectionMethod;
 use ReflectionProperty;
 
 use function error_reporting;
+use function mkdir;
 use function restore_error_handler;
 use function set_error_handler;
 

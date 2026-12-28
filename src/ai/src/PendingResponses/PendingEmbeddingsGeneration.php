@@ -69,8 +69,6 @@ class PendingEmbeddingsGeneration
 
     protected ?bool $cacheIndividually = null;
 
-    protected bool $cacheAcrossTenants = false;
-
     protected int $timeout = 30;
 
     /**
@@ -134,16 +132,6 @@ class PendingEmbeddingsGeneration
         $this->shouldCache = true;
         $this->cacheSeconds = $seconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS);
         $this->cacheIndividually = $individually ?? $this->cacheIndividually;
-
-        return $this;
-    }
-
-    /**
-     * Share cached embeddings across tenants while keeping any application cache scope.
-     */
-    public function cacheAcrossTenants(bool $share = true): self
-    {
-        $this->cacheAcrossTenants = $share;
 
         return $this;
     }
@@ -358,9 +346,7 @@ class PendingEmbeddingsGeneration
      */
     protected function cacheIdentity(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions): array
     {
-        $manager = Container::getInstance()->make(AiManager::class);
-        $scope = $manager->embeddingsCacheScope();
-        $tenantScope = $this->cacheAcrossTenants ? null : $manager->tenantEmbeddingsCacheScope();
+        $scope = Container::getInstance()->make(AiManager::class)->embeddingsCacheScope();
 
         $identity = [
             'name' => $provider->name(),
@@ -371,10 +357,6 @@ class PendingEmbeddingsGeneration
             'dimensions' => $dimensions,
             'options' => $this->fingerprintProviderOptions($providerOptions),
         ];
-
-        if ($tenantScope !== null) {
-            $identity['tenant'] = $tenantScope;
-        }
 
         return [
             'prefix' => ($scope === null ? '' : $scope . ':') . 'hypervel-embeddings:v1:',

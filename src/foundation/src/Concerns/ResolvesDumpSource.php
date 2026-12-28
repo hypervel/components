@@ -8,6 +8,7 @@ use Hypervel\Support\Attributes\BootOnly;
 
 use function call_user_func;
 use function debug_backtrace;
+use function file_get_contents;
 use function is_null;
 use function preg_match;
 use function realpath;

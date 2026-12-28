@@ -28,7 +28,6 @@ use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Gateway\Anthropic\AnthropicGateway;
 use Hypervel\Ai\Gateway\Gemini\GeminiGateway;
 use Hypervel\Ai\Gateway\OpenAi\OpenAiGateway;
-use Hypervel\Ai\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Ai\Providers\AnthropicProvider;
 use Hypervel\Ai\Providers\AzureOpenAiProvider;
 use Hypervel\Ai\Providers\BedrockProvider;
@@ -38,7 +37,6 @@ use Hypervel\Ai\Providers\ElevenLabsProvider;
 use Hypervel\Ai\Providers\GeminiProvider;
 use Hypervel\Ai\Providers\GroqProvider;
 use Hypervel\Ai\Providers\JinaProvider;
-use Hypervel\Ai\Providers\LaravelCloudProvider;
 use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
@@ -51,10 +49,8 @@ use Hypervel\Ai\Providers\VoyageAiProvider;
 use Hypervel\Ai\Providers\XaiProvider;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\MultipleInstanceManager;
-use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
@@ -96,20 +92,6 @@ class AiManager extends MultipleInstanceManager
 
     /** @var null|Closure(): ?Closure */
     protected ?Closure $contextCapture = null;
-
-    protected ?TenancyIntegration $tenancy = null;
-
-    /**
-     * Create a new AI manager instance.
-     */
-    public function __construct(Application $app)
-    {
-        parent::__construct($app);
-
-        if ($app->bound(TenancyManager::class)) {
-            $app->make(TenancyIntegration::class)->configure($this);
-        }
-    }
 
     /**
      * Build an on-demand provider instance from the given configuration.
@@ -587,18 +569,7 @@ class AiManager extends MultipleInstanceManager
         );
     }
 
-    /**
-     * Create a Laravel Cloud AI gateway powered instance.
-     *
-     * @param array<string, mixed> $config
-     */
-    public function createLaravelCloudDriver(#[SensitiveParameter] array $config): LaravelCloudProvider
-    {
-        return new LaravelCloudProvider(
-            $config,
-            $this->app->make(Dispatcher::class)
-        );
-    }
+    // The Laravel Cloud gateway is specific to Laravel's hosted service. Use a direct provider instead.
 
     /**
      * Create an Ollama powered instance.
@@ -910,63 +881,7 @@ class AiManager extends MultipleInstanceManager
      */
     public function captureContext(): ?Closure
     {
-        $tenantRunner = $this->tenancy?->captureContext();
-        $appRunner = $this->contextCapture === null ? null : ($this->contextCapture)();
-
-        if ($tenantRunner === null) {
-            return $appRunner;
-        }
-
-        if ($appRunner === null) {
-            return $tenantRunner;
-        }
-
-        return static fn (Closure $callback): mixed => $tenantRunner(
-            static fn (): mixed => $appRunner($callback),
-        );
-    }
-
-    /**
-     * Register the tenancy integration adapter on this manager.
-     *
-     * On the shared manager, the adapter applies to every subsequent AI operation.
-     *
-     * @internal
-     */
-    #[BootOnly(whenShared: true)]
-    public function useTenancyIntegration(TenancyIntegration $tenancy): void
-    {
-        $this->tenancy = $tenancy;
-    }
-
-    /**
-     * Determine whether the tenancy integration adapter is attached.
-     *
-     * @internal
-     */
-    public function usesTenancyIntegration(): bool
-    {
-        return $this->tenancy !== null;
-    }
-
-    /**
-     * Resolve the tenancy-contributed embeddings cache scope.
-     *
-     * @internal
-     */
-    public function tenantEmbeddingsCacheScope(): ?string
-    {
-        return $this->tenancy?->embeddingsCacheScope();
-    }
-
-    /**
-     * Guard a conversation write against the active tenancy context and lifecycle.
-     *
-     * @internal
-     */
-    public function ensureConversationWriteAllowed(string $target): void
-    {
-        $this->tenancy?->ensureWriteAllowed($target);
+        return $this->contextCapture === null ? null : ($this->contextCapture)();
     }
 
     /**

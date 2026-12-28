@@ -99,29 +99,6 @@ class RedisQueue extends BaseQueue
     }
 
     /**
-     * Classify a staged job without recording it as pending in Redis.
-     */
-    protected function preparePayloadForOutbox(object|string $job, string $payload): string
-    {
-        return (new JobPayload($payload))->prepareForQueueing($job)->value;
-    }
-
-    /**
-     * Stamp a relayed payload and record its pending state before publication.
-     */
-    #[Override]
-    protected function preparePayloadForOutboxPublication(string $payload, ?string $queue): string
-    {
-        $payload = (new JobPayload($payload))->markAsPushed()->value;
-
-        if ($this->hasEventListeners(JobPending::class)) {
-            $this->event($this->getQueue($queue), new JobPending($payload));
-        }
-
-        return $payload;
-    }
-
-    /**
      * Prepare a payload and record its pending state before publication.
      */
     #[Override]

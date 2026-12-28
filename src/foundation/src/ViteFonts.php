@@ -8,6 +8,7 @@ use JsonException;
 
 use function array_keys;
 use function dirname;
+use function file_get_contents;
 use function implode;
 use function in_array;
 use function is_array;

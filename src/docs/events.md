@@ -118,7 +118,7 @@ php artisan event:list
 <a name="event-discovery-in-production"></a>
 #### Event Discovery in Production
 
-To give your application a speed boost, you should cache a manifest of all of your application's listeners using the `optimize` or `event:cache` Artisan commands. Typically, this command should be run as part of your application's [deployment process](/docs/{{version}}/deployment#optimization). This manifest will be used by the framework to speed up the event registration process. The `event:clear` command may be used to destroy the event cache.
+Run `php artisan optimize` or `php artisan event:cache` during [deployment](/docs/{{version}}/deployment#optimization) to cache your application's event listeners. Hypervel loads the cached manifest at startup instead of scanning for listeners. Run `php artisan event:clear` to clear the cache.
 
 <a name="dynamic-event-discovery"></a>
 #### Dynamic Event Discovery
@@ -390,21 +390,7 @@ public function boot(): void
 }
 ```
 
-An application can also listen to the interface to receive every dispatched security event, including events from third-party packages. For example, an application using [Activity Log](/docs/{{version}}/activity-log) can record the event class alongside its properties:
-
-```php
-use Hypervel\Contracts\Security\SecurityEvent;
-use Hypervel\Support\Facades\Event;
-
-Event::listen(SecurityEvent::class, function (SecurityEvent $event): void {
-    activity('security')
-        ->event($event::class)
-        ->withProperties($event->logContext())
-        ->log($event->message());
-});
-```
-
-Each matching registration of `LogSecurityEvent` writes a log record. Register it once per concrete event class, taking any registrations supplied by packages into account. Registering it for the interface as well would write a second record.
+To receive every dispatched security event, including events from third-party packages, listen to the `Hypervel\Contracts\Security\SecurityEvent` interface. Each matching registration of `LogSecurityEvent` writes a log record. If you register the listener for both the interface and a concrete event class, that event will be logged twice. Check which listeners your packages already register.
 
 <a name="defining-listeners"></a>
 ## Defining Listeners
@@ -606,19 +592,6 @@ class SendShipmentNotification implements ShouldQueueAfterCommit
 
 > [!NOTE]
 > To learn more about working around these issues, please review the documentation regarding [queued jobs and database transactions](/docs/{{version}}/queues#jobs-and-database-transactions).
-
-If you would like to store a queued listener's job as part of your database transaction, you may implement the `ShouldQueueViaOutbox` interface on the listener. The [transactional outbox](/docs/{{version}}/queue-outbox) will then deliver the job to your queue after the transaction commits:
-
-```php
-use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
-
-class SendShipmentNotification implements ShouldQueueViaOutbox
-{
-    // ...
-}
-```
-
-Dispatch the event inside the transaction, and do not implement `ShouldDispatchAfterCommit` on the event itself. That interface would postpone the entire event until after commit, preventing the listener's job from being stored in the transaction. Since Hypervel reads listener settings without constructing the listener, use `ShouldQueueViaOutbox` rather than calling `viaOutbox` in its constructor. Before using this feature, follow the [outbox setup instructions](/docs/{{version}}/queue-outbox#setup).
 
 <a name="queued-listener-middleware"></a>
 ### Queued Listener Middleware

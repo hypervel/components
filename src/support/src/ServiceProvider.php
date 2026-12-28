@@ -27,6 +27,7 @@ use function array_replace_recursive;
 use function array_unique;
 use function clearstatcache;
 use function file_exists;
+use function fileperms;
 use function func_get_args;
 use function function_exists;
 use function is_array;
@@ -41,12 +42,9 @@ abstract class ServiceProvider
     /**
      * The registration priority for this provider.
      *
-     * Higher values are registered first among discovered package providers,
-     * and among the providers of one module. Modules that do not require each
-     * other load in the order of their highest provider priority. Framework
-     * providers always load first and application providers last, regardless
-     * of priority. Use gaps between values (10, 20, 30) to allow future
-     * insertion without renumbering.
+     * Higher values register first among discovered packages. Framework
+     * providers always load first and application providers last. Leave
+     * gaps between priorities to allow insertion without renumbering.
      */
     public int $priority = 0;
 
@@ -122,10 +120,6 @@ abstract class ServiceProvider
      * returns false the provider is instantiated but neither register() nor
      * boot() is called, its bindings/singletons properties are not processed,
      * and it is not tracked in the application's provider list.
-     *
-     * A module's provider is no different: returning false skips that provider
-     * only, and the module stays enabled. To turn a whole module off, list it
-     * in the "modules.disabled" configuration option.
      */
     public function isEnabled(): bool
     {

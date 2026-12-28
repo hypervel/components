@@ -34,6 +34,7 @@ use function array_slice;
 use function bin2hex;
 use function class_exists;
 use function dirname;
+use function file_get_contents;
 use function getmypid;
 use function glob;
 use function Hypervel\Filesystem\glob_quote;
@@ -43,11 +44,14 @@ use function is_dir;
 use function is_file;
 use function is_string;
 use function json_decode;
+use function mkdir;
 use function number_format;
 use function random_bytes;
+use function rmdir;
 use function sprintf;
 use function str_starts_with;
 use function sys_get_temp_dir;
+use function unlink;
 use function usort;
 
 abstract class TestCommandBase extends Command
@@ -290,9 +294,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi', '--without-unrelated-modules'],
+            exact: ['-q', '--quiet', '--without-tty', '--coverage', '--profile', '--ansi', '--no-ansi'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--module', '-M'],
+            valueOptions: ['--env', '--min', '--configuration'],
         );
 
         return array_merge($this->commonArguments(), ["--configuration={$file}"], $filteredOptions);
@@ -310,9 +314,9 @@ abstract class TestCommandBase extends Command
 
         $filteredOptions = $this->filterForwardedArguments(
             arguments: $options,
-            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi', '--without-unrelated-modules'],
+            exact: ['--coverage', '--profile', '-q', '--quiet', '--without-tty', '--ansi', '--no-ansi'],
             prefixes: ['-p', '--parallel', '--recreate-databases', '--drop-databases', '--without-databases', '--without-cache'],
-            valueOptions: ['--env', '--min', '--configuration', '--runner', '--module', '-M'],
+            valueOptions: ['--env', '--min', '--configuration', '--runner'],
         );
 
         $arguments = array_merge(

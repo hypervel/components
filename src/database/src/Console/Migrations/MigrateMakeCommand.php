@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console\Migrations;
 
-use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Support\Str;
@@ -16,8 +15,6 @@ use function trim;
 
 class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
 {
-    use InteractsWithModules;
-
     // Laravel's deprecated --fullpath option is intentionally not ported.
 
     /**
@@ -27,7 +24,6 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
         {--create= : The table to be created}
         {--table= : The table to migrate}
         {--path= : The location where the migration file should be created}
-        {--M|module= : The module to create the migration in}
         {--realpath : Indicate any provided migration file paths are pre-resolved absolute paths}';
 
     /**
@@ -102,7 +98,7 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
     }
 
     /**
-     * Get migration path (either specified by '--path' option, the selected module's, or default location).
+     * Get the requested migration path or the default location.
      */
     protected function getMigrationPath(): string
     {
@@ -112,7 +108,7 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
                 : $targetPath;
         }
 
-        return $this->localModule()?->path('database/migrations') ?? parent::getMigrationPath();
+        return parent::getMigrationPath();
     }
 
     /**

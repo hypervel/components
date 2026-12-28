@@ -16,7 +16,6 @@ use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Console\Kernel as ConsoleKernel;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Kernel as HttpKernel;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Http\Middleware\PrefersJsonResponses;
 use Hypervel\Tests\TestCase;
 use ReflectionClass;
@@ -191,13 +190,6 @@ class FoundationApplicationBuilderTest extends TestCase
     {
         $this->assertInstanceOf(CustomApplicationBuilderStub::class, CustomApplicationStub::configure());
         $this->assertNotInstanceOf(CustomApplicationBuilderStub::class, Application::configure());
-    }
-
-    public function testWithRoutingSetsTheApiPrefixOnTheRouteProvider(): void
-    {
-        Application::configure(__DIR__)->withRouting(apiPrefix: 'v1')->create();
-
-        $this->assertSame('v1', RouteServiceProvider::apiPrefix());
     }
 
     public function testPrefersJsonResponsesIsFluent(): void

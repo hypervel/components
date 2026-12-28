@@ -41,6 +41,7 @@ use Throwable;
 
 use function basename;
 use function dirname;
+use function fclose;
 use function fstat;
 use function ftell;
 use function fwrite;

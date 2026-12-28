@@ -13,6 +13,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 
 use function file_put_contents;
+use function unlink;
 
 #[WithCachedViews]
 class BladeCachedViewsTest extends TestCase

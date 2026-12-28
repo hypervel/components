@@ -19,7 +19,6 @@ use Hypervel\Oidc\Http\Controllers\LogoutController;
 use Hypervel\Oidc\Http\Controllers\UserInfoController;
 use Hypervel\Oidc\Http\Responses\SimpleViewResponse;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Tenancy\TenancyManager;
 
 class Oidc
 {
@@ -67,16 +66,11 @@ class Oidc
         $router->get('/{issuerPath}/.well-known/openid-configuration', DiscoveryController::class)
             ->name('oidc.discovery.path')->where('issuerPath', '.*')->middleware([...$middleware, SetCacheHeaders::using('etag')]);
 
-        $guard = $config->nullableString('passport.guard');
-        $sessionMiddleware = $app->bound(TenancyManager::class)
-            ? [$guard ? 'tenancy.session:' . $guard : 'tenancy.session']
-            : [];
-
-        $router->group(['prefix' => $path, 'as' => 'oidc.', 'middleware' => $middleware], static function () use ($router, $sessionMiddleware): void {
+        $router->group(['prefix' => $path, 'as' => 'oidc.', 'middleware' => $middleware], static function () use ($router): void {
             $router->match(['GET', 'POST'], '/userinfo', UserInfoController::class)->name('userinfo');
-            $router->get('/logout', [LogoutController::class, 'show'])->name('logout')->middleware(['web', ...$sessionMiddleware, FrameGuard::class])->block();
+            $router->get('/logout', [LogoutController::class, 'show'])->name('logout')->middleware(['web', FrameGuard::class])->block();
             $router->post('/logout', [LogoutController::class, 'store'])->name('logout.store');
-            $router->post('/logout/confirm', [LogoutController::class, 'confirm'])->name('logout.confirm')->middleware(['web', ...$sessionMiddleware, FrameGuard::class])->block();
+            $router->post('/logout/confirm', [LogoutController::class, 'confirm'])->name('logout.confirm')->middleware(['web', FrameGuard::class])->block();
         });
     }
 

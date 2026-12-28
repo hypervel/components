@@ -8,6 +8,7 @@ use Hypervel\Passport\PassportServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function file_get_contents;
 use function json_decode;
 use function trim;
 

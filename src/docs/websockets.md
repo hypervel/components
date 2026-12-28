@@ -15,7 +15,7 @@
 
 Hypervel's WebSocket Server package lets you handle native Swoole WebSocket connections using routes, middleware, service-container injection, and framework events.
 
-For Laravel event broadcasting, Pusher-compatible clients, channels, presence, or multi-instance scaling, you should use [Hypervel Reverb](/docs/{{version}}/reverb). The lower-level WebSocket Server package is intended for applications that need to implement their own protocol.
+Use the WebSocket Server package when you need to implement your own protocol. To publish events to public, private, or presence channels, see [event broadcasting](/docs/{{version}}/broadcasting).
 
 <a name="server-configuration"></a>
 ## Server Configuration

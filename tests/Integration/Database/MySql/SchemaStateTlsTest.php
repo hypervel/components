@@ -15,6 +15,7 @@ use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
 use function array_replace;
+use function chmod;
 use function filter_var;
 use function getenv;
 use function openssl_csr_new;

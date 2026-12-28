@@ -8,6 +8,7 @@ use Hypervel\Data\DataServiceProvider;
 use Hypervel\Tests\TestCase;
 use JsonException;
 
+use function file_get_contents;
 use function json_decode;
 
 class PackageMetadataTest extends TestCase
@@ -54,6 +55,5 @@ class PackageMetadataTest extends TestCase
             $rootComposer['extra']['hypervel']['providers'],
         );
         $this->assertSame('src/data/src/', $rootComposer['autoload']['psr-4']['Hypervel\Data\\']);
-        $this->assertArrayHasKey('hypervel/inertia', $composer['suggest']);
     }
 }

@@ -5,10 +5,10 @@ contact_links:
     about: Please read the full guide and follow its eligibility, evidence, testing, and review requirements.
   - name: Hypervel-specific feature proposal
     url: https://github.com/hypervel/components/discussions/categories/ideas
-    about: Propose the feature in a discussion and obtain explicit maintainer approval before opening a pull request.
-  - name: Support or unclear upstream sync status
+    about: Share your idea in a discussion. We don't accept external pull requests for new features.
+  - name: Support questions
     url: https://github.com/hypervel/components/discussions/categories/q-a
-    about: Ask for help here, including whether upstream functionality belongs in Hypervel or is awaiting synchronization.
+    about: Ask for help using Hypervel or check whether a feature is supported.
   - name: Documentation correction
     url: https://hypervel.org/docs/contributions#pull-request-requirements
     about: Submit a pull request to this repository for incorrect or missing guidance in src/docs.

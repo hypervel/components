@@ -6,10 +6,6 @@ use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Client\ConnectionException;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Http\Client\HttpTransport;
-use Hypervel\Http\Client\PendingRequest;
-use Hypervel\Http\Client\Response;
-use Hypervel\Inertia\InertiaServiceProvider;
-use Hypervel\Inertia\Ssr\HttpGateway;
 use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
@@ -20,12 +16,11 @@ use function Hypervel\Coroutine\run;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 require __DIR__ . '/Fixtures/metrics.php';
 
-$options = getopt('', ['endpoint:', 'alternate:', 'ca:', 'requests:', 'concurrency:', 'samples:', 'bytes:', 'delay:', 'copies:', 'ssr', 'swoole', 'sentry', 'truncated', 'check']);
+$options = getopt('', ['endpoint:', 'alternate:', 'ca:', 'requests:', 'concurrency:', 'samples:', 'bytes:', 'delay:', 'copies:', 'swoole', 'sentry', 'truncated', 'check']);
 $endpoint = $options['endpoint'];
 $endpoints = isset($options['alternate']) ? [$endpoint, $options['alternate']] : [$endpoint];
 $sentry = isset($options['sentry']);
 $native = isset($options['swoole']);
-$ssr = isset($options['ssr']);
 $truncated = isset($options['truncated']);
 $message = str_repeat('x', (int) ($options['bytes'] ?? 256));
 $copies = (int) ($options['copies'] ?? 1);
@@ -44,60 +39,37 @@ Bootstrapper::bootstrap();
 $app = Application::create(options: [
     'load_environment_variables' => false,
     'extra' => [
-        'providers' => $sentry ? [InertiaServiceProvider::class, SentryServiceProvider::class] : [InertiaServiceProvider::class],
+        'providers' => $sentry ? [SentryServiceProvider::class] : [],
         'env' => $sentry ? ['SENTRY_HYPERVEL_DSN=http://public@127.0.0.1:1/1'] : [],
     ],
 ]);
-$app->make('config')->set([
-    'inertia.ssr.enabled' => true,
-    'inertia.ssr.ensure_bundle_exists' => false,
-    'inertia.ssr.url' => $endpoint,
-]);
 $factory = $app->make(Factory::class);
 $factory->registerConnection('benchmark');
-$gateway = $app->make(HttpGateway::class);
 $seen = [];
 $reports = [];
 $digest = null;
 $failure = null;
 
-$configure = static function (PendingRequest $request) use ($native, $options): void {
+$send = static function (int $index) use ($factory, $native, $truncated, $page, $options, $endpoints, $sentry, $message, $copies, &$digest): ?string {
+    $request = $factory->connection('benchmark');
     if ($native) {
         $request->transport(HttpTransport::Swoole);
     }
     $request->withOptions(['verify' => $options['ca'] ?? true, 'proxy' => '']);
-};
 
-$send = static function (int $index) use ($gateway, $factory, $ssr, $native, $truncated, $page, $configure, $endpoints, $sentry, $message, $copies, &$digest): ?string {
-    if ($ssr) {
-        $gateway->configureRequestUsing(static function (PendingRequest $request) use ($configure, &$response): void {
-            $configure($request);
-            $request->afterResponse(static function (Response $result) use (&$response): void {
-                $response = $result;
-            });
-        });
-        $rendered = $gateway->dispatch($page) ?? throw new RuntimeException('SSR failed.');
-        $body = $rendered->body;
-        if (! str_contains($body, '<main>' . $message . '</main>')) {
-            throw new RuntimeException('The page was not rendered.');
+    $url = $endpoints[$index % count($endpoints)];
+    try {
+        $response = $request->post($url . ($truncated ? '/truncated' : '/echo'), $page);
+    } catch (ConnectionException $exception) {
+        if (! $truncated) {
+            throw $exception;
         }
-    } else {
-        $request = $factory->connection('benchmark');
-        $configure($request);
-        $url = $endpoints[$index % count($endpoints)];
-        try {
-            $response = $request->post($url . ($truncated ? '/truncated' : '/echo'), $page);
-        } catch (ConnectionException $exception) {
-            if (! $truncated) {
-                throw $exception;
-            }
 
-            return null;
-        }
-        $body = $response->body();
-        if ($truncated || $body !== str_repeat($message, $copies)) {
-            throw new RuntimeException('Unexpected response body.');
-        }
+        return null;
+    }
+    $body = $response->body();
+    if ($truncated || $body !== str_repeat($message, $copies)) {
+        throw new RuntimeException('Unexpected response body.');
     }
 
     $digest ??= hash('xxh128', $body);

@@ -1,4 +1,0 @@
-/.phpunit.cache/
-/composer.lock
-/vendor/
-/storage/logs/*.log

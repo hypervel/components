@@ -16,9 +16,6 @@
 
 Many web applications require users to verify their email addresses before using the application. Rather than forcing you to re-implement this feature by hand for each application you create, Hypervel provides convenient built-in services for sending and verifying email verification requests.
 
-> [!NOTE]
-> Want to get started fast? Install one of the [Hypervel application starter kits](/docs/{{version}}/starter-kits) in a fresh Hypervel application. The starter kits will take care of scaffolding your entire authentication system, including email verification support.
-
 <a name="model-preparation"></a>
 ### Model Preparation
 
@@ -43,7 +40,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
 Once this interface has been added to your model, newly registered users will automatically be sent an email containing an email verification link. This happens seamlessly because Hypervel automatically registers the `Hypervel\Auth\Listeners\SendEmailVerificationNotification` [listener](/docs/{{version}}/events) for the `Hypervel\Auth\Events\Registered` event.
 
-If you are manually implementing registration within your application instead of using [a starter kit](/docs/{{version}}/starter-kits), you should ensure that you are dispatching the `Hypervel\Auth\Events\Registered` event after a user's registration is successful:
+After registering a user, dispatch the `Hypervel\Auth\Events\Registered` event.
 
 ```php
 use Hypervel\Auth\Events\Registered;
@@ -79,7 +76,7 @@ Route::get('/email/verify', function () {
 The route that returns the email verification notice should be named `verification.notice`. It is important that the route is assigned this exact name since the `verified` middleware [included with Hypervel](#protecting-routes) will automatically redirect to this route name if a user has not verified their email address.
 
 > [!NOTE]
-> When manually implementing email verification, you are required to define the contents of the verification notice view yourself. If you would like scaffolding that includes all necessary authentication and verification views, check out the [Hypervel application starter kits](/docs/{{version}}/starter-kits).
+> When manually implementing email verification, you are required to define the contents of the verification notice view yourself.
 
 <a name="the-email-verification-handler"></a>
 ### The Email Verification Handler

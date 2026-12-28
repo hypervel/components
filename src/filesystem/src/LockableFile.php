@@ -10,12 +10,14 @@ use RuntimeException;
 use Throwable;
 
 use function dirname;
+use function fclose;
 use function fflush;
 use function fread;
 use function fstat;
 use function ftruncate;
 use function fwrite;
 use function is_dir;
+use function mkdir;
 use function rewind;
 use function substr;
 
