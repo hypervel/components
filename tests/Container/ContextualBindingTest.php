@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Container\ContextualBindingTest;
 
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Tests\TestCase;
 
 class ContextualBindingTest extends TestCase
@@ -303,13 +304,12 @@ class ContextualBindingTest extends TestCase
         $this->assertInstanceOf(ContainerContextImplementationStubTwo::class, $resolvedInstance->stubs[1]);
     }
 
-    public function testContextualBindingWorksForVariadicDependenciesWithNothingBound(): void
+    public function testUnboundVariadicInterfaceFailsResolution(): void
     {
-        $container = new Container;
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('Target [' . IContainerContextContractStub::class . '] is not instantiable');
 
-        $resolvedInstance = $container->make(ContainerTestContextInjectVariadic::class);
-
-        $this->assertCount(0, $resolvedInstance->stubs);
+        (new Container)->make(ContainerTestContextInjectVariadic::class);
     }
 
     public function testContextualBindingWorksForVariadicAfterNonVariadicDependencies(): void
@@ -330,9 +330,10 @@ class ContextualBindingTest extends TestCase
         $this->assertInstanceOf(ContainerContextImplementationStubTwo::class, $resolvedInstance->stubs[1]);
     }
 
-    public function testContextualBindingWorksForVariadicAfterNonVariadicDependenciesWithNothingBound(): void
+    public function testExplicitEmptyVariadicAfterNonVariadicDependencies(): void
     {
         $container = new Container;
+        $container->when(ContainerTestContextInjectVariadicAfterNonVariadic::class)->needs(IContainerContextContractStub::class)->give([]);
 
         $resolvedInstance = $container->make(ContainerTestContextInjectVariadicAfterNonVariadic::class);
 

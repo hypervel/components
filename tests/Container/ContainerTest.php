@@ -524,11 +524,12 @@ class ContainerTest extends TestCase
         $this->assertInstanceOf(ContainerConcreteStub::class, $resolved->dependencies[0]);
     }
 
-    public function testUnboundAbstractVariadicDoesNotResolveItsScopedConstructorDependencies(): void
+    public function testUnboundAbstractVariadicReportsTheMissingBindingBeforeItsConstructorScope(): void
     {
-        $consumer = (new Container)->make(ContainerPluginConsumer::class);
+        $this->expectException(BindingResolutionException::class);
+        $this->expectExceptionMessage('Target [' . ContainerPlugin::class . '] is not instantiable while building [' . ContainerPluginConsumer::class . ']');
 
-        $this->assertSame([], $consumer->plugins);
+        (new Container)->make(ContainerPluginConsumer::class);
     }
 
     public function testVariadicDependencyPropagatesABrokenBinding(): void
@@ -3066,18 +3067,14 @@ class ContainerScopedDependencyConsumer
     }
 }
 
-abstract class ContainerPlugin extends ContainerScopedDependencyConsumer
+abstract class ContainerPlugin extends ContainerExecutionScopedConsumer
 {
 }
 
 class ContainerPluginConsumer
 {
-    /** @var list<ContainerPlugin> */
-    public array $plugins;
-
     public function __construct(ContainerPlugin ...$plugins)
     {
-        $this->plugins = $plugins;
     }
 }
 

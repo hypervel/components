@@ -18,9 +18,10 @@ class ContainerResolveNonInstantiableTest extends TestCase
         $this->assertSame(42, $object->i);
     }
 
-    public function testResolvingNonInstantiableWithVariadicRemovesWiths(): void
+    public function testEmptyVariadicPreservesParentParameterOverrides(): void
     {
         $container = new Container;
+        $container->when(ChildClass::class)->needs(TestInterface::class)->give([]);
         $parent = $container->make(VariadicParentClass::class, ['i' => 42]);
 
         $this->assertCount(0, $parent->child->objects);

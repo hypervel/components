@@ -2256,12 +2256,14 @@ class Container implements ContainerContract
             }
         }
 
+        $isInstantiable = $reflector->isInstantiable();
+
         return new BuildRecipe(
-            isInstantiable: $reflector->isInstantiable(),
+            isInstantiable: $isInstantiable,
             hasConstructor: true,
             classAttributes: $classAttributes,
             parameters: $parameters,
-            executionScoped: $executionScopedParameter !== null && ! is_a($concrete, Transient::class, true),
+            executionScoped: $isInstantiable && $executionScopedParameter !== null && ! is_a($concrete, Transient::class, true),
             selfBuilding: $selfBuilding,
             onlyClassDependencies: $onlyClassDependencies,
             executionScopedParameter: $executionScopedParameter,
@@ -2619,16 +2621,7 @@ class Container implements ContainerContract
             return array_map(fn ($abstract) => $this->resolve($abstract), $concrete);
         }
 
-        try {
-            return $this->make($className);
-        } catch (NotInstantiableException $exception) {
-            // Only an unbound variadic type means no arguments. A broken binding must fail.
-            if ($exception->concrete !== $className || $this->hasBindingFor($className)) {
-                throw $exception;
-            }
-
-            return [];
-        }
+        return $this->make($className);
     }
 
     /**
@@ -2702,7 +2695,7 @@ class Container implements ContainerContract
             $message = "Target [{$concrete}] is not instantiable.";
         }
 
-        throw new NotInstantiableException($concrete, $message . (static::RESOLUTION_HINTS[$concrete] ?? ''));
+        throw new BindingResolutionException($message . (static::RESOLUTION_HINTS[$concrete] ?? ''));
     }
 
     /**

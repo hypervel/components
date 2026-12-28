@@ -691,7 +691,7 @@ $this->app->when(Firewall::class)
     ]);
 ```
 
-An unbound interface or abstract class supplies no variadic arguments. If a binding or a dependency fails to resolve, the exception propagates.
+The container resolves a class-typed variadic like any other dependency. A concrete class can supply one instance. An unbound interface or abstract class throws a `BindingResolutionException`, so forgetting to register filters cannot silently disable them all. Use `give([])` to supply an empty list explicitly.
 
 <a name="variadic-tag-dependencies"></a>
 #### Variadic Tag Dependencies
