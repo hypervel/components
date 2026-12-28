@@ -176,7 +176,16 @@ To use a single local test database, replace `all` with `sqlite`, `pgsql`, `mysq
 
 Each driver runs the shared tests in `tests/Integration/Database/` and directly under `tests/Integration/<Package>/Database/`, plus the matching `MySql/`, `MariaDb/`, `Postgres/` or `Sqlite/` subdirectory of each.
 
-Configure the Redis test environment variables (see `.env.example`). Run `bin/run-redis-tests.sh standalone` for Redis or Valkey, or `bin/run-redis-tests.sh cluster` for Redis Cluster. Both modes discover `tests/Integration/<Package>/Redis/` and accept test runner options such as `--filter=RedisSharedStateTest`.
+Run `bin/run-redis-tests.sh --isolated redis` for Redis, replacing `redis` with `valkey` or `cluster` for the other backends. Full runs discover `tests/Integration/<Package>/Redis/` automatically. For a filter, name one suite directory and use `--option=value`. A filter that matches nothing fails.
+
+```shell
+bin/run-redis-tests.sh --isolated redis tests/Integration/Reverb/Redis --filter=RedisSharedStateTest
+bin/run-redis-tests.sh --isolated cluster tests/Integration/Redis --filter=RedisClusterIntegrationTest
+```
+
+Cache, Horizon and Queue run as whole integration directories. Standalone runs also include `tests/Permission`. To use a configured test server, replace `--isolated redis` with `standalone` or `--isolated cluster` with `cluster`. Use disposable databases only. These tests flush data.
+
+Run `bin/run-server-tests.sh engine`, `reverb` or `grpc` to start the servers and run their tests on a private network. Append ParaTest options to narrow the run, for example `bin/run-server-tests.sh engine --filter=MutualTlsTest`. Reverb includes Redis. gRPC always runs the Go client against both plaintext and TLS servers.
 
 Do not disable checks, skip affected tests, or weaken assertions to make a pull request pass.
 

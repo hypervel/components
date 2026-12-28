@@ -16,6 +16,10 @@ To run a single test class: `./vendor/bin/phpunit --no-progress path/to/TestClas
 
 For portable database changes, run `bin/run-database-tests.sh all` after `composer install`. Docker Compose runs all four suites in isolation using the CI image. A filter must match tests on every driver. For one driver, replace `all` with `--isolated pgsql` (or `sqlite`, `mysql`, `mariadb`). Omit `--isolated` to use the configured host database.
 
+Run `bin/run-redis-tests.sh --isolated redis`, `--isolated valkey` or `--isolated cluster`. Scope runner options to one suite, e.g. `bin/run-redis-tests.sh --isolated redis tests/Integration/Cache --filter=RedisCacheLockTest`. Use `--option=value`. Cluster runs serially and limits `tests/Integration/Redis` to supported files.
+
+Run `bin/run-server-tests.sh engine`, `reverb` or `grpc` with optional ParaTest arguments. The Engine suite also covers HttpServer, OpenTelemetry’s server tests and Saloon. Reverb gets its own Redis. gRPC builds and checks both Go peers, including TLS.
+
 Run `bin/run-ssh-tests.sh` or `bin/run-clickhouse-tests.sh single` for isolated service tests. Use `bin/run-clickhouse-tests.sh cluster` for replication, failover and Kafka. The cluster suite needs the host Docker socket to restart nodes. Append ParaTest options to narrow a run, e.g. `bin/run-clickhouse-tests.sh cluster --filter=RoutingTest`. See the [SSH](../../tests/Integration/Ssh/Fixtures/README.md) and [ClickHouse](../../tests/Integration/ClickHouse/Fixtures/README.md) fixtures for host access.
 
 The analyzer tests in `tests/PHPStan` run as a separate suite: use `composer test:phpstan`, or `./vendor/bin/phpunit -c phpunit.phpstan.xml.dist --no-progress path/to/TestClass.php` for a single class.
@@ -313,7 +317,7 @@ Tests requiring separately configured services or public APIs go in `tests/Integ
 
 **Optimize integration tests for parallel testing** — ParaTest runs tests concurrently. Use `RefreshDatabase` by default and `DatabaseTruncation` when transaction depth zero is required; reserve `DatabaseMigrations` for migration behavior or a genuinely fresh migrated schema/baseline. Set up only the tables and services each test needs. Keep database cases in one data-provider test when splitting them would make schema setup compete. Load the full schema only when testing migrations or schema parity; do not hide avoidable slowness with longer timeouts.
 
-For service suites outside the directory conventions above, register new test directories in the matching workflow or the runner script it calls. The service trait handles isolation and skips. CI discovers tests by their paths.
+For service suites outside the directory conventions above, register new directories in the matching workflow, runner or named PHPUnit suite. The service trait handles isolation and skips.
 
 #### External service test traits
 
