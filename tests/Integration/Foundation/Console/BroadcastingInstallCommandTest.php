@@ -57,7 +57,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
      *
      * @var list<string>
      */
-    private array $createdFiles = [];
+    private array $createdFiles;
 
     /**
      * Original .env content (null if .env didn't exist before the test).
@@ -81,7 +81,11 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         TestableBroadcastingInstallCommand::$composerRequireCalls = [];
 
-        $this->app->singleton(BroadcastingInstallCommand::class, TestableBroadcastingInstallCommand::class);
+        $this->createdFiles = [
+            $this->app->configPath('broadcasting.php'),
+            $this->app->basePath('routes/channels.php'),
+            $this->app->resourcePath('js/echo.js'),
+        ];
 
         // Ensure routes/ directory exists.
         if (! is_dir($this->app->basePath('routes'))) {
@@ -130,14 +134,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             $actions[] = fn () => $files->replace($envPath, $this->originalEnvContent);
         }
 
-        $broadcastingConfig = $this->app->configPath('broadcasting.php');
-
-        $actions[] = static function () use ($broadcastingConfig, $files): void {
-            if ($files->isFile($broadcastingConfig) && ! $files->delete($broadcastingConfig)) {
-                throw new RuntimeException("Unable to delete the owned broadcasting config file [{$broadcastingConfig}].");
-            }
-        };
-
         foreach ($this->createdFiles as $file) {
             $actions[] = static function () use ($file, $files): void {
                 if ($files->isFile($file) && ! $files->delete($file)) {
@@ -156,12 +152,12 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->expectsOutputToContain("Published 'channels' route file.")
             ->assertSuccessful();
 
+        $this->assertFileExists($this->app->configPath('broadcasting.php'));
         $this->assertFileExists($channelsPath);
 
         $contents = file_get_contents($channelsPath);
@@ -174,7 +170,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
 
         file_put_contents($channelsPath, '<?php // existing');
 
@@ -189,16 +184,20 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
+        $configPath = $this->app->configPath('broadcasting.php');
+        $config = "<?php return ['default' => 'log'];";
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
 
+        file_put_contents($configPath, $config);
         file_put_contents($channelsPath, '<?php // existing');
         chmod($channelsPath, 0640);
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true, '--force' => true])
             ->expectsOutputToContain("Published 'channels' route file.")
+            ->doesntExpectOutputToContain("The 'broadcasting' configuration file already exists.")
             ->assertSuccessful();
 
+        $this->assertSame($config, file_get_contents($configPath));
         $contents = file_get_contents($channelsPath);
         $this->assertStringContainsString('Hypervel\Support\Facades\Broadcast', $contents);
         $this->assertSame(0640, fileperms($channelsPath) & 0777);
@@ -207,8 +206,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testInsertsChannelsLineInBootstrapFile(): void
     {
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->assertSuccessful();
@@ -226,8 +223,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testUncommentsChannelsLineWhenCommentedOut(): void
     {
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
 
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
@@ -247,8 +242,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         // Write a bootstrap with withRouting but no commands: line.
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
@@ -267,8 +260,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         $bootstrapPath = $this->app->bootstrapPath('app.php');
         file_put_contents($bootstrapPath, $this->skeletonBootstrapFixtureWithoutRouting());
 
@@ -283,8 +274,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->assertSuccessful();
 
@@ -296,10 +285,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         $echoJsPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $echoJsPath;
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->assertSuccessful();
@@ -313,10 +299,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         $echoJsPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $echoJsPath;
 
         // Pusher is already installed (InstalledVersions returns true), so
         // installDriverPackages() skips. collectPusherConfig() prompts for credentials.
@@ -336,10 +319,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-
         $echoJsPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $echoJsPath;
 
         // Ably is already installed. collectAblyConfig() prompts for key.
         $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true])
@@ -356,9 +336,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
-
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->assertSuccessful();
 
@@ -369,9 +346,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testDoesNotDuplicateEchoImport(): void
     {
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
         // Pre-populate app.js with the echo import already present.
         file_put_contents(
@@ -391,9 +365,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
-
         // Create a package.json that declares Vue as a dependency.
         $packageJsonPath = $this->app->basePath('package.json');
         file_put_contents($packageJsonPath, json_encode(['dependencies' => ['vue' => '^3.0']]));
@@ -412,8 +383,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testInjectsEchoConfigIntoReactAppJsx(): void
     {
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
 
         // Create a package.json that declares React as a dependency.
         $packageJsonPath = $this->app->basePath('package.json');
@@ -445,10 +414,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
     public function testInstallsReverbPackageAndRunsInstall(): void
     {
+        $this->app->singleton(BroadcastingInstallCommand::class, TestableBroadcastingInstallCommand::class);
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
         // --reverb WITHOUT --without-reverb: triggers the Reverb install prompt.
         $this->withoutInstalledReverb(function (): void {
@@ -477,12 +444,11 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
     public function testInstalledReverbSkipsComposerAndRunsReverbInstall(): void
     {
+        $this->app->singleton(BroadcastingInstallCommand::class, TestableBroadcastingInstallCommand::class);
         Process::fake();
 
         $envPath = $this->app->basePath('.env');
         $initialEnv = file_get_contents($envPath);
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
             ->assertSuccessful();
@@ -498,9 +464,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
-
         // --without-node should not prompt. If it does, the test fails with "unexpected question".
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
             ->assertSuccessful();
@@ -514,9 +477,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             $this->app->basePath('.env'),
             'APP_NAME=Hypervel' . PHP_EOL . 'BROADCAST_CONNECTION=log' . PHP_EOL . PHP_EOL . 'VITE_APP_NAME="${APP_NAME}"' . PHP_EOL
         );
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
         $this->artisan('install:broadcasting', ['--pusher' => true, '--without-node' => true])
             ->expectsQuestion('Pusher App ID', 'my-app-id')
@@ -551,9 +511,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $environmentFile;
         file_put_contents($environmentFile, 'BROADCAST_CONNECTION=log' . PHP_EOL);
 
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
-
         $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true])
             ->expectsQuestion('Ably Key', 'abc123:public456')
             ->assertSuccessful();
@@ -570,7 +527,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
         $tester = $this->commandTester(new FailingConfigBroadcastingInstallCommand);
 
         try {
@@ -590,7 +546,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
         file_put_contents($channelsPath, 'existing route');
         $source = dirname((new ReflectionClass(BroadcastingInstallCommand::class))->getFileName())
             . '/stubs/broadcasting-routes.stub';
@@ -621,7 +576,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $channelsPath = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $channelsPath;
         file_put_contents($channelsPath, 'existing route');
         chmod($channelsPath, 0640);
         $files = Double::for(new Filesystem)->passthru();
@@ -659,7 +613,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $envPath = $this->app->basePath('.env');
         $originalAppJs = file_get_contents($appJsPath);
         $originalEnv = file_get_contents($envPath);
-        $this->createdFiles[] = $channelsPath;
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$bootstrapPath}].");
         $files->allows('get')->with($bootstrapPath)->throws($readException);
@@ -690,7 +643,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapPermissions = fileperms($bootstrapPath) & 0777;
         $appJsContent = file_get_contents($appJsPath);
         $envContent = file_get_contents($envPath);
-        $this->createdFiles[] = $channelsPath;
         $files = Double::for(new Filesystem)->passthru();
         $publicationException = new RuntimeException('Unable to update the application bootstrap file.');
         $files->allows('replace')
@@ -720,12 +672,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $channelsPath = $this->app->basePath('routes/channels.php');
         $echoPath = $this->app->resourcePath('js/echo.js');
         $source = dirname((new ReflectionClass(BroadcastingInstallCommand::class))->getFileName())
             . '/stubs/echo-js-reverb.stub';
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
         $files = Double::for(new Filesystem)->passthru();
         $readException = new FileNotFoundException("File does not exist at path [{$source}].");
         $files->allows('get')->with($source)->throws($readException);
@@ -746,11 +695,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $channelsPath = $this->app->basePath('routes/channels.php');
-        $echoPath = $this->app->resourcePath('js/echo.js');
         $appJsPath = $this->app->resourcePath('js/app.js');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
         file_put_contents($appJsPath, '// existing app script' . PHP_EOL);
         chmod($appJsPath, 0640);
         $files = Double::for(new Filesystem)->passthru();
@@ -776,11 +721,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     {
         Process::fake();
 
-        $channelsPath = $this->app->basePath('routes/channels.php');
         $echoPath = $this->app->resourcePath('js/echo.js');
         $packageJsonPath = $this->app->basePath('package.json');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
         $this->createdFiles[] = $packageJsonPath;
         file_put_contents($packageJsonPath, '{invalid json');
         $tester = $this->commandTester(new TestableBroadcastingInstallCommand);
@@ -802,10 +744,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $envPath = $this->app->basePath('.env');
         $initialEnv = file_get_contents($envPath);
-        $channelsPath = $this->app->basePath('routes/channels.php');
         $echoPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
         $tester = $this->commandTester(new TestableBroadcastingInstallCommand);
         $tester->setInputs(['yes']);
 
@@ -833,8 +772,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         file_put_contents($environmentFile, $initialEnv);
 
         $echoPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $echoPath;
 
         $directory = ParallelTesting::tempDir('BroadcastingInstallCommandComposerFailure');
         $files = new Filesystem;
@@ -867,10 +804,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
     public function testDecliningReverbInstallationStillSelectsReverbDriver(): void
     {
+        $this->app->singleton(BroadcastingInstallCommand::class, TestableBroadcastingInstallCommand::class);
         Process::fake();
-
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
 
         $this->withoutInstalledReverb(function (): void {
             $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
@@ -893,11 +828,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             'yarn --version' => Process::result($yarnVersion . PHP_EOL),
             '*' => Process::result(),
         ]);
-
-        $channelsPath = $this->app->basePath('routes/channels.php');
-        $echoPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
 
         if ($lockFile !== null) {
             $lockPath = $this->app->basePath($lockFile);
@@ -968,11 +898,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             '*' => Process::result(),
         ]);
 
-        $channelsPath = $this->app->basePath('routes/channels.php');
-        $echoPath = $this->app->resourcePath('js/echo.js');
         $lockPath = $this->app->basePath('yarn.lock');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
         $this->createdFiles[] = $lockPath;
         file_put_contents($lockPath, '');
         $tester = $this->commandTester(new TestableBroadcastingInstallCommand);
@@ -1000,11 +926,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             'yarn --version' => Process::result($yarnVersion . PHP_EOL),
             '*' => Process::result(exitCode: 1),
         ]);
-
-        $channelsPath = $this->app->basePath('routes/channels.php');
-        $echoPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $channelsPath;
-        $this->createdFiles[] = $echoPath;
 
         if ($lockFile !== null) {
             $lockPath = $this->app->basePath($lockFile);
@@ -1048,9 +969,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testInstallsMercureConfiguration(string $publicUrl, bool $plainHttp): void
     {
         Process::fake();
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
         $echoPath = $this->app->resourcePath('js/echo.js');
-        $this->createdFiles[] = $echoPath;
         $tester = $this->commandTester(new TestableBroadcastingInstallCommand);
         $tester->setInputs(['http://hub.internal/.well-known/mercure', $publicUrl, '', 'yes']);
 
@@ -1081,8 +1000,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testPretendPrintsDependencyCommandsWithoutInstalling(): void
     {
         Process::fake();
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
         $directory = ParallelTesting::tempDir('BroadcastingInstallCommandComposerPretend');
         $files = new Filesystem;
         $files->ensureDirectoryExists($directory);
@@ -1110,8 +1027,6 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
     public function testDriverPackagesSkipOnlyInstalledUnconstrainedPackagesAndKeepVersionConstraints(): void
     {
         Process::fake();
-        $this->createdFiles[] = $this->app->basePath('routes/channels.php');
-        $this->createdFiles[] = $this->app->resourcePath('js/echo.js');
         $command = new class extends TestableBroadcastingInstallCommand {
             /**
              * Packages covering installed and missing dependencies, with and without constraints.
