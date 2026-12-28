@@ -14,7 +14,9 @@ ParaTest defaults to the machine CPU count when no process count is specified. R
 
 To run a single test class: `./vendor/bin/phpunit --no-progress path/to/TestClass.php`.
 
-For portable database changes, run `bin/run-database-tests.sh all` after `composer install`. Docker Compose starts isolated databases and runs the four suites in the CI image. Pass ParaTest options such as `-p 3 --filter=SchemaBuilderTest` to narrow every suite. To run against one configured test database, replace `all` with `sqlite`, `pgsql`, `mysql` or `mariadb`.
+For portable database changes, run `bin/run-database-tests.sh all` after `composer install`. Docker Compose runs all four suites in isolation using the CI image. A filter must match tests on every driver. For one driver, replace `all` with `--isolated pgsql` (or `sqlite`, `mysql`, `mariadb`). Omit `--isolated` to use the configured host database.
+
+Run `bin/run-ssh-tests.sh` or `bin/run-clickhouse-tests.sh single` for isolated service tests. Use `bin/run-clickhouse-tests.sh cluster` for replication, failover and Kafka. The cluster suite needs the host Docker socket to restart nodes. Append ParaTest options to narrow a run, e.g. `bin/run-clickhouse-tests.sh cluster --filter=RoutingTest`. See the [SSH](../../tests/Integration/Ssh/Fixtures/README.md) and [ClickHouse](../../tests/Integration/ClickHouse/Fixtures/README.md) fixtures for host access.
 
 The analyzer tests in `tests/PHPStan` run as a separate suite: use `composer test:phpstan`, or `./vendor/bin/phpunit -c phpunit.phpstan.xml.dist --no-progress path/to/TestClass.php` for a single class.
 

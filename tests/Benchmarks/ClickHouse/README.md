@@ -19,11 +19,13 @@ Use `--scenarios=result,compile-tenant` to select cases and `--json` for a machi
 The [benchmark script](benchmark.php) creates and drops its own randomly named database and requires access to the local Docker socket for container CPU and memory readings. Run it only against a dedicated disposable service on an idle machine, with no tests or other benchmarks competing for that service. Run these commands from the Components repository root:
 
 ```sh
-docker compose --project-name hypervel-clickhouse-benchmark --file tests/Integration/ClickHouse/Fixtures/compose.yml --profile single up --detach --wait --wait-timeout 120
+export COMPOSE_PROJECT_NAME=hypervel-clickhouse-benchmark-$$
+export COMPOSE_FILE=tests/Integration/ClickHouse/Fixtures/compose.yml:tests/Integration/ClickHouse/Fixtures/compose.host.yml
+docker compose --profile single up --detach --wait --wait-timeout 120
 
 export CLICKHOUSE_HOSTS=127.0.0.1 CLICKHOUSE_PORT=18123
 export CLICKHOUSE_USERNAME=hypervel CLICKHOUSE_PASSWORD=password
-export CLICKHOUSE_BENCHMARK_CONTAINER=$(docker compose --project-name hypervel-clickhouse-benchmark --file tests/Integration/ClickHouse/Fixtures/compose.yml --profile single ps --quiet clickhouse)
+export CLICKHOUSE_BENCHMARK_CONTAINER=$(docker compose --profile single ps --quiet clickhouse)
 
 php tests/Benchmarks/ClickHouse/benchmark.php streamed complex 10000 4 20
 php tests/Benchmarks/ClickHouse/benchmark.php raw-streamed complex 10000 4 20
@@ -36,7 +38,7 @@ php tests/Benchmarks/ClickHouse/benchmark.php sync binary 1000 4 30
 php tests/Benchmarks/ClickHouse/benchmark.php parquet scalar 10000 4 30
 php tests/Benchmarks/ClickHouse/benchmark.php parquet-uncompressed scalar 10000 4 30
 
-docker compose --project-name hypervel-clickhouse-benchmark --file tests/Integration/ClickHouse/Fixtures/compose.yml --profile single down --volumes
+docker compose --profile single down --volumes
 ```
 
 Arguments are `mode`, `shape`, `rows`, `concurrency`, and `operations`.
