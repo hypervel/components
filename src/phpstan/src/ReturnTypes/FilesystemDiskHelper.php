@@ -202,12 +202,14 @@ class FilesystemDiskHelper
                 $this->overrides($managerReflection, 'callCustomCreator') => $this->getReturnType($managerReflection, 'callCustomCreator'),
                 default => $this->closureTypeFactory->fromClosureObject($facts['creator'])->getReturnType(),
             };
+        } elseif ($driver === 's3' || $driver === 'gcs') {
+            $type = $this->getReturnType($managerReflection, 'createClientPooledDisk');
         } else {
             $method = match ($driver) {
-                's3', 'gcs' => 'createClientPooledDisk',
-                'ftp', 'sftp' => 'createDriverPooledDisk',
-                'local' => $facts['poolable'] ? 'createDriverPooledDisk' : 'createLocalDriver',
-                'read-through' => $facts['poolable'] ? 'createDriverPooledDisk' : 'createReadThroughDriver',
+                'local' => 'createLocalDriver',
+                'read-through' => 'createReadThroughDriver',
+                'ftp' => 'createFtpDriver',
+                'sftp' => 'createSftpDriver',
                 default => null,
             };
 
@@ -215,7 +217,7 @@ class FilesystemDiskHelper
                 return null;
             }
 
-            $type = $this->getReturnType($managerReflection, $method);
+            $type = $this->getReturnType($managerReflection, $facts['poolable'] ? 'createDriverPooledDisk' : $method);
         }
 
         // disk() keeps returning a disk it already resolved or was given through set() or a fake.
