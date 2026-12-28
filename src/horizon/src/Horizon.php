@@ -36,11 +36,6 @@ class Horizon
     public static ?string $slackChannel = null;
 
     /**
-     * The SMS notifications phone number.
-     */
-    public static ?string $smsNumber = null;
-
-    /**
      * The email address for notifications.
      */
     public static ?string $email = null;
@@ -213,20 +208,6 @@ class Horizon
     }
 
     /**
-     * Specify the phone number to which SMS notifications should be routed.
-     *
-     * The number persists in a static property for the worker lifetime
-     * and is used by every Horizon notification dispatch.
-     */
-    #[BootOnly]
-    public static function routeSmsNotificationsTo(string $number): static
-    {
-        static::$smsNumber = $number;
-
-        return new static;
-    }
-
-    /**
      * Set the CSP nonce to use for style and script tags.
      *
      * Call this from request middleware so the nonce is isolated to the
@@ -287,7 +268,6 @@ class Horizon
         static::$authUsing = null;
         static::$slackWebhookUrl = null;
         static::$slackChannel = null;
-        static::$smsNumber = null;
         static::$email = null;
         static::$tenancyIntegration = null;
     }
