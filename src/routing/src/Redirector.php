@@ -75,6 +75,8 @@ class Redirector
 
         if ($intended !== null) {
             $this->setIntendedUrl($intended);
+        } else {
+            $this->session->forget('url.intended');
         }
 
         return $this->to($path, $status, $headers, $secure);
