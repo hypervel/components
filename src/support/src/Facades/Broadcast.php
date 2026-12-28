@@ -41,6 +41,7 @@ use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
  * @method static void broadcast(array<array-key, \Hypervel\Broadcasting\Channel|string> $channels, string $event, array<array-key, mixed> $payload = [])
  * @method static \Hypervel\Broadcasting\Broadcasters\Broadcaster channel(\Hypervel\Contracts\Broadcasting\HasBroadcastChannel|string $channel, callable|string $callback, array<string, mixed> $options = [])
  * @method static \Closure|null channelFormatter()
+ * @method static void flushState()
  * @method static void formatChannelsUsing(\Closure|null $callback)
  * @method static \Hypervel\Support\Collection<string, callable|string> getChannels()
  * @method static array<string, callable|string> globalChannels()

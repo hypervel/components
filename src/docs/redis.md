@@ -446,7 +446,7 @@ Redis::listenForFailures(function (CommandFailed $event): void {
 
 Listening for a failure does not suppress the command's exception. You may also use `Redis::listen` to register a callback that receives a `Hypervel\Redis\Events\CommandExecuted` event after each successful command.
 
-If you cancel a coroutine without asking Swoole to throw an exception, a Redis command waiting for a reply may throw its original `RedisException`. In that case, failure listeners receive the exception as well.
+When Hypervel detects that a coroutine was canceled while waiting for a Redis reply, it throws a `Swoole\Coroutine\CanceledException` without calling the command's success or failure listeners. This also applies when you cancel the coroutine without asking Swoole to throw an exception.
 
 <a name="holding-a-pooled-connection"></a>
 #### Holding a Pooled Connection

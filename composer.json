@@ -41,7 +41,7 @@
         "ext-session": "*",
         "ext-simplexml": "*",
         "ext-sockets": "*",
-        "ext-swoole": "^6.3.2-stable",
+        "ext-swoole": "^6.3.3-stable",
         "ext-tokenizer": "*",
         "composer-runtime-api": "^2.2",
         "aws/aws-sdk-php": "^3.322.9",

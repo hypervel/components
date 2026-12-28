@@ -483,7 +483,7 @@ class SwooleHandler
     }
 
     /**
-     * Check Swoole's build because 6.3.2 omits the zstd capability constant.
+     * Check for zstd support even when Swoole omits the capability constant.
      */
     private function supportsZstd(): bool
     {
