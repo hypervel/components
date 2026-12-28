@@ -524,6 +524,13 @@ class ContainerTest extends TestCase
         $this->assertInstanceOf(ContainerConcreteStub::class, $resolved->dependencies[0]);
     }
 
+    public function testUnboundAbstractVariadicDoesNotResolveItsScopedConstructorDependencies(): void
+    {
+        $consumer = (new Container)->make(ContainerPluginConsumer::class);
+
+        $this->assertSame([], $consumer->plugins);
+    }
+
     public function testVariadicDependencyPropagatesABrokenBinding(): void
     {
         $container = new Container;
@@ -3056,6 +3063,21 @@ class ContainerScopedDependencyConsumer
      */
     public function __construct(public readonly ContainerScopedAttribute $dependency)
     {
+    }
+}
+
+abstract class ContainerPlugin extends ContainerScopedDependencyConsumer
+{
+}
+
+class ContainerPluginConsumer
+{
+    /** @var list<ContainerPlugin> */
+    public array $plugins;
+
+    public function __construct(ContainerPlugin ...$plugins)
+    {
+        $this->plugins = $plugins;
     }
 }
 
