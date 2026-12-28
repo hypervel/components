@@ -336,7 +336,7 @@ Any other value is rejected. Explicitly requesting pooling for a transport that 
 
 For a pooled mailer, `getSymfonyTransport()` returns a `TransportPoolProxy`. To inspect a concrete transport, build a separate mailer with `Mail::build()` and omit `pool`. Keep that mailer local to the operation.
 
-Use exact, case-sensitive transport names. In named mailers, `Mail::build()` and `Mail::createSymfonyTransport()`, a configured `url` selects the transport by scheme and overrides matching settings such as the host and port. Use a separate option such as `endpoint` for a custom driver's service URL.
+Use exact, case-sensitive transport names. Built-in mailers reject the `url` key. If your provider supplies an SMTP URL, set `transport` to `smtp` and supply `scheme`, `host`, `port`, `username` and `password` separately. Only custom transports registered with `Mail::extend()` can define their own `url` option.
 
 Pool identity is derived from the transport's resolved construction input, including fallback credentials from `config/services.php`. Equivalent named mailers and explicitly pooled equivalent mailers created through `Mail::build()` converge on one pool. Credential changes create a different identity. Failover and round-robin identities include each resolved child transport in order, so changing a child or its credentials also changes the composite pool.
 

@@ -542,17 +542,16 @@ class RequiredConfigurationValuesAreSetTest extends TestCase
     }
 
     /**
-     * Provide mail URLs and transport-specific credential precedence.
+     * Provide mailer configurations and transport-specific credential precedence.
      */
     public static function effectiveMailerConfigurations(): array
     {
         return [
-            'SMTP URL supplies transport and host' => [['url' => 'smtp://mail.example.test:587'], [], 'pass', null],
-            'URL overrides wrapper transport' => [['transport' => 'failover', 'url' => 'smtp://mail.example.test', 'mailers' => ['missing']], [], 'pass', null],
+            'URL alone cannot select a transport' => [['url' => 'smtp://mail.example.test:587'], [], 'fail', 'mail.mailers.selected.transport'],
+            'SMTP host' => [['transport' => 'smtp', 'host' => 'mail.example.test'], [], 'pass', null],
             'undefined failover child preserves other missing credentials' => [['transport' => 'failover', 'mailers' => ['missing', 'postmark']], [], 'fail', ['mail.mailers.missing', 'services.postmark.key']],
             'blank child alongside a valid mailer' => [['transport' => 'failover', 'mailers' => ['log', '']], [], 'fail', 'mail.mailers.selected.mailers'],
             'cycle alongside a valid mailer' => [['transport' => 'roundrobin', 'mailers' => ['selected', 'log']], [], 'fail', 'mail.mailers.selected.mailers'],
-            'URL query overrides an existing host' => [['transport' => 'smtp', 'host' => 'original', 'url' => 'smtp://mail.example.test?host='], [], 'fail', 'mail.mailers.selected.host'],
             'Resend mailer key' => [['transport' => 'resend', 'key' => 'key'], [], 'pass', null],
             'Resend null falls back' => [['transport' => 'resend', 'key' => null], ['resend' => ['key' => 'service-key']], 'pass', null],
             'Resend empty override' => [['transport' => 'resend', 'key' => ''], ['resend' => ['key' => 'service-key']], 'fail', 'mail.mailers.selected.key'],

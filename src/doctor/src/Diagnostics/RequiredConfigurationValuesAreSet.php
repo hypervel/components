@@ -304,11 +304,11 @@ class RequiredConfigurationValuesAreSet extends Diagnostic
      */
     private function missingMailerValues(string $mailer, array $ancestors = []): array
     {
-        $configuration = ActiveDrivers::mailerConfiguration($mailer);
         $prefix = "mail.mailers.{$mailer}";
+        $configuration = Configured::array($prefix);
         $transport = $configuration['transport'] ?? null;
         if (! is_string($transport) || trim($transport) === '') {
-            $key = Configured::array($prefix) === null ? $prefix : "{$prefix}.transport";
+            $key = $configuration === null ? $prefix : "{$prefix}.transport";
             return [$key => 'mailer'];
         }
 

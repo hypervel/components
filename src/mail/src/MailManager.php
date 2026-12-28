@@ -28,7 +28,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Aws\SerializedCredentialProvider;
-use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -207,7 +206,7 @@ class MailManager implements FactoryContract
         $mailer = new Mailer(
             $config['name'] ?? 'ondemand',
             $views,
-            $this->createMailerTransport($this->resolveTransportUrl($config)),
+            $this->createMailerTransport($config),
             $events
         );
 
@@ -230,7 +229,7 @@ class MailManager implements FactoryContract
     public function createSymfonyTransport(#[SensitiveParameter] array $config): TransportInterface
     {
         return $this->createSymfonyTransportFromConstructionConfig(
-            $this->transportConstructionConfig($this->resolveTransportUrl($config))
+            $this->transportConstructionConfig($config)
         );
     }
 
@@ -353,18 +352,21 @@ class MailManager implements FactoryContract
     {
         $transport = $config['transport'] ?? null;
 
-        if (! is_string($transport) || trim($transport) === '') {
-            $this->unsupportedTransport($transport);
+        if (is_string($transport) && isset($this->customCreators[$transport])) {
+            // @phpstan-ignore return.type (removing pool preserves the registered transport name)
+            return Arr::except($config, ['pool']);
         }
 
-        if (isset($this->customCreators[$transport])) {
-            // @phpstan-ignore return.type (the transport name was validated above)
-            return Arr::except($config, ['pool']);
+        if (array_key_exists('url', $config)) {
+            throw new InvalidArgumentException(
+                'Only a custom mail transport registered with Mail::extend() can use [url]. '
+                . 'Set [transport] and its options directly. For SMTP, use [host], [port], [username] and [password].'
+            );
         }
 
         $config = Arr::except($config, self::TRANSPORT_PRESENTATION_KEYS);
 
-        // @phpstan-ignore return.type (the transport name was validated above)
+        // @phpstan-ignore return.type (the match accepts only known transport names)
         return match ($transport) {
             'sendmail' => [
                 'transport' => $transport,
@@ -785,23 +787,7 @@ class MailManager implements FactoryContract
      */
     protected function getConfig(string $name): ?array
     {
-        $config = $this->config->nullableArray("mail.mailers.{$name}", null);
-
-        return $config === null ? null : $this->resolveTransportUrl($config);
-    }
-
-    /**
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    private function resolveTransportUrl(#[SensitiveParameter] array $config): array
-    {
-        if (isset($config['url'])) {
-            $config = (new ConfigurationUrlParser)->parseConfiguration($config);
-            $config['transport'] = Arr::pull($config, 'driver');
-        }
-
-        return $config;
+        return $this->config->nullableArray("mail.mailers.{$name}", null);
     }
 
     /**
