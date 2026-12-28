@@ -1,0 +1,15 @@
+services:
+  tests:
+    image: !reset null
+    build:
+      context: ../Grpc/Fixtures/Interop
+      dockerfile_inline: |
+        FROM golang:${GO_VERSION:?Read the version from the interoperability module} AS peers
+        WORKDIR /src
+        COPY go.mod go.sum ./
+        RUN timeout 90 go mod download
+        COPY . .
+        RUN CGO_ENABLED=0 timeout 180 go build -o /build/ ./server ./client
+
+        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.5}-${SWOOLE_IMAGE_TAG:-swoole6.3.3}
+        COPY --from=peers /build/ /app/.tmp/grpc-interop/

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Start test servers for integration testing.
+# Start host fixtures manually. Use bin/run-server-tests.sh for isolated tests.
 #
 # Usage:
 #   ./bin/test-servers.sh              # Start all servers
@@ -20,223 +20,151 @@
 #
 # Press Ctrl+C to stop all servers.
 
-set -e
+set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-
-# Track child PIDs for cleanup (these are session leaders via setsid)
-PIDS=()
-SIGNAL_RECEIVED=0
-
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+pids=()
 cleanup() {
-    # One-shot guard — prevent double-run from INT+EXIT
     trap - INT TERM EXIT
-
-    echo ""
-    echo "Stopping test servers..."
-    rm -f /tmp/test-servers-ready
-
-    # Send SIGTERM to each server's process group (negative PID).
-    # setsid makes each server a session leader, so -$pid targets
-    # the master process and all its worker children.
-    for pid in "${PIDS[@]}"; do
+    # Stop whole groups, including Swoole and ParaTest workers.
+    for pid in "${pids[@]}"; do
         kill -TERM -- "-$pid" 2>/dev/null || true
     done
-
-    # Grace period for Swoole's graceful shutdown path.
-    # Must be longer than server.settings.max_wait_time (default 3s).
-    sleep 5
-
-    for pid in "${PIDS[@]}"; do
-        kill -9 -- "-$pid" 2>/dev/null || true
+    local deadline=$((SECONDS + 5))
+    for pid in "${pids[@]}"; do
+        while kill -0 -- "-$pid" 2>/dev/null; do
+            if (( SECONDS >= deadline )); then
+                kill -KILL -- "-$pid" 2>/dev/null || true
+                break
+            fi
+            sleep 0.1
+        done
     done
-
-    # Only force exit 0 for intentional signal shutdown (Ctrl+C).
-    # On error (set -e), let the original exit status propagate.
-    if [ "$SIGNAL_RECEIVED" -eq 1 ]; then
-        exit 0
-    fi
 }
-
-trap 'SIGNAL_RECEIVED=1; cleanup' INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap cleanup EXIT
 
-# Wait for a server to respond on a given port before continuing.
-# Polls every second for up to 30 seconds.
-wait_for_server() {
-    local port=$1
-    local label=$2
-    local max=30
+start() {
+    local port=$1 probe=$2
+    shift 2
+    setsid "$@" &
+    local pid=$!
+    pids+=("$pid")
 
-    for i in $(seq 1 $max); do
-        if curl -sf "http://127.0.0.1:${port}/up" > /dev/null 2>&1; then
-            return 0
+    while (( SECONDS < deadline )) && kill -0 "$pid" 2>/dev/null; do
+        if [[ $probe == http ]]; then
+            if curl -fs --max-time 1 "http://127.0.0.1:$port/up" >/dev/null; then
+                return
+            fi
+        elif timeout 1 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1"' probe "$port" 2>/dev/null; then
+            return
         fi
-        sleep 1
+        sleep 0.1
     done
-
-    echo "ERROR: ${label} on port ${port} failed to start within ${max}s"
-    exit 1
-}
-
-# Wait for a server to accept TCP connections without assuming an HTTP route.
-wait_for_tcp() {
-    local port=$1
-    local label=$2
-    local max=30
-
-    for i in $(seq 1 $max); do
-        if { exec 3<>"/dev/tcp/127.0.0.1/${port}"; } 2>/dev/null; then
-            exec 3>&-
-            exec 3<&-
-            return 0
-        fi
-        sleep 1
-    done
-
-    echo "ERROR: ${label} on port ${port} failed to start within ${max}s"
+    echo "Server on port $port failed to start: $*" >&2
     exit 1
 }
 
 start_engine() {
-    echo "Starting engine test servers..."
-
-    setsid php "$PROJECT_DIR/tests/Integration/Engine/Fixtures/http_server.php" &
-    PIDS+=($!)
-    echo "  HTTP server started on port 19501 (PID: $!)"
-
-    setsid php "$PROJECT_DIR/tests/Integration/Engine/Fixtures/tcp_packet_server.php" &
-    PIDS+=($!)
-    echo "  TCP packet server started on port 19502 (PID: $!)"
-
-    setsid php "$PROJECT_DIR/tests/Integration/Engine/Fixtures/websocket_server.php" &
-    PIDS+=($!)
-    echo "  WebSocket server started on port 19503 (PID: $!)"
-
-    setsid php "$PROJECT_DIR/tests/Integration/Engine/Fixtures/http_server_v2.php" &
-    PIDS+=($!)
-    echo "  HTTP v2 server started on port 19505 (PID: $!)"
-
-    setsid php "$PROJECT_DIR/tests/Integration/HttpServer/Fixtures/server.php" &
-    PIDS+=($!)
-    echo "  Hypervel HTTP Server starting on port 19506 (PID: $!)..."
-
-    setsid php "$PROJECT_DIR/tests/Integration/HttpServer/Fixtures/tls_server.php" mtls 19507 &
-    PIDS+=($!)
-    echo "  mTLS test server starting on port 19507 (PID: $!)..."
-
-    setsid php "$PROJECT_DIR/tests/Integration/HttpServer/Fixtures/tls_server.php" sni 19508 &
-    PIDS+=($!)
-    echo "  SNI-only TLS test server starting on port 19508 (PID: $!)..."
-
-    wait_for_tcp 19501 "HTTP"
-    wait_for_tcp 19502 "TCP packet"
-    wait_for_tcp 19503 "WebSocket"
-    wait_for_tcp 19505 "HTTP v2"
-    wait_for_server 19506 "Hypervel HTTP Server"
-    wait_for_tcp 19507 "mTLS"
-    wait_for_tcp 19508 "SNI-only TLS"
+    local engine=tests/Integration/Engine/Fixtures
+    local http=tests/Integration/HttpServer/Fixtures
+    start 19501 tcp php "$engine/http_server.php"
+    start 19502 tcp php "$engine/tcp_packet_server.php"
+    start 19503 tcp php "$engine/websocket_server.php"
+    start 19505 tcp php "$engine/http_server_v2.php"
+    start 19506 http php "$http/server.php"
+    start 19507 tcp php "$http/tls_server.php" mtls 19507
+    start 19508 tcp php "$http/tls_server.php" sni 19508
 }
 
 start_grpc() {
-    echo "Building gRPC interoperability peers..."
-
-    mkdir -p "$PROJECT_DIR/.tmp/grpc-interop"
-    (
-        cd "$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Interop"
-        go build -o "$PROJECT_DIR/.tmp/grpc-interop/server" ./server
-        go build -o "$PROJECT_DIR/.tmp/grpc-interop/client" ./client
-    )
-
-    echo "Starting gRPC test servers..."
-
-    # Hypervel peers start serially because Testbench bootstrap paths are shared.
-    setsid sh -c "GRPC_TEST_SERVER_PORT=19520 GRPC_TEST_SERVER_COMPRESSION=gzip exec php '$PROJECT_DIR/tests/Integration/Grpc/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Hypervel gRPC server starting on port 19520 (PID: $!)..."
-    wait_for_tcp 19520 "Hypervel gRPC"
-
-    setsid sh -c "GRPC_TEST_SERVER_PORT=19522 GRPC_TEST_SERVER_COMPRESSION=gzip GRPC_TEST_SERVER_CERT='$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tls/server.crt' GRPC_TEST_SERVER_KEY='$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tls/server.key' exec php '$PROJECT_DIR/tests/Integration/Grpc/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Hypervel TLS gRPC server starting on port 19522 (PID: $!)..."
-    wait_for_tcp 19522 "Hypervel TLS gRPC"
-
-    setsid php "$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tenancy/server.php" &
-    PIDS+=($!)
-    wait_for_tcp 19530 "Hypervel tenancy gRPC"
-
-    setsid sh -c "GRPC_GO_SERVER_PORT=19521 exec '$PROJECT_DIR/.tmp/grpc-interop/server'" &
-    PIDS+=($!)
-    echo "  grpc-go server starting on port 19521 (PID: $!)..."
-
-    setsid sh -c "GRPC_GO_SERVER_PORT=19523 GRPC_GO_SERVER_CERT='$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tls/server.crt' GRPC_GO_SERVER_KEY='$PROJECT_DIR/tests/Integration/Grpc/Fixtures/Tls/server.key' exec '$PROJECT_DIR/.tmp/grpc-interop/server'" &
-    PIDS+=($!)
-    echo "  grpc-go TLS server starting on port 19523 (PID: $!)..."
-
-    wait_for_tcp 19521 "grpc-go"
-    wait_for_tcp 19523 "grpc-go TLS"
+    local grpc=tests/Integration/Grpc/Fixtures
+    start 19520 tcp env GRPC_TEST_SERVER_PORT=19520 GRPC_TEST_SERVER_COMPRESSION=gzip php "$grpc/server.php"
+    start 19522 tcp env GRPC_TEST_SERVER_PORT=19522 GRPC_TEST_SERVER_COMPRESSION=gzip \
+        GRPC_TEST_SERVER_CERT="$grpc/Tls/server.crt" GRPC_TEST_SERVER_KEY="$grpc/Tls/server.key" php "$grpc/server.php"
+    start 19530 tcp php "$grpc/Tenancy/server.php"
+    start 19521 tcp env GRPC_GO_SERVER_PORT=19521 .tmp/grpc-interop/server
+    start 19523 tcp env GRPC_GO_SERVER_PORT=19523 GRPC_GO_SERVER_CERT="$grpc/Tls/server.crt" \
+        GRPC_GO_SERVER_KEY="$grpc/Tls/server.key" .tmp/grpc-interop/server
 }
 
 start_reverb() {
-    echo "Starting Reverb test servers..."
-
-    # Reverb servers are started serially with readiness checks.
-    # They share Bootstrapper temp paths and race if started concurrently.
-
-    setsid sh -c "REVERB_SERVER_PORT=19510 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb server starting on port 19510 (PID: $!)..."
-    wait_for_server 19510 "Reverb"
-
-    setsid sh -c "REVERB_SERVER_PORT=19511 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb Redis server starting on port 19511 (PID: $!)..."
-    wait_for_server 19511 "Reverb Redis"
-
-    setsid sh -c "REVERB_SERVER_PORT=19512 REVERB_TEST_WORKER_NUM=2 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb multi-worker server starting on port 19512 (PID: $!)..."
-    wait_for_server 19512 "Reverb multi-worker"
-
-    setsid sh -c "REVERB_SERVER_PORT=19513 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling server A starting on port 19513 (PID: $!)..."
-    wait_for_server 19513 "Reverb scaling A"
-
-    setsid sh -c "REVERB_SERVER_PORT=19514 REVERB_SCALING_ENABLED=true exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling server B starting on port 19514 (PID: $!)..."
-    wait_for_server 19514 "Reverb scaling B"
-
-    setsid sh -c "REVERB_SERVER_PORT=19515 REVERB_SCALING_ENABLED=true REVERB_TEST_WORKER_NUM=2 exec php '$PROJECT_DIR/tests/Integration/Reverb/Fixtures/server.php'" &
-    PIDS+=($!)
-    echo "  Reverb scaling+multi-worker server starting on port 19515 (PID: $!)..."
-    wait_for_server 19515 "Reverb scaling+multi-worker"
+    local server=tests/Integration/Reverb/Fixtures/server.php
+    start 19510 http env REVERB_SERVER_PORT=19510 php "$server"
+    start 19511 http env REVERB_SERVER_PORT=19511 REVERB_SCALING_ENABLED=true php "$server"
+    start 19512 http env REVERB_SERVER_PORT=19512 REVERB_TEST_WORKER_NUM=2 php "$server"
+    start 19513 http env REVERB_SERVER_PORT=19513 REVERB_SCALING_ENABLED=true php "$server"
+    start 19514 http env REVERB_SERVER_PORT=19514 REVERB_SCALING_ENABLED=true php "$server"
+    start 19515 http env REVERB_SERVER_PORT=19515 REVERB_SCALING_ENABLED=true REVERB_TEST_WORKER_NUM=2 php "$server"
 }
 
-# Parse arguments — no args means start everything
-SERVER_GROUPS=("$@")
+run_tests() {
+    local group=$1
+    shift
+    export TEST_SERVER_HOST=127.0.0.1
+    case "$group" in
+        engine)
+            vendor/bin/paratest --testsuite=engine "$@" --fail-on-empty-test-suite
+            ;;
+        grpc)
+            vendor/bin/paratest "$@" --fail-on-empty-test-suite tests/Integration/Grpc
+            .tmp/grpc-interop/client
+            GRPC_GO_CLIENT_TARGET=127.0.0.1:19522 GRPC_GO_CLIENT_CA=tests/Integration/Grpc/Fixtures/Tls/ca.crt \
+                GRPC_GO_CLIENT_SERVER_NAME=localhost .tmp/grpc-interop/client
+            ;;
+        reverb)
+            vendor/bin/paratest --max-processes=15 "$@" --fail-on-empty-test-suite tests/Integration/Reverb
+            ;;
+    esac
+}
 
-if [ ${#SERVER_GROUPS[@]} -eq 0 ]; then
-    SERVER_GROUPS=("engine" "grpc" "reverb")
+test_args=()
+if [[ ${1:-} == --run ]]; then
+    shift
+    test_args=("$@")
+    server_groups=("${1:-}")
+else
+    server_groups=("$@")
+    if (( $# == 0 )); then
+        server_groups=(engine grpc reverb)
+    fi
+    if [[ " ${server_groups[*]} " == *" grpc "* ]]; then
+        mkdir -p .tmp/grpc-interop
+        (cd tests/Integration/Grpc/Fixtures/Interop && timeout 180 go build -o "$OLDPWD/.tmp/grpc-interop/" ./server ./client)
+    fi
 fi
 
-for group in "${SERVER_GROUPS[@]}"; do
+for group in "${server_groups[@]}"; do
+    deadline=$((SECONDS + 60))
     case "$group" in
         engine) start_engine ;;
         grpc) start_grpc ;;
         reverb) start_reverb ;;
-        *) echo "Unknown group: $group (available: engine, grpc, reverb)"; exit 1 ;;
+        *) echo "Usage: $0 [engine|grpc|reverb ...] or $0 --run <engine|grpc|reverb> [ParaTest options]" >&2; exit 2 ;;
     esac
 done
 
-# Signal readiness for CI — the sentinel file tells callers all servers are up
-touch /tmp/test-servers-ready
+for pid in "${pids[@]}"; do
+    kill -0 "$pid" || exit 1
+done
 
-echo ""
-echo "All servers running. Press Ctrl+C to stop."
-echo ""
+tests=
+if (( ${#test_args[@]} )); then
+    # Give the background shell function its own process group.
+    set -m
+    run_tests "${test_args[@]}" &
+    tests=$!
+    pids+=("$tests")
+    set +m
+else
+    echo "All servers running. Press Ctrl+C to stop."
+fi
 
-# Wait for all background processes
-wait
+status=0
+wait -n -p finished || status=$?
+if [[ $finished == "$tests" ]]; then
+    exit "$status"
+fi
+echo "Test server PID $finished exited unexpectedly (status $status)." >&2
+exit 1
