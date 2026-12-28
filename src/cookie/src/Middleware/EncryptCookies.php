@@ -218,10 +218,10 @@ class EncryptCookies
     public function isDisabled(string $name): bool
     {
         if (static::$onlyEncrypt !== []) {
-            return ! in_array($name, static::$onlyEncrypt);
+            return ! in_array($name, static::$onlyEncrypt, true);
         }
 
-        return in_array($name, $this->except) || in_array($name, static::$neverEncrypt);
+        return in_array($name, $this->except, true) || in_array($name, static::$neverEncrypt, true);
     }
 
     /**

@@ -13,15 +13,12 @@ use Hypervel\Support\MessageBag;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
-use Hypervel\Support\Uri;
 use Hypervel\Support\ViewErrorBag;
-use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
 use function func_get_args;
 use function is_array;
-use function preg_match;
 use function str_starts_with;
 use function substr;
 
@@ -188,30 +185,10 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         bool $validateScheme = true,
         bool $validatePort = true,
     ): static {
-        if (preg_match('/[\\\\\x00-\x20\x7F]/', $this->targetUrl) === 1) {
-            return $this->setTargetUrl($fallback);
-        }
+        // @phpstan-ignore method.nonObject (the redirector supplies the request)
+        $url = $this->request->sameOriginUrl($this->targetUrl, $validateScheme, $validatePort);
 
-        try {
-            $target = Uri::of($this->targetUrl);
-        } catch (InvalidArgumentException) {
-            return $this->setTargetUrl($fallback);
-        }
-
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
-        $current = Uri::of($this->request->getSchemeAndHttpHost());
-        $currentHost = $current->host();
-
-        if ($currentHost === null
-            || $target->host() !== $currentHost
-            || ($validateScheme && $target->scheme() !== $current->scheme())
-            || ($validatePort && $target->port() !== $current->port())) {
-            return $this->setTargetUrl($fallback);
-        }
-
-        return $this->setTargetUrl(
-            (string) $target->withUser(null)->withHost($currentHost)
-        );
+        return $this->setTargetUrl($url ?? $fallback);
     }
 
     /**

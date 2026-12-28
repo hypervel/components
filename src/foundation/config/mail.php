@@ -36,8 +36,8 @@ return [
     |
     | A null SMTP scheme is inferred from its port, while a null timeout leaves
     | the transport default unchanged. A null log channel uses the default log
-    | channel. Poolable named transports use the shared pool defaults; set
-    | "pool" to false to disable pooling or provide an array of pool options.
+    | channel. Named stateful transports require pooling. Set "pool" to an
+    | array of options to override the shared defaults.
     |
     */
 
@@ -45,7 +45,6 @@ return [
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),
-            'url' => env('MAIL_URL'),
             'host' => env('MAIL_HOST', '127.0.0.1'),
             'port' => (int) env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),

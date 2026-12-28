@@ -180,7 +180,7 @@ class WorkerStateRule implements Rule
 
                     $errors[] = $this->buildError([
                         'identifier' => 'hypervel.workerSharedState',
-                        'message' => sprintf('Constructor parameter $%s of %s is scoped to one request or job, but the container shares %s for the whole worker.', $parameter, $class['class'], $class['class']),
+                        'message' => sprintf('Constructor parameter $%s of %s requires a value scoped to one request or job, but the container shares %s for the whole worker.', $parameter, $class['class'], $class['class']),
                         'tip' => 'Mark the class #[Scoped], register it with scoped(), or resolve the dependency when it is used.',
                     ], $file, $class['parameters'][$parameter] ?? $class['line']);
                 }

@@ -180,7 +180,7 @@ class Client implements ClientInterface
                 $client->close();
             }
 
-            // On Swoole 6.3.2 an empty string body adds Content-Length and an empty jar sends a Cookie header.
+            // An empty string body makes Swoole send Content-Length on the next request.
             $client->requestMethod = $client->requestHeaders = $client->requestBody = $client->cookies = null;
             $client->headers = $client->set_cookie_headers = $client->stats = null;
             $client->statusCode = 0;

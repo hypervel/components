@@ -101,8 +101,8 @@ class MailManagerTest extends TestCase
         $this->assertSame('0', $mailable->mailer);
     }
 
-    #[DataProvider('emptyTransportConfigDataProvider')]
-    public function testEmptyTransportConfig(mixed $transport): void
+    #[DataProvider('invalidTransportConfigDataProvider')]
+    public function testInvalidTransportConfig(mixed $transport): void
     {
         config(['mail.mailers.custom_smtp' => [
             'transport' => $transport,
@@ -121,14 +121,15 @@ class MailManagerTest extends TestCase
     }
 
     /**
-     * Provide empty transport configurations.
+     * Provide invalid transport configurations.
      */
-    public static function emptyTransportConfigDataProvider(): array
+    public static function invalidTransportConfigDataProvider(): array
     {
         return [
             [null],
             [''],
             [' '],
+            ['SMTP'],
         ];
     }
 
@@ -142,31 +143,15 @@ class MailManagerTest extends TestCase
         );
     }
 
-    #[TestWith([null, 5876])]
-    #[TestWith([null, 465])]
-    #[TestWith(['smtp', 25])]
-    #[TestWith(['smtp', 2525])]
-    #[TestWith(['smtps', 465])]
-    #[TestWith(['smtp', 465])]
-    public function testMailUrlConfig(?string $scheme, int $port): void
+    #[TestWith([['url' => 'smtp://mail.example.test?driver=array']])]
+    #[TestWith([['transport' => 'smtp', 'host' => 'mail.example.test', 'url' => null]])]
+    #[TestWith([['transport' => 'log', 'url' => '']])]
+    public function testOnlyRegisteredCustomTransportsCanUseTheUrlOption(array $config): void
     {
-        config(['mail.mailers.smtp_url' => [
-            'scheme' => $scheme,
-            'url' => "smtp://usr:pwd@127.0.0.2:{$port}",
-        ]]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[url]');
 
-        $transport = (new MailManager($this->app))
-            ->removePoolableDriver('smtp')
-            ->mailer('smtp_url')
-            ->getSymfonyTransport();
-
-        $this->assertInstanceOf(EsmtpTransport::class, $transport);
-        $this->assertSame('usr', $transport->getUsername());
-        $this->assertSame('pwd', $transport->getPassword());
-        $this->assertSame('127.0.0.2', $transport->getStream()->getHost());
-        $this->assertSame($port, $transport->getStream()->getPort());
-        $this->assertSame($port === 465, $transport->getStream()->isTLS());
-        $this->assertTrue($transport->isAutoTls());
+        (new MailManager($this->app))->build($config);
     }
 
     #[TestWith([null, 5876])]
@@ -175,52 +160,30 @@ class MailManagerTest extends TestCase
     #[TestWith(['smtp', 2525])]
     #[TestWith(['smtps', 465])]
     #[TestWith(['smtp', 465])]
-    public function testMailUrlConfigWithAutoTls(?string $scheme, int $port): void
+    public function testSmtpSchemeAndAutomaticTls(?string $scheme, int $port): void
     {
-        config(['mail.mailers.smtp_url' => [
-            'scheme' => $scheme,
-            'url' => "smtp://usr:pwd@127.0.0.2:{$port}?auto_tls=true",
-        ]]);
+        $manager = new MailManager($this->app);
 
-        $transport = (new MailManager($this->app))
-            ->removePoolableDriver('smtp')
-            ->mailer('smtp_url')
-            ->getSymfonyTransport();
+        foreach ([[], ['auto_tls' => true], ['auto_tls' => false]] as $options) {
+            $transport = $manager->createSymfonyTransport([
+                'transport' => 'smtp',
+                'scheme' => $scheme,
+                'host' => '127.0.0.2',
+                'port' => $port,
+                'username' => 'usr',
+                'password' => 'pwd',
+                ...$options,
+            ]);
 
-        $this->assertInstanceOf(EsmtpTransport::class, $transport);
-        $this->assertSame('usr', $transport->getUsername());
-        $this->assertSame('pwd', $transport->getPassword());
-        $this->assertSame('127.0.0.2', $transport->getStream()->getHost());
-        $this->assertSame($port, $transport->getStream()->getPort());
-        $this->assertSame($port === 465, $transport->getStream()->isTLS());
-        $this->assertTrue($transport->isAutoTls());
-    }
-
-    #[TestWith([null, 5876])]
-    #[TestWith([null, 465])]
-    #[TestWith(['smtp', 25])]
-    #[TestWith(['smtp', 2525])]
-    #[TestWith(['smtps', 465])]
-    #[TestWith(['smtp', 465])]
-    public function testMailUrlConfigWithAutoTlsDisabled(?string $scheme, int $port): void
-    {
-        config(['mail.mailers.smtp_url' => [
-            'scheme' => $scheme,
-            'url' => "smtp://usr:pwd@127.0.0.2:{$port}?auto_tls=false",
-        ]]);
-
-        $transport = (new MailManager($this->app))
-            ->removePoolableDriver('smtp')
-            ->mailer('smtp_url')
-            ->getSymfonyTransport();
-
-        $this->assertInstanceOf(EsmtpTransport::class, $transport);
-        $this->assertSame('usr', $transport->getUsername());
-        $this->assertSame('pwd', $transport->getPassword());
-        $this->assertSame('127.0.0.2', $transport->getStream()->getHost());
-        $this->assertSame($port, $transport->getStream()->getPort());
-        $this->assertFalse($transport->isAutoTls());
-        $this->assertSame($port === 465 && $scheme !== 'smtp', $transport->getStream()->isTLS());
+            $autoTls = $options['auto_tls'] ?? true;
+            $this->assertInstanceOf(EsmtpTransport::class, $transport);
+            $this->assertSame('usr', $transport->getUsername());
+            $this->assertSame('pwd', $transport->getPassword());
+            $this->assertSame('127.0.0.2', $transport->getStream()->getHost());
+            $this->assertSame($port, $transport->getStream()->getPort());
+            $this->assertSame($autoTls, $transport->isAutoTls());
+            $this->assertSame($port === 465 && ($scheme !== 'smtp' || $autoTls), $transport->getStream()->isTLS());
+        }
     }
 
     public function testBuildIsDirectWithoutAnExplicitPoolOption(): void
@@ -232,7 +195,8 @@ class MailManagerTest extends TestCase
             'encryption' => 'tls',
             'username' => 'usr',
             'password' => 'pwd',
-            'timeout' => 5,
+            'timeout' => '5',
+            'source_ip' => '127.0.0.1',
         ];
 
         $manager = new MailManager($this->app);
@@ -244,6 +208,8 @@ class MailManagerTest extends TestCase
         $this->assertSame('pwd', $first->getPassword());
         $this->assertSame('127.0.0.2', $first->getStream()->getHost());
         $this->assertSame(5876, $first->getStream()->getPort());
+        $this->assertSame(5.0, $first->getStream()->getTimeout());
+        $this->assertSame('127.0.0.1', $first->getStream()->getSourceIp());
         $this->assertInstanceOf(EsmtpTransport::class, $second);
         $this->assertNotSame($first, $second);
     }
@@ -374,7 +340,7 @@ class MailManagerTest extends TestCase
         $this->assertSame($logger, $log->logger());
     }
 
-    public function testFalseDisablesNamedAndOnDemandPooling(): void
+    public function testOnlyOnDemandMailersCanDisableSmtpPooling(): void
     {
         $config = [
             'transport' => 'smtp',
@@ -385,8 +351,11 @@ class MailManagerTest extends TestCase
         config(['mail.mailers.direct' => $config]);
         $manager = new MailManager($this->app);
 
-        $this->assertInstanceOf(EsmtpTransport::class, $manager->mailer('direct')->getSymfonyTransport());
         $this->assertInstanceOf(EsmtpTransport::class, $manager->build($config)->getSymfonyTransport());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Mail::build()');
+        $manager->mailer('direct');
     }
 
     #[DataProvider('invalidPoolConfigProvider')]
@@ -433,17 +402,31 @@ class MailManagerTest extends TestCase
         $this->assertTrue($transport->getStream()->isTLS());
     }
 
-    public function testPoolableMailUrlConfig(): void
+    public function testPooledSmtpTransportUsesTheConfiguredHostAndPort(): void
     {
-        config(['mail.mailers.smtp_url' => [
-            'url' => 'smtp://usr:pwd@127.0.0.2:5876',
+        config(['mail.mailers.smtp' => [
+            'transport' => 'smtp',
+            'host' => '127.0.0.2',
+            'port' => 5876,
         ]]);
 
-        $transport = (new MailManager($this->app))
-            ->mailer('smtp_url')
-            ->getSymfonyTransport();
+        $manager = new MailManager($this->app);
+        $transport = $manager->mailer('smtp')->getSymfonyTransport();
 
         $this->assertInstanceOf(TransportPoolProxy::class, $transport);
+        $this->assertSame('smtp://127.0.0.2:5876', (string) $transport);
+    }
+
+    public function testSmtpCanUseTheTransportDefaultPort(): void
+    {
+        $transport = (new MailManager($this->app))->createSymfonyTransport([
+            'transport' => 'smtp',
+            'host' => 'localhost',
+        ]);
+
+        $this->assertInstanceOf(EsmtpTransport::class, $transport);
+        $this->assertSame('localhost', $transport->getStream()->getHost());
+        $this->assertSame(25, $transport->getStream()->getPort());
     }
 
     public function testPostmarkTransportCanBeCreatedDirectly(): void
@@ -579,7 +562,7 @@ class MailManagerTest extends TestCase
 
         $transport = $manager->build([
             'transport' => 'custom',
-            'label' => 'pooled-custom',
+            'url' => 'https://mail.example.test',
             'pool' => ['name' => 'custom-transport'],
         ])->getSymfonyTransport();
 
@@ -587,7 +570,7 @@ class MailManagerTest extends TestCase
         $this->assertSame('mail-manager-test', (string) $transport);
         $this->assertSame([
             'transport' => 'custom',
-            'label' => 'pooled-custom',
+            'url' => 'https://mail.example.test',
         ], $received);
     }
 

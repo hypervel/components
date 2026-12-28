@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Routing;
 
+use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
@@ -39,6 +40,17 @@ class RoutingServiceProviderTest extends TestCase
         $this->app->instance('request', Request::create('http://example.com/'));
 
         $this->assertSame('https://example.com/foo', $this->app->make('url')->to('foo'));
+    }
+
+    #[WithConfig('app.url', 'https://app.example')]
+    public function testFirstRequestDoesNotBecomeTheUrlGeneratorFallback(): void
+    {
+        RequestContext::set(Request::create('https://tenant.example/orders'));
+        $url = $this->app->make('url');
+        $this->assertSame('https://tenant.example/foo', $url->to('foo'));
+
+        RequestContext::forget();
+        $this->assertSame('https://app.example/foo', $url->to('foo'));
     }
 
     public function testRebindingTheContainerRequestDoesNotMutateTheUrlGeneratorFallbackRequest(): void

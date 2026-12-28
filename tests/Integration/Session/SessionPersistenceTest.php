@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
@@ -57,6 +58,14 @@ class SessionPersistenceTest extends TestCase
         );
         Exceptions::assertReportedCount(1);
         $this->assertSame(2, $handler->writeCount);
+    }
+
+    public function testRejectsDriverSpellingsThatBypassScheduledCleanup(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Driver [File]');
+
+        Session::driver('File');
     }
 
     #[TestWith(['database', true, false])]

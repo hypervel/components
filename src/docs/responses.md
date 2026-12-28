@@ -153,6 +153,8 @@ use Hypervel\Support\Facades\Cookie;
 Cookie::queue('name', 'value', $minutes);
 ```
 
+Queued cookies replace each other only when the name, path and domain all match. `Cookie::queued()` returns the last matching cookie. Use `null` for the domain or SameSite setting to inherit the configured default, or an empty string to omit the attribute.
+
 <a name="generating-cookie-instances"></a>
 #### Generating Cookie Instances
 

@@ -61,20 +61,26 @@ class Redirector
     }
 
     /**
-     * Create a new redirect response, while putting the current URL in the session.
+     * Redirect a guest and remember the return URL when a session store is available.
      *
      * @param array<string, mixed> $headers
      */
     public function guest(Uri|string $path, int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
+        if (! isset($this->session)) {
+            return $this->to($path, $status, $headers, $secure);
+        }
+
         $request = $this->generator->getRequest();
 
         $intended = $request->isMethod('GET') && $request->route() && ! $request->expectsJson()
             ? $this->generator->full()
-            : $this->generator->previous();
+            : $this->generator->inferredPreviousUrl(enforceSameOrigin: true);
 
-        if ($intended) {
+        if ($intended !== null) {
             $this->setIntendedUrl($intended);
+        } else {
+            $this->session->forget('url.intended');
         }
 
         return $this->to($path, $status, $headers, $secure);
@@ -88,9 +94,9 @@ class Redirector
      */
     public function intended(Closure|string $default = '/', int $status = 302, array $headers = [], ?bool $secure = null): RedirectResponse
     {
-        $path = $this->session->pull('url.intended') ?? value($default);
+        $path = isset($this->session) ? $this->session->pull('url.intended') : null;
 
-        return $this->to($path, $status, $headers, $secure);
+        return $this->to($path ?? value($default), $status, $headers, $secure);
     }
 
     /**

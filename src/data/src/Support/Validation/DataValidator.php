@@ -298,7 +298,6 @@ class DataValidator
             $exception->errorBag($errorBag);
         }
 
-        $urlGenerator = $this->container->make(UrlGenerator::class);
         $redirect = $this->resolveStringLifecycleSetting(
             $dataClass,
             'redirect',
@@ -306,7 +305,7 @@ class DataValidator
         );
 
         if ($redirect !== null && $redirect !== '') {
-            $exception->redirectTo($urlGenerator->to($redirect));
+            $exception->redirectTo($this->container->make(UrlGenerator::class)->to($redirect));
 
             return;
         }
@@ -317,11 +316,9 @@ class DataValidator
             $dataClass->redirectRoute,
         );
 
-        $exception->redirectTo(
-            $redirectRoute !== null && $redirectRoute !== ''
-                ? $urlGenerator->route($redirectRoute)
-                : $urlGenerator->previous(),
-        );
+        if ($redirectRoute !== null && $redirectRoute !== '') {
+            $exception->redirectTo($this->container->make(UrlGenerator::class)->route($redirectRoute));
+        }
     }
 
     /**

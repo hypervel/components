@@ -38,6 +38,16 @@ use function json_encode;
 
 class ExceptionHandlerTest extends TestCase
 {
+    public function testValidationRedirectStaysOnTheRequestOrigin(): void
+    {
+        Route::post('submit', static fn (Request $request) => $request->validate(['name' => ['required']]))
+            ->middleware('web');
+
+        $this->post('submit', [], ['Accept' => 'text/html', 'Referer' => 'https://other.test/form'])
+            ->assertRedirect('/')
+            ->assertSessionHasErrors('name');
+    }
+
     public function testItRendersAuthorizationExceptions(): void
     {
         Route::get('test-route', fn () => Response::deny('expected message', 321)->authorize());

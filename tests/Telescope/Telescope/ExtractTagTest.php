@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Telescope;
 
+use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Mail\Mailable;
 use Hypervel\Support\Collection;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
@@ -31,6 +32,25 @@ class ExtractTagTest extends FeatureTestCase
         $expected = [FormatModel::given($entry)];
         $this->assertSame($expected, ExtractTags::fromArray([$target->items]));
         $this->assertSame($expected, ExtractTags::fromJob($target));
+    }
+
+    public function testAutomaticTagsCompareFormattedKeysWithoutComparingRelations(): void
+    {
+        $items = new Collection;
+        foreach (['01', '01', '1'] as $uuid) {
+            $entry = (new EntryModel)->setRawAttributes(['uuid' => $uuid]);
+            $parent = (new EntryModel)->setRelation('child', $entry);
+            $items->push($entry->setRelation('parent', $parent));
+        }
+        $items->push((new EntryModel)->setRawAttributes(['uuid' => '1', 'type' => 'updated']));
+        $items->push((new Pivot)->setPivotKeys('user_id', 'team_id')->setRawAttributes(['user_id' => 2, 'team_id' => 3]));
+
+        $target = new DummyMailableWithData($items);
+        $expected = [EntryModel::class . ':01', EntryModel::class . ':1', Pivot::class . ':2_3'];
+
+        $this->assertSame($expected, ExtractTags::from($target));
+        $this->assertSame($expected, ExtractTags::fromJob($target));
+        $this->assertSame($expected, ExtractTags::fromArray([$items]));
     }
 
     public function testExtractTagFromArrayContainingFlatCollection(): void

@@ -52,7 +52,6 @@ class MailLogTransportTest extends TestCase
         ]]);
 
         $transport = $this->app->make('mail.manager')
-            ->removePoolableDriver('log')
             ->getSymfonyTransport();
         $this->assertInstanceOf(LogTransport::class, $transport);
 

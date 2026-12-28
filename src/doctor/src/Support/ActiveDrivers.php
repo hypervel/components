@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
-use Hypervel\Support\Arr;
-use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 use UnitEnum;
 
 use function array_map;
-use function array_merge;
 use function array_search;
 use function array_slice;
 use function array_unique;
@@ -117,8 +114,7 @@ final class ActiveDrivers
             return [];
         }
 
-        $configuration = self::mailerConfiguration($mailer);
-        // Hypervel requires an explicit transport, including one supplied by a mail URL.
+        $configuration = Configured::array("mail.mailers.{$mailer}");
         $transport = $configuration['transport'] ?? null;
 
         if (! in_array($transport, ['failover', 'roundrobin'], true)) {
@@ -140,27 +136,6 @@ final class ActiveDrivers
         }
 
         return array_values(array_unique($active));
-    }
-
-    /**
-     * Get the mailer configuration after applying its connection URL.
-     *
-     * @return array<string, mixed>
-     */
-    public static function mailerConfiguration(string $mailer): array
-    {
-        $configuration = Configured::array("mail.mailers.{$mailer}");
-
-        if ($configuration === null) {
-            return [];
-        }
-
-        if (isset($configuration['url'])) {
-            $configuration = array_merge($configuration, (new ConfigurationUrlParser)->parseConfiguration($configuration));
-            $configuration['transport'] = Arr::pull($configuration, 'driver');
-        }
-
-        return $configuration;
     }
 
     /**

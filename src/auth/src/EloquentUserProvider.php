@@ -278,7 +278,7 @@ class EloquentUserProvider implements UserProvider
      */
     public function validateCredentials(UserContract $user, #[SensitiveParameter] array $credentials): bool
     {
-        if (is_null($plain = $credentials['password'])) {
+        if (! is_string($plain = $credentials['password'] ?? null)) {
             return false;
         }
 

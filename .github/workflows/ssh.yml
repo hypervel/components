@@ -31,7 +31,7 @@ jobs:
     env:
       COMPOSE_FILE: tests/Integration/Ssh/Fixtures/compose.yaml
       PHP_VERSION: ${{ matrix.php }}
-      SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.2' }}
+      SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
 
     steps:
       - name: Checkout code

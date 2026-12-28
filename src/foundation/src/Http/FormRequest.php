@@ -281,23 +281,26 @@ class FormRequest extends Request implements SelfBuilding, ValidatesWhenResolved
     {
         $exception = $validator->getException();
 
-        throw (is_string($exception) ? new $exception($validator) : $exception)
-            ->errorBag($this->errorBag)
-            ->redirectTo($this->getRedirectUrl());
+        $exception = is_string($exception) ? new $exception($validator) : $exception;
+        $exception->errorBag($this->errorBag);
+
+        if (($url = $this->getRedirectUrl()) !== null) {
+            $exception->redirectTo($url);
+        }
+
+        throw $exception;
     }
 
     /**
-     * Get the URL to redirect to on a validation error.
+     * Get the explicit redirect URL, leaving the default to the exception handler.
      */
-    protected function getRedirectUrl(): string
+    protected function getRedirectUrl(): ?string
     {
-        $url = $this->redirector->getUrlGenerator();
-
         return match (true) {
-            ! empty($this->redirect) => $url->to($this->redirect),
-            ! empty($this->redirectRoute) => $url->route($this->redirectRoute),
-            ! empty($this->redirectAction) => $url->action($this->redirectAction),
-            default => $url->previous(),
+            ! empty($this->redirect) => $this->redirector->getUrlGenerator()->to($this->redirect),
+            ! empty($this->redirectRoute) => $this->redirector->getUrlGenerator()->route($this->redirectRoute),
+            ! empty($this->redirectAction) => $this->redirector->getUrlGenerator()->action($this->redirectAction),
+            default => null,
         };
     }
 

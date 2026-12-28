@@ -322,19 +322,21 @@ The round robin transport selects a random mailer from the list of configured ma
 
 Hypervel pools mail transports that hold persistent connections, API clients, interactive processes, or composite state so they can be safely reused across concurrent requests. Pooling applies to the `smtp`, `sendmail`, `mail`, `mailgun`, `ses-v2`, `postmark`, `resend`, `cloudflare`, `failover`, and `roundrobin` transports.
 
-Named mailers use pooling by default when their transport is poolable. On-demand mailers created with `Mail::build()` are direct by default and opt in explicitly:
+The worker shares each named mailer across requests, so pooling is required for these transports. The `log` and `array` transports run directly. An on-demand mailer created with `Mail::build()` belongs to the caller and uses a pool only when requested.
 
 | `pool` value | Named poolable mailer | `Mail::build()` mailer |
 |---|---|---|
 | absent | pooled with defaults | direct |
-| `false` | direct | direct |
+| `false` | rejected | direct |
 | `true` | pooled with defaults | pooled with defaults |
 | `[]` | pooled with defaults | pooled with defaults |
 | option array | pooled with the supplied overrides | pooled with the supplied overrides |
 
 Any other value is rejected. Explicitly requesting pooling for a transport that is not poolable is also rejected instead of being silently ignored.
 
-For a pooled mailer, `getSymfonyTransport()` returns a `TransportPoolProxy` rather than one concrete transport. Configure the transport through `config/mail.php`, or set `pool` to `false` if stable concrete transport inspection is required.
+For a pooled mailer, `getSymfonyTransport()` returns a `TransportPoolProxy`. To inspect a concrete transport, build a separate mailer with `Mail::build()` and omit `pool`. Keep that mailer local to the operation.
+
+Use exact, case-sensitive transport names. Built-in mailers reject the `url` key. If your provider supplies an SMTP URL, set `transport` to `smtp` and supply `scheme`, `host`, `port`, `username` and `password` separately. Only custom transports registered with `Mail::extend()` can define their own `url` option.
 
 Pool identity is derived from the transport's resolved construction input, including fallback credentials from `config/services.php`. Equivalent named mailers and explicitly pooled equivalent mailers created through `Mail::build()` converge on one pool. Credential changes create a different identity. Failover and round-robin identities include each resolved child transport in order, so changing a child or its credentials also changes the composite pool.
 

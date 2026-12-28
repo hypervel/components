@@ -25,6 +25,11 @@ final class ContainerResolutionState implements ReplicableContext
     public int $depth = 0;
 
     /**
+     * Forks share this object so the restriction in the child ends when the parent finishes the build.
+     */
+    public ?WorkerServiceBuild $workerBuild = null;
+
+    /**
      * The class names and closure object IDs currently being built.
      *
      * @var list<int|string>

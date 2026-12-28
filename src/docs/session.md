@@ -32,7 +32,7 @@ Hypervel ships with a variety of session backends that are accessed through an e
 
 Your application's session configuration file is stored at `config/session.php`. Be sure to review the options available to you in this file. By default, Hypervel is configured to use the `database` session driver. If your application will be load balanced across multiple servers, you should choose a centralized store that all servers can access, such as Redis or a database. Redis is recommended for maximum performance and scalability.
 
-The session `driver` configuration option defines where session data will be stored for each request. Hypervel includes a variety of drivers:
+Set `session.driver` to the exact, case-sensitive name of the driver that stores your sessions:
 
 <div class="content-list" markdown="1">
 

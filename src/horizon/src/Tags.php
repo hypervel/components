@@ -19,6 +19,7 @@ use ReflectionClass;
 use ReflectionProperty;
 use stdClass;
 
+use function array_keys;
 use function get_class;
 use function is_object;
 use function method_exists;
@@ -38,9 +39,13 @@ class Tags
             return $tags;
         }
 
-        return static::modelsFor(static::targetsFor($job))->map(function ($model) {
-            return get_class($model) . ':' . $model->getKey();
-        })->all();
+        // Comparing whole models can recurse through inverse relations.
+        $tags = [];
+        foreach (static::modelsFor(static::targetsFor($job))->all() as $model) {
+            $tags[get_class($model) . ':' . $model->getKey()] = true;
+        }
+
+        return array_keys($tags);
     }
 
     /**
@@ -133,7 +138,7 @@ class Tags
             }
         }
 
-        return collect($models)->unique();
+        return collect($models);
     }
 
     /**

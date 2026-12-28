@@ -15,9 +15,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 
 use function array_key_exists;
-use function array_search;
-use function array_splice;
-use function array_values;
 use function in_array;
 use function is_a;
 use function is_string;
@@ -118,27 +115,6 @@ trait HasPoolProxy
     }
 
     /**
-     * Remove a driver from the poolable-driver list.
-     *
-     * The list persists on the manager for the worker lifetime and is
-     * consulted on subsequent driver creation. Per-request use races across
-     * coroutines and does not affect already-cached drivers.
-     */
-    #[BootOnly(whenShared: true)]
-    public function removePoolableDriver(string $driver): static
-    {
-        $index = array_search($driver, $this->poolableDrivers, true);
-
-        if ($index === false) {
-            return $this;
-        }
-
-        array_splice($this->poolableDrivers, $index, 1);
-
-        return $this;
-    }
-
-    /**
      * Get the poolable-driver list.
      *
      * @return array<int, string>
@@ -146,23 +122,6 @@ trait HasPoolProxy
     public function getPoolableDrivers(): array
     {
         return $this->poolableDrivers;
-    }
-
-    /**
-     * Set the poolable-driver list.
-     *
-     * The list persists on the manager for the worker lifetime and is
-     * consulted on subsequent driver creation. Per-request use races across
-     * coroutines and does not affect already-cached drivers.
-     *
-     * @param array<array-key, string> $poolableDrivers
-     */
-    #[BootOnly(whenShared: true)]
-    public function setPoolableDrivers(array $poolableDrivers): static
-    {
-        $this->poolableDrivers = array_values($poolableDrivers);
-
-        return $this;
     }
 
     /**

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Routing;
 
 use GuzzleHttp\Psr7\HttpFactory;
+use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
+use Hypervel\Http\HttpServiceProvider;
 use Hypervel\Routing\Console\ControllerMakeCommand;
 use Hypervel\Routing\Console\MiddlewareMakeCommand;
 use Hypervel\Routing\Contracts\CallableDispatcher as CallableDispatcherContract;
@@ -62,7 +65,7 @@ class RoutingServiceProvider extends ServiceProvider
      */
     protected function registerUrlGenerator(): void
     {
-        $this->app->singleton('url', function ($app) {
+        $this->app->singleton('url', static function (Container $app): UrlGenerator {
             $routes = $app->make('router')->getRoutes();
 
             // The URL generator needs the route collection that exists on the router.
@@ -70,11 +73,11 @@ class RoutingServiceProvider extends ServiceProvider
             // and all the registered routes will be available to the generator.
             $app->instance('routes', $routes);
 
-            return new UrlGenerator(
-                $routes,
-                $app->make('request'),
-                $app->make('config')->nullableString('app.asset_url')
-            );
+            // The generator reads the live request from context. Its fallback lives for the whole worker.
+            $config = $app->make('config');
+            $fallback = RequestContext::has() ? HttpServiceProvider::createFallbackRequest($config) : $app->make('request');
+
+            return new UrlGenerator($routes, $fallback, $config->nullableString('app.asset_url'));
         });
 
         $this->app->extend('url', function (UrlGenerator $url, $app) {

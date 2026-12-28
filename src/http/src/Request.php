@@ -21,6 +21,7 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Uri;
+use InvalidArgumentException;
 use Override;
 use ReflectionProperty;
 use RuntimeException;
@@ -779,6 +780,36 @@ class Request extends SymfonyRequest implements Arrayable, ArrayAccess
     public function schemeAndHttpHost(): string
     {
         return $this->getSchemeAndHttpHost();
+    }
+
+    /**
+     * Rebuild a redirect URL with this request's host or return null if the origin differs.
+     *
+     * @internal
+     */
+    public function sameOriginUrl(string $url, bool $validateScheme = true, bool $validatePort = true): ?string
+    {
+        if (preg_match('/[\\\\\x00-\x20\x7F]/', $url) === 1) {
+            return null;
+        }
+
+        try {
+            $target = Uri::of($url);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        $current = Uri::of($this->getSchemeAndHttpHost());
+        $currentHost = $current->host();
+
+        if ($currentHost === null
+            || $target->host() !== $currentHost
+            || ($validateScheme && $target->scheme() !== $current->scheme())
+            || ($validatePort && $target->port() !== $current->port())) {
+            return null;
+        }
+
+        return (string) $target->withUser(null)->withHost($currentHost);
     }
 
     /**

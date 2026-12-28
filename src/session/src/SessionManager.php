@@ -29,6 +29,24 @@ class SessionManager extends Manager
 {
     public const string DEFAULT_REDIS_CONNECTION = 'session';
 
+    protected function createDriver(string $driver): Store
+    {
+        if (isset($this->customCreators[$driver])) {
+            return $this->callCustomCreator($driver);
+        }
+
+        return match ($driver) {
+            'null' => $this->createNullDriver(),
+            'array' => $this->createArrayDriver(),
+            'cookie' => $this->createCookieDriver(),
+            'file' => $this->createFileDriver(),
+            'native' => $this->createNativeDriver(),
+            'database' => $this->createDatabaseDriver(),
+            'redis' => $this->createRedisDriver(),
+            default => throw new InvalidArgumentException("Driver [{$driver}] is not supported. Use the exact driver name or register it with Session::extend()."),
+        };
+    }
+
     /**
      * Call a custom driver creator.
      */

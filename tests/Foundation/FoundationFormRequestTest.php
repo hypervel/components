@@ -22,7 +22,6 @@ use Hypervel\Foundation\Http\Attributes\RedirectTo;
 use Hypervel\Foundation\Http\Attributes\RedirectToRoute;
 use Hypervel\Foundation\Http\Attributes\StopOnFirstFailure;
 use Hypervel\Foundation\Http\FormRequest;
-use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\Route;
@@ -50,8 +49,6 @@ use function property_exists;
 class FoundationFormRequestTest extends TestCase
 {
     use VerifiesDoubles;
-
-    protected array $mocks = [];
 
     public function testValidatedMethodReturnsTheValidatedData(): void
     {
@@ -82,7 +79,7 @@ class FoundationFormRequestTest extends TestCase
 
         foreach ([['minimum' => true, 'amount' => 12], ['minimum' => false, 'amount' => 3]] as $payload) {
             $request = $prototype::create('/', 'POST', $payload);
-            $request->setContainer($container)->setRedirector($this->createMockRedirector($request));
+            $request->setContainer($container);
 
             $request->validateResolved();
 
@@ -179,6 +176,7 @@ class FoundationFormRequestTest extends TestCase
         });
 
         $this->assertSame('login', $exception->errorBag);
+        $this->assertNull($exception->redirectTo);
     }
 
     public function testValidateThrowsTheExceptionInstanceSetOnTheValidator(): void
@@ -190,6 +188,7 @@ class FoundationFormRequestTest extends TestCase
         });
 
         $this->assertSame($exception->validator->getException(), $exception);
+        $this->assertSame('https://accounts.example.test/login', $exception->redirectTo);
     }
 
     public function testSettingsAreInheritedFromParentRequest(): void
@@ -240,8 +239,7 @@ class FoundationFormRequestTest extends TestCase
     public function testChildCanSwitchFromAnInheritedRedirectToARoute(): void
     {
         $request = $this->createRequest([], RequestWithRouteRedirect::class, 'POST');
-
-        $this->mocks['generator']->expects('route')->with('grandchild.route')->returns('http://localhost/grandchild');
+        $request->setRedirector($this->getRealRedirector(['grandchild.route' => '/grandchild']));
 
         $exception = $this->catchException(ValidationException::class, function () use ($request): void {
             $request->validateResolved();
@@ -926,10 +924,7 @@ class FoundationFormRequestTest extends TestCase
             );
         });
 
-        $request = $class::create('/', $method, $payload);
-
-        return $request->setRedirector($this->createMockRedirector($request))
-            ->setContainer($container);
+        return $class::create('/', $method, $payload)->setContainer($container);
     }
 
     /**
@@ -960,41 +955,6 @@ class FoundationFormRequestTest extends TestCase
         }
 
         return new Redirector(new UrlGenerator($collection, Request::create('/')));
-    }
-
-    /**
-     * Create a mock redirector.
-     */
-    protected function createMockRedirector(FormRequest $request): Redirector
-    {
-        $redirector = $this->mocks['redirector'] = Double::for(Redirector::class)->strict();
-
-        $redirector->allows('getUrlGenerator')
-            ->returns($generator = $this->createMockUrlGenerator());
-
-        $redirector->allows('to')
-            ->returns($this->createMockRedirectResponse());
-
-        $generator->allows('previous')
-            ->returns('previous');
-
-        return $redirector;
-    }
-
-    /**
-     * Create a mock URL generator.
-     */
-    protected function createMockUrlGenerator(): UrlGenerator
-    {
-        return $this->mocks['generator'] = Double::for(UrlGenerator::class)->strict();
-    }
-
-    /**
-     * Create a mock redirect response.
-     */
-    protected function createMockRedirectResponse(): RedirectResponse
-    {
-        return $this->mocks['redirect'] = Double::for(RedirectResponse::class)->strict();
     }
 
     public function testUnknownFieldSettingIsCachedPerClass(): void
@@ -1066,7 +1026,7 @@ class FoundationTestFormRequestWithExceptionInstance extends FormRequest
 
     public function withValidator(ValidationValidator $validator): void
     {
-        $validator->setException(new ValidationException($validator));
+        $validator->setException((new ValidationException($validator))->redirectTo('https://accounts.example.test/login'));
     }
 }
 

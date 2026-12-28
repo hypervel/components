@@ -187,6 +187,19 @@ class EncryptCookiesTest extends TestCase
         );
     }
 
+    public function testEncryptionListsMatchNumericCookieNamesExactly(): void
+    {
+        $middleware = $this->container->make(EncryptCookiesTestMiddleware::class);
+        $middleware->disableFor('01');
+        EncryptCookiesTestMiddleware::except('02');
+
+        $this->assertFalse($middleware->isDisabled('1'));
+        $this->assertFalse($middleware->isDisabled('2'));
+
+        EncryptCookiesTestMiddleware::only('03');
+        $this->assertTrue($middleware->isDisabled('3'));
+    }
+
     public function testOnlyTakesPrecedenceOverExcept(): void
     {
         EncryptCookiesTestMiddleware::flushState();

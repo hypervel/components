@@ -146,9 +146,10 @@ class AuthEloquentUserProviderTest extends TestCase
         $hasher = new BcryptHasher(['rounds' => 4]);
         $provider = new EloquentUserProvider($hasher, 'foo');
         $user = new GenericUser(['password' => $hasher->make('plain')]);
-        $result = $provider->validateCredentials($user, ['password' => 'wrong']);
 
-        $this->assertFalse($result);
+        $this->assertFalse($provider->validateCredentials($user, ['password' => 'wrong']));
+        $this->assertFalse($provider->validateCredentials($user, []));
+        $this->assertFalse($provider->validateCredentials($user, ['password' => ['plain']]));
     }
 
     public function testCredentialValidationFailsGracefullyWithNullPassword(): void

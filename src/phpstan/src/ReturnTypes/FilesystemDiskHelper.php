@@ -9,7 +9,6 @@ use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\PHPStan\Concerns\HasContainer;
 use Hypervel\PHPStan\Support\InstanceNames;
 use Hypervel\PHPStan\Support\RuntimeInputs;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use PhpParser\Node\Arg;
 use PHPStan\Analyser\DependencyTracker;
@@ -203,13 +202,18 @@ class FilesystemDiskHelper
                 $this->overrides($managerReflection, 'callCustomCreator') => $this->getReturnType($managerReflection, 'callCustomCreator'),
                 default => $this->closureTypeFactory->fromClosureObject($facts['creator'])->getReturnType(),
             };
-        } elseif ($facts['poolable'] && in_array($driver, ['s3', 'gcs'], true)) {
+        } elseif ($driver === 's3' || $driver === 'gcs') {
             $type = $this->getReturnType($managerReflection, 'createClientPooledDisk');
         } else {
-            $method = 'create' . Str::studly($driver) . 'Driver';
+            $method = match ($driver) {
+                'local' => 'createLocalDriver',
+                'read-through' => 'createReadThroughDriver',
+                'ftp' => 'createFtpDriver',
+                'sftp' => 'createSftpDriver',
+                default => null,
+            };
 
-            if (! $managerReflection->hasNativeMethod($method)) {
-                // The manager does not support the driver.
+            if ($method === null) {
                 return null;
             }
 

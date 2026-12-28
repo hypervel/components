@@ -33,7 +33,7 @@
     },
     "require": {
         "php": "^8.5",
-        "ext-swoole": "^6.3.2-stable",
+        "ext-swoole": "^6.3.3-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/container": "^0.4",
         "hypervel/context": "^0.4",

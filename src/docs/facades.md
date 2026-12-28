@@ -206,7 +206,6 @@ Below you will find many of Hypervel's facades and their underlying classes. Thi
 | Cookie | [Hypervel\Cookie\CookieJar](https://api.hypervel.org/{{version}}/Hypervel/Cookie/CookieJar.html) | `cookie` |
 | Crypt | [Hypervel\Encryption\Encrypter](https://api.hypervel.org/{{version}}/Hypervel/Encryption/Encrypter.html) | `encrypter` |
 | Date | [Hypervel\Support\DateFactory](https://api.hypervel.org/{{version}}/Hypervel/Support/DateFactory.html) | `date` |
-| DB (Instance) | [Hypervel\Database\Connection](https://api.hypervel.org/{{version}}/Hypervel/Database/Connection.html) | `db.connection` |
 | DB | [Hypervel\Database\DatabaseManager](https://api.hypervel.org/{{version}}/Hypervel/Database/DatabaseManager.html) | `db` |
 | Event | [Hypervel\Events\Dispatcher](https://api.hypervel.org/{{version}}/Hypervel/Events/Dispatcher.html) | `events` |
 | Exceptions (Instance) | [Hypervel\Contracts\Debug\ExceptionHandler](https://api.hypervel.org/{{version}}/Hypervel/Contracts/Debug/ExceptionHandler.html) | &nbsp; |

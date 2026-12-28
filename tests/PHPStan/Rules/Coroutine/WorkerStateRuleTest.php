@@ -11,6 +11,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcherContract;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Container\Transient;
 use Hypervel\Events\Dispatcher;
 use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\HttpServer\Events\RequestReceived;
@@ -37,7 +38,9 @@ use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ContextualImplementation;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\ContractImplementation;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\CountingMiddleware;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\FactoryBoundService;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\FreshScopedConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\HelperController;
+use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\IndirectScopedConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\InheritingScopedDependencyConsumer;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\JobService;
 use Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerState\LexicalChildController;
@@ -101,7 +104,7 @@ class WorkerStateRuleTest extends RuleTestCase
 
     private const string SHARED_STATE_TIP = 'Pass request values to the methods that use them or keep them in CoroutineContext. If the whole object belongs to one request, mark it #[Scoped].';
 
-    private const string SCOPED_DEPENDENCY = 'Constructor parameter $%2$s of %1$s is scoped to one request or job, but the container shares %1$s for the whole worker.';
+    private const string SCOPED_DEPENDENCY = 'Constructor parameter $%2$s of %1$s requires a value scoped to one request or job, but the container shares %1$s for the whole worker.';
 
     private const string SCOPED_DEPENDENCY_TIP = 'Mark the class #[Scoped], register it with scoped(), or resolve the dependency when it is used.';
 
@@ -201,6 +204,17 @@ class WorkerStateRuleTest extends RuleTestCase
         yield 'without unbounded caches' => [[true, true, false, true], ['shared', 'static', 'static cache write', 'config']];
         yield 'without config' => [[true, true, true, false], ['shared', 'static', 'cache']];
         yield 'no checks' => [[false, false, false, false], []];
+    }
+
+    public function testCacheStoreNamedByAnEnumThatCannotBeAutoloaded(): void
+    {
+        $this->analyse([__DIR__ . '/data/worker-state-enum-cache-store.php'], [
+            [
+                sprintf(self::SHARED_STATE, 'Hypervel\Tests\PHPStan\Rules\Coroutine\WorkerStateEnumCacheStore\EnumStoreService', 'request', 'the current request'),
+                33,
+                self::SHARED_STATE_TIP,
+            ],
+        ]);
     }
 
     public function testRouteClosures(): void
@@ -435,6 +449,8 @@ class WorkerStateRuleTest extends RuleTestCase
                 $castWrite('RememberingCast', 'get', 'lastKey', 948),
                 $castWrite('RememberingCast', 'decode', 'decoded', 960),
                 $castWrite('RememberingInboundCast', 'set', 'previous', 970),
+                $scopedDependency('IndirectScopedConsumer', 'fresh', 986),
+                $scopedDependency('IndirectScopedConsumer', 'entries', 987),
             ],
             'static' => [
                 [sprintf(self::STATIC_STATE, self::NAMESPACE . 'SharedService', 'current', 'the current request'), 87, self::STATIC_TIP],
@@ -552,6 +568,8 @@ class WorkerStateRuleTest extends RuleTestCase
         $container->singleton(SingletonBoundService::class);
         $container->singleton(ScopedDependencyConsumer::class);
         $container->singleton(InheritingScopedDependencyConsumer::class);
+        $container->singleton(IndirectScopedConsumer::class);
+        $container->when(IndirectScopedConsumer::class)->needs(Transient::class)->give([FreshScopedConsumer::class]);
         $container->scoped(ScopedBoundService::class);
         $container->singleton(FactoryBoundService::class, static fn (): FactoryBoundService => new FactoryBoundService);
         $container->singleton(ServiceContract::class, ContractImplementation::class);

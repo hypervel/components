@@ -26,12 +26,12 @@ class StorageMethodsClassReflectionExtensionTest extends PHPStanTestCase
      * @param class-string<FilesystemManager> $managerClass
      */
     #[DataProvider('managerProvider')]
-    public function testFacadeCallsForwardToTheDefaultDiskOnlyThroughTheStockManager(string $managerClass, string $returnType): void
+    public function testFacadeCallsUseTheDefaultDiskTypeWhenForwardingIsKnown(string $managerClass, string $driver, string $returnType): void
     {
         $app = new Container;
         $app->instance('config', new Repository(['filesystems' => [
-            'default' => 's3',
-            'disks' => ['s3' => ['driver' => 's3']],
+            'default' => $driver,
+            'disks' => [$driver => ['driver' => $driver]],
         ]]));
         $app->instance('filesystem', new $managerClass($app));
 
@@ -46,16 +46,17 @@ class StorageMethodsClassReflectionExtensionTest extends PHPStanTestCase
         $this->assertSame($returnType, $method->getVariants()[0]->getReturnType()->describe(VerbosityLevel::precise()));
     }
 
-    /** @return iterable<string, array{class-string<FilesystemManager>, string}> */
+    /** @return iterable<string, array{class-string<FilesystemManager>, string, string}> */
     public static function managerProvider(): iterable
     {
         // The pooled default disk's own assertExists() returns that disk.
-        yield 'stock manager' => [FilesystemManager::class, 'Hypervel\Filesystem\ClientPooledFilesystem'];
+        yield 'stock manager' => [FilesystemManager::class, 's3', 'Hypervel\Filesystem\ClientPooledFilesystem'];
+        yield 'unpooled FTP' => [UnpooledFilesystemManager::class, 'ftp', 'Hypervel\Filesystem\FilesystemAdapter'];
 
         // A manager whose disk() or __call() is overridden may not reach the default disk, so the
         // manager's declared mixins apply.
-        yield 'overridden disk()' => [SelectingFilesystemManager::class, 'Hypervel\Filesystem\FilesystemAdapter'];
-        yield 'overridden __call()' => [ForwardingFilesystemManager::class, 'Hypervel\Filesystem\FilesystemAdapter'];
+        yield 'overridden disk()' => [SelectingFilesystemManager::class, 's3', 'Hypervel\Filesystem\FilesystemAdapter'];
+        yield 'overridden __call()' => [ForwardingFilesystemManager::class, 's3', 'Hypervel\Filesystem\FilesystemAdapter'];
     }
 
     /** @return string[] */
@@ -63,4 +64,9 @@ class StorageMethodsClassReflectionExtensionTest extends PHPStanTestCase
     {
         return [dirname(__DIR__) . '/phpstan-tests.neon'];
     }
+}
+
+class UnpooledFilesystemManager extends FilesystemManager
+{
+    protected array $poolableDrivers = [];
 }

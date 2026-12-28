@@ -98,7 +98,9 @@ echo url()->previous();
 echo url()->previousPath();
 ```
 
-Or, via the [session](/docs/{{version}}/session), you may access the previous URL as a [fluent URI](#fluent-uri-objects) instance:
+The previous URL may come from another origin. To redirect the user back to a page on your site, use the [`back` helper](/docs/{{version}}/responses#redirects).
+
+You may also retrieve the previous URL from the [session](/docs/{{version}}/session) as a [fluent URI](#fluent-uri-objects) instance:
 
 ```php
 use Hypervel\Http\Request;

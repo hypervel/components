@@ -38,7 +38,6 @@ use Hypervel\Ai\Providers\ElevenLabsProvider;
 use Hypervel\Ai\Providers\GeminiProvider;
 use Hypervel\Ai\Providers\GroqProvider;
 use Hypervel\Ai\Providers\JinaProvider;
-use Hypervel\Ai\Providers\LaravelCloudProvider;
 use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
@@ -455,6 +454,31 @@ class AiManager extends MultipleInstanceManager
             : $provider;
     }
 
+    protected function createDriver(string $driver, #[SensitiveParameter] array $config): Provider
+    {
+        return match (Lab::tryFrom($driver)) {
+            Lab::Anthropic => $this->createAnthropicDriver($config),
+            Lab::Azure => $this->createAzureDriver($config),
+            Lab::Bedrock => $this->createBedrockDriver($config),
+            Lab::Cohere => $this->createCohereDriver($config),
+            Lab::DeepSeek => $this->createDeepseekDriver($config),
+            Lab::ElevenLabs => $this->createElevenDriver($config),
+            Lab::Gemini => $this->createGeminiDriver($config),
+            Lab::Groq => $this->createGroqDriver($config),
+            Lab::Jina => $this->createJinaDriver($config),
+            Lab::Mistral => $this->createMistralDriver($config),
+            Lab::Ollama => $this->createOllamaDriver($config),
+            Lab::OpenAI => $this->createOpenaiDriver($config),
+            Lab::OpenAICompatible => $this->createOpenaiCompatibleDriver($config),
+            Lab::OpenResponses => $this->createOpenResponsesDriver($config),
+            Lab::OpenRouter => $this->createOpenrouterDriver($config),
+            Lab::TypeSafe => $this->createTypesafeDriver($config),
+            Lab::VoyageAI => $this->createVoyageaiDriver($config),
+            Lab::xAI => $this->createXaiDriver($config),
+            null => throw new InvalidArgumentException("AI driver [{$driver}] is not supported. Use a Lab value or register a custom driver."),
+        };
+    }
+
     /**
      * Create an Anthropic powered instance.
      *
@@ -582,19 +606,6 @@ class AiManager extends MultipleInstanceManager
     public function createMistralDriver(#[SensitiveParameter] array $config): MistralProvider
     {
         return new MistralProvider(
-            $config,
-            $this->app->make(Dispatcher::class)
-        );
-    }
-
-    /**
-     * Create a Laravel Cloud AI gateway powered instance.
-     *
-     * @param array<string, mixed> $config
-     */
-    public function createLaravelCloudDriver(#[SensitiveParameter] array $config): LaravelCloudProvider
-    {
-        return new LaravelCloudProvider(
             $config,
             $this->app->make(Dispatcher::class)
         );

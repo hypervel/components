@@ -34,7 +34,7 @@
         "php": "^8.5",
         "ext-filter": "*",
         "ext-mbstring": "*",
-        "ext-swoole": "^6.3.2-stable",
+        "ext-swoole": "^6.3.3-stable",
         "guzzlehttp/psr7": "^3.6.2",
         "hypervel/attributes": "^0.4",
         "hypervel/cache": "^0.4",

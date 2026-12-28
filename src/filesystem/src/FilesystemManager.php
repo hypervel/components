@@ -71,7 +71,6 @@ use function is_array;
 use function is_callable;
 use function is_string;
 use function ltrim;
-use function method_exists;
 use function rtrim;
 use function spl_object_id;
 use function str_contains;
@@ -291,15 +290,17 @@ class FilesystemManager implements FactoryContract
                 : $resolver($this->callCustomCreator($config, $logicalName));
         }
 
-        if ($hasPool && ($driver === 's3' || $driver === 'gcs')) {
+        if ($driver === 's3' || $driver === 'gcs') {
             return $this->createClientPooledDisk($driver, $config);
         }
 
-        $driverMethod = 'create' . Str::studly($driver) . 'Driver';
-
-        if (! method_exists($this, $driverMethod)) {
-            throw new InvalidArgumentException("Driver [{$driver}] is not supported.");
-        }
+        $create = match ($driver) {
+            'local' => fn () => $this->createLocalDriver($constructionConfig, $name),
+            'read-through' => fn () => $this->createReadThroughDriver($constructionConfig, $name),
+            'ftp' => fn () => $this->createFtpDriver($constructionConfig),
+            'sftp' => fn () => $this->createSftpDriver($constructionConfig),
+            default => throw new InvalidArgumentException("Driver [{$driver}] is not supported. Use the exact driver name or register it with Storage::extend()."),
+        };
 
         if ($hasPool) {
             return $this->createDriverPooledDisk(
@@ -308,11 +309,11 @@ class FilesystemManager implements FactoryContract
                 $logicalName,
                 $descriptor['servingRouteDisk'],
                 $descriptor['servingRoutePrefix'],
-                fn () => $resolver($this->{$driverMethod}($constructionConfig, $name)),
+                fn () => $resolver($create()),
             );
         }
 
-        return $resolver($this->{$driverMethod}($constructionConfig, $name));
+        return $resolver($create());
     }
 
     /**

@@ -226,6 +226,16 @@ class RateLimiterTest extends TestCase
         $manager->store('invalid');
     }
 
+    public function testRejectsDriverSpellingsThatBypassScheduledPruning(): void
+    {
+        config(['rate-limiter.stores.main' => ['driver' => 'Database', 'table' => 'rate_limits']]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('driver [Database]');
+
+        $this->app->make(RateLimiter::class)->store('main');
+    }
+
     public function testDatabaseStoreMayOmitTheConnection(): void
     {
         config([

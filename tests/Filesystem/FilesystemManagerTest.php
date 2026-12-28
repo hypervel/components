@@ -346,6 +346,14 @@ class FilesystemManagerTest extends TestCase
         $filesystem->disk('local');
     }
 
+    public function testDriverNamesCannotBypassPoolingThroughCaseChanges(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Driver [FTP] is not supported.');
+
+        (new FilesystemManager($this->getContainer()))->build(['driver' => 'FTP', 'host' => 'example.test']);
+    }
+
     public function testCanBuildOnDemandDisk(): void
     {
         $filesystem = new FilesystemManager($this->getContainer());

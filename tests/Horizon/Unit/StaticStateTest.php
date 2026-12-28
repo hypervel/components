@@ -19,13 +19,11 @@ class StaticStateTest extends UnitTestCase
         Horizon::auth(fn () => true);
         Horizon::routeMailNotificationsTo('test@example.com');
         Horizon::routeSlackNotificationsTo('https://example.com/webhook', '#alerts');
-        Horizon::routeSmsNotificationsTo('+15555555555');
 
         $this->assertNotNull(Horizon::$authUsing);
         $this->assertSame('test@example.com', Horizon::$email);
         $this->assertSame('https://example.com/webhook', Horizon::$slackWebhookUrl);
         $this->assertSame('#alerts', Horizon::$slackChannel);
-        $this->assertSame('+15555555555', Horizon::$smsNumber);
 
         Horizon::flushState();
 
@@ -33,7 +31,6 @@ class StaticStateTest extends UnitTestCase
         $this->assertNull(Horizon::$email);
         $this->assertNull(Horizon::$slackWebhookUrl);
         $this->assertNull(Horizon::$slackChannel);
-        $this->assertNull(Horizon::$smsNumber);
     }
 
     public function testMasterSupervisorFlushStateClearsNameResolverAndToken(): void

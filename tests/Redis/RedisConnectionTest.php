@@ -4019,11 +4019,14 @@ class RedisConnectionTest extends TestCase
                         return $client;
                     },
                 );
-                $this->fail('Expected non-throwing SELECT cancellation to throw RedisException.');
-            } catch (RedisException $exception) {
-                $this->assertStringContainsString('read error on connection', $exception->getMessage());
+                $this->fail('Expected SELECT cancellation to escape without retrying.');
+            } catch (CanceledException $exception) {
+                $this->assertSame('Connecting to Redis was canceled.', $exception->getMessage());
+                $previous = $exception->getPrevious();
+                $this->assertInstanceOf(RedisException::class, $previous);
+                $this->assertStringContainsString('read error on connection', $previous->getMessage());
                 $this->assertTrue(Coroutine::isCanceled());
-                $this->assertSame(0, swoole_last_error());
+                $this->assertSame(SOCKET_ECANCELED, swoole_last_error());
                 $this->assertSame(1, $connectAttempts);
                 $this->assertSame(0, $client->closeCalls);
             }

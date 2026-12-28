@@ -78,6 +78,23 @@ class CookieJarTest extends TestCase
         $this->assertTrue($c->isHttpOnly());
     }
 
+    public function testCookieDefaultsAndExplicitlyOmittedAttributes(): void
+    {
+        $jar = new CookieJar;
+        $jar->setDefaultPathAndDomain('/', 'example.com');
+        $cookie = $jar->make('theme', 'dark');
+        $cookie->setSecureDefault(true);
+        $this->assertTrue($cookie->isSecure());
+        $this->assertSame('lax', $cookie->getSameSite());
+
+        $cookie = $jar->make('theme', 'dark', domain: '', sameSite: '');
+        $this->assertStringNotContainsString('domain=', (string) $cookie);
+        $this->assertNull($cookie->getSameSite());
+
+        $jar->setDefaultPathAndDomain('/', 'example.com', sameSite: null);
+        $this->assertNull($jar->make('theme', 'dark')->getSameSite());
+    }
+
     public function testCookiesCanSetSecureOptionUsingDefaultPathAndDomain(): void
     {
         $cookie = new CookieJar;
@@ -157,6 +174,22 @@ class CookieJarTest extends TestCase
         $cookieJar->queue($cookieOne);
         $cookieJar->queue($cookieTwo);
         $this->assertEquals($cookieTwo, $cookieJar->queued('foo'));
+    }
+
+    public function testQueueKeepsDistinctDomainsAndReturnsTheLastMatchingCookie(): void
+    {
+        $jar = new CookieJar;
+        $jar->queue('theme', 'old');
+        $jar->queue($shared = $jar->make('theme', 'shared', domain: 'example.com'));
+        $jar->queue($admin = $jar->make('theme', 'admin', path: '/admin'));
+        $this->assertSame($shared, $jar->queued('theme', path: '/'));
+
+        $jar->queue($host = $jar->make('theme', 'new', domain: ''));
+        $this->assertSame($host, $jar->queued('theme'));
+        $this->assertSame([$admin, $shared, $host], $jar->getQueuedCookies());
+
+        $jar->unqueue('theme', '/');
+        $this->assertSame([$admin], $jar->getQueuedCookies());
     }
 
     public function testQueuedReturnsTheDefaultWhenTheCookieIsNotQueued(): void
