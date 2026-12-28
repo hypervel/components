@@ -37,7 +37,7 @@ jobs:
           --health-retries 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     strategy:
       fail-fast: false
@@ -78,7 +78,7 @@ jobs:
           TYPESENSE_DATA_DIR: /tmp
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     strategy:
       fail-fast: false
@@ -113,7 +113,7 @@ jobs:
     timeout-minutes: 5
 
     container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.2' }}
+      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
 
     strategy:
       fail-fast: false

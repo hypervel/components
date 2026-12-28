@@ -42,7 +42,7 @@
         "ext-session": "*",
         "ext-simplexml": "*",
         "ext-sockets": "*",
-        "ext-swoole": "^6.3.2-stable",
+        "ext-swoole": "^6.3.3-stable",
         "ext-tokenizer": "*",
         "ext-zlib": "*",
         "composer-runtime-api": "^2.2",
@@ -459,11 +459,7 @@
                 "period": "1 day",
                 "ignore": {
                     "hypervel/guzzle": null,
-                    "hypervel/guzzle-promises": null,
-                    "nesbot/carbon": {
-                        "constraint": "3.17.0",
-                        "reason": "Allow the patched release while earlier versions are blocked by security advisories."
-                    }
+                    "hypervel/guzzle-promises": null
                 }
             }
         }

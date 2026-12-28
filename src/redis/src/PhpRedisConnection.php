@@ -67,8 +67,8 @@ class PhpRedisConnection extends RedisConnection
                     throw $cancellation;
                 }
 
-                // A non-throwing cancel during setup I/O can clear the socket error while marking
-                // the coroutine canceled.
+                // Skip retries in a canceled coroutine even when the failure itself
+                // carries no evidence of cancellation.
                 if (Coroutine::causedByCancellation($exception)
                     || EngineCoroutine::isCanceled()
                     || ! $this->causedByLostConnection($exception)
@@ -188,8 +188,8 @@ class PhpRedisConnection extends RedisConnection
 
             return $redis;
         } catch (Throwable $exception) {
-            // Native close must not start while cancellation is unwinding, and must not clear
-            // the socket error before reconnect() classifies a native phpredis cancellation.
+            // closeClient() calls swoole_clear_error() before closing, which would
+            // hide a non-throwing cancellation from reconnect().
             if (! Coroutine::causedByCancellation($exception) && ! EngineCoroutine::isCanceled()) {
                 $this->closeClient($redis);
             }

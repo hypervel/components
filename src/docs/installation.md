@@ -50,7 +50,7 @@ The Hypervel framework has a few system requirements:
 - Session PHP Extension
 - SimpleXML PHP Extension
 - Sockets PHP Extension
-- Swoole PHP Extension >= 6.3.2
+- Swoole PHP Extension >= 6.3.3
 - Tokenizer PHP Extension
 
 </div>
@@ -63,7 +63,7 @@ If your application uses Redis for cache, queues, sessions, or broadcasting, you
 You may install Swoole using [PIE](https://github.com/php/pie):
 
 ```shell
-pie install "swoole/swoole:^6.3.2" --enable-swoole-curl --enable-swoole-sqlite
+pie install "swoole/swoole:^6.3.3" --enable-swoole-curl --enable-swoole-sqlite
 ```
 
 The command above enables SQLite for the default application and requires the OpenSSL, libcurl and SQLite development libraries. For PostgreSQL, add `--enable-swoole-pgsql` and install the libpq development library. Applications using FTP disks also need `--enable-swoole-ftp`; see [FTP configuration](/docs/{{version}}/filesystem#ftp-driver-configuration).
@@ -102,19 +102,17 @@ Xdebug support depends on your PHP and Swoole versions. If you experience corout
 <a name="creating-an-application"></a>
 ### Creating an Application
 
-> [!NOTE]
-> This installs the unreleased Hypervel 0.4 development branch (`0.4.x-dev`) for early testing. Run `composer update` regularly — changes land daily. We don't recommend starting a new 0.3 app at this stage, as 0.4 is a ground-up rewrite with a new architecture and the first alpha is coming soon.
-
-After you have installed PHP, Composer, and Swoole, you are ready to create a new Hypervel application using Composer's `create-project` command:
+To create an application with the latest stable release, run:
 
 ```shell
-composer create-project hypervel/hypervel example-app 0.4.x-dev
+composer create-project hypervel/hypervel example-app
 ```
 
-Once the application has been created, you can start Hypervel's local development server using the `serve` Artisan command:
+To use framework code from a local checkout, follow the [application skeleton instructions](https://github.com/hypervel/components/blob/HEAD/skeletons/hypervel/README.md#getting-started).
+
+From the application directory, start the development server:
 
 ```shell
-cd example-app
 php artisan serve
 ```
 
@@ -155,22 +153,10 @@ Of course, you may also want to [configure a database](#databases-and-migrations
 <a name="starter-kits"></a>
 ### Starter Kits
 
-If you would like a head start when developing your Hypervel application, consider using one of our [starter kits](/docs/{{version}}/starter-kits). Hypervel starter kits provide backend and frontend authentication scaffolding for your new application.
-
-For a minimal Blade application, start with the standard Hypervel application skeleton:
-
-```shell
-composer create-project hypervel/hypervel example-app 0.4.x-dev
-```
+For a minimal Blade application, use the [standard Hypervel application skeleton](#creating-an-application). The [React starter kit](/docs/{{version}}/starter-kits) provides authentication scaffolding for applications built with Inertia and React.
 
 > [!NOTE]
 > The React starter kit is still in development and isn't available to install yet.
-
-If you would like to build your frontend using Inertia and React, use the React application starter kit:
-
-```shell
-composer create-project hypervel/react-starter-kit example-app
-```
 
 <a name="initial-configuration"></a>
 ## Initial Configuration
