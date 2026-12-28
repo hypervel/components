@@ -21,18 +21,6 @@ Once the development server has started, the application will be available at [h
 
 For applications with a React frontend, see the official [React starter kit](https://github.com/hypervel/components/tree/next/skeletons/react-starter-kit).
 
-## AI-Assisted Development
-
-[Hypervel Boost](https://github.com/hypervel/boost) gives AI coding agents Hypervel-specific documentation, tools, and guidelines for the packages installed in your application. Install Boost as a development dependency, then run its installer:
-
-```bash
-composer require hypervel/boost --dev
-
-php artisan boost:install
-```
-
-Boost can search version-specific documentation, inspect your application, query its database, read browser logs, generate tests, and execute code through Tinker. Its guidelines help coding agents follow Hypervel conventions.
-
 ## Resources
 
 - [Documentation](https://github.com/hypervel/components/tree/next/src/docs)
