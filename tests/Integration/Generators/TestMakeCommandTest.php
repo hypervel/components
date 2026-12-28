@@ -9,6 +9,7 @@ class TestMakeCommandTest extends TestCase
     protected $files = [
         'tests/Feature/FooTest.php',
         'tests/Unit/FooTest.php',
+        'tests/Checks/Tests/SmokeTest.php',
     ];
 
     public function testItCanGenerateFeatureTest(): void
@@ -23,6 +24,17 @@ class TestMakeCommandTest extends TestCase
             'use Tests\TestCase;',
             'class FooTest extends TestCase',
         ], 'tests/Feature/FooTest.php');
+    }
+
+    public function testItGeneratesCustomNamespacesUnderTheTestsDirectory(): void
+    {
+        $this->artisan('make:test', ['name' => 'SmokeTest', '--target-namespace' => 'Checks\Tests'])
+            ->assertExitCode(0);
+
+        $this->assertFileContains([
+            'namespace Checks\Tests;',
+            'class SmokeTest extends TestCase',
+        ], 'tests/Checks/Tests/SmokeTest.php');
     }
 
     public function testItCanGenerateUnitTest(): void

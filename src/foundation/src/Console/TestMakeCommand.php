@@ -58,9 +58,9 @@ class TestMakeCommand extends GeneratorCommand
      */
     protected function getPath(string $name): string
     {
-        $name = Str::replaceFirst($this->rootNamespace(), '', $name);
+        $name = Str::chopStart($name, $this->rootNamespace() . '\\');
 
-        return base_path('tests') . str_replace('\\', '/', $name) . '.php';
+        return $this->hypervel->basePath('tests/' . str_replace('\\', '/', $name) . '.php');
     }
 
     /**
