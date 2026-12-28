@@ -273,7 +273,7 @@ interface Session
     public function previousUrl(): ?string;
 
     /**
-     * Set the "previous" URL in the session.
+     * Store the previous URL as a full URL or a path relative to the application root.
      */
     public function setPreviousUrl(string $url): void;
 

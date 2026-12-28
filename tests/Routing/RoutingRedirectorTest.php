@@ -91,6 +91,15 @@ class RoutingRedirectorTest extends TestCase
         $this->assertSame('https://foo.com/bar', $response->getTargetUrl());
     }
 
+    public function testGuestAndIntendedRedirectsWithoutASessionStore(): void
+    {
+        $request = Request::create('http://foo.com/submit', 'POST');
+        $redirect = new Redirector(new UrlGenerator(new RouteCollection, $request));
+
+        $this->assertSame('http://foo.com/login', $redirect->guest('login')->getTargetUrl());
+        $this->assertSame('http://foo.com/bar', $redirect->intended(static fn () => 'bar')->getTargetUrl());
+    }
+
     public function testGuestPutCurrentUrlInSession(): void
     {
         $this->url->expects('full')->returns('http://foo.com/bar');
