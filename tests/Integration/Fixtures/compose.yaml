@@ -1,0 +1,52 @@
+x-redis: &redis
+  image: redis:8
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 1s
+    timeout: 2s
+    retries: 20
+
+x-cluster-node: &cluster-node
+  <<: *redis
+  # Exercise the minimum Redis 8 series as well as the current standalone release.
+  image: redis:8.0
+  command: ["redis-server", "--cluster-enabled", "yes", "--cluster-node-timeout", "5000", "--save", ""]
+
+services:
+  redis: *redis
+  valkey:
+    image: valkey/valkey:9
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 20
+
+  node1: *cluster-node
+  node2: *cluster-node
+  node3: *cluster-node
+
+  tests:
+    image: ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.5}-${SWOOLE_IMAGE_TAG:-swoole6.3.3}
+    working_dir: /app
+    volumes:
+      - ../../../bin:/app/bin:ro
+      - ../../../src:/app/src:ro
+      - ../../../tests:/app/tests:ro
+      - ../../../composer.json:/app/composer.json:ro
+      - ../../../phpunit.xml.dist:/app/phpunit.xml.dist:ro
+    environment:
+      COMPOSER_ALLOW_SUPERUSER: 1
+      COMPOSER_MEMORY_LIMIT: -1
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        if [[ -n $$REDIS_CLUSTER_HOSTS_AND_PORTS ]]; then
+          php tests/Integration/Redis/Fixtures/check-cluster.php "$$REDIS_CLUSTER_HOSTS_AND_PORTS"
+        fi
+        if [[ ! -x vendor/bin/paratest ]]; then
+          composer install --prefer-dist --no-interaction --optimize-autoloader
+        fi
+        exec "$$@"
+      - integration-tests
