@@ -38,7 +38,6 @@ use Hypervel\Ai\Providers\ElevenLabsProvider;
 use Hypervel\Ai\Providers\GeminiProvider;
 use Hypervel\Ai\Providers\GroqProvider;
 use Hypervel\Ai\Providers\JinaProvider;
-use Hypervel\Ai\Providers\LaravelCloudProvider;
 use Hypervel\Ai\Providers\MistralProvider;
 use Hypervel\Ai\Providers\OllamaProvider;
 use Hypervel\Ai\Providers\OpenAiCompatibleProvider;
@@ -467,7 +466,6 @@ class AiManager extends MultipleInstanceManager
             Lab::Gemini => $this->createGeminiDriver($config),
             Lab::Groq => $this->createGroqDriver($config),
             Lab::Jina => $this->createJinaDriver($config),
-            Lab::LaravelCloud => $this->createLaravelCloudDriver($config),
             Lab::Mistral => $this->createMistralDriver($config),
             Lab::Ollama => $this->createOllamaDriver($config),
             Lab::OpenAI => $this->createOpenaiDriver($config),
@@ -608,19 +606,6 @@ class AiManager extends MultipleInstanceManager
     public function createMistralDriver(#[SensitiveParameter] array $config): MistralProvider
     {
         return new MistralProvider(
-            $config,
-            $this->app->make(Dispatcher::class)
-        );
-    }
-
-    /**
-     * Create a Laravel Cloud AI gateway powered instance.
-     *
-     * @param array<string, mixed> $config
-     */
-    public function createLaravelCloudDriver(#[SensitiveParameter] array $config): LaravelCloudProvider
-    {
-        return new LaravelCloudProvider(
             $config,
             $this->app->make(Dispatcher::class)
         );
