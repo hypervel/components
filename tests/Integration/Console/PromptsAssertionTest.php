@@ -9,6 +9,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -56,9 +57,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:text')
-            ->expectsQuestion('What is your name?', 'Jane')
-            ->expectsOutput('Jane');
+            ->artisan('test:text', input: (new ConsoleInput)->answer('What is your name?', 'Jane'))
+            ->assertLine('Jane');
     }
 
     public function testAssertionForPausePrompt(): void
@@ -81,8 +81,7 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:pause')
-            ->expectsQuestion('Press any key to continue...', '');
+            ->artisan('test:pause', input: (new ConsoleInput)->answer('Press any key to continue...', ''))->assertSuccessful();
     }
 
     public function testAssertionForTextareaPrompt(): void
@@ -101,9 +100,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:textarea')
-            ->expectsQuestion('What is your name?', 'Jane')
-            ->expectsOutput('Jane');
+            ->artisan('test:textarea', input: (new ConsoleInput)->answer('What is your name?', 'Jane'))
+            ->assertLine('Jane');
     }
 
     public function testAssertionForNumberPrompt(): void
@@ -125,9 +123,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:number')
-            ->expectsQuestion('How many people?', 5)
-            ->expectsOutput('There are 5 people.');
+            ->artisan('test:number', input: (new ConsoleInput)->answer('How many people?', 5))
+            ->assertLine('There are 5 people.');
     }
 
     public function testAssertionForSuggestPrompt(): void
@@ -146,9 +143,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:suggest')
-            ->expectsChoice('What is your name?', 'Joe', ['John', 'Jane'])
-            ->expectsOutput('Joe');
+            ->artisan('test:suggest', input: (new ConsoleInput)->choice('What is your name?', 'Joe', ['John', 'Jane']))
+            ->assertLine('Joe');
     }
 
     public function testAssertionForAutocompletePrompt(): void
@@ -167,9 +163,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:autocomplete')
-            ->expectsChoice('What is your name?', 'Joe', ['John', 'Jane'])
-            ->expectsOutput('Joe');
+            ->artisan('test:autocomplete', input: (new ConsoleInput)->choice('What is your name?', 'Joe', ['John', 'Jane']))
+            ->assertLine('Joe');
     }
 
     public function testAssertionForPasswordPrompt(): void
@@ -188,9 +183,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:password')
-            ->expectsQuestion('What is your password?', 'secret')
-            ->expectsOutput('secret');
+            ->artisan('test:password', input: (new ConsoleInput)->answer('What is your password?', 'secret'))
+            ->assertLine('secret');
     }
 
     public function testAssertionForConfirmPrompt(): void
@@ -213,14 +207,12 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:confirm')
-            ->expectsConfirmation('Is your name John?', 'no')
-            ->expectsOutput('Your name is not John.');
+            ->artisan('test:confirm', input: (new ConsoleInput)->confirm('Is your name John?', false))
+            ->assertLine('Your name is not John.');
 
         $this
-            ->artisan('test:confirm')
-            ->expectsConfirmation('Is your name John?', 'yes')
-            ->expectsOutput('Your name is John.');
+            ->artisan('test:confirm', input: (new ConsoleInput)->confirm('Is your name John?', true))
+            ->assertLine('Your name is John.');
     }
 
     public function testAssertionForSelectPromptWithAList(): void
@@ -242,9 +234,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:select')
-            ->expectsChoice('What is your name?', 'Jane', ['John', 'Jane'])
-            ->expectsOutput('Your name is Jane.');
+            ->artisan('test:select', input: (new ConsoleInput)->choice('What is your name?', 'Jane', ['John', 'Jane']))
+            ->assertLine('Your name is Jane.');
     }
 
     public function testAssertionForSelectPromptWithAnAssociativeArray(): void
@@ -266,9 +257,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:select')
-            ->expectsChoice('What is your name?', 'jane', ['john' => 'John', 'jane' => 'Jane'])
-            ->expectsOutput('Your name is jane.');
+            ->artisan('test:select', input: (new ConsoleInput)->choice('What is your name?', 'jane', ['john' => 'John', 'jane' => 'Jane']))
+            ->assertLine('Your name is jane.');
     }
 
     public function testAlternativeAssertionForSelectPromptWithAnAssociativeArray(): void
@@ -290,9 +280,8 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this
-            ->artisan('test:select')
-            ->expectsChoice('What is your name?', 'jane', ['john', 'jane', 'John', 'Jane'])
-            ->expectsOutput('Your name is jane.');
+            ->artisan('test:select', input: (new ConsoleInput)->choice('What is your name?', 'jane', ['john', 'jane', 'John', 'Jane']))
+            ->assertLine('Your name is jane.');
     }
 
     public function testAssertionForRequiredMultiselectPrompt(): void
@@ -314,10 +303,10 @@ class PromptsAssertionTest extends TestCase
             }
         );
 
-        $this
-            ->artisan('test:multiselect')
-            ->expectsChoice('Which names do you like?', ['John', 'Jane'], ['John', 'Jane', 'Sally', 'Jack'])
-            ->expectsOutput('You like John, Jane.');
+        $input = (new ConsoleInput)->choice('Which names do you like?', ['John', 'Jane'], ['John', 'Jane', 'Sally', 'Jack']);
+
+        $this->artisan('test:multiselect', input: $input)
+            ->assertLine('You like John, Jane.');
     }
 
     public function testAssertionForOptionalMultiselectPrompt(): void
@@ -342,15 +331,15 @@ class PromptsAssertionTest extends TestCase
             }
         );
 
-        $this
-            ->artisan('test:multiselect')
-            ->expectsChoice('Which names do you like?', ['John', 'Jane'], ['John', 'Jane', 'Sally', 'Jack'])
-            ->expectsOutput('You like John, Jane.');
+        $input = (new ConsoleInput)->choice('Which names do you like?', ['John', 'Jane'], ['John', 'Jane', 'Sally', 'Jack']);
 
-        $this
-            ->artisan('test:multiselect')
-            ->expectsChoice('Which names do you like?', ['None'], ['John', 'Jane', 'Sally', 'Jack'])
-            ->expectsOutput('You like nobody.');
+        $this->artisan('test:multiselect', input: $input)
+            ->assertLine('You like John, Jane.');
+
+        $input = (new ConsoleInput)->choice('Which names do you like?', ['None'], ['John', 'Jane', 'Sally', 'Jack']);
+
+        $this->artisan('test:multiselect', input: $input)
+            ->assertLine('You like nobody.');
     }
 
     public function testAssertionForSearchPrompt(): void
@@ -375,10 +364,12 @@ class PromptsAssertionTest extends TestCase
             }
         );
 
-        $this
-            ->artisan('test:search')
-            ->expectsSearch('What is your name?', 'Jane', 'J', ['John', 'Jane', 'Jack'])
-            ->expectsOutput('Your name is Jane.');
+        $input = (new ConsoleInput)
+            ->answer('What is your name?', 'J')
+            ->choice('What is your name?', 'Jane', ['John', 'Jane', 'Jack']);
+
+        $this->artisan('test:search', input: $input)
+            ->assertLine('Your name is Jane.');
     }
 
     public function testAssertionForMultisearchPrompt(): void
@@ -407,15 +398,19 @@ class PromptsAssertionTest extends TestCase
             }
         );
 
-        $this
-            ->artisan('test:multisearch')
-            ->expectsSearch('Which names do you like?', ['John', 'Jane'], 'J', ['John', 'Jane', 'Jack'])
-            ->expectsOutput('You like John, Jane.');
+        $input = (new ConsoleInput)
+            ->answer('Which names do you like?', 'J')
+            ->choice('Which names do you like?', ['John', 'Jane'], ['John', 'Jane', 'Jack']);
 
-        $this
-            ->artisan('test:multisearch')
-            ->expectsSearch('Which names do you like?', [], 'J', ['John', 'Jane', 'Jack'])
-            ->expectsOutput('You like nobody.');
+        $this->artisan('test:multisearch', input: $input)
+            ->assertLine('You like John, Jane.');
+
+        $input = (new ConsoleInput)
+            ->answer('Which names do you like?', 'J')
+            ->choice('Which names do you like?', [], ['John', 'Jane', 'Jack']);
+
+        $this->artisan('test:multisearch', input: $input)
+            ->assertLine('You like nobody.');
     }
 
     public function testAssertionForSelectPromptFollowedByMultisearchPrompt(): void
@@ -444,11 +439,13 @@ class PromptsAssertionTest extends TestCase
             }
         );
 
-        $this
-            ->artisan('test:select')
-            ->expectsChoice('What is your name?', 'Jane', ['John', 'Jane'])
-            ->expectsSearch('What is your title?', ['Dr'], 'D', ['Dr'])
-            ->expectsOutput('I will refer to you Dr Jane.');
+        $input = (new ConsoleInput)
+            ->choice('What is your name?', 'Jane', ['John', 'Jane'])
+            ->answer('What is your title?', 'D')
+            ->choice('What is your title?', ['Dr'], ['Dr']);
+
+        $this->artisan('test:select', input: $input)
+            ->assertLine('I will refer to you Dr Jane.');
     }
 
     public function testAssertionForSelectPromptWithDifferentOptions(): void
@@ -472,9 +469,9 @@ class PromptsAssertionTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('Question "What is your name?" has different options.');
 
-        $this
-            ->artisan('test:select')
-            ->expectsChoice('What is your name?', 'jane', ['john' => 'John', 'sally' => 'Sally']);
+        $input = (new ConsoleInput)->choice('What is your name?', 'jane', ['john' => 'John', 'sally' => 'Sally']);
+
+        (void) $this->artisan('test:select', input: $input);
     }
 
     public function testAssertionForUnexpectedPrompt(): void
@@ -492,7 +489,7 @@ class PromptsAssertionTest extends TestCase
 
         $this->expectExceptionObject(new AssertionFailedError('Unexpected question "Is your name John?" was asked.'));
 
-        $this->artisan('test:confirm');
+        (void) $this->artisan('test:confirm');
     }
 
     public function testAssertionForNotePrompts(): void
@@ -515,12 +512,12 @@ class PromptsAssertionTest extends TestCase
 
         $this
             ->artisan('test:notes')
-            ->expectsPromptsIntro('Starting')
-            ->expectsPromptsInfo('Information')
-            ->expectsPromptsWarning('Careful')
-            ->expectsPromptsError('Failure')
-            ->expectsPromptsAlert('Attention')
-            ->expectsPromptsOutro('Finished');
+            ->assertPromptsIntro('Starting')
+            ->assertPromptsInfo('Information')
+            ->assertPromptsWarning('Careful')
+            ->assertPromptsError('Failure')
+            ->assertPromptsAlert('Attention')
+            ->assertPromptsOutro('Finished');
     }
 
     public function testAssertionForMissingNotePrompt(): void
@@ -541,7 +538,7 @@ class PromptsAssertionTest extends TestCase
 
         $this
             ->artisan('test:notes')
-            ->expectsPromptsWarning('Information');
+            ->assertPromptsWarning('Information');
     }
 
     public function testPromptStylesCanBeCheckedAlongsidePlainCommandOutput(): void
@@ -552,9 +549,9 @@ class PromptsAssertionTest extends TestCase
         });
 
         $this->artisan('test:plain', ['--no-ansi' => true])
-            ->expectsPromptsWarning('Second line')
-            ->expectsOutputToContain('First line')
-            ->expectsOutput('Finished');
+            ->assertPromptsWarning('Second line')
+            ->assertOutputContains('First line')
+            ->assertLine('Finished');
     }
 
     public function testQuietCommandDoesNotSatisfyPromptExpectations(): void
@@ -566,7 +563,7 @@ class PromptsAssertionTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('Output does not contain "Information".');
 
-        $this->artisan('test:quiet', ['--quiet' => true])->expectsPromptsInfo('Information');
+        $this->artisan('test:quiet', ['--quiet' => true])->assertPromptsInfo('Information');
     }
 
     public function testDecoratedPromptAssertionsRecognizeInlineStyles(): void
@@ -574,7 +571,7 @@ class PromptsAssertionTest extends TestCase
         Artisan::command('test:styled', fn () => warning('Check <info>disk</info>'));
 
         $this->artisan('test:styled', ['--ansi' => true])
-            ->expectsPromptsWarning('Check <info>disk</info>');
+            ->assertPromptsWarning('Check <info>disk</info>');
     }
 
     public function testNestedCommandRestoresOuterPromptOutput(): void
@@ -585,12 +582,12 @@ class PromptsAssertionTest extends TestCase
 
         $test = $this;
         Artisan::command('test:outer', function () use ($test) {
-            $test->artisan('test:inner')->expectsPromptsInfo('Inside')->run();
+            $test->artisan('test:inner')->assertPromptsInfo('Inside');
             warning('Outside');
             text('Continue?');
         });
 
-        $this->artisan('test:outer')->expectsPromptsWarning('Outside')->expectsQuestion('Continue?', 'yes');
+        $this->artisan('test:outer', input: (new ConsoleInput)->answer('Continue?', 'yes'))->assertPromptsWarning('Outside');
     }
 
     #[TestWith([false])]
@@ -629,7 +626,7 @@ class PromptsAssertionTest extends TestCase
             warning('Back in the parent');
         });
 
-        $this->artisan('test:parent')->expectsPromptsWarning('Back in the parent');
+        $this->artisan('test:parent')->assertPromptsWarning('Back in the parent');
     }
 
     public function testFailingArtisanCallRestoresOuterPrompts(): void
@@ -648,8 +645,9 @@ class PromptsAssertionTest extends TestCase
             }
         });
 
-        $this->artisan('test:outer')->expectsPromptsWarning('Back in the parent')
-            ->expectsQuestion('Continue?', 'yes')->expectsOutput('yes');
+        $input = (new ConsoleInput)->answer('Continue?', 'yes');
+
+        $this->artisan('test:outer', input: $input)->assertPromptsWarning('Back in the parent')->assertLine('yes');
     }
 
     public function testAssertionForTablePrompt(): void
@@ -670,7 +668,7 @@ class PromptsAssertionTest extends TestCase
 
         $this
             ->artisan('test:table')
-            ->expectsPromptsTable(['Name', 'Email'], [
+            ->assertPromptsTable(['Name', 'Email'], [
                 ['Taylor Otwell', 'taylor@hypervel.org'],
                 ['Jess Archer', 'jess@hypervel.org'],
             ]);
@@ -692,11 +690,11 @@ class PromptsAssertionTest extends TestCase
         );
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('Output does not contain "');
+        $this->expectExceptionMessageMatches('/Output does not contain ".*Command output.*Taylor Otwell/s');
 
         $this
             ->artisan('test:table')
-            ->expectsPromptsTable(['Name', 'Email'], [
+            ->assertPromptsTable(['Name', 'Email'], [
                 ['Jess Archer', 'jess@hypervel.org'],
             ]);
     }

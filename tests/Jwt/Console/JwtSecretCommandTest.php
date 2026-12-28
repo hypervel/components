@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Jwt\JwtServiceProvider;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,7 +58,7 @@ class JwtSecretCommandTest extends TestCase
         $originalContents = file_get_contents($environmentFile);
 
         $this->artisan('jwt:secret', ['--show' => true])
-            ->doesntExpectOutputToContain('Restart the server')
+            ->assertOutputMissing('Restart the server')
             ->assertSuccessful();
 
         $this->assertSame($originalContents, file_get_contents($environmentFile));
@@ -68,7 +69,7 @@ class JwtSecretCommandTest extends TestCase
         $environmentFile = $this->app->environmentFilePath();
 
         $this->artisan('jwt:secret', ['--force' => true])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Restart the server and every other long-running application process, including queue workers and custom server processes, '
                 . 'before issuing tokens with the new secret.'
             )
@@ -113,8 +114,8 @@ class JwtSecretCommandTest extends TestCase
         file_put_contents($environmentFile, "{$assignment}\n");
 
         $this->artisan('jwt:secret', ['--always-no' => true, '--force' => $force])
-            ->expectsOutputToContain('JWT secret already exists. Skipping...')
-            ->doesntExpectOutputToContain('Restart the server')
+            ->assertOutputContains('JWT secret already exists. Skipping...')
+            ->assertOutputMissing('Restart the server')
             ->assertSuccessful();
 
         $this->assertSame("{$assignment}\n", file_get_contents($environmentFile));
@@ -142,9 +143,10 @@ class JwtSecretCommandTest extends TestCase
 
         file_put_contents($environmentFile, "JWT_SECRET=existing-secret\n");
 
-        $this->artisan('jwt:secret')
-            ->expectsConfirmation('This will invalidate all existing tokens. Are you sure you want to override the JWT secret?', 'no')
-            ->expectsOutputToContain('No changes were made to your JWT secret.')
+        $input = (new ConsoleInput)->confirm('This will invalidate all existing tokens. Are you sure you want to override the JWT secret?', false);
+
+        $this->artisan('jwt:secret', input: $input)
+            ->assertOutputContains('No changes were made to your JWT secret.')
             ->assertSuccessful();
 
         $this->assertSame("JWT_SECRET=existing-secret\n", file_get_contents($environmentFile));
@@ -156,8 +158,9 @@ class JwtSecretCommandTest extends TestCase
 
         file_put_contents($environmentFile, "JWT_ALGO=RS256\nexport JWT_SECRET = existing-secret\n");
 
-        $this->artisan('jwt:secret')
-            ->expectsConfirmation('This will invalidate all existing tokens. Are you sure you want to override the JWT secret?', 'yes')
+        $input = (new ConsoleInput)->confirm('This will invalidate all existing tokens. Are you sure you want to override the JWT secret?', true);
+
+        $this->artisan('jwt:secret', input: $input)
             ->assertSuccessful();
 
         $contents = file_get_contents($environmentFile);
@@ -186,7 +189,7 @@ class JwtSecretCommandTest extends TestCase
         }
 
         $this->artisan('jwt:secret', ['--force' => true])
-            ->expectsOutputToContain("The file [{$environmentFile}] does not exist.")
+            ->assertOutputContains("The file [{$environmentFile}] does not exist.")
             ->assertExitCode(Command::FAILURE);
     }
 }

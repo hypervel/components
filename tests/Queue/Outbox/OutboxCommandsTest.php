@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Queue\Outbox;
 
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -15,6 +16,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -22,6 +24,7 @@ use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 use function array_replace;
 use function dirname;
@@ -63,8 +66,7 @@ class OutboxCommandsTest extends TestCase
         $first = $this->insert(['last_error' => $error]);
         $this->insert();
 
-        $this->assertSame(0, Artisan::call('queue:outbox', ['--json' => true, '--limit' => 1]));
-        $output = Artisan::output();
+        $output = $this->artisan('queue:outbox', ['--json' => true, '--limit' => 1])->assertSuccessful()->output();
         $rows = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
         $this->assertCount(1, $rows);
         $this->assertSame($first, $rows[0]['uuid']);
@@ -77,8 +79,7 @@ class OutboxCommandsTest extends TestCase
         $this->assertArrayNotHasKey('lease_token', $rows[0]);
         $this->assertStringNotContainsString('private-content', $output);
 
-        Artisan::call('queue:outbox', ['--limit' => 1]);
-        $output = Artisan::output();
+        $output = $this->artisan('queue:outbox', ['--limit' => 1])->assertSuccessful()->output();
         $this->assertStringContainsString('2040-01-01 12:00:00', $output);
         $this->assertStringContainsString(Str::limit(Str::before($error, "\n"), 80), $output);
         $this->assertStringNotContainsString('Second error line.', $output);
@@ -102,8 +103,8 @@ class OutboxCommandsTest extends TestCase
         $seen = [];
         $this->app->make('events')->listen(OutboxBusy::class, static function (OutboxBusy $event) use (&$seen): void { $seen[] = $event; });
 
-        Artisan::call('queue:outbox-monitor', ['--json' => true, '--age' => 10]);
-        $statistics = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)[0];
+        $result = $this->artisan('queue:outbox-monitor', ['--json' => true, '--age' => 10])->assertSuccessful();
+        $statistics = $result->json()[0];
         $this->assertSame(3, $statistics['total']);
         $this->assertSame(0, $statistics['eligible']);
         $this->assertSame(1, $statistics['delayed']);
@@ -114,8 +115,8 @@ class OutboxCommandsTest extends TestCase
 
         $this->insert(['available_at' => $now - 20]);
         $this->insert(['available_at' => $now - 1, 'attempts' => 2]);
-        Artisan::call('queue:outbox-monitor', ['--json' => true, '--age' => 10]);
-        $statistics = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)[0];
+        $result = $this->artisan('queue:outbox-monitor', ['--json' => true, '--age' => 10])->assertSuccessful();
+        $statistics = $result->json()[0];
         $this->assertSame(2, $statistics['eligible']);
         $this->assertSame(1, $statistics['retrying']);
         $this->assertSame($statistics['total'], $statistics['eligible'] + $statistics['delayed'] + $statistics['leased'] + $statistics['retrying']);
@@ -160,18 +161,22 @@ class OutboxCommandsTest extends TestCase
     {
         $uuid = $this->insert(['attempts' => 1, 'lease_token' => (string) Str::uuid(), 'available_at' => Date::now()->getTimestamp() + 60]);
         $prompt = 'Are you sure you want to run this command?';
-        $this->artisan('queue:outbox-forget', ['uuid' => $uuid])->expectsConfirmation($prompt, 'no')->expectsOutputToContain('Command cancelled.')->assertExitCode(1);
+        $input = (new ConsoleInput)->confirm($prompt, false);
+
+        $this->artisan('queue:outbox-forget', ['uuid' => $uuid], input: $input)->assertOutputContains('Command cancelled.')->assertExitCode(1);
         $this->assertDatabaseHas('job_outbox', ['uuid' => $uuid]);
-        $this->artisan('queue:outbox-forget', ['uuid' => $uuid])->expectsConfirmation($prompt, 'yes')->assertExitCode(1);
+        $this->artisan('queue:outbox-forget', ['uuid' => $uuid], input: (new ConsoleInput)->confirm($prompt, true))->assertExitCode(1);
         $this->assertDatabaseHas('job_outbox', ['uuid' => $uuid]);
 
-        $this->assertSame(1, Artisan::call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true]));
-        $this->assertStringContainsString('Command cancelled.', Artisan::output());
-        $this->assertSame(1, Artisan::call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true, '--force' => true]));
+        $kernel = $this->app->make(Kernel::class);
+        $output = new BufferedOutput;
+        $this->assertSame(1, $kernel->call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true], $output));
+        $this->assertStringContainsString('Command cancelled.', $output->fetch());
+        $this->assertSame(1, $kernel->call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true, '--force' => true]));
         $this->assertDatabaseHas('job_outbox', ['uuid' => $uuid]);
 
         DB::table('job_outbox')->where('uuid', $uuid)->update(['available_at' => Date::now()->getTimestamp() - 1]);
-        $this->assertSame(0, Artisan::call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true, '--force' => true]));
+        $this->assertSame(0, $kernel->call('queue:outbox-forget', ['uuid' => $uuid, '--no-interaction' => true, '--force' => true]));
         $this->assertDatabaseMissing('job_outbox', ['uuid' => $uuid]);
     }
 
@@ -197,8 +202,9 @@ class OutboxCommandsTest extends TestCase
             $this->assertTrue($replacement->get());
         }
 
-        $this->artisan('queue:outbox-forget', ['uuid' => $uuid])
-            ->expectsConfirmation('Are you sure you want to run this command?', 'yes')
+        $input = (new ConsoleInput)->confirm('Are you sure you want to run this command?', true);
+
+        $this->artisan('queue:outbox-forget', ['uuid' => $uuid], input: $input)
             ->assertExitCode(0);
         $this->assertDatabaseMissing('job_outbox', ['uuid' => $uuid]);
         $this->assertSame(! $replaced, $cache->lock('unique-key')->get());
@@ -228,9 +234,10 @@ class OutboxCommandsTest extends TestCase
         $exceptions->expects('report')->with(Argument::type(LogicException::class), Argument::satisfies(fn (array $context): bool => $context['job_uuid'] === $uuid));
         $this->app->instance(ExceptionHandler::class, $exceptions);
 
-        $this->artisan('queue:outbox-forget', ['uuid' => $uuid])
-            ->expectsConfirmation('Are you sure you want to run this command?', 'yes')
-            ->expectsOutputToContain('was deleted, but unique-lock cleanup failed')
+        $input = (new ConsoleInput)->confirm('Are you sure you want to run this command?', true);
+
+        $this->artisan('queue:outbox-forget', ['uuid' => $uuid], input: $input)
+            ->assertOutputContains('was deleted, but unique-lock cleanup failed')
             ->assertExitCode(1);
         $this->assertDatabaseMissing('job_outbox', ['uuid' => $uuid]);
         $this->assertFalse($cache->lock('unique-key')->get());

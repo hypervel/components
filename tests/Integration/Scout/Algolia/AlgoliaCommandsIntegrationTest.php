@@ -28,8 +28,8 @@ class AlgoliaCommandsIntegrationTest extends AlgoliaScoutIntegrationTestCase
         $this->assertCount(3, SearchableModel::all());
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
-            ->assertOk();
+            ->assertOutputContains('have been imported')
+            ->assertSuccessful();
 
         $index = (new SearchableModel)->searchableAs();
         $hits = $this->pollSearch($index, 'Document', 3);
@@ -51,8 +51,8 @@ class AlgoliaCommandsIntegrationTest extends AlgoliaScoutIntegrationTestCase
         $this->assertCount(3, SearchableModel::all());
 
         $this->artisan('scout:queue-import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been queued')
-            ->assertOk();
+            ->assertOutputContains('have been queued')
+            ->assertSuccessful();
 
         $index = (new SearchableModel)->searchableAs();
         $hits = $this->pollSearch($index, 'Document', 3);
@@ -67,11 +67,11 @@ class AlgoliaCommandsIntegrationTest extends AlgoliaScoutIntegrationTestCase
             SearchableModel::create(['title' => 'Second', 'body' => 'Content']);
         });
 
-        $this->artisan('scout:import', ['model' => SearchableModel::class])->assertOk();
+        $this->artisan('scout:import', ['model' => SearchableModel::class])->assertSuccessful();
         $index = (new SearchableModel)->searchableAs();
         $this->pollSearch($index, '', 2);
 
-        $this->artisan('scout:flush', ['model' => SearchableModel::class])->assertOk();
+        $this->artisan('scout:flush', ['model' => SearchableModel::class])->assertSuccessful();
 
         $hits = $this->pollSearch($index, '', 0);
         $this->assertCount(0, $hits);
@@ -83,12 +83,12 @@ class AlgoliaCommandsIntegrationTest extends AlgoliaScoutIntegrationTestCase
             SearchableModel::create(['title' => 'One', 'body' => 'x']);
         });
 
-        $this->artisan('scout:import', ['model' => SearchableModel::class])->assertOk();
+        $this->artisan('scout:import', ['model' => SearchableModel::class])->assertSuccessful();
 
         $index = (new SearchableModel)->searchableAs();
         $this->pollSearch($index, '', 1);
 
-        $this->artisan('scout:delete-index', ['name' => $index])->assertOk();
+        $this->artisan('scout:delete-index', ['name' => $index])->assertSuccessful();
 
         // After deletion the index should not appear in listIndices.
         $deadline = microtime(true) + 10;

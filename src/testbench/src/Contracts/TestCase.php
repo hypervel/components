@@ -7,8 +7,10 @@ namespace Hypervel\Testbench\Contracts;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Seeder;
-use Hypervel\Testing\PendingCommand;
+use Hypervel\Testing\CommandResult;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\TestResponse;
+use NoDiscard;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 interface TestCase
@@ -54,10 +56,7 @@ interface TestCase
      */
     public function seed(array|string $class = 'Database\Seeders\DatabaseSeeder'): static;
 
-    /**
-     * Call artisan command and return code.
-     *
-     * @param array<array-key, mixed> $parameters
-     */
-    public function artisan(string $command, array $parameters = []): int|PendingCommand;
+    /** @param array<array-key, mixed> $parameters */
+    #[NoDiscard]
+    public function artisan(string $command, array $parameters = [], ?ConsoleInput $input = null): CommandResult;
 }

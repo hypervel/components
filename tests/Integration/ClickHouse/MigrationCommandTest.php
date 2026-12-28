@@ -130,12 +130,12 @@ class MigrationCommandTest extends TestCase
         config(['database.connections.migration_clickhouse' => [...config()->array('database.connections.clickhouse'), 'database' => $database]]);
 
         try {
-            $this->artisan('migrate', [
+            (void) $this->artisan('migrate', [
                 '--database' => 'migration_clickhouse',
                 '--path' => [__DIR__ . '/Fixtures/Migrations'],
                 '--realpath' => true,
                 '--force' => true,
-            ])->run();
+            ]);
 
             $this->fail('Migrations must surface the missing database error.');
         } catch (QueryException $exception) {

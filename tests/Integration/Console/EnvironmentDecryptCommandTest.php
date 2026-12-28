@@ -8,6 +8,7 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use JMac\Testing\Double;
@@ -43,7 +44,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = 'encrypted';
 
         $this->artisan('env:decrypt', ['--cipher' => 'invalid', '--key' => 'abcdefghijklmnop'])
-            ->expectsOutputToContain('Unsupported cipher')
+            ->assertOutputContains('Unsupported cipher')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -54,7 +55,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = 'encrypted';
 
         $this->artisan('env:decrypt', ['--cipher' => 'aes-128-cbc', '--key' => 'invalid'])
-            ->expectsOutputToContain('incorrect key length')
+            ->assertOutputContains('incorrect key length')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -76,7 +77,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         File::swap($filesystem);
 
         try {
-            $this->artisan('env:decrypt', ['--key' => 'abcdefghijklmnopabcdefghijklmnop'])->execute();
+            (void) $this->artisan('env:decrypt', ['--key' => 'abcdefghijklmnopabcdefghijklmnop']);
             $this->fail('Expected environment decryption to preserve cancellation.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
@@ -89,7 +90,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = 'existing';
 
         $this->artisan('env:decrypt', ['--key' => 'secret-key'])
-            ->expectsOutputToContain('Environment file already exists.')
+            ->assertOutputContains('Environment file already exists.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -98,7 +99,7 @@ class EnvironmentDecryptCommandTest extends TestCase
     public function testItFailsWhenEncryptionFileCannotBeFound(): void
     {
         $this->artisan('env:decrypt', ['--key' => 'secret-key'])
-            ->expectsOutputToContain('Encrypted environment file not found.')
+            ->assertOutputContains('Encrypted environment file not found.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -111,7 +112,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = 'existing';
 
         $this->artisan('env:decrypt', ['--force' => true, '--key' => 'base64:' . base64_encode($key)])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME=Hypervel', $this->filesystem->files[base_path('.env')]);
@@ -124,7 +125,7 @@ class EnvironmentDecryptCommandTest extends TestCase
             ->encrypt('APP_NAME="Hypervel Two"');
 
         $this->artisan('env:decrypt', ['--cipher' => 'aes-128-gcm', '--key' => 'abcdefghijklmnop'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files[base_path('.env')]);
@@ -142,7 +143,7 @@ class EnvironmentDecryptCommandTest extends TestCase
                 ->encrypt('APP_NAME="Hypervel Three"');
 
             $this->artisan('env:decrypt')
-                ->expectsOutputToContain('Environment successfully decrypted.')
+                ->assertOutputContains('Environment successfully decrypted.')
                 ->assertExitCode(0);
 
             $this->assertSame('APP_NAME="Hypervel Three"', $this->filesystem->files[base_path('.env')]);
@@ -163,7 +164,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = 'existing';
 
         $this->artisan('env:decrypt', ['--force' => true, '--key' => 'abcdefghijklmnop', '--cipher' => 'aes-128-gcm'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files[base_path('.env')]);
@@ -195,7 +196,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = 'existing';
 
         $this->artisan('env:decrypt', ['--force' => true, '--key' => 'abcdefghijklmnop', '--cipher' => 'aes-128-gcm'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame($contents, $this->filesystem->files[base_path('.env')]);
@@ -208,7 +209,7 @@ class EnvironmentDecryptCommandTest extends TestCase
             ->encrypt('APP_NAME="Hypervel Two"');
 
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnopabcdefghijklmnop', '--filename' => '.env'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files[base_path('.env')]);
@@ -221,7 +222,7 @@ class EnvironmentDecryptCommandTest extends TestCase
             ->encrypt('APP_NAME="Hypervel Two"');
 
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnopabcdefghijklmnop', '--path' => '/tmp'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files['/tmp' . DIRECTORY_SEPARATOR . '.env.production']);
@@ -234,7 +235,7 @@ class EnvironmentDecryptCommandTest extends TestCase
             ->encrypt('APP_NAME="Hypervel Two"');
 
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnopabcdefghijklmnop', '--filename' => '.env', '--path' => '/tmp'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files['/tmp' . DIRECTORY_SEPARATOR . '.env']);
@@ -248,7 +249,7 @@ class EnvironmentDecryptCommandTest extends TestCase
             ->encrypt('APP_NAME=Hypervel');
 
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnopabcdefghijklmnop'])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME=Hypervel', $this->filesystem->files[base_path('secrets/.env.production')]);
@@ -258,13 +259,13 @@ class EnvironmentDecryptCommandTest extends TestCase
     public function testItCannotOverwriteEncryptedFiles(): void
     {
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnop', '--filename' => '.env.production.encrypted'])
-            ->expectsOutputToContain('Invalid filename.')
+            ->assertOutputContains('Invalid filename.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
 
         $this->artisan('env:decrypt', ['--env' => 'production', '--key' => 'abcdefghijklmnop', '--filename' => '.env.staging.encrypted'])
-            ->expectsOutputToContain('Invalid filename.')
+            ->assertOutputContains('Invalid filename.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -275,9 +276,8 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = (new Encrypter($key = 'abcdefghijklmnop', 'aes-128-gcm'))
             ->encrypt('APP_NAME="Hypervel Two"');
 
-        $this->artisan('env:decrypt', ['--cipher' => 'aes-128-gcm'])
-            ->expectsQuestion('What is the decryption key?', $key)
-            ->expectsOutputToContain('Environment successfully decrypted.')
+        $this->artisan('env:decrypt', ['--cipher' => 'aes-128-gcm'], input: (new ConsoleInput)->answer('What is the decryption key?', $key))
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame('APP_NAME="Hypervel Two"', $this->filesystem->files[base_path('.env')]);
@@ -296,7 +296,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = $encryptedContent;
 
         $this->artisan('env:decrypt', ['--key' => $key])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame("APP_NAME=Hypervel\nAPP_ENV=local\n", $this->filesystem->files[base_path('.env')]);
@@ -315,7 +315,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = $encryptedContent;
 
         $this->artisan('env:decrypt', ['--key' => $key])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame($originalContent, $this->filesystem->files[base_path('.env')]);
@@ -338,7 +338,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = $encryptedContentWithNewline;
 
         $this->artisan('env:decrypt', ['--key' => $key])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame($originalContent, $this->filesystem->files[base_path('.env')]);
@@ -357,7 +357,7 @@ class EnvironmentDecryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env.encrypted')] = $encryptedContent;
 
         $this->artisan('env:decrypt', ['--key' => $key])
-            ->expectsOutputToContain('Environment successfully decrypted.')
+            ->assertOutputContains('Environment successfully decrypted.')
             ->assertExitCode(0);
 
         $this->assertSame("APP_KEY=base64:Ge+W23u+VZI2tbrp5QCGWrsUuxgcD65i7jtTRR2ZqfY=\nAPP_ENV=local\n", $this->filesystem->files[base_path('.env')]);
@@ -447,8 +447,8 @@ class EnvironmentDecryptCommandTest extends TestCase
                 '--force' => true,
                 '--key' => $key,
             ])
-                ->expectsOutputToContain('publication failed')
-                ->doesntExpectOutputToContain('Environment successfully decrypted.')
+                ->assertOutputContains('publication failed')
+                ->assertOutputMissing('Environment successfully decrypted.')
                 ->assertExitCode(1);
 
             $this->assertSame($previousContents, $files->get($outputFile));

@@ -44,7 +44,7 @@ class BatchWatcherTest extends FeatureTestCase
             '--max-jobs' => 2,
             '--queue' => 'on-demand',
             '--memory' => 1024,
-        ])->run();
+        ])->assertSuccessful();
 
         $entries = $this->loadTelescopeEntries()->all();
 

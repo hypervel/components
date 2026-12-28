@@ -8,6 +8,7 @@ use Hypervel\Database\Migrations\MigrationRepositoryInterface;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Testbench\Contracts\TestCase as TestCaseContract;
 use Hypervel\Testbench\Database\MigrateProcessor;
+use Hypervel\Testing\CommandResult;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -33,14 +34,14 @@ class MigrateProcessorTest extends TestCase
                 '--path' => ['/migrations'],
                 '--step' => true,
             ])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $testbench->expects('artisan')
             ->with('migrate:rollback', [
                 '--database' => 'secondary',
                 '--path' => ['/migrations'],
                 '--batch' => 4,
             ])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $processor = new MigrateProcessor(
             $testbench,
             $this->migrator($repository, 'secondary'),
@@ -64,13 +65,13 @@ class MigrateProcessorTest extends TestCase
         $repository->expects('getMigrationsByBatch')->with(2)->returns([]);
         $repository->expects('getMigrationsByBatch')->with(1)->returns([]);
         $testbench = Double::for(TestCaseContract::class)->strict();
-        $testbench->expects('artisan')->with('migrate', ['--step' => true])->returns(0);
+        $testbench->expects('artisan')->with('migrate', ['--step' => true])->returns(new CommandResult(0, '', []));
 
         foreach ([3, 2, 1] as $batch) {
             $testbench->expects('artisan')
                 ->with('migrate:rollback', ['--batch' => $batch])
                 ->ordered()
-                ->returns(0);
+                ->returns(new CommandResult(0, '', []));
         }
 
         $processor = new MigrateProcessor(
@@ -89,7 +90,7 @@ class MigrateProcessorTest extends TestCase
         $repository->expects('repositoryExists')->times(2)->returns(true);
         $repository->expects('getNextBatchNumber')->times(2)->returns(4, 4);
         $testbench = Double::for(TestCaseContract::class)->strict();
-        $testbench->expects('artisan')->with('migrate', [])->returns(0);
+        $testbench->expects('artisan')->with('migrate', [])->returns(new CommandResult(0, '', []));
         $testbench->expects('artisan')->never()->with('migrate:rollback', Argument::any());
         $processor = new MigrateProcessor($testbench, $this->migrator($repository));
 
@@ -109,7 +110,7 @@ class MigrateProcessorTest extends TestCase
             ->throws(new RuntimeException('Migration failed.'));
         $testbench->expects('artisan')
             ->with('migrate:rollback', ['--batch' => 1])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $processor = new MigrateProcessor($testbench, $this->migrator($repository));
 
         try {
@@ -130,10 +131,10 @@ class MigrateProcessorTest extends TestCase
         $repository->expects('getNextBatchNumber')->times(2)->returns(1, 2);
         $repository->expects('getMigrationsByBatch')->with(1)->returns([]);
         $testbench = Double::for(TestCaseContract::class)->strict();
-        $testbench->expects('artisan')->with('migrate', [])->returns(1);
+        $testbench->expects('artisan')->with('migrate', [])->returns(new CommandResult(1, '', []));
         $testbench->expects('artisan')
             ->with('migrate:rollback', ['--batch' => 1])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $processor = new MigrateProcessor($testbench, $this->migrator($repository));
 
         try {
@@ -154,13 +155,13 @@ class MigrateProcessorTest extends TestCase
         $repository->expects('getNextBatchNumber')->times(2)->returns(1, 3);
         $repository->expects('getMigrationsByBatch')->with(1)->returns([]);
         $testbench = Double::for(TestCaseContract::class)->strict();
-        $testbench->expects('artisan')->with('migrate', ['--step' => true])->returns(0);
+        $testbench->expects('artisan')->with('migrate', ['--step' => true])->returns(new CommandResult(0, '', []));
         $testbench->expects('artisan')
             ->with('migrate:rollback', ['--batch' => 2])
-            ->returns(1);
+            ->returns(new CommandResult(1, '', []));
         $testbench->expects('artisan')
             ->with('migrate:rollback', ['--batch' => 1])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $processor = new MigrateProcessor(
             $testbench,
             $this->migrator($repository),
@@ -182,10 +183,10 @@ class MigrateProcessorTest extends TestCase
         $repository->expects('getNextBatchNumber')->times(2)->returns(1, 2);
         $repository->expects('getMigrationsByBatch')->with(1)->returns(['migration']);
         $testbench = Double::for(TestCaseContract::class)->strict();
-        $testbench->expects('artisan')->with('migrate', [])->returns(0);
+        $testbench->expects('artisan')->with('migrate', [])->returns(new CommandResult(0, '', []));
         $testbench->expects('artisan')
             ->with('migrate:rollback', ['--batch' => 1])
-            ->returns(0);
+            ->returns(new CommandResult(0, '', []));
         $processor = new MigrateProcessor($testbench, $this->migrator($repository));
         $processor->up();
 

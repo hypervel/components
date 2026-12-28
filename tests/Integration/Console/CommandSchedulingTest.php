@@ -76,13 +76,13 @@ class CommandSchedulingTest extends TestCase
         // Run schedule three times to simulate multiple servers.
         // onOneServer() should prevent duplicate execution.
         $this->app->instance(Schedule::class, clone $schedule);
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->app->instance(Schedule::class, clone $schedule);
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->app->instance(Schedule::class, clone $schedule);
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->assertEquals(['before', 'handled', 'after'], CommandSchedulingTestCommand::$log);
     }
@@ -101,7 +101,7 @@ class CommandSchedulingTest extends TestCase
             });
 
         $this->app->instance(Schedule::class, clone $schedule);
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->assertEquals(['before', 'handled', 'after'], CommandSchedulingTestCommand::$log);
     }

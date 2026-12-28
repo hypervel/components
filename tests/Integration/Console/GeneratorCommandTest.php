@@ -52,7 +52,7 @@ class GeneratorCommandTest extends TestCase
     {
         // The path in the error confirms that the generator preserved the directory's .php suffix.
         $this->artisan('make:test', ['name' => 'fixtures.php/SomeTest'])
-            ->expectsOutputToContain('fixtures.php/SomeTest.php] is not valid PHP')
+            ->assertOutputContains('fixtures.php/SomeTest.php] is not valid PHP')
             ->assertExitCode(1);
 
         $this->assertFilenameDoesNotExists('tests/Feature/fixtures.php/SomeTest.php');
@@ -65,7 +65,7 @@ class GeneratorCommandTest extends TestCase
         $this->files[] = $path;
 
         $this->artisan('make:command', ['name' => $given])
-            ->expectsOutputToContain('The name "' . $given . '" is reserved by PHP.')
+            ->assertOutputContains('The name "' . $given . '" is reserved by PHP.')
             ->assertExitCode(1);
 
         $this->assertFilenameDoesNotExists($path);
@@ -87,7 +87,7 @@ class GeneratorCommandTest extends TestCase
     public function testItDoesNotGenerateCompanionFilesForReservedName(): void
     {
         $this->artisan('make:model', ['name' => 'Class', '--all' => true, '--force' => true])
-            ->expectsOutputToContain('The name "Class" is reserved by PHP.')
+            ->assertOutputContains('The name "Class" is reserved by PHP.')
             ->assertExitCode(1);
 
         $this->assertFilenameDoesNotExists('database/factories/ClassFactory.php');
@@ -136,8 +136,8 @@ class GeneratorCommandTest extends TestCase
         $files->put($this->app->resourcePath('views/components/view.blade.php'), 'existing view');
 
         $this->artisan('make:component', ['name' => 'View', '--force' => true])
-            ->expectsOutputToContain('The generated file [app/View/Components/View.php] is not valid PHP.')
-            ->expectsOutputToContain('App\View\Components\View')
+            ->assertOutputContains('The generated file [app/View/Components/View.php] is not valid PHP.')
+            ->assertOutputContains('App\View\Components\View')
             ->assertExitCode(1);
 
         $this->assertStringEqualsFile($this->app->basePath('app/View/Components/View.php'), 'existing class');

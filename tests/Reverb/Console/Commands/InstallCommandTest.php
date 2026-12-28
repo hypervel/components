@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Reverb\Console\Commands;
 use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\ParallelTesting;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Reverb\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use RuntimeException;
@@ -53,9 +54,8 @@ class InstallCommandTest extends TestCase
             'REVERB_APP_ID=existing-id' . PHP_EOL . 'REVERB_APP_KEY=' . PHP_EOL . 'VITE_REVERB_HOST=custom.example.test' . PHP_EOL
         );
 
-        $this->artisan('reverb:install')
-            ->expectsConfirmation('Would you like to enable the Reverb broadcasting driver?', 'yes')
-            ->expectsOutputToContain('Reverb installed successfully.')
+        $this->artisan('reverb:install', input: (new ConsoleInput)->confirm('Would you like to enable the Reverb broadcasting driver?', true))
+            ->assertOutputContains('Reverb installed successfully.')
             ->assertSuccessful();
 
         $contents = (string) file_get_contents($envPath);
@@ -84,8 +84,7 @@ class InstallCommandTest extends TestCase
         $envPath = $this->envDirectory . '/.env';
         file_put_contents($envPath, 'BROADCAST_CONNECTION=log' . PHP_EOL);
 
-        $this->artisan('reverb:install')
-            ->expectsConfirmation('Would you like to enable the Reverb broadcasting driver?', 'no')
+        $this->artisan('reverb:install', input: (new ConsoleInput)->confirm('Would you like to enable the Reverb broadcasting driver?', false))
             ->assertSuccessful();
 
         $variables = Dotenv::parse((string) file_get_contents($envPath));
@@ -109,8 +108,7 @@ class InstallCommandTest extends TestCase
 
         $this->app->loadEnvironmentFrom('.env.staging');
 
-        $this->artisan('reverb:install')
-            ->expectsConfirmation('Would you like to enable the Reverb broadcasting driver?', 'yes')
+        $this->artisan('reverb:install', input: (new ConsoleInput)->confirm('Would you like to enable the Reverb broadcasting driver?', true))
             ->assertSuccessful();
 
         $this->assertSame('BROADCAST_CONNECTION=log' . PHP_EOL, file_get_contents($defaultEnv));

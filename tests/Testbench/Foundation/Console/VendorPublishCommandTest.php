@@ -83,12 +83,12 @@ class VendorPublishCommandTest extends TestCase
         ];
 
         $this->artisan('vendor:publish', ['--provider' => TestVendorPublishServiceProvider::class])
-            ->expectsOutputToContain(sprintf(
+            ->assertOutputContains(sprintf(
                 'Copying file [%s] to [%s]',
                 transform_realpath_to_relative($source),
                 transform_realpath_to_relative($destination),
             ))
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->assertFileExists($destination);
         $this->assertSame(

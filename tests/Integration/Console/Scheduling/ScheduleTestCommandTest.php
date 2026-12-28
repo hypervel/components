@@ -11,6 +11,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 
 use function sprintf;
 
@@ -33,7 +34,7 @@ class ScheduleTestCommandTest extends TestCase
     {
         $this->artisan(ScheduleTestCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('No scheduled commands have been defined.');
+            ->assertOutputContains('No scheduled commands have been defined.');
     }
 
     public function testRunNoMatchingCommand(): void
@@ -42,7 +43,7 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'missing:command'])
             ->assertSuccessful()
-            ->expectsOutputToContain('No matching scheduled command found.');
+            ->assertOutputContains('No matching scheduled command found.');
     }
 
     public function testRunUsingNameOption(): void
@@ -53,15 +54,15 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'bar:command'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [php artisan bar:command]');
+            ->assertOutputContains('Running [php artisan bar:command]');
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => BarJobStub::class])
             ->assertSuccessful()
-            ->expectsOutputToContain(sprintf('Running [%s]', BarJobStub::class));
+            ->assertOutputContains(sprintf('Running [%s]', BarJobStub::class));
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'callback'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [callback]');
+            ->assertOutputContains('Running [callback]');
     }
 
     public function testRunDoesNotMutateBackgroundExecutionOnTheScheduledEvent(): void
@@ -76,7 +77,7 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'bar:command'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [php artisan bar:command] normally in background');
+            ->assertOutputContains('Running [php artisan bar:command] normally in background');
 
         $this->assertTrue($event->runInBackground);
         $this->assertTrue($callbackRan);
@@ -88,15 +89,17 @@ class ScheduleTestCommandTest extends TestCase
         $this->schedule->job(BarJobStub::class);
         $this->schedule->call(fn () => true)->name('callback');
 
-        $this->artisan(ScheduleTestCommand::class)
-            ->assertSuccessful()
-            ->expectsChoice(
+        $input = (new ConsoleInput)
+            ->choice(
                 'Which command would you like to run?',
                 'callback',
                 ['php artisan bar:command', BarJobStub::class, 'callback'],
                 true
-            )
-            ->expectsOutputToContain('Running [callback]');
+            );
+
+        $this->artisan(ScheduleTestCommand::class, input: $input)
+            ->assertSuccessful()
+            ->assertOutputContains('Running [callback]');
     }
 }
 

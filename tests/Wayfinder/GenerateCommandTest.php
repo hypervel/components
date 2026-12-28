@@ -94,7 +94,7 @@ class GenerateCommandTest extends GenerateCommandTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('The --path option may not be empty.');
 
-        $this->artisan('wayfinder:generate', ['--path' => ''])->run();
+        (void) $this->artisan('wayfinder:generate', ['--path' => '']);
     }
 
     public function testControllerModuleCannotCollideWithItsBarrelPath(): void
@@ -104,10 +104,10 @@ class GenerateCommandTest extends GenerateCommandTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('Controller [\\' . IndexController::class . '] cannot generate module');
 
-        $this->artisan('wayfinder:generate', [
+        (void) $this->artisan('wayfinder:generate', [
             '--path' => $this->tempPath,
             '--skip-routes' => true,
-        ])->run();
+        ]);
     }
 
     public function testRepeatedGenerationDoesNotGrowViewRegistration(): void
@@ -117,8 +117,8 @@ class GenerateCommandTest extends GenerateCommandTestCase
             '--skip-actions' => true,
         ];
 
-        $this->artisan('wayfinder:generate', $arguments)->run();
-        $this->artisan('wayfinder:generate', $arguments)->run();
+        $this->artisan('wayfinder:generate', $arguments)->assertSuccessful();
+        $this->artisan('wayfinder:generate', $arguments)->assertSuccessful();
 
         /** @var Factory $view */
         $view = $this->app->make('view');
@@ -143,12 +143,12 @@ class GenerateCommandTest extends GenerateCommandTestCase
             '--skip-actions' => true,
         ];
 
-        $this->artisan('wayfinder:generate', $arguments)->run();
+        $this->artisan('wayfinder:generate', $arguments)->assertSuccessful();
 
         $path = join_paths($this->tempPath, 'routes', 'collision', 'index.ts');
         $first = (new Filesystem)->get($path);
 
-        $this->artisan('wayfinder:generate', $arguments)->run();
+        $this->artisan('wayfinder:generate', $arguments)->assertSuccessful();
 
         $this->assertSame($first, (new Filesystem)->get($path));
     }
@@ -159,10 +159,10 @@ class GenerateCommandTest extends GenerateCommandTestCase
         Route::post('/namespaced-package', fn (): string => 'namespaced')->name('namespaced.my-package.store');
 
         try {
-            $this->artisan('wayfinder:generate', [
+            (void) $this->artisan('wayfinder:generate', [
                 '--path' => $this->tempPath,
                 '--skip-actions' => true,
-            ])->run();
+            ]);
 
             $this->fail('Expected duplicate generated route names to be rejected.');
         } catch (InvalidArgumentException $exception) {
@@ -182,10 +182,10 @@ class GenerateCommandTest extends GenerateCommandTestCase
         Route::post('/second', fn (): string => 'second')->name('duplicate');
 
         try {
-            $this->artisan('wayfinder:generate', [
+            (void) $this->artisan('wayfinder:generate', [
                 '--path' => $this->tempPath,
                 '--skip-actions' => true,
-            ])->run();
+            ]);
 
             $this->fail('Expected duplicate route names to be rejected.');
         } catch (InvalidArgumentException $exception) {
@@ -203,7 +203,7 @@ class GenerateCommandTest extends GenerateCommandTestCase
         $this->artisan('wayfinder:generate', [
             '--path' => $this->tempPath,
             '--skip-routes' => true,
-        ])->run();
+        ])->assertSuccessful();
 
         $this->assertFileExists(join_paths(
             $this->tempPath,
@@ -236,7 +236,7 @@ class GenerateCommandTest extends GenerateCommandTestCase
         $this->artisan('wayfinder:generate', [
             '--path' => $this->tempPath,
             '--skip-routes' => true,
-        ])->run();
+        ])->assertSuccessful();
 
         $content = (new Filesystem)->get(join_paths(
             $this->tempPath,
@@ -304,7 +304,7 @@ PHP);
         $this->artisan('wayfinder:generate', [
             '--path' => $this->tempPath,
             '--skip-routes' => true,
-        ])->run();
+        ])->assertSuccessful();
 
         $content = (new Filesystem)->get(join_paths(
             $this->tempPath,

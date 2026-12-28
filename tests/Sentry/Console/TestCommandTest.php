@@ -28,7 +28,7 @@ class TestCommandTest extends TestCase
 
         try {
             $this->artisan('sentry:test')
-                ->expectsOutputToContain('SENTRY_HYPERVEL_DSN')
+                ->assertOutputContains('SENTRY_HYPERVEL_DSN')
                 ->assertExitCode(1);
 
             $this->assertSame(E_ERROR, error_reporting());

@@ -99,7 +99,7 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
 
         Schema::dropAllTables();
 
-        $this->artisan('migrate:install');
+        $this->artisan('migrate:install')->assertSuccessful();
 
         $this->assertFalse(Schema::hasTable('public.table'));
         $this->assertFalse(Schema::hasTable('private.table'));
@@ -119,7 +119,7 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
 
         $schema->dropAllTables();
 
-        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_all']);
+        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_all'])->assertSuccessful();
 
         $this->assertTrue($schema->hasTable('public.table'));
         $this->assertTrue($schema->hasTable('private.table'));
@@ -139,7 +139,7 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
 
         $schema->dropAllTables();
 
-        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_one']);
+        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_one'])->assertSuccessful();
 
         $this->assertFalse($schema->hasTable('public.table'));
         $this->assertTrue($schema->hasTable('private.table'));
@@ -514,7 +514,7 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
 
         Schema::dropAllTables();
 
-        $this->artisan('migrate:install');
+        $this->artisan('migrate:install')->assertSuccessful();
 
         $tables = array_column(Schema::getTables(), 'name');
 
@@ -637,7 +637,7 @@ class PostgresSchemaBuilderTest extends PostgresTestCase
         try {
             Schema::dropAllTables();
 
-            $this->artisan('migrate:install');
+            $this->artisan('migrate:install')->assertSuccessful();
 
             $this->assertFalse(Schema::hasTable('public.table'));
             $this->assertTrue(Schema::hasTable('public.extension_table'));

@@ -26,8 +26,8 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
 
         // Run the import command
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
-            ->assertOk();
+            ->assertOutputContains('have been imported')
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -46,7 +46,7 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -56,7 +56,7 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
 
         // Run the flush command
         $this->artisan('scout:flush', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -73,7 +73,7 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -83,8 +83,8 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
 
         // Run the delete-all-indexes command
         $this->artisan('scout:delete-all-indexes')
-            ->expectsOutputToContain('All indexes deleted successfully')
-            ->assertOk();
+            ->assertOutputContains('All indexes deleted successfully')
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 

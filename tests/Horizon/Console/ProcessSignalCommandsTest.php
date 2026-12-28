@@ -33,8 +33,8 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(MasterSupervisorRepository::class, $masters);
 
         $this->artisan($command)
-            ->expectsOutputToContain($message)
-            ->doesntExpectOutputToContain('Process:')
+            ->assertOutputContains($message)
+            ->assertOutputMissing('Process:')
             ->assertExitCode(0);
     }
 
@@ -49,7 +49,7 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(SupervisorRepository::class, $supervisors);
 
         $this->artisan($command, ['name' => 'supervisor-1'])
-            ->expectsOutputToContain('Failed to find a supervisor with this name')
+            ->assertOutputContains('Failed to find a supervisor with this name')
             ->assertExitCode(1);
     }
 }

@@ -31,7 +31,7 @@ class DatabaseSchemaDumpCommandTest extends TestCase
         DumpCommand::prohibit();
 
         $this->artisan('schema:dump', ['--path' => $path, '--prune' => true])
-            ->expectsOutputToContain('This command is prohibited from running in this environment.')
+            ->assertOutputContains('This command is prohibited from running in this environment.')
             ->assertFailed();
 
         $this->assertFileDoesNotExist($path);

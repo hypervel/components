@@ -5,135 +5,96 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Console;
 
 use Hypervel\Console\OutputStyle;
+use Hypervel\Testing\ConsoleInput;
 use Override;
 use PHPUnit\Framework\Assert as PHPUnit;
+use PHPUnit\Framework\AssertionFailedError;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\ChoiceQuestion;
+use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Question\Question;
 
 use function array_is_list;
-use function array_key_first;
-use function array_values;
-use function reset;
 
-/**
- * @internal
- */
+/** @internal */
 class FakeOutputStyle extends OutputStyle
 {
-    /**
-     * The expected questions that have not been asked yet, as [question, answer] pairs.
-     *
-     * @var array<int, array{0: string, 1: mixed}>
-     */
-    protected array $questions;
+    private int $position = 0;
 
-    /**
-     * The questions that were asked, keyed by their expected question text.
-     *
-     * @var array<string, Question>
-     */
-    protected array $asked = [];
+    private ?AssertionFailedError $failure = null;
 
-    /**
-     * The failure from a question that should not have been asked.
-     */
-    protected ?string $failure = null;
+    /** @var list<string> */
+    public private(set) array $frames = [];
 
-    /**
-     * Create a new fake output style instance.
-     *
-     * @param array<int, array{0: string, 1: mixed}> $questions
-     * @param array<string, array{expected: array<array-key, mixed>, strict: bool, actual?: null|iterable<array-key, mixed>}> $choices
-     */
-    public function __construct(
-        InputInterface $input,
-        private FakeBufferedOutput $output,
-        array $questions = [],
-        protected array $choices = [],
-    ) {
+    public function __construct(InputInterface $input, BufferedOutput $output, private readonly ?ConsoleInput $script)
+    {
         parent::__construct($input, $output);
-
-        $this->questions = array_values($questions);
     }
 
-    /**
-     * Match the prompt's styled frame only when the command will print it.
-     */
     public function capturePromptFrame(string $frame): void
     {
         if ($this->shouldWrite(0)) {
-            $this->output->matchPromptFrame($frame);
+            $this->frames[] = $frame;
         }
     }
 
-    /**
-     * Get the command's output buffer.
-     */
-    #[Override]
-    public function getOutput(): FakeBufferedOutput
-    {
-        return $this->output;
-    }
-
-    /**
-     * Answer the next expected question.
-     */
     #[Override]
     public function askQuestion(Question $question): mixed
     {
+        if ($this->failure !== null) {
+            throw $this->failure;
+        }
+
         $text = $question->getQuestion();
+        $step = $this->script->answers[$this->position] ?? null;
 
-        foreach ($this->questions as $i => [$expected, $answer]) {
-            if ($text !== $expected) {
-                continue;
+        try {
+            if ($step === null) {
+                PHPUnit::fail('Unexpected question "' . $text . '" was asked.');
             }
 
-            if ($i !== array_key_first($this->questions)) {
-                PHPUnit::fail($this->failure ??= 'Question "' . $text . '" was asked before "' . reset($this->questions)[0] . '".');
+            PHPUnit::assertSame($step['question'], $text, 'Expected question "' . $step['question'] . '", got "' . $text . '".');
+
+            $confirmation = $question instanceof ConfirmationQuestion;
+            if (($step['confirm'] ?? false) !== $confirmation) {
+                PHPUnit::fail($confirmation
+                    ? 'Use confirm() for "' . $text . '".'
+                    : 'Question "' . $text . '" is not a confirmation. Use answer() or choice().');
             }
 
-            unset($this->questions[$i]);
+            if (isset($step['choices'])) {
+                $actual = $question instanceof ChoiceQuestion && ! array_is_list($step['choices'])
+                    ? $question->getChoices()
+                    : $question->getAutocompleterValues();
 
-            $this->asked[$expected] = $question;
+                $message = 'Question "' . $text . '" has different options.';
+                if ($step['strict'] ?? false) {
+                    PHPUnit::assertEquals($step['choices'], $actual, $message);
+                } else {
+                    PHPUnit::assertEqualsCanonicalizing($step['choices'], $actual, $message);
+                }
+            }
+        } catch (AssertionFailedError $failure) {
+            // A command may catch the assertion and return normally.
+            $this->failure = $failure;
 
-            return $answer;
+            throw $failure;
         }
 
-        PHPUnit::fail($this->failure ??= 'Unexpected question "' . $text . '" was asked.');
+        ++$this->position;
+
+        return $step['answer'];
     }
 
-    /**
-     * Get the message for the first unmet question expectation.
-     */
-    public function failure(): ?string
+    public function verifyInput(): void
     {
-        if ($this->failure) {
-            return $this->failure;
+        if ($this->failure !== null) {
+            throw $this->failure;
         }
 
-        if ($this->questions !== []) {
-            return 'Question "' . reset($this->questions)[0] . '" was not asked.';
+        if (isset($this->script->answers[$this->position])) {
+            PHPUnit::fail('Question "' . $this->script->answers[$this->position]['question'] . '" was not asked.');
         }
-
-        return null;
-    }
-
-    /**
-     * Get the expected choices with the choices that were actually offered.
-     *
-     * @return array<string, array{expected: array<array-key, mixed>, strict: bool, actual: null|iterable<array-key, mixed>}>
-     */
-    public function choices(): array
-    {
-        foreach ($this->choices as $text => $choice) {
-            $question = $this->asked[$text] ?? null;
-
-            $this->choices[$text]['actual'] = $question instanceof ChoiceQuestion && ! array_is_list($choice['expected'])
-                ? $question->getChoices()
-                : $question?->getAutocompleterValues();
-        }
-
-        return $this->choices;
     }
 }

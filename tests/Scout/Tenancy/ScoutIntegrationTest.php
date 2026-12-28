@@ -575,7 +575,7 @@ class ScoutIntegrationTest extends TestCase
             ScoutIntegrationModel::$engine = $engine;
 
             try {
-                $this->artisan('scout:index', ['name' => ScoutIntegrationModel::class]);
+                (void) $this->artisan('scout:index', ['name' => ScoutIntegrationModel::class]);
                 $this->fail("scout:index created an index on unsupported driver [{$driver}].");
             } catch (TenantScoutException $exception) {
                 $this->assertStringContainsString($expectedMessage, $exception->getMessage());

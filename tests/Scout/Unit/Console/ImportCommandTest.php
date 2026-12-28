@@ -33,7 +33,7 @@ class ImportCommandTest extends TestCase
         $this->expectException(ScoutException::class);
         $this->expectExceptionMessageIs('Model [NonExistentModel] not found.');
 
-        $this->artisan('scout:import', ['model' => 'NonExistentModel'])->run();
+        (void) $this->artisan('scout:import', ['model' => 'NonExistentModel']);
     }
 
     public function testScoutImportIgnoresQueueEnabledConfigAndRunsSync(): void
@@ -47,7 +47,7 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('have been imported')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
@@ -71,7 +71,7 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class, '--fresh' => true])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('have been imported')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
@@ -92,7 +92,7 @@ class ImportCommandTest extends TestCase
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('have been imported')
             ->assertSuccessful();
 
         $countAfterImport = $eventCount;

@@ -739,7 +739,7 @@ class ConfiguresPromptsTest extends TestCase
 
         Artisan::registerCommand($parent);
 
-        $this->artisan($parent->getName())->expectsOutput('Parent hook ran')->assertSuccessful();
+        $this->artisan($parent->getName())->assertLine('Parent hook ran')->assertSuccessful();
 
         $this->assertSame(ConfiguresPromptsNestedParentCommand::class, CoroutineContext::get('__test.console.prompt_owner'));
     }

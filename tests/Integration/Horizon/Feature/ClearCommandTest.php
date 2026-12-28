@@ -187,7 +187,7 @@ class ClearCommandTest extends IntegrationTestCase
         $this->app->instance(JobRepository::class, $jobRepository);
 
         $this->artisan('horizon:clear', ['connection' => 'sync', '--force' => true])
-            ->expectsOutputToContain('Clearing queues is not supported on [SyncQueue]')
+            ->assertOutputContains('Clearing queues is not supported on [SyncQueue]')
             ->assertExitCode(1);
     }
 }

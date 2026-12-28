@@ -33,8 +33,8 @@ class DropSqliteDbCommandTest extends TestCase
             $this->assertTrue(file_exists(database_path('database.sqlite')));
 
             $this->artisan('package:drop-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] has been deleted')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] has been deleted')
+                ->assertSuccessful();
 
             $this->assertFalse(file_exists(database_path('database.sqlite')));
         });
@@ -45,8 +45,8 @@ class DropSqliteDbCommandTest extends TestCase
     {
         $this->withSqliteDatabase(function (): void {
             $this->artisan('package:drop-sqlite-db', ['--pretend' => true])
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] would be deleted')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] would be deleted')
+                ->assertSuccessful();
 
             $this->assertTrue(file_exists(database_path('database.sqlite')));
         });
@@ -59,8 +59,8 @@ class DropSqliteDbCommandTest extends TestCase
             $this->assertFalse(file_exists(database_path('database.sqlite')));
 
             $this->artisan('package:drop-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] doesn\'t exist')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] doesn\'t exist')
+                ->assertSuccessful();
         });
     }
 
@@ -73,8 +73,8 @@ class DropSqliteDbCommandTest extends TestCase
 
         try {
             $this->artisan('package:drop-sqlite-db', ['--database' => '0'])
-                ->expectsOutputToContain('File [@hypervel/database/0.sqlite] has been deleted')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/0.sqlite] has been deleted')
+                ->assertSuccessful();
 
             $this->assertFalse($filesystem->exists($database));
         } finally {

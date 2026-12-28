@@ -20,30 +20,30 @@ class ReloadCommandTest extends TestCase
     {
         $this->artisan('reload')
             ->assertSuccessful()
-            ->expectsOutputToContain('my service');
+            ->assertOutputContains('my service');
     }
 
     public function testCanExcludeCommandsByKey(): void
     {
         $this->artisan('reload', ['--except' => 'my service'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my service');
+            ->assertOutputMissing('my service');
     }
 
     public function testCanExcludeCommandsByCommand(): void
     {
         $this->artisan('reload', ['--except' => 'my_service:reload'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my service');
+            ->assertOutputMissing('my service');
     }
 
     public function testIncludesDefaultTasks(): void
     {
         $this->artisan('reload')
             ->assertSuccessful()
-            ->expectsOutputToContain('queue')
-            ->expectsOutputToContain('schedule')
-            ->doesntExpectOutputToContain('server');
+            ->assertOutputContains('queue')
+            ->assertOutputContains('schedule')
+            ->assertOutputMissing('server');
     }
 }
 

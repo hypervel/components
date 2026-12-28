@@ -29,8 +29,8 @@ class StatusCommandTest extends TestCase
         $this->app->make('migrator')->run([__DIR__ . '/../../Database/Fixtures/Migrator']);
 
         $this->artisan('migrate:status', ['--path' => __DIR__ . '/../../Database/Fixtures/Migrator', '--realpath' => true])
-            ->expectsOutputToContain('Skipped')
-            ->doesntExpectOutputToContain('Pending')
+            ->assertOutputContains('Skipped')
+            ->assertOutputMissing('Pending')
             ->assertSuccessful();
     }
 
@@ -51,11 +51,11 @@ class StatusCommandTest extends TestCase
             copy(__DIR__ . '/Fixtures/status/' . $migration, $root . '/project a/database/migrations/' . $migration);
 
             $this->app->setBasePath($project)->useDatabasePath($project . '/database');
-            $this->artisan('migrate:status')->expectsOutputToContain('No migrations found')->assertSuccessful();
+            $this->artisan('migrate:status')->assertOutputContains('No migrations found')->assertSuccessful();
 
             foreach (['modules/*', 'modules/flight/' . $migration] as $path) {
                 $this->artisan('migrate:status', ['--path' => [$path]])
-                    ->expectsOutputToContain('2024_01_01_000000_create_airlines_table')
+                    ->assertOutputContains('2024_01_01_000000_create_airlines_table')
                     ->assertSuccessful();
             }
         } finally {
@@ -69,16 +69,16 @@ class StatusCommandTest extends TestCase
         $this->app->make('migrator')->run([__DIR__ . '/../../Database/Fixtures/Migrator']);
 
         $this->artisan('migrate:status', ['--path' => __DIR__ . '/../../Database/Fixtures/Migrator', '--realpath' => true, '--pending' => 100])
-            ->expectsOutputToContain('No pending migrations')
+            ->assertOutputContains('No pending migrations')
             ->assertSuccessful();
     }
 
     public function testShouldRunIsNotEvaluatedAfterThePendingMigrationsItMayDependOn(): void
     {
         $this->artisan('migrate:status', ['--path' => __DIR__ . '/Fixtures/status', '--realpath' => true, '--pending' => 100])
-            ->doesntExpectOutputToContain('2024_01_01_000000_create_airlines_table')
-            ->expectsOutputToContain('2024_01_02_000000_create_flights_table')
-            ->expectsOutputToContain('2024_01_03_000000_add_name_to_flights_table')
+            ->assertOutputMissing('2024_01_01_000000_create_airlines_table')
+            ->assertOutputContains('2024_01_02_000000_create_flights_table')
+            ->assertOutputContains('2024_01_03_000000_add_name_to_flights_table')
             ->assertExitCode(100);
 
         $this->app->make('migrator')->run([__DIR__ . '/Fixtures/status']);

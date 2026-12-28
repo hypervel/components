@@ -53,7 +53,7 @@ class ClearCompiledCommandTest extends TestCase
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessageIs("Unable to delete the compiled packages file [{$path}].");
 
-            $this->artisan('clear-compiled');
+            (void) $this->artisan('clear-compiled');
         } finally {
             Env::deleteMany(['APP_PACKAGES_CACHE']);
             Env::flushRepository();
@@ -79,7 +79,7 @@ class ClearCompiledCommandTest extends TestCase
 
         try {
             $this->artisan('clear-compiled')
-                ->expectsOutputToContain('Compiled packages file removed successfully.')
+                ->assertOutputContains('Compiled packages file removed successfully.')
                 ->assertSuccessful();
         } finally {
             Env::deleteMany(['APP_PACKAGES_CACHE']);

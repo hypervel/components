@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Console;
 
 use Hypervel\Foundation\PackageManifest;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
@@ -94,23 +93,23 @@ class ModuleListCommandTest extends TestCase
 
         // Table output includes every status, sync advice, and unknown disabled warning.
         $this->artisan('module:list')
-            ->expectsOutputToContain('blog')
-            ->expectsOutputToContain('enabled')
-            ->expectsOutputToContain('billing')
-            ->expectsOutputToContain('enabled, outdated')
-            ->expectsOutputToContain('reports')
-            ->expectsOutputToContain('disabled')
-            ->expectsOutputToContain('analytics')
-            ->expectsOutputToContain('not installed')
-            ->expectsOutputToContain('php artisan module:sync')
-            ->expectsOutputToContain('ghost')
+            ->assertOutputContains('blog')
+            ->assertOutputContains('enabled')
+            ->assertOutputContains('billing')
+            ->assertOutputContains('enabled, outdated')
+            ->assertOutputContains('reports')
+            ->assertOutputContains('disabled')
+            ->assertOutputContains('analytics')
+            ->assertOutputContains('not installed')
+            ->assertOutputContains('php artisan module:sync')
+            ->assertOutputContains('ghost')
             ->assertExitCode(0);
 
         // JSON output contains only the list of modules (no warning text, no unknown disabled entries).
-        $exitCode = Artisan::call('module:list', ['--json' => true]);
-        $this->assertSame(0, $exitCode);
+        $result = $this->artisan('module:list', ['--json' => true]);
+        $this->assertSame(0, $result->exitCode());
 
-        $jsonOutput = Artisan::output();
+        $jsonOutput = $result->output();
         $this->assertStringNotContainsString('ghost', $jsonOutput);
         $this->assertStringNotContainsString('module:sync', $jsonOutput);
 
@@ -132,11 +131,11 @@ class ModuleListCommandTest extends TestCase
         $this->app->instance(ModuleRegistry::class, new ModuleRegistry([], $manifest->vendorPath, ['typo']));
 
         $this->artisan('module:list')
-            ->expectsOutputToContain('No modules found.')
-            ->expectsOutputToContain('typo')
+            ->assertOutputContains('No modules found.')
+            ->assertOutputContains('typo')
             ->assertExitCode(0);
 
-        Artisan::call('module:list', ['--json' => true]);
-        $this->assertSame([], json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR));
+        $result = $this->artisan('module:list', ['--json' => true])->assertSuccessful();
+        $this->assertSame([], $result->json());
     }
 }

@@ -40,13 +40,12 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->artisan(ScheduleListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('No scheduled tasks have been defined.');
+            ->assertOutputContains('No scheduled tasks have been defined.');
     }
 
     public function testDisplayEmptyScheduleAsJson(): void
     {
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $this->assertJsonStringEqualsJsonString('[]', $output);
@@ -74,18 +73,20 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class)
             ->assertSuccessful()
-            ->expectsOutput('  0 0     1 1-12/3 *  php artisan foo:command .... Next Due: 3 months from now')
-            ->expectsOutput('  0 14,18 * *      *  php artisan inspire ........ Next Due: 14 hours from now')
-            ->expectsOutput('  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now')
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now")
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now")
-            ->expectsOutput('  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now')
-            ->expectsOutput('  * *     * *      *  foo-named-param-job ........ Next Due: 1 minute from now')
-            ->expectsOutput('  0 9,17  * *      *  php artisan inspire ......... Next Due: 9 hours from now')
-            ->expectsOutput('  0 10    * *      *  php artisan inspire ........ Next Due: 10 hours from now')
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooCall  Next Due: 1 minute from now")
-            ->expectsOutput("  * *     * *      *  Closure at: {$ns}\\FooCall::fooFunction  Next Due: 1 minute from now")
-            ->expectsOutput('  * *     * *      *  Closure at: ' . $closureFilePath . ':' . $closureLineNumber . '  Next Due: 1 minute from now');
+            ->assertLinesInOrder([
+                '  0 0     1 1-12/3 *  php artisan foo:command .... Next Due: 3 months from now',
+                '  0 14,18 * *      *  php artisan inspire ........ Next Due: 14 hours from now',
+                '  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now',
+                "  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now",
+                "  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now",
+                '  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now',
+                '  * *     * *      *  foo-named-param-job ........ Next Due: 1 minute from now',
+                '  0 9,17  * *      *  php artisan inspire ......... Next Due: 9 hours from now',
+                '  0 10    * *      *  php artisan inspire ........ Next Due: 10 hours from now',
+                "  * *     * *      *  {$ns}\\FooCall  Next Due: 1 minute from now",
+                "  * *     * *      *  Closure at: {$ns}\\FooCall::fooFunction  Next Due: 1 minute from now",
+                '  * *     * *      *  Closure at: ' . $closureFilePath . ':' . $closureLineNumber . '  Next Due: 1 minute from now',
+            ]);
     }
 
     public function testDisplayScheduleAsJson(): void
@@ -101,8 +102,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->call(fn () => '')->everyMinute();
         $this->schedule->exec('echo hello')->everyMinute();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $ns = __NAMESPACE__;
 
@@ -153,11 +153,11 @@ class ScheduleListCommandTest extends TestCase
             $this->schedule->call(require $path)->everyMinute();
             $this->app->setBasePath($base);
 
-            $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
+            $result = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful();
 
             $this->assertSame(
                 'Closure at: nested' . $base . '/task.php:1',
-                json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)[0]['command'],
+                $result->json()[0]['command'],
             );
         } finally {
             $this->app->setBasePath($originalBasePath);
@@ -169,8 +169,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->exec('grep -c "\<error\>" storage/logs/hypervel.log')->everyMinute();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertSame('grep -c "\<error\>" storage/logs/hypervel.log', $data[0]['command']);
     }
@@ -180,8 +179,7 @@ class ScheduleListCommandTest extends TestCase
         $environment = 'production';
         $this->schedule->command(FooCommand::class)->quarterly()->environments($environment);
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -199,8 +197,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->everyMinute();
         $this->schedule->call(fn () => '')->name('foo-callback')->everyMinute()->onOneServer();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -217,11 +214,10 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->twiceDaily(14, 18);
         $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $output = $this->artisan(ScheduleListCommand::class, [
             '--next' => true,
             '--json' => true,
-        ]);
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -246,11 +242,10 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command('inspire')->daily();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $output = $this->artisan(ScheduleListCommand::class, [
             '--timezone' => 'America/Chicago',
             '--json' => true,
-        ]);
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -269,8 +264,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->cron('0 9 * * *')->timezone(new DateTimeZone('America/New_York'));
         $this->schedule->command('inspire')->cron('0 9 * * *');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertCount(3, $data);
 
@@ -295,8 +289,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->cron('5 0 1-28 * *')->timezone('Europe/Amsterdam');
         $this->schedule->command('inspire')->cron('0 9 * * *')->timezone('Europe/Zurich');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertSame(['5 0 1-28 * *', '0 9 * * *'], array_column($data, 'expression'));
         $this->assertSame(['Europe/Amsterdam', 'Europe/Zurich'], array_column($data, 'timezone'));
@@ -318,8 +311,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command('inspire')->cron('0 9 * * *');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertSame('0 9 * * *', $data[0]['expression']);
         $this->assertSame('Europe/Zurich', $data[0]['timezone']);
@@ -330,8 +322,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command('inspire')->cron('0 9 * * *')->timezone('America/New_York');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertSame('0 9 * * *', $data[0]['expression']);
         $this->assertSame('America/New_York', $data[0]['timezone']);
@@ -341,8 +332,7 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command('inspire')->cron('0 0 1 1-12/3 *')->timezone('Asia/Tokyo');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertCount(1, $data);
         $this->assertSame('0 0 1 1-12/3 *', $data[0]['expression']);
@@ -354,11 +344,10 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->cron('0 9 * * *')->timezone('Europe/Zurich');
         $this->schedule->command('inspire')->daily();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $data = $this->artisan(ScheduleListCommand::class, [
             '--timezone' => 'UTC',
             '--json' => true,
-        ]);
-        $data = json_decode(Artisan::output(), true);
+        ])->assertSuccessful()->json();
 
         // Hypervel preserves cron expressions in their evaluation timezone.
         $this->assertSame(['0 9 * * *', '0 0 * * *'], array_column($data, 'expression'));
@@ -371,11 +360,10 @@ class ScheduleListCommandTest extends TestCase
     {
         $this->schedule->command('inspire')->everyTenSeconds()->timezone('Europe/Zurich');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $data = $this->artisan(ScheduleListCommand::class, [
             '--timezone' => 'America/Chicago',
             '--json' => true,
-        ]);
-        $data = json_decode(Artisan::output(), true);
+        ])->assertSuccessful()->json();
 
         $this->assertSame('2022-12-31 18:00:10 -06:00', $data[0]['next_due_date']);
         $this->assertSame('America/Chicago', $data[0]['timezone']);
@@ -389,9 +377,7 @@ class ScheduleListCommandTest extends TestCase
         $schedule->command('inspire')->daily();
         $this->app->instance(Schedule::class, $schedule);
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
-
-        $data = json_decode(Artisan::output(), true);
+        $data = $this->artisan(ScheduleListCommand::class, ['--json' => true])->assertSuccessful()->json();
 
         $this->assertSame('America/Chicago', $data[0]['expression_timezone']);
         $this->assertSame('America/Chicago', $data[0]['timezone']);
@@ -402,12 +388,10 @@ class ScheduleListCommandTest extends TestCase
         // Rewriting cron expressions for display can change their meaning across DST and month boundaries.
         $this->schedule->command('inspire')->cron('0 1-23/2 * * *')->timezone('UTC');
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $data = $this->artisan(ScheduleListCommand::class, [
             '--timezone' => 'America/Chicago',
             '--json' => true,
-        ]);
-
-        $data = json_decode(Artisan::output(), true);
+        ])->assertSuccessful()->json();
 
         $this->assertSame('0 1-23/2 * * *', $data[0]['expression']);
         $this->assertSame('UTC', $data[0]['expression_timezone']);
@@ -420,7 +404,7 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class, ['--timezone' => 'America/Chicago'])
             ->assertSuccessful()
-            ->expectsOutputToContain('0 1-23/2 * * * (UTC)');
+            ->assertOutputContains('0 1-23/2 * * * (UTC)');
     }
 
     public function testDisplayScheduleWithEnvironmentFilterAsJson(): void
@@ -429,12 +413,10 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->environments('local')->everyTwoMinutes();
         $this->schedule->job(FooJob::class)->everyFiveMinutes();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $output = $this->artisan(ScheduleListCommand::class, [
             '--environment' => 'production',
             '--json' => true,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -458,10 +440,7 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->environments('local')->everyFiveMinutes();
         $this->schedule->job(FooJob::class)->everyTenMinutes();
 
-        $this->withoutMockingConsoleOutput()
-            ->artisan('schedule:list --environment=staging --environment=local --json');
-
-        $output = Artisan::output();
+        $output = $this->artisan('schedule:list --environment=staging --environment=local --json')->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -488,11 +467,10 @@ class ScheduleListCommandTest extends TestCase
         $this->schedule->command('inspire')->everyMinute();
         $this->schedule->call(fn () => '')->everyMinute();
 
-        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, [
+        $output = $this->artisan(ScheduleListCommand::class, [
             '--json' => true,
             '-v' => true,
-        ]);
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $data = json_decode($output, true);
@@ -533,18 +511,20 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class, ['--next' => true])
             ->assertSuccessful()
-            ->expectsOutput('  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now')
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now")
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now")
-            ->expectsOutput('  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now')
-            ->expectsOutput('  * *     * *      *  foo-named-param-job ........ Next Due: 1 minute from now')
-            ->expectsOutput("  * *     * *      *  {$ns}\\FooCall  Next Due: 1 minute from now")
-            ->expectsOutput("  * *     * *      *  Closure at: {$ns}\\FooCall::fooFunction  Next Due: 1 minute from now")
-            ->expectsOutput('  * *     * *      *  Closure at: ' . $closureFilePath . ':' . $closureLineNumber . '  Next Due: 1 minute from now')
-            ->expectsOutput('  0 9,17  * *      *  php artisan inspire ......... Next Due: 9 hours from now')
-            ->expectsOutput('  0 10    * *      *  php artisan inspire ........ Next Due: 10 hours from now')
-            ->expectsOutput('  0 14,18 * *      *  php artisan inspire ........ Next Due: 14 hours from now')
-            ->expectsOutput('  0 0     1 1-12/3 *  php artisan foo:command .... Next Due: 3 months from now');
+            ->assertLinesInOrder([
+                '  * *     * *      *  php artisan foobar a=' . ProcessUtils::escapeArgument('b') . ' ... Next Due: 1 minute from now',
+                "  * *     * *      *  {$ns}\\FooJob  Next Due: 1 minute from now",
+                "  * *     * *      *  {$ns}\\FooParamJob  Next Due: 1 minute from now",
+                '  * *     * *      *  foo-named-job .............. Next Due: 1 minute from now',
+                '  * *     * *      *  foo-named-param-job ........ Next Due: 1 minute from now',
+                "  * *     * *      *  {$ns}\\FooCall  Next Due: 1 minute from now",
+                "  * *     * *      *  Closure at: {$ns}\\FooCall::fooFunction  Next Due: 1 minute from now",
+                '  * *     * *      *  Closure at: ' . $closureFilePath . ':' . $closureLineNumber . '  Next Due: 1 minute from now',
+                '  0 9,17  * *      *  php artisan inspire ......... Next Due: 9 hours from now',
+                '  0 10    * *      *  php artisan inspire ........ Next Due: 10 hours from now',
+                '  0 14,18 * *      *  php artisan inspire ........ Next Due: 14 hours from now',
+                '  0 0     1 1-12/3 *  php artisan foo:command .... Next Due: 3 months from now',
+            ]);
     }
 
     public function testDisplayScheduleInVerboseMode(): void
@@ -553,8 +533,8 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class, ['-v' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('Next Due: ' . now()->setMinutes(1)->format('Y-m-d H:i:s P'))
-            ->expectsOutput('             ⇁ This is the description of the command.');
+            ->assertOutputContains('Next Due: ' . now()->setMinutes(1)->format('Y-m-d H:i:s P'))
+            ->assertLine('             ⇁ This is the description of the command.');
     }
 
     public function testDisplayScheduleSubMinute(): void
@@ -569,13 +549,15 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class)
             ->assertSuccessful()
-            ->expectsOutput('  * 0 * * 0 1s   php artisan inspire ............. Next Due: 1 second from now')
-            ->expectsOutput('  * * * * * 2s   php artisan inspire ............ Next Due: 2 seconds from now')
-            ->expectsOutput('  * * * * * 5s   php artisan inspire ............ Next Due: 5 seconds from now')
-            ->expectsOutput('  * * * * * 10s  php artisan inspire ........... Next Due: 10 seconds from now')
-            ->expectsOutput('  * * * * * 15s  php artisan inspire ........... Next Due: 15 seconds from now')
-            ->expectsOutput('  * * * * * 20s  php artisan inspire ........... Next Due: 20 seconds from now')
-            ->expectsOutput('  * * * * * 30s  php artisan inspire ........... Next Due: 30 seconds from now');
+            ->assertLinesInOrder([
+                '  * 0 * * 0 1s   php artisan inspire ............. Next Due: 1 second from now',
+                '  * * * * * 2s   php artisan inspire ............ Next Due: 2 seconds from now',
+                '  * * * * * 5s   php artisan inspire ............ Next Due: 5 seconds from now',
+                '  * * * * * 10s  php artisan inspire ........... Next Due: 10 seconds from now',
+                '  * * * * * 15s  php artisan inspire ........... Next Due: 15 seconds from now',
+                '  * * * * * 20s  php artisan inspire ........... Next Due: 20 seconds from now',
+                '  * * * * * 30s  php artisan inspire ........... Next Due: 30 seconds from now',
+            ]);
     }
 
     public function testClosureCommandsMayBeScheduled(): void
@@ -593,13 +575,15 @@ class ScheduleListCommandTest extends TestCase
 
         $this->artisan(ScheduleListCommand::class)
             ->assertSuccessful()
-            ->expectsOutput('  * 0   * * 0 1s   php artisan one ............... Next Due: 1 second from now')
-            ->expectsOutput('  * *   * * * 2s   php artisan two .............. Next Due: 2 seconds from now')
-            ->expectsOutput('  * *   * * * 5s   php artisan three ............ Next Due: 5 seconds from now')
-            ->expectsOutput('  * *   * * * 10s  php artisan four ............ Next Due: 10 seconds from now')
-            ->expectsOutput('  * *   * * * 15s  php artisan five ............ Next Due: 15 seconds from now')
-            ->expectsOutput('  0 *   * * * 20s  php artisan six ............. Next Due: 20 seconds from now')
-            ->expectsOutput('  * */3 * * * 1s   php artisan six ............... Next Due: 1 second from now');
+            ->assertLinesInOrder([
+                '  * 0   * * 0 1s   php artisan one ............... Next Due: 1 second from now',
+                '  * *   * * * 2s   php artisan two .............. Next Due: 2 seconds from now',
+                '  * *   * * * 5s   php artisan three ............ Next Due: 5 seconds from now',
+                '  * *   * * * 10s  php artisan four ............ Next Due: 10 seconds from now',
+                '  * *   * * * 15s  php artisan five ............ Next Due: 15 seconds from now',
+                '  0 *   * * * 20s  php artisan six ............. Next Due: 20 seconds from now',
+                '  * */3 * * * 1s   php artisan six ............... Next Due: 1 second from now',
+            ]);
     }
 }
 

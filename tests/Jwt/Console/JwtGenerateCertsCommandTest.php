@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Jwt\JwtServiceProvider;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Override;
 use RuntimeException;
@@ -74,7 +75,7 @@ class JwtGenerateCertsCommandTest extends TestCase
             '--dir' => $directory,
             '--passphrase' => 'secret',
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Restart the server and every other long-running application process, including queue workers and custom server processes, '
                 . 'before issuing tokens with the new certificate pair.'
             )
@@ -180,7 +181,7 @@ class JwtGenerateCertsCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('ES512 requires the [secp521r1] curve.');
 
-        $this->artisan('jwt:generate-certs', [
+        (void) $this->artisan('jwt:generate-certs', [
             '--force' => true,
             '--algo' => 'ec',
             '--sha' => 512,
@@ -194,7 +195,7 @@ class JwtGenerateCertsCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('JWT certificate SHA variant must be 256, 384, or 512.');
 
-        $this->artisan('jwt:generate-certs', [
+        (void) $this->artisan('jwt:generate-certs', [
             '--force' => true,
             '--algo' => 'rsa',
             '--sha' => 999,
@@ -210,7 +211,7 @@ class JwtGenerateCertsCommandTest extends TestCase
         $this->expectExceptionMessageIs('JWT RSA certificates must use at least 2048 bits.');
 
         try {
-            $this->artisan('jwt:generate-certs', [
+            (void) $this->artisan('jwt:generate-certs', [
                 '--force' => true,
                 '--algo' => 'rsa',
                 '--bits' => 1024,
@@ -233,8 +234,7 @@ class JwtGenerateCertsCommandTest extends TestCase
             '--dir' => $directory,
             '--curve' => 'prime256v1',
             '--ask-passphrase' => true,
-        ])
-            ->expectsQuestion('Passphrase', '0')
+        ], input: (new ConsoleInput)->answer('Passphrase', '0'))
             ->assertSuccessful();
 
         $this->assertStringContainsString(
@@ -262,7 +262,7 @@ class JwtGenerateCertsCommandTest extends TestCase
             '--dir' => $directory,
             '--curve' => 'prime256v1',
         ])
-            ->expectsOutputToContain('JWT certificates already exist. Use --force to overwrite them.')
+            ->assertOutputContains('JWT certificates already exist. Use --force to overwrite them.')
             ->assertExitCode(Command::FAILURE);
 
         $this->assertSame('existing', file_get_contents($directory . '/jwt-ec-prime256v1-private.pem'));
@@ -282,7 +282,7 @@ class JwtGenerateCertsCommandTest extends TestCase
             '--dir' => $directory,
             '--curve' => 'prime256v1',
         ])
-            ->expectsOutputToContain("The file [{$environmentFile}] does not exist.")
+            ->assertOutputContains("The file [{$environmentFile}] does not exist.")
             ->assertExitCode(Command::FAILURE);
 
         $this->assertDirectoryDoesNotExist($directory);
@@ -293,7 +293,7 @@ class JwtGenerateCertsCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('Unknown JWT certificate algorithm.');
 
-        $this->artisan('jwt:generate-certs', [
+        (void) $this->artisan('jwt:generate-certs', [
             '--algo' => 'invalid',
             '--dir' => $this->temporaryDirectory('invalid'),
         ]);

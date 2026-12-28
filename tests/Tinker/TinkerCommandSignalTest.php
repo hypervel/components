@@ -34,7 +34,7 @@ class TinkerCommandSignalTest extends TestCase
         try {
             $actualExitCode = null;
             run(function () use ($code, &$actualExitCode): void {
-                $actualExitCode = $this->realArtisan('tinker', ['--execute' => $code]);
+                $actualExitCode = $this->artisan('tinker', ['--execute' => $code])->exitCode();
             });
 
             $this->assertSame($exitCode, $actualExitCode);

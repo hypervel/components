@@ -19,8 +19,8 @@ class DatabaseSchemaBuilderTest extends SqliteTestCase
 {
     protected function setUpInCoroutine(): void
     {
-        $this->artisan('migrate:install', ['--database' => 'sqlite-with-prefix']);
-        $this->artisan('migrate:install', ['--database' => 'sqlite-with-indexed-prefix']);
+        $this->artisan('migrate:install', ['--database' => 'sqlite-with-prefix'])->assertSuccessful();
+        $this->artisan('migrate:install', ['--database' => 'sqlite-with-indexed-prefix'])->assertSuccessful();
     }
 
     protected function defineEnvironment(ApplicationContract $app): void

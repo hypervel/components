@@ -34,8 +34,8 @@ class DropSqliteDbCommandTest extends TestCase
             $this->assertTrue(file_exists(database_path('database.sqlite')));
 
             $this->artisan('workbench:drop-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] has been deleted')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] has been deleted')
+                ->assertSuccessful();
 
             $this->assertFalse(file_exists(database_path('database.sqlite')));
         });
@@ -48,8 +48,8 @@ class DropSqliteDbCommandTest extends TestCase
             $this->assertFalse(file_exists(database_path('database.sqlite')));
 
             $this->artisan('workbench:drop-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] doesn\'t exist')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] doesn\'t exist')
+                ->assertSuccessful();
         });
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testbench\Databases;
 
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Hash;
 use Hypervel\Support\Facades\Schema;
@@ -13,21 +14,19 @@ use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
-use function Hypervel\Testbench\artisan;
-
 #[WithConfig('database.default', 'testing')]
-class MigrateDatabaseWithoutMockedConsoleTest extends TestCase
+class MigrateDatabaseWithKernelTest extends TestCase
 {
     use WithWorkbench;
 
     #[Override]
     protected function defineDatabaseMigrations(): void
     {
-        artisan($this, 'migrate', ['--database' => 'testing']);
+        $this->assertSame(0, $this->app->make(Kernel::class)->call('migrate', ['--database' => 'testing']));
     }
 
     #[Test]
-    public function itRunsTheMigrationsWithoutMockedConsole(): void
+    public function itRunsTheMigrationsWithKernel(): void
     {
         $users = DB::table('testbench_users')->where('id', '=', 1)->first();
 

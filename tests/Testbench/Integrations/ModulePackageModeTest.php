@@ -289,7 +289,7 @@ class ModulePackageModeTest extends TestCase
                     $this->assertTrue(Schema::hasTable('extracted_posts'));
 
                     $this->artisan('extracted-blog:ping')
-                        ->expectsOutput('pong')
+                        ->assertLine('pong')
                         ->assertSuccessful();
 
                     RecordPublishedArticle::$recorded = [];

@@ -17,6 +17,7 @@ use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\Tenancy\TenantDomainManager;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use RuntimeException;
 use Throwable;
@@ -84,20 +85,20 @@ class InstallCommandTest extends TestCase
     public function testPublishesDefaultResourcesAndPrintsCurrentWiring(): void
     {
         $this->artisan('tenancy:install', ['--no-interaction' => true])
-            ->expectsOutputToContain('Tenancy resources installed successfully.')
-            ->expectsOutputToContain('HasTenantAccessGrants')
-            ->expectsOutputToContain('tenancy.schema.global_tables')
-            ->expectsOutputToContain('After migrating and creating tenants')
-            ->expectsOutputToContain('backfill tenant_access_grants')
-            ->expectsOutputToContain('Integer user primary keys need no ID configuration')
-            ->expectsOutputToContain('queue:work tenancy-data --queue=tenancy-data')
-            ->expectsOutputToContain('Tenancy::routes()')
-            ->expectsOutputToContain('Tenancy::ignoreRoutes()')
-            ->expectsOutputToContain('make:oauth-accounts-table')
-            ->expectsOutputToContain('make:notifications-table')
-            ->doesntExpectOutputToContain('tenancy-saloon-migrations')
-            ->doesntExpectOutputToContain('tenancy-notification-migrations')
-            ->doesntExpectOutputToContain('TenantNotifiable')
+            ->assertOutputContains('Tenancy resources installed successfully.')
+            ->assertOutputContains('HasTenantAccessGrants')
+            ->assertOutputContains('tenancy.schema.global_tables')
+            ->assertOutputContains('After migrating and creating tenants')
+            ->assertOutputContains('backfill tenant_access_grants')
+            ->assertOutputContains('Integer user primary keys need no ID configuration')
+            ->assertOutputContains('queue:work tenancy-data --queue=tenancy-data')
+            ->assertOutputContains('Tenancy::routes()')
+            ->assertOutputContains('Tenancy::ignoreRoutes()')
+            ->assertOutputContains('make:oauth-accounts-table')
+            ->assertOutputContains('make:notifications-table')
+            ->assertOutputMissing('tenancy-saloon-migrations')
+            ->assertOutputMissing('tenancy-notification-migrations')
+            ->assertOutputMissing('TenantNotifiable')
             ->assertSuccessful();
 
         $envContents = (string) file_get_contents($this->app->environmentFilePath());
@@ -124,16 +125,18 @@ class InstallCommandTest extends TestCase
      */
     public function testInteractivePromptsConfigurePathTenancyAndTenantOwnedUsers(): void
     {
-        $this->artisan('tenancy:install')
-            ->expectsQuestion('How should tenants be resolved for the app surface?', 'path')
-            ->expectsQuestion('How are users owned in your application?', 'tenant-owned')
-            ->expectsOutputToContain('Tenancy resources installed successfully.')
-            ->expectsOutputToContain('tenantUuid(indexed: false)')
-            ->expectsOutputToContain("tenantUnique('email')")
-            ->expectsOutputToContain('add a new migration that adds nullable tenant_id')
-            ->expectsOutputToContain("'store' => 'tenant'")
-            ->expectsOutputToContain("'throttle'")
-            ->expectsOutputToContain('Tenancy::corsRoutes()')
+        $input = (new ConsoleInput)
+            ->answer('How should tenants be resolved for the app surface?', 'path')
+            ->answer('How are users owned in your application?', 'tenant-owned');
+
+        $this->artisan('tenancy:install', input: $input)
+            ->assertOutputContains('Tenancy resources installed successfully.')
+            ->assertOutputContains('tenantUuid(indexed: false)')
+            ->assertOutputContains("tenantUnique('email')")
+            ->assertOutputContains('add a new migration that adds nullable tenant_id')
+            ->assertOutputContains("'store' => 'tenant'")
+            ->assertOutputContains("'throttle'")
+            ->assertOutputContains('Tenancy::corsRoutes()')
             ->assertSuccessful();
 
         $envContents = (string) file_get_contents($this->app->environmentFilePath());
@@ -183,23 +186,23 @@ class InstallCommandTest extends TestCase
     public function testRejectsInvalidOptionsAndThrowsWhenEnvFileIsMissing(): void
     {
         $this->artisan('tenancy:install', ['--resolver' => 'header'])
-            ->expectsOutputToContain('Invalid --resolver [header]')
+            ->assertOutputContains('Invalid --resolver [header]')
             ->assertFailed();
 
         $this->artisan('tenancy:install', ['--resolver' => 'Domain'])
-            ->expectsOutputToContain('Invalid --resolver [Domain]')
+            ->assertOutputContains('Invalid --resolver [Domain]')
             ->assertFailed();
 
         $this->artisan('tenancy:install', ['--resolver' => 'path', '--domain' => 'app.example.com'])
-            ->expectsOutputToContain('--domain option cannot be used with path tenancy')
+            ->assertOutputContains('--domain option cannot be used with path tenancy')
             ->assertFailed();
 
         $this->artisan('tenancy:install', ['--resolver' => 'domain', '--domain' => 'not a valid domain'])
-            ->expectsOutputToContain('Invalid --domain')
+            ->assertOutputContains('Invalid --domain')
             ->assertFailed();
 
         $this->artisan('tenancy:install', ['--resolver' => 'domain', '--users' => 'custom'])
-            ->expectsOutputToContain('Invalid --users [custom]')
+            ->assertOutputContains('Invalid --users [custom]')
             ->assertFailed();
 
         $this->assertFileDoesNotExist(config_path('tenancy.php'));
@@ -207,7 +210,7 @@ class InstallCommandTest extends TestCase
         (new Filesystem)->delete($this->app->environmentFilePath());
 
         $this->assertThrows(
-            fn () => $this->artisan('tenancy:install', ['--no-interaction' => true])->run(),
+            fn () => $this->artisan('tenancy:install', ['--no-interaction' => true])->exitCode(),
             RuntimeException::class,
             'does not exist',
         );

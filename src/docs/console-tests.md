@@ -1,218 +1,59 @@
 # Console Tests
 
-- [Introduction](#introduction)
-- [Success / Failure Expectations](#success-failure-expectations)
-- [Input / Output Expectations](#input-output-expectations)
-- [Console Events](#console-events)
+Use `$this->artisan()` in an application or Testbench test to run an [Artisan command](/docs/{{version}}/artisan) and check its result.
 
-<a name="introduction"></a>
-## Introduction
+## Key rules
 
-In addition to simplifying HTTP testing, Hypervel provides a simple API for testing your application's [custom console commands](/docs/{{version}}/artisan).
+- Each call runs immediately. Keep its `Hypervel\Testing\CommandResult` to check several outcomes without repeating side effects. PHP warns if you discard it.
+- Check the exit code explicitly. A nonzero exit returns a result. A `PromptValidationException` returns exit code 1. Other unhandled exceptions propagate.
+- Only discard a result with `(void) $this->artisan(...)` when the call itself is expected to throw. An exit assertion could satisfy the test by throwing its own exception.
+- Supply interactive answers before the call. To test the real non-interactive defaults, use `call()` on the `Hypervel\Contracts\Console\Kernel` instance with `--no-interaction` and a `Symfony\Component\Console\Output\BufferedOutput` for capture.
 
-<a name="success-failure-expectations"></a>
-## Success / Failure Expectations
+## Check status and output
 
-To get started, let's explore how to make assertions regarding an Artisan command's exit code. To accomplish this, we will use the `artisan` method to invoke an Artisan command from our test. Then, we will use the `assertExitCode` method to assert that the command completed with a given exit code:
+Pass arguments by name and prefix options with `--`. Assertions return the same result.
 
 ```php
-/**
- * Test a console command.
- */
-public function test_console_command(): void
-{
-    $this->artisan('about')->assertExitCode(0);
-}
+config()->set('reports.limit', 25);
+
+$result = $this->artisan('config:show', ['config' => 'reports.limit', '--json' => true]);
+$this->assertSame(25, $result->assertSuccessful()->json());
 ```
 
-You may use the `assertNotExitCode` method to assert that the command did not exit with a given exit code:
+| Check | Method |
+| --- | --- |
+| Zero or nonzero exit | `assertSuccessful()`, `assertFailed()` |
+| Specific status | `assertExitCode($code)`, `assertNotExitCode($code)` |
+| Any output or none | `assertHasOutput()`, `assertNoOutput()` |
+| Substring | `assertOutputContains($text)`, `assertOutputMissing($text)` |
+| Whole line including whitespace | `assertLine($line)`, `assertMissingLine($line)` |
+| Ordered lines, allowing gaps | `assertLinesInOrder(['Start', 'Done'])`. Repeated entries require separate lines. |
+| Console table | `assertTable($headers, $rows)` checks rendered lines in order. |
+| Styled [Prompts](/docs/{{version}}/prompts) output | `assertPromptsInfo()`, `assertPromptsWarning()`, `assertPromptsError()`, `assertPromptsAlert()`, `assertPromptsIntro()`, `assertPromptsOutro()` take the message. Use `assertPromptsTable($headers, $rows)` for a Prompts table. |
+
+Read the integer status with `exitCode()` and the full text with `output()`. Each `json()` call decodes the output, preserves scalars and null, maps objects to arrays and throws `JsonException` on invalid JSON.
+
+## Script prompts with ConsoleInput
+
+Match each question exactly in the order asked. Missing, mismatched and unused answers fail the test.
 
 ```php
-$this->artisan('about')->assertNotExitCode(1);
+use Hypervel\Testing\ConsoleInput;
+
+$input = (new ConsoleInput)
+    ->answer('Report name?', 'Sales')
+    ->choice('Format?', 'csv', ['csv', 'json'])
+    ->confirm('Publish?', true);
+
+$this->artisan('reports:publish', input: $input)
+    ->assertSuccessful()
+    ->assertLine('Sales.csv published');
 ```
 
-Of course, all terminal commands typically exit with a status code of `0` when they are successful and a non-zero exit code when they are not successful. Therefore, for convenience, you may utilize the `assertSuccessful` and `assertFailed` assertions to assert that a given command exited with a successful exit code or not:
+- Use `confirm()` with an explicit boolean answer for confirmations.
+- `choice()` checks the offered options. Pass `strict: true` to check list order. Supply the selected key for a keyed list or an array of selections for multiselect.
+- For search, script two answers with the same label. Use `answer()` for the search text, then `choice()` for the selection and matching options.
 
-```php
-$this->artisan('about')->assertSuccessful();
+## Observe command events
 
-$this->artisan('example:failing-command')->assertFailed();
-```
-
-The `assertOk` method is also available as an alias of the `assertSuccessful` method.
-
-While debugging a console command test, you may use the `dd` method to execute the command and
-dump its exit code and captured output:
-
-```php
-$this->artisan('users:all')->dd();
-```
-
-If your test disables console output mocking using the `withoutMockingConsoleOutput` method, the `artisan` method runs the command immediately and returns its exit code. To choose the behavior regardless of this setting, you may use the `mockArtisan` method to receive a pending command you can make assertions against, or the `realArtisan` method to run the command and receive its exit code:
-
-```php
-$this->mockArtisan('about')->assertSuccessful();
-
-$exitCode = $this->realArtisan('about');
-```
-
-<a name="input-output-expectations"></a>
-## Input / Output Expectations
-
-Hypervel allows you to easily "mock" user input for your console commands using the `expectsQuestion` method. In addition, you may specify the exit code and text that you expect to be output by the console command using the `assertExitCode` and `expectsOutput` methods. For example, consider the following console command:
-
-```php
-use Hypervel\Support\Facades\Artisan;
-
-Artisan::command('question', function () {
-    $name = $this->ask('What is your name?');
-
-    $language = $this->choice('Which language do you prefer?', [
-        'PHP',
-        'Ruby',
-        'Python',
-    ]);
-
-    $this->line('Your name is '.$name.' and you prefer '.$language.'.');
-});
-```
-
-You may test this command with the following test:
-
-```php
-/**
- * Test a console command.
- */
-public function test_console_command(): void
-{
-    $this->artisan('question')
-        ->expectsQuestion('What is your name?', 'John Doe')
-        ->expectsChoice('Which language do you prefer?', 'PHP', [
-            'PHP',
-            'Ruby',
-            'Python',
-        ])
-        ->expectsOutput('Your name is John Doe and you prefer PHP.')
-        ->doesntExpectOutput('Your name is John Doe and you prefer Ruby.')
-        ->assertExitCode(0);
-}
-```
-
-If the order of the available choices is important, you may pass `true` as the fourth argument to the `expectsChoice` method to assert that the choices are offered in the exact order provided.
-
-If you are utilizing the `search` or `multisearch` functions provided by [Hypervel Prompts](/docs/{{version}}/prompts), you may use the `expectsSearch` assertion to mock the user's input, search results, and selection:
-
-```php
-/**
- * Test a console command.
- */
-public function test_console_command(): void
-{
-    $this->artisan('example')
-        ->expectsSearch('What is your name?', search: 'Joh', answers: [
-            'John Doe',
-            'John Smith',
-            'Elton John'
-        ], answer: 'John Doe')
-        ->assertExitCode(0);
-}
-```
-
-You may also assert that a console command does not generate any output using the `doesntExpectOutput` method:
-
-```php
-/**
- * Test a console command.
- */
-public function test_console_command(): void
-{
-    $this->artisan('example')
-        ->doesntExpectOutput()
-        ->assertExitCode(0);
-}
-```
-
-The `expectsOutputToContain` and `doesntExpectOutputToContain` methods may be used to make assertions against a portion of the output:
-
-```php
-/**
- * Test a console command.
- */
-public function test_console_command(): void
-{
-    $this->artisan('example')
-        ->expectsOutputToContain('John')
-        ->assertExitCode(0);
-}
-```
-
-<a name="confirmation-expectations"></a>
-#### Confirmation Expectations
-
-When writing a command which expects confirmation in the form of a "yes" or "no" answer, you may utilize the `expectsConfirmation` method:
-
-```php
-$this->artisan('module:import')
-    ->expectsConfirmation('Do you really wish to run this command?', 'no')
-    ->assertExitCode(1);
-```
-
-<a name="table-expectations"></a>
-#### Table Expectations
-
-If your command displays a table of information using Artisan's `table` method, it can be cumbersome to write output expectations for the entire table. Instead, you may use the `expectsTable` method. This method accepts the table's headers as its first argument and the table's data as its second argument:
-
-```php
-$this->artisan('users:all')
-    ->expectsTable([
-        'ID',
-        'Email',
-    ], [
-        [1, 'john@example.com'],
-        [2, 'jane@example.com'],
-    ]);
-```
-
-<a name="prompts-output-expectations"></a>
-#### Prompts Output Expectations
-
-If your command displays messages or tables using [Hypervel Prompts](/docs/{{version}}/prompts), you may use the `expectsPromptsInfo`, `expectsPromptsWarning`, `expectsPromptsError`, `expectsPromptsAlert`, `expectsPromptsIntro`, `expectsPromptsOutro`, and `expectsPromptsTable` methods:
-
-```php
-$this->artisan('report:generate')
-    ->expectsPromptsInfo('Welcome to the application!')
-    ->expectsPromptsWarning('This action cannot be undone')
-    ->expectsPromptsError('Something went wrong')
-    ->expectsPromptsAlert('Important notice!')
-    ->expectsPromptsIntro('Starting process...')
-    ->expectsPromptsOutro('Process completed!')
-    ->expectsPromptsTable(
-        headers: ['Name', 'Email'],
-        rows: [
-            ['John Doe', 'john@example.com'],
-            ['Jane Doe', 'jane@example.com'],
-        ]
-    )
-    ->assertExitCode(0);
-```
-
-<a name="console-events"></a>
-## Console Events
-
-By default, the `Hypervel\Console\Events\CommandStarting` and `Hypervel\Console\Events\CommandFinished` events are not dispatched while running your application's tests. However, you can enable these events for a given test class by adding the `Hypervel\Foundation\Testing\WithConsoleEvents` trait to the class:
-
-```php
-<?php
-
-namespace Tests\Feature;
-
-use Hypervel\Foundation\Testing\WithConsoleEvents;
-use Tests\TestCase;
-
-class ConsoleEventTest extends TestCase
-{
-    use WithConsoleEvents;
-
-    // ...
-}
-```
+Add the `Hypervel\Foundation\Testing\WithConsoleEvents` trait to the test class to receive `CommandStarting` and `CommandFinished` from `Hypervel\Console\Events`. Tests skip this forwarding by default.

@@ -47,7 +47,7 @@ class ViewClearCommandTest extends TestCase
         file_put_contents($this->compiledPath . '/nested/second.php', 'second');
 
         $this->artisan('view:clear')
-            ->expectsOutputToContain('Compiled views cleared successfully.')
+            ->assertOutputContains('Compiled views cleared successfully.')
             ->assertSuccessful();
 
         $this->assertSame(['.', '..'], scandir($this->compiledPath));
@@ -99,7 +99,7 @@ class ViewClearCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to enumerate compiled views in [{$this->compiledPath}].");
 
-        $this->artisan('view:clear');
+        (void) $this->artisan('view:clear');
     }
 
     public function testViewClearCommandAttemptsEveryEntryAndPreservesTheEarliestFailure(): void
@@ -120,7 +120,7 @@ class ViewClearCommandTest extends TestCase
 
         $this->expectExceptionObject($exception);
 
-        $this->artisan('view:clear');
+        (void) $this->artisan('view:clear');
     }
 
     public function testViewClearCommandFlushesInProcessCachesBeforeRethrowingDeletionFailure(): void
@@ -147,7 +147,7 @@ class ViewClearCommandTest extends TestCase
         $caught = null;
 
         try {
-            $this->artisan('view:clear');
+            (void) $this->artisan('view:clear');
         } catch (RuntimeException $throwable) {
             $caught = $throwable;
         }
@@ -170,7 +170,7 @@ class ViewClearCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('view:clear')
-            ->expectsOutputToContain('Compiled views cleared successfully.')
+            ->assertOutputContains('Compiled views cleared successfully.')
             ->assertSuccessful();
     }
 }

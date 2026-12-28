@@ -22,7 +22,7 @@ class FlushCommandTest extends TestCase
         });
 
         $this->artisan('scout:flush', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been flushed')
+            ->assertOutputContains('have been flushed')
             ->assertSuccessful();
 
         $this->assertTrue($guarded);

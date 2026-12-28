@@ -19,7 +19,7 @@ class MakeAppResourceCommandTest extends TestCase
             'name' => 'TestAppResource',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Mcp/Resources/TestAppResource.php'));
     }
@@ -28,7 +28,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(app_path('Mcp/Resources/DashboardResource.php'));
         $this->assertFileExists(resource_path('views/mcp/dashboard-resource.blade.php'));
@@ -38,7 +38,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileDoesNotExist(resource_path('js/mcp/dashboard-resource.js'));
     }
@@ -47,7 +47,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $content = file_get_contents(app_path('Mcp/Resources/DashboardResource.php'));
 
@@ -58,7 +58,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $content = file_get_contents(resource_path('views/mcp/dashboard-resource.blade.php'));
 
@@ -69,7 +69,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $content = file_get_contents(resource_path('views/mcp/dashboard-resource.blade.php'));
 
@@ -82,7 +82,7 @@ class MakeAppResourceCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--tag' => 'mcp-stubs',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-app-resource.stub'));
         $this->assertFileExists(base_path('stubs/mcp-app-resource.view.stub'));
@@ -100,7 +100,7 @@ class MakeAppResourceCommandTest extends TestCase
         }
 
         try {
-            $this->artisan('make:mcp-app-resource', ['name' => $name])->assertExitCode(0)->run();
+            $this->artisan('make:mcp-app-resource', ['name' => $name])->assertExitCode(0);
 
             $this->assertFileExists(app_path('Mcp/Resources/Admin/DashboardApp.php'));
             $this->assertFileExists($viewPath . '/mcp/admin/dashboard-app.blade.php');
@@ -119,11 +119,11 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'Admin/DashboardApp',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->artisan('make:mcp-app-resource', [
             'name' => 'Reports/DashboardApp',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(resource_path('views/mcp/admin/dashboard-app.blade.php'));
         $this->assertFileExists(resource_path('views/mcp/reports/dashboard-app.blade.php'));
@@ -133,7 +133,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'CleanResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $content = file_get_contents(app_path('Mcp/Resources/CleanResource.php'));
 
@@ -144,7 +144,7 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'TitledResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $content = file_get_contents(resource_path('views/mcp/titled-resource.blade.php'));
 
@@ -155,12 +155,12 @@ class MakeAppResourceCommandTest extends TestCase
     {
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->artisan('make:mcp-app-resource', [
             'name' => 'DashboardResource',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(resource_path('views/mcp/dashboard-resource.blade.php'));
     }
@@ -172,7 +172,7 @@ class MakeAppResourceCommandTest extends TestCase
         $this->artisan('make:mcp-app-resource', [
             'name' => 'OrdersDashboard',
             '--module' => $module->name,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $classPath = $module->sourcePath('Mcp/Resources/OrdersDashboard.php');
         $this->assertFileExists($classPath);

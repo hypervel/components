@@ -30,11 +30,11 @@ class PurgeCommandTest extends TestCase
 
         $this->assertSame(3, DB::table('features')->count());
 
-        $this->artisan('pennant:purge foo')->expectsOutputToContain('foo successfully purged from storage.');
+        $this->artisan('pennant:purge foo')->assertOutputContains('foo successfully purged from storage.');
 
         $this->assertSame(1, DB::table('features')->count());
 
-        $this->artisan('pennant:purge bar');
+        $this->artisan('pennant:purge bar')->assertSuccessful();
 
         $this->assertSame(0, DB::table('features')->count());
     }
@@ -52,11 +52,11 @@ class PurgeCommandTest extends TestCase
 
         $this->assertSame(4, DB::table('features')->count());
 
-        $this->artisan('pennant:purge foo bar')->expectsOutputToContain('foo, bar successfully purged from storage.');
+        $this->artisan('pennant:purge foo bar')->assertOutputContains('foo, bar successfully purged from storage.');
 
         $this->assertSame(1, DB::table('features')->count());
 
-        $this->artisan('pennant:purge baz');
+        $this->artisan('pennant:purge baz')->assertSuccessful();
 
         $this->assertSame(0, DB::table('features')->count());
     }
@@ -72,7 +72,7 @@ class PurgeCommandTest extends TestCase
 
         $this->assertSame(3, DB::table('features')->count());
 
-        $this->artisan('pennant:purge')->expectsOutputToContain('All features successfully purged from storage.');
+        $this->artisan('pennant:purge')->assertOutputContains('All features successfully purged from storage.');
 
         $this->assertSame(0, DB::table('features')->count());
     }
@@ -96,17 +96,17 @@ class PurgeCommandTest extends TestCase
 
         $this->assertSame(3, DB::table('features')->count());
 
-        $this->artisan('pennant:purge --store=custom');
+        $this->artisan('pennant:purge --store=custom')->assertSuccessful();
 
         $this->assertSame(3, DB::table('features')->count());
 
-        $this->artisan('pennant:purge --store=database');
+        $this->artisan('pennant:purge --store=database')->assertSuccessful();
 
         $this->assertSame(0, DB::table('features')->count());
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Pennant store [foo] is not defined.');
-        $this->artisan('pennant:purge --store=foo');
+        (void) $this->artisan('pennant:purge --store=foo');
     }
 
     public function testItCanExcludeFeaturesToPurgeFromStorage(): void
@@ -129,11 +129,11 @@ class PurgeCommandTest extends TestCase
 
         $this->assertCount(3, DB::table('features')->get()->unique('name'));
 
-        $this->artisan('pennant:purge --except=foo')->expectsOutputToContain('bar, baz successfully purged from storage.');
+        $this->artisan('pennant:purge --except=foo')->assertOutputContains('bar, baz successfully purged from storage.');
 
         $this->assertCount(1, DB::table('features')->get()->unique('name'));
 
-        $this->artisan('pennant:purge foo')->expectsOutputToContain('foo successfully purged from storage.');
+        $this->artisan('pennant:purge foo')->assertOutputContains('foo successfully purged from storage.');
 
         $this->assertSame(0, DB::table('features')->count());
     }
@@ -143,7 +143,7 @@ class PurgeCommandTest extends TestCase
         Feature::activate(['01', '1', '2']);
         Event::fake([FeaturesPurged::class]);
 
-        $this->artisan('pennant:purge --except=01 --except=1')->expectsOutputToContain('2 successfully purged from storage.');
+        $this->artisan('pennant:purge --except=01 --except=1')->assertOutputContains('2 successfully purged from storage.');
 
         $this->assertSame(['01', '1'], DB::table('features')->orderBy('name')->pluck('name')->all());
         Event::assertDispatched(FeaturesPurged::class, fn (FeaturesPurged $event) => $event->features === ['2']);
@@ -155,7 +155,7 @@ class PurgeCommandTest extends TestCase
         Feature::define(NamedPurgeCommandFeature::class);
         Feature::activate([NamedPurgeCommandFeature::class, 'other']);
 
-        $this->artisan('pennant:purge', $arguments)->expectsOutputToContain($output);
+        $this->artisan('pennant:purge', $arguments)->assertOutputContains($output);
 
         $this->assertSame($remaining, DB::table('features')->orderBy('name')->pluck('name')->all());
     }
@@ -185,7 +185,7 @@ class PurgeCommandTest extends TestCase
 
         $this->assertSame(2, DB::table('features')->where('name', 'foo')->count());
 
-        $this->artisan('pennant:purge --except=foo')->expectsOutputToContain('No features to purge from storage.');
+        $this->artisan('pennant:purge --except=foo')->assertOutputContains('No features to purge from storage.');
 
         $this->assertSame(2, DB::table('features')->where('name', 'foo')->count());
     }
@@ -214,7 +214,7 @@ class PurgeCommandTest extends TestCase
             'updated_at' => now()->toDateTimeString(),
         ]);
 
-        $this->artisan('pennant:purge foo bar --except=bar')->expectsOutputToContain('foo successfully purged from storage.');
+        $this->artisan('pennant:purge foo bar --except=bar')->assertOutputContains('foo successfully purged from storage.');
 
         $this->assertSame(['bar', 'baz'], DB::table('features')->pluck('name')->all());
     }
@@ -244,7 +244,7 @@ class PurgeCommandTest extends TestCase
             'updated_at' => now()->toDateTimeString(),
         ]);
 
-        $this->artisan('pennant:purge --except-registered')->expectsOutputToContain('bar, baz successfully purged from storage.');
+        $this->artisan('pennant:purge --except-registered')->assertOutputContains('bar, baz successfully purged from storage.');
 
         $this->assertSame(['foo'], DB::table('features')->pluck('name')->all());
     }

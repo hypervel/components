@@ -48,13 +48,13 @@ class PurgeCommandTest extends TestCase
 
         // Signal 0 only checks that the process exists.
         $command = $this->artisan('horizon:purge', ['--signal' => '0'])
-            ->expectsOutputToContain("Process: {$processId}");
+            ->assertOutputContains("Process: {$processId}");
 
         foreach (['Process: 0', 'Process: -1', '; id', 'Process:  2', 'Process: +3', 'Process: 2147483648', 'Process: 9999'] as $unexpected) {
-            $command->doesntExpectOutputToContain($unexpected);
+            $command->assertOutputMissing($unexpected);
         }
 
-        $command->run();
+        $command->assertSuccessful();
 
         $this->assertSame([$processId, ...$damaged], $forgotten);
     }

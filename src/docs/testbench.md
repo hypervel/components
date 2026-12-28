@@ -1269,7 +1269,7 @@ class CourierPublishCommandTest extends TestCase
     {
         $this->artisan('vendor:publish', [
             '--tag' => 'courier-config',
-        ])->assertOk();
+        ])->assertSuccessful();
 
         $this->assertFilenameExists('config/courier.php');
         $this->assertFileContains([
@@ -1317,7 +1317,6 @@ Testbench provides several helpers for package tests and command-line tooling:
 | `workbench_path()` | Resolve a path relative to the package's Workbench directory. |
 | `default_skeleton_path()` | Resolve a path inside the active runtime skeleton. |
 | `default_migration_path()` | Resolve one of Testbench's default migration paths. |
-| `artisan()` | Run an Artisan command against a Testbench application or test case. |
 | `remote()` | Run a Testbench CLI command in a subprocess. |
 | `workbench()` | Retrieve the resolved Workbench configuration array. |
 

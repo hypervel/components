@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
 use Faker\Generator;
+use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Expression;
@@ -16,6 +17,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Fixtures\User;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use ReflectionClass;
 
 use function array_map;
@@ -271,16 +273,14 @@ class InteractsWithDatabaseTest extends TestCase
         );
     }
 
-    public function testSeedRunsUnmockedWhenMockConsoleOutputIsEnabled(): void
+    public function testSeedRunsEachSeederWithoutInteraction(): void
     {
-        $this->mockConsoleOutput = true;
-
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('db:seed', ['--class' => 'FirstSeeder', '--no-interaction' => true])
+            ->with('db:seed', ['--class' => 'FirstSeeder', '--no-interaction' => true], Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('call')
-            ->with('db:seed', ['--class' => 'SecondSeeder', '--no-interaction' => true])
+            ->with('db:seed', ['--class' => 'SecondSeeder', '--no-interaction' => true], Argument::type(OutputStyle::class))
             ->returns(0);
 
         $this->app->instance(KernelContract::class, $kernel);

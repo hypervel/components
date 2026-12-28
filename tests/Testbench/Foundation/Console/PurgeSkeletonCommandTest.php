@@ -150,7 +150,7 @@ class PurgeSkeletonCommandTest extends TestCase
 
         $this->assertTrue(is_link($vendorSymlink));
 
-        $this->artisan('package:purge-skeleton')->assertOk();
+        $this->artisan('package:purge-skeleton')->assertSuccessful();
         TerminatingConsole::handle();
 
         $this->assertFileDoesNotExist($environmentFile);
@@ -203,10 +203,10 @@ class PurgeSkeletonCommandTest extends TestCase
         symlink(package_path('vendor'), $vendorSymlink);
 
         $this->artisan('package:purge-skeleton', ['--pretend' => true])
-            ->expectsOutputToContain('Command [config:clear] would be executed')
-            ->expectsOutputToContain('File [@hypervel/purge-me.txt] would be deleted')
-            ->expectsOutputToContain('Directory [@hypervel/purge-dir] would be deleted')
-            ->assertOk();
+            ->assertOutputContains('Command [config:clear] would be executed')
+            ->assertOutputContains('File [@hypervel/purge-me.txt] would be deleted')
+            ->assertOutputContains('Directory [@hypervel/purge-dir] would be deleted')
+            ->assertSuccessful();
         TerminatingConsole::handle();
 
         $this->assertFileExists($environmentFile);
