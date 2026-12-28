@@ -14,6 +14,8 @@ ParaTest defaults to the machine CPU count when no process count is specified. R
 
 To run a single test class: `./vendor/bin/phpunit --no-progress path/to/TestClass.php`.
 
+For portable database changes, run `bin/run-database-tests.sh all` after `composer install`. Docker Compose starts isolated databases and runs the four suites in the CI image. Pass ParaTest options such as `-p 3 --filter=SchemaBuilderTest` to narrow every suite. To run against one configured test database, replace `all` with `sqlite`, `pgsql`, `mysql` or `mariadb`.
+
 The analyzer tests in `tests/PHPStan` run as a separate suite: use `composer test:phpstan`, or `./vendor/bin/phpunit -c phpunit.phpstan.xml.dist --no-progress path/to/TestClass.php` for a single class.
 
 ## Writing Tests

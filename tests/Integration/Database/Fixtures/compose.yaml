@@ -1,0 +1,57 @@
+services:
+  mysql:
+    image: mysql:8.4
+    command: --gtid-mode=ON --enforce-gtid-consistency=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: testing
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  mariadb:
+    image: mariadb:11.8
+    command: --log-bin --server-id=1
+    environment:
+      MARIADB_ROOT_PASSWORD: password
+      MARIADB_DATABASE: testing
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30
+
+  pgsql:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: testing
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "testing"]
+      interval: 2s
+      retries: 30
+
+  tests:
+    image: ghcr.io/hypervel/components-ci:php8.5-swoole6.3.3
+    working_dir: /app
+    # Keep local environment files and PHPUnit caches out of the container.
+    volumes:
+      - ../../../../bin:/app/bin:ro
+      - ../../../../src:/app/src:ro
+      - ../../../../tests:/app/tests:ro
+      - ../../../../vendor:/app/vendor:ro
+      - ../../../../composer.json:/app/composer.json:ro
+      - ../../../../phpunit.xml.dist:/app/phpunit.xml.dist:ro
+    environment:
+      DB_DATABASE: testing
+      DB_PASSWORD: password
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        touch /tmp/testing.sqlite
+        DB_DATABASE=/tmp/testing.sqlite bin/run-database-tests.sh sqlite "$$@"
+        DB_HOST=pgsql DB_USERNAME=postgres bin/run-database-tests.sh pgsql "$$@"
+        DB_HOST=mysql bin/run-database-tests.sh mysql "$$@"
+        DB_HOST=mariadb bin/run-database-tests.sh mariadb "$$@"
+      - database-tests

@@ -165,16 +165,16 @@ pnpm test:wayfinder:cached
 pnpm typecheck:wayfinder
 ```
 
-To run the database integration tests, pass the connection name to the database test runner:
+After `composer install`, use Docker Compose to test SQLite, PostgreSQL, MySQL and MariaDB in the CI runtime. Each run has its own databases and ignores the checkout's `.env`. ParaTest options apply to every driver.
 
 ```shell
-bin/run-database-tests.sh mysql
-bin/run-database-tests.sh mariadb
-bin/run-database-tests.sh pgsql
-bin/run-database-tests.sh sqlite
+bin/run-database-tests.sh all
+bin/run-database-tests.sh all -p 3 --filter=SchemaBuilderTest
 ```
 
-The runner sets `DB_CONNECTION` from this argument. Configure the remaining database environment variables (see `.env.example`) before running the command. Each run includes the shared tests in `tests/Integration/Database/` and directly under `tests/Integration/<Package>/Database/`, plus the matching `MySql/`, `MariaDb/`, `Postgres/`, or `Sqlite/` subdirectory of each. Additional options are passed to ParaTest. For example, you may use `bin/run-database-tests.sh pgsql -p 3 --filter=EloquentPrunableTest` to control the worker count and select a specific test.
+To use a single local test database, replace `all` with `sqlite`, `pgsql`, `mysql` or `mariadb`. The runner sets `DB_CONNECTION`. Configure the other connection settings in `.env` using `.env.example`.
+
+Each driver runs the shared tests in `tests/Integration/Database/` and directly under `tests/Integration/<Package>/Database/`, plus the matching `MySql/`, `MariaDb/`, `Postgres/` or `Sqlite/` subdirectory of each.
 
 Configure the Redis test environment variables (see `.env.example`). Run `bin/run-redis-tests.sh standalone` for Redis or Valkey, or `bin/run-redis-tests.sh cluster` for Redis Cluster. Both modes discover `tests/Integration/<Package>/Redis/` and accept test runner options such as `--filter=RedisSharedStateTest`.
 
