@@ -22,6 +22,7 @@ Implementers, reviewers and agents giving second opinions must also read each ap
 | Any PHP outside tests, and tests of service or state lifetimes | [Services and worker state](docs/agents/runtime.md) |
 | Running, writing or reviewing tests | [Testing Hypervel](docs/agents/testing.md) |
 | Ports, upstream updates and decisions about public contracts or upstream adaptations | [Porting upstream packages and updates](docs/agents/porting.md) |
+| Writing or reviewing public documentation | [Public documentation](docs/agents/public-documentation.md) |
 
 These reading requirements also apply to consumers following Hypervel conventions, including `apps/` and `packages/`. Repository paths, commands, test layout and porting workflows are specific to components.
 
@@ -38,7 +39,6 @@ When working on Hypervel, start from this frame:
 - Hypervel is not request-per-process PHP — workers are long-lived, and PHP state does not disappear after each request.
 - Singletons, static properties, manager registries, callbacks, config, and cached metadata can persist for the worker lifetime.
 - Per-request state must live in coroutine-scoped storage (CoroutineContext), not process-global state.
-- Hyperf source can be useful for Swoole/coroutine behavior, but Hyperf container/config/listener patterns are not the target architecture.
 - Use `hypervel/rate-limiter` under `Hypervel\RateLimiter` for rate limiting. It provides typed policies and dedicated atomic stores.
 
 ## Repository Layout and Commands
@@ -55,7 +55,7 @@ Key paths:
 | `src/testbench/hypervel/` | Committed Hypervel app skeleton. On bootstrap, testbench clones this to a disposable temp directory (`/tmp/hypervel-components-testbench-{token}-{pid}/`) and points `BASE_PATH` at the clone — tests that write files under `BASE_PATH` (generated providers, migrations, fixtures, etc.) hit the temp copy, not this committed path. The clone is deleted on shutdown and stale copies from crashed runs are cleaned up. Testbench also exports `TESTBENCH_BASE_PATH` so subprocesses can locate the active runtime. |
 | `src/testbench/workbench/` | Committed shared test fixtures (NOT cloned). Subdirs are psr-4-mapped from the monorepo root as `Workbench\App\*`, `Workbench\Database\Factories\*`, `Workbench\Database\Seeders\*` so multiple tests can reuse the same models/factories/seeders without redefining them. Not the runtime app — that's the disposable clone of `src/testbench/hypervel/`. |
 | `skeletons/` | Application skeletons and starter kits, each published to its own read-only split repository. `hypervel/` is the base application skeleton; `react-starter-kit/` is the React starter kit. |
-| `docs/agents/` | Read `performance-audits.md` for performance investigations, audits and benchmarking. Use `porting-hyperf.md` for Hyperf ports. |
+| `docs/agents/` | Read `performance-audits.md` for performance investigations, audits and benchmarking. |
 | `docs/todo.md` | Tracked gaps and improvements worth doing. |
 
 ## Change Workflow
@@ -69,16 +69,14 @@ Before editing, identify the work as one of:
 - An update from an existing package's upstream.
 - A new package port.
 
-This determines which upstream source and tests to compare. Incremental updates from an existing upstream follow the workflow below together with the applicable [porting policy](docs/agents/porting.md#policy) and [rules](docs/agents/porting.md#porting-rules). New package ports follow the full workflow under [Porting Packages](docs/agents/porting.md#porting-packages). Bug fixes and enhancements follow the workflows below. In every case, read the package `README.md` and the relevant Hypervel source and tests before editing.
+Read the package `README.md` and the relevant Hypervel source and tests before editing. Apply the [porting guide](docs/agents/porting.md) to both new ports and incremental updates.
 
 ### Incremental upstream updates
 
-When bringing an existing upstream feature, fix, or API change into Hypervel:
-
 1. Find the originating implementation pull request and any corresponding documentation pull request. Use them to understand the reason for the change and identify the complete set of files changed when it was introduced.
 2. Inspect every file changed by those pull requests, including source, contracts, tests, fixtures, configuration, package metadata, and documentation. Search the current upstream branch for the added symbols as well, since later changes may have introduced additional consumers or coverage.
-3. Treat the historical pull-request diffs as discovery and history only. Port the actual source, tests, and documentation from the current checked-out upstream default or development branch. Follow-up fixes and documentation improvements may have changed the final implementation or coverage.
-4. Compare that current upstream surface with the Hypervel implementation and apply the approved Hypervel adaptations under [Porting Packages](docs/agents/porting.md#porting-packages). If the upstream feature has no user-facing documentation, add proportionate Hypervel documentation at its natural public surface.
+3. Review the current upstream implementation, tests and documentation. Identify capabilities, fixes and optimizations worth adopting under [Hypervel’s design principles](#background).
+4. Choose the best Hypervel design for each adopted capability. Preserve applicable upstream test coverage, adapting it to Hypervel’s APIs and architecture. Document user-facing behavior.
 
 ### Audit changes during modification and code review
 
@@ -114,13 +112,13 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 
 ## Development Conventions
 
-Apply the Working rules and Avoid overengineering rules to all work. Apply the [Code conventions](docs/agents/code-conventions.md#code-conventions) to new and ported code. Follow [Porting Packages](docs/agents/porting.md#porting-packages) for upstream changes and `docs/agents/porting-hyperf.md` for Hyperf ports. Avoid unrelated style changes.
+Apply the Working rules and Avoid overengineering rules to all work. Apply the [Code conventions](docs/agents/code-conventions.md#code-conventions) to new and ported code. Avoid unrelated style changes.
 
 ### Working rules
 
 - **Never use subagents without explicit user consent** — Do not spawn or delegate work to subagents unless the user explicitly requests or approves their use.
 - **One change at a time** — Work on one coherent change at a time. Sequence dependent edits, and review the complete affected behavior across files before considering the change finished.
-- **Never use Write to overwrite files** — always use Edit for targeted updates.
+- **Never use Write to overwrite files** — always use Edit for targeted updates. This rule does not apply when replacing an inherited public page under Hypervel’s public documentation guide.
 - **Always use `cp` to copy files and `mv` to move/rename** — never read → write new version → delete old version.
 - **Copy before splitting** — When a new file or class is primarily extracted from existing code, use `cp` to copy the primary source first and then update the copy rather than rebuilding it from individual pieces. Copy any additional blocks, including comments and docblocks, into the destination before removing them from their source.
 - **Grep broadly — never assume a subdir** — when searching for any symbol, class, method, or pattern, grep across the whole `src/` (or `tests/`) tree, not a specific package subdir. Assumptions about where something lives produce false negatives.
@@ -128,7 +126,7 @@ Apply the Working rules and Avoid overengineering rules to all work. Apply the [
 - **Swoole references** — Use the [official Swoole documentation on GitHub](https://github.com/swoole/docs/tree/main/public/en). Do not use OpenSwoole documentation: the runtimes have diverged.
 - **Treat past owner decisions as context, not constraints** — Previous owner approvals and completed plans explain history but do not determine the best design today. Never retain or reject a design merely because it was previously approved; decide from current requirements, code, and evidence.
 - **Remove what only adds a second or looser way** — If removing something loses no end capability and only forces a different, better way of doing it, remove it. This needs no owner approval. Keep an error that names the replacement. Bring a removal to the owner only when it takes away something an application can do.
-- **Treat all documentation as context, not authority** — User docs in `src/docs/` are ported from Laravel and can retain patterns that don't fit Hypervel's Swoole or coroutine architecture, and any doc or README can go stale. Verify documented usage against current code and requirements; if it conflicts with good design, fix the doc rather than compromising the codebase to match it.
+- **Verify documentation against the implementation and current requirements.** Correct outdated guidance.
 - **Revert failed attempts immediately** — when a fix doesn't work, revert it before trying another approach. Don't leave experimental code in place.
 - **Check dependency versions before adding them** — Before adding a package dependency to the root `composer.json`, check Packagist for the latest compatible stable version. The root `composer.lock` is intentionally untracked; run `composer update` after adding or merging dependency changes, do not treat an outdated local lock as a repository defect, and never commit it.
 - **Declare only real dependencies** — Declare packages used directly by the code or needed for a supported installation. Do not add dependencies merely to complete the list. Add a polyfill only when neither the minimum PHP version nor an existing requirement provides the feature.
@@ -137,7 +135,7 @@ Apply the Working rules and Avoid overengineering rules to all work. Apply the [
 ### Documentation
 
 - **Use one source of truth** — Put all user documentation in `src/docs/`. Package READMEs are intentionally minimal, not a second documentation surface, and must not duplicate user documentation.
-- **Write plainly.** Match the surrounding prose and examples. For new pages, use `src/docs/processes.md` as a style reference. Include implementation details only when they affect how callers use the API.
+- **Follow the [public documentation guide](docs/agents/public-documentation.md).** Write new pages and replacements for inherited pages from scratch. Check older and upstream docs afterwards for missed use cases. Make routine corrections in place.
 - **Document Hypervel’s behavior** in the relevant feature docs. Explain non-obvious constraints in code where they matter. Don’t catalogue differences from other frameworks or leave comments for omitted APIs.
 - **Keep the Laravel porting guide focused** on how to port an application or package safely. Link to feature docs for API details.
 
