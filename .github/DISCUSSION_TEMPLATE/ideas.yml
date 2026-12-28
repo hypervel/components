@@ -5,9 +5,9 @@ body:
       value: |
         Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Incomplete or ineligible submissions will be closed without a detailed review.
 
-        Use this category to propose new Hypervel-specific features. Please wait for explicit maintainer approval before opening a pull request; opening a discussion is not approval.
+        Share your ideas for new Hypervel features here. We don't accept external pull requests for new features.
 
-        General changes to Laravel or another upstream package belong in that upstream project first. The Hypervel team handles ports and synchronization. Report potentially [missing upstream functionality](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml) through the issue form after checking the guide; use [Q&A](https://github.com/hypervel/components/discussions/categories/q-a) if the sync record is absent or null. Bug fixes and performance improvements can be submitted directly.
+        Use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml) to report a possible omission or ask in [Q&A](https://github.com/hypervel/components/discussions/categories/q-a) if you're unsure. Pull requests for bug fixes and performance optimizations are welcome.
   - type: checkboxes
     id: requirements
     attributes:
@@ -16,8 +16,6 @@ body:
         - label: I have read the contribution guide in full and searched existing discussions, issues, and documentation.
           required: true
         - label: This proposal is specific to Hypervel, rather than a general upstream feature or a request to port existing functionality.
-          required: true
-        - label: I will not open a feature pull request unless a maintainer explicitly approves this proposal.
           required: true
   - type: textarea
     id: problem

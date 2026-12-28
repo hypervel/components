@@ -77,7 +77,7 @@ Laravel code is often straightforward to port, but it should not be copied into 
 
 Do not use a complete class-by-class diff between Laravel and Hypervel as a migration plan. Begin with the code you are actually porting, identify the framework features and integrations it uses, and verify each of those against the documentation and source for your target Hypervel version.
 
-Hypervel actively monitors upstream Laravel changes and ports compatible additions when they make sense for Hypervel's architecture. If an application or package depends on a recent Laravel API that is not available, verify the current source and raise the concrete use case with the maintainers rather than assuming that every difference is permanent or accidental.
+If an API you need is missing, check the package's documented differences before [reporting the omission](/docs/{{version}}/contributions#missing-upstream-functionality).
 
 If you are building a new Hypervel package from scratch, you should also read the [package development documentation](/docs/{{version}}/packages). If you are testing a package, read the [Testbench documentation](/docs/{{version}}/testbench).
 

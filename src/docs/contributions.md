@@ -19,17 +19,9 @@
 <a name="accepted-contributions"></a>
 ## Accepted Contributions
 
-Hypervel closely tracks Laravel's public APIs and behavior. To keep the project maintainable, contributions must follow these rules:
+We welcome pull requests for bug fixes, performance optimizations, and documentation corrections. You can submit fixes and optimizations directly to Hypervel even if the same issue exists in Laravel or another upstream package.
 
-<div class="content-list" markdown="1">
-
-- **Upstream features and API changes:** Except for bug fixes and performance improvements, new features or changes to APIs and behavior inherited from Laravel or another upstream package must come from that upstream project. Submit a pull request to the owning project first. If accepted upstream, the Hypervel team will assess it for inclusion through the upstream sync process. The team handles [ports and upstream synchronization](#missing-upstream-functionality); do not submit pull requests for this work.
-- **Bug fixes and performance improvements:** These can be submitted directly to Hypervel, even when the same issue exists in Laravel or another upstream package. You do not need to wait for upstream to accept or fix it.
-- **New Hypervel-specific features:** These must first be proposed in [GitHub Discussions](https://github.com/hypervel/components/discussions). Please wait for a maintainer to approve the proposal before opening a pull request.
-
-</div>
-
-Documentation corrections can also be submitted directly.
+We don't accept external pull requests for new features. If you have an idea for Hypervel, feel free to [start a discussion](https://github.com/hypervel/components/discussions/categories/ideas). Propose general changes to Laravel or another upstream package in that project. If a feature already exists upstream, see [Missing Upstream Functionality](#missing-upstream-functionality).
 
 Pull requests must address one clearly defined problem or change. Include all source changes, tests, and documentation needed to complete the contribution.
 
@@ -81,13 +73,13 @@ Use GitHub issues for [bug reports](#bug-reports) and [potentially missed upstre
 <a name="missing-upstream-functionality"></a>
 ## Missing Upstream Functionality
 
-The Hypervel team handles ports and upstream synchronization for Laravel and third-party packages, including Spatie's Data and Permission packages. Do not submit pull requests to port upstream functionality or synchronize upstream changes. This restriction does not prevent direct contributions that fix bugs or improve performance, including defects shared with upstream.
+Use the issue form below to report a possible omission from Laravel or a third-party package such as Spatie's Data or Permission. Please don't submit a pull request to port the feature.
 
-If you believe Hypervel has missed existing upstream functionality, first check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Recent upstream changes may be awaiting the next sync. Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
+If you believe Hypervel has missed existing upstream functionality, first check the affected package's `README.md`, `DIFFERENCES.md`, and documentation for its upstream reference and intentional differences. For Laravel functionality, also check the [Laravel porting guide](/docs/{{version}}/porting-from-laravel). Intentionally omitted deprecated or legacy APIs, architectural incompatibilities, and features intentionally excluded from Hypervel's direction are not missing functionality.
 
 If you are unsure whether the functionality belongs in Hypervel, ask in [GitHub Discussions](https://github.com/hypervel/components/discussions/categories/q-a) before opening a missing-functionality issue.
 
-If the functionality exists upstream and is not an intentional omission, use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml). Include the affected Hypervel package and version, links to the upstream implementation and relevant documentation, the upstream branch and full commit SHA you compared against, and a minimal example demonstrating the missing behavior. Search existing issues and [tracked deferred work](https://github.com/hypervel/components/blob/0.4/docs/todo.md) first. The team will assess whether the functionality was missed and handle any required port.
+If the functionality exists upstream and is not an intentional omission, use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml). Include the affected Hypervel package and version, links to the upstream implementation and relevant documentation, the upstream branch and full commit SHA you compared against, and a minimal example demonstrating the missing behavior. Search existing issues and [tracked deferred work](https://github.com/hypervel/components/blob/next/docs/todo.md) first.
 
 <a name="pull-request-requirements"></a>
 ## Pull Request Requirements
@@ -98,7 +90,6 @@ Every pull request must:
 
 - Explain the problem, why the change is needed, and the resulting behavior or documentation correction.
 - Identify which [accepted contribution category](#accepted-contributions) it belongs to. Documentation-only corrections must identify the incorrect or missing guidance.
-- Link the approved discussion when adding a Hypervel-specific feature.
 - Include tests for new or changed behavior, including relevant failure cases and coroutine isolation.
 - Update the documentation when public APIs, configuration, or documented behavior change.
 - Describe the verification performed and its results.
@@ -124,7 +115,7 @@ Before requesting maintainer review, resolve each finding with a correction or a
 <a name="which-branch"></a>
 ## Which Branch?
 
-Send bug fixes, backward-compatible improvements, and documentation corrections for Hypervel 0.4 to the `0.4` branch. Follow the [contribution requirements](#accepted-contributions), including maintainer approval for new Hypervel-specific features.
+Send [bug fixes, performance optimizations, and documentation corrections](#accepted-contributions) for Hypervel 0.4 to the `0.4` branch.
 
 For breaking changes or other work intended for the release after 0.4, use the `next` branch and follow [its contribution guide](https://github.com/hypervel/components/blob/next/src/docs/contributions.md#accepted-contributions). Hypervel is pre-1.0, so minor releases may include breaking changes. Any breaking change must be intentional and documented.
 
@@ -137,7 +128,7 @@ Before opening a code pull request, run `composer fix` from the repository root 
 composer fix
 ```
 
-This command formats the framework and skeletons, syncs generated configuration from the formatted defaults, then runs PHPStan, the parallel framework test suite, the Testbench package-mode suite, and the Testbench consumer-package tests. Each skeleton uses its own formatting and analysis configuration. Review and commit the generated config changes alongside the source changes.
+This command formats the framework and skeletons, regenerates configuration from the formatted defaults, then runs PHPStan, the parallel framework test suite, the Testbench package-mode suite, and the Testbench consumer-package tests. Each skeleton uses its own formatting and analysis configuration. Review and commit the generated config changes alongside the source changes.
 
 Install the base skeleton's dependencies once before running the combined checks:
 

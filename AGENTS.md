@@ -49,6 +49,8 @@ Key paths:
 
 ### Running tests
 
+**Run verification commands sequentially** — Never overlap formatting, static analysis or tests. Wait for each command to finish before starting another. A tool’s built-in parallelism, such as ParaTest workers, is fine.
+
 **Always use `composer test:parallel`** to run the full components test suite. This runs raw ParaTest with Hypervel's parallel testing flag supplied by `phpunit.xml.dist`.
 
 **Always use `composer test:testbench`** after Testbench changes. This runs the scoped Testbench package-mode contract suite through the real `package:test` command.
@@ -107,7 +109,6 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 5. Fix the underlying defect — never add a workaround for incorrect framework code.
 6. Ensure the regression suite catches the bug. Reuse the reproducing test or extend existing coverage where practical.
 7. Check types, the public API contract, coroutine isolation, and worker-lifetime state around the changed code.
-8. Complete the verification workflow below.
 
 ### Framework enhancements
 
@@ -115,21 +116,6 @@ Anything found follows When to Stop and Report — "the task didn't ask me to fi
 2. Decide which state is local, coroutine-scoped, or worker-scoped before writing code — see Coroutine and Worker-Lifetime State.
 3. Preserve Laravel public API parity by default. If a departure looks warranted, apply the compatibility rules under [Porting Packages](#porting-packages).
 4. Test the public behavior, failure paths, coroutine isolation, and cleanup the feature needs.
-5. Complete the verification workflow below.
-
-### Verification
-
-**Run verification commands sequentially** — Never overlap formatting, static analysis or tests. Wait for each command to finish before starting another. A tool’s built-in parallelism, such as ParaTest workers, is fine.
-
-Do not routinely run formatting or PHPStan during edits. Run targeted PHPStan earlier only when investigating a typing issue or when its feedback is needed to guide implementation.
-
-At the end of a coherent implementation slice, run `composer analyse` and any outstanding tests needed to verify the changed behavior and affected callers. Use PHPUnit for one test file or `composer test:parallel -- --processes=4` for multiple files, selecting the relevant files or using `--filter`. Reuse passing results unless subsequent changes invalidate them.
-
-Run `composer lint:fix` before a scheduled code review or commit checkpoint, not after individual changes within a batch.
-
-Run only the local tests needed to give strong confidence in the change. Leave full suites and CI matrices to CI, unless a specific unresolved issue requires broader local testing.
-
-After a failure or review correction, fix the cause, repeat only checks affected by the correction, and finish any outstanding verification. Do not restart the entire sequence merely because another review round occurred.
 
 ## Development Conventions
 
@@ -822,8 +808,6 @@ Components enables `noUntypedConfigReads` in production analysis. When no typed 
 
 The main PHPStan configuration excludes `tests/`. Use `composer analyse:tests` for test-only rules.
 
-Run full PHPStan checks with `composer analyse`. During implementation, use targeted PHPStan only when investigating or validating a specific type issue.
-
 `phpstan.types.neon.dist` validates only the committed `types/` fixtures. Never pass source or test paths to it.
 
 **When fixing phpstan errors:**
@@ -904,14 +888,6 @@ Update the file in chunks from top to bottom — read a chunk, update, read next
 
 Search **both `src/` and `tests/`** for any `use` statements or references to the old namespace (e.g., `Illuminate\Database\`) and update them to the new Hypervel namespace. Verify zero remaining references before proceeding.
 
-#### 4. Run phpstan
-
-After porting is complete, run phpstan on the newly ported package and fix errors. Investigate each error properly — don't reach for ignores without thinking it through. See the Static Analysis section.
-
-#### 5. Complete verification
-
-Complete the verification workflow under Change Workflow. For failures, follow Handling failing tests.
-
 ### Porting rules
 
 - **Preserve source constant/property/method order in straightforward Laravel ports** — when porting or merging methods into an existing Hypervel class, insert them in the same relative order as upstream. This keeps diffs meaningful and makes future merges easier.
@@ -964,10 +940,6 @@ One entry per test file. Note the strategy:
 3. Update namespaces, types, docblocks, etc.
 
 **For stub/helper files:** Copy `Stub/` directory files the same way.
-
-#### 5. Complete verification
-
-After porting the tests, follow [Verification](#verification) and [Handling failing tests](#handling-failing-tests). If a failure exposes a source bug or missing behavior in a supported API, follow [Framework bug fixes](#framework-bug-fixes). If support is unclear, reach agreement with your peer before proceeding.
 
 ## Porting Laravel Tests
 

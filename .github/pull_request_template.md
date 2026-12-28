@@ -1,14 +1,15 @@
 Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Incomplete or ineligible submissions will be closed without a detailed review.
 
-The team handles Laravel and third-party upstream ports. Do not open a porting or synchronization PR. Use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml) for eligible omissions. Direct bug fixes and performance improvements are welcome even when the issue also exists upstream.
+We welcome bug fixes, performance optimizations, and documentation corrections. We don't accept external pull requests for new features. If you have an idea, feel free to [start a discussion](https://github.com/hypervel/components/discussions/categories/ideas).
+
+If you think Hypervel is missing functionality from Laravel or another upstream package, use the [missing upstream functionality form](https://github.com/hypervel/components/issues/new?template=missing-upstream-functionality.yml).
 
 ## Contribution type
 
-<!-- Select one. New Hypervel-specific features require explicit maintainer approval in a linked discussion. -->
+<!-- Select one. -->
 
 - [ ] Bug fix
 - [ ] Performance improvement
-- [ ] Approved Hypervel-specific feature
 - [ ] Documentation correction
 
 ## Problem and change
@@ -20,7 +21,6 @@ The team handles Laravel and third-party upstream ports. Do not open a porting o
 <!-- Complete the applicable requirement:
 Bug fix: identify the regression test and its failing result without the fix and passing result with it.
 Performance: provide reproducible before-and-after benchmarks, commands, environment, tradeoffs, and correctness coverage.
-New Hypervel-specific feature: link the discussion and the maintainer's explicit approval; describe behavior and relevant failure/isolation tests.
 Documentation correction: provide the source or verification supporting the correction.
 -->
 

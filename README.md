@@ -53,7 +53,7 @@ Moving an existing Laravel application or package to Hypervel is a deliberate po
 
 ## Project Direction
 
-Hypervel will continue to track and port Laravel features where they fit, while building features designed for Hypervel's runtime. Examples include:
+Hypervel includes features designed for its coroutine runtime and long-lived workers.
 
 - [Native WebSocket support](https://hypervel.org/docs/websockets), integrated with Hypervel's routing, middleware, dependency injection, and events.
 - Coroutine-aware [PHPStan static analysis](https://hypervel.org/docs/static-analysis), combining framework model and container analysis with checks for coroutine and long-running worker safety.
@@ -73,7 +73,7 @@ Built-in integration with [SonicStack](https://sonicstack.io) is also planned. S
 
 ## Requirements
 
-Hypervel 0.4 requires PHP 8.5 or later and the official Swoole extension 6.3.2 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
+Hypervel 0.4 requires PHP 8.5 or later and the official Swoole extension 6.3.3 or later. Hypervel's Redis integrations use the PhpRedis extension 6.1 or later; Predis is not supported.
 
 See the [installation documentation](https://hypervel.org/docs/installation#requirements) for the complete list of required PHP extensions and setup instructions.
 

@@ -5,7 +5,7 @@ body:
       value: |
         Please read the [contribution guide](https://hypervel.org/docs/contributions) in full before submitting. Provide a clear title and enough context for someone else to answer. Incomplete or ineligible submissions will be closed without a detailed review.
 
-        Use Q&A for support and questions about unclear upstream sync status. Use [Ideas](https://github.com/hypervel/components/discussions/categories/ideas) for new Hypervel-specific features, and issue forms for reproducible bugs or eligible missing upstream functionality. Report suspected security vulnerabilities privately to albert@hypervel.org.
+        Use Q&A for support and questions about which features Hypervel supports. Share feature ideas in [Ideas](https://github.com/hypervel/components/discussions/categories/ideas). Use the issue forms for reproducible bugs or missing upstream functionality. Report suspected security vulnerabilities privately to albert@hypervel.org.
   - type: checkboxes
     id: checks
     attributes:
@@ -19,7 +19,7 @@ body:
     id: question
     attributes:
       label: Question and context
-      description: Explain what you are trying to achieve and the specific question you need answered. For upstream sync questions, link the package and its tracker entry if one exists.
+      description: Explain what you are trying to achieve and the specific question you need answered.
     validations:
       required: true
   - type: textarea
