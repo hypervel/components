@@ -785,7 +785,7 @@ class Container implements ContainerContract
 
         $recipe = $this->getBuildRecipe($concrete);
 
-        if ($recipe->selfBuilding || $recipe->parameters === []) {
+        if (! $recipe->isInstantiable || $recipe->selfBuilding || $recipe->parameters === []) {
             return;
         }
 
@@ -1060,7 +1060,7 @@ class Container implements ContainerContract
         if (array_key_exists($abstract, $this->instances) || isset($this->autoSingletons[$abstract])) {
             $state = $this->getOrCreateResolutionState();
             $previous = $state->workerBuild;
-            $state->workerBuild = new WorkerServiceBuild($abstract);
+            $state->workerBuild = $workerBuild = new WorkerServiceBuild($abstract, $previous);
 
             try {
                 if (array_key_exists($abstract, $this->instances)) {
@@ -1069,7 +1069,7 @@ class Container implements ContainerContract
                     $this->autoSingletons[$abstract] = $closure($this->autoSingletons[$abstract], $this);
                 }
             } finally {
-                $state->workerBuild->service = null;
+                $workerBuild->service = null;
                 $state->workerBuild = $previous;
             }
 
@@ -1674,7 +1674,7 @@ class Container implements ContainerContract
 
                 if ($publishesWorkerShared) {
                     $previousBuild = $resolutionState->workerBuild;
-                    $resolutionState->workerBuild = $workerBuild = new WorkerServiceBuild($abstract);
+                    $resolutionState->workerBuild = $workerBuild = new WorkerServiceBuild($abstract, $previousBuild);
                 }
 
                 // We're ready to instantiate an instance of the concrete type registered for

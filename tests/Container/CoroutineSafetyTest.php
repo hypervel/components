@@ -150,7 +150,7 @@ class CoroutineSafetyTest extends TestCase
         Coroutine::join([$childId], 1.0);
     }
 
-    public function testForkCannotResolveAScopedInstanceUntilTheSharedBuildFinishes(): void
+    public function testForkCannotResolveAScopedInstanceUntilAllEnclosingSharedBuildsFinish(): void
     {
         $container = new Container;
         $container->scoped(CoroutineCounter::class);
@@ -166,17 +166,29 @@ class CoroutineSafetyTest extends TestCase
             }
         };
 
-        $container->singleton('worker', static fn (): int => Coroutine::fork(static function () use ($finished, $results, $resolve): void {
+        $container->singleton('inner', static fn (): int => Coroutine::fork(static function () use ($finished, $results, $resolve): void {
+            $results->push($resolve());
+            $finished->pop(1);
             $results->push($resolve());
             $finished->pop(1);
             $results->push($resolve());
         }));
 
-        $child = $container->make('worker');
+        $container->singleton('outer', static function () use ($container, $finished, $results): array {
+            $child = $container->make('inner');
+            $finished->push(true);
+
+            return [$child, $results->pop(1), $results->pop(1)];
+        });
+
+        [$child, $inner, $outer] = $container->make('outer');
         $finished->push(true);
         Coroutine::join([$child], 1);
 
-        $this->assertInstanceOf(BindingResolutionException::class, $results->pop(1));
+        $this->assertInstanceOf(BindingResolutionException::class, $inner);
+        $this->assertStringContainsString('[inner]', $inner->getMessage());
+        $this->assertInstanceOf(BindingResolutionException::class, $outer);
+        $this->assertStringContainsString('[outer]', $outer->getMessage());
         $this->assertSame($instance, $results->pop(1));
     }
 
