@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 
-# Run all four databases in isolation, or one configured connection.
+# Run isolated suites or one configured connection.
 #
 # Usage:
 #   ./bin/run-database-tests.sh all
+#   ./bin/run-database-tests.sh --isolated pgsql --filter=PostgresSchemaBuilderTest
 #   ./bin/run-database-tests.sh mysql
 #   ./bin/run-database-tests.sh pgsql -p 3 --filter=EloquentPrunableTest
 #
@@ -15,28 +16,42 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-case "${1:-}" in
-    all)
-        shift
-        if [[ ! -x vendor/bin/paratest ]]; then
-            echo 'Run composer install before starting the database suites.' >&2
-            exit 1
-        fi
+usage() {
+    echo "Usage: $0 <all | [--isolated] mysql|mariadb|pgsql|sqlite> [ParaTest options]" >&2
+    exit 2
+}
 
-        compose=(docker compose --env-file /dev/null -p "hypervel-database-$$-$RANDOM" -f tests/Integration/Database/Fixtures/compose.yaml)
-        trap '"${compose[@]}" down --volumes --timeout 10' EXIT
-        "${compose[@]}" up -d --wait --wait-timeout 90 pgsql mysql mariadb
-        "${compose[@]}" run --rm -T tests "$@"
-        exit
-        ;;
+if [[ ${1:-} == all || ${1:-} == --isolated ]]; then
+    if [[ $1 == all ]]; then
+        services=(pgsql mysql mariadb)
+    else
+        shift
+        case "${1:-}" in
+            mysql|mariadb|pgsql) services=("$1") ;;
+            sqlite) services=() ;;
+            *) usage ;;
+        esac
+    fi
+    if [[ ! -x vendor/bin/paratest ]]; then
+        echo 'Run composer install before starting the database suites.' >&2
+        exit 1
+    fi
+
+    compose=(docker compose --env-file /dev/null -p "hypervel-database-$$-$RANDOM" -f tests/Integration/Database/Fixtures/compose.yaml)
+    trap '"${compose[@]}" down --volumes --timeout 10' EXIT
+    if (( ${#services[@]} )); then
+        "${compose[@]}" up -d --wait --wait-timeout 90 "${services[@]}"
+    fi
+    "${compose[@]}" run --rm -T tests "$@"
+    exit
+fi
+
+case "${1:-}" in
     mysql) clients=(mysql mysqldump) ;;
     mariadb) clients=(mariadb mariadb-dump) ;;
     pgsql) clients=(psql pg_dump) ;;
     sqlite) clients=(sqlite3) ;;
-    *)
-        echo "Usage: $0 <all|mysql|mariadb|pgsql|sqlite> [ParaTest options]" >&2
-        exit 2
-        ;;
+    *) usage ;;
 esac
 export DB_CONNECTION="$1"
 shift

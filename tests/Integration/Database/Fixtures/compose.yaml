@@ -49,9 +49,16 @@ services:
       - bash
       - -ec
       - |
+        target=$$1
+        shift
+        run_suite() {
+          if [[ $$target == all || $$target == "$$1" ]]; then
+            bin/run-database-tests.sh "$$@"
+          fi
+        }
         touch /tmp/testing.sqlite
-        DB_DATABASE=/tmp/testing.sqlite bin/run-database-tests.sh sqlite "$$@"
-        DB_HOST=pgsql DB_USERNAME=postgres bin/run-database-tests.sh pgsql "$$@"
-        DB_HOST=mysql bin/run-database-tests.sh mysql "$$@"
-        DB_HOST=mariadb bin/run-database-tests.sh mariadb "$$@"
+        DB_DATABASE=/tmp/testing.sqlite run_suite sqlite "$$@"
+        DB_HOST=pgsql DB_USERNAME=postgres run_suite pgsql "$$@"
+        DB_HOST=mysql run_suite mysql "$$@"
+        DB_HOST=mariadb run_suite mariadb "$$@"
       - database-tests

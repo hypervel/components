@@ -165,11 +165,11 @@ pnpm test:wayfinder:cached
 pnpm typecheck:wayfinder
 ```
 
-After `composer install`, use Docker Compose to test SQLite, PostgreSQL, MySQL and MariaDB in the CI runtime. Each run has its own databases and ignores the checkout's `.env`. ParaTest options apply to every driver.
+After `composer install`, use Docker Compose to test SQLite, PostgreSQL, MySQL and MariaDB in the CI runtime. Each run has its own databases and ignores the checkout's `.env`. With `all`, a filter must match tests on every driver. Use `--isolated` for driver-specific tests.
 
 ```shell
 bin/run-database-tests.sh all
-bin/run-database-tests.sh all -p 3 --filter=SchemaBuilderTest
+bin/run-database-tests.sh --isolated pgsql -p 3 --filter=PostgresSchemaBuilderTest
 ```
 
 To use a single local test database, replace `all` with `sqlite`, `pgsql`, `mysql` or `mariadb`. The runner sets `DB_CONNECTION`. Configure the other connection settings in `.env` using `.env.example`.
