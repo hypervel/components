@@ -33,6 +33,7 @@ use function array_filter;
 use function array_keys;
 use function count;
 use function explode;
+use function in_array;
 use function strtolower;
 use function trim;
 
@@ -42,15 +43,11 @@ class PendingCommand
     use Macroable;
     use Tappable;
 
-    /**
-     * The expected exit code.
-     */
-    protected ?int $expectedExitCode = null;
+    /** @var list<int> */
+    protected array $expectedExitCodes = [];
 
-    /**
-     * The unexpected exit code.
-     */
-    protected ?int $unexpectedExitCode = null;
+    /** @var list<int> */
+    protected array $unexpectedExitCodes = [];
 
     /**
      * Determine if the command has executed.
@@ -362,7 +359,7 @@ class PendingCommand
      */
     public function assertExitCode(int $exitCode): static
     {
-        $this->expectedExitCode = $exitCode;
+        $this->expectedExitCodes[] = $exitCode;
 
         return $this;
     }
@@ -374,7 +371,7 @@ class PendingCommand
      */
     public function assertNotExitCode(int $exitCode): static
     {
-        $this->unexpectedExitCode = $exitCode;
+        $this->unexpectedExitCodes[] = $exitCode;
 
         return $this;
     }
@@ -427,6 +424,7 @@ class PendingCommand
         $previousOutput = $this->app->resolvedShared(OutputStyle::class) ? $this->app->make(OutputStyle::class) : null;
         $previousAnswerer = CoroutineContext::get(OutputStyle::QUESTION_ANSWERER_CONTEXT_KEY);
         $expectationCount = count($this->test->expectedQuestions)
+            + count($this->expectedExitCodes) + count($this->unexpectedExitCodes)
             + count($this->test->expectedOutput) + count($this->test->expectedOutputSubstrings)
             + count($this->test->unexpectedOutput) + count($this->test->unexpectedOutputSubstrings)
             + (int) ($this->test->expectsOutput !== null) + count($this->expectedPromptFrames);
@@ -452,18 +450,14 @@ class PendingCommand
                 throw $exception;
             }
 
-            if ($this->expectedExitCode !== null) {
-                $this->test->assertEquals(
-                    $this->expectedExitCode,
-                    $exitCode,
-                    "Expected status code {$this->expectedExitCode} but received {$exitCode}."
-                );
-            } elseif ($this->unexpectedExitCode !== null) {
-                $this->test->assertNotEquals(
-                    $this->unexpectedExitCode,
-                    $exitCode,
-                    "Unexpected status code {$this->unexpectedExitCode} was received."
-                );
+            foreach ($this->expectedExitCodes as $expected) {
+                if ($exitCode !== $expected) {
+                    $this->failExitCode("Expected status code {$expected} but received {$exitCode}.");
+                }
+            }
+
+            if (in_array($exitCode, $this->unexpectedExitCodes, true)) {
+                $this->failExitCode("Unexpected status code {$exitCode} was received.");
             }
 
             $this->verifyExpectations();
@@ -485,6 +479,12 @@ class PendingCommand
                 $this->app->instance(OutputStyle::class, $previousOutput);
             }
         }
+    }
+
+    private function failExitCode(string $message): never
+    {
+        $output = $this->consoleOutput->getOutput()->written();
+        $this->test->fail($output === '' ? $message : "{$message}\n\nCommand output\n{$output}");
     }
 
     /**

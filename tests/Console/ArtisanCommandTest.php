@@ -120,12 +120,25 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerSurveyCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Expected status code 1 but received 0.'));
+        $this->expectExceptionObject(new AssertionFailedError("Expected status code 1 but received 0.\n\nCommand output\nYour name is John Doe and you prefer PHP."));
 
         $this->artisan('survey')
             ->expectsQuestion('What is your name?', 'John Doe')
             ->expectsQuestion('Which language do you prefer?', 'PHP')
             ->assertExitCode(1);
+    }
+
+    public function testFailedCommandAssertionStillRejectsSuccessWhenAnotherCodeIsExcluded(): void
+    {
+        Artisan::command('publish', function () {
+            $this->line('Published.');
+
+            return Command::SUCCESS;
+        });
+
+        $this->expectExceptionObject(new AssertionFailedError("Unexpected status code 0 was received.\n\nCommand output\nPublished."));
+
+        $this->artisan('publish')->assertFailed()->assertNotExitCode(Command::INVALID)->run();
     }
 
     public function testConsoleCommandFailsFromUnOrderedOutput(): void
