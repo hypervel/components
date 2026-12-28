@@ -195,7 +195,8 @@ class MailManagerTest extends TestCase
             'encryption' => 'tls',
             'username' => 'usr',
             'password' => 'pwd',
-            'timeout' => 5,
+            'timeout' => '5',
+            'source_ip' => '127.0.0.1',
         ];
 
         $manager = new MailManager($this->app);
@@ -207,6 +208,8 @@ class MailManagerTest extends TestCase
         $this->assertSame('pwd', $first->getPassword());
         $this->assertSame('127.0.0.2', $first->getStream()->getHost());
         $this->assertSame(5876, $first->getStream()->getPort());
+        $this->assertSame(5.0, $first->getStream()->getTimeout());
+        $this->assertSame('127.0.0.1', $first->getStream()->getSourceIp());
         $this->assertInstanceOf(EsmtpTransport::class, $second);
         $this->assertNotSame($first, $second);
     }

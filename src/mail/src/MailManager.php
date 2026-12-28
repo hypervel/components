@@ -45,7 +45,6 @@ use Symfony\Component\Mailer\Transport\SendmailTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransportFactory;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
-use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use UnitEnum;
@@ -524,28 +523,6 @@ class MailManager implements FactoryContract
             $port,
             $config
         ));
-
-        return $this->configureSmtpTransport($transport, $config);
-    }
-
-    /**
-     * Configure the additional SMTP driver options.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function configureSmtpTransport(EsmtpTransport $transport, #[SensitiveParameter] array $config): EsmtpTransport
-    {
-        $stream = $transport->getStream();
-
-        if ($stream instanceof SocketStream) {
-            if (isset($config['source_ip'])) {
-                $stream->setSourceIp($config['source_ip']);
-            }
-
-            if (isset($config['timeout'])) {
-                $stream->setTimeout($config['timeout']);
-            }
-        }
 
         return $transport;
     }
