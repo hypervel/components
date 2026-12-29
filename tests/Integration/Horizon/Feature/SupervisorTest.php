@@ -30,7 +30,6 @@ use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -68,7 +67,6 @@ class SupervisorTest extends IntegrationTestCase
         $this->terminateProcesses();
     }
 
-    #[RequiresPhpExtension('redis')]
     public function testSupervisorCanStartWorkerProcessWithGivenOptions(): void
     {
         Queue::push(new BasicJob);
@@ -389,7 +387,6 @@ class SupervisorTest extends IntegrationTestCase
         $supervisor->processes()->each->stop();
     }
 
-    #[RequiresPhpExtension('redis')]
     public function testProcessesCanBePausedAndContinued(): void
     {
         $options = $this->supervisorOptions();
