@@ -68,6 +68,22 @@ class EncryptCookiesTest extends TestCase
         $this->assertSame('value', $cookies[4]->getValue());
     }
 
+    public function testEncryptionPreservesDeletionsAndEncryptsEmptyStrings(): void
+    {
+        $middleware = $this->container->make(EncryptCookiesTestMiddleware::class);
+        $response = new Response;
+        $response->headers->clearCookie('expired');
+        $response->headers->setCookie(new Cookie('empty', ''));
+
+        $middleware->handle(Request::create('/'), static fn (): Response => $response);
+        [$expired, $empty] = $response->headers->getCookies();
+        $this->assertNull($expired->getValue());
+
+        $request = Request::create('/', 'GET', [], ['empty' => $empty->getValue()]);
+        $middleware->handle($request, static fn (): Response => new Response);
+        $this->assertSame('', $request->cookies->get('empty'));
+    }
+
     public function testQueuedCookieEncryption(): void
     {
         $this->router->get($this->queueCookiePath, [

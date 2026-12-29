@@ -188,14 +188,14 @@ class EncryptCookies
         foreach ($response->headers->getCookies() as $cookie) {
             $name = $cookie->getName();
 
-            if ($this->isDisabled($name)) {
+            if ($this->isDisabled($name) || ($value = $cookie->getValue()) === null) {
                 continue;
             }
 
             $response->headers->setCookie($this->duplicate(
                 $cookie,
                 $this->encrypter->encrypt(
-                    CookieValuePrefix::create($name, $this->encrypter->getKey()) . $cookie->getValue(),
+                    CookieValuePrefix::create($name, $this->encrypter->getKey()) . $value,
                     static::serialized($name)
                 )
             ));
