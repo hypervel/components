@@ -151,10 +151,12 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
         $this->assertSame($first->id, $simplePage->items()[0]->tenant_id);
 
         $page = TenantScoutDocument::search('')
-            ->query(static fn ($query) => $query->where('category', 'allowed'))
+            ->where('category', 'allowed')
+            ->query(static fn ($query) => $query->select(['id', 'tenant_id']))
             ->paginate(1, 'page', 1);
 
         $this->assertSame(1, $page->total());
+        $this->assertSame([$firstAllowed->id], $page->pluck('id')->all());
 
         foreach (['paginateRaw', 'simplePaginateRaw'] as $method) {
             $rawResult = null;

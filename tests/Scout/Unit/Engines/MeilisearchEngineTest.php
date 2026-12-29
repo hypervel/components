@@ -413,7 +413,7 @@ class MeilisearchEngineTest extends TestCase
 
         $index->expects('rawSearch')
             ->with('query', Argument::satisfies(function ($params) {
-                return $params['filter'] === 'status="active" AND score>=10 AND label!="draft\"review\\\copy" AND archived_at IS NOT NULL AND tags IN ["a\"b\\\c", true] AND hidden NOT IN ["draft", false]';
+                return $params['filter'] === 'status="active" AND score>=10 AND label!="draft\"review\\\copy" AND archived_at IS NOT NULL AND tags IN ["a\"b\\\c", true] AND tags IN ["new"] AND hidden NOT IN ["draft", false] AND hidden NOT IN ["archived"]';
             }))
             ->returns(['hits' => [], 'totalHits' => 0]);
 
@@ -429,7 +429,9 @@ class MeilisearchEngineTest extends TestCase
             ->where('label', '!=', 'draft"review\copy')
             ->where('archived_at', '!=', null)
             ->whereIn('tags', ['a"b\c', true])
-            ->whereNotIn('hidden', ['draft', false]);
+            ->whereIn('tags', ['new'])
+            ->whereNotIn('hidden', ['draft', false])
+            ->whereNotIn('hidden', ['archived']);
 
         $engine->search($builder);
     }

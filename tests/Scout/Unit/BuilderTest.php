@@ -10,7 +10,6 @@ use Hypervel\Contracts\Pagination\LengthAwarePaginator as LengthAwarePaginatorCo
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Pagination\Paginator;
 use Hypervel\Scout\Builder;
@@ -33,9 +32,6 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-
-use function count;
-use function range;
 
 class BuilderTest extends TestCase
 {
@@ -103,7 +99,7 @@ class BuilderTest extends TestCase
         $result = $builder->whereIn('id', [1, 2, 3]);
 
         $this->assertSame($builder, $result);
-        $this->assertSame(['id' => [1, 2, 3]], $builder->whereIns);
+        $this->assertSame([['field' => 'id', 'values' => [1, 2, 3]]], $builder->whereIns);
     }
 
     public function testWhereNotInAddsConstraint(): void
@@ -114,7 +110,7 @@ class BuilderTest extends TestCase
         $result = $builder->whereNotIn('id', [4, 5, 6]);
 
         $this->assertSame($builder, $result);
-        $this->assertSame(['id' => [4, 5, 6]], $builder->whereNotIns);
+        $this->assertSame([['field' => 'id', 'values' => [4, 5, 6]]], $builder->whereNotIns);
     }
 
     public function testWithinSetsCustomIndex(): void
@@ -613,7 +609,7 @@ class BuilderTest extends TestCase
         $model = Double::for(SearchableModel::class)->strict();
         $engine = Double::for(Engine::class)->strict();
         $model->expects('getPerPage')->times(4)->returns(15);
-        $model->expects('searchableUsing')->times(8)->returns($engine);
+        $model->expects('searchableUsing')->times(4)->returns($engine);
         $model->expects('newCollection')->times(2)->resolves(
             fn (array $models) => new EloquentCollection($models)
         );
@@ -638,7 +634,7 @@ class BuilderTest extends TestCase
 
                 return $transformedResults;
             }
-        );
+        )->query(fn (EloquentBuilder $query) => $query->select(['id', 'title']));
 
         $this->assertTrue($builder->simplePaginate(page: 1)->hasMorePages());
         $this->assertSame(16, $builder->paginate(page: 1)->total());
@@ -647,46 +643,12 @@ class BuilderTest extends TestCase
         $this->assertSame(4, $callbackInvocations);
     }
 
-    public function testSimplePaginatorsApplyTheEloquentQueryCallbackToTheirTotals(): void
-    {
-        Paginator::currentPathResolver(fn () => 'http://localhost/foo');
-
-        $model = Double::for(SearchableModel::class)->strict();
-        $engine = Double::for(Engine::class)->strict();
-        $eloquentQuery = Double::for(EloquentBuilder::class)->strict();
-        $baseQuery = Double::for(QueryBuilder::class)->strict();
-        $rawResults = ['hits' => [], 'estimatedTotalHits' => 16];
-
-        $model->expects('getPerPage')->times(2)->returns(15);
-        $model->expects('searchableUsing')->times(4)->returns($engine);
-        $model->expects('newCollection')->returns(new EloquentCollection);
-        $model->expects('getScoutKeyName')->times(2)->returns('id');
-        $model->expects('queryScoutModelsByIds')
-            ->times(2)
-            ->with(Argument::all(fn (Builder $builder, array $ids): bool => count($ids) === 16))
-            ->returns($eloquentQuery);
-        $eloquentQuery->expects('toBase')->times(2)->returns($baseQuery);
-        $baseQuery->expects('getCountForPagination')->times(2)->returns(15);
-        $engine->expects('runPaginate')->times(2)->returns($rawResults);
-        $engine->expects('map')->returns(new EloquentCollection);
-        $engine->expects('getTotalCount')->times(2)->returns(16);
-        $engine->expects('mapIdsFrom')->times(2)->returns(new Collection(range(1, 16)));
-
-        $builder = (new Builder($model, 'zonda'))->query(static function (): void {
-        });
-
-        $this->assertFalse($builder->simplePaginate(page: 1)->hasMorePages());
-        $this->assertFalse($builder->simplePaginateRaw(page: 1)->hasMorePages());
-    }
-
-    public function testQueryCallbackTotalSearchIsObservedAfterPagination(): void
+    public function testQueryCallbackPaginationObservesOnlyThePageRequest(): void
     {
         Paginator::currentPathResolver(fn () => 'http://localhost/foo');
 
         $model = Double::for(SearchableModel::class)->strict();
         $engine = Double::for(Engine::class)->passthru();
-        $eloquentQuery = Double::for(EloquentBuilder::class)->strict();
-        $baseQuery = Double::for(QueryBuilder::class)->strict();
         $rawResults = ['hits' => [], 'estimatedTotalHits' => 2];
         $runner = new EngineOperationRunner;
         $observer = Double::for(EngineOperationObserver::class)->strict();
@@ -702,40 +664,19 @@ class BuilderTest extends TestCase
                 null,
             )
             ->ordered();
-        $observer->expects('starting')
-            ->with(Argument::satisfies(fn (EngineOperation $operation): bool => $operation->operation === 'search'))
-            ->ordered()
-            ->returns('search');
-        $observer->expects('finished')
-            ->with(
-                Argument::satisfies(fn (EngineOperation $operation): bool => $operation->operation === 'search'),
-                'search',
-                null,
-            )
-            ->ordered();
 
         $runner->observe($observer);
         $engine->setOperationRunner($runner, 'fixture');
 
         $model->expects('getPerPage')->returns(15);
-        $model->expects('searchableUsing')->times(2)->returns($engine);
-        $model->expects('searchableAs')->times(2)->returns('read_index');
+        $model->expects('searchableUsing')->returns($engine);
+        $model->expects('searchableAs')->returns('read_index');
         $model->expects('newCollection')->returns(new EloquentCollection);
-        $model->expects('getScoutKeyName')->returns('id');
-        $model->expects('queryScoutModelsByIds')
-            ->with(Argument::all(fn (Builder $builder, array $ids): bool => $ids === [1, 2]))
-            ->returns($eloquentQuery);
-        $eloquentQuery->expects('toBase')->returns($baseQuery);
-        $baseQuery->expects('getCountForPagination')->returns(2);
         $engine->expects('paginate')->returns($rawResults);
         $engine->expects('map')->returns(new EloquentCollection);
         $engine->expects('getTotalCount')->returns(2);
-        $engine->expects('mapIdsFrom')->returns(new Collection([1]));
-        $engine->expects('search')->returns(['hits' => [1, 2]]);
-        $engine->expects('mapIds')->returns(new Collection([1, 2]));
 
-        $builder = (new Builder($model, 'zonda'))->query(static function (): void {
-        });
+        $builder = (new Builder($model, 'zonda'))->query(fn (EloquentBuilder $query) => $query->select(['id', 'title']));
 
         $this->assertSame(2, $builder->paginate(page: 1)->total());
     }
@@ -931,7 +872,7 @@ class BuilderTest extends TestCase
 
         $model = Double::for(SearchableModel::class)->strict();
         $model->expects('getPerPage')->times(4)->returns(15);
-        $model->expects('searchableUsing')->times(8)->returns($engine = Double::for(Engine::class)->strict());
+        $model->expects('searchableUsing')->times(4)->returns($engine = Double::for(Engine::class)->strict());
         $model->expects('newCollection')->times(2)->resolves(
             fn (array $models) => new EloquentCollection($models)
         );
@@ -970,7 +911,7 @@ class BuilderTest extends TestCase
         $model = Double::for(SearchableModel::class)->strict();
         $engine = Double::for(Engine::class)->strict();
         $model->expects('getPerPage')->times(5)->returns(15);
-        $model->expects('searchableUsing')->times(10)->returns($engine);
+        $model->expects('searchableUsing')->times(5)->returns($engine);
         $model->expects('newCollection')->times(2)->returns(new EloquentCollection);
 
         $pages = [];
@@ -1072,7 +1013,7 @@ class BuilderTest extends TestCase
         $result = $builder->whereIn('id', $collection);
 
         $this->assertSame($builder, $result);
-        $this->assertSame(['id' => [1, 2, 3]], $builder->whereIns);
+        $this->assertSame([['field' => 'id', 'values' => [1, 2, 3]]], $builder->whereIns);
     }
 
     public function testWhereNotInAcceptsArrayableInterface(): void
@@ -1086,7 +1027,7 @@ class BuilderTest extends TestCase
         $result = $builder->whereNotIn('id', $collection);
 
         $this->assertSame($builder, $result);
-        $this->assertSame(['id' => [4, 5, 6]], $builder->whereNotIns);
+        $this->assertSame([['field' => 'id', 'values' => [4, 5, 6]]], $builder->whereNotIns);
     }
 
     /**

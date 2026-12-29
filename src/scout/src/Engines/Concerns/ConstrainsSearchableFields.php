@@ -37,7 +37,7 @@ trait ConstrainsSearchableFields
             );
         }
 
-        foreach ($builder->whereIns as $field => $values) {
+        foreach ($builder->whereIns as ['field' => $field, 'values' => $values]) {
             $this->constrainSearchableField(
                 $query,
                 $builder,
@@ -46,7 +46,7 @@ trait ConstrainsSearchableFields
             );
         }
 
-        foreach ($builder->whereNotIns as $field => $values) {
+        foreach ($builder->whereNotIns as ['field' => $field, 'values' => $values]) {
             $this->constrainSearchableField(
                 $query,
                 $builder,

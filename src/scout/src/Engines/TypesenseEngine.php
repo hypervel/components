@@ -737,28 +737,25 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     protected function filters(Builder $builder): string
     {
-        $whereFilter = collect($builder->wheres)
-            ->map(fn (array $where): string => $this->parseWhereFilter(
+        $filters = [];
+
+        foreach ($builder->wheres as $where) {
+            $filters[] = $this->parseWhereFilter(
                 $this->parseFilterValue($where['value']),
                 $where['field'],
                 $where['operator'],
-            ))
-            ->values()
-            ->implode(' && ');
+            );
+        }
 
-        $whereInFilter = collect($builder->whereIns)
-            ->map(fn (array $value, string $key): string => $this->parseWhereInFilter($this->parseFilterValue($value), $key))
-            ->values()
-            ->implode(' && ');
+        foreach ($builder->whereIns as $where) {
+            $filters[] = $this->parseWhereInFilter($this->parseFilterValue($where['values']), $where['field']);
+        }
 
-        $whereNotInFilter = collect($builder->whereNotIns)
-            ->map(fn (array $value, string $key): string => $this->parseWhereNotInFilter($this->parseFilterValue($value), $key))
-            ->values()
-            ->implode(' && ');
+        foreach ($builder->whereNotIns as $where) {
+            $filters[] = $this->parseWhereNotInFilter($this->parseFilterValue($where['values']), $where['field']);
+        }
 
-        return collect([$whereFilter, $whereInFilter, $whereNotInFilter])
-            ->filter()
-            ->implode(' && ');
+        return implode(' && ', $filters);
     }
 
     /**

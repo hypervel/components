@@ -28,10 +28,8 @@ use Hypervel\Support\Traits\Tappable;
 use InvalidArgumentException;
 
 use function call_user_func;
-use function count;
 use function func_num_args;
 use function max;
-use function min;
 use function strtolower;
 use function trim;
 
@@ -88,14 +86,14 @@ class Builder
     /**
      * The "where in" constraints added to the query.
      *
-     * @var array<string, array<mixed>>
+     * @var list<array{field: string, values: array<mixed>}>
      */
     public array $whereIns = [];
 
     /**
      * The "where not in" constraints added to the query.
      *
-     * @var array<string, array<mixed>>
+     * @var list<array{field: string, values: array<mixed>}>
      */
     public array $whereNotIns = [];
 
@@ -210,7 +208,7 @@ class Builder
             $values = $values->toArray();
         }
 
-        $this->whereIns[$field] = $values;
+        $this->whereIns[] = ['field' => $field, 'values' => $values];
 
         return $this;
     }
@@ -227,7 +225,7 @@ class Builder
             $values = $values->toArray();
         }
 
-        $this->whereNotIns[$field] = $values;
+        $this->whereNotIns[] = ['field' => $field, 'values' => $values];
 
         return $this;
     }
@@ -513,7 +511,7 @@ class Builder
                 'pageName' => $pageName,
             ],
         ])->hasMorePagesWhen(
-            ($perPage * $page) < $this->getTotalCount($rawResults)
+            ($perPage * $page) < $engine->getTotalCount($rawResults)
         )->appends('query', $this->query);
     }
 
@@ -560,7 +558,7 @@ class Builder
 
         return Container::getInstance()->makeWith(LengthAwarePaginator::class, [
             'items' => $results,
-            'total' => $this->getTotalCount($rawResults),
+            'total' => $engine->getTotalCount($rawResults),
             'perPage' => $perPage,
             'currentPage' => $page,
             'options' => [
@@ -607,7 +605,7 @@ class Builder
 
         return Container::getInstance()->makeWith(LengthAwarePaginator::class, [
             'items' => $results,
-            'total' => $this->getTotalCount($results),
+            'total' => $engine->getTotalCount($results),
             'perPage' => $perPage,
             'currentPage' => $page,
             'options' => [
@@ -661,38 +659,8 @@ class Builder
                 'pageName' => $pageName,
             ],
         ])->hasMorePagesWhen(
-            ($perPage * $page) < $this->getTotalCount($results)
+            ($perPage * $page) < $engine->getTotalCount($results)
         )->appends('query', $this->query);
-    }
-
-    /**
-     * Get the total number of results from the Scout engine,
-     * or fallback to query builder.
-     */
-    protected function getTotalCount(mixed $results): int
-    {
-        $engine = $this->engine();
-        $totalCount = $engine->getTotalCount($results);
-
-        if ($this->queryCallback === null) {
-            return $totalCount;
-        }
-
-        $ids = $engine->mapIdsFrom($results, $this->model->getScoutKeyName())->all();
-
-        if (count($ids) < $totalCount) {
-            $ids = $engine->keys(
-                tap(clone $this, function ($builder) use ($totalCount) {
-                    $builder->take(
-                        $this->limit === null ? $totalCount : min($this->limit, $totalCount)
-                    );
-                })
-            )->all();
-        }
-
-        return $this->model->queryScoutModelsByIds($this, $ids)
-            ->toBase()
-            ->getCountForPagination();
     }
 
     /**

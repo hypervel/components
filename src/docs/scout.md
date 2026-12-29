@@ -1008,7 +1008,7 @@ Todo::search('Groceries')->options([
 ])->get();
 ```
 
-Scout owns the `page` and `per_page` parameters used by Typesense. Choose the result size with Scout's `take` or `paginate` methods, or configure the `typesense.max_total_results` limit for large `take` queries. When this setting is omitted, `take` is limited to 1,000 results. Model search parameters and values passed to `options` may customize every other Typesense search parameter.
+Scout sets Typesense's `page` and `per_page`. Use `take()` to limit a search or `paginate()` to request a page. `scout.typesense.max_total_results` caps unpaginated retrieval (default 1,000). It does not cap pagination totals. Set other parameters through model search settings or `options()`.
 
 Typesense accepts between 1 and 250 results per paginator page. Scout rejects values outside that range before sending the search request.
 
@@ -1022,6 +1022,8 @@ Typesense accepts between 1 and 250 results per paginator page. Scout rejects va
 ### Batch Import
 
 `scout:import` scans the model's rows and waits for local import jobs. Its count includes rows skipped by `shouldBeSearchable()`.
+
+Both `scout:import` and `scout:queue-import` use `--chunk` or the configured `scout.chunk.searchable`. An invalid size stops the command before clearing the index or dispatching jobs. Use a positive integer.
 
 ```shell
 php artisan scout:import "App\Models\Post"
@@ -1407,6 +1409,8 @@ $orders = Order::search('Star Trek')->whereNotIn(
 )->get();
 ```
 
+Scout combines repeated `whereIn()` and `whereNotIn()` calls with AND, even on the same field. Different tags on one record can satisfy separate `whereIn()` clauses.
+
 > [!WARNING]
 > If your application is using Meilisearch, you must configure your application's [filterable attributes](#meilisearch-index-settings) before utilizing Scout's "where" clauses.
 
@@ -1438,7 +1442,7 @@ $orders = Order::search('Star Trek')
     ->get();
 ```
 
-When using a third-party engine, this callback is invoked after the relevant models have already been retrieved from the search engine, so it should not be used for "filtering" results — use [Scout where clauses](#where-clauses) instead. However, when using the database engine, the `query` method's constraints are applied directly to the database query, so you may use it for filtering as well.
+With Meilisearch, Typesense and the collection engine, `query()` customizes model loading after the search. Apply filters with [Scout where clauses](#where-clauses) before [pagination](#pagination). The database engine applies `query()` directly to the search, so it can also filter results.
 
 <a name="semantic-search"></a>
 ### Semantic Search
@@ -1491,6 +1495,8 @@ Engines without semantic search support throw a `NotSupportedException` for sema
 <a name="pagination"></a>
 ### Pagination
 
+Meilisearch, Typesense and the collection engine use the search hit count for totals and page links. A deleted or hidden row can shorten a page without changing that count. Apply visibility rules in the search itself. External indexes cannot infer Eloquent global scopes.
+
 In addition to retrieving a collection of models, you may paginate your search results using the `paginate` method. This method will return a `Hypervel\Pagination\LengthAwarePaginator` instance just as if you had [paginated a traditional Eloquent query](/docs/{{version}}/pagination):
 
 ```php
@@ -1533,9 +1539,6 @@ Route::get('/orders', function (Request $request) {
     return Order::search($request->input('query'))->paginate(15);
 });
 ```
-
-> [!WARNING]
-> Since search engines are not aware of your Eloquent model's global scope definitions, you should not utilize global scopes in applications that utilize Scout pagination. Or, you should recreate the global scope's constraints when searching via Scout.
 
 <a name="soft-deleting"></a>
 ### Soft Deleting

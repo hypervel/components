@@ -96,48 +96,38 @@ class TypesenseEngineTest extends TestCase
     {
         $engine = $this->createEngine();
 
-        $builder = Double::for(Builder::class)->strict();
-        $builder->wheres = [
-            ['field' => 'status', 'operator' => '=', 'value' => 'active'],
-            ['field' => 'age', 'operator' => '>=', 'value' => 25],
-            ['field' => 'priority', 'operator' => '!=', 'value' => TypesenseIntegerPriority::Low],
-        ];
-        $builder->whereIns = [
-            'category' => [TypesenseStringCategory::Electronics, TypesenseStringCategory::Books],
-        ];
-        $builder->whereNotIns = [
-            'brand' => ['apple', 'samsung'],
-        ];
+        $builder = (new Builder(new TypesenseLifecycleModel, 'test'))
+            ->where('status', 'active')
+            ->where('age', '>=', 25)
+            ->where('priority', '!=', TypesenseIntegerPriority::Low)
+            ->whereIn('category', [TypesenseStringCategory::Electronics, TypesenseStringCategory::Books])
+            ->whereIn('category', ['books'])
+            ->whereNotIn('brand', ['apple', 'samsung'])
+            ->whereNotIn('brand', ['sony']);
 
         $result = $this->invokeMethod($engine, 'filters', [$builder]);
 
         $this->assertStringContainsString('status:=active', $result);
         $this->assertStringContainsString('age:>=25', $result);
         $this->assertStringContainsString('priority:!=2', $result);
-        $this->assertStringContainsString('category:=[electronics, books]', $result);
-        $this->assertStringContainsString('brand:!=[apple, samsung]', $result);
+        $this->assertStringContainsString('category:=[electronics, books] && category:=[books]', $result);
+        $this->assertStringContainsString('brand:!=[apple, samsung] && brand:!=[sony]', $result);
     }
 
     public function testFilterValuesWithSpecialCharactersAreQuoted(): void
     {
         $engine = $this->createEngine();
 
-        $builder = Double::for(Builder::class)->strict();
-        $builder->wheres = [
-            ['field' => 'band', 'value' => 'Rock || Roll', 'operator' => '='],
-            ['field' => 'company', 'value' => 'Acme (UK)', 'operator' => '!='],
-            ['field' => 'title', 'value' => 'It`s R&&D', 'operator' => '='],
-            ['field' => 'name', 'value' => 'New*', 'operator' => '='],
-            ['field' => 'price', 'value' => '[10..100]', 'operator' => '='],
-            ['field' => 'location', 'value' => ['(48.85, 2.34, 5 km)'], 'operator' => '='],
-            ['field' => 'status', 'value' => ['Rock || Roll'], 'operator' => '='],
-        ];
-        $builder->whereIns = [
-            'company' => ['Laravel', 'Acme (UK)', 'Acme, Inc'],
-        ];
-        $builder->whereNotIns = [
-            'band' => ['Rock || Roll'],
-        ];
+        $builder = (new Builder(new TypesenseLifecycleModel, 'test'))
+            ->where('band', 'Rock || Roll')
+            ->where('company', '!=', 'Acme (UK)')
+            ->where('title', 'It`s R&&D')
+            ->where('name', 'New*')
+            ->where('price', '[10..100]')
+            ->where('location', ['(48.85, 2.34, 5 km)'])
+            ->where('status', ['Rock || Roll'])
+            ->whereIn('company', ['Laravel', 'Acme (UK)', 'Acme, Inc'])
+            ->whereNotIn('band', ['Rock || Roll']);
 
         $result = $this->invokeMethod($engine, 'filters', [$builder]);
 
@@ -1308,18 +1298,10 @@ class TypesenseEngineTest extends TestCase
     {
         $engine = $this->createPartialEngineWithConfig();
 
-        $model = $this->createSearchableModelDouble();
-
-        $builder = Double::for(Builder::class)->strict();
-        $builder->model = $model;
-        $builder->query = 'test';
-        $builder->wheres = [
-            ['field' => 'status', 'operator' => '=', 'value' => 'active'],
-        ];
-        $builder->whereIns = ['category' => ['a', 'b']];
-        $builder->whereNotIns = ['brand' => ['x']];
-        $builder->orders = [];
-        $builder->options = [];
+        $builder = (new Builder($this->createSearchableModelDouble(), 'test'))
+            ->where('status', 'active')
+            ->whereIn('category', ['a', 'b'])
+            ->whereNotIn('brand', ['x']);
 
         $params = $engine->buildSearchParameters($builder, 1, 10);
 

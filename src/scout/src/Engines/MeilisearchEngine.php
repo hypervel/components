@@ -373,16 +373,11 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
                     : sprintf('%s%s"%s"', $field, $operator, addcslashes((string) $value, '"\\'));
             });
 
-        $whereInOperators = [
-            'whereIns' => 'IN',
-            'whereNotIns' => 'NOT IN',
-        ];
-
-        foreach ($whereInOperators as $property => $operator) {
-            foreach ($builder->{$property} as $key => $values) {
+        foreach (['IN' => $builder->whereIns, 'NOT IN' => $builder->whereNotIns] as $operator => $clauses) {
+            foreach ($clauses as ['field' => $field, 'values' => $values]) {
                 $filters->push(sprintf(
                     '%s %s [%s]',
-                    $key,
+                    $field,
                     $operator,
                     collect($values)->map(function (mixed $value): string {
                         if ($value instanceof BackedEnum) {
@@ -458,6 +453,8 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Pluck the given results with the given primary key name.
+     *
+     * @return Collection<int, mixed>
      */
     public function mapIdsFrom(mixed $results, string $key): Collection
     {
