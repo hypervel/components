@@ -204,7 +204,13 @@ Doctor ships with a focused suite of diagnostics that cover common configuration
 
 Platform checks read the root Composer manifest and installed package metadata. This includes dependency extension constraints, such as the framework's Swoole requirement, without keeping a second version list. Compatible Composer providers and replacements can satisfy extension requirements. Root development requirements apply only when the installed metadata records a development installation. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
 
-Redis feature checks use the framework's shared Redis requirements. Higher client and server requirements apply only when active cache stores use `any` tag mode or Redis sessions enable user session tracking. Ordinary Redis use requires only the base client version; separate lock connections do not inherit hash-field requirements. Server version inspection on a cluster checks its default node.
+Run `php artisan doctor --only=cache` to include both Redis checks. Doctor follows the default cache, queue, rate limiter, and broadcaster, Redis sessions, Redis batch results, and enabled Eloquent user caches. It checks stack and failover members and separate cache lock connections.
+
+Registered providers also report enabled Sanctum, Passport, and Saloon OAuth account caches, Horizon's reserved connection, and positive SSH target or group concurrency and group rate limits. Reverb uses its scaling connection for built-in scaling and for configured apps with a webhook URL and batching enabled. Doctor does not run dynamic SSH policies or query custom Reverb app providers.
+
+With Tenancy registered, the same checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Running only the `hypervel/tenancy` diagnostics skips the shared Redis checks.
+
+Doctor reads `INFO server` once per active connection and applies the strictest [Redis requirement](/docs/{{version}}/redis#requirements) for its uses. Separate lock connections need only the ordinary minimum. On Cluster, Doctor checks the default node.
 
 SQS and Beanstalkd reachability checks read queue sizes without publishing jobs. The SQS check requires the `sqs:GetQueueAttributes` permission.
 
@@ -456,6 +462,28 @@ Reports show each diagnostic's source next to its name. The source is the Compos
 ```
 
 Register diagnostics during provider boot. The registry is shared for the worker lifetime. Doctor resolves a fresh instance for each diagnostic invocation unless the application explicitly binds that diagnostic with another lifetime. Keep health results local to the invocation instead of storing them in static properties.
+
+### Report Redis use from a package
+
+Implement `ReportsRedisUsage` on your service provider to include Redis dependencies in the shared checks. Doctor asks registered providers on each check. Read configuration only. Opening a connection here can prevent Doctor from reporting other failures.
+
+```php
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\RedisUsage;
+use Hypervel\Support\ServiceProvider;
+
+class ReportsServiceProvider extends ServiceProvider implements ReportsRedisUsage
+{
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (config()->boolean('reports.enabled', false)) {
+            $usage->connectionSetting('reports.redis_connection');
+        }
+    }
+}
+```
+
+Use `connectionSetting($key)` for a required string setting. Pass `required: false` when a missing or null value selects the default connection. Use `connection('reports', 'Report exports')` for a fixed connection with a label for errors. For a named cache, use `cacheStore($store)` so Doctor can follow its data and lock connections. The default cache is already included.
 
 <a name="running-doctor-programmatically"></a>
 ## Running Doctor Programmatically

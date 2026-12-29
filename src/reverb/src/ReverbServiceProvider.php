@@ -7,11 +7,14 @@ namespace Hypervel\Reverb;
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\OnPipeMessage;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Support\Configured;
+use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\RateLimiter\KeyResolver;
 use Hypervel\RateLimiter\Limiter;
@@ -62,6 +65,7 @@ use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
 use Hypervel\Server\TlsOptions;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Log;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\ServiceProvider;
@@ -72,9 +76,10 @@ use Throwable;
 
 use function array_keys;
 use function array_replace;
+use function is_string;
 use function sprintf;
 
-class ReverbServiceProvider extends ServiceProvider
+class ReverbServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register any application services.
@@ -140,6 +145,36 @@ class ReverbServiceProvider extends ServiceProvider
         });
 
         $this->app->make(ServerProviderManager::class)->register();
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (! config()->boolean('reverb.enabled')) {
+            return;
+        }
+
+        $scaling = Configured::string('reverb.default') === 'reverb'
+            && config()->boolean('reverb.servers.reverb.scaling.enabled');
+
+        if ($scaling || $this->hasBatchedWebhooks()) {
+            $usage->connectionSetting('reverb.servers.reverb.scaling.connection');
+        }
+    }
+
+    private function hasBatchedWebhooks(): bool
+    {
+        if (Configured::string('reverb.apps.provider') !== 'config') {
+            return false;
+        }
+
+        foreach (Configured::array('reverb.apps.apps') ?? [] as $app) {
+            $url = Arr::get($app, 'webhooks.url');
+            if (is_string($url) && $url !== '' && Arr::get($app, 'webhooks.batching.enabled')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -479,7 +514,6 @@ class ReverbServiceProvider extends ServiceProvider
     protected function scheduleWebhookFlushes(): void
     {
         $apps = $this->app->make(ApplicationProvider::class)->all();
-        $buffer = $this->app->make(WebhookBatchBuffer::class);
 
         foreach ($apps as $app) {
             if (! $app->hasWebhooks()) {
@@ -491,6 +525,8 @@ class ReverbServiceProvider extends ServiceProvider
             if (! $webhooks['batching']['enabled']) {
                 continue;
             }
+
+            $buffer ??= $this->app->make(WebhookBatchBuffer::class);
 
             try {
                 if ($buffer->shouldScheduleFlush($app->id())) {

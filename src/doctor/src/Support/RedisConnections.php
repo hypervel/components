@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Redis;
@@ -12,71 +13,82 @@ use RedisClusterException;
 use RedisException;
 use RuntimeException;
 
+use function array_push;
 use function array_unique;
-use function array_values;
+use function is_array;
+use function is_string;
 use function str_starts_with;
 
 final class RedisConnections
 {
-    /**
-     * Get the configuration keys that select active Redis connections.
-     *
-     * @return list<string>
-     */
-    public static function selectors(): array
+    public static function usage(): RedisUsage
     {
-        $keys = [];
-        $cache = Configured::string('cache.default');
+        $usage = new RedisUsage;
+        $usage->cacheStore(Configured::string('cache.default'));
 
-        foreach ($cache === null ? [] : ActiveDrivers::cacheStores($cache) as $store) {
-            if ($store === 'null') {
+        foreach (Configured::array('auth.providers') ?? [] as $provider) {
+            if (! is_array($provider) || ($provider['driver'] ?? null) !== 'eloquent') {
                 continue;
             }
 
-            $configuration = Configured::array("cache.stores.{$store}");
-
-            if (($configuration['driver'] ?? null) !== 'redis') {
-                continue;
+            $cache = $provider['cache'] ?? null;
+            if (is_array($cache) && ($cache['enabled'] ?? false) && is_string($cache['store'] ?? null)) {
+                $usage->cacheStore($cache['store']);
             }
+        }
 
-            $keys[] = "cache.stores.{$store}.connection";
-            if (isset($configuration['lock_connection'])) {
-                $keys[] = "cache.stores.{$store}.lock_connection";
-            }
+        $limiter = Configured::string('rate-limiter.default');
+        if ($limiter !== null && Configured::string("rate-limiter.stores.{$limiter}.driver") === 'redis') {
+            $usage->connectionSetting("rate-limiter.stores.{$limiter}.connection");
+        }
+
+        $broadcast = Configured::string('broadcasting.default');
+        if ($broadcast !== null && $broadcast !== 'null' && Configured::string("broadcasting.connections.{$broadcast}.driver") === 'redis') {
+            $usage->connectionSetting("broadcasting.connections.{$broadcast}.connection", required: false);
         }
 
         $queue = Configured::string('queue.default');
-
         foreach ($queue === null ? [] : ActiveDrivers::queueConnections($queue) as $name) {
-            $configuration = Configured::array("queue.connections.{$name}");
-
-            if ($name !== 'null' && ($configuration['driver'] ?? null) === 'redis') {
-                $keys[] = "queue.connections.{$name}.connection";
+            if ($name !== 'null' && Configured::string("queue.connections.{$name}.driver") === 'redis') {
+                $usage->connectionSetting("queue.connections.{$name}.connection", required: false);
             }
         }
 
-        if (Configured::string('session.driver') === 'redis') {
-            $keys[] = 'session.connection';
+        if (Configured::string('queue.batching.driver') === 'redis') {
+            $usage->connectionSetting('queue.batching.redis_connection');
         }
 
-        return $keys;
+        if (Configured::string('session.driver') === 'redis') {
+            $usage->connectionSetting('session.connection', required: false);
+        }
+
+        foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
+            $provider->reportRedisUsage($usage);
+        }
+
+        return $usage;
     }
 
     /**
      * Resolve the Redis connection selected by a configuration key.
      *
-     * RedisManager::connection() and SessionManager::createRedisDriver() supply different defaults.
-     * Only the session manager requires the key to exist.
+     * Follow the selecting driver's validation and defaults.
      */
-    public static function name(string $key): string
+    public static function name(string $key, bool $required = false): string
     {
+        if (str_starts_with($key, 'rate-limiter.stores.')) {
+            $name = config()->string($key);
+
+            return $name !== '' ? $name : throw new InvalidArgumentException("The Redis connection [{$key}] must be a non-empty string.");
+        }
+
         if ($key === 'session.connection') {
             $name = config()->nullableString($key);
 
             return $name === null || $name === '' ? SessionManager::DEFAULT_REDIS_CONNECTION : $name;
         }
 
-        $name = config()->nullableString($key, null);
+        $name = $required ? config()->string($key) : config()->nullableString($key, null);
 
         return $name === null || $name === '' ? 'default' : $name;
     }
@@ -84,23 +96,47 @@ final class RedisConnections
     /**
      * Collect valid connection names and report malformed selectors independently.
      *
-     * @param list<string> $selectors
-     * @return array{0: list<string>, 1: array<string, string>}
+     * @return array{0: array<array-key, array<string, null|string>>, 1: array<string, string>}
      */
-    public static function resolve(array $selectors): array
+    public static function resolve(RedisUsage $usage): array
     {
-        $names = [];
+        $stores = [];
+        foreach (array_unique($usage->stores) as $root) {
+            array_push($stores, ...ActiveDrivers::cacheStores($root));
+        }
+
+        $settings = [];
+        $dataStores = [];
+        foreach (array_unique($stores) as $store) {
+            $configuration = Configured::array("cache.stores.{$store}");
+            if ($store === 'null' || ($configuration['driver'] ?? null) !== 'redis') {
+                continue;
+            }
+
+            $key = "cache.stores.{$store}.connection";
+            $settings[$key] = false;
+            $dataStores[$key] = $store;
+            if (isset($configuration['lock_connection'])) {
+                $settings["cache.stores.{$store}.lock_connection"] = false;
+            }
+        }
+
+        $connections = [];
         $failures = [];
 
-        foreach ($selectors as $key) {
+        foreach ($settings + $usage->settings as $key => $required) {
             try {
-                $names[] = self::name($key);
+                $connections[self::name($key, $required)][$key] = $dataStores[$key] ?? null;
             } catch (InvalidArgumentException $exception) {
                 $failures[$key] = $exception->getMessage();
             }
         }
 
-        return [array_values(array_unique($names)), $failures];
+        foreach ($usage->connections as [$name, $label]) {
+            $connections[$name][$label] ??= null;
+        }
+
+        return [$connections, $failures];
     }
 
     /**

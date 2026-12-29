@@ -311,12 +311,12 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
     public function getProvider(ServiceProvider|string $provider): ?ServiceProvider;
 
     /**
-     * Get the registered service provider instances if any exist.
+     * Get the registered providers matching a class or interface.
      *
-     * @template TProvider of ServiceProvider
+     * @template TProvider of object
      *
      * @param class-string<TProvider>|ServiceProvider|string $provider
-     * @return ($provider is class-string<TProvider> ? array<class-string<TProvider>, TProvider> : array<class-string<ServiceProvider>, ServiceProvider>)
+     * @return ($provider is class-string<TProvider> ? array<class-string<ServiceProvider&TProvider>, ServiceProvider&TProvider> : array<class-string<ServiceProvider>, ServiceProvider>)
      */
     public function getProviders(ServiceProvider|string $provider): array;
 

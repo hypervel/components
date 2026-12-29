@@ -4,22 +4,21 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
 use RedisException;
 
 use function is_array;
+use function is_string;
+use function phpversion;
 use function version_compare;
 
 class RedisRequirements
 {
-    /**
-     * Baseline for ordinary connections; individual features may require newer clients.
-     */
-    public const string MINIMUM_PHPREDIS_VERSION = '6.1.0';
+    public const string MINIMUM_PHPREDIS_VERSION = '6.4.0';
 
-    /**
-     * Minimum phpredis version required for hash field expiration.
-     */
-    public const string HASH_FIELD_EXPIRATION_PHPREDIS_VERSION = '6.3.0';
+    public const string MINIMUM_REDIS_VERSION = '7.2.0';
+
+    public const string MINIMUM_VALKEY_VERSION = '8.0.0';
 
     /**
      * Minimum Redis version required for hash field expiration.
@@ -32,13 +31,23 @@ class RedisRequirements
     public const string HASH_FIELD_EXPIRATION_VALKEY_VERSION = '9.0.0';
 
     /**
-     * Get the reason a client cannot support hash field expiration.
+     * Check optional installations before constructing a native client.
      */
-    public static function hashFieldExpirationClientError(string $version): ?string
+    public static function ensureClientSupported(): void
     {
-        if (version_compare($version, self::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION, '<')) {
-            return 'Hash field expiration requires phpredis >= '
-                . self::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION . " (installed: {$version})";
+        if (($error = self::clientError(phpversion('redis'))) !== null) {
+            throw new InvalidRedisConnectionException($error);
+        }
+    }
+
+    public static function clientError(string|false $version): ?string
+    {
+        if ($version === false) {
+            return 'Install and enable PhpRedis ' . self::MINIMUM_PHPREDIS_VERSION . ' or later.';
+        }
+
+        if (version_compare($version, self::MINIMUM_PHPREDIS_VERSION, '<')) {
+            return "Upgrade PhpRedis from {$version} to " . self::MINIMUM_PHPREDIS_VERSION . ' or later.';
         }
 
         return null;
@@ -64,26 +73,31 @@ class RedisRequirements
     }
 
     /**
-     * Get the reason a server cannot support hash field expiration.
+     * Valkey also reports a Redis compatibility version.
      *
      * @param array<string, mixed> $info
      */
-    public static function hashFieldExpirationServerError(array $info): ?string
+    public static function serverError(array $info, bool $hashFieldExpiration): ?string
     {
-        if (isset($info['valkey_version'])) {
-            if (version_compare($info['valkey_version'], self::HASH_FIELD_EXPIRATION_VALKEY_VERSION, '<')) {
-                return 'Hash field expiration requires Valkey >= '
-                    . self::HASH_FIELD_EXPIRATION_VALKEY_VERSION . " (installed: {$info['valkey_version']})";
-            }
-        } elseif (isset($info['redis_version'])) {
-            if (version_compare($info['redis_version'], self::HASH_FIELD_EXPIRATION_REDIS_VERSION, '<')) {
-                return 'Hash field expiration requires Redis >= '
-                    . self::HASH_FIELD_EXPIRATION_REDIS_VERSION . " (installed: {$info['redis_version']})";
-            }
-        } else {
-            return 'Could not determine Redis/Valkey version for hash field expiration.';
+        $version = $info['valkey_version'] ?? $info['redis_version'] ?? null;
+        if (! is_string($version)) {
+            return 'Could not determine Redis/Valkey version from INFO server.';
         }
 
-        return null;
+        if (isset($info['valkey_version'])) {
+            $server = 'Valkey';
+            $minimum = $hashFieldExpiration ? self::HASH_FIELD_EXPIRATION_VALKEY_VERSION : self::MINIMUM_VALKEY_VERSION;
+        } else {
+            $server = 'Redis';
+            $minimum = $hashFieldExpiration ? self::HASH_FIELD_EXPIRATION_REDIS_VERSION : self::MINIMUM_REDIS_VERSION;
+        }
+
+        if (version_compare($version, $minimum, '>=')) {
+            return null;
+        }
+
+        $feature = $hashFieldExpiration ? 'Hash field expiration' : 'Hypervel';
+
+        return "{$feature} requires {$server} >= {$minimum} (installed: {$version}).";
     }
 }

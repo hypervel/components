@@ -124,7 +124,7 @@ return [
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-            'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires PhpRedis 6.3.0+ with Redis 8.0+ or Valkey 9.0+.
+            'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires Redis 8.0+ or Valkey 9.0+.
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
         ],
 

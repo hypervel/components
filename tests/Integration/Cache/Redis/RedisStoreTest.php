@@ -31,7 +31,6 @@ use Redis;
 use RuntimeException;
 use UnitEnum;
 
-use function defined;
 use function implode;
 use function is_array;
 use function microtime;
@@ -296,10 +295,6 @@ class RedisStoreTest extends TestCase
 
     public function testIncrementWithSerializationEnabled(): void
     {
-        if (! defined('Redis::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis does not support OPT_PACK_IGNORE_NUMBERS.');
-        }
-
         $connection = $this->createRedisConnectionWithOptions('cache_serialized', [
             'serializer' => Redis::SERIALIZER_PHP,
             'pack_ignore_numbers' => true,

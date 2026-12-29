@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh;
 
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Core\Events\BeforeServerFork;
+use Hypervel\Doctor\Support\Configured;
+use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Ssh\Console\BenchmarkCommand;
 use Hypervel\Ssh\Console\SoakCommand;
 use Hypervel\Ssh\Contracts\Factory;
@@ -13,8 +16,9 @@ use Hypervel\Support\CoroutineCleanup;
 use Hypervel\Support\ServiceProvider;
 
 use function dirname;
+use function is_int;
 
-class SshServiceProvider extends ServiceProvider
+class SshServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register SSH services.
@@ -26,6 +30,17 @@ class SshServiceProvider extends ServiceProvider
         $this->app->singleton('ssh', fn ($app) => new SshManager($app));
         $this->app->alias('ssh', Factory::class);
         $this->app->alias('ssh', SshManager::class);
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        $limits = Configured::array('ssh.governance');
+        foreach (['per_target_concurrency', 'per_group_concurrency', 'per_group_rate'] as $key) {
+            if (is_int($limits[$key] ?? null) && $limits[$key] > 0) {
+                $usage->connectionSetting('ssh.governance.redis_connection');
+                return;
+            }
+        }
     }
 
     /**

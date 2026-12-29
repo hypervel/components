@@ -13,6 +13,7 @@ use function array_diff;
 use function array_keys;
 use function array_values;
 use function defined;
+use function Hypervel\Coroutine\parallel;
 use function iterator_to_array;
 use function serialize;
 use function str_repeat;
@@ -195,12 +196,35 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(0, $redis->zCard($tag));
     }
 
+    public function testConcurrentTagFlushesRemoveSharedCountersWithOneJsonConnection(): void
+    {
+        $connection = $this->createRedisConnectionWithOptions('counters', [
+            'serializer' => Redis::SERIALIZER_JSON,
+            'pack_ignore_numbers' => true,
+        ], maxConnections: 1);
+        config(['cache.stores.redis.connection' => $connection]);
+        $this->setTagMode(TagMode::Any);
+        $cache = $this->cache();
+        $cache->tags(['other'])->put('unrelated', ['keep' => true], 60);
+        $counter = $cache->tags(['left', 'right']);
+        $this->assertTrue($counter->add('visits', 1, 60));
+        $this->assertSame(2, $counter->increment('visits'));
+        $this->assertSame(2, $cache->get('visits'));
+
+        $this->assertSame([true, true], parallel([
+            fn (): bool => $cache->tags(['left'])->flush(),
+            fn (): bool => $cache->tags(['right'])->flush(),
+        ]));
+
+        $this->assertNull($cache->get('visits'));
+        $this->assertRedisKeyNotExists($this->anyModeTagKey('left'));
+        $this->assertRedisKeyNotExists($this->anyModeTagKey('right'));
+        $this->assertSame(['other'], array_keys($this->getAnyModeRegistry()));
+        $this->assertSame(['keep' => true], $cache->get('unrelated'));
+    }
+
     public function testPutManyPreservesNumbersWhenPackingIgnoresThem(): void
     {
-        if (! defined('Redis::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis does not support OPT_PACK_IGNORE_NUMBERS.');
-        }
-
         $this->configureCompression(ignoreNumbers: true);
 
         $this->assertTrue($this->cache()->putMany(['counter' => 5], 60));

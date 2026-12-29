@@ -48,7 +48,7 @@
         "symfony/http-foundation": "^8.2.2"
     },
     "suggest": {
-        "ext-redis": "Required to use the Redis session driver (^6.1); user session tracking requires ^6.3."
+        "ext-redis": "Required to use the Redis session driver (^6.4)."
     },
     "autoload": {
         "psr-4": {

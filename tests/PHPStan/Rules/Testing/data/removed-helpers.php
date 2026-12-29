@@ -49,6 +49,15 @@ function countWorkers(Supervisor $supervisor): int
     return $supervisor->totalSystemProcessCount();
 }
 
+namespace RedisConsumer;
+
+use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Redis\RedisRequirements;
+
+RedisRequirements::hashFieldExpirationClientError('6.4.0');
+RedisRequirements::hashFieldExpirationServerError(['redis_version' => '8.0.0']);
+RedisConnections::selectors();
+
 namespace QueueConsumer;
 
 use Hypervel\Queue\Middleware\WithoutOverlapping;

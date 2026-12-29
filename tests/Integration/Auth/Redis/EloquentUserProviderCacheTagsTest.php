@@ -14,16 +14,6 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
 
-/**
- * End-to-end tests for tag support in the auth user lookup cache.
- *
- * Drives a real Redis store in any-mode (registered as the 'auth_redis'
- * cache store) so the tag index, bulk-flush, and the tagged/plain repo
- * round-trip can be exercised against actual Redis rather than mocks.
- *
- * Skipped if Redis isn't available or doesn't meet the any-mode
- * requirements (phpredis >= 6.3.0, Redis >= 8.0 / Valkey >= 9.0).
- */
 #[WithMigration]
 class EloquentUserProviderCacheTagsTest extends TestCase
 {

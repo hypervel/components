@@ -262,7 +262,7 @@ class GracefulShutdownTest extends TestCase
     {
         Queue::fake([FlushWebhookBatchJob::class]);
 
-        // Default config disables batching.
+        config(['reverb.servers.reverb.scaling.connection' => 'unconfigured']);
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
         $method = new ReflectionMethod($provider, 'scheduleWebhookFlushes');
         $method->invoke($provider);

@@ -36,6 +36,8 @@ class PhpRedisConnection extends RedisConnection
      */
     public function __construct(Container $container, ConnectionPool $pool, #[SensitiveParameter] array $config)
     {
+        RedisRequirements::ensureClientSupported();
+
         parent::__construct($container, $pool, $config);
 
         $this->reconnect();

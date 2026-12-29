@@ -61,6 +61,11 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
      */
     private const string DEFERRED_CALLBACK_OWNER_CONTEXT_KEY = '__console.deferred_callback_owner';
 
+    private const array REMOVED_COMMANDS = [
+        'cache:redis-doctor' => 'Run "php artisan doctor" to check active Redis connections.',
+        'cache:redis-benchmark' => 'See tests/Benchmarks/Cache/README.md in hypervel/components for Redis benchmarks.',
+    ];
+
     /**
      * The console application bootstrappers.
      *
@@ -116,7 +121,24 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     #[Override]
     public function get(string $name): SymfonyCommand
     {
+        $this->rejectRemovedCommand($name);
+
         return parent::get($name);
+    }
+
+    #[Override]
+    public function find(string $name): SymfonyCommand
+    {
+        $this->rejectRemovedCommand($name);
+
+        return parent::find($name);
+    }
+
+    private function rejectRemovedCommand(string $name): void
+    {
+        if (isset(self::REMOVED_COMMANDS[$name]) && ! $this->has($name)) {
+            throw new CommandNotFoundException("Command \"{$name}\" was removed. " . self::REMOVED_COMMANDS[$name]);
+        }
     }
 
     /**
@@ -265,6 +287,8 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         $command = $this->getCommandName($input);
 
         if ($command === null || ! $this->has($command)) {
+            $this->rejectRemovedCommand((string) $command);
+
             throw new CommandNotFoundException(sprintf('The command "%s" does not exist.', (string) $command));
         }
 

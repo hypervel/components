@@ -7,8 +7,10 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Redis\RedisRequirements;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -40,6 +42,9 @@ class RemovedMethodRule implements Rule
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
+        'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
+        'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
+        'selectors' => [[RedisConnections::class], 'Use RedisConnections::usage() to collect Redis dependencies from registered providers and active drivers.'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
     ];

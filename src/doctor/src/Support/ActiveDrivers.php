@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Support;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_keys;
 use function array_map;
 use function array_search;
 use function array_slice;
@@ -166,12 +167,18 @@ final class ActiveDrivers
     }
 
     /**
-     * Get the Redis connections used by active cache, queue, and session drivers.
+     * Get the Redis connections selected by active drivers.
      *
      * @return list<string>
      */
     public static function redisConnections(): array
     {
-        return array_values(array_unique(array_map(RedisConnections::name(...), RedisConnections::selectors())));
+        [$connections, $failures] = RedisConnections::resolve(RedisConnections::usage());
+
+        if ($failures !== []) {
+            throw new InvalidArgumentException(Details::failures($failures));
+        }
+
+        return array_map(strval(...), array_keys($connections));
     }
 }

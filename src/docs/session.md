@@ -72,13 +72,7 @@ Hypervel's generated sessions table uses a nullable, indexed string for the `use
 <a name="redis"></a>
 #### Redis
 
-Before using Redis sessions with Hypervel, install the [PhpRedis](https://github.com/phpredis/phpredis) PHP extension using [PIE](https://github.com/php/pie):
-
-```shell
-pie install phpredis/phpredis
-```
-
-For more information on configuring Redis, consult Hypervel's [Redis documentation](/docs/{{version}}/redis#configuration).
+[Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements), then [configure your Redis connection](/docs/{{version}}/redis#configuration).
 
 > [!NOTE]
 > The `SESSION_CONNECTION` environment variable, or the `connection` option in the `session.php` configuration file, may be used to specify which Redis connection is used for session storage.
@@ -87,7 +81,7 @@ Redis session keys use the `SESSION_PREFIX` environment variable and default to 
 
 Redis stores session payloads directly rather than routing them through a cache store. Reads always use one Redis command. With user-session tracking disabled, writes and deletions also use one command. Tracking-enabled standalone Redis coordinates the payload and user index in one atomic operation, while Redis Cluster uses separate cross-slot operations.
 
-To list and invalidate a user's Redis sessions, enable `SESSION_TRACK_USER_SESSIONS`. This feature requires phpredis 6.3.0 or later and Redis 8.0 or Valkey 9.0 or later. You may leave this option disabled if your application does not provide session-management controls.
+To list and invalidate a user's Redis sessions, enable `SESSION_TRACK_USER_SESSIONS`. Tracking uses [hash-field expiration](/docs/{{version}}/redis#requirements). Leave it disabled if your application does not provide session management controls.
 
 <a name="garbage-collection"></a>
 ### Garbage Collection

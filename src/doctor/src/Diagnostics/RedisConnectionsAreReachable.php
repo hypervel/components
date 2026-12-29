@@ -13,6 +13,8 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\RedisConnections;
 use Throwable;
 
+use function array_keys;
+
 class RedisConnectionsAreReachable extends Diagnostic
 {
     public string $name = 'Redis connects';
@@ -27,7 +29,7 @@ class RedisConnectionsAreReachable extends Diagnostic
     protected function messages(): array
     {
         return [
-            'not-configured' => 'The application is not using Redis-backed cache, queue, or session storage.',
+            'not-configured' => 'No active driver selects a Redis connection.',
             'unreachable' => Message::make(
                 summary: 'The application cannot reach every active Redis connection.',
                 remediation: 'Check Redis host, port, credentials, and client configuration.',
@@ -41,15 +43,15 @@ class RedisConnectionsAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $selectors = RedisConnections::selectors();
+        [$connections, $failures] = RedisConnections::resolve(RedisConnections::usage());
 
-        if ($selectors === []) {
+        if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
         }
 
-        [$connections, $failures] = RedisConnections::resolve($selectors);
+        foreach (array_keys($connections) as $name) {
+            $connection = (string) $name;
 
-        foreach ($connections as $connection) {
             try {
                 RedisConnections::ensureReachable($connection, includeName: false);
             } catch (Throwable $e) {

@@ -51,8 +51,7 @@
         "psr/simple-cache-implementation": "3.0"
     },
     "suggest": {
-        "ext-redis": "Required to use the Redis cache driver (^6.1); the any tagging mode requires ^6.3.",
-        "hypervel/telescope": "Required for benchmark monitoring detection (^0.4)."
+        "ext-redis": "Required to use the Redis cache driver (^6.4)."
     },
     "autoload": {
         "psr-4": {

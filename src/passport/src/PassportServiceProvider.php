@@ -14,6 +14,9 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
+use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
 use Hypervel\Passport\Contracts\DeniedDeviceAuthorizationResponse as DeniedDeviceAuthorizationResponseContract;
@@ -37,7 +40,7 @@ use League\OAuth2\Server\ResourceServer;
 
 use function array_intersect;
 
-class PassportServiceProvider extends ServiceProvider
+class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Bootstrap the application services.
@@ -238,6 +241,13 @@ class PassportServiceProvider extends ServiceProvider
                 );
             }
         });
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (Passport::cacheEnabled(config())) {
+            $usage->cacheStore(Configured::string('passport.cache.store'));
+        }
     }
 
     /**

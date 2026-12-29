@@ -1,6 +1,7 @@
 # Redis
 
 - [Introduction](#introduction)
+- [Requirements](#requirements)
 - [Configuration](#configuration)
     - [Key Prefixes](#key-prefixes)
     - [Configuring the Connection Scheme](#configuring-the-connection-scheme)
@@ -34,14 +35,24 @@
 
 [Redis](https://redis.io) is an open source, advanced key-value store. It is often referred to as a data structure server since keys can contain [strings](https://redis.io/docs/latest/develop/data-types/strings/), [hashes](https://redis.io/docs/latest/develop/data-types/hashes/), [lists](https://redis.io/docs/latest/develop/data-types/lists/), [sets](https://redis.io/docs/latest/develop/data-types/sets/), and [sorted sets](https://redis.io/docs/latest/develop/data-types/sorted-sets/).
 
-<div class="content-list" markdown="1">
+<a name="requirements"></a>
+## Requirements
 
-- Redis server 6.2+ ([Version Policy](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/))
-- Valkey 7.2+ ([Version Policy](https://valkey.io/topics/releases/))
+Install and enable [PhpRedis](https://packagist.org/packages/phpredis/phpredis) 6.4.0 or later for the PHP runtime that starts your workers. If your distribution ships an older extension, use [PIE](https://github.com/php/pie) and check the loaded version.
 
-</div>
+```shell
+pie install 'phpredis/phpredis:^6.4'
+php --ri redis
+```
 
-Before using Redis with Hypervel, you should install and enable the [PhpRedis](https://github.com/phpredis/phpredis) PHP extension. Hypervel's Redis integration is built on PhpRedis and uses pooled connections so Redis commands may be executed efficiently across Swoole coroutines.
+| Feature | Minimum Redis | Minimum Valkey |
+| --- | --- | --- |
+| Ordinary operations, including locks | 7.2 | 8.0 |
+| Cache tags in `any` mode or user session tracking | 8.0 | 9.0 |
+
+Both features in the second row expire individual hash fields. A shared connection needs the highest version required by any of its uses. Run [`php artisan doctor`](/docs/{{version}}/doctor) to check active connections.
+
+On [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/engine-versions.html), Redis OSS 7.1 falls below the minimum. Choose a Valkey version that meets the requirements for your features.
 
 <a name="configuration"></a>
 ## Configuration
@@ -138,7 +149,7 @@ Hypervel communicates with Redis using the PhpRedis extension. Standalone connec
 
 A non-zero `read_timeout` is applied both when the Redis socket is opened and as the PhpRedis `Redis::OPT_READ_TIMEOUT` option. A value of `0.0` leaves PHP's `default_socket_timeout` in effect. A non-zero `tcp_keepalive` enables TCP keepalive on the Redis socket. PhpRedis does not apply TCP keepalive to Redis Cluster node connections, so Cluster connections reject a non-zero `tcp_keepalive`, including one inherited from the shared `options`. To use a shared keepalive value alongside Cluster connections, set `tcp_keepalive` to `0` in each Cluster connection's `options`. The optional `name` value sets the client name on standalone Redis connections.
 
-The `context` option accepts stream options directly or nested under an `ssl` or `stream` key. If you need to configure PhpRedis options such as `prefix`, `scan`, `serializer`, `compression`, `compression_level`, or `pack_ignore_numbers`, add them to the `options` array. The `pack_ignore_numbers` option requires PhpRedis 6.2 or later and applies to standalone and Cluster connections. Connection options override shared options, and both override the matching top-level connection settings, while a non-null top-level connection `prefix` takes final precedence.
+The `context` option accepts stream options directly or nested under an `ssl` or `stream` key. Set PhpRedis options such as `prefix`, `scan`, `serializer`, `compression`, `compression_level`, and `pack_ignore_numbers` in the `options` array. Connection options override shared options, and both override the matching top-level connection settings. A non-null top-level connection `prefix` takes final precedence.
 
 <a name="retry-and-backoff-configuration"></a>
 #### Retry and Backoff Configuration
@@ -185,15 +196,11 @@ The PhpRedis extension may also be configured to use a variety of serializers an
 
 Currently supported serializers include: `Redis::SERIALIZER_NONE` (default), `Redis::SERIALIZER_PHP`, `Redis::SERIALIZER_JSON`, `Redis::SERIALIZER_IGBINARY`, and `Redis::SERIALIZER_MSGPACK`.
 
-Redis atomic counters must remain unencoded. Connections used to store atomic counters must disable both serialization and compression, or enable `pack_ignore_numbers` with PhpRedis 6.2 or later. This applies to standalone and Cluster connections.
+Keep atomic counters unencoded on standalone and Cluster connections. Enable `pack_ignore_numbers` or disable both serialization and compression.
 
 When relying on Cache's [serializable class allowlist](/docs/{{version}}/cache#serializable-cached-objects), configure the connection used by the Redis cache store with `Redis::SERIALIZER_NONE`. Options in the shared `options` array also apply to that connection.
 
-Supported compression algorithms include: `Redis::COMPRESSION_NONE` (default), `Redis::COMPRESSION_LZF`, `Redis::COMPRESSION_ZSTD`, and `Redis::COMPRESSION_LZ4`.
-
-Hypervel rejects JSON serialization with compression on PhpRedis versions before 6.4.0RC1 because [values may be returned as raw JSON](https://github.com/phpredis/phpredis/issues/2352). Disable compression or use another serializer.
-
-On standalone Redis with PhpRedis 6.2 or 6.3, [reading sorted sets with scores can crash PHP](https://github.com/phpredis/phpredis/issues/2791) if a member decodes to a non-string value. If you use a serializer or combine compression with `pack_ignore_numbers`, use string members such as `"user:{$id}"` from the first write. Upgrade to PhpRedis 6.4 before reading scores for existing non-string members.
+Compression defaults to `Redis::COMPRESSION_NONE`. LZF, Zstd, and LZ4 require the matching codec in your PhpRedis build. Check `php --ri redis` before selecting `Redis::COMPRESSION_LZF`, `Redis::COMPRESSION_ZSTD`, or `Redis::COMPRESSION_LZ4`.
 
 <a name="clusters"></a>
 ### Clusters

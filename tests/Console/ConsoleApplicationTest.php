@@ -17,11 +17,13 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 use Symfony\Component\Console\Application as SymfonyApplication;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Exception\CommandNotFoundException;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -330,6 +332,38 @@ class ConsoleApplicationTest extends TestCase
 
         // Access alias DIRECTLY — never resolve the primary name first.
         $this->assertInstanceOf(StubSignatureWithAliasCommand::class, $app->get('test:signed-alias'));
+    }
+
+    #[TestWith(['cache:redis-doctor', 'php artisan doctor'])]
+    #[TestWith(['cache:redis-benchmark', 'tests/Benchmarks/Cache/README.md'])]
+    public function testRemovedCommandsExplainTheReplacementWithoutSuggestingOtherCommands(string $name, string $hint): void
+    {
+        $artisan = $this->createApp($this->app);
+        $artisan->addCommand(new SymfonyCommand('cache:clear'));
+        $output = new BufferedOutput;
+
+        foreach ([
+            fn () => $artisan->run(new ArgvInput(['artisan', $name, '--no-interaction']), $output),
+            fn () => $artisan->run(new ArgvInput(['artisan', 'help', $name]), $output),
+            fn () => $artisan->get($name),
+            fn () => $artisan->call($name),
+        ] as $lookup) {
+            try {
+                $lookup();
+                $this->fail("Expected a missing command error for {$name}.");
+            } catch (CommandNotFoundException $exception) {
+                $this->assertStringContainsString($hint, $exception->getMessage());
+                $this->assertSame([], $exception->getAlternatives());
+            }
+        }
+    }
+
+    public function testApplicationCanRegisterItsOwnCommandUnderARemovedName(): void
+    {
+        $artisan = $this->createApp($this->app);
+        $artisan->addCommand((new SymfonyCommand('cache:redis-doctor'))->setCode(static fn (): int => 7));
+
+        $this->assertSame(7, $artisan->call('cache:redis-doctor'));
     }
 
     public function testResolvingCommandsWithNoAliasViaAttribute(): void

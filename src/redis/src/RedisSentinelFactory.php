@@ -44,6 +44,9 @@ class RedisSentinelFactory
      */
     public function resolveMaster(#[SensitiveParameter] array $config): array
     {
+        // Subscribers discover the master without borrowing a pooled connection.
+        RedisRequirements::ensureClientSupported();
+
         $sentinel = $config['sentinel'];
         $nodes = $sentinel['nodes'];
         $failures = [];

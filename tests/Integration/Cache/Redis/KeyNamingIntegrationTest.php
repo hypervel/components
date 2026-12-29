@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
+use Hypervel\Cache\Redis\AllTaggedCache;
 use Hypervel\Cache\Redis\Support\StoreContext;
-use Hypervel\Cache\Repository;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 use Redis;
@@ -87,30 +86,19 @@ class KeyNamingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertCount(1, $entries);
     }
 
-    public function testDoctorContextNamespacedKeyMatchesAllModeRedisTaggedKey(): void
+    public function testAllModeIndexesTheSameOrderedKeyUnderBothTags(): void
     {
         $this->setTagMode(TagMode::All);
 
-        $cache = Cache::store('redis');
-        $this->assertInstanceOf(Repository::class, $cache);
-
-        $taggedCache = $cache->tags(['beta', 'alpha']);
+        $taggedCache = $this->cache()->tags(['beta', 'alpha']);
+        $reversed = $this->cache()->tags(['alpha', 'beta']);
+        $this->assertInstanceOf(AllTaggedCache::class, $taggedCache);
+        $this->assertInstanceOf(AllTaggedCache::class, $reversed);
         $taggedCache->put('key', 'value', 60);
 
-        $store = $this->store();
+        $namespacedKey = $taggedCache->taggedItemKey('key');
+        $reversedNamespacedKey = $reversed->taggedItemKey('key');
 
-        $context = new DoctorContext(
-            cache: $cache,
-            store: $store,
-            redis: $store->connection(),
-            cachePrefix: $store->getPrefix(),
-            storeName: 'redis',
-        );
-
-        $namespacedKey = $context->namespacedKey(['beta', 'alpha'], 'key');
-        $reversedNamespacedKey = $context->namespacedKey(['alpha', 'beta'], 'key');
-
-        $this->assertSame($taggedCache->taggedItemKey('key'), $namespacedKey);
         $this->assertNotSame($namespacedKey, $reversedNamespacedKey);
         $this->assertRedisKeyExists($this->getCachePrefix() . $namespacedKey);
         $this->assertTrue($this->allModeTagHasEntry('beta', $namespacedKey));

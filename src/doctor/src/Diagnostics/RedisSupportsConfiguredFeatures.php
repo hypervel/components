@@ -10,17 +10,16 @@ use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\ActiveDrivers;
-use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Facades\Redis;
+use InvalidArgumentException;
 use Throwable;
 
+use function array_keys;
+use function implode;
 use function phpversion;
-use function sprintf;
-use function version_compare;
 
 class RedisSupportsConfiguredFeatures extends Diagnostic
 {
@@ -36,11 +35,11 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
     protected function messages(): array
     {
         return [
-            'not-configured' => 'The application is not using Redis-backed cache, queue, or session storage.',
+            'not-configured' => 'No active driver selects a Redis connection.',
             'unsupported' => Message::make(
                 summary: 'The Redis client or server does not meet the configured feature requirements.',
-                remediation: 'Install compatible phpredis and Redis/Valkey versions, or disable the features that require them.',
-            )->link(Link::docs('redis', 'configuration')),
+                remediation: 'Correct the reported settings or upgrade the client or server to meet the feature requirements.',
+            )->link(Link::docs('redis', 'requirements')),
             'supported' => 'Redis meets the configured client and feature version requirements.',
         ];
     }
@@ -50,46 +49,46 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (RedisConnections::selectors() === []) {
+        [$connections, $failures] = RedisConnections::resolve(RedisConnections::usage());
+
+        if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
         }
 
-        $version = phpversion('redis') ?: '0';
-
-        if (version_compare($version, RedisRequirements::MINIMUM_PHPREDIS_VERSION, '<')) {
-            return $this->fail('unsupported')->withDetails(sprintf(
-                'Redis requires phpredis >= %s (installed: %s).',
-                RedisRequirements::MINIMUM_PHPREDIS_VERSION,
-                $version,
-            ));
-        }
-
-        $selectors = $this->featureSelectors();
-
-        if ($selectors === []) {
-            return $this->pass('supported');
-        }
-
-        if (($error = RedisRequirements::hashFieldExpirationClientError($version)) !== null) {
+        if (($error = RedisRequirements::clientError(phpversion('redis'))) !== null) {
             return $this->fail('unsupported')->withDetails($error);
         }
 
-        [$connections, $failures] = RedisConnections::resolve($selectors);
+        foreach ($connections as $name => $uses) {
+            $connection = (string) $name;
+            $features = [];
 
-        foreach ($connections as $connection) {
+            foreach ($uses as $key => $store) {
+                try {
+                    if ($store !== null && config()->nullableEnum("cache.stores.{$store}.tag_mode", TagMode::class, null) === TagMode::Any) {
+                        $features[] = "cache tags on [{$store}]";
+                    } elseif ($key === 'session.connection' && config()->boolean('session.track_user_sessions')) {
+                        $features[] = 'user session tracking';
+                    }
+                } catch (InvalidArgumentException $exception) {
+                    $setting = $store === null ? 'session.track_user_sessions' : "cache.stores.{$store}.tag_mode";
+                    $failures[$setting] = $exception->getMessage();
+                }
+            }
+
             try {
                 $info = RedisRequirements::serverInfo(Redis::connection($connection));
-                $error = RedisRequirements::hashFieldExpirationServerError($info);
-
-                if ($error !== null) {
-                    $failures[$connection] = $error;
-                }
+                $error = RedisRequirements::serverError($info, hashFieldExpiration: $features !== []);
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {
                     throw $e;
                 }
 
-                $failures[$connection] = $e->getMessage();
+                $error = $e->getMessage();
+            }
+
+            if ($error !== null) {
+                $failures[$connection] = implode(', ', $features ?: array_keys($uses)) . ' — ' . $error;
             }
         }
 
@@ -99,37 +98,5 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
         }
 
         return $this->pass('supported');
-    }
-
-    /**
-     * Get the configuration keys selecting connections that need hash field expiration.
-     *
-     * @return list<string>
-     */
-    private function featureSelectors(): array
-    {
-        $keys = [];
-        $default = Configured::string('cache.default');
-
-        foreach ($default === null ? [] : ActiveDrivers::cacheStores($default) as $store) {
-            $configuration = Configured::array("cache.stores.{$store}");
-
-            if ($store === 'null' || ($configuration['driver'] ?? null) !== 'redis') {
-                continue;
-            }
-
-            $mode = $configuration['tag_mode'] ?? TagMode::All;
-            $mode = $mode instanceof TagMode ? $mode : TagMode::fromConfig($mode);
-
-            if ($mode === TagMode::Any) {
-                $keys[] = "cache.stores.{$store}.connection";
-            }
-        }
-
-        if (Configured::string('session.driver') === 'redis' && config()->boolean('session.track_user_sessions')) {
-            $keys[] = 'session.connection';
-        }
-
-        return $keys;
     }
 }

@@ -11,6 +11,9 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
+use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Saloon\Cache\Data\CachedResponse;
@@ -30,7 +33,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 
-class SaloonServiceProvider extends ServiceProvider
+class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register the package services.
@@ -108,6 +111,13 @@ class SaloonServiceProvider extends ServiceProvider
 
         if ($this->app->bound(TenancyManager::class)) {
             $this->app->make(TenancyIntegration::class)->boot();
+        }
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (OAuthAccounts::cacheEnabled(config())) {
+            $usage->cacheStore(Configured::string('saloon.oauth_accounts.cache.store'));
         }
     }
 

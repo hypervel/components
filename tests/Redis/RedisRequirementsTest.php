@@ -35,36 +35,36 @@ class RedisRequirementsTest extends TestCase
     }
 
     #[DataProvider('clientVersions')]
-    public function testClientRequirement(string $version, bool $supported): void
+    public function testClientRequirement(string|false $version, bool $supported): void
     {
-        $error = RedisRequirements::hashFieldExpirationClientError($version);
+        $error = RedisRequirements::clientError($version);
 
         if ($supported) {
             $this->assertNull($error);
         } else {
-            $this->assertStringContainsString($version, $error);
-            $this->assertStringContainsString(RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION, $error);
+            $this->assertStringContainsString($version === false ? 'Install' : $version, $error);
+            $this->assertStringContainsString(RedisRequirements::MINIMUM_PHPREDIS_VERSION, $error);
         }
     }
 
     /**
-     * Provide client versions around the feature requirement.
+     * Provide client versions around the minimum.
      */
     public static function clientVersions(): array
     {
         return [
-            'missing' => ['0', false],
-            'older' => ['6.2.0', false],
-            'prerelease' => ['6.3.0RC1', false],
-            'minimum' => ['6.3.0', true],
+            'missing' => [false, false],
+            'older' => ['6.3.0', false],
+            'prerelease' => ['6.4.0RC3', false],
+            'minimum' => ['6.4.0', true],
             'newer' => ['7.0.0', true],
         ];
     }
 
     #[DataProvider('serverVersions')]
-    public function testServerRequirement(array $info, ?string $errorContains): void
+    public function testServerRequirement(array $info, ?string $errorContains, bool $hashFieldExpiration = true): void
     {
-        $error = RedisRequirements::hashFieldExpirationServerError($info);
+        $error = RedisRequirements::serverError($info, $hashFieldExpiration);
 
         if ($errorContains === null) {
             $this->assertNull($error);
@@ -80,6 +80,10 @@ class RedisRequirementsTest extends TestCase
     {
         return [
             'unknown' => [[], 'Could not determine'],
+            'ordinary Redis below minimum' => [['redis_version' => '7.1.0'], 'Redis >= 7.2.0', false],
+            'ordinary Redis minimum' => [['redis_version' => '7.2.0'], null, false],
+            'ordinary Valkey below minimum' => [['valkey_version' => '7.2.0', 'redis_version' => '7.2.4'], 'Valkey >= 8.0.0', false],
+            'ordinary Valkey minimum' => [['valkey_version' => '8.0.0'], null, false],
             'old Redis' => [['redis_version' => '7.4.0'], 'Redis >= 8.0.0'],
             'minimum Redis' => [['redis_version' => '8.0.0'], null],
             'new Redis' => [['redis_version' => '9.0.0'], null],

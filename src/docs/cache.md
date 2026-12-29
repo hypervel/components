@@ -154,13 +154,7 @@ The scheduler removes expired database cache entries at 11 minutes past each hou
 <a name="redis"></a>
 #### Redis
 
-Before using a Redis cache with Hypervel, install the PhpRedis PHP extension using [PIE](https://github.com/php/pie):
-
-```shell
-pie install phpredis/phpredis
-```
-
-Redis cache tags support two modes. The default `all` mode works on standard Redis deployments. The `any` tag mode requires Redis 8.0+ or Valkey 9.0+ and PhpRedis 6.3.0+, because it uses Redis hash-field expiration commands for tag indexes.
+[Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements). The default `all` tag mode works on every supported server. The `any` mode uses hash-field expiration for its tag index.
 
 ```php
 'redis' => [
@@ -171,11 +165,7 @@ Redis cache tags support two modes. The default `all` mode works on standard Red
 ],
 ```
 
-You may run the `cache:redis-doctor` command to verify your Redis cache configuration and feature support:
-
-```shell
-php artisan cache:redis-doctor
-```
+Run [`php artisan doctor`](/docs/{{version}}/doctor) to check active Redis connections and feature support.
 
 Cache operations, locks, and funnels need replies from Redis as they run, so they cannot use a Redis connection while it is queuing a pipeline or transaction. Calling them inside a `pipeline` or `transaction` callback on the connection they use throws a `LogicException`, so make those calls before or after the pipeline.
 
@@ -455,7 +445,7 @@ Cache::decrement('key', $amount);
 
 If the item does not exist or has expired, these methods start from zero and store the new value indefinitely.
 
-When using a Redis cache store, atomic counters require disabling both PhpRedis serialization and compression or enabling the PhpRedis 6.2+ `pack_ignore_numbers` option. See the [PhpRedis serialization documentation](/docs/{{version}}/redis#phpredis-serialization) for configuration details.
+For atomic counters, enable `pack_ignore_numbers` or disable both [PhpRedis serialization and compression](/docs/{{version}}/redis#phpredis-serialization).
 
 <a name="retrieve-store"></a>
 #### Retrieve and Store
@@ -774,7 +764,7 @@ Cache::tags('authors')->flush();
 <a name="any-tag-mode"></a>
 ### Any Tag Mode
 
-The Redis `any` tag mode requires Redis 8.0+ or Valkey 9.0+ and PhpRedis 6.3.0+. In this mode, tags are used for writing, indexing, and flushing only. Items are stored under their plain cache keys, so you should retrieve them without calling `tags()`:
+In [`any` mode](/docs/{{version}}/redis#requirements), tags apply to writes, indexing, and flushing. Read items by their plain cache keys without calling `tags()`.
 
 ```php
 use Hypervel\Support\Facades\Cache;
@@ -1233,8 +1223,6 @@ Hypervel includes several Artisan commands for working with cache stores:
 | `cache:forget {key} [store]` | Forget a single cache key. |
 | `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |
 | `cache:prune-stale-tags [store...]` | Prune stale Redis tag index entries. |
-| `cache:redis-doctor [--store=]` | Run diagnostic checks against a Redis cache store. |
-| `cache:redis-benchmark [--store=]` | Benchmark Redis cache scenarios, including tag modes, bulk operations, and reads. |
 | `make:cache-table` | Create the `cache` and `cache_locks` table migrations. |
 | `cache:table` | Alias of `make:cache-table`. |
 

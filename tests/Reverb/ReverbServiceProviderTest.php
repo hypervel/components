@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Reverb;
 
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\Logger;
@@ -93,6 +94,23 @@ class ReverbServiceProviderTest extends TestCase
         $this->assertSame('/path/to/certificate.crt', $server['settings']['ssl_cert_file']);
         $this->assertSame('/path/to/private.key', $server['settings']['ssl_key_file']);
         $this->assertSame('TLS_AES_256_GCM_SHA384', $server['settings']['ssl_ciphers']);
+    }
+
+    public function testDoctorChecksRedisForScalingOrBatchedWebhooks(): void
+    {
+        config([
+            'reverb.servers.reverb.scaling.connection' => 'realtime',
+            'reverb.servers.reverb.scaling.enabled' => false,
+            'reverb.apps.apps.0.webhooks.batching.enabled' => true,
+            'reverb.apps.apps.0.webhooks.url' => null,
+        ]);
+        $this->assertNotContains('realtime', ActiveDrivers::redisConnections());
+
+        config(['reverb.apps.apps.0.webhooks.url' => 'https://example.org/webhooks']);
+        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+
+        config(['reverb.apps.apps.0.webhooks.batching.enabled' => false, 'reverb.servers.reverb.scaling.enabled' => true]);
+        $this->assertContains('realtime', ActiveDrivers::redisConnections());
     }
 
     public function testWebhookBatchBufferDefaultsToReverbRedisConnection(): void

@@ -44,7 +44,7 @@
         "psr/log": "^3.0"
     },
     "suggest": {
-        "ext-redis": "Required to use the phpredis connector (^6.1)."
+        "ext-redis": "Required to connect to Redis or Valkey (^6.4)."
     },
     "autoload": {
         "psr-4": {

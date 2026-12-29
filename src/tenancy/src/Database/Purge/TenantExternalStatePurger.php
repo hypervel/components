@@ -49,7 +49,7 @@ class TenantExternalStatePurger
         $this->tenancy->forTenant(
             $tenant,
             function (): void {
-                foreach ($this->tenantCacheStores() as $name) {
+                foreach (self::tenantCacheStores($this->config->array('cache.stores')) as $name) {
                     if (! $this->cache->store($name)->clear()) {
                         throw new RuntimeException(
                             "Unable to flush tenant cache store [{$name}]. Retry the purge after repairing the cache store.",
@@ -73,13 +73,15 @@ class TenantExternalStatePurger
     /**
      * Return every configured tenant cache store.
      *
+     * @internal
+     * @param array<array-key, mixed> $configurations
      * @return list<string>
      */
-    protected function tenantCacheStores(): array
+    public static function tenantCacheStores(array $configurations): array
     {
         $stores = [];
 
-        foreach ($this->config->array('cache.stores') as $name => $store) {
+        foreach ($configurations as $name => $store) {
             if (
                 is_string($name)
                 && is_array($store)
