@@ -143,9 +143,7 @@ For advanced deployments, the top-level `env` option or `HORIZON_ENV` environmen
 <a name="supervisors"></a>
 #### Supervisors
 
-As you can see in Horizon's default configuration file, each environment can contain one or more "supervisors". By default, the configuration file defines this supervisor as `supervisor-1`; however, you are free to name your supervisors whatever you want. Each supervisor is essentially responsible for "supervising" a group of worker processes and takes care of balancing worker processes across queues.
-
-You may add additional supervisors to a given environment if you would like to define a new group of worker processes that should run in that environment. You may choose to do this if you would like to define a different balancing strategy or worker process count for a given queue used by your application.
+Each key under an environment names a supervisor, such as `supervisor-1`. Use a non-empty key without a colon. Horizon adds the master prefix automatically and rejects a nested `name` option. Give queues separate supervisors when they need different balancing strategies or worker counts.
 
 <a name="maintenance-mode"></a>
 #### Maintenance Mode
@@ -583,6 +581,8 @@ You may gracefully terminate the Horizon process using the `horizon:terminate` A
 ```shell
 php artisan horizon:terminate
 ```
+
+If a master exits and leaves workers running, use your process manager or operating system to stop the workers that belong to your application.
 
 <a name="automatically-restarting-horizon"></a>
 #### Automatically Restarting Horizon

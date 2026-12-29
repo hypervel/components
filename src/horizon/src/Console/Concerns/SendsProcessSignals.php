@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Console\Concerns;
 
-use Hypervel\Console\View\TaskResult;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Horizon\ProcessInspector;
+use Hypervel\Horizon\ProcessId;
 
 use function posix_get_last_error;
 use function posix_strerror;
@@ -20,8 +19,12 @@ trait SendsProcessSignals
         $status = self::SUCCESS;
 
         foreach ($masters->all() as $master) {
-            // Zero and negative IDs signal process groups.
-            if (! MasterSupervisor::matchesLocalName($master->name) || ! ProcessInspector::isProcessId($master->pid)) {
+            if (! MasterSupervisor::matchesLocalName($master->name)) {
+                continue;
+            }
+
+            $processId = ProcessId::parse($master->pid);
+            if ($processId === null) {
                 continue;
             }
 
@@ -30,7 +33,7 @@ trait SendsProcessSignals
                 $found = true;
             }
 
-            if (! $this->signalProcess((int) $master->pid, $signal)) {
+            if (! $this->signalProcess($processId, $signal)) {
                 $status = self::FAILURE;
             }
         }
@@ -42,22 +45,17 @@ trait SendsProcessSignals
         return $status;
     }
 
-    private function signalProcess(int $processId, int $signal, bool $allowMissing = false): bool
+    private function signalProcess(int $processId, int $signal): bool
     {
         $error = null;
-        $this->components->task("Process: {$processId}", static function () use ($processId, $signal, $allowMissing, &$error): int {
+        $this->components->task("Process: {$processId}", static function () use ($processId, $signal, &$error): bool {
             if (posix_kill($processId, $signal)) {
-                return TaskResult::Success->value;
+                return true;
             }
 
-            $reason = posix_get_last_error();
-            if ($allowMissing && $reason === PCNTL_ESRCH) {
-                return TaskResult::Skipped->value;
-            }
+            $error = posix_get_last_error();
 
-            $error = $reason;
-
-            return TaskResult::Failure->value;
+            return false;
         });
 
         if ($error !== null) {

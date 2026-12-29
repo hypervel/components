@@ -7,7 +7,7 @@ namespace Hypervel\Horizon\Console;
 use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Horizon\ProcessInspector;
+use Hypervel\Horizon\ProcessId;
 use stdClass;
 
 use function array_find;
@@ -33,19 +33,17 @@ class ContinueSupervisorCommand extends Command
     public function handle(SupervisorRepository $supervisors): int
     {
         $name = $this->argument('name');
-        $processId = array_find(
+        $supervisor = array_find(
             $supervisors->all(),
             static fn (stdClass $supervisor): bool => MasterSupervisor::matchesLocalName($supervisor->name, $name),
-        )?->pid;
+        );
+        $processId = ProcessId::parse($supervisor?->pid);
 
-        // A damaged ID from Redis is never signaled: zero and negative IDs address process groups.
-        if (! ProcessInspector::isProcessId($processId)) {
+        if ($processId === null) {
             $this->components->error('Failed to find a supervisor with this name');
 
             return self::FAILURE;
         }
-
-        $processId = (int) $processId;
 
         $this->components->info("Sending CONT signal to process: {$processId}");
 

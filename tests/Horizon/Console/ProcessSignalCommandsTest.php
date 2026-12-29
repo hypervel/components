@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Horizon\Console;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
+use Hypervel\Horizon\ProcessId;
 use Hypervel\Queue\Queue;
 use Hypervel\Tests\Horizon\TestCase;
 use JMac\Testing\Double;
@@ -21,6 +22,15 @@ class ProcessSignalCommandsTest extends TestCase
      * Cast to an integer, this ID is out of range, so a missing check fails the test without signaling a real process.
      */
     private const string DAMAGED_PROCESS_ID = '99999999999999999999';
+
+    public function testStoredProcessIdsMustIdentifyOneProcess(): void
+    {
+        $this->assertSame(42, ProcessId::parse('42'));
+
+        foreach (['0', '-1', '1; id', ' 2', '+3', '2147483648', self::DAMAGED_PROCESS_ID, true] as $invalid) {
+            $this->assertNull(ProcessId::parse($invalid));
+        }
+    }
 
     #[TestWith(['horizon:terminate', 'No processes to terminate.'])]
     #[TestWith(['horizon:pause', 'No processes to pause.'])]

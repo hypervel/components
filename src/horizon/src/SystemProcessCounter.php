@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon;
 
+use RuntimeException;
 use Symfony\Component\Process\Process;
 
-use function substr_count;
+use function preg_last_error_msg;
+use function preg_match_all;
+use function preg_quote;
 
 class SystemProcessCounter
 {
@@ -29,7 +32,9 @@ class SystemProcessCounter
 
         $process->run();
 
-        return substr_count($process->getOutput(), 'supervisor=' . $name);
+        $count = preg_match_all('/ --supervisor=' . preg_quote($name, '/') . '(?= --|$)/m', $process->getOutput());
+
+        return $count === false ? throw new RuntimeException(preg_last_error_msg()) : $count;
     }
 
     /**

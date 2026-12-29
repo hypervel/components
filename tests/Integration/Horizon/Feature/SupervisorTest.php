@@ -624,8 +624,11 @@ class SupervisorTest extends IntegrationTestCase
     public function testSupervisorProcessesCanBeCountedExternally(): void
     {
         SystemProcessCounter::$command = 'worker.php';
-        $this->supervisor = $supervisor = new Supervisor($options = $this->supervisorOptions());
+        $options = $this->supervisorOptions();
+        $prefix = $options->name;
+        $options->name .= ' high [10]';
         $options->balance = 'simple';
+        $this->supervisor = $supervisor = new Supervisor($options);
 
         $supervisor->scale(3);
         $supervisor->loop();
@@ -633,6 +636,8 @@ class SupervisorTest extends IntegrationTestCase
         $this->wait(function () use ($supervisor) {
             $this->assertSame(3, $supervisor->totalSystemProcessCount());
         });
+
+        $this->assertSame(0, app(SystemProcessCounter::class)->get($prefix));
     }
 
     public function testSupervisorStateIsPersistedBeforeLoopedEvent(): void

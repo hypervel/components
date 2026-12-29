@@ -12,6 +12,8 @@ use Hypervel\Horizon\ProvisioningPlan;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function json_decode;
 
@@ -163,6 +165,16 @@ class ProvisioningPlanTest extends IntegrationTestCase
         $this->assertTrue($results['production']['supervisor-1']->autoScale);
 
         $this->assertSame(20, $results['local']['supervisor-2']->maxProcesses);
+    }
+
+    #[TestWith(['', []])]
+    #[TestWith(['web:mail', []])]
+    #[TestWith(['mail', ['name' => 'custom']])]
+    public function testSupervisorIdentityComesFromOneValidKey(string $key, array $options): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ProvisioningPlan('master', ['local' => [$key => $options + ['connection' => 'redis']]]);
     }
 
     public function testBackoffIsTranslatedToStringForm(): void

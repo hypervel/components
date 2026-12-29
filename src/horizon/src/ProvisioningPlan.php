@@ -9,9 +9,9 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Events\MasterSupervisorDeployed;
 use Hypervel\Horizon\MasterSupervisorCommands\AddSupervisor;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 
 use function array_key_exists;
 use function array_keys;
@@ -19,6 +19,7 @@ use function array_replace_recursive;
 use function implode;
 use function is_array;
 use function posix_getpid;
+use function str_contains;
 
 class ProvisioningPlan
 {
@@ -177,10 +178,17 @@ class ProvisioningPlan
             throw new Exception("The value of [{$supervisor}.minProcesses] must be greater than 0.");
         }
 
+        if ($supervisor === '' || str_contains($supervisor, ':')) {
+            throw new InvalidArgumentException("The supervisor key [{$supervisor}] must be non-empty and cannot contain a colon.");
+        }
+
+        if (array_key_exists('name', $options)) {
+            throw new InvalidArgumentException("Use the supervisor key [{$supervisor}] instead of a name option.");
+        }
+
+        $options['name'] = $this->master . ':' . $supervisor;
         $options['parentId'] = posix_getpid();
 
-        return SupervisorOptions::fromArray(
-            Arr::add($options, 'name', $this->master . ":{$supervisor}")
-        );
+        return SupervisorOptions::fromArray($options);
     }
 }
