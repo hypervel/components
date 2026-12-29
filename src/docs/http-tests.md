@@ -1045,10 +1045,11 @@ $response->assertConflict();
 <a name="assert-cookie"></a>
 #### assertCookie
 
-Assert that the response contains the given cookie:
+Omit the value to check presence without decrypting. A string must match the decrypted value exactly. Explicit `null` requires a present cookie with a null value. For custom decoding, use `getCookie($name, decrypt: true, unserialize: true)`.
 
 ```php
-$response->assertCookie($cookieName, $value = null);
+$response->assertCookie('session');
+$response->assertCookie('theme', 'dark');
 ```
 
 <a name="assert-cookie-expired"></a>
@@ -1117,16 +1118,10 @@ $response->assertDontSeeText($value, $escape = true);
 <a name="assert-download"></a>
 #### assertDownload
 
-Assert that the response is a "download". Typically, this means the invoked route that returned the response returned a `Response::download` response, `BinaryFileResponse`, or `Storage::download` response:
+Check for an attachment. Pass the original filename to verify it exactly. The decoded UTF-8 `filename*` takes precedence over the ASCII fallback.
 
 ```php
-$response->assertDownload();
-```
-
-If you wish, you may assert that the downloadable file was assigned a given file name:
-
-```php
-$response->assertDownload('image.jpg');
+$response->assertDownload('résumé 100%.txt');
 ```
 
 <a name="assert-exact-json"></a>
@@ -1188,16 +1183,16 @@ $response->assertGone();
 <a name="assert-header"></a>
 #### assertHeader
 
-Assert that the given header and value is present on the response:
+Header names ignore case. Omit the value to check presence. Supply a string or `null` to require exactly one matching value. For multiple lines, compare `$response->headers->all($name)` with the expected list.
 
 ```php
-$response->assertHeader($headerName, $value = null);
+$response->assertHeader('Retry-After', '60');
 ```
 
 <a name="assert-header-contains"></a>
 #### assertHeaderContains
 
-Assert that the given header contains a given substring value:
+Check for a case-sensitive substring within any one header line.
 
 ```php
 $response->assertHeaderContains($headerName, $value);
@@ -1654,10 +1649,10 @@ $response->assertPermanentRedirect();
 <a name="assert-plain-cookie"></a>
 #### assertPlainCookie
 
-Assert that the response contains the given unencrypted cookie:
+Use the [cookie assertion rules](#assert-cookie) with the raw value of an unencrypted cookie.
 
 ```php
-$response->assertPlainCookie($cookieName, $value = null);
+$response->assertPlainCookie('language', 'en');
 ```
 
 <a name="assert-redirect"></a>
@@ -1827,10 +1822,11 @@ $response->assertSimilarJson(array $data);
 <a name="assert-session-has"></a>
 #### assertSessionHas
 
-Assert that the session contains the given piece of data:
+Omit the value to check that the key exists. Explicit `null` requires a present null. Scalars match strictly. Predicates run only for present keys.
 
 ```php
-$response->assertSessionHas($key, $value = null);
+$response->assertSessionHas('status');
+$response->assertSessionHas('selection', null);
 ```
 
 If needed, a closure can be provided as the second argument to the `assertSessionHas` method. The assertion will pass if the closure returns `true`:
@@ -1844,10 +1840,10 @@ $response->assertSessionHas($key, function (User $value) {
 <a name="assert-session-has-input"></a>
 #### assertSessionHasInput
 
-Assert that the session has a given value in the [flashed input array](/docs/{{version}}/responses#redirecting-with-flashed-session-data):
+Apply the [session assertion rules](#assert-session-has) to [flashed input](/docs/{{version}}/responses#redirecting-with-flashed-session-data).
 
 ```php
-$response->assertSessionHasInput($key, $value = null);
+$response->assertSessionHasInput('name', 'Taylor');
 ```
 
 If needed, a closure can be provided as the second argument to the `assertSessionHasInput` method. The assertion will pass if the closure returns `true`:
@@ -1863,13 +1859,7 @@ $response->assertSessionHasInput($key, function (string $value) {
 <a name="assert-session-has-all"></a>
 #### assertSessionHasAll
 
-Assert that the session contains a given array of key / value pairs:
-
-```php
-$response->assertSessionHasAll(array $data);
-```
-
-For example, if your application's session contains `name` and `status` keys, you may assert that both exist and have the specified values like so:
+List keys to check presence. Use keyed values for [comparisons](#assert-session-has), including explicit `null`.
 
 ```php
 $response->assertSessionHasAll([
@@ -1939,10 +1929,11 @@ $response->assertSessionDoesntHaveErrors($keys = [], $format = null, $errorBag =
 <a name="assert-session-missing"></a>
 #### assertSessionMissing
 
-Assert that the session does not contain the given key:
+Omit the value to require absence, even when a stored value is null. With a value or predicate, each listed key must be absent or fail to match.
 
 ```php
-$response->assertSessionMissing($key);
+$response->assertSessionMissing('draft');
+$response->assertSessionMissing(['draft', 'preview'], true);
 ```
 
 <a name="assert-session-missing-input"></a>
@@ -2068,10 +2059,10 @@ $response->assertOnlyInvalid(['name', 'email']);
 <a name="assert-view-has"></a>
 #### assertViewHas
 
-Assert that the response view contains a given piece of data:
+Omit the value to require a key. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
 
 ```php
-$response->assertViewHas($key, $value = null);
+$response->assertViewHas('user.name', 'Taylor');
 ```
 
 Passing a closure as the second argument to the `assertViewHas` method will allow you to inspect and make assertions against a particular piece of view data:

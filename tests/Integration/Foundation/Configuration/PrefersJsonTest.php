@@ -107,7 +107,7 @@ class PrefersJsonTest extends TestCase
         $this->get('plain', ['Accept' => 'text/html'])
             ->assertOk()
             ->assertSee('hello')
-            ->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+            ->assertHeader('Content-Type', 'text/html; charset=utf-8');
     }
 }
 

@@ -271,7 +271,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response->assertOk()
             ->assertJson(['confirmed' => true])
-            ->assertHeader('X-Retry-After', 60);
+            ->assertHeader('X-Retry-After', '60');
     }
 
     #[WithConfig('auth.password_timeout', 120)]
@@ -343,7 +343,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response->assertOk()
             ->assertJson(['confirmed' => true])
-            ->assertHeader('X-Retry-After', 60);
+            ->assertHeader('X-Retry-After', '60');
     }
 
     public function testStatusDoesNotReadAnotherGuardConfirmation(): void

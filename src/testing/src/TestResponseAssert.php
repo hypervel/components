@@ -7,6 +7,7 @@ namespace Hypervel\Testing;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Str;
+use Hypervel\Support\ViewErrorBag;
 use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
 use Throwable;
@@ -82,10 +83,9 @@ class TestResponseAssert
         }
 
         if ($this->response->baseResponse instanceof RedirectResponse) {
-            $session = $this->response->baseResponse->getSession();
-
-            if ($session !== null && $session->has('errors')) {
-                return $this->appendErrorsToException($session->get('errors')->all(), $exception);
+            $errors = $this->response->baseResponse->getSession()?->get('errors');
+            if ($errors instanceof ViewErrorBag) {
+                return $this->appendErrorsToException($errors->all(), $exception);
             }
         }
 
