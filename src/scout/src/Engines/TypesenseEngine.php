@@ -67,6 +67,7 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_float;
 use function is_string;
 use function json_decode;
 use function max;
@@ -762,9 +763,9 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      * Parse the given filter value.
      *
      * @param array<mixed>|BackedEnum|bool|float|int|string $value
-     * @return ($value is array ? array<mixed> : float|int|string)
+     * @return ($value is array ? array<mixed> : int|string)
      */
-    protected function parseFilterValue(array|string|bool|int|float|BackedEnum $value): array|string|int|float
+    protected function parseFilterValue(array|string|bool|int|float|BackedEnum $value): array|string|int
     {
         if (is_array($value)) {
             return array_map([$this, 'parseFilterValue'], $value);
@@ -778,7 +779,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             return $value ? 'true' : 'false';
         }
 
-        return $value;
+        return is_float($value) ? $this->formatFilterFloat($value) : $value;
     }
 
     /**
@@ -798,10 +799,10 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     /**
      * Create a "where" filter string.
      *
-     * @param array<mixed>|float|int|string $value
+     * @param array<mixed>|int|string $value
      */
     protected function parseWhereFilter(
-        array|string|int|float $value,
+        array|string|int $value,
         string $key,
         string $operator = '='
     ): string {

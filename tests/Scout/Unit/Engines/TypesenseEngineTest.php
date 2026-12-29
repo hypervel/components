@@ -145,7 +145,8 @@ class TypesenseEngineTest extends TestCase
         $this->assertEquals('true', $this->invokeMethod($engine, 'parseFilterValue', [true]));
         $this->assertEquals('false', $this->invokeMethod($engine, 'parseFilterValue', [false]));
         $this->assertEquals(25, $this->invokeMethod($engine, 'parseFilterValue', [25]));
-        $this->assertEquals(3.14, $this->invokeMethod($engine, 'parseFilterValue', [3.14]));
+        $this->assertSame('3.14', $this->invokeMethod($engine, 'parseFilterValue', [3.14]));
+        $this->assertSame('12345678901234.5', $this->invokeMethod($engine, 'parseFilterValue', [12345678901234.5]));
         $this->assertEquals('test', $this->invokeMethod($engine, 'parseFilterValue', ['test']));
         $this->assertEquals('books', $this->invokeMethod($engine, 'parseFilterValue', [TypesenseStringCategory::Books]));
         $this->assertEquals(1, $this->invokeMethod($engine, 'parseFilterValue', [TypesenseIntegerPriority::High]));
@@ -853,6 +854,17 @@ class TypesenseEngineTest extends TestCase
         $builder = (new Builder($model, ''))->where('tenant_id', 42);
 
         $this->createPartialEngineWithConfig($client)->deleteByFilter($builder);
+    }
+
+    public function testDeleteByFilterRejectsNonFiniteComparisons(): void
+    {
+        $engine = $this->createPartialEngineWithConfig(Double::for(TypesenseClient::class)->strict());
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->where('price', '<', NAN);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Meilisearch and Typesense filters require finite floats.');
+
+        $engine->deleteByFilter($builder);
     }
 
     public function testDeleteByFilterRejectsAnEmptyFilterBeforeIo(): void

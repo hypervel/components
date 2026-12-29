@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Scout\Typesense;
 
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Tests\Integration\Scout\Typesense\Fixtures\Models\TypesenseSearchableModel;
-use InvalidArgumentException;
 use Typesense\Exceptions\ObjectNotFound;
 
 /**
@@ -228,14 +227,6 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
         $this->expectException(ObjectNotFound::class);
 
         $this->typesense->getCollections()[$collectionName]->retrieve();
-    }
-
-    public function testUnsupportedComparisonOperatorIsRejected(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Unsupported Typesense filter operator [<>].');
-
-        TypesenseSearchableModel::search('')->where('ranking', '<>', 1)->get();
     }
 }
 

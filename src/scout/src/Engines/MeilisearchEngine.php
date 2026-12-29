@@ -34,6 +34,7 @@ use Meilisearch\Exceptions\ApiException;
 use Meilisearch\Exceptions\TimeOutException;
 use Meilisearch\Search\SearchResult;
 use SensitiveParameter;
+use Stringable;
 use Swoole\Coroutine\CanceledException;
 
 use function addcslashes;
@@ -52,11 +53,13 @@ use function class_exists;
 use function count;
 use function filter_var;
 use function hrtime;
+use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
 use function is_bool;
-use function is_numeric;
+use function is_float;
+use function is_int;
 use function is_string;
 use function key;
 use function method_exists;
@@ -233,10 +236,17 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function search(Builder $builder): mixed
     {
-        return $this->performSearch($builder, array_merge(array_filter([
-            'hitsPerPage' => $builder->limit,
-            'sort' => $this->buildSortFromOrderByClauses($builder),
-        ]), $this->semanticSearchParameters($builder)));
+        $parameters = [];
+        if ($builder->limit !== null) {
+            $parameters['hitsPerPage'] = $builder->limit;
+        }
+
+        $sort = $this->buildSortFromOrderByClauses($builder);
+        if ($sort !== []) {
+            $parameters['sort'] = $sort;
+        }
+
+        return $this->performSearch($builder, $parameters + $this->semanticSearchParameters($builder));
     }
 
     /**
@@ -350,53 +360,37 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     protected function filters(Builder $builder): string
     {
-        $filters = collect($builder->wheres)
-            ->map(function (array $where): string {
-                $field = $where['field'];
-                $operator = $where['operator'];
-                $value = $where['value'];
+        $filters = [];
 
-                if ($value instanceof BackedEnum) {
-                    $value = $value->value;
-                }
-
-                if (is_bool($value)) {
-                    return sprintf('%s%s%s', $field, $operator, $value ? 'true' : 'false');
-                }
-
-                if ($value === null) {
-                    return sprintf('%s %s', $field, $operator === '!=' ? 'IS NOT NULL' : 'IS NULL');
-                }
-
-                return is_numeric($value)
-                    ? sprintf('%s%s%s', $field, $operator, $value)
-                    : sprintf('%s%s"%s"', $field, $operator, addcslashes((string) $value, '"\\'));
-            });
+        foreach ($builder->wheres as ['field' => $field, 'operator' => $operator, 'value' => $value]) {
+            $filters[] = $value === null
+                ? $field . ($operator === '!=' ? ' IS NOT NULL' : ' IS NULL')
+                : $field . $operator . $this->formatFilterValue($value);
+        }
 
         foreach (['IN' => $builder->whereIns, 'NOT IN' => $builder->whereNotIns] as $operator => $clauses) {
             foreach ($clauses as ['field' => $field, 'values' => $values]) {
-                $filters->push(sprintf(
-                    '%s %s [%s]',
-                    $field,
-                    $operator,
-                    collect($values)->map(function (mixed $value): string {
-                        if ($value instanceof BackedEnum) {
-                            $value = $value->value;
-                        }
-
-                        if (is_bool($value)) {
-                            return $value ? 'true' : 'false';
-                        }
-
-                        return filter_var($value, FILTER_VALIDATE_INT) !== false
-                            ? (string) $value
-                            : sprintf('"%s"', addcslashes((string) $value, '"\\'));
-                    })->implode(', ')
-                ));
+                $filters[] = $field . ' ' . $operator . ' [' . implode(', ', array_map($this->formatFilterValue(...), $values)) . ']';
             }
         }
 
-        return $filters->values()->implode(' AND ');
+        return implode(' AND ', $filters);
+    }
+
+    protected function formatFilterValue(mixed $value): string
+    {
+        if ($value instanceof BackedEnum) {
+            $value = $value->value;
+        }
+
+        // Meilisearch requires quotes around a plus sign, including in an exponent.
+        return match (true) {
+            is_int($value) => (string) $value,
+            is_bool($value) => $value ? 'true' : 'false',
+            is_float($value) => '"' . $this->formatFilterFloat($value) . '"',
+            is_string($value), $value instanceof Stringable => '"' . addcslashes((string) $value, '"\\') . '"',
+            default => throw new InvalidArgumentException('Meilisearch filter values must be scalars, backed enums or stringable objects.'),
+        };
     }
 
     /**
@@ -431,9 +425,12 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     protected function buildSortFromOrderByClauses(Builder $builder): array
     {
-        return collect($builder->orders)
-            ->map(fn (array $order) => $order['column'] . ':' . $order['direction'])
-            ->all();
+        $sort = [];
+        foreach ($builder->orders as $order) {
+            $sort[] = $order['column'] . ':' . $order['direction'];
+        }
+
+        return $sort;
     }
 
     /**

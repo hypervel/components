@@ -442,7 +442,7 @@ class MeilisearchEngineTest extends TestCase
         $index = Double::for(Indexes::class)->strict();
         $client->expects('index')->with('test_index')->returns($index);
         $index->expects('rawSearch')->with('', [
-            'filter' => 'size="12\" pipe" AND path="C:\\\dir\\\"',
+            'filter' => 'size="12\" pipe" AND path="C:\\\dir\\\" AND price>"12345678901234.5"',
         ])->returns(['hits' => [], 'totalHits' => 0]);
 
         $engine = new MeilisearchEngine($client);
@@ -454,6 +454,7 @@ class MeilisearchEngineTest extends TestCase
         $builder = new Builder($model, '');
         $builder->where('size', '12" pipe');
         $builder->where('path', 'C:\dir\\');
+        $builder->where('price', '>', 12345678901234.5);
 
         $engine->search($builder);
     }
@@ -576,11 +577,14 @@ class MeilisearchEngineTest extends TestCase
             $this->assertSame('query', $query);
             $this->assertSame([
                 'filter' => [['status="active"', 'status="trial"'], 'tenant_id=42'],
+                'hitsPerPage' => 0,
             ], $options);
 
             return ['hits' => [], 'totalHits' => 0];
         });
-        $builder->options(['filter' => [['status="active"', 'status="trial"']]])->where('tenant_id', 42);
+        $builder->options(['filter' => [['status="active"', 'status="trial"']], 'hitsPerPage' => 10])
+            ->where('tenant_id', 42)
+            ->take(0);
 
         $engine->search($builder);
     }
@@ -1026,7 +1030,7 @@ class MeilisearchEngineTest extends TestCase
         $index = Double::for(Indexes::class)->strict();
         $client->expects('index')->with('users_write')->returns($index);
         $index->expects('deleteDocuments')
-            ->with(['filter' => [['visibility=true', 'visibility=false'], 'status="active" AND tenant_id=42']])
+            ->with(['filter' => [['visibility=true', 'visibility=false'], 'status="active" AND archived_at IS NULL AND tenant_id=42']])
             ->returns(['taskUid' => 123]);
         $client->expects('getTask')
             ->with(123)
@@ -1043,7 +1047,8 @@ class MeilisearchEngineTest extends TestCase
         $model->expects('searchableAs')->never();
         $builder = (new Builder($model, ''))
             ->options(['filter' => [['visibility=true', 'visibility=false']]])
-            ->where('status', 'active');
+            ->where('status', 'active')
+            ->where('archived_at', null);
 
         Scout::prepareBuilderUsing(function (Builder $givenBuilder, Engine $givenEngine) use ($builder, $engine): void {
             $this->assertSame($builder, $givenBuilder);
@@ -1109,6 +1114,17 @@ class MeilisearchEngineTest extends TestCase
         $builder = (new Builder($model, ''))->where('tenant_id', 42);
 
         (new MeilisearchEngine($client))->deleteByFilter($builder);
+    }
+
+    public function testDeleteByFilterRejectsNonFiniteComparisons(): void
+    {
+        $engine = new MeilisearchEngine(Double::for(Client::class)->strict());
+        $builder = (new Builder(new MeilisearchTestSearchableModel, ''))->within('products')->where('price', '<', INF);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Meilisearch and Typesense filters require finite floats.');
+
+        $engine->deleteByFilter($builder);
     }
 
     public function testDeleteByFilterRejectsAnEmptyFilterBeforeIo(): void

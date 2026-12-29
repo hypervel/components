@@ -1358,6 +1358,8 @@ $orders = Order::search('Star Trek')->raw();
 
 To sort on a sortable field, call `orderBy('created_at', 'desc')` before `get()`. The direction accepts `asc` (default) or `desc`, case-insensitively. Any other direction throws `InvalidArgumentException`.
 
+Use `take($limit)` for unpaginated results. `take(0)` requests no hits. Negative limits throw `InvalidArgumentException`.
+
 <a name="custom-indexes"></a>
 #### Custom Indexes
 
@@ -1380,7 +1382,7 @@ use App\Models\Order;
 $orders = Order::search('Star Trek')->where('user_id', 1)->get();
 ```
 
-You may also use the `=`, `!=`, `<`, `>`, `>=`, `<=` comparison operators to build more advanced queries:
+`where()` accepts only `=`, `!=`, `<`, `>`, `>=` and `<=`. For null checks, use `=` or `!=`. Typesense does not accept null filter values. Meilisearch and Typesense reject non-finite floats.
 
 ```php
 Order::search('Star Trek')
@@ -1409,7 +1411,7 @@ $orders = Order::search('Star Trek')->whereNotIn(
 )->get();
 ```
 
-Scout combines repeated `whereIn()` and `whereNotIn()` calls with AND, even on the same field. Different tags on one record can satisfy separate `whereIn()` clauses.
+Both list methods reject null entries. Scout combines repeated `whereIn()` and `whereNotIn()` calls with AND, even on the same field. Different tags on one record can satisfy separate `whereIn()` clauses.
 
 > [!WARNING]
 > If your application is using Meilisearch, you must configure your application's [filterable attributes](#meilisearch-index-settings) before utilizing Scout's "where" clauses.

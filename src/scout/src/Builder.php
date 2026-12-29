@@ -29,6 +29,7 @@ use InvalidArgumentException;
 
 use function call_user_func;
 use function func_num_args;
+use function in_array;
 use function max;
 use function strtolower;
 use function trim;
@@ -184,13 +185,19 @@ class Builder
      */
     public function where(string $field, mixed $operator, mixed $value = null): static
     {
-        /** @var string $selectedOperator */
-        $selectedOperator = func_num_args() === 2 ? '=' : $operator;
+        if (func_num_args() === 2) {
+            $value = $operator;
+            $operator = '=';
+        } elseif (! in_array($operator, ['=', '!=', '<', '<=', '>', '>='], true)) {
+            throw new InvalidArgumentException('Scout filter operator must be =, !=, <, <=, > or >=.');
+        } elseif ($value === null && $operator !== '=' && $operator !== '!=') {
+            throw new InvalidArgumentException('Only = and != can compare a Scout field with null.');
+        }
 
         $this->wheres[] = [
             'field' => $field,
-            'operator' => $selectedOperator,
-            'value' => func_num_args() === 2 ? $operator : $value,
+            'operator' => $operator,
+            'value' => $value,
         ];
 
         return $this;
@@ -204,11 +211,7 @@ class Builder
      */
     public function whereIn(string $field, array|Arrayable $values): static
     {
-        if ($values instanceof Arrayable) {
-            $values = $values->toArray();
-        }
-
-        $this->whereIns[] = ['field' => $field, 'values' => $values];
+        $this->whereIns[] = ['field' => $field, 'values' => $this->normalizeFilterValues($values)];
 
         return $this;
     }
@@ -221,13 +224,26 @@ class Builder
      */
     public function whereNotIn(string $field, array|Arrayable $values): static
     {
+        $this->whereNotIns[] = ['field' => $field, 'values' => $this->normalizeFilterValues($values)];
+
+        return $this;
+    }
+
+    /**
+     * @param array<mixed>|Arrayable $values
+     * @return array<mixed>
+     */
+    private function normalizeFilterValues(array|Arrayable $values): array
+    {
         if ($values instanceof Arrayable) {
             $values = $values->toArray();
         }
 
-        $this->whereNotIns[] = ['field' => $field, 'values' => $values];
+        if (in_array(null, $values, true)) {
+            throw new InvalidArgumentException('Scout whereIn() and whereNotIn() lists cannot contain null.');
+        }
 
-        return $this;
+        return $values;
     }
 
     /**
@@ -268,6 +284,10 @@ class Builder
      */
     public function take(int $limit): static
     {
+        if ($limit < 0) {
+            throw new InvalidArgumentException('Scout search limits must be zero or greater.');
+        }
+
         $this->limit = $limit;
 
         return $this;

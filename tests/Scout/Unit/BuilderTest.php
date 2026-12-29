@@ -91,6 +91,21 @@ class BuilderTest extends TestCase
         ], $builder->wheres);
     }
 
+    public function testUnsupportedComparisonOperatorIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Scout filter operator must be =, !=, <, <=, > or >=.');
+
+        (new Builder(new SearchableModel, ''))->where('ranking', '<>', 1);
+    }
+
+    public function testWhereRejectsOrderingAgainstNull(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Builder(new SearchableModel, ''))->where('archived_at', '>', null);
+    }
+
     public function testWhereInAddsConstraint(): void
     {
         $model = Double::for(Model::class)->strict();
@@ -113,6 +128,20 @@ class BuilderTest extends TestCase
         $this->assertSame([['field' => 'id', 'values' => [4, 5, 6]]], $builder->whereNotIns);
     }
 
+    public function testWhereInRejectsNullInACollection(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Builder(new SearchableModel, ''))->whereIn('status', new Collection(['draft', null]));
+    }
+
+    public function testWhereNotInRejectsNullInAnArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Builder(new SearchableModel, ''))->whereNotIn('id', [1, null]);
+    }
+
     public function testWithinSetsCustomIndex(): void
     {
         $model = Double::for(Model::class)->strict();
@@ -133,6 +162,13 @@ class BuilderTest extends TestCase
 
         $this->assertSame($builder, $result);
         $this->assertSame(100, $builder->limit);
+    }
+
+    public function testTakeRejectsNegativeLimits(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Builder(new SearchableModel, ''))->take(-1);
     }
 
     public function testOrderByAddsOrder(): void
