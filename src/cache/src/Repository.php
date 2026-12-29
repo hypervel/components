@@ -229,9 +229,10 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function pull(UnitEnum|string $key, mixed $default = null): mixed
     {
-        return tap($this->get($key, $default), function () use ($key) {
-            $this->forget($key);
-        });
+        $value = $this->get($key);
+        $this->forget($key);
+
+        return $value ?? value($default);
     }
 
     /**
@@ -271,10 +272,11 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             return $value;
         }
 
-        // Use the filtered value for numeric Stringables; casting the object directly fails.
-        $integer = is_float($value)
-            ? Number::tryConvertFloatToInteger($value)
-            : filter_var($value, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+        $integer = match (true) {
+            is_float($value) => Number::tryConvertFloatToInteger($value),
+            is_bool($value) => null,
+            default => filter_var($value, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE),
+        };
 
         if ($integer !== null) {
             return $integer;
@@ -301,8 +303,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             return $value;
         }
 
-        // Return the filtered value: a numeric Stringable passes the filter, but casting it to float fails.
-        if (($float = filter_var($value, FILTER_VALIDATE_FLOAT)) !== false) {
+        if (! is_bool($value) && ($float = filter_var($value, FILTER_VALIDATE_FLOAT)) !== false) {
             return $float;
         }
 
@@ -658,7 +659,11 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
     ): mixed {
-        return $this->rememberWithWarmth($key, $ttl, $callback)[0];
+        $value = $this->getRawForRemember($key);
+
+        return $value === null
+            ? $this->fill($key, $ttl, $callback)
+            : StoredValue::unwrap($value);
     }
 
     /**
@@ -677,19 +682,31 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     ): array {
         $value = $this->getRawForRemember($key);
 
-        if (! is_null($value)) {
-            // Cached null sentinels are hits and remain internal to the repository.
-            return [StoredValue::unwrap($value), true];
-        }
+        return $value === null
+            ? [$this->fill($key, $ttl, $callback), false]
+            : [StoredValue::unwrap($value), true];
+    }
 
-        // rememberNullable wraps null in a sentinel before it reaches this boundary.
+    /**
+     * @template TCacheValue
+     *
+     * @param null|(Closure(TCacheValue): (null|DateInterval|DateTimeInterface|int))|DateInterval|DateTimeInterface|int $ttl
+     * @param Closure(): TCacheValue $callback
+     * @return TCacheValue
+     */
+    private function fill(
+        UnitEnum|string $key,
+        Closure|DateInterval|DateTimeInterface|int|null $ttl,
+        Closure $callback,
+        bool $cacheNull = false,
+    ): mixed {
         $value = $callback();
 
-        if ($value !== null) {
-            $this->put($key, $value, value($ttl, $value));
+        if ($value !== null || $cacheNull) {
+            $this->put($key, $value ?? StoredValue::NULL_SENTINEL, $ttl instanceof Closure ? $ttl($value) : $ttl);
         }
 
-        return [StoredValue::unwrap($value), false];
+        return $value;
     }
 
     /**
@@ -701,23 +718,25 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     }
 
     /**
-     * Get an item from the cache, or execute the given Closure and store the result.
-     *
-     * Unlike remember(), a null return from $callback is stored (as the internal
-     * StoredValue::NULL_SENTINEL marker) and returned as null on subsequent calls rather
-     * than triggering re-execution. Public accessors (get, many, pull, has, etc.)
-     * unwrap the sentinel automatically — callers never see it.
+     * Cache the loader result even when it is null.
      *
      * @template TCacheValue
      *
+     * @param null|(Closure(TCacheValue): (null|DateInterval|DateTimeInterface|int))|DateInterval|DateTimeInterface|int $ttl
      * @param Closure(): TCacheValue $callback
      *
      * @return TCacheValue
      */
-    public function rememberNullable(UnitEnum|string $key, DateInterval|DateTimeInterface|int|null $ttl, Closure $callback): mixed
-    {
-        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
-        return $this->remember($key, $ttl, fn () => $callback() ?? StoredValue::NULL_SENTINEL);
+    public function rememberNullable(
+        UnitEnum|string $key,
+        Closure|DateInterval|DateTimeInterface|int|null $ttl,
+        Closure $callback,
+    ): mixed {
+        $value = $this->getRawForRemember($key);
+
+        return $value === null
+            ? $this->fill($key, $ttl, $callback, cacheNull: true)
+            : StoredValue::unwrap($value);
     }
 
     /**
@@ -763,7 +782,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     {
         $value = $this->getRawForRemember($key);
 
-        if (! is_null($value)) {
+        if ($value !== null) {
             return StoredValue::unwrap($value);
         }
 
@@ -773,16 +792,11 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
             $this->forever($key, $value);
         }
 
-        return StoredValue::unwrap($value);
+        return $value;
     }
 
     /**
-     * Get an item from the cache, or execute the given Closure and store the result forever.
-     *
-     * Unlike rememberForever(), a null return from $callback is stored (as the
-     * internal StoredValue::NULL_SENTINEL marker) and returned as null on subsequent
-     * calls rather than triggering re-execution. Public accessors unwrap the
-     * sentinel automatically.
+     * Cache the loader result indefinitely, including null.
      *
      * @template TCacheValue
      *
@@ -792,8 +806,16 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     public function rememberForeverNullable(UnitEnum|string $key, Closure $callback): mixed
     {
-        // @phpstan-ignore return.type (the underlying method unwraps the internal null marker)
-        return $this->rememberForever($key, fn () => $callback() ?? StoredValue::NULL_SENTINEL);
+        $value = $this->getRawForRemember($key);
+
+        if ($value !== null) {
+            return StoredValue::unwrap($value);
+        }
+
+        $value = $callback();
+        $this->forever($key, $value ?? StoredValue::NULL_SENTINEL);
+
+        return $value;
     }
 
     /**

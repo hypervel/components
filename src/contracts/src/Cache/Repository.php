@@ -221,10 +221,15 @@ interface Repository extends CacheInterface, LockProvider
      *
      * @template TCacheValue
      *
+     * @param null|(Closure(TCacheValue): (null|DateInterval|DateTimeInterface|int))|DateInterval|DateTimeInterface|int $ttl
      * @param Closure(): TCacheValue $callback
      * @return TCacheValue
      */
-    public function rememberNullable(UnitEnum|string $key, DateInterval|DateTimeInterface|int|null $ttl, Closure $callback): mixed;
+    public function rememberNullable(
+        UnitEnum|string $key,
+        Closure|DateInterval|DateTimeInterface|int|null $ttl,
+        Closure $callback,
+    ): mixed;
 
     /**
      * Get an item from the cache, or execute the given Closure and store the result forever.

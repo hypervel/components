@@ -61,7 +61,7 @@ use Mockery\MockInterface;
  * @method static TCacheValue remember<TCacheValue>(\UnitEnum|string $key, \Closure|\DateInterval|\DateTimeInterface|int|null $ttl, (\Closure(): TCacheValue) $callback)
  * @method static TCacheValue rememberForever<TCacheValue>(\UnitEnum|string $key, (\Closure(): TCacheValue) $callback)
  * @method static TCacheValue rememberForeverNullable<TCacheValue>(\UnitEnum|string $key, (\Closure(): TCacheValue) $callback)
- * @method static TCacheValue rememberNullable<TCacheValue>(\UnitEnum|string $key, \DateInterval|\DateTimeInterface|int|null $ttl, (\Closure(): TCacheValue) $callback)
+ * @method static TCacheValue rememberNullable<TCacheValue>(\UnitEnum|string $key, null|\Closure(TCacheValue): (null|\DateInterval|\DateTimeInterface|int)|\DateInterval|\DateTimeInterface|int $ttl, (\Closure(): TCacheValue) $callback)
  * @method static array{TCacheValue, bool} rememberWithWarmth<TCacheValue>(\UnitEnum|string $key, \Closure|\DateInterval|\DateTimeInterface|int|null $ttl, (\Closure(): TCacheValue) $callback)
  * @method static \Hypervel\Contracts\Cache\Lock restoreLock(string $name, string $owner)
  * @method static TCacheValue sear<TCacheValue>(\UnitEnum|string $key, (\Closure(): TCacheValue) $callback)

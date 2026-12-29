@@ -425,7 +425,7 @@ $active = Cache::boolean('user:active', false);
 $settings = Cache::array('user:settings', []);
 ```
 
-Like `get`, these methods accept a default value or a closure that returns the default when the item is missing. An `InvalidArgumentException` is thrown if the retrieved value has an incompatible type, or if the item is missing and no suitable default is provided. The `integer` and `float` methods also accept numeric strings that represent valid integer or float values, respectively.
+Supply a default or a closure for a miss. An incompatible value or a miss without a suitable default throws `InvalidArgumentException`. `integer()` and `float()` accept numeric strings of the requested type and reject booleans.
 
 <a name="determining-item-existence"></a>
 #### Determining Item Existence
@@ -475,7 +475,7 @@ $value = Cache::remember('users', $seconds, function () {
 });
 ```
 
-If the item does not exist in the cache, the closure passed to the `remember` method will be executed and its result will be placed in the cache.
+Pass a TTL closure to `remember()`, `rememberWithWarmth()` or [`rememberNullable()`](#negative-caching) to set expiry from the loader result. Cache hits skip the closure. Only `rememberNullable()` passes it a null result.
 
 If you need to know whether the item was retrieved from the cache instead of by executing the given closure, you may use the `rememberWithWarmth` method. This method returns an array containing the cached value and a boolean indicating whether the item was "warm", meaning it was retrieved from the cache and not resolved from the closure:
 
@@ -499,6 +499,16 @@ $value = Cache::rememberForever('users', function () {
 When a loader returns `null`, `remember()`, `rememberWithWarmth()`, `rememberForever()` and `staleWhileRevalidate()` skip the write. The next lookup runs the loader again.
 
 To cache a missing result, use `rememberNullable()`, `rememberForeverNullable()` or `staleWhileRevalidateNullable()`. All `remember` methods count a cached null as a hit. Both refresh methods serve a fresh cached null from `staleWhileRevalidateNullable()` without calling the loader. `get()` returns the default and `has()` returns false.
+
+Give missing results a shorter lifetime so new records appear sooner. Here `$cache` is an injected `Hypervel\Contracts\Cache\Repository`.
+
+```php
+$name = $cache->rememberNullable(
+    key: "catalog:product:{$id}:name",
+    ttl: fn (?string $name): int => $name === null ? 30 : 3600,
+    callback: fn (): ?string => $catalog->productName($id),
+);
+```
 
 <a name="swr"></a>
 #### Stale While Revalidate
@@ -528,7 +538,7 @@ The refresh reads the full entry again under the lock. It skips a deleted or rep
 <a name="retrieve-delete"></a>
 #### Retrieve and Delete
 
-If you need to retrieve an item from the cache and then delete the item, you may use the `pull` method. Like the `get` method, `null` will be returned if the item does not exist in the cache:
+`pull()` reads and deletes in separate steps. Concurrent callers can read the same value. On a miss or cached null it returns the default, calling a default closure after deletion so a replacement survives.
 
 ```php
 $value = Cache::pull('key');

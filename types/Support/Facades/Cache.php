@@ -24,6 +24,7 @@ assertType('33', Cache::sear('cache', function (): int {
 assertType('36', Cache::remember('cache', CarbonImmutable::now(), function (): int {
     return 36;
 }));
+assertType('null', Cache::rememberNullable('cache', fn (null $value): int => 10, fn () => null));
 assertType('array{36, bool}', Cache::rememberWithWarmth('cache', CarbonImmutable::now(), function (): int {
     return 36;
 }));

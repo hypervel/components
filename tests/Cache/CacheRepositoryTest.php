@@ -253,6 +253,23 @@ class CacheRepositoryTest extends TestCase
         $this->assertFalse($repo->missing('bar'));
     }
 
+    public function testPullDeletesStoredNullBeforeTheDefaultWritesAReplacement(): void
+    {
+        $store = new ArrayStore;
+        $repository = new Repository($store);
+        $repository->put('key', null, 60);
+
+        $result = $repository->pull('key', function () use ($store, $repository): string {
+            $this->assertArrayNotHasKey('key', $store->all());
+            $repository->put('key', 'replacement', 60);
+
+            return 'default';
+        });
+
+        $this->assertSame('default', $result);
+        $this->assertSame('replacement', $repository->get('key'));
+    }
+
     public function testRememberMethodCallsPutAndReturnsDefault(): void
     {
         $repo = $this->getRepository();
@@ -513,7 +530,7 @@ class CacheRepositoryTest extends TestCase
         $repo->getStore()->expects('get')->with('foo')->returns(null);
         $repo->getStore()->expects('put')->with('foo', StoredValue::NULL_SENTINEL, 10);
 
-        $result = $repo->rememberNullable('foo', 10, fn () => null);
+        $result = $repo->rememberNullable('foo', fn (null $value): int => 10, fn () => null);
 
         $this->assertNull($result);
     }
@@ -1530,7 +1547,8 @@ class CacheRepositoryTest extends TestCase
 
     #[TestWith([['bar'], 'array'])]
     #[TestWith([434.99999999999994, 'double'])]
-    public function testIntegerTypedGetterThrowsExceptionForNonInteger(array|float $value, string $type): void
+    #[TestWith([true, 'boolean'])]
+    public function testIntegerTypedGetterThrowsExceptionForNonInteger(array|bool|float $value, string $type): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains("Cache value for key [foo] must be an integer, {$type} given.");
@@ -1591,13 +1609,15 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame(1.5, $repo->float('foo'));
     }
 
-    public function testFloatTypedGetterThrowsExceptionForNonFloat(): void
+    #[TestWith([['bar'], 'array'])]
+    #[TestWith([true, 'boolean'])]
+    public function testFloatTypedGetterThrowsExceptionForNonFloat(array|bool $value, string $type): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('Cache value for key [foo] must be a float, array given.');
+        $this->expectExceptionMessageIsOrContains("Cache value for key [foo] must be a float, {$type} given.");
 
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('foo')->returns(['bar']);
+        $repo->getStore()->expects('get')->with('foo')->returns($value);
 
         $repo->float('foo');
     }
