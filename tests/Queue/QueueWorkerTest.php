@@ -618,7 +618,11 @@ class QueueWorkerTest extends TestCase
     {
         $worker = $this->signalWorker();
 
-        Coroutine::create(fn () => posix_kill(getmypid(), $signal));
+        Coroutine::create(function () use ($signal) {
+            // Yield first, so the daemon registers its handlers before the signal is sent.
+            Coroutine::sleep(0.05);
+            posix_kill(getmypid(), $signal);
+        });
 
         // The time limit only keeps the test from hanging when the signal is lost.
         $status = $worker->daemon('default', 'queue', $this->workerOptions(['maxTime' => 5]));
@@ -640,6 +644,7 @@ class QueueWorkerTest extends TestCase
         $worker = $this->signalWorker();
 
         Coroutine::create(function () use ($worker, &$paused, &$continued) {
+            Coroutine::sleep(0.05);
             posix_kill(getmypid(), SIGUSR2);
             $this->waitUntil(fn () => $worker->paused);
             $paused = $worker->paused;
