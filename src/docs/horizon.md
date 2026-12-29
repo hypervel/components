@@ -347,6 +347,8 @@ class ProcessPodcast implements ShouldQueue, Silenced
 
 Each supervisor can process one or more queues. Horizon allows you to choose from three worker balancing strategies: `auto`, `simple`, and `false`.
 
+Each supervisor counts its own workers. After a crash or a restart with `fast_termination` enabled, old workers can still be running when replacements start. Allow for this overlap when budgeting memory.
+
 <a name="concurrency"></a>
 ### Concurrency
 

@@ -40,6 +40,15 @@ function locks(CommandMutex $commands, Command $command, ?CacheEventMutex $event
     $commands->acquire($command)?->release();
 }
 
+namespace HorizonConsumer;
+
+use Hypervel\Horizon\Supervisor;
+
+function countWorkers(Supervisor $supervisor): int
+{
+    return $supervisor->totalSystemProcessCount();
+}
+
 namespace QueueConsumer;
 
 use Hypervel\Queue\Middleware\WithoutOverlapping;

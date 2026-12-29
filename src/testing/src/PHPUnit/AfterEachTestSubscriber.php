@@ -474,7 +474,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Horizon\Horizon::class);
         $this->callIfLoaded(\Hypervel\Horizon\MasterSupervisor::class);
         $this->callIfLoaded(\Hypervel\Horizon\SupervisorCommandString::class);
-        $this->callIfLoaded(\Hypervel\Horizon\SystemProcessCounter::class);
         $this->callIfLoaded(\Hypervel\Horizon\WorkerCommandString::class);
     }
 

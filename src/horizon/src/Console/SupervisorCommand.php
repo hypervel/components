@@ -10,8 +10,7 @@ use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorFactory;
 use Hypervel\Horizon\SupervisorOptions;
 
-use function floor;
-use function max;
+use function intdiv;
 use function proc_nice;
 
 class SupervisorCommand extends Command
@@ -90,13 +89,8 @@ class SupervisorCommand extends Command
 
         $supervisor->working = ! $this->option('paused');
 
-        $minProcess = (int) $this->option('min-processes');
-        $maxProcess = (int) $this->option('max-processes');
-        $balancedWorkerCount = (int) floor(($minProcess + $maxProcess) / 2);
-        $supervisor->scale(max(
-            0,
-            $balancedWorkerCount - $supervisor->totalSystemProcessCount()
-        ));
+        $options = $supervisor->options;
+        $supervisor->scale(intdiv($options->minProcesses + $options->maxProcesses, 2));
 
         return $supervisor->monitor();
     }
