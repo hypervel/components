@@ -9,17 +9,15 @@ use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Firebase\JWT\SignatureInvalidException;
 use Hypervel\Socialite\Two\AbstractProvider;
+use Hypervel\Support\Number;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 use UnexpectedValueException;
 
 use function compact;
-use function ctype_digit;
 use function explode;
-use function filter_var;
 use function is_array;
 use function json_decode;
-use function ltrim;
 use function min;
 use function str_contains;
 use function strtolower;
@@ -154,16 +152,9 @@ trait InteractsWithJwks
                     continue;
                 }
 
-                $value = trim($value);
+                $seconds = Number::tryParseNonNegativeInteger(trim($value));
 
-                if (! ctype_digit($value)) {
-                    continue;
-                }
-
-                $normalized = ltrim($value, '0');
-                $seconds = filter_var($normalized === '' ? '0' : $normalized, FILTER_VALIDATE_INT);
-
-                if ($seconds === false || $seconds > PHP_INT_MAX - $now) {
+                if ($seconds === null || $seconds > PHP_INT_MAX - $now) {
                     continue;
                 }
 

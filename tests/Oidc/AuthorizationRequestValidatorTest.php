@@ -40,9 +40,11 @@ class AuthorizationRequestValidatorTest extends TestCase
 
         $request = $validator->validate([
             'redirect_uri' => 'https://app.example/callback',
+            'max_age' => '0060',
             'acr_values' => 'urn:example:password',
             'claims' => '{"id_token":{"acr":{"essential":true,"values":["urn:example:mfa"]}}}',
         ], $client);
+        $this->assertSame(60, $request['max_age']);
         $this->assertSame(['urn:example:mfa'], $request['acr_values']);
         $this->assertTrue($request['claims']['id_token']['acr']['essential']);
 
@@ -56,6 +58,7 @@ class AuthorizationRequestValidatorTest extends TestCase
     }
 
     #[TestWith([['max_age' => '-1'], 'invalid_request'])]
+    #[TestWith([['max_age' => 60], 'invalid_request'])]
     #[TestWith([['max_age' => '1.5'], 'invalid_request'])]
     #[TestWith([['max_age' => '99999999999999999999999999'], 'invalid_request'])]
     #[TestWith([['nonce' => ['array']], 'invalid_request'])]
