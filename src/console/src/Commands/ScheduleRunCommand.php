@@ -271,24 +271,7 @@ class ScheduleRunCommand extends Command
                     continue;
                 }
 
-                $this->runTaskInCoroutine(function () use ($event, $paused): void {
-                    if ($paused && ! $event->runsWhenPaused()) {
-                        $event->lastChecked = Date::now();
-                        $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::Paused);
-
-                        return;
-                    }
-
-                    if (! $event->filtersPass($this->hypervel)) {
-                        $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::ConditionNotMet);
-
-                        return;
-                    }
-
-                    $this->runScheduledEvent($event, $this->startedAt);
-
-                    $this->eventsRan = true;
-                });
+                $this->evaluateEvent($event, $this->startedAt, $paused);
             }
 
             Sleep::usleep(100_000);
@@ -332,25 +315,25 @@ class ScheduleRunCommand extends Command
                 continue;
             }
 
-            $this->runTaskInCoroutine(function () use ($event, $startedAt, $paused): void {
-                if ($paused && ! $event->runsWhenPaused()) {
-                    $event->lastChecked = Date::now();
-                    $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::Paused);
-
-                    return;
-                }
-
-                if (! $event->filtersPass($this->hypervel)) {
-                    $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::ConditionNotMet);
-
-                    return;
-                }
-
-                $this->runScheduledEvent($event, $startedAt);
-
-                $this->eventsRan = true;
-            });
+            $this->evaluateEvent($event, $startedAt, $paused);
         }
+    }
+
+    private function evaluateEvent(Event $event, CarbonInterface $startedAt, bool $paused): void
+    {
+        $this->runTaskInCoroutine(function () use ($event, $startedAt, $paused): void {
+            if ($paused && ! $event->runsWhenPaused()) {
+                $event->lastChecked = Date::now();
+                $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::Paused);
+            } elseif (! $event->filtersPass($this->hypervel)) {
+                $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::ConditionNotMet);
+            } elseif ($event->hasOverlapLock()) {
+                $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::Overlapping);
+            } else {
+                $this->runScheduledEvent($event, $startedAt);
+                $this->eventsRan = true;
+            }
+        });
     }
 
     /**

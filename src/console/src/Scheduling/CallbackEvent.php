@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Scheduling;
 
+use Closure;
 use DateTimeZone;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\Unsupported;
+use Hypervel\Support\Str;
 use LogicException;
+use ReflectionFunction;
 use RuntimeException;
 use Throwable;
 
+use function is_array;
 use function is_object;
 use function is_string;
 use function spl_object_id;
+use function sprintf;
 
 class CallbackEvent extends Event
 {
@@ -185,11 +190,37 @@ class CallbackEvent extends Event
      */
     public function getSummaryForDisplay(): string
     {
-        if (is_string($this->description)) {
-            return $this->description;
+        return $this->displayDescription() ?? (is_string($this->callback) ? $this->callback : 'Callback');
+    }
+
+    public function getSummaryForListing(string $basePath): string
+    {
+        $description = $this->displayDescription();
+        if ($description !== null) {
+            return $description;
         }
 
-        return is_string($this->callback) ? $this->callback : 'Callback';
+        $callback = $this->callback;
+
+        if ($callback instanceof Closure) {
+            $function = new ReflectionFunction($callback);
+
+            return sprintf(
+                'Closure at: %s:%s',
+                Str::replaceStart($basePath . DIRECTORY_SEPARATOR, '', $function->getFileName() ?: ''),
+                $function->getStartLine()
+            );
+        }
+
+        if (is_array($callback)) {
+            [$target, $method] = $callback;
+
+            return sprintf('Closure at: %s::%s', is_string($target) ? $target : $target::class, $method);
+        }
+
+        return is_object($callback)
+            ? sprintf('Closure at: %s::__invoke', $callback::class)
+            : $this->getSummaryForDisplay();
     }
 
     protected function mutexIdentity(): string

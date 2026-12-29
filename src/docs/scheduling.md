@@ -359,7 +359,7 @@ Schedule::command('emails:send')->withoutOverlapping();
 
 In this example, the `emails:send` [Artisan command](/docs/{{version}}/artisan) will be run every minute if it is not already running. The `withoutOverlapping` method is especially useful if you have tasks that vary drastically in their execution time, preventing you from predicting exactly how long a given task will take.
 
-If needed, you may specify how many minutes must pass before the "without overlapping" lock expires. By default, the lock will expire after 24 hours:
+Set the lock lifetime with `withoutOverlapping()` in positive whole minutes. The default is 1440 minutes (24 hours).
 
 ```php
 Schedule::command('emails:send')->withoutOverlapping(10);
@@ -793,7 +793,7 @@ Hypervel dispatches a variety of [events](/docs/{{version}}/events) during the s
 
 </div>
 
-The `ScheduledTaskSkipped` event's `reason` property identifies why a task was skipped using the `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` enum: `Paused`, `ConditionNotMet`, or `RanOnAnotherServer`. You may use `$event->reason?->value` when logging the reason.
+Read `ScheduledTaskSkipped::$reason` as a `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` (`Paused`, `ConditionNotMet`, `Overlapping` or `RanOnAnotherServer`). The scheduler evaluates `when()` and `skip()` before checking the overlap lock. If another run acquires the lock after that check, `ScheduledTaskFinished` reports the skip through `$event->task->wasSkippedDueToOverlapping()`.
 
 The `ScheduledTaskFailed` event's `runtime` property contains the elapsed execution time in seconds, or `null` when the runtime is unavailable. A failure before the task runs, such as an exception thrown by a `ScheduledTaskStarting` listener, dispatches `ScheduledTaskFailed` without a runtime and still stops `schedule:run`.
 

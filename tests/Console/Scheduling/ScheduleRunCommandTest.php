@@ -1039,6 +1039,24 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertSame([], $this->dispatched);
     }
 
+    public function testOverlapSkipsBeforeStartingAndRespectsTheRepeatInterval(): void
+    {
+        CarbonImmutable::setTestNow('2026-05-28 12:34:00');
+        $mutex = Double::for(EventMutex::class)->strict();
+        $mutex->expects('exists')->returns(true);
+        $event = (new Event($mutex, 'reports:send'))->everyTenSeconds()->withoutOverlapping()->onOneServer();
+
+        $command = $this->makeCommand();
+        $this->invokeRunEvents($command, [$event]);
+        $this->invokeRunEvents($command, [$event]);
+
+        $this->assertCount(1, $this->dispatched);
+        $this->assertInstanceOf(ScheduledTaskSkipped::class, $this->dispatched[0]);
+        $this->assertSame(ScheduledTaskSkipReason::Overlapping, $this->dispatched[0]->reason);
+        $this->travel(10)->seconds();
+        $this->assertTrue($event->shouldRepeatNow());
+    }
+
     public function testPausedTaskIsSkippedWithoutRunningFilters(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();

@@ -45,8 +45,9 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
 
         $this->getScheduler()->call(function (): void {
         })->name('send-report')->hourly();
-        $this->getScheduler()->call(function (): void {
-        })->name('every-minute')->everyMinute();
+        $this->getScheduler()->name('every-minute')->withoutOverlapping(60)->group(function (Schedule $schedule): void {
+            $schedule->call(static fn () => null)->everyMinute()->withoutOverlapping(120);
+        });
 
         // Hypervel only dispatches `CommandStarting` outside of unit tests
         $this->startCommand('schedule:run');

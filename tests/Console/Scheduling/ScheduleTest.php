@@ -511,6 +511,7 @@ class ScheduleTest extends TestCase
 
         $this->assertNull($event->description);
         $this->assertSame('foo:undescribed', $event->getSummaryForDisplay());
+        $this->assertSame('foo:undescribed', $event->name('')->getSummaryForDisplay());
     }
 
     public function testUndescribedCommandKeepsPendingGroupDescription(): void

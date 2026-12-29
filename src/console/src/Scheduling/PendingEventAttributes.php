@@ -59,24 +59,6 @@ class PendingEventAttributes
     }
 
     /**
-     * Do not allow the event to overlap each other.
-     *
-     * The expiration time of the underlying cache lock may be specified in minutes.
-     *
-     * @return $this
-     */
-    public function withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true): static
-    {
-        $this->withoutOverlapping = true;
-
-        $this->expiresAt = $expiresAt;
-
-        $this->releaseOnTerminationSignals = $releaseOnTerminationSignals;
-
-        return $this;
-    }
-
-    /**
      * Merge the current attributes into the given event.
      */
     public function mergeAttributes(Event $event): void

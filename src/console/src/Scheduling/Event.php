@@ -218,6 +218,11 @@ class Event
         return null;
     }
 
+    public function hasOverlapLock(): bool
+    {
+        return $this->usesOverlapMutex() && $this->mutex->exists($this);
+    }
+
     protected function usesOverlapMutex(): bool
     {
         return $this->withoutOverlapping;
@@ -414,6 +419,11 @@ class Event
             || in_array($environment, $this->environments);
     }
 
+    public function hasConditions(): bool
+    {
+        return $this->filters !== [] || $this->rejects !== [];
+    }
+
     /**
      * Determine if the filters pass for the event.
      */
@@ -591,11 +601,7 @@ class Event
      */
     protected function getEmailSubject(): string
     {
-        if ($this->description !== null && $this->description !== '') {
-            return $this->description;
-        }
-
-        return "Scheduled Job Output For [{$this->command}]";
+        return $this->displayDescription() ?? "Scheduled Job Output For [{$this->command}]";
     }
 
     /**
@@ -891,12 +897,13 @@ class Event
      */
     public function getSummaryForDisplay(): string
     {
-        if (is_string($this->description)) {
-            return $this->description;
-        }
-
         // @phpstan-ignore return.type (only callback events have no command, and they override this method)
-        return $this->command;
+        return $this->displayDescription() ?? $this->command;
+    }
+
+    protected function displayDescription(): ?string
+    {
+        return $this->description === '' ? null : $this->description;
     }
 
     /**
