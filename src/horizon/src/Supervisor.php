@@ -397,14 +397,6 @@ class Supervisor implements Pausable, Restartable, Terminable
     }
 
     /**
-     * Get the total active process count by asking the OS.
-     */
-    public function totalSystemProcessCount(): int
-    {
-        return app(SystemProcessCounter::class)->get($this->name);
-    }
-
-    /**
      * Get the process ID for this supervisor.
      */
     public function pid(): int

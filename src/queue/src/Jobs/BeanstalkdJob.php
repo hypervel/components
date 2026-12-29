@@ -13,6 +13,8 @@ use Pheanstalk\Values\Job as PheanstalkJob;
 use RuntimeException;
 use Throwable;
 
+use function max;
+
 /**
  * Keep the reserving Pheanstalk connection pinned until the backend's terminal
  * release, bury, or delete command has completed.
@@ -49,7 +51,7 @@ class BeanstalkdJob extends Job
         $priority = Pheanstalk::DEFAULT_PRIORITY;
 
         try {
-            $this->getPheanstalk()->release($this->job, $priority, $delay);
+            $this->getPheanstalk()->release($this->job, $priority, max(0, $delay));
         } catch (Throwable $exception) {
             $this->discardPoolLeaseAfterFailure($exception);
         }

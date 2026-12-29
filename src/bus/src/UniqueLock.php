@@ -8,6 +8,7 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Traits\ReadsClassAttributes;
+use InvalidArgumentException;
 
 use function hash;
 use function method_exists;
@@ -78,6 +79,10 @@ class UniqueLock
         $uniqueFor = method_exists($job, 'uniqueFor')
             ? ($job->uniqueFor() ?? 0)
             : ($this->getAttributeValue($job, UniqueFor::class, 'uniqueFor') ?? 0);
+
+        if ($uniqueFor < 0) {
+            throw new InvalidArgumentException('The unique job lock lifetime cannot be negative.');
+        }
 
         $cache = method_exists($job, 'uniqueVia')
             ? ($job->uniqueVia() ?? $this->cache)

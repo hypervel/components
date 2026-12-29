@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Console\Scheduling;
 
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Support\Attributes\BootOnly;
 
 class CacheEventMutex implements EventMutex, CacheAware
@@ -26,71 +25,26 @@ class CacheEventMutex implements EventMutex, CacheAware
     ) {
     }
 
-    /**
-     * Attempt to obtain an event mutex for the given event.
-     */
-    public function create(Event $event): bool
+    public function acquire(Event $event): ?Lock
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
+        $lock = $this->lock($event);
 
-        if ($this->shouldUseLocks($store)) {
-            return $store
-                ->lock($event->mutexName(), $event->expiresAt * 60)
-                ->acquire();
-        }
-
-        return $repository->add(
-            $event->mutexName(),
-            true,
-            $event->expiresAt * 60
-        );
+        return $lock->acquire() ? $lock : null;
     }
 
-    /**
-     * Determine if an event mutex exists for the given event.
-     */
     public function exists(Event $event): bool
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
-
-        if ($this->shouldUseLocks($store)) {
-            return $store
-                ->lock($event->mutexName(), $event->expiresAt * 60)
-                ->isLocked();
-        }
-
-        return $repository->has($event->mutexName());
+        return $this->lock($event)->isLocked();
     }
 
-    /**
-     * Clear the event mutex for the given event.
-     */
-    public function forget(Event $event): void
+    public function forceRelease(Event $event): void
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
-
-        if ($this->shouldUseLocks($store)) {
-            $store
-                ->lock($event->mutexName(), $event->expiresAt * 60)
-                ->forceRelease();
-
-            return;
-        }
-
-        $repository->forget($event->mutexName());
+        $this->lock($event)->forceRelease();
     }
 
-    /**
-     * Determine if the given store should use locks for cache event mutexes.
-     *
-     * @phpstan-assert-if-true LockProvider $store
-     */
-    protected function shouldUseLocks(Store $store): bool
+    private function lock(Event $event): Lock
     {
-        return $store instanceof LockProvider && $store->supportsLocks();
+        return $this->cache->store($this->store)->lock($event->mutexName(), $event->expiresAt * 60);
     }
 
     /**

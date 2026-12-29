@@ -16,10 +16,12 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
 use function time;
@@ -45,6 +47,28 @@ class DurationLimiterTest extends TestCase
 
         $this->assertTrue($result);
         $this->assertSame(4, $limiter->remaining);
+    }
+
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testNoCapacityDeniesEveryAttemptWithoutWaitingOrUsingRedis(int $limit): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $redis = Double::for(RedisProxy::class)->strict();
+        $limiter = new DurationLimiter($redis, 'empty', $limit, 60);
+
+        $this->assertTrue($limiter->tooManyAttempts());
+        $this->assertFalse($limiter->acquire());
+
+        $limiter = new DurationLimiter($redis, 'empty', $limit, 60);
+        $this->expectException(LimiterTimeoutException::class);
+        try {
+            $limiter->block(2);
+        } finally {
+            $this->assertSame(0, $limiter->remaining);
+            $this->assertGreaterThan(time(), $limiter->decaysAt);
+            Sleep::assertNeverSlept();
+        }
     }
 
     public function testAcquireUsesShaCachedEvalSignature(): void
@@ -152,6 +176,14 @@ class DurationLimiterTest extends TestCase
         );
 
         (new DurationLimiter($redis, 'test-key', 5, 60))->clear();
+    }
+
+    public function testBlockRejectsZeroPollingIntervalBeforeCheckingCapacity(): void
+    {
+        $limiter = new DurationLimiter($this->mockRedis(), 'empty', 0, 60);
+
+        $this->expectException(InvalidArgumentException::class);
+        $limiter->block(1, sleep: 0);
     }
 
     public function testBlockExecutesCallbackOnSuccess(): void

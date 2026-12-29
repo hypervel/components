@@ -256,6 +256,16 @@ class QueueBeanstalkdQueueTest extends TestCase
         $this->container->received('bound')->with('events')->times(6);
     }
 
+    public function testPastDelayPushesImmediatelyOntoBeanstalkd(): void
+    {
+        $this->setQueue('default', 60);
+        $pheanstalk = $this->queue->getPheanstalk();
+        $pheanstalk->expects('useTube')->with(Argument::type(TubeName::class));
+        $pheanstalk->expects('put')->with(Argument::type('string'), Pheanstalk::DEFAULT_PRIORITY, 0, Pheanstalk::DEFAULT_TTR);
+
+        $this->queue->later(-3, 'foo');
+    }
+
     public function testBulkRespectsDelayAttributeWhenPushingOntoBeanstalkd(): void
     {
         $this->setQueue('default', 60);

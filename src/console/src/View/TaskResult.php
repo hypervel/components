@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\View;
 
-enum TaskResult: int
+enum TaskResult
 {
-    case Success = 1;
-    case Failure = 2;
-    case Skipped = 3;
+    case Success;
+    case Failure;
+    case Skipped;
 }

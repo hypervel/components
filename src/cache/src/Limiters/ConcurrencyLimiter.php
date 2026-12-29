@@ -13,6 +13,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 use function array_map;
@@ -44,6 +45,10 @@ class ConcurrencyLimiter
         protected int $maxLocks,
         protected int $releaseAfter,
     ) {
+        if ($releaseAfter < 0) {
+            throw new InvalidArgumentException('The slot lifetime cannot be negative.');
+        }
+
         $this->slots = $maxLocks < 1
             ? []
             : array_map(fn (int $i): string => $name . $i, range(1, $maxLocks));
@@ -56,6 +61,14 @@ class ConcurrencyLimiter
      */
     public function acquire(int $timeout, int $sleep = 250): Lease
     {
+        if ($sleep < 1) {
+            throw new InvalidArgumentException('The polling interval must be at least one millisecond.');
+        }
+
+        if ($this->slots === []) {
+            throw new LimiterTimeoutException;
+        }
+
         $id = Str::random(20);
 
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;

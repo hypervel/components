@@ -143,8 +143,6 @@ class ScheduleRunContextPropagationTest extends TestCase
         $childValues = [];
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $event = new CallbackEvent($eventMutex, function () use (&$childValues) {
             $context = ContextRepository::getInstance();
@@ -197,8 +195,6 @@ class ScheduleRunContextPropagationTest extends TestCase
     protected function makeBackgroundEvent(callable $callback): Event
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $event = Double::for(new Event($eventMutex, 'test:context', null, false))->passthru();
         $event->expects('run')->resolves(function () use ($callback) {

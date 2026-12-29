@@ -274,17 +274,16 @@ class DatabaseLockTest extends DatabaseTestCase
 
     #[TestWith(['Deadlock found when trying to get lock', 1213, true])]
     #[TestWith(['Table does not exist', 1146, false])]
-    public function testIgnoresConcurrencyException(string $message, int $code, bool $hasConcurrencyError): void
+    public function testPruningIgnoresOnlyConcurrencyErrors(string $message, int $code, bool $hasConcurrencyError): void
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
-        $insertBuilder = Double::for(Builder::class)->strict();
-        $deleteBuilder = Double::for(Builder::class)->strict();
+        $table = Double::for(Builder::class)->strict();
 
-        $insertBuilder->expects('insert')->returns(true);
+        $table->expects('insert')->times($hasConcurrencyError ? 1 : 0)->returns(true);
 
-        $deleteBuilder->expects('where')->with('expiration', '<=', Argument::any())->returns($deleteBuilder);
-        $deleteBuilder->expects('delete')->throws(
+        $table->expects('where')->with('expiration', '<=', Argument::any())->returns($table);
+        $table->expects('delete')->throws(
             new QueryException(
                 'mysql',
                 'delete from cache_locks where expiration <= ?',
@@ -295,7 +294,7 @@ class DatabaseLockTest extends DatabaseTestCase
 
         $connection->allows('getDriverName')->returns('mysql');
         $connection->expects('transactionLevel')->times($hasConcurrencyError ? 1 : 0)->returns(0);
-        $connection->expects('table')->times(2)->with('cache_locks')->returns($insertBuilder, $deleteBuilder);
+        $connection->expects('table')->times($hasConcurrencyError ? 2 : 1)->with('cache_locks')->returns($table);
         $resolver->allows('connection')->with(null)->returns($connection);
 
         $lock = new DatabaseLock($resolver, null, 'foo', 'cache_locks', 0, lottery: [1, 1]);
@@ -304,7 +303,7 @@ class DatabaseLockTest extends DatabaseTestCase
             $this->assertTrue($lock->acquire());
         } else {
             $this->expectException(QueryException::class);
-            $this->assertFalse($lock->acquire());
+            $lock->acquire();
         }
     }
 

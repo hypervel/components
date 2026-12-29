@@ -2428,7 +2428,7 @@ class SchemaAggregator
                 $allowed[spl_object_id($node->var)] = true;
             } elseif (($node instanceof PhpParser\Node\Expr\FuncCall
                     && $node->name instanceof PhpParser\Node\Name
-                    && in_array($node->name->toLowerString(), ['array_key_exists', 'throw_if'], true))
+                    && $node->name->toLowerString() === 'array_key_exists')
                 || ($node instanceof PhpParser\Node\Expr\StaticCall && $this->isClass($node->class, Schema::class))
                 || ($node instanceof PhpParser\Node\Expr\MethodCall && $isBlueprintOrSchemaChain($node->var))) {
                 if (! $node->isFirstClassCallable()) {

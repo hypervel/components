@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\Schedule;
 use Hypervel\Support\Stringable;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_keys;
@@ -273,6 +274,12 @@ class ScheduleGroupTest extends TestCase
         $this->assertSame('0 3 * * 1-5', $events[1]->expression);
         $this->assertSame('* * * * 1-5', $events[2]->expression);
         $this->assertSame('0 4 * * 1-5', $events[3]->expression);
+    }
+
+    public function testGroupRejectsZeroExpiryAtConfiguration(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new ScheduleClass)->weekdays()->withoutOverlapping(0);
     }
 
     public function testGroupCanOptOutOfReleaseOnTerminationSignals(): void

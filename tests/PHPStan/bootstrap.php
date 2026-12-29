@@ -37,7 +37,6 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Storage;
 use Hypervel\Support\Fluent;
-use Hypervel\Support\Optional;
 use Hypervel\Support\Str;
 use Hypervel\Testing\TestComponent;
 use Hypervel\Testing\TestResponse;
@@ -263,11 +262,6 @@ View::macro('viewMacro', function () {
 
 RouteRegistrar::macro('routeRegistrarMacro', function () {
     return $this->prefix('admin');
-});
-
-// The Optional macro takes precedence over the wrapped object's method.
-Optional::macro('optionalMacro', function (): bool {
-    return $this->offsetExists('id');
 });
 
 MacroHost::macro('invokableMacro', new InvokableMacro);

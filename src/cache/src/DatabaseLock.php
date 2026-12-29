@@ -20,6 +20,10 @@ class DatabaseLock extends Lock implements RefreshableLock
 {
     use DetectsConcurrencyErrors;
 
+    public const array DEFAULT_LOTTERY = [2, 100];
+
+    public const int DEFAULT_TIMEOUT_SECONDS = 86400;
+
     /**
      * The database connection resolver.
      */
@@ -59,9 +63,13 @@ class DatabaseLock extends Lock implements RefreshableLock
         string $table,
         int $seconds,
         ?string $owner = null,
-        ?array $lottery = [2, 100],
-        int $defaultTimeoutInSeconds = 86400
+        ?array $lottery = self::DEFAULT_LOTTERY,
+        int $defaultTimeoutInSeconds = self::DEFAULT_TIMEOUT_SECONDS
     ) {
+        if ($defaultTimeoutInSeconds < 1) {
+            throw new InvalidArgumentException('The database lock timeout must be at least one second.');
+        }
+
         parent::__construct($name, $seconds, $owner);
 
         $this->resolver = $resolver;
@@ -103,6 +111,10 @@ class DatabaseLock extends Lock implements RefreshableLock
             }
         }
 
+        if ($this->lottery !== null && count($this->lottery) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
+            $this->pruneExpiredLocks();
+        }
+
         $record = [
             'key' => $this->name,
             'owner' => $this->owner,
@@ -130,10 +142,6 @@ class DatabaseLock extends Lock implements RefreshableLock
                 ]);
 
             $acquired = $updated >= 1 || $this->ownsLockAfterUnchangedUpdate($connection);
-        }
-
-        if ($this->lottery !== null && count($this->lottery) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
-            $this->pruneExpiredLocks();
         }
 
         return $acquired;
@@ -246,9 +254,8 @@ class DatabaseLock extends Lock implements RefreshableLock
     /**
      * Refresh the lock's TTL if still owned by this process.
      *
-     * Database locks are never truly permanent: non-positive acquisition
-     * durations use the default timeout so a crashed process cannot leave an
-     * unreclaimable row. refresh(null) reapplies that acquisition rule.
+     * A zero-second lock uses the default timeout so a crash cannot leave
+     * an unreclaimable row. refresh(null) reapplies that timeout.
      *
      * @throws InvalidArgumentException If an explicit non-positive TTL is provided
      */

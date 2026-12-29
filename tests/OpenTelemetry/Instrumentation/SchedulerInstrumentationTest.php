@@ -11,7 +11,6 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
-use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Container\Container;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
@@ -20,6 +19,7 @@ use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use Hypervel\Tests\OpenTelemetry\Fixtures\CapturingAlwaysOffSampler;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -182,7 +182,7 @@ class SchedulerInstrumentationTest extends TestCase
             executions: true,
         ));
         $described = (new SchedulerInstrumentationTask('reports:daily --force'))->description('daily reports');
-        $callback = new CallbackEvent(new SchedulerInstrumentationEventMutex, static fn (): null => null);
+        $callback = new CallbackEvent(new FakeEventMutex, static fn (): null => null);
         $process = new SchedulerInstrumentationTask('curl https://example.test', true);
 
         foreach ([$described, $callback, $process] as $task) {
@@ -269,9 +269,7 @@ class SchedulerInstrumentationTest extends TestCase
         }
 
         $this->instrumentation()->register($this->options());
-        $mutex = new SchedulerInstrumentationEventMutex;
-        $mutex->allowCreate = false;
-        $task = new SchedulerInstrumentationTask('reports:daily', mutex: $mutex);
+        $task = new SchedulerInstrumentationTask('reports:daily');
         $task->setTestExitCode(1);
         $task->withoutOverlapping();
 
@@ -539,42 +537,14 @@ class SchedulerInstrumentationTestClock implements ClockInterface
     }
 }
 
-class SchedulerInstrumentationEventMutex implements EventMutex
-{
-    public bool $allowCreate = true;
-
-    /**
-     * Acquire the test mutex.
-     */
-    public function create(Event $event): bool
-    {
-        return $this->allowCreate;
-    }
-
-    /**
-     * Determine whether the test mutex exists.
-     */
-    public function exists(Event $event): bool
-    {
-        return false;
-    }
-
-    /**
-     * Release the test mutex.
-     */
-    public function forget(Event $event): void
-    {
-    }
-}
-
 class SchedulerInstrumentationTask extends Event
 {
     /**
      * Create a test scheduled task.
      */
-    public function __construct(?string $command = null, bool $isSystem = false, ?EventMutex $mutex = null)
+    public function __construct(?string $command = null, bool $isSystem = false)
     {
-        parent::__construct($mutex ?? new SchedulerInstrumentationEventMutex, $command, isSystem: $isSystem);
+        parent::__construct(new FakeEventMutex, $command, isSystem: $isSystem);
     }
 
     /**

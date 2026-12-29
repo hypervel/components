@@ -8,6 +8,7 @@ use Closure;
 use Countable;
 use DateTime;
 use DateTimeImmutable;
+use Egulias\EmailValidator\Validation\Extra\SpoofCheckValidation;
 use Egulias\EmailValidator\Validation\NoRFCWarningsValidation;
 use Generator;
 use Hypervel\Container\Container;
@@ -6476,6 +6477,14 @@ class ValidationValidatorTest extends TestCase
         $this->assertTrue($v->passes());
     }
 
+    #[TestWith([' foo@bar.com'])]
+    #[TestWith(["\tfoo@bar.com"])]
+    public function testValidateEmailWithLeadingWhitespace(string $email): void
+    {
+        $validator = new Validator($this->getArrayTranslator(), ['email' => $email], ['email' => 'email']);
+        $this->assertFalse($validator->passes());
+    }
+
     public function testValidateEmailWithStrictCheck(): void
     {
         $v = new Validator($this->getArrayTranslator(), ['x' => 'foo@bar '], ['x' => 'email:strict']);
@@ -6520,6 +6529,20 @@ class ValidationValidatorTest extends TestCase
         $v->setContainer(new Container);
 
         $this->assertFalse($v->passes());
+    }
+
+    #[RequiresPhpExtension('intl')]
+    public function testCustomEmailValidationDoesNotCarryErrorsBetweenAddresses(): void
+    {
+        $rule = 'email:' . SpoofCheckValidation::class;
+        $validator = new Validator(
+            $this->getArrayTranslator(),
+            ['sender' => "admin@exam\u{0440}le.com", 'recipient' => 'admin@example.com'],
+            ['sender' => $rule, 'recipient' => $rule],
+        );
+        $validator->setContainer(new Container);
+
+        $this->assertSame(['sender'], $validator->errors()->keys());
     }
 
     /**

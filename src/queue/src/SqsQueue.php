@@ -1004,9 +1004,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
         $options = [];
 
-        // DelaySeconds cannot be used with FIFO queues. AWS will return an error...
+        // FIFO queues reject per-message DelaySeconds even when the value is zero.
         if (! empty($delay) && ! $isFifo) {
-            $options['DelaySeconds'] = $this->secondsUntil($delay);
+            $options['DelaySeconds'] = max(0, $this->secondsUntil($delay));
         }
 
         // If the job is a string job on a standard queue, there are no more options...

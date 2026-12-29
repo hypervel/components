@@ -9,6 +9,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Sleep;
+use InvalidArgumentException;
 
 use function Hypervel\Support\now;
 use function is_callable;
@@ -34,8 +35,8 @@ class DurationLimiter
      *
      * @param RedisProxy $redis the Redis connection instance
      * @param string $name the unique name of the lock
-     * @param int $maxLocks the allowed number of concurrent tasks
-     * @param int $decay the number of seconds a slot should be maintained
+     * @param int $maxLocks the allowed number of executions per window
+     * @param int $decay the window length in seconds
      */
     public function __construct(
         protected RedisProxy $redis,
@@ -43,6 +44,9 @@ class DurationLimiter
         protected int $maxLocks,
         protected int $decay
     ) {
+        if ($decay < 1) {
+            throw new InvalidArgumentException('The throttle window must be positive.');
+        }
     }
 
     /**
@@ -52,12 +56,16 @@ class DurationLimiter
      */
     public function block(int $timeout, ?callable $callback = null, int $sleep = 750): mixed
     {
+        if ($sleep < 1) {
+            throw new InvalidArgumentException('The polling interval must be at least one millisecond.');
+        }
+
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;
 
         while (! $this->acquire()) {
             $remaining = $deadline - (int) now()->format('Uu');
 
-            if ($remaining <= 0) {
+            if ($this->maxLocks < 1 || $remaining <= 0) {
                 throw new LimiterTimeoutException;
             }
 
@@ -78,6 +86,12 @@ class DurationLimiter
      */
     public function acquire(): bool
     {
+        if ($this->maxLocks < 1) {
+            $this->recordEmptyWindow();
+
+            return false;
+        }
+
         $results = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 $this->luaScript(),
@@ -99,6 +113,12 @@ class DurationLimiter
      */
     public function tooManyAttempts(): bool
     {
+        if ($this->maxLocks < 1) {
+            $this->recordEmptyWindow();
+
+            return true;
+        }
+
         $results = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 $this->tooManyAttemptsLuaScript(),
@@ -111,6 +131,12 @@ class DurationLimiter
         $this->remaining = max(0, $this->maxLocks - (int) $results[1]);
 
         return $this->remaining <= 0;
+    }
+
+    private function recordEmptyWindow(): void
+    {
+        $this->remaining = 0;
+        $this->decaysAt = time() + $this->decay;
     }
 
     /**

@@ -505,7 +505,7 @@ if (Redis::connection('cache')->isCluster()) {
 <a name="concurrency-limiting"></a>
 #### Concurrency Limiting
 
-The `Redis::funnel` method limits how many operations may run at the same time for a named resource:
+Use `Redis::funnel()` to limit concurrent operations on a named resource. A `limit()` of zero or less denies every attempt immediately, even with `block()`.
 
 ```php
 use Hypervel\Support\Facades\Redis;
@@ -519,7 +519,7 @@ Redis::funnel('reports')
     });
 ```
 
-The `limit` method defines the number of slots. The `releaseAfter` method defines a crash-safety timeout in seconds, and `block` defines how long to wait for a free slot. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
+The `limit` method defines the number of slots. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline for crash recovery. For both `funnel()` and `throttle()`, `block()` sets the wait in seconds and `sleep()` sets the retry interval in positive milliseconds. `block(0)` tries once. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
 
 ```php
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
@@ -566,7 +566,7 @@ If the process exits without releasing the lease, Redis expires the slot after t
 <a name="rate-limiting"></a>
 #### Rate Limiting
 
-The `Redis::throttle` method limits how many times an operation may run during a time window:
+Use `Redis::throttle()` to cap executions per window. An `allow()` value of zero or less denies every attempt without waiting or contacting Redis. `every()` requires positive seconds, a positive interval or a future deadline.
 
 ```php
 Redis::throttle('api')

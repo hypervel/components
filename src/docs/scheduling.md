@@ -359,15 +359,17 @@ Schedule::command('emails:send')->withoutOverlapping();
 
 In this example, the `emails:send` [Artisan command](/docs/{{version}}/artisan) will be run every minute if it is not already running. The `withoutOverlapping` method is especially useful if you have tasks that vary drastically in their execution time, preventing you from predicting exactly how long a given task will take.
 
-If needed, you may specify how many minutes must pass before the "without overlapping" lock expires. By default, the lock will expire after 24 hours:
+Set the lock lifetime with `withoutOverlapping()` in positive whole minutes. The default is 1440 minutes (24 hours).
 
 ```php
 Schedule::command('emails:send')->withoutOverlapping(10);
 ```
 
-Behind the scenes, the `withoutOverlapping` method utilizes your application's [cache](/docs/{{version}}/cache) to obtain locks. If necessary, you can clear these cache locks using the `schedule:clear-cache` Artisan command. This is typically only necessary if a task becomes stuck due to an unexpected server problem.
+Set the expiry longer than the longest expected run. After expiry another run can start. Each run releases only its own lock. Use `schedule:clear-cache` only when no tasks are running. It forcibly releases locks for tasks currently configured with `withoutOverlapping()`, even if a task is still active.
 
-By default, scheduling locks use the cache store configured by the `cache.schedule_store` option. This option reads the `SCHEDULE_CACHE_STORE` environment variable and may be set to null to use your application's default cache store:
+Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
+
+`withoutOverlapping()` and `onOneServer()` require a [cache store](/docs/{{version}}/cache) with atomic locks. Set `SCHEDULE_CACHE_STORE` or leave it unset to use the default store. On one host, use the `file` store or point the `database` store at a shared SQLite file. `array` is local to one coroutine and `null` provides no exclusion.
 
 ```ini
 SCHEDULE_CACHE_STORE=database
@@ -377,7 +379,7 @@ SCHEDULE_CACHE_STORE=database
 ### Running Tasks on One Server
 
 > [!WARNING]
-> To utilize this feature across multiple servers, your application should use a shared `database` or `redis` cache store for scheduling locks. In addition, all servers must be communicating with the same central cache store.
+> Point all schedulers at the same shared database or Redis store.
 
 If your application's scheduler is running on multiple servers, you may limit a scheduled job to only execute on a single server. For instance, assume you have a scheduled task that generates a new report every Friday night. If the task scheduler is running on three worker servers, the scheduled task will run on all three servers and generate the report three times. Not good!
 
@@ -634,13 +636,9 @@ php artisan schedule:run
 <a name="testing-scheduled-tasks"></a>
 ### Testing Scheduled Tasks
 
-If you would like to run one of your scheduled tasks immediately, you may use the `schedule:test` Artisan command:
+Run a task immediately with `php artisan schedule:test`. To skip the prompt, pass `--name` with the exact callback name or command including its arguments. For Artisan commands, omit the `php artisan` prefix.
 
-```shell
-php artisan schedule:test
-```
-
-If your application has multiple scheduled tasks, Hypervel will prompt you to choose the task that should be executed. You may also pass the `--name` option to run a specific scheduled task by name.
+A named task must match exactly once. Missing or ambiguous names exit 1 without running a task. Otherwise, the command returns the task's exit code. A callback fails only when it returns `false` or throws. An overlap lock produces `SKIPPED` and exit code 0.
 
 <a name="task-output"></a>
 ## Task Output
@@ -795,7 +793,7 @@ Hypervel dispatches a variety of [events](/docs/{{version}}/events) during the s
 
 </div>
 
-The `ScheduledTaskSkipped` event's `reason` property identifies why a task was skipped using the `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` enum: `Paused`, `ConditionNotMet`, or `RanOnAnotherServer`. You may use `$event->reason?->value` when logging the reason.
+Read `ScheduledTaskSkipped::$reason` as a `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` (`Paused`, `ConditionNotMet`, `Overlapping` or `RanOnAnotherServer`). The scheduler evaluates `when()` and `skip()` before checking the overlap lock. Use `schedule:run -v` to see which tasks skipped because a lock was held. If another run acquires the lock after that check, `ScheduledTaskFinished` reports the skip through `$event->task->wasSkippedDueToOverlapping()`.
 
 The `ScheduledTaskFailed` event's `runtime` property contains the elapsed execution time in seconds, or `null` when the runtime is unavailable. A failure before the task runs, such as an exception thrown by a `ScheduledTaskStarting` listener, dispatches `ScheduledTaskFailed` without a runtime and still stops `schedule:run`.
 

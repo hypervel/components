@@ -51,9 +51,6 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
         return false;
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

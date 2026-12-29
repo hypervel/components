@@ -65,7 +65,7 @@ class DurationLimiterBuilder
      */
     public function every(DateTimeInterface|DateInterval|int $decay): static
     {
-        $this->decay = $this->secondsUntil($decay);
+        $this->decay = $this->expirySeconds($decay);
 
         return $this;
     }

@@ -19,7 +19,9 @@ return new class extends Migration {
     {
         $tableNames = config()->nullableArray('permission.table_names', null);
 
-        throw_if($tableNames === null || $tableNames === [], 'Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        if ($tableNames === null || $tableNames === []) {
+            throw new RuntimeException('Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        }
 
         $teams = config()->boolean('permission.teams');
         $columnNames = config()->array('permission.column_names');
@@ -34,7 +36,9 @@ return new class extends Migration {
             return;
         }
 
-        throw_if($teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        if ($teamForeignKey === '') {
+            throw new RuntimeException('Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        }
 
         $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
         $driver = DB::getDriverName();
@@ -66,11 +70,9 @@ return new class extends Migration {
                 'unique',
             ) && ($usesTenancy || Schema::hasIndex($tableNames['roles'], [$teamForeignKey])));
 
-            throw_if(
-                ! $rolesUpgraded,
-                RuntimeException::class,
-                'Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.',
-            );
+            if (! $rolesUpgraded) {
+                throw new RuntimeException('Permission teams upgrade is incomplete on the roles table. Repair the team indexes and unique constraints before retrying.');
+            }
         }
 
         // In tenant mode, adding ['tenant_id', $pivot*] before dropping the primary key satisfies both
@@ -90,11 +92,9 @@ return new class extends Migration {
                 && Schema::hasForeignKey($table, $usesTenancy ? ['tenant_id', $pivotKey] : [$pivotKey])
                 && (! $usesTenancy || Schema::hasForeignKey($table, ['tenant_id'])));
 
-            throw_if(
-                ! $upgraded,
-                RuntimeException::class,
-                "Permission teams upgrade is incomplete on the {$table} table. Repair the primary key, index, and foreign key before retrying.",
-            );
+            if (! $upgraded) {
+                throw new RuntimeException("Permission teams upgrade is incomplete on the {$table} table. Repair the primary key, index, and foreign key before retrying.");
+            }
         };
 
         if (! DB::withoutPretending(static fn (): bool => Schema::hasColumn($tableNames['model_has_permissions'], $teamForeignKey))) {

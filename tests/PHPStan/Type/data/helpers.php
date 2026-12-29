@@ -174,10 +174,8 @@ function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $int
     assertType('array<mixed>', transform(User::sole(), fn (User $user) => $user->getAttributes()));
 
     // falls back to default if provided
-    assertType("1|'default'", transform(optional(), fn () => 1, 'default'));
     assertType("1|'default'", transform(User::first(), fn () => 1, 'default'));
     // default as callable
-    assertType("1|'string'", transform(optional(), fn () => 1, fn () => 'string'));
     assertType("1|'string'", transform(User::first(), fn () => 1, fn () => 'string'));
 
     // non empty values

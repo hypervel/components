@@ -300,7 +300,7 @@ Session cache values use the serialization strategy configured for the session. 
 <a name="cache-failover"></a>
 ### Cache Failover
 
-The `failover` cache driver provides automatic failover functionality when interacting with the cache. If the primary cache store of the `failover` store fails for any reason, Hypervel will automatically attempt to use the next configured store in the list. This is particularly useful for ensuring high availability in production environments where cache reliability is critical.
+The `failover` driver retries cache data operations on another store when a store fails. [Atomic locks](#atomic-locks) always use one store.
 
 To configure a failover cache store, specify the `failover` driver and provide an array of store names to attempt in order. By default, Hypervel includes an example failover configuration in your application's `config/cache.php` configuration file:
 
@@ -322,9 +322,9 @@ CACHE_STORE=failover
 
 When a cache store operation fails and failover is activated, Hypervel will dispatch the `Hypervel\Cache\Events\CacheFailedOver` event, allowing you to report or log that a cache store has failed. Its `storeName` identifies the failed backing store, while `failoverStoreName` identifies the configured failover store when available.
 
-Reads, writes, increments, locks, and other ordinary operations stop after the first store call that does not throw. `forget`, `flush`, and flushing [cache tags](#cache-tags) instead attempt every configured store so a stale lower-priority value cannot reappear later. They return `false` after a partial failure; if every store throws, the last exception is rethrown.
+Reads, writes and increments stop at the first store that returns without throwing. `forget`, `flush` and flushing [cache tags](#cache-tags) try every store to prevent stale values from reappearing. A partial failure returns `false`. If every store throws, the last exception propagates.
 
-Each operation selects the first available backing store independently. If availability changes, a lock and a later `restoreLock` or read are not guaranteed to use the same backing store.
+A data read can use a different store from the lock protecting it. Use a single store when both must share a backend.
 
 <a name="cache-usage"></a>
 ## Cache Usage
@@ -857,12 +857,14 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 ## Atomic Locks
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, `failover`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. Failover locks use the first available backing store that supports locks (see [Cache Failover](#cache-failover)). For distributed locks, all servers must be communicating with the same central cache server.
+> Use a lock-capable store such as `redis`, `database`, `file`, `swoole`, `array` or `worker-array`. For distributed locks, configure all servers to use the same shared lock storage.
+>
+> A stack uses its bottom layer. A [failover store](#cache-failover) uses the first configured store that supports locks for both `lock` and `restoreLock`. Errors propagate without triggering `CacheFailedOver`. Switching stores during an outage could give two callers the same lock.
 
 <a name="managing-locks"></a>
 ### Managing Locks
 
-Atomic locks allow for the manipulation of distributed locks without worrying about race conditions. You may create and manage locks using the `Cache::lock` method:
+Pass `Cache::lock()` a name and a lifetime in seconds. Negative lifetimes are invalid. Zero or an omitted lifetime keeps the lock until release on Redis, file, Swoole and array stores. The database store uses `lock_timeout` instead, a positive number of seconds that defaults to 86400.
 
 ```php
 use Hypervel\Support\Facades\Cache;
@@ -918,7 +920,7 @@ Cache::lock('foo', 10)->block(5, function () {
 });
 ```
 
-You may specify the number of milliseconds to sleep between blocked lock acquisition attempts using the `betweenBlockedAttemptsSleepFor` method:
+`block(0)` tries once without waiting. Set a positive interval in milliseconds with `betweenBlockedAttemptsSleepFor()` to control how often a waiting lock retries.
 
 ```php
 Cache::lock('foo', 10)
@@ -1012,7 +1014,7 @@ You may clear all atomic locks in the cache using the `flushLocks` method:
 Cache::flushLocks();
 ```
 
-The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. Failover stores require at least one store that provides locks, and each such store must support flushing locks.
+The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
 
 You may check whether the current configuration supports flushing locks using the `supportsFlushingLocks` method:
 
@@ -1032,6 +1034,8 @@ You may also flush only cache locks from the command line using the `--locks` op
 ```shell
 php artisan cache:clear --locks
 ```
+
+To clear another store's locks, name it directly with `php artisan cache:clear <store> --locks`.
 
 <a name="concurrency-limiting"></a>
 ### Concurrency Limiting
@@ -1068,7 +1072,7 @@ Cache::funnel('foo')
     });
 ```
 
-The `funnel` key identifies the resource being limited. The `limit` method defines the maximum concurrent executions. The `releaseAfter` method sets a safety timeout in seconds before an acquired slot is automatically released. The `block` method sets how many seconds to wait for an available slot.
+The `funnel` key identifies the resource being limited. `limit()` sets the maximum concurrent executions. Zero or less denies every attempt immediately, even with `block()`. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline so a crash releases the slot. An explicit `0` uses the store's [zero-second lock behavior](#atomic-locks). `block()` sets the wait in seconds. `sleep()` sets the retry interval in positive milliseconds.
 
 For work that cannot fit inside a single callback, acquire a lease and release it explicitly later:
 
@@ -1291,7 +1295,7 @@ To increase performance, you may disable cache events by setting the `events` co
 ],
 ```
 
-The failover store disables ordinary events on its outer repository by default because its backing repositories already dispatch them. The `CacheFailedOver` event is still dispatched when a backing store fails.
+Memoized and failover caches rely on their backing repositories for events by default. For example, `flushLocks()` reports the selected lock store's name. The `CacheFailedOver` event still reports [data failover](#cache-failover).
 
 <a name="credits"></a>
 ## Credits

@@ -5,7 +5,6 @@ parameters:
     universalObjectCratesClasses:
         - Hypervel\Http\Request
         - Hypervel\Support\Fluent
-        - Hypervel\Support\Optional
     # abort() and dd() declare native never returns, so they need no earlyTerminatingFunctionCalls entries.
     mixinExcludeClasses:
         - Eloquent
@@ -165,33 +164,6 @@ services:
         class: Hypervel\PHPStan\Types\AbortIfFunctionTypeSpecifyingExtension
         tags:
             - phpstan.typeSpecifier.functionTypeSpecifyingExtension
-        arguments:
-            methodName: 'abort'
-            negate: false
-
-    -
-        class: Hypervel\PHPStan\Types\AbortIfFunctionTypeSpecifyingExtension
-        tags:
-            - phpstan.typeSpecifier.functionTypeSpecifyingExtension
-        arguments:
-            methodName: 'abort'
-            negate: true
-
-    -
-        class: Hypervel\PHPStan\Types\AbortIfFunctionTypeSpecifyingExtension
-        tags:
-            - phpstan.typeSpecifier.functionTypeSpecifyingExtension
-        arguments:
-            methodName: throw
-            negate: false
-
-    -
-        class: Hypervel\PHPStan\Types\AbortIfFunctionTypeSpecifyingExtension
-        tags:
-            - phpstan.typeSpecifier.functionTypeSpecifyingExtension
-        arguments:
-            methodName: throw
-            negate: true
 
     # The contract also covers the concrete application, so upstream's second entry is omitted.
     -

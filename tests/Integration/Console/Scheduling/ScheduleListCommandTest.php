@@ -88,10 +88,30 @@ class ScheduleListCommandTest extends TestCase
             ->expectsOutput('  * *     * *      *  Closure at: ' . $closureFilePath . ':' . $closureLineNumber . '  Next Due: 1 minute from now');
     }
 
+    public function testExplicitCallbackNamesSurviveBothFormats(): void
+    {
+        $names = ['0', 'Callback', 'Closure'];
+        foreach ($names as $name) {
+            $this->schedule->call(static fn () => null)->name($name);
+        }
+
+        $this->schedule->call(FooCall::class)->name('');
+
+        $this->artisan(ScheduleListCommand::class, ['-v' => true])
+            ->expectsOutputToContain('* * * * *  0 ')
+            ->expectsOutputToContain(FooCall::class)
+            ->expectsOutputToContain('⇁ 0')
+            ->doesntExpectOutputToContain('Closure at:');
+
+        $this->withoutMockingConsoleOutput()->artisan(ScheduleListCommand::class, ['--json' => true]);
+        $this->assertSame([...$names, FooCall::class], array_column(json_decode(Artisan::output(), true), 'command'));
+    }
+
     public function testDisplayScheduleAsJson(): void
     {
         $this->schedule->command(FooCommand::class)->quarterly();
-        $this->schedule->command('inspire')->twiceDaily(14, 18);
+        $task = $this->schedule->command('inspire')->twiceDaily(14, 18)->withoutOverlapping();
+        $this->assertNotNull($task->mutex->acquire($task));
         $this->schedule->command('foobar', ['a' => 'b'])->everyMinute();
         $this->schedule->job(FooJob::class)->everyMinute();
         $this->schedule->job(new FooParamJob('test'))->everyMinute();
@@ -119,6 +139,7 @@ class ScheduleListCommandTest extends TestCase
         $this->assertStringContainsString('2023-04-01 00:00:00', $data[0]['next_due_date']);
         $this->assertSame('3 months from now', $data[0]['next_due_date_human']);
         $this->assertFalse($data[0]['has_mutex']);
+        $this->assertTrue($data[1]['has_mutex']);
         $this->assertIsArray($data[0]['environments']);
         $this->assertEmpty($data[0]['environments']);
         $this->assertFalse($data[0]['on_one_server']);

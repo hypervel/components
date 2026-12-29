@@ -118,7 +118,10 @@ class ReadThroughFilesystem extends FilesystemAdapter
                 $end,
             );
         } catch (UnableToReadFile $exception) {
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
+
             $this->report($exception);
 
             return null;

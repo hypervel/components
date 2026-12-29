@@ -17,7 +17,6 @@ use Hypervel\Horizon\PhpBinary;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorCommands\Scale;
 use Hypervel\Horizon\SupervisorOptions;
-use Hypervel\Horizon\SystemProcessCounter;
 use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Horizon\WorkerProcess;
 use Hypervel\Support\CarbonImmutable;
@@ -621,20 +620,6 @@ class SupervisorTest extends IntegrationTestCase
         $anotherSupervisor->monitor();
     }
 
-    public function testSupervisorProcessesCanBeCountedExternally(): void
-    {
-        SystemProcessCounter::$command = 'worker.php';
-        $this->supervisor = $supervisor = new Supervisor($options = $this->supervisorOptions());
-        $options->balance = 'simple';
-
-        $supervisor->scale(3);
-        $supervisor->loop();
-
-        $this->wait(function () use ($supervisor) {
-            $this->assertSame(3, $supervisor->totalSystemProcessCount());
-        });
-    }
-
     public function testSupervisorStateIsPersistedBeforeLoopedEvent(): void
     {
         $this->supervisor = $supervisor = new Supervisor($this->supervisorOptions());
@@ -651,18 +636,18 @@ class SupervisorTest extends IntegrationTestCase
 
     public function testSupervisorDoesNotStartWorkersUntilLoopedAndActive(): void
     {
-        SystemProcessCounter::$command = 'worker.php';
-        $this->supervisor = $supervisor = new Supervisor($options = $this->supervisorOptions());
+        $options = $this->supervisorOptions();
         $options->balance = 'simple';
+        $this->supervisor = $supervisor = new Supervisor($options);
 
         $supervisor->scale(3);
 
-        $this->assertSame(0, $supervisor->totalSystemProcessCount());
+        $this->assertCount(0, $supervisor->processPools[0]->runningProcesses());
 
         $supervisor->working = false;
         $supervisor->loop();
 
-        $this->assertSame(0, $supervisor->totalSystemProcessCount());
+        $this->assertCount(0, $supervisor->processPools[0]->runningProcesses());
 
         $supervisor->working = true;
         $supervisor->loop();

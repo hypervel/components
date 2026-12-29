@@ -10,7 +10,7 @@ use Brick\Math\Exception\MathException as BrickMathException;
 use DateTime;
 use DateTimeInterface;
 use DateTimeZone;
-use Egulias\EmailValidator\EmailValidator;
+use Egulias\EmailValidator\EmailLexer;
 use Egulias\EmailValidator\Validation\DNSCheckValidation;
 use Egulias\EmailValidator\Validation\EmailValidation;
 use Egulias\EmailValidator\Validation\Extra\SpoofCheckValidation;
@@ -19,11 +19,9 @@ use Egulias\EmailValidator\Validation\NoRFCWarningsValidation;
 use Egulias\EmailValidator\Validation\RFCValidation;
 use Exception;
 use Generator;
-use Hypervel\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Exceptions\MathException;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
@@ -1434,23 +1432,24 @@ trait ValidatesAttributes
      *
      * @param array<int, int|string> $parameters
      */
-    public function validateEmail(string $attribute, mixed $value, mixed $parameters): bool
+    public function validateEmail(string $attribute, mixed $value, array $parameters): bool
     {
-        if (! is_string($value) && ! (is_object($value) && method_exists($value, '__toString'))) {
+        if (! is_string($value) && ! $value instanceof Stringable) {
             return false;
         }
 
-        if (strlen((string) $value) > 254) {
+        $value = (string) $value;
+        if (strlen($value) > 254 || preg_match('/\A[ \t]|[\r\n]/', $value) === 1) {
             return false;
         }
 
-        if (preg_match('/[\r\n]/', (string) $value) > 0) {
-            return false;
+        if ($parameters === []) {
+            return (new RFCValidation)->isValid($value, new EmailLexer);
         }
 
-        $validations = (new Collection($parameters))
-            ->unique()
-            ->map(fn ($validation) => match (true) {
+        $validations = [];
+        foreach (array_unique($parameters, SORT_REGULAR) as $validation) {
+            $validations[] = match (true) {
                 $validation === 'rfc' => new RFCValidation,
                 $validation === 'strict' => new NoRFCWarningsValidation,
                 // Egulias' default wrapper replaces PHP's shared error handler while the lookup waits.
@@ -1461,39 +1460,15 @@ trait ValidatesAttributes
                 $validation === 'filter' => new FilterEmailValidation,
                 $validation === 'filter_unicode' => FilterEmailValidation::unicode(),
                 // @phpstan-ignore method.nonObject (rules that need the container run through the factory, which sets it)
-                is_string($validation) && is_a($validation, EmailValidation::class, true) => $this->container->make($validation),
+                is_string($validation) && is_a($validation, EmailValidation::class, true) => $this->container->makeTransient($validation),
                 default => throw new InvalidArgumentException(sprintf(
                     'Validation rule email parameter [%s] is not supported.',
                     is_string($validation) ? $validation : get_debug_type($validation),
                 )),
-            })
-            ->all() ?: [new RFCValidation];
-
-        $emailValidator = Container::getInstance()->make(EmailValidator::class);
-
-        return $emailValidator->isValid((string) $value, new MultipleValidationWithAnd($validations));
-    }
-
-    /**
-     * Determine if a value is a valid email address using basic RFC validation.
-     *
-     * Used by the inline check for the bare `email` rule token. The
-     * parameterized form (email:rfc,dns,spoof,filter,...) stays in
-     * validateEmail() and flows through the delegated path.
-     */
-    protected function isValidEmail(string $value): bool
-    {
-        if (strlen($value) > 254) {
-            return false;
+            };
         }
 
-        if (preg_match('/[\r\n]/', $value) > 0) {
-            return false;
-        }
-
-        $emailValidator = Container::getInstance()->make(EmailValidator::class);
-
-        return $emailValidator->isValid($value, new MultipleValidationWithAnd([new RFCValidation]));
+        return (new MultipleValidationWithAnd($validations))->isValid($value, new EmailLexer);
     }
 
     /**

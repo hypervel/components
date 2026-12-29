@@ -33,7 +33,6 @@ use stdClass;
 
 use function array_filter;
 use function serialize;
-use function sprintf;
 use function unserialize;
 
 class CacheMemoizedStoreTest extends TestCase
@@ -448,10 +447,7 @@ class CacheMemoizedStoreTest extends TestCase
         $store = new SessionStore(new Session('test', new ArraySessionHandler(10)));
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs(sprintf(
-            'The memoized cache store\'s underlying store [%s] does not support flushing locks.',
-            $store::class
-        ));
+        $this->expectExceptionMessageIs('This cache store does not support flushing locks.');
 
         (new MemoizedStore('test', new Repository($store)))->flushLocks();
     }
@@ -463,10 +459,7 @@ class CacheMemoizedStoreTest extends TestCase
         $store->expects('flushLocks')->never();
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs(sprintf(
-            'The memoized cache store\'s underlying store [%s] does not support flushing locks.',
-            $store::class
-        ));
+        $this->expectExceptionMessageIs('This cache store does not support flushing locks.');
 
         (new MemoizedStore('test', new Repository($store)))->flushLocks();
     }

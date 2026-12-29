@@ -12,6 +12,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
@@ -47,10 +48,12 @@ abstract class Lock implements LockContract
      */
     public function __construct(string $name, int $seconds, ?string $owner = null)
     {
-        $owner ??= Str::random();
+        if ($seconds < 0) {
+            throw new InvalidArgumentException('The lock lifetime cannot be negative.');
+        }
 
         $this->name = $name;
-        $this->owner = $owner;
+        $this->owner = $owner ?? Str::random();
         $this->seconds = $seconds;
     }
 
@@ -198,6 +201,10 @@ abstract class Lock implements LockContract
      */
     public function betweenBlockedAttemptsSleepFor(int $milliseconds): static
     {
+        if ($milliseconds < 1) {
+            throw new InvalidArgumentException('The polling interval must be at least one millisecond.');
+        }
+
         $this->sleepMilliseconds = $milliseconds;
 
         return $this;

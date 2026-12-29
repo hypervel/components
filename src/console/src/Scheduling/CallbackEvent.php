@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Console\Scheduling;
 
+use Closure;
 use DateTimeZone;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\Unsupported;
+use Hypervel\Support\Str;
 use LogicException;
+use ReflectionFunction;
 use RuntimeException;
 use Throwable;
 
-use function hash;
+use function is_array;
 use function is_object;
 use function is_string;
 use function spl_object_id;
+use function sprintf;
 
 class CallbackEvent extends Event
 {
@@ -24,6 +28,17 @@ class CallbackEvent extends Event
      * Context key prefix for the current callback invocation.
      */
     protected const string CALLBACK_CONTEXT_KEY_PREFIX = '__console.scheduling_callback.';
+
+    public ?string $description = null {
+        set {
+            $name = $value === '' ? null : $value;
+            if ($name === null && ($this->withoutOverlapping || $this->onOneServer)) {
+                throw new LogicException('A scheduled callback needs a name while locking is enabled.');
+            }
+
+            $this->description = $name;
+        }
+    }
 
     /**
      * The callback to call.
@@ -95,12 +110,9 @@ class CallbackEvent extends Event
         }
     }
 
-    /**
-     * Determine if the event should skip because another process is overlapping.
-     */
-    public function shouldSkipDueToOverlapping(): bool
+    protected function usesOverlapMutex(): bool
     {
-        return $this->description && parent::shouldSkipDueToOverlapping();
+        return $this->description !== null && parent::usesOverlapMutex();
     }
 
     /**
@@ -149,7 +161,7 @@ class CallbackEvent extends Event
     /**
      * Do not allow the event to overlap each other.
      *
-     * The expiration time of the underlying cache lock may be specified in minutes.
+     * @param positive-int $expiresAt lock lifetime in minutes
      *
      * @return $this
      *
@@ -157,7 +169,7 @@ class CallbackEvent extends Event
      */
     public function withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true): static
     {
-        if (! isset($this->description)) {
+        if ($this->description === null) {
             throw new LogicException(
                 "A scheduled event name is required to prevent overlapping. Use the 'name' method before 'withoutOverlapping'."
             );
@@ -175,7 +187,7 @@ class CallbackEvent extends Event
      */
     public function onOneServer(): static
     {
-        if (! isset($this->description)) {
+        if ($this->description === null) {
             throw new LogicException(
                 "A scheduled event name is required to only run on one server. Use the 'name' method before 'onOneServer'."
             );
@@ -189,29 +201,41 @@ class CallbackEvent extends Event
      */
     public function getSummaryForDisplay(): string
     {
-        if (is_string($this->description)) {
+        return $this->description ?? (is_string($this->callback) ? $this->callback : 'Callback');
+    }
+
+    public function getSummaryForListing(string $basePath): string
+    {
+        if ($this->description !== null) {
             return $this->description;
         }
 
-        return is_string($this->callback) ? $this->callback : 'Callback';
-    }
+        $callback = $this->callback;
 
-    /**
-     * Get the mutex name for the scheduled command.
-     */
-    public function mutexName(): string
-    {
-        return 'framework/schedule-' . hash('xxh128', $this->description ?? '');
-    }
+        if ($callback instanceof Closure) {
+            $function = new ReflectionFunction($callback);
 
-    /**
-     * Clear the mutex for the event.
-     */
-    protected function removeMutex(): void
-    {
-        if ($this->description) {
-            parent::removeMutex();
+            return sprintf(
+                'Closure at: %s:%s',
+                Str::replaceStart($basePath . DIRECTORY_SEPARATOR, '', $function->getFileName() ?: ''),
+                $function->getStartLine()
+            );
         }
+
+        if (is_array($callback)) {
+            [$target, $method] = $callback;
+
+            return sprintf('Closure at: %s::%s', is_string($target) ? $target : $target::class, $method);
+        }
+
+        return is_object($callback)
+            ? sprintf('Closure at: %s::__invoke', $callback::class)
+            : $this->getSummaryForDisplay();
+    }
+
+    protected function mutexIdentity(): string
+    {
+        return $this->description ?? '';
     }
 
     /**

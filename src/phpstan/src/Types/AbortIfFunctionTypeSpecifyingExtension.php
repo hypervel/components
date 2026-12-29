@@ -14,21 +14,11 @@ use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\FunctionTypeSpecifyingExtension;
 
 use function count;
-use function str_starts_with;
+use function in_array;
 
 class AbortIfFunctionTypeSpecifyingExtension implements FunctionTypeSpecifyingExtension, TypeSpecifierAwareExtension
 {
     private TypeSpecifier $typeSpecifier;
-
-    private string $methodName;
-
-    /**
-     * Create an extension for the "_if" or negated "_unless" form of the given helper.
-     */
-    public function __construct(private bool $negate, string $methodName)
-    {
-        $this->methodName = $methodName . '_' . ($negate === false ? 'if' : 'unless');
-    }
 
     /**
      * Determine whether the call is a statement-level call of the helper.
@@ -38,7 +28,7 @@ class AbortIfFunctionTypeSpecifyingExtension implements FunctionTypeSpecifyingEx
         FuncCall $node,
         TypeSpecifierContext $context,
     ): bool {
-        return $functionReflection->getName() === $this->methodName && $context->null();
+        return $context->null() && in_array($functionReflection->getName(), ['abort_if', 'abort_unless'], true);
     }
 
     /**
@@ -53,15 +43,13 @@ class AbortIfFunctionTypeSpecifyingExtension implements FunctionTypeSpecifyingEx
         $args = $node->getArgs();
 
         // An unpacked argument holds the whole argument array.
-        if ($args === [] || $args[0]->unpack) {
+        if (count($args) < 2 || $args[0]->unpack) {
             return new SpecifiedTypes;
         }
 
-        if (! str_starts_with($this->methodName, 'throw') && count($node->args) < 2) {
-            return new SpecifiedTypes;
-        }
-
-        $context = $this->negate === false ? TypeSpecifierContext::createFalsey() : TypeSpecifierContext::createTruthy();
+        $context = $functionReflection->getName() === 'abort_if'
+            ? TypeSpecifierContext::createFalsey()
+            : TypeSpecifierContext::createTruthy();
 
         return $this->typeSpecifier->specifyTypesInCondition($scope, $args[0]->value, $context);
     }

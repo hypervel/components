@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Console\Scheduling;
 
 use DateTimeZone;
+use InvalidArgumentException;
 use UnitEnum;
 
 use function array_map;
@@ -64,9 +65,9 @@ trait ManagesAttributes
     public bool $onOneServer = false;
 
     /**
-     * The number of minutes the mutex should be valid.
+     * @var positive-int lock lifetime in minutes
      */
-    public int $expiresAt = 1440;
+    public protected(set) int $expiresAt = 1440;
 
     /**
      * Indicates if the command should run in the background.
@@ -142,21 +143,21 @@ trait ManagesAttributes
     /**
      * Do not allow the event to overlap each other.
      *
-     * The expiration time of the underlying cache lock may be specified in minutes.
+     * @param positive-int $expiresAt lock lifetime in minutes
      *
      * @return $this
      */
     public function withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true): static
     {
+        if ($expiresAt < 1) {
+            throw new InvalidArgumentException('The overlap lock lifetime must be at least one minute.');
+        }
+
         $this->withoutOverlapping = true;
-
         $this->expiresAt = $expiresAt;
-
         $this->releaseOnTerminationSignals = $releaseOnTerminationSignals;
 
-        return $this->skip(function () {
-            return $this->mutex->exists($this);
-        });
+        return $this;
     }
 
     /**

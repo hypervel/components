@@ -54,8 +54,6 @@ class QueueSqsJobTest extends TestCase
 
     protected string $baseUrl;
 
-    protected int $releaseDelay;
-
     protected string $queueUrl;
 
     protected SqsClient $mockedSqsClient;
@@ -90,7 +88,6 @@ class QueueSqsJobTest extends TestCase
         $this->account = '1234567891011';
         $this->queueName = 'emails';
         $this->baseUrl = 'https://sqs.someregion.amazonaws.com';
-        $this->releaseDelay = 0;
 
         // This is how the modified getQueue builds the queueUrl
         $this->queueUrl = $this->baseUrl . '/' . $this->account . '/' . $this->queueName;
@@ -156,18 +153,21 @@ class QueueSqsJobTest extends TestCase
         ], json_decode((string) $this->handler->getLastRequest()->getBody(), true, flags: JSON_THROW_ON_ERROR));
     }
 
-    public function testReleaseProperlyReleasesTheJobOntoSqs(): void
+    #[TestWith([0, 0])]
+    #[TestWith([-3, 0])]
+    #[TestWith([5, 5])]
+    public function testReleaseProperlyReleasesTheJobOntoSqs(int $delay, int $visibilityTimeout): void
     {
         $this->handler->append(new Result([]));
         $job = $this->getJob();
-        $job->release($this->releaseDelay);
+        $job->release($delay);
         $this->assertTrue($job->isReleased());
 
         $this->assertSame('ChangeMessageVisibility', $this->handler->getLastCommand()->getName());
         $this->assertSame([
             'QueueUrl' => $this->queueUrl,
             'ReceiptHandle' => $this->mockedReceiptHandle,
-            'VisibilityTimeout' => $this->releaseDelay,
+            'VisibilityTimeout' => $visibilityTimeout,
         ], json_decode((string) $this->handler->getLastRequest()->getBody(), true, flags: JSON_THROW_ON_ERROR));
     }
 

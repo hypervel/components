@@ -32,7 +32,6 @@ use function in_array;
 use function is_array;
 use function method_exists;
 use function spl_object_id;
-use function sprintf;
 
 class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable
 {
@@ -213,18 +212,23 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
         return $this->attemptOnAllStores(__FUNCTION__, func_get_args());
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
-        foreach ($this->stores as $store) {
-            if ($this->store($store)->supportsLocks()) {
-                return true;
+        return $this->lockRepository() !== null;
+    }
+
+    // Switching stores after an error could grant the same lock to a second owner.
+    private function lockRepository(): ?RepositoryContract
+    {
+        foreach ($this->stores as $name) {
+            $repository = $this->store($name);
+
+            if ($repository->supportsLocks()) {
+                return $repository;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -234,7 +238,8 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): LockContract
     {
-        return $this->attemptOnAllStores(__FUNCTION__, func_get_args(), requireLocks: true);
+        return $this->lockRepository()?->lock($name, $seconds, $owner)
+            ?? throw new BadMethodCallException('This failover cache store does not support locks.');
     }
 
     /**
@@ -244,7 +249,8 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function restoreLock(string $name, string $owner): LockContract
     {
-        return $this->attemptOnAllStores(__FUNCTION__, func_get_args(), requireLocks: true);
+        return $this->lockRepository()?->restoreLock($name, $owner)
+            ?? throw new BadMethodCallException('This failover cache store does not support locks.');
     }
 
     /**
@@ -312,91 +318,22 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
         return null;
     }
 
-    /**
-     * Determine if the store can currently flush locks.
-     */
     public function supportsFlushingLocks(): bool
     {
-        $stores = $this->lockStores();
-
-        if ($stores === []) {
-            return false;
-        }
-
-        foreach ($stores as $store) {
-            if (! $store instanceof CanFlushLocks || ! $store->supportsFlushingLocks()) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->lockRepository()?->supportsFlushingLocks() ?? false;
     }
 
-    /**
-     * Flush all locks managed by the store.
-     *
-     * @throws BadMethodCallException
-     * @throws Throwable
-     */
     public function flushLocks(): bool
     {
-        $stores = $this->lockStores();
-
-        if ($stores === []) {
-            throw new BadMethodCallException('This failover cache store has no lock-providing stores to flush.');
-        }
-
-        foreach ($stores as $store) {
-            if (! $store instanceof CanFlushLocks || ! $store->supportsFlushingLocks()) {
-                throw new BadMethodCallException(sprintf(
-                    'The failover cache store [%s] does not support flushing locks.',
-                    $store::class
-                ));
-            }
-        }
-
-        $result = true;
-        $exception = null;
-
-        foreach ($stores as $store) {
-            try {
-                if (! $store->flushLocks()) {
-                    $result = false;
-                }
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
-            }
-        }
-
-        if ($exception !== null) {
-            throw $exception;
-        }
-
-        return $result;
+        return $this->lockRepository()?->flushLocks()
+            ?? throw new BadMethodCallException('This failover cache store has no lock-providing stores to flush.');
     }
 
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
     public function hasSeparateLockStore(): bool
     {
-        $stores = $this->lockStores();
+        $store = $this->lockRepository()?->getStore();
 
-        if ($stores === []) {
-            return false;
-        }
-
-        foreach ($stores as $store) {
-            if (! $store instanceof CanFlushLocks || ! $store->hasSeparateLockStore()) {
-                return false;
-            }
-        }
-
-        return true;
+        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
     }
 
     /**
@@ -415,7 +352,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      *
      * @throws Throwable
      */
-    protected function attemptOnAllStores(Closure|string $method, array $arguments = [], bool $requireLocks = false): mixed
+    protected function attemptOnAllStores(Closure|string $method, array $arguments = []): mixed
     {
         $contextKey = self::FAILING_CACHES_CONTEXT_PREFIX . spl_object_id($this);
         $failingCaches = $this->failingCaches($contextKey);
@@ -426,14 +363,6 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
             foreach ($this->stores as $position => $store) {
                 try {
                     $repository = $this->store($store);
-
-                    if ($requireLocks && ! $repository->supportsLocks()) {
-                        if (in_array($store, $failingCaches, true)) {
-                            $failedCaches[] = $store;
-                        }
-
-                        continue;
-                    }
 
                     return $method instanceof Closure
                         ? $method($repository)
@@ -464,9 +393,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
             $this->rememberFailingCaches($contextKey, $failedCaches);
         }
 
-        throw $lastException ?? ($requireLocks
-            ? new BadMethodCallException('This failover cache store does not support locks.')
-            : new RuntimeException('All failover cache stores failed.'));
+        throw $lastException ?? new RuntimeException('All failover cache stores failed.');
     }
 
     /**
@@ -592,25 +519,5 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
     protected function store(string $store): RepositoryContract
     {
         return $this->cache->store($store);
-    }
-
-    /**
-     * Get every lock-capable backing store.
-     *
-     * @return list<LockProvider>
-     */
-    protected function lockStores(): array
-    {
-        $stores = [];
-
-        foreach ($this->stores as $store) {
-            $underlyingStore = $this->store($store)->getStore();
-
-            if ($underlyingStore instanceof LockProvider && $underlyingStore->supportsLocks()) {
-                $stores[] = $underlyingStore;
-            }
-        }
-
-        return $stores;
     }
 }

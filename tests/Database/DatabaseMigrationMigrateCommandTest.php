@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Database;
 
 use Closure;
 use Hypervel\Config\Repository;
-use Hypervel\Console\CommandMutex;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
@@ -706,9 +705,6 @@ class ApplicationDatabaseMigrationStub extends Application
 {
     public function __construct(array $data = [])
     {
-        $mutex = Double::for(CommandMutex::class)->strict();
-        $mutex->allows('create')->returns(true);
-        $this->instance(CommandMutex::class, $mutex);
         $this->instance('env', 'development');
 
         foreach ($data as $abstract => $instance) {
