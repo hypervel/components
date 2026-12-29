@@ -9,12 +9,8 @@ use Tests\TestCase;
 
 class {{ class }} extends TestCase
 {
-    /**
-     * A basic unit test example.
-     */
     #[UnitTest]
     public function test_example(): void
     {
-        $this->assertTrue(true);
     }
 }

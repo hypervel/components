@@ -98,13 +98,16 @@ composer require hypervel/phpstan --dev
 
 When Composer asks whether to allow `phpstan/extension-installer`, answer yes and commit the updated `composer.json` so CI can use the same setting. The installer loads Hypervel's extension, its bundled deprecation rules, and PHPStan configuration shipped by other installed packages. If your `phpstan.neon` already includes any of those files, remove the duplicate includes. To skip a package's configuration, add its Composer package name to the `extra.phpstan/extension-installer.ignore` list in your `composer.json`.
 
-Set the analysis level and paths in `phpstan.neon`:
+The application skeleton checks source and tests together in `phpstan.neon`:
 
 ```neon
 parameters:
     level: 5
     paths:
         - app
+        - config
+        - modules
+        - tests
 ```
 
 If you disable the installer, add `vendor/hypervel/phpstan/extension.neon` and `vendor/phpstan/phpstan-deprecation-rules/rules.neon` to `includes` yourself. To analyze your application, run:
@@ -118,7 +121,23 @@ You should load the extension whenever you analyze Hypervel code. Without it, PH
 <a name="checking-test-doubles"></a>
 ### Checking Tests
 
-Add `phpstan.tests.neon.dist` for checks specific to tests.
+Keep `tests` in the main analysis. In [console tests](/docs/{{version}}/console-tests), check the command result unless the call itself must throw.
+
+If you use Double, add this rule to `phpstan.neon` to require an explicit mode:
+
+```neon
+rules:
+    - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
+```
+
+Use `strict()` or `passthru()`. For an intentionally lenient double, explain the exception locally:
+
+```php
+// @phpstan-ignore hypervel.implicitDoubleMode (Logging is incidental to this test.)
+$logger = Double::for(LoggerInterface::class);
+```
+
+For a suite that cannot yet run general analysis, use a separate `phpstan.tests.neon.dist`. Keep `tests.neon` out of the main configuration because it filters out unrelated diagnostics across all analyzed files.
 
 ```neon
 includes:
@@ -130,14 +149,7 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This checks for [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`. In [console tests](/docs/{{version}}/console-tests), check the command result unless the call itself must throw.
-
-Double accepts unexpected calls by default. Choose `strict()` or `passthru()` explicitly. If a test intentionally ignores unrelated calls, explain why with a local ignore.
-
-```php
-// @phpstan-ignore hypervel.implicitDoubleMode (Logging is incidental to this test.)
-$logger = Double::for(LoggerInterface::class);
-```
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist` for Double modes, [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`.
 
 <a name="runtime-requirements"></a>
 ### Runtime Requirements
@@ -1348,7 +1360,9 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 
 Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
 
-`hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. For [queue overlap locks](/docs/{{version}}/queues#preventing-job-overlaps), pass the key and `lockSeconds` to the constructor and set the retry delay with `releaseAfter()`.
+`hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
+
+For [queue overlap locks](/docs/{{version}}/queues#preventing-job-overlaps), pass the key and `lockSeconds` to the constructor and set the retry delay with `releaseAfter()`.
 
 <a name="unsupported-methods"></a>
 ### Unsupported Methods

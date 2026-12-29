@@ -96,25 +96,7 @@ abstract class TestCase extends BaseTestCase
 }
 ```
 
-You may then write tests that extend your package's base test case:
-
-```php
-<?php
-
-namespace Courier\Tests\Feature;
-
-use Courier\Tests\TestCase;
-
-class ExampleTest extends TestCase
-{
-    public function test_basic_example(): void
-    {
-        $this->assertTrue(true);
-    }
-}
-```
-
-Package tests may be run using PHPUnit:
+Extend `Courier\Tests\TestCase` in your package tests and run them with PHPUnit.
 
 ```shell
 ./vendor/bin/phpunit
