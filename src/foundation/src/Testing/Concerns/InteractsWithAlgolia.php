@@ -8,20 +8,18 @@ use Algolia\AlgoliaSearch\Algolia;
 use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
 use Algolia\AlgoliaSearch\Http\GuzzleHttpClient;
 use Algolia\AlgoliaSearch\Http\HttpClientInterface;
-use Algolia\AlgoliaSearch\Model\Search\GetTaskResponse;
 use GuzzleHttp\Client as GuzzleClient;
+use Hypervel\Foundation\Testing\AlgoliaIndexCleanup;
+use Hypervel\Foundation\Testing\SearchTestPrefix;
 use Hypervel\Support\Env;
-use RuntimeException;
 use Throwable;
 
-use function is_string;
 use function str_starts_with;
 
 /**
  * Add Algolia support to an integration test.
  *
  * Use this trait on a test case and set ALGOLIA_APP_ID and ALGOLIA_SECRET.
- * Test indexes are isolated and cleaned up using a TEST_TOKEN-based prefix.
  */
 trait InteractsWithAlgolia
 {
@@ -60,7 +58,8 @@ trait InteractsWithAlgolia
             );
         }
 
-        if ($this->algoliaTestPrefix === '') {
+        $explicitPrefix = $this->algoliaTestPrefix !== '';
+        if (! $explicitPrefix) {
             $this->computeAlgoliaTestPrefix();
         }
 
@@ -72,8 +71,11 @@ trait InteractsWithAlgolia
             Algolia::setHttpClient($this->createAlgoliaHttpClient());
             // @phpstan-ignore argument.type (the variable holds the application ID), argument.type (the variable holds the API key)
             $algolia = $this->algolia = AlgoliaSearchClient::create($appId, $secret);
-            $algolia->listIndices();
-            $this->cleanupAlgoliaIndices();
+            if ($explicitPrefix) {
+                $this->cleanupAlgoliaIndices();
+            } else {
+                $algolia->listIndices(0, 1);
+            }
         } catch (Throwable $throwable) {
             Algolia::setHttpClient($previousHttpClient);
             $this->previousAlgoliaHttpClient = null;
@@ -115,52 +117,13 @@ trait InteractsWithAlgolia
      */
     protected function computeAlgoliaTestPrefix(): void
     {
-        $base = 'test_';
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the parallel test runner sets each process's token in its environment)
-        $token = Env::get('TEST_TOKEN', '');
-
-        $this->algoliaTestPrefix = $token !== '' ? "{$base}{$token}_" : $base;
+        $this->algoliaTestPrefix = SearchTestPrefix::generate();
     }
 
-    /**
-     * Clean up all test indexes matching the test prefix.
-     *
-     * Every scheduled deletion is awaited before the first incomplete task is reported.
-     */
     protected function cleanupAlgoliaIndices(): void
     {
-        if ($this->algolia === null) {
-            return;
-        }
-
-        $tasks = [];
-        $indices = $this->algolia->listIndices();
-
-        foreach ($indices['items'] ?? [] as $index) {
-            $name = $index['name'] ?? null;
-
-            if (is_string($name) && str_starts_with($name, $this->algoliaTestPrefix)) {
-                /** @var array{taskID: int} $task */
-                $task = $this->algolia->deleteIndex($name);
-                $tasks[] = ['indexName' => $name, 'taskID' => $task['taskID']];
-            }
-        }
-
-        $failure = null;
-
-        foreach ($tasks as $task) {
-            /** @var null|array<string, mixed>|GetTaskResponse $result */
-            $result = $this->algolia->waitForTask($task['indexName'], $task['taskID']);
-
-            if (($result['status'] ?? null) !== 'published') {
-                $failure ??= new RuntimeException(
-                    "Algolia index deletion task [{$task['taskID']}] for [{$task['indexName']}] did not complete."
-                );
-            }
-        }
-
-        if ($failure !== null) {
-            throw $failure;
+        if ($this->algolia !== null) {
+            AlgoliaIndexCleanup::delete($this->algolia, fn (string $name): bool => str_starts_with($name, $this->algoliaTestPrefix));
         }
     }
 }

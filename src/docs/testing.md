@@ -419,7 +419,7 @@ These traits are required for external-service tests to work correctly under Par
 
 The traits handle service-specific setup and cleanup. If a service is not configured, the trait skips the test before connecting. If the service is configured but unreachable or misconfigured, the test fails.
 
-The search traits create a worker-specific prefix from `TEST_TOKEN`. Prefix test indexes and collections with `$this->meilisearchTestPrefix`, `$this->typesenseTestPrefix`, or `$this->algoliaTestPrefix`. Cleanup only removes resources that start with the matching prefix.
+Each test gets a unique prefix. Start every index or collection name with `$this->meilisearchTestPrefix`, `$this->typesenseTestPrefix`, or `$this->algoliaTestPrefix`. Teardown deletes everything with that prefix. If you set a prefix yourself, setup also clears it. Reserve it for that test alone.
 
 `InteractsWithMailpit` points the `smtp` mailer at Mailpit and makes it the default. Send mail to addresses at `$this->mailpitDomain` and read the delivered messages with `$this->mailpitMessages()`. Cleanup deletes only messages sent to that domain.
 

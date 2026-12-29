@@ -21,7 +21,7 @@ abstract class AlgoliaScoutIntegrationTestCase extends AlgoliaIntegrationTestCas
 {
     use RefreshDatabase;
 
-    protected string $basePrefix = 'scout_int_';
+    protected string $basePrefix = 'scout_int';
 
     protected AlgoliaEngine $engine;
 

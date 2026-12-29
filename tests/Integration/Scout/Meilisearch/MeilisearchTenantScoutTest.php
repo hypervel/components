@@ -16,7 +16,9 @@ use Meilisearch\Client as MeilisearchClient;
 use Throwable;
 
 use function array_map;
+use function gmdate;
 use function sort;
+use function time;
 
 class MeilisearchTenantScoutTest extends TenantScoutIntegrationTestCase
 {
@@ -132,7 +134,7 @@ class MeilisearchTenantScoutTest extends TenantScoutIntegrationTestCase
             'description' => 'Tenancy Scout integration test',
             'actions' => ['search'],
             'indexes' => $indexes,
-            'expiresAt' => null,
+            'expiresAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 600),
         ]);
         $uid = $key->getUid();
 

@@ -146,6 +146,7 @@ class AlgoliaTenantScoutTest extends TenantScoutIntegrationTestCase
 
         $response = $this->algolia->addApiKey([
             'acl' => ['search'],
+            'validity' => 600,
             'description' => $this->searchPrefix() . 'credential-parent',
             'indexes' => $this->expectedCredentialIndexes(),
         ]);

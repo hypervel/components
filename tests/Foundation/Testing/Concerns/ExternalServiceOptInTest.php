@@ -20,7 +20,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Meilisearch\Client as MeilisearchClient;
+use Meilisearch\Contracts\IndexesQuery;
 use Meilisearch\Contracts\IndexesResults;
+use Meilisearch\Contracts\TasksQuery;
 use Meilisearch\Contracts\TasksResults;
 use Meilisearch\Endpoints\Indexes;
 use Meilisearch\Exceptions\TimeOutException;
@@ -49,7 +51,6 @@ class ExternalServiceOptInTest extends TestCase
         'ALGOLIA_APP_ID',
         'ALGOLIA_SECRET',
         'TEST_SERVER_HOST',
-        'TEST_TOKEN',
     ];
 
     /**
@@ -131,44 +132,27 @@ class ExternalServiceOptInTest extends TestCase
         }
     }
 
-    public function testMeilisearchAssignsSequentialPrefixBeforeInitializingClient(): void
+    public function testMeilisearchAssignsDistinctPrefixesInTheSameProcess(): void
     {
         $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', null);
 
-        $harness = new MeilisearchOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Meilisearch client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_', $harness->prefixAtClientInitialization);
+        $first = new MeilisearchOptInHarness;
+        $second = new MeilisearchOptInHarness;
+        foreach ([$first, $second] as $harness) {
+            try {
+                $harness->runSetUp();
+                $this->fail('Meilisearch client initialization was skipped.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Meilisearch client initialization stopped.', $exception->getMessage());
+            }
+            $this->assertMatchesRegularExpression('/^test_\d+_[a-f0-9]{16}_$/', $harness->prefixAtClientInitialization);
         }
-    }
-
-    public function testMeilisearchAssignsParallelPrefixBeforeInitializingClient(): void
-    {
-        $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
-
-        $harness = new MeilisearchOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Meilisearch client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_4_', $harness->prefixAtClientInitialization);
-        }
+        $this->assertNotSame($first->prefixAtClientInitialization, $second->prefixAtClientInitialization);
     }
 
     public function testMeilisearchPreservesExplicitPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
 
         $harness = new MeilisearchOptInHarness;
         $harness->usePrefix('custom_');
@@ -186,7 +170,15 @@ class ExternalServiceOptInTest extends TestCase
     public function testMeilisearchWaitAcceptsSuccessfulTasks(): void
     {
         $client = Double::for(MeilisearchClient::class)->strict();
+        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing'])->setReverse(true);
         $client->expects('getTasks')
+            ->with($query)
+            ->returns(new TasksResults([
+                'results' => [['uid' => 12, 'indexUid' => 'other_users', 'status' => 'processing']],
+                'next' => 17,
+            ]));
+        $client->expects('getTasks')
+            ->with((clone $query)->setFrom(17))
             ->returns(new TasksResults([
                 'results' => [['uid' => 17, 'indexUid' => 'test_users', 'status' => 'enqueued']],
             ]));
@@ -265,14 +257,24 @@ class ExternalServiceOptInTest extends TestCase
     {
         $index = Double::for(Indexes::class)->strict();
         $index->allows('getUid')->returns('test_users');
+        $other = Double::for(Indexes::class)->strict();
+        $other->allows('getUid')->returns('other_users');
 
         $client = Double::for(MeilisearchClient::class)->strict();
         $client->expects('getIndexes')
             ->returns(new IndexesResults([
-                'results' => [$index],
+                'results' => [$other],
                 'offset' => 0,
-                'limit' => 20,
-                'total' => 1,
+                'limit' => 1,
+                'total' => 2,
+            ]));
+        $client->expects('getIndexes')
+            ->with((new IndexesQuery)->setOffset(1)->setLimit(1000))
+            ->returns(new IndexesResults([
+                'results' => [$index],
+                'offset' => 1,
+                'limit' => 1,
+                'total' => 2,
             ]));
         $client->expects('deleteIndex')
             ->with('test_users')
@@ -338,10 +340,9 @@ class ExternalServiceOptInTest extends TestCase
         }
     }
 
-    public function testTypesenseAssignsSequentialPrefixBeforeInitializingClient(): void
+    public function testTypesenseAssignsAPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', null);
 
         $harness = new TypesenseOptInHarness;
 
@@ -351,31 +352,13 @@ class ExternalServiceOptInTest extends TestCase
         try {
             $harness->runSetUp();
         } finally {
-            $this->assertSame('test_', $harness->prefixAtClientInitialization);
-        }
-    }
-
-    public function testTypesenseAssignsParallelPrefixBeforeInitializingClient(): void
-    {
-        $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
-
-        $harness = new TypesenseOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Typesense client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_4_', $harness->prefixAtClientInitialization);
+            $this->assertMatchesRegularExpression('/^test_\d+_[a-f0-9]{16}_$/', $harness->prefixAtClientInitialization);
         }
     }
 
     public function testTypesensePreservesExplicitPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
 
         $harness = new TypesenseOptInHarness;
         $harness->usePrefix('custom_');
@@ -408,13 +391,10 @@ class ExternalServiceOptInTest extends TestCase
         $this->setExternalServiceEnvironmentValue('ALGOLIA_APP_ID', 'application-id');
         $this->setExternalServiceEnvironmentValue('ALGOLIA_SECRET', 'secret');
 
-        $testToken = (string) env('TEST_TOKEN', '');
-        $expectedPrefix = $testToken === '' ? 'test_' : "test_{$testToken}_";
-
         $originalClient = Algolia::getHttpClient();
         $previousClient = Double::for(HttpClientInterface::class)->strict();
         $testClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient->expects('sendRequest')->times(3)->returns(
+        $testClient->expects('sendRequest')->times(2)->returns(
             new Response(200, ['content-type' => 'application/json'], '{"items":[]}')
         );
 
@@ -425,7 +405,7 @@ class ExternalServiceOptInTest extends TestCase
             $harness->useHttpClient($testClient);
             $harness->runSetUp();
 
-            $this->assertSame($expectedPrefix, $harness->prefix());
+            $this->assertMatchesRegularExpression('/^test_\d+_[a-f0-9]{16}_$/', $harness->prefix());
             $this->assertSame($testClient, Algolia::getHttpClient());
 
             $harness->runTearDown();
@@ -444,7 +424,7 @@ class ExternalServiceOptInTest extends TestCase
 
         $originalClient = Algolia::getHttpClient();
         $testClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient->expects('sendRequest')->times(3)->returns(
+        $testClient->expects('sendRequest')->times(2)->returns(
             new Response(200, ['content-type' => 'application/json'], '{"items":[]}')
         );
 
@@ -467,6 +447,7 @@ class ExternalServiceOptInTest extends TestCase
         $client = Double::for(AlgoliaSearchClient::class)->strict();
         $client->expects('listIndices')
             ->returns(['items' => [
+                ['name' => 'test_replica', 'primary' => 'test_users'],
                 ['name' => 'test_users'],
                 ['name' => 'production_users'],
             ]]);
@@ -475,6 +456,14 @@ class ExternalServiceOptInTest extends TestCase
             ->returns(['taskID' => 31]);
         $client->expects('waitForTask')
             ->with('test_users', 31)
+            ->ordered()
+            ->returns(['status' => 'published']);
+        $client->expects('deleteIndex')
+            ->with('test_replica')
+            ->ordered()
+            ->returns(['taskID' => 32]);
+        $client->expects('waitForTask')
+            ->with('test_replica', 32)
             ->returns(['status' => 'published']);
 
         $harness = new AlgoliaOptInHarness;

@@ -9,6 +9,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Foundation\Testing\SearchTestPrefix;
 use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Integrations\Tenancy\TenantScoutIndexPurger;
@@ -34,6 +35,8 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
     use RefreshDatabase;
 
     protected Engine $engine;
+
+    private string $searchPrefix;
 
     /**
      * Get package providers.
@@ -353,10 +356,9 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
      */
     protected function searchPrefix(): string
     {
-        $token = env('TEST_TOKEN', '');
-        $base = $token === '' ? 'test_' : "test_{$token}_";
-
-        return $base . 'tenancy_' . $this->searchDriver() . '_';
+        return $this->searchPrefix ??= SearchTestPrefix::generate(
+            $this->searchDriver() === 'algolia' ? env('ALGOLIA_TEST_PREFIX', 'tenancy') : 'tenancy'
+        );
     }
 
     /**
