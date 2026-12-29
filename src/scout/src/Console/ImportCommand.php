@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Scout\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Scout\Console\Traits\ResolvesImportChunkSize;
 use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\ScoutException;
@@ -17,6 +19,7 @@ use Hypervel\Scout\Scout;
  */
 class ImportCommand extends Command
 {
+    use ResolvesImportChunkSize;
     use ResolvesScoutModelClass;
 
     /**
@@ -37,11 +40,15 @@ class ImportCommand extends Command
      *
      * @throws ScoutException
      */
-    public function handle(): void
+    public function handle(Repository $config): int
     {
-        Scout::whileImporting(function (): void {
+        $chunk = $this->resolveImportChunkSize($config);
+        if ($chunk === false) {
+            return Command::FAILURE;
+        }
+
+        Scout::whileImporting(function () use ($chunk): void {
             $class = $this->resolveModelClass((string) $this->argument('model'));
-            $chunk = $this->option('chunk');
             $fresh = $this->option('fresh');
             $scanned = 0;
 
@@ -63,7 +70,7 @@ class ImportCommand extends Command
                             $this->info("Requested a flush for [{$class}].");
                         }
 
-                        $class::makeAllSearchable($chunk !== null ? (int) $chunk : null);
+                        $class::makeAllSearchable($chunk);
                     } finally {
                         $class::waitForSearchableJobs();
                     }
@@ -74,5 +81,7 @@ class ImportCommand extends Command
                 ? "No records found for [{$class}]."
                 : "Finished processing [{$class}] for import. Records scanned: {$scanned}.");
         });
+
+        return Command::SUCCESS;
     }
 }

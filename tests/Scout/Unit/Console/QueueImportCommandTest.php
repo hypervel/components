@@ -57,7 +57,7 @@ class QueueImportCommandTest extends TestCase
 
         $this->artisan('scout:queue-import', [
             'model' => SearchableModel::class,
-            '--chunk' => 2,
+            '--chunk' => '2',
         ])->assertSuccessful();
 
         Bus::assertDispatched(MakeRangeSearchable::class, 5);
@@ -204,21 +204,20 @@ class QueueImportCommandTest extends TestCase
         (void) $this->artisan('scout:queue-import', ['model' => 'NonExistentModel']);
     }
 
-    public function testItHandlesZeroChunkSize(): void
+    public function testItRejectsInvalidChunkSizesBeforeDispatch(): void
     {
-        for ($i = 1; $i <= 3; ++$i) {
-            SearchableModel::create(['title' => "Title {$i}", 'body' => 'Body']);
-        }
-
         Bus::fake([MakeRangeSearchable::class]);
 
-        $this->artisan('scout:queue-import', [
-            'model' => SearchableModel::class,
-            '--chunk' => 0,
-        ])->assertSuccessful();
+        foreach ([0, '-1', 'abc', (string) PHP_INT_MAX . '0'] as $chunk) {
+            $this->artisan('scout:queue-import', [
+                'model' => SearchableModel::class,
+                '--min' => 1,
+                '--max' => 3,
+                '--chunk' => $chunk,
+            ])->assertOutputContains('positive integer')->assertFailed();
+        }
 
-        // chunk=0 clamps to 1, so 3 models = 3 jobs
-        Bus::assertDispatched(MakeRangeSearchable::class, 3);
+        Bus::assertNotDispatched(MakeRangeSearchable::class);
     }
 
     public function testItRejectsMalformedIntegerBounds(): void

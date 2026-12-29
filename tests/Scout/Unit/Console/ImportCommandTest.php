@@ -61,6 +61,17 @@ class ImportCommandTest extends TestCase
         Bus::assertNotDispatched(RemoveFromSearch::class);
     }
 
+    public function testInvalidChunkSizeStopsFreshImportBeforeFlushing(): void
+    {
+        Scout::guardModelFlushUsing(fn () => $this->fail('Invalid chunk size reached the flush.'));
+        $parameters = ['model' => SearchableModel::class, '--fresh' => true];
+
+        $this->artisan('scout:import', $parameters + ['--chunk' => '2abc'])->assertFailed();
+
+        config(['scout.chunk.searchable' => 0]);
+        $this->artisan('scout:import', $parameters)->assertFailed();
+    }
+
     public function testScoutImportFreshIgnoresQueueEnabledConfig(): void
     {
         $this->app->make('config')->set('scout.queue.enabled', true);

@@ -7,11 +7,11 @@ namespace Hypervel\Scout\Console;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Scout\Console\Traits\ResolvesImportChunkSize;
 use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\MakeRangeSearchable;
-use Hypervel\Scout\Scout;
 
 use function filter_var;
 use function in_array;
@@ -25,6 +25,7 @@ use function preg_match;
  */
 class QueueImportCommand extends Command
 {
+    use ResolvesImportChunkSize;
     use ResolvesScoutModelClass;
 
     /**
@@ -50,15 +51,16 @@ class QueueImportCommand extends Command
      */
     public function handle(Repository $config): int
     {
+        $chunk = $this->resolveImportChunkSize($config);
+        if ($chunk === false) {
+            return Command::FAILURE;
+        }
+
         $class = $this->resolveModelClass((string) $this->argument('model'));
 
         /** @var Model&SearchableInterface $model */
         $model = new $class;
 
-        $chunk = max(1, (int) ($this->option('chunk') ?? $config->integer(
-            'scout.chunk.searchable',
-            Scout::DEFAULT_CHUNK_SIZE,
-        )));
         $queueName = $this->option('queue') ?? $model->syncWithSearchUsingQueue();
         $connection = $model->syncWithSearchUsing();
         $order = (string) $this->option('order');
