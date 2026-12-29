@@ -458,8 +458,28 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
+                    "egulias/email-validator": {
+                        "constraint": "4.0.7",
+                        "reason": "Allow the security fix during cooldown."
+                    },
                     "hypervel/guzzle": null,
-                    "hypervel/guzzle-promises": null
+                    "hypervel/guzzle-promises": null,
+                    "league/commonmark": {
+                        "constraint": "2.12.0",
+                        "reason": "Allow the security fix during cooldown."
+                    },
+                    "nette/php-generator": {
+                        "constraint": "4.2.6",
+                        "reason": "Allow the security fix during cooldown."
+                    },
+                    "php-http/client-common": {
+                        "constraint": "2.8.1",
+                        "reason": "Allow the security fix during cooldown."
+                    },
+                    "php-http/message": {
+                        "constraint": "1.17.0",
+                        "reason": "Allow the security fix during cooldown."
+                    }
                 }
             }
         }
