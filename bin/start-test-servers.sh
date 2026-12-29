@@ -3,11 +3,8 @@
 # Start host fixtures manually. Use bin/run-server-tests.sh for isolated tests.
 #
 # Usage:
-#   ./bin/test-servers.sh              # Start all servers
-#   ./bin/test-servers.sh engine       # Start engine servers only
-#   ./bin/test-servers.sh grpc         # Start gRPC servers only
-#   ./bin/test-servers.sh reverb       # Start Reverb servers only
-#   ./bin/test-servers.sh engine grpc  # Start selected groups
+#   ./bin/start-test-servers.sh              # Start all servers
+#   ./bin/start-test-servers.sh engine grpc  # Start selected groups
 #
 # Groups:
 #   engine  — HTTP (19501), TCP (19502), WebSocket (19503), HTTP v2 (19505),

@@ -185,7 +185,7 @@ bin/run-redis-tests.sh --isolated cluster tests/Integration/Redis --filter=Redis
 
 Cache, Horizon and Queue run as whole integration directories. Standalone runs also include `tests/Permission`. To use a configured test server, replace `--isolated redis` with `standalone` or `--isolated cluster` with `cluster`. Use disposable databases only. These tests flush data.
 
-Run `bin/run-server-tests.sh engine`, `reverb` or `grpc` to start the servers and run their tests on a private network. Append ParaTest options to narrow the run, for example `bin/run-server-tests.sh engine --filter=MutualTlsTest`. Reverb includes Redis. gRPC always runs the Go client against both plaintext and TLS servers.
+Run `bin/run-server-tests.sh` with `engine`, `reverb`, `grpc`, `meilisearch`, `typesense` or `mercure` to start the service and run its tests on a private network. Append ParaTest options to narrow the run, for example `bin/run-server-tests.sh engine --filter=MutualTlsTest`. Reverb includes Redis. gRPC always runs the Go client against both plaintext and TLS servers.
 
 Do not disable checks, skip affected tests, or weaken assertions to make a pull request pass.
 
