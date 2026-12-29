@@ -195,6 +195,18 @@ class MigratorTest extends TestCase
         $this->assertFalse(DB::getSchemaBuilder()->hasTable('people'));
     }
 
+    public function testPretendWithoutOutputStillCollectsQueries(): void
+    {
+        $this->app->forgetInstance('migrator');
+        $migrator = $this->app->make('migrator');
+        $connection = $migrator->resolveConnection(null);
+
+        $migrator->run([__DIR__ . '/Fixtures/Migrator/2014_10_12_000000_create_people_table.php'], ['pretend' => true]);
+
+        $this->assertCount(2, $connection->getQueryLog());
+        $this->assertFalse($connection->getSchemaBuilder()->hasTable('people'));
+    }
+
     public function testPretendMigrate(): void
     {
         $this->expectInfo('Running migrations.');
