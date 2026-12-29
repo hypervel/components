@@ -345,7 +345,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Support\LazyCollection::class);
         $this->callIfLoaded(\Hypervel\Support\Lottery::class);
         $this->callIfLoaded(\Hypervel\Support\Number::class);
-        $this->callIfLoaded(\Hypervel\Support\Optional::class);
         $this->callIfLoaded(\Hypervel\Support\Pluralizer::class);
         $this->callIfLoaded(\Hypervel\Support\ServiceProvider::class);
         $this->callIfLoaded(\Hypervel\Support\Sleep::class);
@@ -474,7 +473,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Horizon\Horizon::class);
         $this->callIfLoaded(\Hypervel\Horizon\MasterSupervisor::class);
         $this->callIfLoaded(\Hypervel\Horizon\SupervisorCommandString::class);
-        $this->callIfLoaded(\Hypervel\Horizon\SystemProcessCounter::class);
         $this->callIfLoaded(\Hypervel\Horizon\WorkerCommandString::class);
     }
 

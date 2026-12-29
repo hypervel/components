@@ -11,6 +11,7 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -177,28 +178,28 @@ class ConcurrencyLimiterTest extends TestCase
         ]);
     }
 
-    public function testBlockWithZeroLimitDoesNotCallEvalAndTimesOut(): void
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testBlockWithoutSlotsTimesOutImmediatelyWithoutRedis(int $limit): void
     {
+        Sleep::fake(syncWithCarbon: true);
         $redis = $this->mockRedis();
-
-        // limit(0) means no slots — acquire must short-circuit before evaluating Lua,
-        // otherwise Lua hits redis.call('mget') with no args and errors.
         $redis->expects('withConnection')->never();
 
         $this->expectException(LimiterTimeoutException::class);
-
-        (new ConcurrencyLimiter($redis, 'zero', 0, 5))->block(0);
+        try {
+            (new ConcurrencyLimiter($redis, 'empty', $limit, 5))->block(2);
+        } finally {
+            Sleep::assertNeverSlept();
+        }
     }
 
-    public function testBlockWithNegativeLimitDoesNotCallEvalAndTimesOut(): void
+    public function testAcquireRejectsZeroPollingIntervalBeforeCheckingCapacity(): void
     {
-        $redis = $this->mockRedis();
+        $limiter = new ConcurrencyLimiter($this->mockRedis(), 'empty', 0, 5);
 
-        $redis->expects('withConnection')->never();
-
-        $this->expectException(LimiterTimeoutException::class);
-
-        (new ConcurrencyLimiter($redis, 'neg', -1, 5))->block(0);
+        $this->expectException(InvalidArgumentException::class);
+        $limiter->acquire(1, sleep: 0);
     }
 
     public function testAcquireReturnsOwnedLease(): void

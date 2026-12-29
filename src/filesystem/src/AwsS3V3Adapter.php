@@ -147,7 +147,10 @@ class AwsS3V3Adapter extends FilesystemAdapter
         try {
             return $this->readStreamWithOptions($path);
         } catch (UnableToReadFile $exception) {
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
+
             $this->report($exception);
 
             return null;
@@ -170,7 +173,10 @@ class AwsS3V3Adapter extends FilesystemAdapter
         try {
             return $this->readStreamRangeOrFail($path, $start, $end);
         } catch (UnableToReadFile $exception) {
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
+
             $this->report($exception);
 
             return null;

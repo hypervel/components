@@ -7,10 +7,10 @@ namespace Hypervel\Database\Migrations;
 use Closure;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\BulletList;
-use Hypervel\Console\View\Components\Component;
 use Hypervel\Console\View\Components\Info;
 use Hypervel\Console\View\Components\Task;
 use Hypervel\Console\View\Components\TwoColumnDetail;
+use Hypervel\Console\View\TaskResult;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Events\MigrationEvent as MigrationEventContract;
@@ -41,6 +41,7 @@ use RuntimeException;
 use Throwable;
 use WeakReference;
 
+use function array_column;
 use function array_map;
 use function array_merge;
 use function array_reverse;
@@ -55,11 +56,9 @@ use function explode;
 use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
-use function is_callable;
 use function is_dir;
 use function is_null;
 use function is_object;
-use function is_string;
 use function method_exists;
 use function microtime;
 use function realpath;
@@ -219,7 +218,7 @@ class Migrator
                 $this->fireMigrationEvent(new NoPendingMigrations('up'));
             }
 
-            $this->write(Info::class, 'Nothing to migrate');
+            $this->writeInfo('Nothing to migrate');
 
             return;
         }
@@ -237,7 +236,7 @@ class Migrator
             $this->fireMigrationEvent(new MigrationsStarted('up', $options));
         }
 
-        $this->write(Info::class, 'Running migrations.');
+        $this->writeInfo('Running migrations.');
 
         // Once we have the array of migrations, we will spin through them and run the
         // migrations "up" so the changes are made to the databases. We'll then log
@@ -279,7 +278,9 @@ class Migrator
                 $this->fireMigrationEvent(new MigrationSkipped($name));
             }
 
-            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
+            if (($output = $this->output) !== null) {
+                (new Task($output))->render($name, static fn () => TaskResult::Skipped);
+            }
 
             return;
         }
@@ -317,7 +318,7 @@ class Migrator
                 $this->fireMigrationEvent(new NoPendingMigrations('down'));
             }
 
-            $this->write(Info::class, 'Nothing to rollback.');
+            $this->writeInfo('Nothing to rollback.');
 
             return [];
         }
@@ -364,7 +365,7 @@ class Migrator
             $this->fireMigrationEvent(new MigrationsStarted('down', $options));
         }
 
-        $this->write(Info::class, 'Rolling back migrations.');
+        $this->writeInfo('Rolling back migrations.');
 
         // Next we will run through all of the migrations and call the "down" method
         // which will reverse each migration in order. This getLast method on the
@@ -373,7 +374,9 @@ class Migrator
             $migration = (object) $migration;
 
             if (! $file = Arr::get($files, $migration->migration)) {
-                $this->write(TwoColumnDetail::class, $migration->migration, '<fg=yellow;options=bold>Migration not found</>');
+                if (($output = $this->output) !== null) {
+                    (new TwoColumnDetail($output))->render($migration->migration, '<fg=yellow;options=bold>Migration not found</>');
+                }
 
                 continue;
             }
@@ -408,7 +411,7 @@ class Migrator
         $migrations = array_reverse($this->repository->getRan());
 
         if ($migrations === []) {
-            $this->write(Info::class, 'Nothing to rollback.');
+            $this->writeInfo('Nothing to rollback.');
 
             return [];
         }
@@ -522,21 +525,23 @@ class Migrator
      */
     protected function pretendToRun(object $migration, string $method): void
     {
-        $name = $migration::class;
+        if (($output = $this->output) !== null) {
+            $name = $migration::class;
+            $reflection = new ReflectionClass($migration);
 
-        $reflectionClass = new ReflectionClass($migration);
+            if ($reflection->isAnonymous()) {
+                // @phpstan-ignore argument.type (anonymous migrations come from PHP files)
+                $name = $this->getMigrationName($reflection->getFileName());
+            }
 
-        if ($reflectionClass->isAnonymous()) {
-            // @phpstan-ignore argument.type (anonymous migrations come from PHP files)
-            $name = $this->getMigrationName($reflectionClass->getFileName());
+            (new TwoColumnDetail($output))->render($name);
         }
 
-        $this->write(TwoColumnDetail::class, $name);
+        $queries = $this->getQueries($migration, $method);
 
-        $this->write(
-            BulletList::class,
-            (new Collection($this->getQueries($migration, $method)))->map(fn ($query) => $query['query'])->all()
-        );
+        if (($output = $this->output) !== null) {
+            (new BulletList($output))->render(array_column($queries, 'query'));
+        }
     }
 
     /**
@@ -1050,39 +1055,36 @@ class Migrator
         return $state;
     }
 
-    /**
-     * Write to the console's output.
-     *
-     * @param class-string<Component> $component
-     */
-    protected function write(string $component, mixed ...$arguments): void
+    private function writeInfo(string $message): void
     {
-        if ($this->output) {
-            (new $component($this->output))->render(...$arguments); // @phpstan-ignore method.notFound (Each console component defines its own render signature.)
-        } else {
-            // Still execute callbacks when there's no output (e.g., running programmatically)
-            foreach ($arguments as $argument) {
-                if (! is_string($argument) && is_callable($argument)) {
-                    $argument();
-                }
-            }
+        if (($output = $this->output) !== null) {
+            (new Info($output))->render($message);
         }
     }
 
     /**
-     * Write a migration task to the console's output, splitting it over two lines when verbose.
+     * Run the migration once, reporting start and finish separately in verbose mode.
      *
+     * @param Closure(): void $task
      * @throws Throwable
      */
     protected function writeMigrationTask(string $name, Closure $task): void
     {
-        if (! $this->output?->isVerbose()) {
-            $this->write(Task::class, $name, $task);
+        $output = $this->output;
+        if ($output === null) {
+            $task();
 
             return;
         }
 
-        $this->write(TwoColumnDetail::class, $name, '<fg=yellow;options=bold>RUNNING</>');
+        if (! $output->isVerbose()) {
+            (new Task($output))->render($name, $task);
+
+            return;
+        }
+
+        $detail = new TwoColumnDetail($output);
+        $detail->render($name, '<fg=yellow;options=bold>RUNNING</>');
 
         $startTime = microtime(true);
 
@@ -1095,7 +1097,7 @@ class Migrator
         } finally {
             $runTime = $this->runTimeForHumans($startTime);
 
-            $this->write(TwoColumnDetail::class, $name, "<fg=gray>{$runTime}</> {$result}");
+            $detail->render($name, "<fg=gray>{$runTime}</> {$result}");
         }
     }
 

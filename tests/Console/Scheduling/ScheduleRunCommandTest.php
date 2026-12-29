@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Console\Scheduling;
 
 use Carbon\CarbonInterface;
 use Closure;
+use Hypervel\Cache\Repository;
+use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Console\Commands\ScheduleRunCommand;
 use Hypervel\Console\Events\ScheduledBackgroundTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskCanceled;
@@ -14,6 +16,7 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskSkipped;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\OutputStyle;
+use Hypervel\Console\Scheduling\CacheEventMutex;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -21,6 +24,7 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\ScheduledTaskSkipReason;
 use Hypervel\Console\View\Components\Factory;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Container\Container as ContainerContract;
@@ -38,6 +42,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\Event as EventFacade;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -66,6 +71,7 @@ use function is_string;
 use function microtime;
 use function spl_object_id;
 use function substr_count;
+use function trim;
 use function usleep;
 
 class ScheduleRunCommandTest extends TestCase
@@ -98,8 +104,6 @@ class ScheduleRunCommandTest extends TestCase
     public function testForegroundCallbackDispatchesStartingAndFinishedEvents(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () {
             return 0;
@@ -215,8 +219,9 @@ class ScheduleRunCommandTest extends TestCase
         $cleanup = $cleanupThrows ? new RuntimeException('Task cleanup failed.') : null;
         $mutex = Double::for(EventMutex::class)->strict();
         $mutex->expects('exists')->returns(false);
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget');
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->returns(true);
         $event = new CallbackEvent($mutex, function () use (&$calls, $cancellation, $cleanup): void {
             defer(function () use (&$calls): void {
                 $calls[] = 'always';
@@ -467,7 +472,7 @@ class ScheduleRunCommandTest extends TestCase
         } else {
             $event->withoutOverlapping();
             $mutex->expects('exists')->returns(false);
-            $mutex->expects('create')->returns(false);
+            $mutex->expects('acquire')->returns(null);
         }
         $concurrent = new Concurrent(1);
         (new ReflectionProperty($command, 'concurrent'))->setValue($command, $concurrent);
@@ -602,8 +607,6 @@ class ScheduleRunCommandTest extends TestCase
         $this->dispatcher->expects('dispatch')->never();
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, fn (): int => 0);
 
@@ -628,8 +631,6 @@ class ScheduleRunCommandTest extends TestCase
         ]);
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, fn (): int => 0);
 
@@ -645,8 +646,6 @@ class ScheduleRunCommandTest extends TestCase
     public function testBackgroundTaskDispatchesAllThreeEvents(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         // Use a partial mock of Event so run() succeeds without executing a real command
         $event = Double::for(new Event($eventMutex, 'test:background', null, false))->passthru();
@@ -673,7 +672,6 @@ class ScheduleRunCommandTest extends TestCase
     public function testBackgroundTaskStillDispatchesBackgroundFinishedOnFailure(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
 
         $exception = new RuntimeException('Task exploded');
 
@@ -887,7 +885,7 @@ class ScheduleRunCommandTest extends TestCase
         });
 
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(false);
+        $mutex->expects('acquire')->returns(null);
 
         $event = new ScheduleRunExitCodeEvent($mutex, 1, 'test:overlap-skip');
         $event->finish($this->app, 1);
@@ -918,7 +916,7 @@ class ScheduleRunCommandTest extends TestCase
         $release = new Channel(1);
         $skipped = new Channel(1);
         $event = new ScheduleRunConcurrentOverlapEvent(
-            new ScheduleRunTestEventMutex,
+            $this->sharedEventMutex(),
             $entered,
             $release,
             $skipped,
@@ -1042,6 +1040,24 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertSame([], $this->dispatched);
     }
 
+    public function testOverlapSkipsBeforeStartingAndRespectsTheRepeatInterval(): void
+    {
+        CarbonImmutable::setTestNow('2026-05-28 12:34:00');
+        $mutex = Double::for(EventMutex::class)->strict();
+        $mutex->expects('exists')->returns(true);
+        $event = (new Event($mutex, 'reports:send'))->everyTenSeconds()->withoutOverlapping()->onOneServer();
+
+        $command = $this->makeCommand();
+        $this->invokeRunEvents($command, [$event]);
+        $this->invokeRunEvents($command, [$event]);
+
+        $this->assertCount(1, $this->dispatched);
+        $this->assertInstanceOf(ScheduledTaskSkipped::class, $this->dispatched[0]);
+        $this->assertSame(ScheduledTaskSkipReason::Overlapping, $this->dispatched[0]->reason);
+        $this->travel(10)->seconds();
+        $this->assertTrue($event->shouldRepeatNow());
+    }
+
     public function testPausedTaskIsSkippedWithoutRunningFilters(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
@@ -1092,8 +1108,6 @@ class ScheduleRunCommandTest extends TestCase
         $runCount = 0;
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1147,8 +1161,6 @@ class ScheduleRunCommandTest extends TestCase
         $runCount = 0;
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount): int {
             ++$runCount;
@@ -1174,8 +1186,6 @@ class ScheduleRunCommandTest extends TestCase
         $runCount = 0;
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1216,8 +1226,6 @@ class ScheduleRunCommandTest extends TestCase
         $runCount = 0;
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runCount) {
             ++$runCount;
@@ -1243,8 +1251,6 @@ class ScheduleRunCommandTest extends TestCase
         $runs = [];
 
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
-        $eventMutex->allows('forget');
 
         $callbackEvent = new CallbackEvent($eventMutex, function () use (&$runs): int {
             $runs[] = Date::now()->format('H:i:s');
@@ -1264,33 +1270,44 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertSame(['12:34:37', '12:34:42', '12:34:57', '12:35:00', '12:35:06'], $runs);
     }
 
-    public function testSingleServerEventClaimedElsewhereDoesNotReportThatNoCommandsWereReady(): void
+    #[TestWith([false, false, 'Skipping [test:locked] because the command already ran on another server.'])]
+    #[TestWith([true, false, ''])]
+    #[TestWith([true, true, 'Skipping [test:locked] because its overlap lock is held.'])]
+    public function testLockedEventDoesNotReportAnIdleSchedule(bool $overlap, bool $verbose, string $message): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'test:single-server');
-        $event->onOneServer();
+        $mutex = Double::for(EventMutex::class)->strict();
+        $event = (new Event($mutex, 'test:locked'))->onOneServer();
 
         $schedule = Double::for(Schedule::class)->strict();
         $schedule->expects('dueEventsAt')
             ->with(Argument::same($this->app), Argument::type(CarbonInterface::class))
             ->returns(new Collection([$event]));
-        $schedule->expects('serverShouldRun')
-            ->with(Argument::same($event), Argument::type(CarbonInterface::class))
-            ->returns(false);
+        if ($overlap) {
+            $event->withoutOverlapping();
+            $mutex->expects('exists')->returns(true);
+        } else {
+            $schedule->expects('serverShouldRun')
+                ->with(Argument::same($event), Argument::type(CarbonInterface::class))
+                ->returns(false);
+        }
 
         $command = $this->makeCommand();
         (new ReflectionProperty($command, 'schedule'))->setValue($command, $schedule);
         $command->setInput(new ArrayInput([], $command->getDefinition()));
         (new ReflectionProperty($command, 'startedAt'))->setValue($command, Date::now());
         $output = $this->captureOutput($command);
+        if ($verbose) {
+            $output->setVerbosity(BufferedOutput::VERBOSITY_VERBOSE);
+        }
 
         (new ReflectionMethod($command, 'runOnce'))->invoke($command);
 
         $display = $output->fetch();
-
-        $this->assertStringContainsString(
-            'Skipping [test:single-server] because the command already ran on another server.',
-            $display,
-        );
+        if ($message === '') {
+            $this->assertSame('', trim($display));
+        } else {
+            $this->assertStringContainsString($message, $display);
+        }
         $this->assertStringNotContainsString('No scheduled commands are ready to run.', $display);
     }
 
@@ -1424,7 +1441,7 @@ class ScheduleRunCommandTest extends TestCase
         $release = new Channel(1);
         $finished = false;
         $returned = false;
-        $mutex = new ScheduleRunTestEventMutex;
+        $mutex = $this->sharedEventMutex();
         $this->app->make(Kernel::class)->command('test:shutdown-drain', function () use ($entered, $release, &$finished): void {
             $entered->push(true, 5.0);
             if ($release->pop(5.0) !== true) {
@@ -1604,97 +1621,90 @@ class ScheduleRunCommandTest extends TestCase
         }
     }
 
-    public function testSignalCleanupReleasesMutexesForRunningOwnedEvents(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testSignalCleanupRespectsRunningEventReleaseFlag(bool $releaseOnSignal): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('create')->returns(true);
-        $eventMutex->expects('forget');
-
-        $event = new Event($eventMutex, 'test:overlap');
-        $event->withoutOverlapping();
-
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
-
+        $mutex = $this->sharedEventMutex();
+        $event = new ScheduleRunExitCodeEvent($mutex, 0, 'test:overlap');
+        $event->withoutOverlapping(releaseOnTerminationSignals: $releaseOnSignal);
         $command = $this->makeCommand();
+        $heldAfterSignal = null;
+        $event->before(static function () use ($command, $mutex, $event, &$heldAfterSignal): void {
+            (new ReflectionMethod($command, 'releaseRunningEventMutexes'))->invoke($command);
+            $heldAfterSignal = $mutex->exists($event);
+        });
 
-        $register = new ReflectionMethod($command, 'registerRunningEvent');
-        $register->invoke($command, $event);
+        $this->invokeRunEvent($command, $event);
 
-        $release = new ReflectionMethod($command, 'releaseRunningEventMutexes');
-        $release->invoke($command);
+        $this->assertSame(! $releaseOnSignal, $heldAfterSignal);
+        $this->assertFalse($mutex->exists($event));
     }
 
-    public function testSignalCleanupDoesNotReleaseMutexesForEventsWithoutOwnedMutexes(): void
+    public function testSignalCleanupPreservesLockHeldByAnotherScheduler(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('forget')->never();
-
-        $event = new Event($eventMutex, 'test:overlap');
-        $event->withoutOverlapping();
+        $mutex = $this->sharedEventMutex();
+        $event = (new Event($mutex, 'test:overlap'))->withoutOverlapping();
+        $this->assertNotNull($mutex->acquire($event));
 
         $command = $this->makeCommand();
+        (new ReflectionMethod($command, 'registerRunningEvent'))->invoke($command, $event);
+        (new ReflectionMethod($command, 'releaseRunningEventMutexes'))->invoke($command);
 
-        $register = new ReflectionMethod($command, 'registerRunningEvent');
-        $register->invoke($command, $event);
-
-        $release = new ReflectionMethod($command, 'releaseRunningEventMutexes');
-        $release->invoke($command);
+        $this->assertTrue($mutex->exists($event));
     }
 
-    public function testSignalCleanupHonorsReleaseOnTerminationSignalsFlag(): void
+    public function testExpiredBackgroundRunLeavesSuccessorLockedAndRegisteredForSignalCleanup(): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('create')->returns(true);
-        $eventMutex->expects('forget')->never();
-
-        $event = new Event($eventMutex, 'test:overlap');
-        $event->withoutOverlapping(releaseOnTerminationSignals: false);
-
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
-
+        $mutex = $this->sharedEventMutex();
+        $event = new ScheduleRunExitCodeEvent($mutex, 0, 'test:overlap');
+        $event->withoutOverlapping(1)->runInBackground();
         $command = $this->makeCommand();
+        $runningEvents = new ReflectionProperty($command, 'runningEvents');
+        $entered = new Channel(1);
+        $resume = new Channel(1);
+        $finished = new Channel(1);
+        $event->before(static function () use ($entered, $resume): void {
+            $entered->push(true, 5.0);
+            $resume->pop(5.0);
+        });
 
-        $register = new ReflectionMethod($command, 'registerRunningEvent');
-        $register->invoke($command, $event);
+        $concurrent = new Concurrent(2);
+        $run = function () use ($command, $event, $finished): void {
+            $this->invokeRunEvent($command, $event);
+            $finished->push(true, 5.0);
+        };
 
-        $release = new ReflectionMethod($command, 'releaseRunningEventMutexes');
-        $release->invoke($command);
+        try {
+            $concurrent->fork($run);
+            $this->assertTrue($entered->pop(5.0));
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(61));
+            $concurrent->fork($run);
+            $this->assertTrue($entered->pop(5.0));
+
+            $resume->push(true, 5.0);
+            $this->assertTrue($finished->pop(5.0));
+            $this->assertTrue($mutex->exists($event));
+            $this->assertSame(1, $runningEvents->getValue($command)[spl_object_id($event)]['count']);
+
+            (new ReflectionMethod($command, 'releaseRunningEventMutexes'))->invoke($command);
+            $this->assertFalse($mutex->exists($event));
+        } finally {
+            $resume->close();
+            $this->waitForConcurrent($concurrent);
+        }
+
+        $this->assertSame([], $runningEvents->getValue($command));
     }
 
-    public function testRunningEventIsRetainedUntilEveryOverlappingInvocationFinishes(): void
+    private function sharedEventMutex(): CacheEventMutex
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('create')->returns(true);
-        $eventMutex->expects('forget');
-
-        $event = new Event($eventMutex, 'test:overlap');
-        $event->withoutOverlapping();
-
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
-
-        $command = $this->makeCommand();
-        $register = new ReflectionMethod($command, 'registerRunningEvent');
-        $forget = new ReflectionMethod($command, 'forgetRunningEvent');
-        $release = new ReflectionMethod($command, 'releaseRunningEventMutexes');
-
-        $register->invoke($command, $event);
-        $register->invoke($command, $event);
-        $forget->invoke($command, $event);
-
-        $runningEvents = (new ReflectionProperty($command, 'runningEvents'))->getValue($command);
-
-        $this->assertSame(1, $runningEvents[spl_object_id($event)]['count']);
-
-        $release->invoke($command);
-        $forget->invoke($command, $event);
-
-        $this->assertSame([], (new ReflectionProperty($command, 'runningEvents'))->getValue($command));
+        return new CacheEventMutex(new FakeCacheFactory(new Repository(new WorkerArrayStore)));
     }
 
     public function testRunningEventIsForgottenWhenEventThrows(): void
     {
         $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->allows('create')->returns(true);
 
         $exception = new RuntimeException('Task exploded');
 
@@ -1876,38 +1886,5 @@ class ScheduleRunConcurrentOverlapEvent extends Event
         }
 
         return 1;
-    }
-}
-
-class ScheduleRunTestEventMutex implements EventMutex
-{
-    protected bool $locked = false;
-
-    /**
-     * Attempt to obtain an event mutex for the given event.
-     */
-    public function create(Event $event): bool
-    {
-        if ($this->locked) {
-            return false;
-        }
-
-        return $this->locked = true;
-    }
-
-    /**
-     * Determine if an event mutex exists for the given event.
-     */
-    public function exists(Event $event): bool
-    {
-        return $this->locked;
-    }
-
-    /**
-     * Clear the event mutex for the given event.
-     */
-    public function forget(Event $event): void
-    {
-        $this->locked = false;
     }
 }

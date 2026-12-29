@@ -17,6 +17,7 @@ use Throwable;
 use function is_array;
 use function is_string;
 use function json_decode;
+use function max;
 
 class SqsJob extends Job
 {
@@ -65,7 +66,7 @@ class SqsJob extends Job
         $this->getSqs()->changeMessageVisibility([
             'QueueUrl' => $this->queue,
             'ReceiptHandle' => $this->job['ReceiptHandle'],
-            'VisibilityTimeout' => $delay,
+            'VisibilityTimeout' => max(0, $delay),
         ]);
     }
 

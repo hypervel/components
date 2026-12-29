@@ -16,18 +16,12 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Str;
-use ReflectionClass;
-use ReflectionFunction;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Terminal;
 
 use function array_map;
 use function call_user_func;
-use function in_array;
-use function is_array;
 use function is_null;
-use function is_string;
 use function max;
 use function preg_replace;
 use function preg_split;
@@ -113,31 +107,15 @@ class ScheduleListCommand extends Command
 
             $nextDueDate = $this->getNextDueDateForEvent($event, $timezone);
 
-            $command = $event->command ?? '';
-
-            if (! $this->output->isVerbose()) {
-                $command = Event::normalizeCommand($command);
-            }
-
-            if ($event instanceof CallbackEvent) {
-                $command = $event->getSummaryForDisplay();
-
-                if (in_array($command, ['Closure', 'Callback'])) {
-                    $command = 'Closure at: ' . $this->getClosureLocation($event);
-                }
-            } elseif (! $event->isSystem) {
-                $command = 'php artisan ' . $command;
-            }
-
             return [
                 'expression' => $event->expression,
-                'command' => $command,
+                'command' => $this->commandForDisplay($event),
                 'description' => $event->description ?? null,
                 'next_due_date' => $nextDueDate->format('Y-m-d H:i:s P'),
                 'next_due_date_human' => $nextDueDate->diffForHumans(),
                 'timezone' => $timezone->getName(),
                 'expression_timezone' => $expressionTimezone,
-                'has_mutex' => $event->mutex->exists($event),
+                'has_mutex' => $event->hasOverlapLock(),
                 'repeat_seconds' => $event->isRepeatable() ? $event->repeatSeconds : null,
                 'environments' => $event->environments,
                 'on_one_server' => $event->onOneServer,
@@ -213,25 +191,9 @@ class ScheduleListCommand extends Command
 
         $repeatExpression = str_pad($this->getRepeatExpression($event), $repeatExpressionSpacing);
 
-        $command = $event->command ?? '';
-
         $description = $event->description ?? '';
-
-        if (! $this->output->isVerbose()) {
-            $command = Event::normalizeCommand($command);
-        }
-
-        if ($event instanceof CallbackEvent) {
-            $command = $event->getSummaryForDisplay();
-
-            if (in_array($command, ['Closure', 'Callback'])) {
-                $command = 'Closure at: ' . $this->getClosureLocation($event);
-            }
-        } elseif (! $event->isSystem) {
-            $command = 'php artisan ' . $command;
-        }
-
-        $command = \mb_strlen($command) > 1 ? "{$command} " : '';
+        $command = $this->commandForDisplay($event);
+        $command = $command !== '' ? "{$command} " : '';
 
         $nextDueDateLabel = 'Next Due:';
 
@@ -241,7 +203,7 @@ class ScheduleListCommand extends Command
             ? $nextDueDate->format('Y-m-d H:i:s P')
             : $nextDueDate->diffForHumans();
 
-        $hasMutex = $event->mutex->exists($event) ? 'Has Mutex › ' : '';
+        $hasMutex = $event->hasOverlapLock() ? 'Has Mutex › ' : '';
 
         $dots = str_repeat('.', max(
             $terminalWidth - \mb_strlen($expression . $repeatExpression . $command . $nextDueDateLabel . $nextDueDate . $hasMutex) - 8,
@@ -260,7 +222,7 @@ class ScheduleListCommand extends Command
             $hasMutex,
             $nextDueDateLabel,
             $nextDueDate
-        ), $this->output->isVerbose() && \mb_strlen($description) > 1 ? sprintf(
+        ), $this->output->isVerbose() && $description !== '' ? sprintf(
             '  <fg=#6C7280>%s%s %s</>',
             str_repeat(' ', \mb_strlen($expression) + 2),
             '⇁',
@@ -365,34 +327,19 @@ class ScheduleListCommand extends Command
             ->implode(' ');
     }
 
-    /**
-     * Get the file and line number for the event closure.
-     */
-    private function getClosureLocation(CallbackEvent $event): string
+    private function commandForDisplay(Event $event): string
     {
-        $callback = (new ReflectionClass($event))->getProperty('callback')->getValue($event);
-
-        if ($callback instanceof Closure) {
-            $function = new ReflectionFunction($callback);
-
-            return sprintf(
-                '%s:%s',
-                Str::replaceStart($this->hypervel->basePath() . DIRECTORY_SEPARATOR, '', $function->getFileName() ?: ''),
-                $function->getStartLine()
-            );
+        if ($event instanceof CallbackEvent) {
+            return $event->getSummaryForListing($this->hypervel->basePath());
         }
 
-        if (is_string($callback)) {
-            return $callback;
+        $command = $event->command ?? '';
+
+        if (! $this->output->isVerbose()) {
+            $command = Event::normalizeCommand($command);
         }
 
-        if (is_array($callback)) {
-            $className = is_string($callback[0]) ? $callback[0] : $callback[0]::class;
-
-            return sprintf('%s::%s', $className, $callback[1]);
-        }
-
-        return sprintf('%s::__invoke', $callback::class);
+        return $event->isSystem ? $command : 'php artisan ' . $command;
     }
 
     /**

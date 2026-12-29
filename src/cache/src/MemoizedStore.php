@@ -25,7 +25,6 @@ use function Hypervel\Support\enum_value;
 use function is_array;
 use function is_object;
 use function serialize;
-use function sprintf;
 
 class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable
 {
@@ -241,9 +240,6 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         return $this->repository->forever($key, $value);
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return $this->repository->supportsLocks();
@@ -269,33 +265,14 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         return $this->repository->restoreLock($name, $owner);
     }
 
-    /**
-     * Determine if the store can currently flush locks.
-     */
     public function supportsFlushingLocks(): bool
     {
-        $store = $this->repository->getStore();
-
-        return $store instanceof CanFlushLocks && $store->supportsFlushingLocks();
+        return $this->repository->supportsFlushingLocks();
     }
 
-    /**
-     * Flush all locks managed by the store.
-     *
-     * @throws BadMethodCallException
-     */
     public function flushLocks(): bool
     {
-        $store = $this->repository->getStore();
-
-        if (! $store instanceof CanFlushLocks || ! $store->supportsFlushingLocks()) {
-            throw new BadMethodCallException(sprintf(
-                'The memoized cache store\'s underlying store [%s] does not support flushing locks.',
-                $store::class
-            ));
-        }
-
-        return $store->flushLocks();
+        return $this->repository->flushLocks();
     }
 
     /**

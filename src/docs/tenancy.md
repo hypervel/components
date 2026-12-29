@@ -1407,7 +1407,7 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 public function middleware(): array
 {
     return [
-        (new WithoutOverlapping('billing-provider-sync'))->globally(),
+        (new WithoutOverlapping('billing-provider-sync', lockSeconds: 180))->globally(),
     ];
 }
 ```

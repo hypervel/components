@@ -11,6 +11,7 @@ use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\ArtisanStarting;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
@@ -54,12 +55,13 @@ class ConsoleApplicationDeferredCallbacksTest extends TestCase
         $application = $this->createConsoleApplication();
         $calls = [];
         $mutex = Double::for(CommandMutex::class)->strict();
-        $mutex->expects('create')->resolves(function () use (&$calls): bool {
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->resolves(function () use (&$calls, $lock): Lock {
             $calls[] = 'mutex-created';
 
-            return true;
+            return $lock;
         });
-        $mutex->expects('forget')->resolves(function () use (&$calls): bool {
+        $lock->expects('release')->resolves(function () use (&$calls): bool {
             $calls[] = 'mutex-released';
 
             return true;

@@ -514,7 +514,9 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
         if ($stream === false) {
             $exception = UnableToWriteFile::atLocation($path, 'Unable to open the source file.');
 
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
 
             $this->report($exception);
 
@@ -831,7 +833,9 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
 
             $failure = UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
 
-            throw_if($this->throwsExceptions(), $failure);
+            if ($this->throwsExceptions()) {
+                throw $failure;
+            }
 
             $this->report($failure);
 

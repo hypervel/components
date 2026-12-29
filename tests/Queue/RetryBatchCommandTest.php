@@ -8,6 +8,7 @@ use Hypervel\Bus\Batch;
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\RetryBatchCommand;
 use Hypervel\Support\CarbonImmutable;
@@ -85,8 +86,9 @@ class RetryBatchCommandTest extends TestCase
         $this->app->instance(BatchRepository::class, $repo);
 
         $mutex = Double::for(CommandMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget')->returns(true);
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->returns(true);
 
         $this->app->instance(CommandMutex::class, $mutex);
 

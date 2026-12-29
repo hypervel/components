@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Console\CommandMutex;
+use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
+use Hypervel\Horizon\Supervisor;
+use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
 use PhpParser\Node;
@@ -30,8 +35,21 @@ class RemovedMethodRule implements Rule
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
+    private const array FUNCTIONS = [
+        'hypervel\testbench\artisan' => self::ARTISAN,
+        'object_get' => 'Read the property directly and use ?? for a default.',
+        'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
+        'throw_if' => 'Use an if statement and throw the exception directly.',
+        'throw_unless' => 'Negate the condition in an if statement and throw the exception directly.',
+    ];
+
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
+        'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
+        'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
+        'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
+        'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],
@@ -70,14 +88,19 @@ class RemovedMethodRule implements Rule
     public function processNode(Node $node, Scope $scope): array
     {
         if ($node instanceof FuncCall && $node->name instanceof Name) {
-            $name = $node->name->getAttribute('namespacedName') ?? $node->name;
-            if ($name instanceof Name && $name->toLowerString() === 'hypervel\testbench\artisan'
-                && ! $this->reflectionProvider->hasFunction($node->name, $scope)) {
-                return [RuleErrorBuilder::message('Hypervel\Testbench\artisan() was removed. ' . self::ARTISAN)
-                    ->identifier('hypervel.removedMethod')->build()];
+            $name = $node->name;
+            $replacement = self::FUNCTIONS[$name->toLowerString()] ?? null;
+            if ($replacement === null && ($qualified = $name->getAttribute('namespacedName')) instanceof Name) {
+                $name = $qualified;
+                $replacement = self::FUNCTIONS[$name->toLowerString()] ?? null;
             }
 
-            return [];
+            if ($replacement === null || $this->reflectionProvider->hasFunction($node->name, $scope)) {
+                return [];
+            }
+
+            return [RuleErrorBuilder::message("{$name}() was removed. {$replacement}")
+                ->identifier('hypervel.removedMethod')->build()];
         }
 
         if (! ($node instanceof MethodCall || $node instanceof StaticCall) || ! $node->name instanceof Identifier) {

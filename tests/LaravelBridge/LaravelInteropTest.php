@@ -55,7 +55,7 @@ class LaravelInteropTest extends TestCase
     public function testBridgeIsOptInAndCanBeRegisteredOnABootedApplication(): void
     {
         $this->assertFalse(config('laravel-bridge.queue'));
-        $this->assertSame('hypervel:queue:overlap:', (new WithoutOverlapping)->prefix);
+        $this->assertSame('hypervel:queue:overlap:', (new WithoutOverlapping('', lockSeconds: 180))->prefix);
         $this->assertFalse($this->app->bound('Illuminate\Queue\CallQueuedHandler'));
         $this->assertFalse(class_exists('Illuminate\Contracts\Database\ModelIdentifier', false));
         $this->assertContains(
@@ -148,10 +148,10 @@ class LaravelInteropTest extends TestCase
     public function testOverlapPrefixesSurviveOverridesAndSerialization(): void
     {
         $job = new RecordOrder(42);
-        $middleware = new WithoutOverlapping('test');
+        $middleware = new WithoutOverlapping('test', lockSeconds: 180);
         $this->assertSame('laravel-queue-overlap:' . hash('xxh128', 'orders') . ':test', $middleware->getLockKey($job));
 
-        $custom = new class extends WithoutOverlapping {
+        $custom = new class('', lockSeconds: 180) extends WithoutOverlapping {
             public string $prefix = 'custom:';
         };
         $this->assertSame('custom:', $custom->prefix);
@@ -159,7 +159,7 @@ class LaravelInteropTest extends TestCase
 
         $serialized = serialize($middleware);
         Queue::useProtocol(null);
-        $this->assertSame('hypervel:queue:overlap:', (new WithoutOverlapping)->prefix);
+        $this->assertSame('hypervel:queue:overlap:', (new WithoutOverlapping('', lockSeconds: 180))->prefix);
         $this->assertSame('laravel-queue-overlap:', unserialize($serialized)->prefix);
     }
 
@@ -183,6 +183,6 @@ class QueueConsumerProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->app->instance(WithoutOverlapping::class, new WithoutOverlapping);
+        $this->app->instance(WithoutOverlapping::class, new WithoutOverlapping('', lockSeconds: 180));
     }
 }

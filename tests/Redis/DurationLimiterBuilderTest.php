@@ -9,6 +9,7 @@ use Hypervel\Redis\Limiters\DurationLimiterBuilder;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -43,6 +44,12 @@ class DurationLimiterBuilderTest extends TestCase
 
         $this->assertSame($builder, $result);
         $this->assertSame(60, $builder->decay);
+    }
+
+    public function testZeroWindowCannotDisableThrottling(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->createBuilder()->allow(1)->every(0)->then(static fn () => true);
     }
 
     public function testBlockSetsTimeout(): void

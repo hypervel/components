@@ -7,9 +7,10 @@ namespace Hypervel\Horizon\Console;
 use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Horizon\ProcessInspector;
-use Hypervel\Support\Str;
+use Hypervel\Horizon\ProcessId;
+use stdClass;
 
+use function array_find;
 use function posix_get_last_error;
 use function posix_strerror;
 
@@ -31,26 +32,27 @@ class ContinueSupervisorCommand extends Command
      */
     public function handle(SupervisorRepository $supervisors): int
     {
-        $processId = optional(collect($supervisors->all())->first(function ($supervisor) {
-            return Str::startsWith($supervisor->name, MasterSupervisor::basename())
-                    && Str::endsWith($supervisor->name, $this->argument('name'));
-        }))->pid;
+        $name = $this->argument('name');
+        $supervisor = array_find(
+            $supervisors->all(),
+            static fn (stdClass $supervisor): bool => MasterSupervisor::matchesLocalName($supervisor->name, $name),
+        );
+        $processId = ProcessId::parse($supervisor?->pid);
 
-        // A damaged ID from Redis is never signaled: zero and negative IDs address process groups.
-        if (! ProcessInspector::isProcessId($processId)) {
+        if ($processId === null) {
             $this->components->error('Failed to find a supervisor with this name');
 
-            return 1;
+            return self::FAILURE;
         }
-
-        $processId = (int) $processId;
 
         $this->components->info("Sending CONT signal to process: {$processId}");
 
         if (! posix_kill($processId, SIGCONT)) {
             $this->components->error("Failed to send CONT signal to process: {$processId} (" . posix_strerror(posix_get_last_error()) . ')');
+
+            return self::FAILURE;
         }
 
-        return 0;
+        return self::SUCCESS;
     }
 }

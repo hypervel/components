@@ -9,6 +9,7 @@ use Hypervel\Cache\Lock;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -74,6 +75,18 @@ class CacheLockTest extends TestCase
         } catch (Throwable $exception) {
             $this->assertSame($releaseCancellation, $exception);
         }
+    }
+
+    public function testNegativeLockLifetimeIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new ArrayStore)->lock('key', -1);
+    }
+
+    public function testZeroPollingIntervalIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new ArrayStore)->lock('key', 10)->betweenBlockedAttemptsSleepFor(0);
     }
 
     public function testBlockCanAcquireAtTheDeadlineWithAShorterFinalSleep(): void

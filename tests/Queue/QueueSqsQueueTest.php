@@ -1854,6 +1854,8 @@ class QueueSqsQueueTest extends TestCase
         $jobA->delay = 30;
 
         $jobB = new FakeSqsJob;
+        $overdue = new FakeSqsJob;
+        $overdue->delay = -3;
 
         $queue = new SqsQueue($this->sqs, $this->queueName, $this->prefix);
         $queue->setContainer(new Container);
@@ -1866,10 +1868,11 @@ class QueueSqsQueueTest extends TestCase
             return true;
         }, new Result(['Successful' => [], 'Failed' => []]));
 
-        $queue->bulk([$jobA, $jobB], 'data', $this->queueName);
+        $queue->bulk([$jobA, $jobB, $overdue], 'data', $this->queueName);
 
         $this->assertSame(30, $captured['Entries'][0]['DelaySeconds']);
         $this->assertArrayNotHasKey('DelaySeconds', $captured['Entries'][1]);
+        $this->assertSame(0, $captured['Entries'][2]['DelaySeconds']);
     }
 
     public function testBulkHonoursDelayAttribute(): void

@@ -2104,13 +2104,13 @@ The field under validation must not end with one of the given values.
 <a name="rule-email"></a>
 #### email
 
-The field under validation must be formatted as an email address no longer than 254 bytes. This validation rule utilizes the [egulias/email-validator](https://github.com/egulias/EmailValidator) package for validating the email address. By default, the `RFCValidation` validator is applied, but you can apply other validation styles as well:
+Every email rule rejects values longer than 254 bytes, a leading space or tab, and any carriage return or line feed. The default `email` rule uses [RFC validation](https://github.com/egulias/EmailValidator). Use `email:strict` to reject addresses that produce warnings, including whitespace after a dot in an unquoted local part.
+
+Combine styles with commas to require every check. This example checks both the address format and the domain's DNS records.
 
 ```php
 'email' => ['email:rfc,dns']
 ```
-
-The example above will apply the `RFCValidation` and `DNSCheckValidation` validations. Here's a full list of validation styles you can apply:
 
 <div class="content-list" markdown="1">
 

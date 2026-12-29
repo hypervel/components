@@ -8,6 +8,7 @@ use __PHP_Incomplete_Class;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Events\CacheFailedOver;
+use Hypervel\Cache\Events\CacheLocksFlushed;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\RedisStore;
@@ -857,6 +858,24 @@ class CacheManagerTest extends TestCase
         $this->assertNotEmpty($eventsSeen);
         $this->assertSame(['named'], array_values(array_unique($eventsSeen)));
         $this->assertCount($afterFirstRead, $eventsSeen);
+    }
+
+    public function testMemoizedFailoverLockFlushDispatchesOnceForTheSelectedStore(): void
+    {
+        $app = $this->getApp(['cache' => ['stores' => [
+            'failover' => ['driver' => 'failover', 'stores' => ['primary', 'backup']],
+            'primary' => ['driver' => 'array'],
+            'backup' => ['driver' => 'array'],
+        ]]]);
+        $events = new Event($app);
+        $app->instance(Dispatcher::class, $events);
+        $flushed = [];
+        $events->listen(CacheLocksFlushed::class, static function (CacheLocksFlushed $event) use (&$flushed): void {
+            $flushed[] = $event->storeName;
+        });
+
+        $this->assertTrue((new CacheManager($app))->memo('failover')->flushLocks());
+        $this->assertSame(['primary'], $flushed);
     }
 
     public function testThrowExceptionWhenUnknownDriverIsUsed(): void

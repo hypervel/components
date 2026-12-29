@@ -5,6 +5,7 @@ parameters:
 
 rules:
     - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
+    - Hypervel\PHPStan\Rules\ExtraArgumentsRule
     - Hypervel\PHPStan\Rules\RemovedMethodRule
     - PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule
 
@@ -14,6 +15,7 @@ services:
         arguments:
             identifiers:
                 - hypervel.implicitDoubleMode
+                - hypervel.extraArguments
                 - hypervel.removedMethod
                 - method.resultDiscarded
         tags:

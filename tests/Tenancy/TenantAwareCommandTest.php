@@ -15,6 +15,7 @@ use Hypervel\Console\Events\AfterHandle;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -266,8 +267,9 @@ class TenantAwareCommandTest extends TestCase
         $command = new IsolatedTenantAwareCommandFixture;
         $command->setHypervel($this->app);
         $mutex = Double::for(CommandMutex::class)->strict();
-        $mutex->expects('create')->with(Argument::same($command))->returns(true);
-        $mutex->expects('forget')->with(Argument::same($command))->returns(true);
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->with(Argument::same($command))->returns($lock);
+        $lock->expects('release')->returns(true);
         $this->app->instance(CommandMutex::class, $mutex);
         $events = [
             BeforeExecute::class => 0,

@@ -29,7 +29,6 @@ use function is_object;
 use function is_resource;
 use function is_scalar;
 use function is_string;
-use function method_exists;
 use function preg_match;
 use function strlen;
 use function trim;
@@ -63,7 +62,7 @@ use function trim;
  * - Keep executeInline() behavior identical to the corresponding methods in ValidatesAttributes.
  *
  * Mixed into Validator so it can call existing helpers on ValidatesAttributes
- * (sizeOf, isValidEmail, compareDates, etc.) and access validator state
+ * (sizeOf, compareDates, etc.) and access validator state
  * ($this->data, $this->rules, $this->currentRule, etc.).
  */
 trait PlanExecutor
@@ -287,8 +286,7 @@ trait PlanExecutor
             CheckType::TypeBoolean => in_array($value, [true, false, 0, 1, '0', '1'], true),
             CheckType::TypeArray => is_array($value),
 
-            CheckType::Email => (is_string($value) || (is_object($value) && method_exists($value, '__toString')))
-                && $this->isValidEmail((string) $value),
+            CheckType::Email => $this->validateEmail($attribute, $value, []),
             CheckType::Url => is_string($value) && Str::isUrl($value),
             CheckType::Ip => is_string($value) && $this->isValidIp($value),
             CheckType::Ipv4 => is_string($value) && $this->isValidIpv4($value),

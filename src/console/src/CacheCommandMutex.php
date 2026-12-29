@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
-use Carbon\CarbonInterval;
 use Hypervel\Contracts\Cache\Factory as Cache;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
+use InvalidArgumentException;
 
 use function method_exists;
 
@@ -27,60 +26,34 @@ class CacheCommandMutex implements CommandMutex
     ) {
     }
 
-    /**
-     * Attempt to obtain a command mutex for the given command.
-     */
-    public function create(Command $command): bool
+    public function acquire(Command $command): ?Lock
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
+        $seconds = method_exists($command, 'isolationLockExpiresAt')
+            ? $this->expirySeconds($command->isolationLockExpiresAt())
+            : 3600;
 
-        $expiresAt = method_exists($command, 'isolationLockExpiresAt')
-            ? $command->isolationLockExpiresAt()
-            : CarbonInterval::hour();
-
-        if ($this->shouldUseLocks($store)) {
-            return $store->lock(
-                $this->commandMutexName($command),
-                $this->secondsUntil($expiresAt)
-            )->get();
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('The command isolation lock lifetime must be positive.');
         }
 
-        return $repository->add($this->commandMutexName($command), true, $expiresAt);
+        $lock = $this->lock($command, $seconds);
+
+        return $lock->acquire() ? $lock : null;
     }
 
-    /**
-     * Determine if a command mutex exists for the given command.
-     */
     public function exists(Command $command): bool
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
-
-        if ($this->shouldUseLocks($store)) {
-            return ! $store
-                ->lock($this->commandMutexName($command))
-                ->get(fn () => true);
-        }
-
-        return $repository->has($this->commandMutexName($command));
+        return $this->lock($command)->isLocked();
     }
 
-    /**
-     * Release the mutex for the given command.
-     */
-    public function forget(Command $command): bool
+    public function forceRelease(Command $command): void
     {
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
+        $this->lock($command)->forceRelease();
+    }
 
-        if ($this->shouldUseLocks($store)) {
-            $store->lock($this->commandMutexName($command))->forceRelease();
-
-            return true;
-        }
-
-        return $repository->forget($this->commandMutexName($command));
+    private function lock(Command $command, int $seconds = 0): Lock
+    {
+        return $this->cache->store($this->store)->lock($this->commandMutexName($command), $seconds);
     }
 
     /**
@@ -93,16 +66,6 @@ class CacheCommandMutex implements CommandMutex
         return method_exists($command, 'isolatableId')
             ? $baseName . '-' . $command->isolatableId()
             : $baseName;
-    }
-
-    /**
-     * Determine if the given store should use locks for command mutexes.
-     *
-     * @phpstan-assert-if-true LockProvider $store
-     */
-    protected function shouldUseLocks(Store $store): bool
-    {
-        return $store instanceof LockProvider && $store->supportsLocks();
     }
 
     /**

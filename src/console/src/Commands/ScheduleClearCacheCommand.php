@@ -19,7 +19,7 @@ class ScheduleClearCacheCommand extends Command
     /**
      * The console command description.
      */
-    protected string $description = 'Delete the cached mutex files created by scheduler';
+    protected string $description = 'Force release scheduler overlap locks';
 
     /**
      * Execute the console command.
@@ -29,17 +29,17 @@ class ScheduleClearCacheCommand extends Command
         $mutexCleared = false;
 
         foreach ($schedule->events() as $event) {
-            if ($event->mutex->exists($event)) {
-                $this->components->info(sprintf('Deleting mutex for [%s]', $event->command));
+            if ($event->hasOverlapLock()) {
+                $this->components->info(sprintf('Clearing lock for [%s]', $event->command ?? $event->getSummaryForDisplay()));
 
-                $event->mutex->forget($event);
+                $event->mutex->forceRelease($event);
 
                 $mutexCleared = true;
             }
         }
 
         if (! $mutexCleared) {
-            $this->components->info('No mutex files were found.');
+            $this->components->info('No overlap locks were found.');
         }
     }
 }

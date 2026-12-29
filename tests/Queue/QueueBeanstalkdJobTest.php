@@ -130,6 +130,14 @@ class QueueBeanstalkdJobTest extends TestCase
         $job->release();
     }
 
+    public function testPastDelayReleasesImmediatelyOntoBeanstalkd(): void
+    {
+        $job = $this->getJob();
+        $job->getPheanstalk()->expects('release')->with(Argument::same($job->getPheanstalkJob()), Pheanstalk::DEFAULT_PRIORITY, 0);
+
+        $job->release(-3);
+    }
+
     public function testBuryProperlyBuryTheJobFromBeanstalkd(): void
     {
         $job = $this->getJob();

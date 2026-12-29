@@ -45,8 +45,9 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
 
         $this->getScheduler()->call(function (): void {
         })->name('send-report')->hourly();
-        $this->getScheduler()->call(function (): void {
-        })->name('every-minute')->everyMinute();
+        $this->getScheduler()->name('every-minute')->withoutOverlapping(60)->group(function (Schedule $schedule): void {
+            $schedule->call(static fn () => null)->everyMinute()->withoutOverlapping(120);
+        });
 
         // Hypervel only dispatches `CommandStarting` outside of unit tests
         $this->startCommand('schedule:run');
@@ -82,6 +83,22 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
 
         $this->assertSentryCheckInCount(2);
         $this->assertEquals('custom-slug', $this->getLastCheckIn()->getMonitorSlug());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testZeroIsAValidNameForAnImplicitSlug(bool $manual): void
+    {
+        $task = $this->getScheduler()->call(static fn () => null)->name('0');
+        if ($manual) {
+            $task->sentryMonitor();
+        }
+
+        $this->startCommand('schedule:run');
+        $task->run($this->app);
+
+        $this->assertSentryCheckInCount(2);
+        $this->assertSame('scheduled_0', $this->getLastCheckIn()->getMonitorSlug());
     }
 
     public function testUnnamedClosureIsNotMonitored(): void

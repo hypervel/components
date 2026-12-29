@@ -52,7 +52,7 @@ class JobWatcher extends Watcher
     public function register(Application $app): void
     {
         Queue::createPayloadUsing(function ($connection, $queue, $payload) {
-            return ['telescope_uuid' => optional($this->recordJob($connection, $queue, $payload))->uuid];
+            return ['telescope_uuid' => $this->recordJob($connection, $queue, $payload)?->uuid];
         });
 
         $app->make(Dispatcher::class)

@@ -511,6 +511,7 @@ class ScheduleTest extends TestCase
 
         $this->assertNull($event->description);
         $this->assertSame('foo:undescribed', $event->getSummaryForDisplay());
+        $this->assertSame('foo:undescribed', $event->name('')->getSummaryForDisplay());
     }
 
     public function testUndescribedCommandKeepsPendingGroupDescription(): void
@@ -559,13 +560,16 @@ class ScheduleTest extends TestCase
     public function testJobSetsNameBeforeGroupAttributesAreMerged(): void
     {
         $schedule = new Schedule;
-        $schedule->withoutOverlapping()->group(function ($schedule) {
+        $scheduleJob = static function (Schedule $schedule): void {
             $schedule->job(JobToTestWithSchedule::class);
-        });
+        };
+        $schedule->withoutOverlapping()->group($scheduleJob);
+        $schedule->name('')->group($scheduleJob);
 
         $events = $schedule->events();
         $this->assertSame(JobToTestWithSchedule::class, $events[0]->description);
         $this->assertTrue($events[0]->withoutOverlapping);
+        $this->assertNull($events[1]->description);
     }
 
     public function testItCanAddAttributesToEvents(): void

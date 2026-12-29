@@ -214,9 +214,6 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
         return '';
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

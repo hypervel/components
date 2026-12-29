@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Console\View\Components;
 
 use Hypervel\Console\OutputStyle;
+use Hypervel\Console\View\TaskResult;
 use InvalidArgumentException;
 use Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -25,7 +26,7 @@ use function ucfirst;
  * @method void error(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void line(string $style, string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method mixed secret(string $question, bool $fallback = true)
- * @method void task(string $description, ?callable $task = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
+ * @method void task(string $description, null|callable():(TaskResult|bool|void) $task = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void twoColumnDetail(Stringable|string|int|float $first, Stringable|string|int|float|bool|null $second = null, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void warn(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  */

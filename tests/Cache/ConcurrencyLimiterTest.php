@@ -20,6 +20,7 @@ use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -565,46 +566,34 @@ class ConcurrencyLimiterTest extends TestCase
         }
     }
 
-    public function testFunnelWithZeroLimitDoesNotRunCallback(): void
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testFunnelWithoutSlotsFailsImmediately(int $limit): void
     {
-        $called = false;
+        Sleep::fake(syncWithCarbon: true);
 
-        $result = $this->repository->funnel('zero')
-            ->limit(0)
-            ->releaseAfter(5)
-            ->block(0)
-            ->then(
-                function () use (&$called) {
-                    $called = true;
+        $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
 
-                    return 'should-not-run';
-                },
-                fn () => 'failed',
-            );
+        $result = (new Repository($store))->funnel('empty')
+            ->limit($limit)
+            ->block(2)
+            ->then(fn () => $this->fail('No slot is available.'), fn () => 'failed');
 
-        $this->assertFalse($called);
         $this->assertSame('failed', $result);
+        Sleep::assertNeverSlept();
     }
 
-    public function testFunnelWithNegativeLimitDoesNotRunCallback(): void
+    public function testFunnelRejectsZeroPollingIntervalEvenWithAFreeSlot(): void
     {
-        $called = false;
+        $this->expectException(InvalidArgumentException::class);
+        $this->repository->funnel('test')->limit(1)->sleep(0)->acquire();
+    }
 
-        $result = $this->repository->funnel('neg')
-            ->limit(-1)
-            ->releaseAfter(5)
-            ->block(0)
-            ->then(
-                function () use (&$called) {
-                    $called = true;
-
-                    return 'should-not-run';
-                },
-                fn () => 'failed',
-            );
-
-        $this->assertFalse($called);
-        $this->assertSame('failed', $result);
+    public function testNegativeSlotLifetimeIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->repository->funnel('test')->limit(1)->releaseAfter(-1)->acquire();
     }
 
     public function testReleaseAfterAcceptsDateInterval(): void

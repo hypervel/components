@@ -49,8 +49,9 @@ class SupervisorCommandTest extends IntegrationTestCase
     public function testSupervisorCommandCanStartSupervisorMonitoring(): void
     {
         $this->app->instance(SupervisorFactory::class, $factory = new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', static::OPTIONS)->assertExitCode(0);
+        $this->artisan('horizon:supervisor', ['--max-processes' => 8] + static::OPTIONS)->assertExitCode(0);
 
+        $this->assertSame(4, $factory->supervisor->totalProcessCount());
         $this->assertTrue($factory->supervisor->monitoring);
         $this->assertTrue($factory->supervisor->working);
     }

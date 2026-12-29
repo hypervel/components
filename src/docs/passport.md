@@ -925,11 +925,9 @@ use Hypervel\Support\Facades\Http;
 Route::get('/callback', function (Request $request) {
     $state = $request->session()->pull('state');
 
-    throw_unless(
-        is_string($state) && $state !== '' && $state === $request->state,
-        InvalidArgumentException::class,
-        'Invalid state value.'
-    );
+    if (! is_string($state) || $state === '' || $state !== $request->state) {
+        throw new InvalidArgumentException('Invalid state value.');
+    }
 
     $response = Http::asForm()->post('https://passport-app.test/oauth/token', [
         'grant_type' => 'authorization_code',
@@ -1163,10 +1161,9 @@ Route::get('/callback', function (Request $request) {
 
     $codeVerifier = $request->session()->pull('code_verifier');
 
-    throw_unless(
-        is_string($state) && $state !== '' && $state === $request->state,
-        InvalidArgumentException::class
-    );
+    if (! is_string($state) || $state === '' || $state !== $request->state) {
+        throw new InvalidArgumentException;
+    }
 
     $response = Http::asForm()->post('https://passport-app.test/oauth/token', [
         'grant_type' => 'authorization_code',

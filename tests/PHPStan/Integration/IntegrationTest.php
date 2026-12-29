@@ -694,8 +694,6 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        yield [__DIR__ . '/data/optional-callbacks.php'];
-
         // A higher-order proxy can only access public members.
         yield [
             __DIR__ . '/data/proxied-members.php',

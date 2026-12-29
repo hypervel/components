@@ -350,7 +350,7 @@ trait UsesReportWindow
 ### Isolatable Commands
 
 > [!WARNING]
-> To use this feature across multiple processes or servers, your application should use a shared cache store such as `redis` or `database`. The `file` and `array` stores can coordinate commands only within the same filesystem or process.
+> `--isolated` requires a default cache store with atomic locks. On one host, use the `file` store or point the `database` store at a shared SQLite file. Across hosts, use the same shared database or Redis store. `array` is local to one coroutine and `null` provides no isolation.
 
 Sometimes you may wish to ensure that only one instance of a command can run at a time. To accomplish this, you may implement the `Hypervel\Contracts\Console\Isolatable` interface on your command class:
 
@@ -368,7 +368,7 @@ class SendEmails extends Command implements Isolatable
 }
 ```
 
-When you mark a command as `Isolatable`, Hypervel automatically makes the `--isolated` option available for the command without needing to explicitly define it in the command's options. When the command is invoked with that option, Hypervel will ensure that no other instances of that command are already running. Hypervel accomplishes this by attempting to acquire an atomic lock using your application's default cache driver. If other instances of the command are running, the command will not execute; however, the command will still exit with a successful exit status code:
+`Isolatable` adds `--isolated`. If another run holds the lock, the command skips execution and exits successfully by default.
 
 ```shell
 php artisan mail:send 1 --isolated
@@ -398,7 +398,7 @@ public function isolatableId(): string
 <a name="lock-expiration-time"></a>
 #### Lock Expiration Time
 
-By default, isolation locks expire after the command is finished. Or, if the command is interrupted and unable to finish, the lock will expire after one hour. However, you may adjust the lock expiration time by defining an `isolationLockExpiresAt` method on your command:
+Each run releases its own lock on exit. By default the lock expires after one hour even if the command is still running. Choose a lifetime that covers the longest expected run. Return positive seconds, a positive interval or a future deadline from `isolationLockExpiresAt()`. Hypervel rounds the remaining time up to whole seconds.
 
 ```php
 use DateTimeInterface;
@@ -830,6 +830,11 @@ $this->newLine();
 // Write three blank lines...
 $this->newLine(3);
 ```
+
+<a name="task-results"></a>
+#### Task Results
+
+`$this->components->task($description, $callback)` displays the callback's result. Return `Hypervel\Console\View\TaskResult::Success`, `Failure` or `Skipped`. Returning `true` or nothing means success and `false` means failure. Exceptions propagate. Convert a command's integer exit code to a result explicitly and return the exit code from the command handler.
 
 <a name="tables"></a>
 #### Tables

@@ -163,7 +163,10 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         try {
             return $this->readStreamRangeOrFail($path);
         } catch (UnableToReadFile $exception) {
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
+
             $this->report($exception);
 
             return null;
@@ -186,7 +189,10 @@ class GoogleCloudStorageAdapter extends FilesystemAdapter
         try {
             return $this->readStreamRangeOrFail($path, $start, $end);
         } catch (UnableToReadFile $exception) {
-            throw_if($this->throwsExceptions(), $exception);
+            if ($this->throwsExceptions()) {
+                throw $exception;
+            }
+
             $this->report($exception);
 
             return null;

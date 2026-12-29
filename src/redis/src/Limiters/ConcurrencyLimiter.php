@@ -12,6 +12,7 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 use function array_map;
@@ -49,6 +50,10 @@ class ConcurrencyLimiter
         protected int $maxLocks,
         protected int $releaseAfter
     ) {
+        if ($releaseAfter < 0) {
+            throw new InvalidArgumentException('The slot lifetime cannot be negative.');
+        }
+
         // All slot keys must hash to one cluster node: the acquire script
         // runs a multi-key MGET, which fails with CROSSSLOT otherwise.
         $this->keyPrefix = $redis->isCluster() && ! RedisConnection::hasHashTag($name)
@@ -67,6 +72,14 @@ class ConcurrencyLimiter
      */
     public function acquire(int $timeout, int $sleep = 250): ConcurrencyLease
     {
+        if ($sleep < 1) {
+            throw new InvalidArgumentException('The polling interval must be at least one millisecond.');
+        }
+
+        if ($this->slots === []) {
+            throw new LimiterTimeoutException;
+        }
+
         $id = Str::random(20);
 
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;
@@ -132,12 +145,6 @@ class ConcurrencyLimiter
      */
     protected function claimSlot(string $id): false|string
     {
-        // Without slots there's nothing to claim. Calling eval with zero KEYS
-        // would error inside Lua via unpack({}) → redis.call('mget') with no args.
-        if ($this->slots === []) {
-            return false;
-        }
-
         $result = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 LuaScripts::acquireConcurrencySlot(),

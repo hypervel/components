@@ -91,7 +91,6 @@ class GeneralTypeTest extends TypeInferenceTestCase
         yield from self::gatherAssertTypes(__DIR__ . '/data/model-with-relations.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/managers.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/migrator.php');
-        yield from self::gatherAssertTypes(__DIR__ . '/data/optional-helper.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/paginator-extension.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/passthru.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/pivot-types-in-collections.php');
@@ -106,7 +105,6 @@ class GeneralTypeTest extends TypeInferenceTestCase
         yield from self::gatherAssertTypes(__DIR__ . '/data/soft-deletes-static-builder.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/storage-disks.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/tappable.php');
-        yield from self::gatherAssertTypes(__DIR__ . '/data/throw.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/translate.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/translate-concrete.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/translator.php');

@@ -110,7 +110,7 @@ class ConsoleSchedulingIntegration extends Feature
             ?string $schedule = null
         ) use ($startCheckIn, $finishCheckIn, $monitoredTasks): SchedulingEvent {
             /** @var SchedulingEvent $this */
-            if ($monitorSlug === null && empty($this->command) && empty($this->description)) {
+            if ($monitorSlug === null && ($this->command ?? '') === '' && ($this->description ?? '') === '') {
                 throw new RuntimeException(
                     'The command and description are not set, please set a slug manually for this scheduled command using the `sentryMonitor(\'your-monitor-slug\')` macro.'
                 );
@@ -312,7 +312,7 @@ class ConsoleSchedulingIntegration extends Feature
             }
 
             // Closures without a name have nothing to make a stable slug from
-            if (empty($task->command) && empty($task->description)) {
+            if (($task->command ?? '') === '' && ($task->description ?? '') === '') {
                 continue;
             }
 
@@ -376,18 +376,16 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function getMonitorCrontab(SchedulingEvent $task): ?string
     {
-        $hasConditions = (function (): bool {
-            /** @var SchedulingEvent $this */
-            // `withoutOverlapping()` adds a reject, but an overlap means the previous run is late anyway
-            return count($this->filters) > 0 || count($this->rejects) > ($this->withoutOverlapping ? 1 : 0);
-        })->call($task);
+        // A crontab cannot express runtime conditions or sub-minute intervals.
+        if ($task->hasConditions() || $task->repeatSeconds !== null) {
+            return null;
+        }
 
         // Without a timezone the check-in is read as UTC, and Sentry needs a timezone name, not an offset
         $timezone = $task->timezone instanceof DateTimeZone ? $task->timezone : new DateTimeZone($task->timezone ?? 'UTC');
         $isTimezoneSupported = $timezone->getLocation() !== false && ($task->timezone !== null || date_default_timezone_get() === 'UTC');
 
-        // Sub-minute tasks (`everyTenSeconds()`) can't be expressed as a crontab
-        if ($hasConditions || $task->repeatSeconds !== null || ! $isTimezoneSupported) {
+        if (! $isTimezoneSupported) {
             return null;
         }
 
@@ -623,8 +621,8 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function makeSlugForScheduled(SchedulingEvent $scheduled): string
     {
-        if (empty($scheduled->command)) {
-            if (! empty($scheduled->description) && class_exists($scheduled->description)) {
+        if (($scheduled->command ?? '') === '') {
+            if (($scheduled->description ?? '') !== '' && class_exists($scheduled->description)) {
                 $generatedSlug = Str::slug(
                     // We reverse the class name to have the class name at the start of the slug instead of at the end (and possibly cut off)
                     implode('_', array_reverse(explode('\\', $scheduled->description)))
@@ -655,7 +653,7 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function getCommandNameForScheduled(SchedulingEvent $scheduled): ?string
     {
-        if (empty($scheduled->command)) {
+        if (($scheduled->command ?? '') === '') {
             return null;
         }
 

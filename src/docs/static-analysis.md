@@ -2,7 +2,7 @@
 
 - [Introduction](#introduction)
 - [Installation](#installation)
-    - [Checking Test Doubles](#checking-test-doubles)
+    - [Checking Tests](#checking-test-doubles)
     - [Runtime Requirements](#runtime-requirements)
 - [Configuration](#configuration)
 - [What the Analysis Knows](#what-the-analysis-knows)
@@ -53,6 +53,7 @@
     - [Sleeping](#sleeping)
     - [Worker State](#worker-state)
     - [Restricted Methods](#restricted-methods)
+    - [Removed APIs](#removed-apis)
     - [Unsupported Methods](#unsupported-methods)
     - [Runtime Configuration](#runtime-configuration)
     - [Socialite Providers](#socialite-providers)
@@ -129,7 +130,7 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This checks for discarded method results marked `#[NoDiscard]` and suggests replacements for removed [console test APIs](/docs/{{version}}/console-tests). Check the command result unless the call itself must throw.
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This checks for [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`. In [console tests](/docs/{{version}}/console-tests), check the command result unless the call itself must throw.
 
 Double accepts unexpected calls by default. Choose `strict()` or `passthru()` explicitly. If a test intentionally ignores unrelated calls, explain why with a local ignore.
 
@@ -849,6 +850,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Sleeping](#sleeping) | `hypervel.rawSleep` |
 | [Worker State](#worker-state) | `hypervel.workerSharedState`, `hypervel.staticStateMutation`, `hypervel.unboundedWorkerCache` |
 | [Restricted Methods](#restricted-methods) | `hypervel.restrictedCall`, `hypervel.restrictedAttribute` |
+| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.extraArguments` |
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
@@ -1341,6 +1343,13 @@ The analysis recognizes shared instances reached through facades, calls such as 
 
 If a restriction depends on an argument, choose either `whenNotDefault` or `whenProvided` and name a parameter with a default value. Use `whenShared` only on instance methods. Invalid combinations are reported as `hypervel.restrictedAttribute`. You may disable these checks using the `checkRestrictedCalls` parameter.
 
+<a name="removed-apis"></a>
+### Removed APIs
+
+Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
+
+`hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. For [queue overlap locks](/docs/{{version}}/queues#preventing-job-overlaps), pass the key and `lockSeconds` to the constructor and set the retry delay with `releaseAfter()`.
+
 <a name="unsupported-methods"></a>
 ### Unsupported Methods
 
@@ -1776,7 +1785,7 @@ The bundled deprecation rules report uses of deprecated APIs from any of your de
 
 Code inside a deprecated method, class or trait may use other deprecated APIs without being reported.
 
-Deprecation checks do not cover methods and properties reached through proxies such as `$users->each`, `optional($user)` or `$user->when($active)`.
+Deprecation checks do not cover methods and properties reached through proxies such as `$users->each` or `$user->when($active)`.
 
 To disable deprecation reporting, add `phpstan/phpstan-deprecation-rules` to the `extra.phpstan/extension-installer.ignore` list in your `composer.json`. If you load extensions manually, remove the deprecation rules' `rules.neon` include.
 

@@ -16,9 +16,9 @@ class JobLockScopeTest extends TestCase
     public function testLockKeysPreserveLegacyBytesWithoutResolverAndApplyScopeWhenRegistered(): void
     {
         $job = new JobLockScopeTestJob;
-        $middleware = new WithoutOverlapping('orders');
-        $shared = (new WithoutOverlapping('orders'))->shared();
-        $global = (new WithoutOverlapping('orders'))->globally();
+        $middleware = new WithoutOverlapping('orders', lockSeconds: 180);
+        $shared = (new WithoutOverlapping('orders', lockSeconds: 180))->shared();
+        $global = (new WithoutOverlapping('orders', lockSeconds: 180))->globally();
 
         $this->assertSame(
             'hypervel:queue:unique:' . JobLockScopeTestJob::class . ':u-1',

@@ -211,7 +211,6 @@ Hypervel includes a variety of global "helper" PHP functions. Many of these func
 [now](#method-now)
 [old](#method-old)
 [once](#method-once)
-[optional](#method-optional)
 [policy](#method-policy)
 [proxy](#method-proxy)
 [redirect](#method-redirect)
@@ -225,8 +224,6 @@ Hypervel includes a variety of global "helper" PHP functions. Many of these func
 [retry](#method-retry)
 [session](#method-session)
 [tap](#method-tap)
-[throw_if](#method-throw-if)
-[throw_unless](#method-throw-unless)
 [today](#method-today)
 [trait_uses_recursive](#method-trait-uses-recursive)
 [transform](#method-transform)
@@ -2964,24 +2961,6 @@ $secondService = new NumberService;
 $secondService->all();
 $secondService->all(); // (cached result)
 ```
-<a name="method-optional"></a>
-#### `optional()` {.collection-method}
-
-The `optional` function accepts any argument and allows you to access properties or call methods on that object. If the given object is `null`, properties and methods will return `null` instead of causing an error:
-
-```php
-return optional($user->address)->street;
-
-{!! old('name', optional($user)->name) !!}
-```
-
-The `optional` function also accepts a closure as its second argument. The closure will be invoked if the value provided as the first argument is not null:
-
-```php
-return optional(User::find($id), function (User $user) {
-    return $user->name;
-});
-```
 
 <a name="method-policy"></a>
 #### `policy()` {.collection-method}
@@ -3246,36 +3225,6 @@ To add a `tap` method to a class, you may add the `Hypervel\Support\Traits\Tappa
 return $user->tap(function (User $user) {
     // ...
 });
-```
-
-<a name="method-throw-if"></a>
-#### `throw_if()` {.collection-method}
-
-The `throw_if` function throws the given exception if a given boolean expression evaluates to `true`:
-
-```php
-throw_if(! Auth::user()->isAdmin(), AuthorizationException::class);
-
-throw_if(
-    ! Auth::user()->isAdmin(),
-    AuthorizationException::class,
-    'You are not allowed to access this page.'
-);
-```
-
-<a name="method-throw-unless"></a>
-#### `throw_unless()` {.collection-method}
-
-The `throw_unless` function throws the given exception if a given boolean expression evaluates to `false`:
-
-```php
-throw_unless(Auth::user()->isAdmin(), AuthorizationException::class);
-
-throw_unless(
-    Auth::user()->isAdmin(),
-    AuthorizationException::class,
-    'You are not allowed to access this page.'
-);
 ```
 
 <a name="method-today"></a>

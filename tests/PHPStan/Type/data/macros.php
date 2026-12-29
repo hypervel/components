@@ -47,7 +47,6 @@ use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session;
 use Hypervel\Support\Fluent;
-use Hypervel\Support\Optional;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\TestComponent;
@@ -188,7 +187,6 @@ function testClassesOverridingMacroableCall(
     RedisConnection $redisConnection,
     Router $router,
     Fluent $fluent,
-    Optional $optional,
     TestComponent $testComponent,
     TestResponse $testResponse,
     View $view,
@@ -209,7 +207,6 @@ function testClassesOverridingMacroableCall(
     assertType('string|null', $redisConnection->redisConnectionMacro());
     assertType('Hypervel\Routing\RouteCollectionInterface', $router->routerMacro());
     assertType('array<mixed>', $fluent->fluentMacro());
-    assertType('bool', $optional->optionalMacro());
     assertType('Hypervel\Testing\TestComponent', $testComponent->testComponentMacro());
     assertType('Hypervel\Testing\TestResponse', $testResponse->testResponseMacro());
     assertType('Hypervel\View\View', $view->viewMacro());

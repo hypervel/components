@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Tests\PHPStan\Rules\Testing;
 
 use PHPStan\Analyser\Analyser;
+use PHPStan\Analyser\Error;
 use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Testing\PHPStanTestCase;
 
+use function array_map;
+use function array_pop;
 use function dirname;
 
 class TestConfigurationTest extends PHPStanTestCase
 {
-    public function testOnlyTestDiagnosticsSurviveTheCombinedConfiguration(): void
+    /** @return list<Error> */
+    private function analyseFixture(string $fixture): array
     {
-        // PHPStanTestCase adds level 8, which enables the discard rule even if tests.neon omits it.
+        // PHPStanTestCase adds level 8 rules even when tests.neon omits them.
         $root = dirname(__DIR__, 4);
-        $files = [__DIR__ . '/data/test-configuration.php'];
+        $files = [__DIR__ . '/data/' . $fixture];
         $container = (new ContainerFactory($root))->create(
             self::getContainer()->getParameter('tmpDir'),
             [$root . '/src/phpstan/extension.neon', $root . '/src/phpstan/tests.neon'],
@@ -26,16 +30,40 @@ class TestConfigurationTest extends PHPStanTestCase
 
         try {
             $container->getService('pathRoutingParser')->setAnalysedFiles($files);
-            $analyser = $container->getByType(Analyser::class);
-            $errors = $analyser->analyse($files, null, null, true)->getErrors();
+            return $container->getByType(Analyser::class)->analyse($files, null, null, true)->getErrors();
         } finally {
             ContainerFactory::postInitializeContainer(self::getContainer());
         }
+    }
+
+    public function testReportsDiscardedResultsAndRemovedConsoleCalls(): void
+    {
+        $errors = $this->analyseFixture('test-configuration.php');
 
         $this->assertCount(2, $errors);
         $this->assertSame('method.resultDiscarded', $errors[0]->getIdentifier());
         $this->assertSame(16, $errors[0]->getLine());
         $this->assertSame('hypervel.removedMethod', $errors[1]->getIdentifier());
         $this->assertStringContainsString('Hypervel\Testbench\artisan()', $errors[1]->getMessage());
+    }
+
+    public function testTestAnalysisReportsRemovedCallsAndFiltersUnrelatedSourceRules(): void
+    {
+        $errors = $this->analyseFixture('removed-helpers.php');
+
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
+
+        $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
+        $this->assertStringContainsString('release()', $errors[8]->getMessage());
+        $this->assertStringContainsString('wasSkippedDueToOverlapping()', $errors[9]->getMessage());
+
+        $this->assertStringContainsString('totalProcessCount()', $errors[10]->getMessage());
+        $this->assertStringContainsString('Pass lockSeconds', $errors[11]->getMessage());
+        $this->assertSame('hypervel.extraArguments', array_pop($errors)->getIdentifier());
+
+        foreach ($errors as $error) {
+            $this->assertSame('hypervel.removedMethod', $error->getIdentifier());
+        }
     }
 }

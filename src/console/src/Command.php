@@ -291,13 +291,12 @@ class Command extends SymfonyCommand
     {
         $this->disableDispatcher($input);
 
-        $commandMutex = null;
+        $isolationLock = null;
 
-        // Check if the command should be isolated and if another instance is running
         if ($this instanceof Isolatable && $this->option('isolated') !== false) {
-            $commandMutex = $this->commandIsolationMutex();
+            $isolationLock = $this->commandIsolationMutex()->acquire($this);
 
-            if (! $commandMutex->create($this)) {
+            if ($isolationLock === null) {
                 $this->comment(sprintf(
                     'The [%s] command is already running.',
                     $this->getName()
@@ -312,7 +311,7 @@ class Command extends SymfonyCommand
         $exception = null;
         $runsInOwnCoroutine = $this->coroutine && ! Coroutine::inCoroutine();
 
-        $callback = function () use ($input, $output, $commandMutex, $runsInOwnCoroutine, &$exception): int {
+        $callback = function () use ($input, $output, $isolationLock, $runsInOwnCoroutine, &$exception): int {
             if ($runsInOwnCoroutine) {
                 CoordinatorManager::initialize(Constants::COMMAND_EXIT);
             }
@@ -340,9 +339,9 @@ class Command extends SymfonyCommand
                     $exception = Coroutine::preferCancellation($exception, $throwable);
                 }
 
-                if ($commandMutex !== null) {
+                if ($isolationLock !== null) {
                     try {
-                        $commandMutex->forget($this);
+                        $isolationLock->release();
                     } catch (Throwable $throwable) {
                         $exception = Coroutine::preferCancellation($exception, $throwable);
                     }

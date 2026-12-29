@@ -10,7 +10,6 @@ use Hypervel\Horizon\AutoScaler;
 use Hypervel\Horizon\Contracts\MetricsRepository;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorOptions;
-use Hypervel\Horizon\SystemProcessCounter;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\FakePool;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
@@ -149,10 +148,6 @@ class AutoScalerTest extends IntegrationTestCase
 
     public function testScalerWillNotScaleBelowMinimumWorkerThreshold(): void
     {
-        $external = Double::for(SystemProcessCounter::class)->strict();
-        $external->allows('get')->with('name')->returns(5);
-        $this->app->instance(SystemProcessCounter::class, $external);
-
         [$scaler, $supervisor] = $this->with_scaling_scenario(5, [
             'first' => ['current' => 3, 'size' => 1000, 'runtime' => 50],
             'second' => ['current' => 2, 'size' => 1, 'runtime' => 1],
@@ -247,10 +242,6 @@ class AutoScalerTest extends IntegrationTestCase
 
     public function testScalerDoesNotPermitGoingToZeroProcessesDespiteExceedingMaxProcesses(): void
     {
-        $external = Double::for(SystemProcessCounter::class)->strict();
-        $external->allows('get')->with('name')->returns(5);
-        $this->app->instance(SystemProcessCounter::class, $external);
-
         [$scaler, $supervisor] = $this->with_scaling_scenario(15, [
             'first' => ['current' => 16, 'size' => 1, 'runtime' => 1],
             'second' => ['current' => 1, 'size' => 1, 'runtime' => 1],

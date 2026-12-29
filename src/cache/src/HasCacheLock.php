@@ -13,9 +13,6 @@ use Hypervel\Contracts\Cache\Store;
  */
 trait HasCacheLock
 {
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

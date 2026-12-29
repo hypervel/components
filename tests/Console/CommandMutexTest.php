@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console;
 
+use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository;
-use Hypervel\Cache\StorageStore;
 use Hypervel\Console\CacheCommandMutex;
 use Hypervel\Console\Command;
 use Hypervel\Console\CommandMutex;
@@ -13,10 +13,11 @@ use Hypervel\Console\Events\AfterExecute;
 use Hypervel\Console\Events\AfterHandle;
 use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Console\Events\BeforeHandle;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Cache\Fixtures\ArrayFilesystem;
 use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -62,7 +63,7 @@ class CommandMutexTest extends TestCase
         $this->command->setHypervel($this->app);
 
         $this->commandMutex = new CacheCommandMutex(new FakeCacheFactory(
-            new Repository(new StorageStore(new ArrayFilesystem, 'cache'))
+            new Repository(new ArrayStore)
         ));
 
         $this->app->instance(CommandMutex::class, $this->commandMutex);
@@ -77,7 +78,7 @@ class CommandMutexTest extends TestCase
 
     public function testCannotRunIsolatedCommandIfBlocked(): void
     {
-        $this->commandMutex->create($this->command);
+        $this->commandMutex->acquire($this->command);
 
         $this->runCommand();
 
@@ -86,7 +87,7 @@ class CommandMutexTest extends TestCase
 
     public function testBlockedIsolatedCommandNormalizesItsConfiguredExitCode(): void
     {
-        $this->commandMutex->create($this->command);
+        $this->commandMutex->acquire($this->command);
 
         $exitCode = $this->command->run(
             new ArrayInput(['--isolated' => 300]),
@@ -107,23 +108,36 @@ class CommandMutexTest extends TestCase
 
     public function testCanRunCommandAgainNonAutomated(): void
     {
-        $this->commandMutex->create($this->command);
+        $this->commandMutex->acquire($this->command);
 
         $this->runCommand(false);
 
         $this->assertEquals(1, $this->command->ran);
     }
 
-    public function testCommandReleasesTheExactMutexInstanceThatItAcquired(): void
+    public function testExpiredCommandCannotReleaseItsSuccessorsLock(): void
+    {
+        $this->app->make(Dispatcher::class)->listen(AfterExecute::class, function (): void {
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes(61));
+            $this->assertNotNull($this->commandMutex->acquire($this->command));
+        });
+
+        $this->runCommand();
+
+        $this->assertTrue($this->commandMutex->exists($this->command));
+    }
+
+    public function testCommandReleasesTheExactLockThatItAcquired(): void
     {
         $acquiredMutex = Double::for(CommandMutex::class)->strict();
         $unusedMutex = Double::for(CommandMutex::class)->strict();
         $resolutions = 0;
 
-        $acquiredMutex->expects('create')->with(Argument::same($this->command))->returns(true);
-        $acquiredMutex->expects('forget')->with(Argument::same($this->command))->returns(true);
-        $unusedMutex->expects('create')->never();
-        $unusedMutex->expects('forget')->never();
+        $lock = Double::for(Lock::class)->strict();
+        $acquiredMutex->expects('acquire')->with(Argument::same($this->command))->returns($lock);
+        $lock->expects('release')->returns(true);
+        $unusedMutex->expects('acquire')->never();
+        $unusedMutex->expects('forceRelease')->never();
 
         $this->app->bind(CommandMutex::class, function () use ($acquiredMutex, $unusedMutex, &$resolutions) {
             return $resolutions++ === 0 ? $acquiredMutex : $unusedMutex;
@@ -168,9 +182,7 @@ class CommandMutexTest extends TestCase
             );
         }
 
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->with(Argument::same($command))->returns(true);
-        $commandMutex->expects('forget')->with(Argument::same($command))->returns(true);
+        $this->mockIsolationLock($command)->expects('release')->returns(true);
 
         $command->run(
             new ArrayInput(['--isolated' => true]),
@@ -186,9 +198,7 @@ class CommandMutexTest extends TestCase
 
     public function testAfterExecuteFailureStillReleasesMutex(): void
     {
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->returns(true);
-        $commandMutex->expects('forget')->returns(true);
+        $this->mockIsolationLock($this->command)->expects('release')->returns(true);
 
         $this->app->make(Dispatcher::class)->listen(
             AfterExecute::class,
@@ -211,9 +221,7 @@ class CommandMutexTest extends TestCase
         };
         $command->setHypervel($this->app);
 
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->returns(true);
-        $commandMutex->expects('forget')->throws(new RuntimeException('mutex release failed'));
+        $this->mockIsolationLock($command)->expects('release')->throws(new RuntimeException('mutex release failed'));
 
         $this->app->make(Dispatcher::class)->listen(
             AfterExecute::class,
@@ -242,9 +250,7 @@ class CommandMutexTest extends TestCase
         $cancellation = new CanceledException('canceled');
         $cleanup = $cleanupThrows ? new RuntimeException('Observer cleanup failed.') : null;
 
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->returns(true);
-        $commandMutex->expects('forget')->returns(true);
+        $this->mockIsolationLock($command)->expects('release')->returns(true);
         $this->app->make(Dispatcher::class)->listen(
             AfterExecute::class,
             static function () use ($cancellation, $cleanup): never {
@@ -280,9 +286,7 @@ class CommandMutexTest extends TestCase
         $cancellation = new CanceledException('canceled');
         $cleanup = $cleanupThrows ? new RuntimeException('Mutex cleanup failed.') : null;
 
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->returns(true);
-        $commandMutex->expects('forget')->resolves(static function () use ($cancellation, $cleanup): never {
+        $this->mockIsolationLock($command)->expects('release')->resolves(static function () use ($cancellation, $cleanup): never {
             try {
                 throw $cancellation;
             } finally {
@@ -317,9 +321,7 @@ class CommandMutexTest extends TestCase
         $command->setHypervel($this->app);
         $observed = null;
 
-        $commandMutex = $this->mockCommandMutex();
-        $commandMutex->expects('create')->returns(true);
-        $commandMutex->expects('forget')->returns(true);
+        $this->mockIsolationLock($command)->expects('release')->returns(true);
         $this->app->make(Dispatcher::class)->listen(
             AfterExecute::class,
             function (AfterExecute $event) use (&$observed): void {
@@ -337,16 +339,14 @@ class CommandMutexTest extends TestCase
         $this->assertSame($cancellation, $observed);
     }
 
-    /**
-     * Replace the bound command mutex with a mock.
-     */
-    protected function mockCommandMutex(): CommandMutex&DoubleInterface
+    private function mockIsolationLock(Command $command): Lock&DoubleInterface
     {
         $commandMutex = Double::for(CommandMutex::class)->strict();
-
+        $lock = Double::for(Lock::class)->strict();
+        $commandMutex->expects('acquire')->with(Argument::same($command))->returns($lock);
         $this->app->instance(CommandMutex::class, $commandMutex);
 
-        return $commandMutex;
+        return $lock;
     }
 
     /**
