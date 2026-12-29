@@ -471,7 +471,8 @@ class ArtisanCommandTest extends TestCase
     {
         $this->registerInteractionsCommand();
 
-        $this->expectExceptionObject(new AssertionFailedError('Output "| John Doe | john@example.net |" was missing or out of order.'));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('| John Doe | john@example.net |');
 
         $input = (new ConsoleInput)
             ->answer('What is your name?', 'John Doe')
@@ -483,6 +484,18 @@ class ArtisanCommandTest extends TestCase
                 ['John Doe', 'john@example.net'],
             ])
             ->assertExitCode(0);
+    }
+
+    public function testTableAssertionRejectsUnexpectedRows(): void
+    {
+        Artisan::command('tenants', function () {
+            $this->table(['Tenant'], [['Acme'], ['Extra'], ['Beta']]);
+        });
+
+        $result = $this->artisan('tenants')->assertSuccessful();
+
+        $this->expectException(AssertionFailedError::class);
+        $result->assertTable(['Tenant'], [['Acme'], ['Beta']]);
     }
 
     public function testConsoleCommandFailsWithDifferentChoices(): void

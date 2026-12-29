@@ -28,7 +28,7 @@ $this->assertSame(25, $result->assertSuccessful()->json());
 | Substring | `assertOutputContains($text)`, `assertOutputMissing($text)` |
 | Whole line including whitespace | `assertLine($line)`, `assertMissingLine($line)` |
 | Ordered lines, allowing gaps | `assertLinesInOrder(['Start', 'Done'])`. Repeated entries require separate lines. |
-| Console table | `assertTable($headers, $rows)` checks rendered lines in order. |
+| Console table | `assertTable($headers, $rows)` matches the rendered table as one block. Other output can precede or follow it. |
 | Styled [Prompts](/docs/{{version}}/prompts) output | `assertPromptsInfo()`, `assertPromptsWarning()`, `assertPromptsError()`, `assertPromptsAlert()`, `assertPromptsIntro()`, `assertPromptsOutro()` take the message. Use `assertPromptsTable($headers, $rows)` for a Prompts table. |
 
 Read the integer status with `exitCode()` and the full text with `output()`. Each `json()` call decodes the output, preserves scalars and null, maps objects to arrays and throws `JsonException` on invalid JSON.

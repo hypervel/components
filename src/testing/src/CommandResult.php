@@ -188,7 +188,12 @@ readonly class CommandResult
 
         $table->render();
 
-        return $this->assertLinesInOrder(self::lines($output->fetch()));
+        $rendered = $output->fetch();
+        if ($rendered === '') {
+            PHPUnit::fail('Specify table headers or rows.');
+        }
+
+        return $this->assertOutputContains($rendered);
     }
 
     public function assertPromptsInfo(string $message): static
