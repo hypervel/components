@@ -70,9 +70,9 @@ abstract class Component
     /**
      * Mutate the given data with the given set of mutators.
      *
-     * @param array<int, string>|string $data
-     * @param array<int, class-string<callable-object>> $mutators
-     * @return ($data is string ? string : array<int, string>)
+     * @param array<array-key, string>|string $data
+     * @param array<int, class-string<(callable(string): string)&object>> $mutators
+     * @return ($data is string ? string : array<array-key, string>)
      */
     protected function mutate(array|string $data, array $mutators): array|string
     {

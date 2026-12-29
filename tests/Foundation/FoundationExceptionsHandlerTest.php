@@ -62,6 +62,7 @@ use Psr\Log\LogLevel;
 use RuntimeException;
 use Stringable;
 use Swoole\Coroutine\CanceledException;
+use Symfony\Component\Console\Exception\CommandNotFoundException;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -76,6 +77,7 @@ use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function in_array;
+use function substr_count;
 
 class FoundationExceptionsHandlerTest extends TestCase
 {
@@ -237,6 +239,21 @@ class FoundationExceptionsHandlerTest extends TestCase
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
         }
+    }
+
+    public function testConsolePreservesDottedCommandNamesAndRemediationWithoutRepeatingSuggestions(): void
+    {
+        $output = new BufferedOutput;
+        $this->handler->renderForConsole($output, new CommandNotFoundException('Missing "app.v2". See README.md.'));
+        $this->assertStringContainsString('Missing "app.v2". See README.md', $output->fetch());
+
+        $this->handler->renderForConsole($output, new CommandNotFoundException(
+            "Command \"app.v2\" is not defined.\n\nDid you mean this?\n    app.v3",
+            ['app.v3'],
+        ));
+        $message = $output->fetch();
+        $this->assertStringContainsString('"app.v2" is not defined. Did you mean', $message);
+        $this->assertSame(1, substr_count($message, 'app.v3'));
     }
 
     public function testReportingStateIsLocalToTheCurrentCoroutine(): void

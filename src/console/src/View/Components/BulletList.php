@@ -11,7 +11,7 @@ class BulletList extends Component
     /**
      * Render the component using the given arguments.
      *
-     * @param array<int, string> $elements
+     * @param array<array-key, string> $elements
      */
     public function render(array $elements, int $verbosity = OutputInterface::VERBOSITY_NORMAL): void
     {
