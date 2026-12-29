@@ -176,7 +176,8 @@ Token caching is disabled by default. You may enable and configure it in your ap
 
 ```php
 'cache' => [
-    'enabled' => (bool) env('SANCTUM_CACHE_ENABLED', false),
+    'enabled' => filter_var(env('SANCTUM_CACHE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        ?? throw new InvalidArgumentException('SANCTUM_CACHE_ENABLED must be a boolean.'),
     'store' => env('SANCTUM_CACHE_STORE'),
     'ttl' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('SANCTUM_CACHE_TTL', 300)),
     'prefix' => env('SANCTUM_CACHE_PREFIX', 'sanctum'),

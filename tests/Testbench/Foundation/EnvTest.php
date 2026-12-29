@@ -11,6 +11,12 @@ use PHPUnit\Framework\Attributes\Test;
 
 class EnvTest extends TestCase
 {
+    #[WithEnv('APP_DEBUG', 'off')]
+    public function testDebugCanBeDisabledThroughTheEnvironmentAttribute(): void
+    {
+        $this->assertFalse(config()->boolean('app.debug'));
+    }
+
     #[Test]
     public function itEncodesOnlyAnEmptyStringAsEmpty(): void
     {

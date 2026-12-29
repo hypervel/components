@@ -124,10 +124,11 @@ class PassportServiceProviderTest extends PassportTestCase
     public function testCacheDefaultsMatchTheShippedConfig(): void
     {
         $config = $this->withEnvironmentValues(
-            ['PASSPORT_CACHE_TTL' => null, 'PASSPORT_CACHE_PREFIX' => null],
+            ['PASSPORT_CACHE_ENABLED' => 'off', 'PASSPORT_CACHE_TTL' => null, 'PASSPORT_CACHE_PREFIX' => null],
             fn (): array => require dirname(__DIR__, 3) . '/src/passport/config/passport.php',
         );
 
+        $this->assertFalse($config['cache']['enabled']);
         $this->assertSame(Passport::DEFAULT_CACHE_TTL, $config['cache']['ttl']);
         $this->assertSame(Passport::DEFAULT_CACHE_PREFIX, $config['cache']['prefix']);
     }

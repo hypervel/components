@@ -242,7 +242,8 @@ return [
     */
 
     'cache' => [
-        'enabled' => (bool) env('PASSPORT_CACHE_ENABLED', false),
+        'enabled' => filter_var(env('PASSPORT_CACHE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            ?? throw new InvalidArgumentException('PASSPORT_CACHE_ENABLED must be a boolean.'),
         'store' => env('PASSPORT_CACHE_STORE'),
         'ttl' => Number::tryParseNonNegativeInteger(env('PASSPORT_CACHE_TTL', 300)),
         'prefix' => env('PASSPORT_CACHE_PREFIX', 'passport'),

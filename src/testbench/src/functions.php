@@ -63,7 +63,6 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function trim;
 use function version_compare;
 
 /**
@@ -388,9 +387,7 @@ function parse_environment_variables(iterable $variables): array
                 $value = '(null)';
             } else {
                 $value = (string) $value;
-                $value = $key === 'APP_DEBUG'
-                    ? sprintf('(%s)', trim($value, '()'))
-                    : ($value === '' ? '(empty)' : quote_environment_value($value));
+                $value = $value === '' ? '(empty)' : quote_environment_value($value);
             }
 
             return "{$key}={$value}";

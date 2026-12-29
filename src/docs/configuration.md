@@ -115,13 +115,16 @@ APP_NAME="My Application"
 <a name="retrieving-environment-configuration"></a>
 ### Retrieving Environment Configuration
 
-All of the variables listed in the `.env` file will be loaded into the `$_ENV` PHP super-global when your application boots. For HTTP traffic, this happens when Hypervel's workers boot, not once per request. However, you may use the `env` function to retrieve values from these variables in your configuration files. In fact, if you review the Hypervel configuration files, you will notice many of the options are already using this function:
+Read environment variables with `env()` in configuration files. Hypervel loads them when each worker boots. The second argument supplies the default when the variable is missing.
+
+Use a boolean filter for flags. A PHP boolean cast turns the string `off` into `true`.
 
 ```php
-'debug' => (bool) env('APP_DEBUG', false),
+'debug' => filter_var(env('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+    ?? throw new InvalidArgumentException('APP_DEBUG must be a boolean.'),
 ```
 
-The second value passed to the `env` function is the "default value". This value will be returned if no environment variable exists for the given key.
+The shipped `APP_DEBUG`, `AUTH_USER_CACHE_ENABLED`, `SANCTUM_CACHE_ENABLED` and `PASSPORT_CACHE_ENABLED` settings default to false. Use `true`, `yes`, `on` or `1` to enable them. Use `false`, `no`, `off`, `0` or a blank value to disable them. The filter ignores case. Unrecognized text stops configuration loading and the error names the variable.
 
 For comma-separated environment values, you may use the `env_array` function. Values are trimmed, empty values are removed, and missing, `null`, or `empty` environment values return the default array:
 

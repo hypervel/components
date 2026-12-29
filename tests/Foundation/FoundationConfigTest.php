@@ -31,6 +31,14 @@ use function sys_get_temp_dir;
 
 class FoundationConfigTest extends TestCase
 {
+    public function testInvalidDebugSettingNamesTheEnvironmentVariable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('APP_DEBUG');
+
+        $this->appConfigWithEnvironment('APP_DEBUG', 'disabled');
+    }
+
     public function testAppConfigReadsForceHttpsFromForceHttpsEnvironmentVariable(): void
     {
         $config = $this->appConfigWithEnvironment('FORCE_HTTPS', 'true');

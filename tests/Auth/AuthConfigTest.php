@@ -17,9 +17,11 @@ use function putenv;
 
 class AuthConfigTest extends TestCase
 {
-    public function testUserCacheEnabledIsLoadedAsBooleanFromEnvironment(): void
+    #[TestWith(['0'])]
+    #[TestWith(['off'])]
+    public function testUserCacheCanBeDisabledFromEnvironment(string $value): void
     {
-        $config = $this->loadConfigWithEnvironmentValue('AUTH_USER_CACHE_ENABLED', '0');
+        $config = $this->loadConfigWithEnvironmentValue('AUTH_USER_CACHE_ENABLED', $value);
 
         $this->assertFalse($config['providers']['users']['cache']['enabled']);
     }
