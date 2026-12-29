@@ -58,7 +58,9 @@ First, install Scout via the Composer package manager:
 composer require hypervel/scout
 ```
 
-On supported engines, `scout:delete-all-indexes` deletes indexes with the configured `scout.prefix`. With an empty prefix, the command refuses to run unless you pass `--force`, which can delete other applications' indexes on a shared server.
+On supported engines, `scout:delete-all-indexes` submits deletions for indexes matching `scout.prefix`. With an empty prefix, the command refuses to run unless you pass `--force`, which can delete other applications' indexes on a shared server.
+
+On Algolia, include the primary of every selected replica or unlink the replica first. The command checks this before deleting anything. It waits only for primary deletions that release selected replicas. Checking those tasks requires `addObject` in addition to `listIndexes` and `deleteIndex`.
 
 After installing Scout, you should publish the Scout configuration file using the `vendor:publish` Artisan command. This command will publish the `scout.php` configuration file to your application's `config` directory:
 

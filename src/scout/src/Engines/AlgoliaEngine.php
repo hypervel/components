@@ -7,6 +7,7 @@ namespace Hypervel\Scout\Engines;
 use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
 use Algolia\AlgoliaSearch\Exceptions\AlgoliaException;
 use Algolia\AlgoliaSearch\Exceptions\NotFoundException;
+use Algolia\AlgoliaSearch\Model\Search\FetchedIndex;
 use Algolia\AlgoliaSearch\Model\Search\GetTaskResponse;
 use Algolia\AlgoliaSearch\Model\Search\UpdatedAtResponse;
 use BackedEnum;
@@ -547,22 +548,53 @@ class AlgoliaEngine extends Engine implements ConfiguresFilterAttributes, Delete
      */
     public function deleteAllIndexes(?string $prefix = null): array
     {
-        $responses = [];
-        $indices = $this->algolia->listIndices();
-
-        foreach ($indices['items'] ?? [] as $index) {
+        $primaries = [];
+        $replicas = [];
+        $requiredPrimaries = [];
+        /** @var list<array{name?: mixed, primary?: string}|FetchedIndex> $indexes */
+        $indexes = $this->algolia->listIndices()['items'] ?? [];
+        foreach ($indexes as $index) {
             $name = $index['name'] ?? null;
-
-            if (! is_string($name)) {
+            if (! is_string($name) || ($prefix !== null && ! str_starts_with($name, $prefix))) {
                 continue;
             }
 
-            if ($prefix === null || str_starts_with($name, $prefix)) {
-                $responses[] = $this->algolia->deleteIndex($name);
+            $primary = $index['primary'] ?? null;
+            if (is_string($primary) && $primary !== '') {
+                $replicas[] = $name;
+                $requiredPrimaries[$primary] = $primary;
+            } else {
+                $primaries[$name] = $name;
             }
         }
 
-        return $responses;
+        foreach ($requiredPrimaries as $primary) {
+            if (! isset($primaries[$primary])) {
+                throw new ScoutException("Cannot delete Algolia replicas without their primary index [{$primary}]. Unlink them first.");
+            }
+        }
+
+        $responses = [];
+        foreach ($primaries as $name) {
+            /** @var array{taskID: int} $response */
+            $response = $this->algolia->deleteIndex($name);
+            $responses[$name] = $response;
+        }
+
+        // Replicas become independent only once their primary's deletion is published.
+        foreach ($requiredPrimaries as $primary) {
+            /** @var null|array<string, mixed>|GetTaskResponse $task */
+            $task = $this->algolia->waitForTask($primary, $responses[$primary]['taskID']);
+            if (($task['status'] ?? null) !== 'published') {
+                throw new ScoutException("Could not confirm deletion of Algolia primary index [{$primary}].");
+            }
+        }
+
+        foreach ($replicas as $name) {
+            $responses[$name] = $this->algolia->deleteIndex($name);
+        }
+
+        return array_values($responses);
     }
 
     /**

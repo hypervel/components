@@ -34,6 +34,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function array_column;
 use function Hypervel\Coroutine\go;
 use function sort;
 use function usleep;
@@ -1213,6 +1214,59 @@ class AlgoliaEngineTest extends TestCase
 
         $engine = new AlgoliaEngine($client);
         $engine->deleteAllIndexes('test_');
+    }
+
+    public function testDeleteAllIndexesWaitsOnceForThePrimaryBeforeDeletingItsReplicas(): void
+    {
+        $client = Double::for(AlgoliaSearchClient::class)->strict();
+        $client->expects('listIndices')->returns(['items' => [
+            ['name' => 'app_recent', 'primary' => 'app_posts'],
+            ['name' => 'app_users'],
+            ['name' => 'app_posts'],
+            ['name' => 'app_popular', 'primary' => 'app_posts', 'virtual' => true],
+            ['name' => 'other_users', 'primary' => 'app_users'],
+        ]]);
+        $client->expects('deleteIndex')->with('app_users')->returns(['taskID' => 1]);
+        $client->expects('deleteIndex')->with('app_posts')->ordered()->returns(['taskID' => 2]);
+        $client->expects('waitForTask')->with('app_posts', 2)->ordered()->returns(['status' => 'published']);
+        $client->expects('deleteIndex')->with('app_recent')->ordered()->returns(['taskID' => 3]);
+        $client->expects('deleteIndex')->with('app_popular')->ordered()->returns(['taskID' => 4]);
+
+        $responses = (new AlgoliaEngine($client))->deleteAllIndexes('app_');
+
+        $this->assertSame([1, 2, 3, 4], array_column($responses, 'taskID'));
+    }
+
+    public function testDeleteAllIndexesRejectsAnUnselectedPrimaryBeforeAnyDeletion(): void
+    {
+        $client = Double::for(AlgoliaSearchClient::class)->strict();
+        $client->expects('listIndices')->returns(['items' => [
+            ['name' => 'app_users'],
+            ['name' => 'app_recent', 'primary' => 'other_posts'],
+            ['name' => 'other_posts'],
+        ]]);
+        $client->expects('deleteIndex')->never();
+
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIsOrContains('other_posts');
+
+        (new AlgoliaEngine($client))->deleteAllIndexes('app_');
+    }
+
+    public function testDeleteAllIndexesStopsWhenPrimaryDeletionIsUnconfirmed(): void
+    {
+        $client = Double::for(AlgoliaSearchClient::class)->strict();
+        $client->expects('listIndices')->returns(['items' => [
+            ['name' => 'posts'],
+            ['name' => 'recent', 'primary' => 'posts'],
+        ]]);
+        $client->expects('deleteIndex')->with('posts')->returns(['taskID' => 1]);
+        $client->expects('waitForTask')->with('posts', 1)->returns(null);
+
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIsOrContains('posts');
+
+        (new AlgoliaEngine($client))->deleteAllIndexes();
     }
 
     public function testDeleteAllIndexesWithNullPrefixDeletesEverything(): void
