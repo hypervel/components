@@ -156,25 +156,27 @@ class CallbackEventTest extends TestCase
         $this->assertSame('framework/schedule-' . hash('xxh128', ''), $event->mutexName());
     }
 
-    public function testShouldSkipDueToOverlappingReturnsFalseWithoutDescription(): void
+    public function testUnnamedCallbackRunsWithoutCheckingForOverlap(): void
     {
-        $this->mutex->expects('create')->never();
+        $this->mutex->expects('acquire')->never();
 
         $event = new CallbackEvent($this->mutex, fn () => true);
         $event->withoutOverlapping = true;
 
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
+        $this->assertTrue($event->run($this->app));
+        $this->assertFalse($event->wasSkippedDueToOverlapping());
     }
 
-    public function testShouldSkipDueToOverlappingChecksWhenDescriptionSet(): void
+    public function testNamedCallbackSkipsWhenLocked(): void
     {
-        $this->mutex->expects('create')->returns(false);
+        $this->mutex->expects('acquire')->returns(null);
 
         $event = new CallbackEvent($this->mutex, fn () => true);
         $event->name('test-event');
         $event->withoutOverlapping = true;
 
-        $this->assertTrue($event->shouldSkipDueToOverlapping());
+        $this->assertNull($event->run($this->app));
+        $this->assertTrue($event->wasSkippedDueToOverlapping());
     }
 
     public function testExecuteRunsClosureAndReturnsResult(): void

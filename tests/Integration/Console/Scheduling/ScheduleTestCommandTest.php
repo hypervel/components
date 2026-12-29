@@ -81,7 +81,8 @@ class ScheduleTestCommandTest extends TestCase
     public function testOverlapSkipsTheNamedCallback(): void
     {
         $event = $this->schedule->call(fn () => false)->name('0')->withoutOverlapping();
-        $this->assertTrue($event->mutex->create($event));
+        $lock = $event->mutex->acquire($event);
+        $this->assertNotNull($lock);
 
         try {
             $this->artisan(ScheduleTestCommand::class, ['--name' => '0'])
@@ -89,12 +90,25 @@ class ScheduleTestCommandTest extends TestCase
                 ->assertSuccessful()
                 ->run();
         } finally {
-            $event->mutex->forget($event);
+            $lock->release();
         }
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => '0'])
             ->expectsOutputToContain('FAIL')
             ->assertExitCode(1)
+            ->run();
+
+        $this->assertFalse($event->mutex->exists($event));
+    }
+
+    public function testClearCacheNamesTheCallbackAndForcesRelease(): void
+    {
+        $event = $this->schedule->call(fn () => true)->name('weekly')->withoutOverlapping();
+        $this->assertNotNull($event->mutex->acquire($event));
+
+        $this->artisan('schedule:clear-cache')
+            ->expectsOutputToContain('Clearing lock for [weekly]')
+            ->assertSuccessful()
             ->run();
 
         $this->assertFalse($event->mutex->exists($event));

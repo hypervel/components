@@ -15,6 +15,7 @@ use GuzzleHttp\ClientInterface as HttpClientInterface;
 use GuzzleHttp\Exception\TransferException;
 use Hypervel\Console\Application;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -130,10 +131,8 @@ class Event
      */
     public bool $skippedBecauseOverlapping = false;
 
-    /**
-     * Indicates whether this event currently owns the overlapping mutex.
-     */
-    protected bool $mutexAcquired = false;
+    /** @var array<int, Lock> Live runs visible to the scheduler's signal handler. */
+    private array $overlapLocks = [];
 
     /**
      * Create a new event instance.
@@ -162,13 +161,21 @@ class Event
         $this->resetRunState();
         $this->skippedBecauseOverlapping = false;
 
-        if ($this->shouldSkipDueToOverlapping()) {
-            CoroutineContext::set(
-                $this->skippedBecauseOverlappingContextKey(),
-                $this->skippedBecauseOverlapping = true
-            );
+        $lock = null;
 
-            return null;
+        if ($this->usesOverlapMutex()) {
+            $lock = $this->mutex->acquire($this);
+
+            if ($lock === null) {
+                CoroutineContext::set(
+                    $this->skippedBecauseOverlappingContextKey(),
+                    $this->skippedBecauseOverlapping = true
+                );
+
+                return null;
+            }
+
+            $this->overlapLocks[spl_object_id($lock)] = $lock;
         }
 
         $exception = null;
@@ -188,17 +195,17 @@ class Event
             }
         }
 
-        if ($exitCode === null || ($exception !== null && Coroutine::causedByCancellation($exception))) {
-            try {
-                $this->removeMutex();
-            } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable) && ! Coroutine::causedByCancellation($exception)) {
-                    $exception = $throwable;
-                }
-            }
-        } else {
+        if ($exitCode !== null && ($exception === null || ! Coroutine::causedByCancellation($exception))) {
             try {
                 $this->finish($container, $exitCode);
+            } catch (Throwable $throwable) {
+                $exception = Coroutine::preferCancellation($exception, $throwable);
+            }
+        }
+
+        if ($lock !== null) {
+            try {
+                $this->releaseOverlapLock($lock);
             } catch (Throwable $throwable) {
                 $exception = Coroutine::preferCancellation($exception, $throwable);
             }
@@ -211,22 +218,9 @@ class Event
         return null;
     }
 
-    /**
-     * Determine if the event should skip because another process is overlapping.
-     */
-    public function shouldSkipDueToOverlapping(): bool
+    protected function usesOverlapMutex(): bool
     {
-        if (! $this->withoutOverlapping) {
-            return false;
-        }
-
-        if ($this->mutex->create($this)) {
-            $this->mutexAcquired = true;
-
-            return false;
-        }
-
-        return true;
+        return $this->withoutOverlapping;
     }
 
     /**
@@ -316,7 +310,7 @@ class Event
     }
 
     /**
-     * Mark the command process as finished and run callbacks/cleanup.
+     * Mark the command process as finished and run after callbacks.
      */
     public function finish(Container $container, int $exitCode): void
     {
@@ -330,12 +324,6 @@ class Event
 
         try {
             $this->callAfterCallbacks($container);
-        } catch (Throwable $throwable) {
-            $exception = Coroutine::preferCancellation($exception, $throwable);
-        }
-
-        try {
-            $this->removeMutex();
         } catch (Throwable $throwable) {
             $exception = Coroutine::preferCancellation($exception, $throwable);
         }
@@ -976,22 +964,20 @@ class Event
      */
     public function releaseMutexOnTerminationSignal(): void
     {
-        if ($this->releaseOnTerminationSignals && $this->mutexAcquired) {
-            $this->removeMutex();
+        if ($this->releaseOnTerminationSignals) {
+            foreach ($this->overlapLocks as $lock) {
+                $this->releaseOverlapLock($lock);
+            }
         }
     }
 
-    /**
-     * Delete the mutex for the event.
-     */
-    protected function removeMutex(): void
+    private function releaseOverlapLock(Lock $lock): void
     {
-        if ($this->withoutOverlapping && $this->mutexAcquired) {
-            try {
-                $this->mutex->forget($this);
-            } finally {
-                $this->mutexAcquired = false;
-            }
+        $id = spl_object_id($lock);
+
+        if (isset($this->overlapLocks[$id])) {
+            unset($this->overlapLocks[$id]);
+            $lock->release();
         }
     }
 

@@ -365,11 +365,11 @@ If needed, you may specify how many minutes must pass before the "without overla
 Schedule::command('emails:send')->withoutOverlapping(10);
 ```
 
-Behind the scenes, the `withoutOverlapping` method utilizes your application's [cache](/docs/{{version}}/cache) to obtain locks. If necessary, you can clear these cache locks using the `schedule:clear-cache` Artisan command. This is typically only necessary if a task becomes stuck due to an unexpected server problem.
+Set the expiry longer than the longest expected run. After expiry another run can start. Each run releases only its own lock. Use `schedule:clear-cache` only when no tasks are running. It forcibly clears overlap locks, including those held by active tasks.
 
-Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns the same key for every lock check and release. Scheduled callbacks still need a [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`.
+Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Scheduled callbacks still need a [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`.
 
-By default, scheduling locks use the cache store configured by the `cache.schedule_store` option. This option reads the `SCHEDULE_CACHE_STORE` environment variable and may be set to null to use your application's default cache store:
+`withoutOverlapping()` and `onOneServer()` require a [cache store](/docs/{{version}}/cache) with atomic locks. Set `SCHEDULE_CACHE_STORE` or leave it unset to use the default store. On one host, use the `file` store or point the `database` store at a shared SQLite file. `array` is local to one coroutine and `null` provides no exclusion.
 
 ```ini
 SCHEDULE_CACHE_STORE=database
@@ -379,7 +379,7 @@ SCHEDULE_CACHE_STORE=database
 ### Running Tasks on One Server
 
 > [!WARNING]
-> To utilize this feature across multiple servers, your application should use a shared `database` or `redis` cache store for scheduling locks. In addition, all servers must be communicating with the same central cache store.
+> Point all schedulers at the same shared database or Redis store.
 
 If your application's scheduler is running on multiple servers, you may limit a scheduled job to only execute on a single server. For instance, assume you have a scheduled task that generates a new report every Friday night. If the task scheduler is running on three worker servers, the scheduled task will run on all three servers and generate the report three times. Not good!
 

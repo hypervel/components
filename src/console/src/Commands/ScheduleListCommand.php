@@ -137,7 +137,7 @@ class ScheduleListCommand extends Command
                 'next_due_date_human' => $nextDueDate->diffForHumans(),
                 'timezone' => $timezone->getName(),
                 'expression_timezone' => $expressionTimezone,
-                'has_mutex' => $event->mutex->exists($event),
+                'has_mutex' => $event->withoutOverlapping && $event->mutex->exists($event),
                 'repeat_seconds' => $event->isRepeatable() ? $event->repeatSeconds : null,
                 'environments' => $event->environments,
                 'on_one_server' => $event->onOneServer,
@@ -241,7 +241,7 @@ class ScheduleListCommand extends Command
             ? $nextDueDate->format('Y-m-d H:i:s P')
             : $nextDueDate->diffForHumans();
 
-        $hasMutex = $event->mutex->exists($event) ? 'Has Mutex › ' : '';
+        $hasMutex = $event->withoutOverlapping && $event->mutex->exists($event) ? 'Has Mutex › ' : '';
 
         $dots = str_repeat('.', max(
             $terminalWidth - \mb_strlen($expression . $repeatExpression . $command . $nextDueDateLabel . $nextDueDate . $hasMutex) - 8,

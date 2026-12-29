@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console;
 
+use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Exceptions\NotSupportedException;
+use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Console\CacheCommandMutex;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Factory;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
 use JMac\Testing\Double;
-use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 
 class CacheCommandMutexTest extends TestCase
 {
@@ -25,142 +25,77 @@ class CacheCommandMutexTest extends TestCase
 
     protected Command $command;
 
-    protected Factory&DoubleInterface $cacheFactory;
+    protected FakeCacheFactory $cacheFactory;
 
-    protected Repository&DoubleInterface $cacheRepository;
-
-    /**
-     * Set up the command mutex and its dependencies.
-     */
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->cacheFactory = Double::for(Factory::class)->strict();
-        $this->cacheRepository = Double::for(Repository::class)->strict();
+        $this->cacheFactory = new FakeCacheFactory(new Repository(new ArrayStore));
         $this->mutex = new CacheCommandMutex($this->cacheFactory);
         $this->command = new class extends Command {
             protected ?string $name = 'command-name';
         };
     }
 
-    public function testCanCreateMutex(): void
+    public function testRejectsAStoreWithoutLocks(): void
     {
-        $this->mockUsingCacheStore();
-        $this->cacheRepository->expects('add')->returns(true);
-        $actual = $this->mutex->create($this->command);
+        $this->cacheFactory->repository = new Repository(Double::for(Store::class)->strict());
 
-        $this->assertTrue($actual);
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessage('does not support locks');
+        $this->mutex->acquire($this->command);
     }
 
-    public function testCannotCreateMutexIfAlreadyExist(): void
+    public function testRejectsACompositeStoreWithoutLocks(): void
     {
-        $this->mockUsingCacheStore();
-        $this->cacheRepository->expects('add')->returns(false);
-        $actual = $this->mutex->create($this->command);
+        $this->cacheFactory->repository = new Repository(new StackStore([Double::for(Store::class)->strict()]));
 
-        $this->assertFalse($actual);
+        $this->expectException(NotSupportedException::class);
+        $this->expectExceptionMessage('does not support locks');
+        $this->mutex->acquire($this->command);
     }
 
-    public function testCanCreateMutexWithCustomConnection(): void
+    public function testCanAcquireMutex(): void
     {
-        $this->mockUsingCacheStore('test');
-        $this->cacheRepository->expects('add')->returns(false);
-        $this->mutex->useStore('test');
-
-        $actual = $this->mutex->create($this->command);
-
-        $this->assertFalse($actual);
+        $this->assertNotNull($this->mutex->acquire($this->command));
     }
 
-    public function testCanCreateMutexWithLockProvider(): void
+    public function testCannotAcquireHeldMutex(): void
     {
-        $this->cacheFactory->expects('store')->with(null)->returns($this->cacheRepository);
-        $this->cacheRepository->expects('getStore')->returns(new ArrayStore);
-
-        $actual = $this->mutex->create($this->command);
-
-        $this->assertTrue($actual);
-    }
-
-    public function testCannotCreateMutexIfAlreadyExistWithLockProvider(): void
-    {
-        $store = new ArrayStore;
-        $this->cacheFactory->expects('store')->times(2)->with(null)->returns($this->cacheRepository);
-        $this->cacheRepository->expects('getStore')->times(2)->returns($store);
-
-        $this->mutex->create($this->command);
-        $actual = $this->mutex->create($this->command);
-
-        $this->assertFalse($actual);
+        $this->mutex->acquire($this->command);
+        $this->assertNull($this->mutex->acquire($this->command));
     }
 
     public function testExistsProbesLockWithoutTakingOwnership(): void
     {
-        $store = new ArrayStore;
-        $this->cacheFactory->allows('store')->returns($this->cacheRepository);
-        $this->cacheRepository->allows('getStore')->returns($store);
-
         $this->assertFalse($this->mutex->exists($this->command));
-        $this->assertTrue($this->mutex->create($this->command));
+        $this->assertNotNull($this->mutex->acquire($this->command));
         $this->assertTrue($this->mutex->exists($this->command));
-        $this->assertFalse($this->mutex->create($this->command));
+        $this->assertNull($this->mutex->acquire($this->command));
     }
 
-    public function testCanForgetMutexWithLockProvider(): void
+    public function testCanForceReleaseMutex(): void
     {
-        $store = new ArrayStore;
-        $this->cacheFactory->allows('store')->returns($this->cacheRepository);
-        $this->cacheRepository->allows('getStore')->returns($store);
-
-        $this->assertTrue($this->mutex->create($this->command));
-        $this->assertTrue($this->mutex->forget($this->command));
+        $this->assertNotNull($this->mutex->acquire($this->command));
+        $this->mutex->forceRelease($this->command);
         $this->assertFalse($this->mutex->exists($this->command));
     }
 
-    public function testCanCreateMutexWithCustomConnectionWithLockProvider(): void
+    public function testCanAcquireMutexWithCustomConnection(): void
     {
-        $this->cacheFactory->expects('store')->with('test')->returns($this->cacheRepository);
-        $this->cacheRepository->expects('getStore')->returns(new ArrayStore);
         $this->mutex->useStore('test');
 
-        $actual = $this->mutex->create($this->command);
-
-        $this->assertTrue($actual);
-    }
-
-    public function testFallsBackToCacheOperationsForCompositeStoreWithoutLockSupport(): void
-    {
-        $store = new StackStore([Double::for(Store::class)->strict()]);
-        $this->cacheFactory->allows('store')->returns($this->cacheRepository);
-        $this->cacheRepository->allows('getStore')->returns($store);
-        $this->cacheRepository->expects('add')->returns(true);
-        $this->cacheRepository->expects('has')->returns(true);
-        $this->cacheRepository->expects('forget')->returns(true);
-
-        $this->assertTrue($this->mutex->create($this->command));
-        $this->assertTrue($this->mutex->exists($this->command));
-        $this->assertTrue($this->mutex->forget($this->command));
-    }
-
-    /**
-     * Expect a cache store without native locks.
-     */
-    private function mockUsingCacheStore(?string $store = null): void
-    {
-        $this->cacheFactory->expects('store')->with($store)->returns($this->cacheRepository);
-        $this->cacheRepository->expects('getStore')->returns(Double::for(Store::class)->strict());
+        $this->assertNotNull($this->mutex->acquire($this->command));
+        $this->assertSame('test', $this->cacheFactory->name);
+        $this->assertNull($this->mutex->acquire($this->command));
     }
 
     public function testCommandMutexNameWithoutIsolatedMutexNameMethod(): void
     {
-        $this->mockUsingCacheStore();
+        $this->mutex->acquire($this->command);
 
-        $this->cacheRepository->expects('add')
-            ->with('framework' . DIRECTORY_SEPARATOR . 'command-command-name', Argument::remaining())
-            ->returns(true);
-
-        $this->mutex->create($this->command);
+        $this->assertTrue($this->cacheFactory->repository->lock('framework' . DIRECTORY_SEPARATOR . 'command-command-name')->isLocked());
     }
 
     public function testCommandMutexNameWithIsolatedMutexNameMethod(): void
@@ -177,12 +112,8 @@ class CacheCommandMutexTest extends TestCase
             }
         };
 
-        $this->mockUsingCacheStore();
+        $this->mutex->acquire($command);
 
-        $this->cacheRepository->expects('add')
-            ->with('framework' . DIRECTORY_SEPARATOR . 'command-command-name-isolated', Argument::remaining())
-            ->returns(true);
-
-        $this->mutex->create($command);
+        $this->assertTrue($this->cacheFactory->repository->lock('framework' . DIRECTORY_SEPARATOR . 'command-command-name-isolated')->isLocked());
     }
 }

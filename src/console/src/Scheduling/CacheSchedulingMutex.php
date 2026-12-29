@@ -6,8 +6,7 @@ namespace Hypervel\Console\Scheduling;
 
 use DateTimeInterface;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
-use Hypervel\Contracts\Cache\LockProvider;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Support\Attributes\BootOnly;
 
 class CacheSchedulingMutex implements SchedulingMutex, CacheAware
@@ -27,56 +26,19 @@ class CacheSchedulingMutex implements SchedulingMutex, CacheAware
     ) {
     }
 
-    /**
-     * Attempt to obtain a scheduling mutex for the given event.
-     */
     public function create(Event $event, DateTimeInterface $time): bool
     {
-        $mutexName = $event->mutexName() . $time->format('Hi');
-
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
-
-        if ($this->shouldUseLocks($store)) {
-            return $store
-                ->lock($mutexName, 3600)
-                ->acquire();
-        }
-
-        return $repository->add(
-            $mutexName,
-            true,
-            3600
-        );
+        return $this->lock($event, $time)->acquire();
     }
 
-    /**
-     * Determine if a scheduling mutex exists for the given event.
-     */
     public function exists(Event $event, DateTimeInterface $time): bool
     {
-        $mutexName = $event->mutexName() . $time->format('Hi');
-
-        $repository = $this->cache->store($this->store);
-        $store = $repository->getStore();
-
-        if ($this->shouldUseLocks($store)) {
-            return ! $store
-                ->lock($mutexName, 3600)
-                ->get(fn () => true);
-        }
-
-        return $repository->has($mutexName);
+        return $this->lock($event, $time)->isLocked();
     }
 
-    /**
-     * Determine if the given store should use locks for cache scheduling mutexes.
-     *
-     * @phpstan-assert-if-true LockProvider $store
-     */
-    protected function shouldUseLocks(Store $store): bool
+    private function lock(Event $event, DateTimeInterface $time): Lock
     {
-        return $store instanceof LockProvider && $store->supportsLocks();
+        return $this->cache->store($this->store)->lock($event->mutexName() . $time->format('Hi'), 3600);
     }
 
     /**

@@ -6,15 +6,16 @@ namespace Hypervel\Tests\Console\Fixtures;
 
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Contracts\Cache\Lock;
 
 class FakeEventMutex implements EventMutex
 {
     /**
      * Attempt to obtain an event mutex.
      */
-    public function create(Event $event): bool
+    public function acquire(Event $event): ?Lock
     {
-        return false;
+        return null;
     }
 
     /**
@@ -28,7 +29,7 @@ class FakeEventMutex implements EventMutex
     /**
      * Clear an event mutex.
      */
-    public function forget(Event $event): void
+    public function forceRelease(Event $event): void
     {
     }
 }

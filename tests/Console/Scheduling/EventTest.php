@@ -9,6 +9,7 @@ use DateTimeZone;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Container\Container;
+use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
@@ -189,8 +190,9 @@ class EventTest extends TestCase
             }
         };
 
-        $eventMutex->expects('create')->times(2)->with(Argument::same($event))->returns(false, true);
-        $eventMutex->expects('forget')->with(Argument::same($event));
+        $lock = Double::for(Lock::class)->strict();
+        $eventMutex->expects('acquire')->times(2)->with(Argument::same($event))->returns(null, $lock);
+        $lock->expects('release')->returns(true);
         $event->withoutOverlapping();
 
         $this->assertNull($event->run($this->container));
@@ -219,8 +221,9 @@ class EventTest extends TestCase
             }
         };
 
-        $eventMutex->expects('create')->times(4)->with(Argument::same($event))->returns(true, false, true, true);
-        $eventMutex->expects('forget')->times(3)->with(Argument::same($event));
+        $lock = Double::for(Lock::class)->strict();
+        $eventMutex->expects('acquire')->times(4)->with(Argument::same($event))->returns($lock, null, $lock, $lock);
+        $lock->expects('release')->times(3)->returns(true);
         $event->withoutOverlapping();
         $event->before(function () use (&$throwBefore): void {
             if ($throwBefore) {
@@ -256,50 +259,40 @@ class EventTest extends TestCase
         $this->assertSame(0, $event->exitCode);
     }
 
-    public function testReleaseMutexOnTerminationSignalReleasesOwnedMutex(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTerminationReleasesAnOwnedLockOnceUnlessDisabled(bool $releaseOnSignal): void
     {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('create')->returns(true);
-        $eventMutex->expects('forget');
+        $mutex = Double::for(EventMutex::class)->strict();
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $released = false;
+        $lock->expects('release')->resolves(static function () use (&$released): bool {
+            $released = true;
 
-        $event = new Event($eventMutex, 'php -i');
-        $event->withoutOverlapping();
+            return true;
+        });
 
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
-
+        $event = new EventTestExecutableEvent($mutex);
+        $event->withoutOverlapping(releaseOnTerminationSignals: $releaseOnSignal);
         $event->releaseMutexOnTerminationSignal();
-    }
+        $this->assertFalse($released);
 
-    public function testReleaseMutexOnTerminationSignalDoesNotReleaseUnownedMutex(): void
-    {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('forget')->never();
+        $event->before(function () use ($event, $releaseOnSignal, &$released): void {
+            $event->releaseMutexOnTerminationSignal();
+            $this->assertSame($releaseOnSignal, $released);
+        });
 
-        $event = new Event($eventMutex, 'php -i');
-        $event->withoutOverlapping();
-
-        $event->releaseMutexOnTerminationSignal();
-    }
-
-    public function testReleaseMutexOnTerminationSignalHonorsReleaseFlag(): void
-    {
-        $eventMutex = Double::for(EventMutex::class)->strict();
-        $eventMutex->expects('create')->returns(true);
-        $eventMutex->expects('forget')->never();
-
-        $event = new Event($eventMutex, 'php -i');
-        $event->withoutOverlapping(releaseOnTerminationSignals: false);
-
-        $this->assertFalse($event->shouldSkipDueToOverlapping());
-
-        $event->releaseMutexOnTerminationSignal();
+        $event->run($this->container);
+        $this->assertTrue($released);
     }
 
     public function testStartFailureRemainsPrimaryWhenMutexCleanupFails(): void
     {
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget')->throws(new RuntimeException('mutex cleanup failed'));
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->throws(new RuntimeException('mutex cleanup failed'));
 
         $event = new Event($mutex, 'php -i');
         $event->withoutOverlapping();
@@ -319,8 +312,9 @@ class EventTest extends TestCase
     {
         $afterCalled = false;
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget');
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->returns(true);
 
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping();
@@ -347,8 +341,9 @@ class EventTest extends TestCase
     public function testAfterCallbackFailureRemainsPrimaryWhenMutexCleanupFails(): void
     {
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget')->throws(new RuntimeException('mutex cleanup failed'));
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->throws(new RuntimeException('mutex cleanup failed'));
 
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping();
@@ -384,7 +379,8 @@ class EventTest extends TestCase
             }
         };
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping();
 
@@ -393,10 +389,10 @@ class EventTest extends TestCase
             $filesystem = Double::for(Filesystem::class)->strict();
             $filesystem->expects('put')->with('test.log', 'output')->returns(false);
             $this->container->instance(Filesystem::class, $filesystem);
-            $mutex->expects('forget');
+            $lock->expects('release')->returns(true);
         } else {
             $event->{$failurePhase === 'start' ? 'before' : 'after'}(static fn () => throw new RuntimeException('Earlier failure.'));
-            $mutex->expects('forget')->resolves($cancel);
+            $lock->expects('release')->resolves($cancel);
         }
 
         try {
@@ -413,17 +409,18 @@ class EventTest extends TestCase
     {
         $afterCalled = false;
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('forget');
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->returns(true);
 
         $event = new EventTestFailingExitCodeEvent($mutex);
-        $event->withoutOverlapping = true;
-        $event->acquireMutexForTest();
+        $event->withoutOverlapping();
         $event->after(function () use (&$afterCalled): void {
             $afterCalled = true;
         });
 
         try {
-            $event->finish($this->container, 0);
+            $event->run($this->container);
             $this->fail('The exit publication exception was not thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('exit publication failed', $exception->getMessage());
@@ -560,8 +557,9 @@ class EventTest extends TestCase
         $cleanup = $cleanupThrows ? new RuntimeException('Output cleanup failed.') : null;
         $afterCalled = false;
         $mutex = Double::for(EventMutex::class)->strict();
-        $mutex->expects('create')->returns(true);
-        $mutex->expects('forget');
+        $lock = Double::for(Lock::class)->strict();
+        $mutex->expects('acquire')->returns($lock);
+        $lock->expects('release')->returns(true);
         $event = new EventTestExecutableEvent($mutex);
         $event->withoutOverlapping()->sendOutputTo('test.log');
         $event->after(static function () use (&$afterCalled): void {
@@ -1070,14 +1068,6 @@ class EventTestExecutableEvent extends Event
 
 class EventTestFailingExitCodeEvent extends EventTestExecutableEvent
 {
-    /**
-     * Mark the event mutex as acquired.
-     */
-    public function acquireMutexForTest(): void
-    {
-        $this->mutexAcquired = true;
-    }
-
     /**
      * Fail when publishing the exit code.
      */

@@ -94,12 +94,9 @@ class CallbackEvent extends Event
         }
     }
 
-    /**
-     * Determine if the event should skip because another process is overlapping.
-     */
-    public function shouldSkipDueToOverlapping(): bool
+    protected function usesOverlapMutex(): bool
     {
-        return $this->description !== null && parent::shouldSkipDueToOverlapping();
+        return $this->description !== null && parent::usesOverlapMutex();
     }
 
     /**
