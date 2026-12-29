@@ -55,7 +55,6 @@ use UnitEnum;
 use function array_keys;
 use function array_map;
 use function array_values;
-use function ceil;
 use function count;
 use function filter_var;
 use function func_get_args;
@@ -70,6 +69,7 @@ use function is_int;
 use function is_null;
 use function is_string;
 use function iterator_to_array;
+use function max;
 use function method_exists;
 use function sprintf;
 
@@ -209,16 +209,10 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
                 : (string) $key;
         }
 
-        $values = $this->many($resolvedKeys);
-
-        if ($default === null) {
-            return $values;
-        }
-
         $results = [];
 
-        foreach ($values as $key => $value) {
-            $results[$key] = $value ?? value($default);
+        foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
+            $results[$key] = StoredValue::unwrap($value) ?? value($default);
         }
 
         return $results;
@@ -703,7 +697,12 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         $value = $callback();
 
         if ($value !== null || $cacheNull) {
-            $this->put($key, $value ?? StoredValue::NULL_SENTINEL, $ttl instanceof Closure ? $ttl($value) : $ttl);
+            if ($ttl instanceof Closure) {
+                $input = $value;
+                $ttl = $ttl($input);
+            }
+
+            $this->put($key, $value ?? StoredValue::NULL_SENTINEL, $ttl);
         }
 
         return $value;
@@ -1464,15 +1463,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
      */
     protected function getSeconds(DateInterval|DateTimeInterface|int $ttl): int
     {
-        $duration = $this->parseDateInterval($ttl);
-
-        if ($duration instanceof DateTimeInterface) {
-            $duration = (int) ceil(
-                CarbonImmutable::now()->diffInMilliseconds($duration, false) / 1000
-            );
-        }
-
-        return (int) ($duration > 0 ? $duration : 0);
+        return max(0, is_int($ttl) ? $ttl : $this->secondsUntilDeadline($ttl));
     }
 
     /**

@@ -39,6 +39,7 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Stringable;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Traits\Macroable;
@@ -343,8 +344,9 @@ class CacheRepositoryTest extends TestCase
         $repo->getStore()->expects('get')->with('foo')->returns(null);
         $repo->getStore()->expects('put')->with('foo', 'bar', 10);
 
-        $result = $repo->rememberWithWarmth('foo', function (string $value): int {
+        $result = $repo->rememberWithWarmth('foo', function (string &$value): int {
             $this->assertSame('bar', $value);
+            $value = 'changed';
 
             return 10;
         }, fn (): string => 'bar');
@@ -1063,12 +1065,20 @@ class CacheRepositoryTest extends TestCase
 
     public function testGettingMultipleValuesFromCache(): void
     {
-        $keys = ['key1', 'key2', 'key3'];
-        $default = 5;
-
         $repo = $this->getRepository();
-        $repo->getStore()->expects('many')->with(['key1', 'key2', 'key3'])->returns(['key1' => 1, 'key2' => null, 'key3' => null]);
-        $this->assertEquals(['key1' => 1, 'key2' => 5, 'key3' => 5], $repo->getMultiple($keys, $default));
+        $repo->getStore()->expects('many')->with(['key1', 'key2', 'key3'])->returns([
+            'key1' => StoredValue::refreshable('hit'),
+            'key2' => null,
+            'key3' => StoredValue::NULL_SENTINEL,
+        ]);
+
+        $keys = new ArrayIterator(['first' => 'key1', 'key2', 'key3']);
+        $calls = 0;
+        $values = $repo->getMultiple($keys, static function () use (&$calls): int {
+            return ++$calls;
+        });
+
+        $this->assertSame(['key1' => 'hit', 'key2' => 1, 'key3' => 2], $values);
     }
 
     public function testRemovingMultipleKeys(): void
@@ -1317,17 +1327,19 @@ class CacheRepositoryTest extends TestCase
         $key = 'key';
         $ttl = 60;
 
-        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        Date::useCallable(static fn (CarbonImmutable $date): CarbonImmutable => $date->subMinutes(2)->setMicrosecond(500000));
 
         $repo = $this->getRepository();
         $repo->getStore()->expects('touch')->with($key, $ttl)->returns(true);
-        $this->assertTrue($repo->touch($key, $now->addSeconds($ttl)));
+        $this->assertTrue($repo->touch($key, Date::now()->addSeconds($ttl)->subMicrosecond()));
     }
 
     public function testTouchWithDateIntervalTtlCorrectlyProxiesToStore(): void
     {
         $key = 'key';
         $ttl = 60;
+
+        Date::useCallable(static fn (CarbonImmutable $date): CarbonImmutable => $date->subMinutes(2));
 
         $repo = $this->getRepository();
         $repo->getStore()->expects('touch')->with($key, $ttl)->returns(true);
