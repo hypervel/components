@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Bootstrap;
 
-use Dotenv\Exception\InvalidFileException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
@@ -12,7 +11,9 @@ use Hypervel\Support\DotenvManager;
 use Hypervel\Support\Env;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function dirname;
 use function file_put_contents;
@@ -128,6 +129,7 @@ class LoadEnvironmentVariablesTest extends TestCase
         $filesystem->copyDirectory(__DIR__ . '/../Fixtures/envs', $tempDir);
 
         try {
+            $filesystem->put($tempDir . '/.env.0', 'APP_NAME=Zero');
             $app = new Application($tempDir);
             $app->setRunningInConsole(true);
             $_SERVER['argv'] = ['artisan'];
@@ -157,6 +159,9 @@ class LoadEnvironmentVariablesTest extends TestCase
             $this->assertNull(env('APP_NAME'));
             $this->assertNull(env('TEST_KEY'));
             $this->assertSame($tempDir . '/' . $file, $app->environmentFilePath());
+            if ($option !== null) {
+                $this->assertSame($option, $app->detectEnvironment(fn () => 'fallback'));
+            }
         } finally {
             $filesystem->deleteDirectory($tempDir);
         }
@@ -170,8 +175,45 @@ class LoadEnvironmentVariablesTest extends TestCase
         return [
             'default' => [null, null, '.env'],
             'external environment' => ['testing', null, '.env.testing'],
+            'external zero' => ['0', null, '.env.0'],
+            'explicit zero' => ['testing', '0', '.env.0'],
             'explicit environment wins' => ['production', 'testing', '.env.testing'],
+            'missing explicit environment uses base file' => ['testing', 'stage', '.env'],
         ];
+    }
+
+    public function testMissingExplicitEnvironmentDoesNotLoadAnotherEnvironmentsFile(): void
+    {
+        $_SERVER['argv'] = ['artisan', 'serve', '--env=stage'];
+        $_SERVER['APP_ENV'] = 'testing';
+        $app = $this->createApp();
+        $app->setRunningInConsole(false);
+
+        (new LoadEnvironmentVariables)->bootstrap($app);
+
+        $this->assertSame('default_value', env('TEST_KEY'));
+        $this->assertSame('stage', $app->detectEnvironment(fn () => 'production'));
+    }
+
+    public function testZeroIsAValidEnvironmentDirectoryAndFilename(): void
+    {
+        $app = $this->createApp()->useEnvironmentPath('0')->loadEnvironmentFrom('0');
+
+        $this->assertSame('0/0', $app->environmentFilePath());
+    }
+
+    public function testEmptyEnvironmentDirectoryIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->createApp()->useEnvironmentPath('');
+    }
+
+    public function testBlankEnvironmentFilenameIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->createApp()->loadEnvironmentFrom('  ');
     }
 
     public function testLoadsPerEnvironmentFile(): void
@@ -261,34 +303,15 @@ class LoadEnvironmentVariablesTest extends TestCase
         ];
     }
 
-    public function testMalformedEnvFileTriggersErrorHandler(): void
+    public function testMalformedEnvironmentFileThrowsWithoutExposingItsContents(): void
     {
         $app = $this->createApp();
         $app->loadEnvironmentFrom('.env.malformed');
 
-        $caughtException = null;
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs("Invalid environment file [{$app->environmentFilePath()}]. Check the Dotenv syntax.");
 
-        // Use a subclass that captures the exception instead of exit(1).
-        $bootstrapper = new class extends LoadEnvironmentVariables {
-            public ?InvalidFileException $caughtException = null;
-
-            protected function writeErrorAndDie(InvalidFileException $e): never
-            {
-                $this->caughtException = $e;
-
-                // Throw to break out instead of exit(1).
-                throw $e;
-            }
-        };
-
-        try {
-            $bootstrapper->bootstrap($app);
-        } catch (InvalidFileException $e) {
-            $caughtException = $e;
-        }
-
-        $this->assertNotNull($caughtException);
-        $this->assertSame($caughtException, $bootstrapper->caughtException);
+        (new LoadEnvironmentVariables)->bootstrap($app);
     }
 
     protected function createApp(): Application

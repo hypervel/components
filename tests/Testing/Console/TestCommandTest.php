@@ -373,6 +373,11 @@ class TestCommandTest extends TestCase
             $this->app->useEnvironmentPath($basePath);
             $this->app->loadEnvironmentFrom($environmentFile);
 
+            $explicit = new TestCommandHarness(['env' => '0']);
+            $explicit->setHypervel($this->app);
+            $explicit->clearEnvPublic();
+            $this->assertSame('process', getenv($keys[0]));
+
             $command->clearEnvPublic();
 
             foreach ($keys as $key) {

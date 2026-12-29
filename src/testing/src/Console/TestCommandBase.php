@@ -460,7 +460,8 @@ abstract class TestCommandBase extends Command
      */
     protected function clearEnv(): void
     {
-        if ($this->option('env')) {
+        $environment = $this->option('env');
+        if (is_string($environment) && $environment !== '') {
             return;
         }
 
