@@ -22,7 +22,6 @@ use PhpOption\Option;
 use PhpOption\Some;
 use RuntimeException;
 
-use function addslashes;
 use function array_filter;
 use function array_map;
 use function array_merge;
@@ -33,6 +32,7 @@ use function clearstatcache;
 use function count;
 use function explode;
 use function implode;
+use function is_bool;
 use function is_null;
 use function is_string;
 use function preg_match;
@@ -267,7 +267,7 @@ class Env
     /**
      * Write an array of key-value pairs to the environment file.
      *
-     * @param array<string, mixed> $variables
+     * @param array<array-key, bool|EnvTemplate|float|int|string> $variables
      *
      * @throws RuntimeException
      * @throws FileNotFoundException
@@ -284,7 +284,7 @@ class Env
         $lines = explode(PHP_EOL, $filesystem->get($pathToFile));
 
         foreach ($variables as $key => $value) {
-            $lines = self::addVariableToEnvContents($key, $value, $lines, $overwrite);
+            $lines = self::addVariableToEnvContents((string) $key, $value, $lines, $overwrite);
         }
 
         $filesystem->replace($pathToFile, implode(PHP_EOL, $lines), self::fileMode($pathToFile));
@@ -296,21 +296,23 @@ class Env
      * @throws RuntimeException
      * @throws FileNotFoundException
      */
-    public static function writeVariable(string $key, mixed $value, string $pathToFile, bool $overwrite = false): void
+    public static function writeVariable(string $key, bool|float|int|string|EnvTemplate $value, string $pathToFile, bool $overwrite = false): void
     {
-        $filesystem = new Filesystem;
+        self::writeVariables([$key => $value], $pathToFile, $overwrite);
+    }
 
-        if ($filesystem->missing($pathToFile)) {
-            throw new RuntimeException("The file [{$pathToFile}] does not exist.");
-        }
-
-        $pathToFile = realpath($pathToFile) ?: $pathToFile;
-        $envContent = $filesystem->get($pathToFile);
-
-        $lines = explode(PHP_EOL, $envContent);
-        $lines = self::addVariableToEnvContents($key, $value, $lines, $overwrite);
-
-        $filesystem->replace($pathToFile, implode(PHP_EOL, $lines), self::fileMode($pathToFile));
+    /**
+     * Quote a value for a dotenv entry.
+     *
+     * @internal
+     */
+    public static function quoteValue(string|EnvTemplate $value): string
+    {
+        return '"' . str_replace(
+            ['\\', '"', '$', "\n", "\r", "\f", "\t", "\v"],
+            ['\\\\', '\"', $value instanceof EnvTemplate ? '$' : '\$', '\n', '\r', '\f', '\t', '\v'],
+            $value instanceof EnvTemplate ? $value->text : $value,
+        ) . '"';
     }
 
     /**
@@ -319,22 +321,22 @@ class Env
      * @param array<int, string> $envLines
      * @return array<int, string>
      */
-    protected static function addVariableToEnvContents(string $key, mixed $value, array $envLines, bool $overwrite): array
+    protected static function addVariableToEnvContents(string $key, bool|float|int|string|EnvTemplate $value, array $envLines, bool $overwrite): array
     {
         $prefix = explode('_', $key)[0] . '_';
         $lastPrefixIndex = -1;
         $lastReferenceIndex = -1;
         $assignment = null;
 
-        $stringValue = (string) $value;
-        $shouldQuote = preg_match('/^[a-zA-Z0-9]+$/', $stringValue) === 0;
-        $resolvesReferences = is_string($value) && str_contains($stringValue, '${') && ! str_contains($stringValue, '"');
+        $stringValue = match (true) {
+            $value instanceof EnvTemplate => $value->text,
+            is_bool($value) => $value ? 'true' : 'false',
+            default => (string) $value,
+        };
 
-        $lineToAdd = $key . '=' . ($shouldQuote && is_string($value) ? self::prepareQuotedValue($value) : $value);
-
-        if ($value === '') {
-            $lineToAdd = $key . '=';
-        }
+        $lineToAdd = $key . '=' . ($value instanceof EnvTemplate || (is_string($value) && preg_match('/[^a-zA-Z0-9]/', $value) === 1)
+            ? self::quoteValue($value)
+            : $stringValue);
 
         foreach (self::parseEnvEntries($envLines) as $entry) {
             $name = $entry['entry']->getName();
@@ -343,7 +345,7 @@ class Env
                 $lastPrefixIndex = $entry['end'];
             }
 
-            if ($resolvesReferences && str_contains($stringValue, '${' . $name . '}')) {
+            if ($value instanceof EnvTemplate && str_contains($value->text, '${' . $name . '}')) {
                 $lastReferenceIndex = $entry['end'];
             }
 
@@ -356,8 +358,7 @@ class Env
         if ($assignment !== null) {
             $currentValue = $assignment['entry']->getValue()->getOrElse(null);
 
-            // A value that references other variables is never equal to a literal value.
-            if ($currentValue !== null && $currentValue->getVars() === [] && $currentValue->getChars() === $stringValue) {
+            if (! $value instanceof EnvTemplate && $currentValue !== null && $currentValue->getVars() === [] && $currentValue->getChars() === $stringValue) {
                 return $envLines;
             }
 
@@ -452,32 +453,6 @@ class Env
             'null', '(null)' => null,
             default => preg_match('/\A([\'"])(.*)\1\z/', $value, $matches) ? $matches[2] : $value,
         });
-    }
-
-    /**
-     * Wrap a string in quotes, choosing double or single quotes.
-     */
-    protected static function prepareQuotedValue(string $input): string
-    {
-        return str_contains($input, '"')
-            ? "'" . self::addSlashesExceptFor($input, ['"']) . "'"
-            : '"' . self::addSlashesExceptFor($input, ["'"]) . '"';
-    }
-
-    /**
-     * Escape a string using addslashes, excluding the specified characters from being escaped.
-     *
-     * @param array<int, string> $except
-     */
-    protected static function addSlashesExceptFor(string $value, array $except = []): string
-    {
-        $escaped = addslashes($value);
-
-        foreach ($except as $character) {
-            $escaped = str_replace('\\' . $character, $character, $escaped);
-        }
-
-        return $escaped;
     }
 
     /**

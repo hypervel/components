@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Support;
 use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvTemplate;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,6 +57,35 @@ class EnvFileTest extends TestCase
         $this->assertSame('APP_NAME="name_with_underscore"', file_get_contents($this->envPath));
     }
 
+    public function testWritingScalarsPreservesLiteralTextAndBooleanValues(): void
+    {
+        $literal = "O'Reilly \"\\path\" \${APP_NAME}\n\r\f\t\v";
+        Env::writeVariables([
+            'LITERAL' => $literal,
+            'ENABLED' => true,
+            'DISABLED' => false,
+            'RATIO' => 1.5,
+        ], $this->envPath);
+
+        $parsed = Dotenv::parse((string) file_get_contents($this->envPath));
+        $this->assertSame($literal, $parsed['LITERAL']);
+        $this->assertSame('true', $parsed['ENABLED']);
+        $this->assertSame('false', $parsed['DISABLED']);
+        $this->assertSame('1.5', $parsed['RATIO']);
+    }
+
+    public function testOverwritingCanSwitchBetweenLiteralAndTemplateWithTheSameText(): void
+    {
+        $text = '${APP_NAME}';
+        file_put_contents($this->envPath, "APP_NAME=Hypervel\nCOPY='{$text}'");
+
+        Env::writeVariable('COPY', new EnvTemplate($text), $this->envPath, overwrite: true);
+        $this->assertSame('Hypervel', Dotenv::parse((string) file_get_contents($this->envPath))['COPY']);
+
+        Env::writeVariable('COPY', $text, $this->envPath, overwrite: true);
+        $this->assertSame($text, Dotenv::parse((string) file_get_contents($this->envPath))['COPY']);
+    }
+
     public function testWriteVariablesPlacesReferencesAfterLaterDefinitions(): void
     {
         file_put_contents($this->envPath, implode(PHP_EOL, [
@@ -71,16 +101,16 @@ class EnvFileTest extends TestCase
         ]));
 
         Env::writeVariables([
-            'VITE_COPY' => '${APP_NAME}',
+            'VITE_COPY' => new EnvTemplate('${APP_NAME}'),
             'VITE_LITERAL' => 'say "hi" ${REVERB_HOST}',
-            'VITE_REVERB_URL' => 'wss://${REVERB_HOST}:${REVERB_PORT}',
+            'VITE_REVERB_URL' => new EnvTemplate('wss://${REVERB_HOST}:${REVERB_PORT}'),
         ], $this->envPath);
 
         $contents = (string) file_get_contents($this->envPath);
         $this->assertStringContainsString(implode(PHP_EOL, [
             'VITE_APP_NAME="${APP_NAME}"',
             'VITE_COPY="${APP_NAME}"',
-            'VITE_LITERAL=\'say "hi" ${REVERB_HOST}\'',
+            'VITE_LITERAL="say \"hi\" \${REVERB_HOST}"',
         ]), $contents);
         $this->assertStringContainsString(implode(PHP_EOL, [
             'REVERB_HOST=ws.example.test',

@@ -16,6 +16,7 @@ use Hypervel\Routing\Router;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
+use Hypervel\Support\Env as SupportEnv;
 use Hypervel\Support\ProcessUtils;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Contracts\TestCase as TestCaseContract;
@@ -387,25 +388,13 @@ function parse_environment_variables(iterable $variables): array
                 $value = '(null)';
             } else {
                 $value = (string) $value;
-                $value = $value === '' ? '(empty)' : quote_environment_value($value);
+                $value = $value === '' ? '(empty)' : SupportEnv::quoteValue($value);
             }
 
             return "{$key}={$value}";
         })
         ->values()
         ->all();
-}
-
-/**
- * Quote a string for a dotenv entry.
- */
-function quote_environment_value(string $value): string
-{
-    return '"' . str_replace(
-        ['\\', '"', '$', "\n", "\r", "\f", "\t", "\v"],
-        ['\\\\', '\"', '\$', '\n', '\r', '\f', '\t', '\v'],
-        $value,
-    ) . '"';
 }
 
 /**

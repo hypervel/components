@@ -9,6 +9,7 @@ use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvTemplate;
 use Hypervel\Support\Facades\Process;
 use JsonException;
 use RuntimeException;
@@ -69,7 +70,7 @@ class BroadcastingInstallCommand extends Command
     /**
      * The broadcasting driver to use.
      */
-    protected ?string $driver = null;
+    protected string $driver;
 
     /**
      * The Composer packages required by each broadcasting driver.
@@ -266,7 +267,6 @@ class BroadcastingInstallCommand extends Command
     protected function installDriverPackages(): void
     {
         $packages = array_filter(
-            // @phpstan-ignore offsetAccess.invalidOffset (`handle()` resolves the driver first)
             $this->driverPackages[$this->driver] ?? [],
             // Composer enforces explicit constraints, since an installed version may be incompatible.
             fn (string $constraint, string $package): bool => $constraint !== '*' || ! InstalledVersions::isInstalled($package),
@@ -317,11 +317,11 @@ class BroadcastingInstallCommand extends Command
             'PUSHER_APP_CLUSTER' => $cluster,
             'PUSHER_PORT' => 443,
             'PUSHER_SCHEME' => 'https',
-            'VITE_PUSHER_APP_KEY' => '${PUSHER_APP_KEY}',
-            'VITE_PUSHER_APP_CLUSTER' => '${PUSHER_APP_CLUSTER}',
-            'VITE_PUSHER_HOST' => '${PUSHER_HOST}',
-            'VITE_PUSHER_PORT' => '${PUSHER_PORT}',
-            'VITE_PUSHER_SCHEME' => '${PUSHER_SCHEME}',
+            'VITE_PUSHER_APP_KEY' => new EnvTemplate('${PUSHER_APP_KEY}'),
+            'VITE_PUSHER_APP_CLUSTER' => new EnvTemplate('${PUSHER_APP_CLUSTER}'),
+            'VITE_PUSHER_HOST' => new EnvTemplate('${PUSHER_HOST}'),
+            'VITE_PUSHER_PORT' => new EnvTemplate('${PUSHER_PORT}'),
+            'VITE_PUSHER_SCHEME' => new EnvTemplate('${PUSHER_SCHEME}'),
         ], $this->hypervel->environmentFilePath());
     }
 
@@ -339,7 +339,7 @@ class BroadcastingInstallCommand extends Command
         Env::writeVariables([
             'ABLY_KEY' => $key,
             'ABLY_PUBLIC_KEY' => $publicKey,
-            'VITE_ABLY_PUBLIC_KEY' => '${ABLY_PUBLIC_KEY}',
+            'VITE_ABLY_PUBLIC_KEY' => new EnvTemplate('${ABLY_PUBLIC_KEY}'),
         ], $this->hypervel->environmentFilePath());
     }
 
@@ -365,7 +365,7 @@ class BroadcastingInstallCommand extends Command
         $variables = [
             'MERCURE_URL' => $url,
             'MERCURE_PUBLIC_URL' => $publicUrl,
-            'VITE_MERCURE_HUB_URL' => '${MERCURE_PUBLIC_URL}',
+            'VITE_MERCURE_HUB_URL' => new EnvTemplate('${MERCURE_PUBLIC_URL}'),
         ];
 
         if (strtolower((string) parse_url($publicUrl, PHP_URL_SCHEME)) === 'http') {

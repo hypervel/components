@@ -6,6 +6,7 @@ namespace Hypervel\Reverb\Console\Commands;
 
 use Hypervel\Console\Command;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvTemplate;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Str;
 
@@ -54,10 +55,10 @@ class InstallCommand extends Command
             'REVERB_SCHEME' => 'http',
             'REVERB_SERVER_HOST' => '0.0.0.0',
             'REVERB_SERVER_PORT' => 8080,
-            'VITE_REVERB_APP_KEY' => '${REVERB_APP_KEY}',
-            'VITE_REVERB_HOST' => '${REVERB_HOST}',
-            'VITE_REVERB_PORT' => '${REVERB_PORT}',
-            'VITE_REVERB_SCHEME' => '${REVERB_SCHEME}',
+            'VITE_REVERB_APP_KEY' => new EnvTemplate('${REVERB_APP_KEY}'),
+            'VITE_REVERB_HOST' => new EnvTemplate('${REVERB_HOST}'),
+            'VITE_REVERB_PORT' => new EnvTemplate('${REVERB_PORT}'),
+            'VITE_REVERB_SCHEME' => new EnvTemplate('${REVERB_SCHEME}'),
         ], $env);
     }
 

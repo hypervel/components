@@ -4,6 +4,7 @@
 - [Environment Configuration](#environment-configuration)
     - [Environment Variable Types](#environment-variable-types)
     - [Retrieving Environment Configuration](#retrieving-environment-configuration)
+    - [Writing Environment Files](#writing-environment-files)
     - [Application ID](#application-id)
     - [Determining the Current Environment](#determining-the-current-environment)
     - [Encrypting Environment Files](#encrypting-environment-files)
@@ -139,6 +140,26 @@ For values that must be present while configuration files are loading, you may u
 ```
 
 If the required environment variable is missing, application boot will fail.
+
+<a name="writing-environment-files"></a>
+### Writing Environment Files
+
+Use `Env::writeVariables()` to update an existing file from an installer or command. Pass strings, integers, floats or booleans. Strings are literal, including `${NAME}`. Use `EnvTemplate` for values that Dotenv should expand when it loads the file. Supply the referenced variables first.
+
+```php
+use Hypervel\Support\Env;
+use Hypervel\Support\EnvTemplate;
+
+Env::writeVariables([
+    'REVERB_HOST' => 'ws.example.com',
+    'REVERB_PORT' => 443,
+    'VITE_SOCKET_URL' => new EnvTemplate('wss://${REVERB_HOST}:${REVERB_PORT}'),
+], $app->environmentFilePath());
+```
+
+For one value, use `Env::writeVariable('APP_DEBUG', false, $path, overwrite: true)`. Both methods fill missing or empty entries. Pass `overwrite: true` to replace a nonempty value. Only the last assignment of a repeated name is updated.
+
+Writing changes the file only. The [reserved values](#environment-variable-types) still apply when reading with `env()`. Rebuild cached configuration and restart long-running processes to pick up changes.
 
 <a name="application-id"></a>
 ### Application ID
