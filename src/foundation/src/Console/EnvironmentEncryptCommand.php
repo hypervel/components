@@ -10,6 +10,7 @@ use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Console\Concerns\ResolvesEnvironmentFile;
 use Hypervel\Support\Str;
 use RuntimeException;
 use SensitiveParameter;
@@ -17,7 +18,6 @@ use SensitiveParameter;
 use function base64_decode;
 use function base64_encode;
 use function compact;
-use function dirname;
 use function explode;
 use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
@@ -32,6 +32,8 @@ use function trim;
 
 class EnvironmentEncryptCommand extends Command
 {
+    use ResolvesEnvironmentFile;
+
     protected ?string $signature = 'env:encrypt
                     {--key= : The encryption key}
                     {--cipher= : The encryption cipher}
@@ -58,12 +60,7 @@ class EnvironmentEncryptCommand extends Command
     {
         $cipher = $this->option('cipher') ?: 'AES-256-CBC';
 
-        // The environment file may be in a subdirectory of the environment path, and the
-        // bootstrapper loads named environment files beside it.
-        $environmentFile = $this->option('env')
-            ? Str::finish(dirname($this->hypervel->environmentFilePath()), DIRECTORY_SEPARATOR) . '.env.' . $this->option('env')
-            : $this->hypervel->environmentFilePath();
-
+        $environmentFile = $this->targetEnvironmentFilePath();
         $encryptedFile = $environmentFile . '.encrypted';
 
         if (! $this->files->exists($environmentFile)) {
@@ -75,10 +72,11 @@ class EnvironmentEncryptCommand extends Command
         $preserve = $this->option('readable') && $encryptedFileExists && ! $this->option('force');
 
         $key = $this->option('key');
+        $hasKeyOption = $this->input->hasParameterOption('--key', true);
 
-        if (! $key && $this->input->isInteractive() && $preserve) {
+        if (! $hasKeyOption && $this->input->isInteractive() && $preserve) {
             $key = password('What is the encryption key?');
-        } elseif (! $key && $this->input->isInteractive()) {
+        } elseif (! $hasKeyOption && $this->input->isInteractive()) {
             $ask = select(
                 label: 'What encryption key would you like to use?',
                 options: [
@@ -93,22 +91,21 @@ class EnvironmentEncryptCommand extends Command
             }
         }
 
-        if ($preserve && ($key === null || $key === '')) {
-            $this->fail('The existing encryption key is required to update the encrypted environment file.');
-        }
-
-        $keyPassed = $key !== null;
-
-        if (! $keyPassed) {
-            $key = Encrypter::generateKey($cipher);
+        if (($preserve || $hasKeyOption) && (! is_string($key) || $key === '')) {
+            $this->fail($preserve
+                ? 'The existing encryption key is required to update the encrypted environment file.'
+                : 'The --key option requires a value.');
         }
 
         if ($encryptedFileExists && ! $this->option('force') && ! $preserve) {
             $this->fail('Encrypted environment file already exists.');
         }
 
+        $generateKey = $key === null;
+
         try {
-            $encrypter = new Encrypter($this->parseKey($key), $cipher);
+            $key = $generateKey ? Encrypter::generateKey($cipher) : $this->parseKey($key);
+            $encrypter = new Encrypter($key, $cipher);
 
             $contents = $this->files->get($environmentFile);
 
@@ -152,7 +149,7 @@ class EnvironmentEncryptCommand extends Command
         $this->components->info('Environment successfully encrypted.');
 
         // Keep caller-supplied keys out of console logs.
-        if (! $keyPassed) {
+        if ($generateKey) {
             $this->components->twoColumnDetail('Key', 'base64:' . base64_encode($key));
         }
 

@@ -12,6 +12,7 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
@@ -200,6 +201,46 @@ class EnvironmentDecryptCommandTest extends TestCase
 
         $this->assertSame($contents, $this->filesystem->files[base_path('.env')]);
         $this->assertSame(0644, $this->filesystem->modes[base_path('.env')]);
+    }
+
+    public function testDefaultOutputKeepsTheConfiguredEnvironmentFilename(): void
+    {
+        $this->app->loadEnvironmentFrom('.env.custom');
+        $key = 'abcdefghijklmnopabcdefghijklmnop';
+        $this->filesystem->files[base_path('.env.custom.encrypted')] = (new Encrypter($key, 'AES-256-CBC'))->encrypt('EXAMPLE=custom');
+
+        $this->artisan('env:decrypt', ['--key' => $key, '--force' => true])->assertSuccessful();
+
+        $this->assertSame([base_path('.env.custom')], $this->filesystem->writes);
+    }
+
+    public function testZeroIsAnExplicitEnvironmentAndOutputName(): void
+    {
+        $key = 'abcdefghijklmnopabcdefghijklmnop';
+        $this->filesystem->files[base_path('.env.0.encrypted')] = (new Encrypter($key, 'AES-256-CBC'))->encrypt('EXAMPLE=zero');
+
+        $this->artisan('env:decrypt', ['--env' => '0', '--key' => $key, '--path' => '0', '--filename' => '0'])->assertSuccessful();
+
+        $this->assertSame('EXAMPLE=zero', $this->filesystem->files['0/0']);
+    }
+
+    #[TestWith(['--path', ''])]
+    #[TestWith(['--filename', null])]
+    #[TestWith(['--env', '  '])]
+    #[TestWith(['--key', ''])]
+    public function testMissingOptionValuesCannotOverwriteTheDefaultFile(string $option, ?string $value): void
+    {
+        $key = 'abcdefghijklmnopabcdefghijklmnop';
+        $this->filesystem->files[base_path('.env.encrypted')] = (new Encrypter($key, 'AES-256-CBC'))->encrypt('EXAMPLE=other');
+        $this->filesystem->files[base_path('.env')] = 'EXAMPLE=keep';
+
+        $this->withEnvironmentValues(['HYPERVEL_ENV_ENCRYPTION_KEY' => $key], function () use ($option, $value, $key): void {
+            $this->artisan('env:decrypt', [$option => $value] + ['--key' => $key, '--force' => true])
+                ->expectsOutputToContain($option)
+                ->assertFailed();
+        });
+
+        $this->assertSame([], $this->filesystem->writes);
     }
 
     public function testItWritesTheEnvironmentFileCustomFilename(): void

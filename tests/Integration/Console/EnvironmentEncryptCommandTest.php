@@ -13,6 +13,7 @@ use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
@@ -87,17 +88,31 @@ class EnvironmentEncryptCommandTest extends TestCase
         }
     }
 
-    public function testItGeneratesTheCorrectFileWhenUsingEnvironment(): void
+    #[TestWith(['production'])]
+    #[TestWith(['0'])]
+    public function testItGeneratesTheCorrectFileWhenUsingEnvironment(string $environment): void
     {
-        $this->filesystem->files[base_path('.env.production')] = 'APP_NAME=Hypervel';
+        $this->filesystem->files[base_path(".env.{$environment}")] = 'APP_NAME=Hypervel';
 
-        $this->artisan('env:encrypt', ['--env' => 'production'])
+        $this->artisan('env:encrypt', ['--env' => $environment])
             ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('.env.production.encrypted')
+            ->expectsOutputToContain(".env.{$environment}.encrypted")
             ->assertExitCode(0);
 
-        $this->assertSame([base_path('.env.production.encrypted')], $this->filesystem->writes);
-        $this->assertNull($this->filesystem->modes[base_path('.env.production.encrypted')]);
+        $this->assertSame([base_path(".env.{$environment}.encrypted")], $this->filesystem->writes);
+        $this->assertNull($this->filesystem->modes[base_path(".env.{$environment}.encrypted")]);
+    }
+
+    #[TestWith(['--key'])]
+    #[TestWith(['--env'])]
+    public function testBareOptionsCannotGenerateAKeyOrPruneTheDefaultFile(string $option): void
+    {
+        $this->artisan('env:encrypt', [$option => null, '--prune' => true, '--no-interaction' => true])
+            ->expectsOutputToContain($option)
+            ->assertFailed();
+
+        $this->assertSame([], $this->filesystem->writes);
+        $this->assertSame([], $this->filesystem->deletes);
     }
 
     public function testItGeneratesTheCorrectFileWhenNotUsingEnvironment(): void
