@@ -20,3 +20,22 @@ object_get(new \stdClass, 'name');
 reject(true);
 throw_unless(false);
 sleep(1);
+
+namespace ConsoleConsumer;
+
+use Hypervel\Console\Command;
+use Hypervel\Console\CommandMutex;
+use Hypervel\Console\Scheduling\CacheEventMutex;
+use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\SchedulingMutex;
+
+function locks(CommandMutex $commands, Command $command, ?CacheEventMutex $events, Event $event, SchedulingMutex $schedule): void
+{
+    $commands->create($command);
+    $commands->forget($command);
+    $event->mutex->create($event);
+    $events?->forget($event);
+    $event->shouldSkipDueToOverlapping();
+    $schedule->create($event, new \DateTimeImmutable);
+    $commands->acquire($command)?->release();
+}

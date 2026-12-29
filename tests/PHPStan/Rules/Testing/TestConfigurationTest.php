@@ -33,8 +33,12 @@ class TestConfigurationTest extends PHPStanTestCase
             ContainerFactory::postInitializeContainer(self::getContainer());
         }
 
-        $this->assertSame([10, 18, 19, 20, 21], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
+
+        $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
+        $this->assertStringContainsString('release()', $errors[8]->getMessage());
+        $this->assertStringContainsString('wasSkippedDueToOverlapping()', $errors[9]->getMessage());
 
         foreach ($errors as $error) {
             $this->assertSame('hypervel.removedMethod', $error->getIdentifier());
