@@ -184,9 +184,9 @@ The Horizon dashboard may be accessed via the `/horizon` route. By default, you 
 protected function gate(): void
 {
     Gate::define('viewHorizon', function ($user = null) {
-        return in_array(optional($user)->email, [
+        return in_array($user?->email, [
             'example@example.com',
-        ]);
+        ], true);
     });
 }
 ```

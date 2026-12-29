@@ -16,7 +16,6 @@ use Hypervel\Support\HigherOrderTapProxy;
 use Hypervel\Support\HtmlEncoderMarker;
 use Hypervel\Support\Once;
 use Hypervel\Support\Onceable;
-use Hypervel\Support\Optional;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable as SupportStringable;
@@ -261,35 +260,6 @@ if (! function_exists('literal')) {
     }
 }
 
-if (! function_exists('object_get')) {
-    /**
-     * Get an item from an object using "dot" notation.
-     *
-     * @template TValue of object
-     *
-     * @param TValue $object
-     * @return ($key is null|''|false ? TValue : mixed)
-     */
-    function object_get(object $object, bool|int|string|null $key, mixed $default = null): mixed
-    {
-        $key = (string) $key;
-
-        if (trim($key) === '') {
-            return $object;
-        }
-
-        foreach (explode('.', $key) as $segment) {
-            if (! is_object($object) || ! isset($object->{$segment})) {
-                return value($default);
-            }
-
-            $object = $object->{$segment};
-        }
-
-        return $object;
-    }
-}
-
 if (! function_exists('once')) {
     /**
      * Ensures a callable is only called once, and returns the result on subsequent calls.
@@ -307,31 +277,6 @@ if (! function_exists('once')) {
         );
 
         return $onceable ? Once::instance()->value($onceable) : call_user_func($callback);
-    }
-}
-
-if (! function_exists('optional')) {
-    /**
-     * Provide access to optional objects.
-     *
-     * @template TValue
-     * @template TReturn
-     *
-     * @param TValue $value
-     * @param null|(callable((TValue is null ? never : TValue)): TReturn) $callback
-     * @return ($callback is null ? Optional<TValue> : ($value is null ? null : TReturn))
-     */
-    function optional(mixed $value = null, ?callable $callback = null): mixed
-    {
-        if (is_null($callback)) {
-            return new Optional($value);
-        }
-
-        if (! is_null($value)) {
-            return $callback($value);
-        }
-
-        return null;
     }
 }
 
@@ -468,68 +413,6 @@ if (! function_exists('tap')) {
         $callback($value);
 
         return $value;
-    }
-}
-
-if (! function_exists('throw_if')) {
-    /**
-     * Throw the given exception if the given condition is true.
-     *
-     * @template TValue
-     * @template TParams of mixed
-     * @template TException of Throwable
-     * @template TExceptionValue of TException|class-string<TException>|string
-     *
-     * @param TValue $condition
-     * @param Closure(TParams): TExceptionValue|TExceptionValue $exception
-     * @param TParams ...$parameters
-     * @return TValue
-     *
-     * @phpstan-return ($condition is true ? never : ($condition is non-empty-mixed ? never : TValue))
-     *
-     * @throws TException
-     */
-    function throw_if(mixed $condition, Closure|Throwable|string $exception = 'RuntimeException', mixed ...$parameters): mixed
-    {
-        if ($condition) {
-            if ($exception instanceof Closure) {
-                $exception = $exception(...$parameters);
-            }
-
-            if (is_string($exception) && class_exists($exception) && is_a($exception, Throwable::class, true)) {
-                $exception = new $exception(...$parameters);
-            }
-
-            throw is_string($exception) ? new RuntimeException($exception) : $exception;
-        }
-
-        return $condition;
-    }
-}
-
-if (! function_exists('throw_unless')) {
-    /**
-     * Throw the given exception unless the given condition is true.
-     *
-     * @template TValue
-     * @template TParams of mixed
-     * @template TException of Throwable
-     * @template TExceptionValue of TException|class-string<TException>|string
-     *
-     * @param TValue $condition
-     * @param Closure(TParams): TExceptionValue|TExceptionValue $exception
-     * @param TParams ...$parameters
-     * @return TValue
-     *
-     * @phpstan-return ($condition is false ? never : ($condition is non-empty-mixed ? TValue : never))
-     *
-     * @throws TException
-     */
-    function throw_unless(mixed $condition, Closure|Throwable|string $exception = 'RuntimeException', mixed ...$parameters): mixed
-    {
-        throw_if(! $condition, $exception, ...$parameters);
-
-        return $condition;
     }
 }
 

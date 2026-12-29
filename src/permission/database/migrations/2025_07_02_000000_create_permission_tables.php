@@ -19,7 +19,9 @@ return new class extends Migration {
     {
         $tableNames = config()->nullableArray('permission.table_names', null);
 
-        throw_if($tableNames === null || $tableNames === [], 'Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        if ($tableNames === null || $tableNames === []) {
+            throw new RuntimeException('Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        }
 
         $teams = config()->boolean('permission.teams');
         $columnNames = config()->array('permission.column_names');
@@ -30,7 +32,9 @@ return new class extends Migration {
             : PermissionRegistrar::DEFAULT_TEAM_FOREIGN_KEY;
         $modelMorphKey = $columnNames['model_morph_key'];
 
-        throw_if($teams && $teamForeignKey === '', 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        if ($teams && $teamForeignKey === '') {
+            throw new RuntimeException('Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        }
 
         $usesTenancy = Container::getInstance()->bound(TenancyManager::class);
 
@@ -236,7 +240,9 @@ return new class extends Migration {
     {
         $tableNames = config()->nullableArray('permission.table_names', null);
 
-        throw_if($tableNames === null || $tableNames === [], 'Error: config/permission.php not found and defaults could not be merged. Please publish the package configuration before proceeding, or drop the tables manually.');
+        if ($tableNames === null || $tableNames === []) {
+            throw new RuntimeException('Error: config/permission.php not found and defaults could not be merged. Please publish the package configuration before proceeding, or drop the tables manually.');
+        }
 
         Schema::dropIfExists($tableNames['role_has_permissions']);
         Schema::dropIfExists($tableNames['model_has_roles']);

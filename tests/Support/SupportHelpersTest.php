@@ -9,14 +9,12 @@ use ArrayIterator;
 use Carbon\CarbonInterval;
 use Countable;
 use Error;
-use Exception;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Collection;
 use Hypervel\Support\EncodedHtmlString;
 use Hypervel\Support\Env;
-use Hypervel\Support\Optional;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Stringable;
 use Hypervel\Testing\ParallelTesting;
@@ -24,7 +22,6 @@ use Hypervel\Tests\Support\Fixtures\IntBackedEnum;
 use Hypervel\Tests\Support\Fixtures\StringBackedEnum;
 use Hypervel\Tests\TestCase;
 use IteratorAggregate;
-use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
@@ -38,7 +35,6 @@ use Traversable;
 use function array_key_exists;
 use function class_alias;
 use function implode;
-use function is_object;
 use function mb_convert_encoding;
 use function next;
 use function strtolower;
@@ -288,36 +284,6 @@ class SupportHelpersTest extends TestCase
         $this->assertSame('foo', value(function (string $argument): string {
             return $argument;
         }, 'foo'));
-    }
-
-    public function testObjectGet(): void
-    {
-        $class = new stdClass;
-        $class->name = new stdClass;
-        $class->name->first = 'Taylor';
-
-        $this->assertSame('Taylor', object_get($class, 'name.first'));
-        $this->assertSame('Taylor', object_get($class, 'name.first', 'default'));
-    }
-
-    public function testObjectGetDefaultValue(): void
-    {
-        $class = new stdClass;
-        $class->name = new stdClass;
-        $class->name->first = 'Taylor';
-
-        $this->assertSame('default', object_get($class, 'name.family', 'default'));
-        $this->assertNull(object_get($class, 'name.family'));
-    }
-
-    public function testObjectGetWhenKeyIsNullOrEmpty(): void
-    {
-        $object = new stdClass;
-
-        $this->assertEquals($object, object_get($object, null));
-        $this->assertEquals($object, object_get($object, false));
-        $this->assertEquals($object, object_get($object, ''));
-        $this->assertEquals($object, object_get($object, '  '));
     }
 
     public function testDataHas(): void
@@ -1082,206 +1048,6 @@ class SupportHelpersTest extends TestCase
 
         $collection = collect();
         $this->assertSame($collection, tap($collection)->all());
-    }
-
-    public function testThrow(): void
-    {
-        $this->expectException(LogicException::class);
-
-        throw_if(true, new LogicException);
-    }
-
-    public function testThrowDefaultException(): void
-    {
-        $this->expectException(RuntimeException::class);
-
-        throw_if(true);
-    }
-
-    public function testThrowExceptionWithMessage(): void
-    {
-        $this->expectExceptionObject(new RuntimeException('test'));
-
-        throw_if(true, 'test');
-    }
-
-    public function testThrowIfTreatsANonThrowableClassNameAsAMessage(): void
-    {
-        $this->expectExceptionObject(new RuntimeException(stdClass::class));
-
-        throw_if(true, stdClass::class);
-    }
-
-    public function testThrowExceptionAsStringWithMessage(): void
-    {
-        $this->expectExceptionObject(new LogicException('test'));
-
-        throw_if(true, LogicException::class, 'test');
-    }
-
-    public function testThrowClosureException(): void
-    {
-        $this->expectExceptionObject(new Exception('test'));
-
-        throw_if(true, fn (): Exception => new Exception('test'));
-    }
-
-    public function testThrowClosureWithParamsException(): void
-    {
-        $this->expectExceptionObject(new Exception('test'));
-
-        throw_if(true, fn (string $message): Exception => new Exception($message), 'test');
-    }
-
-    public function testThrowClosureStringWithParamsException(): void
-    {
-        $this->expectExceptionObject(new Exception('test'));
-
-        throw_if(true, fn (): string => Exception::class, 'test');
-    }
-
-    public function testThrowUnless(): void
-    {
-        $this->expectException(LogicException::class);
-
-        throw_unless(false, new LogicException);
-    }
-
-    public function testThrowUnlessDefaultException(): void
-    {
-        $this->expectException(RuntimeException::class);
-
-        throw_unless(false);
-    }
-
-    public function testThrowUnlessExceptionWithMessage(): void
-    {
-        $this->expectExceptionObject(new RuntimeException('test'));
-
-        throw_unless(false, 'test');
-    }
-
-    public function testThrowUnlessExceptionAsStringWithMessage(): void
-    {
-        $this->expectExceptionObject(new LogicException('test'));
-
-        throw_unless(false, LogicException::class, 'test');
-    }
-
-    public function testThrowReturnIfNotThrown(): void
-    {
-        $this->assertSame('foo', throw_unless('foo', new RuntimeException));
-    }
-
-    public function testThrowWithString(): void
-    {
-        $this->expectExceptionObject(new RuntimeException('Test Message'));
-
-        throw_if(true, RuntimeException::class, 'Test Message');
-    }
-
-    public function testOptional(): void
-    {
-        $this->assertNull(optional(null)->something());
-
-        $this->assertEquals(10, optional(new class {
-            /**
-             * Return a value through the optional proxy.
-             */
-            public function something(): int
-            {
-                return 10;
-            }
-        })->something());
-    }
-
-    public function testOptionalWithCallback(): void
-    {
-        $this->assertNull(optional(null, function (): never {
-            throw new RuntimeException(
-                'The optional callback should not be called for null'
-            );
-        }));
-
-        $this->assertEquals(10, optional(5, function (int $number): int {
-            return $number * 2;
-        }));
-    }
-
-    public function testOptionalWithArray(): void
-    {
-        $this->assertSame('here', optional(['present' => 'here'])['present']);
-        $this->assertNull(optional(null)['missing']);
-        $this->assertNull(optional(['present' => 'here'])->missing);
-    }
-
-    public function testOptionalReturnsObjectPropertyOrNull(): void
-    {
-        $this->assertSame('bar', optional((object) ['foo' => 'bar'])->foo);
-        $this->assertNull(optional(['foo' => 'bar'])->foo);
-        $this->assertNull(optional((object) ['foo' => 'bar'])->bar);
-    }
-
-    public function testOptionalDeterminesWhetherKeyIsSet(): void
-    {
-        $this->assertTrue(isset(optional(['foo' => 'bar'])['foo']));
-        $this->assertFalse(isset(optional(['foo' => 'bar'])['bar']));
-        $this->assertFalse(isset(optional()['bar']));
-    }
-
-    public function testOptionalAllowsToSetKey(): void
-    {
-        $optional = optional([]);
-        $optional['foo'] = 'bar';
-        $this->assertSame('bar', $optional['foo']);
-
-        $optional = optional(null);
-        $optional['foo'] = 'bar';
-        $this->assertFalse(isset($optional['foo']));
-    }
-
-    public function testOptionalAllowToUnsetKey(): void
-    {
-        $optional = optional(['foo' => 'bar']);
-        $this->assertTrue(isset($optional['foo']));
-        unset($optional['foo']);
-        $this->assertFalse(isset($optional['foo']));
-
-        $optional = optional((object) ['foo' => 'bar']);
-        $this->assertFalse(isset($optional['foo']));
-        $optional['foo'] = 'bar';
-        $this->assertFalse(isset($optional['foo']));
-    }
-
-    public function testOptionalIsMacroable(): void
-    {
-        Optional::macro('present', function (): object {
-            if (is_object($this->value)) {
-                return $this->value->present();
-            }
-
-            return new Optional(null);
-        });
-
-        $this->assertNull(optional(null)->present()->something());
-
-        $this->assertSame('$10.00', optional(new class {
-            /**
-             * Return the presentation object.
-             */
-            public function present(): object
-            {
-                return new class {
-                    /**
-                     * Return the formatted value.
-                     */
-                    public function something(): string
-                    {
-                        return '$10.00';
-                    }
-                };
-            }
-        })->present()->something());
     }
 
     public function testRetry(): void

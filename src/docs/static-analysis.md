@@ -53,6 +53,7 @@
     - [Sleeping](#sleeping)
     - [Worker State](#worker-state)
     - [Restricted Methods](#restricted-methods)
+    - [Removed APIs](#removed-apis)
     - [Unsupported Methods](#unsupported-methods)
     - [Runtime Configuration](#runtime-configuration)
     - [Socialite Providers](#socialite-providers)
@@ -129,7 +130,7 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This configuration only reports doubles without a mode. If a test intentionally ignores unrelated calls, explain why with a local ignore:
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist`. This also checks for [removed APIs](#removed-apis). If a test intentionally ignores unrelated calls, explain why with a local ignore:
 
 ```php
 // @phpstan-ignore hypervel.implicitDoubleMode (Logging is incidental to this test.)
@@ -847,6 +848,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Sleeping](#sleeping) | `hypervel.rawSleep` |
 | [Worker State](#worker-state) | `hypervel.workerSharedState`, `hypervel.staticStateMutation`, `hypervel.unboundedWorkerCache` |
 | [Restricted Methods](#restricted-methods) | `hypervel.restrictedCall`, `hypervel.restrictedAttribute` |
+| [Removed APIs](#removed-apis) | `hypervel.removedMethod` |
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
@@ -1339,6 +1341,11 @@ The analysis recognizes shared instances reached through facades, calls such as 
 
 If a restriction depends on an argument, choose either `whenNotDefault` or `whenProvided` and name a parameter with a default value. Use `whenShared` only on instance methods. Invalid combinations are reported as `hypervel.restrictedAttribute`. You may disable these checks using the `checkRestrictedCalls` parameter.
 
+<a name="removed-apis"></a>
+### Removed APIs
+
+Application and test analysis report calls to removed Hypervel helpers with `hypervel.removedMethod`. Use the replacement named in the message.
+
 <a name="unsupported-methods"></a>
 ### Unsupported Methods
 
@@ -1774,7 +1781,7 @@ The bundled deprecation rules report uses of deprecated APIs from any of your de
 
 Code inside a deprecated method, class or trait may use other deprecated APIs without being reported.
 
-Deprecation checks do not cover methods and properties reached through proxies such as `$users->each`, `optional($user)` or `$user->when($active)`.
+Deprecation checks do not cover methods and properties reached through proxies such as `$users->each` or `$user->when($active)`.
 
 To disable deprecation reporting, add `phpstan/phpstan-deprecation-rules` to the `extra.phpstan/extension-installer.ignore` list in your `composer.json`. If you load extensions manually, remove the deprecation rules' `rules.neon` include.
 

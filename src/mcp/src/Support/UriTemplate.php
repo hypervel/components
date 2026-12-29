@@ -120,11 +120,11 @@ class UriTemplate implements Stringable
      */
     private function validateLength(string $str, int $max, string $context): void
     {
-        throw_if(
-            Str::length($str) > $max,
-            InvalidArgumentException::class,
-            sprintf('%s exceeds the maximum length of %d characters (received %d)', $context, $max, Str::length($str))
-        );
+        $length = Str::length($str);
+
+        if ($length > $max) {
+            throw new InvalidArgumentException(sprintf('%s exceeds the maximum length of %d characters (received %d)', $context, $max, $length));
+        }
     }
 
     /**
@@ -147,11 +147,9 @@ class UriTemplate implements Stringable
         foreach ($matches[1] as $name) {
             ++$expressionCount;
 
-            throw_if(
-                $expressionCount > self::MAX_TEMPLATE_EXPRESSIONS,
-                InvalidArgumentException::class,
-                sprintf('Template contains too many expressions (max %d)', self::MAX_TEMPLATE_EXPRESSIONS)
-            );
+            if ($expressionCount > self::MAX_TEMPLATE_EXPRESSIONS) {
+                throw new InvalidArgumentException(sprintf('Template contains too many expressions (max %d)', self::MAX_TEMPLATE_EXPRESSIONS));
+            }
 
             $this->validateLength($name, self::MAX_VARIABLE_LENGTH, 'Variable name');
             $names[] = $name;
@@ -171,20 +169,16 @@ class UriTemplate implements Stringable
 
         $segments = preg_split('/(\{\w+})/', $this->template, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
 
-        throw_unless(
-            $segments,
-            InvalidArgumentException::class,
-            'Failed to compile URI template regex: preg_split error'
-        );
+        if ($segments === false || $segments === []) {
+            throw new InvalidArgumentException('Failed to compile URI template regex: preg_split error');
+        }
 
         foreach ($segments as $segment) {
             $isVariable = preg_match('/^\{(\w+)}$/', $segment, $matches);
 
-            throw_if(
-                $isVariable === false,
-                InvalidArgumentException::class,
-                'Failed to validate template segment: preg_match error'
-            );
+            if ($isVariable === false) {
+                throw new InvalidArgumentException('Failed to validate template segment: preg_match error');
+            }
 
             if ($isVariable !== 1) {
                 $regexParts[] = preg_quote($segment, '#');

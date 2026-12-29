@@ -42,7 +42,6 @@ class MethodsClassReflectionExtensionTest extends TypeInferenceTestCase
         yield from self::gatherAssertTypes(__DIR__ . '/data/macros.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/dynamic-with-methods.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/fluent-methods.php');
-        yield from self::gatherAssertTypes(__DIR__ . '/data/optional-methods.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/query-builder-methods.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/test-component.php');
         yield from self::gatherAssertTypes(__DIR__ . '/data/macroable-forwards-calls.php');
