@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Passport\Feature\Console;
 
+use Hypervel\Console\Command;
 use Hypervel\Passport\Database\Factories\ClientFactory;
 use Hypervel\Passport\Passport;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tests\Passport\Feature\PassportTestCase;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -232,10 +232,9 @@ class PurgeCommandTest extends PassportTestCase
     #[DataProvider('invalidHours')]
     public function testHoursMustBeANonNegativeInteger(string $hours): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('The --hours option must be a non-negative integer.');
-
-        $this->artisan('passport:purge', ['--hours' => $hours])->run();
+        $this->artisan('passport:purge', ['--hours' => $hours])
+            ->expectsOutputToContain('The --hours option must be a non-negative integer.')
+            ->assertExitCode(Command::FAILURE);
     }
 
     /**

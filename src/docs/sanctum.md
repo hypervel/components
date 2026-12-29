@@ -481,7 +481,9 @@ return $user->createToken(
 )->plainTextToken;
 ```
 
-Sanctum schedules `sanctum:prune-expired` daily at 01:37. It removes tokens that have been expired for 24 hours, including tokens with an individual `expires_at` even if you have no global expiry. In `config/sanctum.php`, use `pruning.hours` to change the retention period, `pruning.schedule` to change the time, or `pruning.enabled` to disable the task. You may also run `php artisan sanctum:prune-expired --hours=24` manually.
+Sanctum schedules `sanctum:prune-expired` daily at 01:37. It removes tokens that have been expired for more than 24 hours, including tokens with an individual `expires_at` even if you have no global expiry. In `config/sanctum.php`, use `pruning.hours` to change the retention period, `pruning.schedule` to change the time, or `pruning.enabled` to disable the task.
+
+For a manual run, pass a nonnegative whole number of hours to `php artisan sanctum:prune-expired --hours=24`. Zero removes the delay after expiry.
 
 <a name="spa-authentication"></a>
 ## SPA Authentication

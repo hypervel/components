@@ -2755,7 +2755,9 @@ php artisan queue:prune-batches --hours=48
 
 Batches that allow failures finish once every job has run, so they are pruned along with other finished batches. If jobs are cleared before they run, their batch may remain unfinished.
 
-The automatic schedule only prunes finished batches. You may also pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these options according to your application's retry policy.
+The automatic schedule only prunes finished batches. Pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these values according to your retry policy.
+
+All three options take nonnegative whole hours. In PHP, pass an integer or a decimal digit string. Passing `true` as a switch fails the command before it prunes any batches. Zero removes the retention delay for that category.
 
 <a name="storing-batch-results-in-redis"></a>
 ### Storing Batch Results in Redis
@@ -3550,7 +3552,7 @@ You may prune the records in your application's `failed_jobs` table by invoking 
 php artisan queue:prune-failed
 ```
 
-By default, all the failed job records that are more than 24 hours old will be pruned. If you provide the `--hours` option to the command, only the failed job records that were inserted within the last N number of hours will be retained. For example, the following command will delete all the failed job records that were inserted more than 48 hours ago:
+The command deletes failures older than 24 hours by default. Pass a nonnegative whole number of hours to change the cutoff. This command keeps the last 48 hours of failures.
 
 ```shell
 php artisan queue:prune-failed --hours=48

@@ -8,8 +8,7 @@ use Hypervel\Bus\BatchRepository;
 use Hypervel\Bus\PrunableBatchRepository;
 use Hypervel\Console\Command;
 use Hypervel\Support\CarbonImmutable;
-
-use function filter_var;
+use Hypervel\Support\Number;
 
 class PruneBatchesCommand extends Command
 {
@@ -39,8 +38,8 @@ class PruneBatchesCommand extends Command
                 continue;
             }
 
-            $hours = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-            if ($hours === false) {
+            $hours = Number::tryParseNonNegativeInteger($value);
+            if ($hours === null) {
                 $this->fail("The --{$option} option must be a non-negative integer.");
             }
 
@@ -48,11 +47,12 @@ class PruneBatchesCommand extends Command
         }
 
         $repository = $this->hypervel->make(BatchRepository::class);
+        $now = CarbonImmutable::now();
 
         $count = 0;
 
         if ($repository instanceof PrunableBatchRepository) {
-            $count = $repository->prune(CarbonImmutable::now()->subHours($ages['hours']));
+            $count = $repository->prune($now->subHours($ages['hours']));
         }
 
         $this->components->info("{$count} entries deleted.");
@@ -61,7 +61,7 @@ class PruneBatchesCommand extends Command
             $count = 0;
 
             if ($repository instanceof PrunableBatchRepository) {
-                $count = $repository->pruneUnfinished(CarbonImmutable::now()->subHours($ages['unfinished']));
+                $count = $repository->pruneUnfinished($now->subHours($ages['unfinished']));
             }
 
             $this->components->info("{$count} unfinished entries deleted.");
@@ -71,7 +71,7 @@ class PruneBatchesCommand extends Command
             $count = 0;
 
             if ($repository instanceof PrunableBatchRepository) {
-                $count = $repository->pruneCancelled(CarbonImmutable::now()->subHours($ages['cancelled']));
+                $count = $repository->pruneCancelled($now->subHours($ages['cancelled']));
             }
 
             $this->components->info("{$count} cancelled entries deleted.");

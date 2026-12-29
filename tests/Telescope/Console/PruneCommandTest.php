@@ -24,8 +24,10 @@ class PruneCommandTest extends FeatureTestCase
 
     public function testInvalidRetentionDoesNotDeleteEntries(): void
     {
-        $entry = EntryModelFactory::new()->create();
+        $entry = EntryModelFactory::new()->create(['created_at' => now()->subDays(2)]);
+
         $this->artisan('telescope:prune --hours=-1')->assertFailed();
+
         $this->assertDatabaseHas('telescope_entries', ['uuid' => $entry->uuid]);
     }
 

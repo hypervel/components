@@ -8,8 +8,8 @@ use Hypervel\Console\Command;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Sanctum\Sanctum;
+use Hypervel\Support\Number;
 
-use function filter_var;
 use function Hypervel\Support\now;
 
 class PruneExpired extends Command
@@ -29,16 +29,10 @@ class PruneExpired extends Command
      */
     public function handle(): int
     {
-        $hours = filter_var(
-            $this->option('hours'),
-            FILTER_VALIDATE_INT,
-            ['options' => ['min_range' => 0]],
-        );
+        $hours = Number::tryParseNonNegativeInteger($this->option('hours'));
 
-        if ($hours === false) {
-            $this->error('The --hours option must be a non-negative integer.');
-
-            return Command::FAILURE;
+        if ($hours === null) {
+            $this->fail('The --hours option must be a non-negative integer.');
         }
 
         $expiration = config()->nullableInteger('sanctum.expiration');

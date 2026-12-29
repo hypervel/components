@@ -21,13 +21,14 @@ class PruneBatchesCommandTest extends TestCase
 
     #[TestWith(['queue:prune-batches --cancelled=typo', 'cancelled'])]
     #[TestWith(['queue:prune-batches --hours', 'hours'])]
-    public function testInvalidRetentionFailsBeforePruning(string $command, string $option): void
+    #[TestWith(['queue:prune-batches', 'unfinished', ['--unfinished' => true]])]
+    public function testInvalidRetentionFailsBeforePruning(string $command, string $option, array $arguments = []): void
     {
         $repository = Double::for(DatabaseBatchRepository::class)->strict();
         $repository->expects('prune')->never();
         $this->app->instance(BatchRepository::class, $repository);
 
-        $this->artisan($command)->expectsOutputToContain("The --{$option} option must be a non-negative integer.")->assertFailed();
+        $this->artisan($command, $arguments)->expectsOutputToContain("The --{$option} option must be a non-negative integer.")->assertFailed();
     }
 
     public function testAllowPruningAllUnfinishedBatches(): void

@@ -155,7 +155,7 @@ When Telescope is enabled and its storage driver provides a `PrunableRepository`
 > [!WARNING]
 > Without regular cleanup, the Telescope entries table can grow quickly.
 
-You may also run the command manually:
+For a manual run, pass a nonnegative whole number of hours. Use `--keep-exceptions` to retain exceptions regardless of age.
 
 ```shell
 php artisan telescope:prune --hours=48 --keep-exceptions

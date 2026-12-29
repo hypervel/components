@@ -1056,7 +1056,7 @@ Explicit revocation follows an application's database transaction, and cache inv
 <a name="purging-tokens"></a>
 ### Purging Tokens
 
-When tokens have been revoked or expired, you might want to purge them from the database. Passport's included `passport:purge` Artisan command can do this for you:
+Run `passport:purge` to delete revoked or expired credentials. The `--hours` option sets the retention period after expiry in nonnegative whole hours. Zero removes the delay. An invalid value returns exit status `1` before any deletion, including when called from PHP. Expired pushed authorization requests are removed without a delay whenever you purge expired credentials.
 
 ```shell
 # Purge revoked and expired tokens, auth codes, and device codes...
