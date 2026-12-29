@@ -219,7 +219,7 @@ class AuthServiceProviderTest extends TestCase
         $startup = $this->bootAndCaptureStartupValidation(Double::for(CacheManager::class)->strict(), $config);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Authentication provider [users] cache');
+        $this->expectExceptionMessageIsOrContains('Authentication provider [users] cache');
 
         $startup();
     }

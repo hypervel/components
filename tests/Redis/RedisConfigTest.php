@@ -632,7 +632,7 @@ class RedisConfigTest extends TestCase
         ]]]);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
 
         (new RedisConfig($config))->connectionConfig('default');
     }

@@ -537,7 +537,7 @@ class AuthManagerTest extends TestCase
         config(['auth.providers.users.cache.enabled' => 'false']);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('cache.enabled');
+        $this->expectExceptionMessageIsOrContains('cache.enabled');
 
         (new AuthManager($this->app))->createUserProvider('users');
     }

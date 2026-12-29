@@ -34,7 +34,7 @@ class FoundationConfigTest extends TestCase
     public function testInvalidDebugSettingNamesTheEnvironmentVariable(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('APP_DEBUG');
+        $this->expectExceptionMessageIsOrContains('APP_DEBUG');
 
         $this->appConfigWithEnvironment('APP_DEBUG', 'disabled');
     }
@@ -244,7 +244,7 @@ class FoundationConfigTest extends TestCase
         $this->assertSame(4, $redis->connectionConfig('cache')['database']);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('connection [default] database');
+        $this->expectExceptionMessageIsOrContains('connection [default] database');
 
         $redis->connectionConfig('default');
     }
