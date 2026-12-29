@@ -184,6 +184,18 @@ class TypesenseEngineTest extends TestCase
         $this->createPartialEngineWithConfig()->deleteByFilter($builder);
     }
 
+    #[TestWith(['='])]
+    #[TestWith(['!='])]
+    public function testNullComparisonsExplainHowToIndexMissingValues(string $operator): void
+    {
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->where('archived_at', $operator, null);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Index a boolean field');
+
+        $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
+    }
+
     public function testOrderingRequiresANumericValue(): void
     {
         $builder = (new Builder(new TypesenseLifecycleModel, ''))->where('price', '>', 'free');

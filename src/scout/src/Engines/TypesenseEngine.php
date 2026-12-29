@@ -742,6 +742,10 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
 
         foreach ($builder->wheres as ['field' => $field, 'operator' => $operator, 'value' => $value]) {
             $this->validateFieldName($field);
+            if ($value === null) {
+                throw new InvalidArgumentException('Typesense cannot filter on null. Index a boolean field to track whether a value is present.');
+            }
+
             $value = $this->formatFilterValue($value);
 
             if ($operator !== '=' && $operator !== '!=' && ! is_numeric($value)) {

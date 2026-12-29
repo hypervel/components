@@ -1391,7 +1391,7 @@ $orders = Order::search('Star Trek')->where('user_id', 1)->get();
 `where()` compares one value using `=`, `!=`, `<`, `>`, `>=` or `<=`. Use `=` or `!=` for null checks and `whereIn()` or `whereNotIn()` for lists.
 
 - **Meilisearch and Typesense** accept one field name or dotted path per filter or sort. Use letters, numbers, underscores and hyphens in each segment. Filter values can be scalars, backed enums or stringable objects. Floats must be finite.
-- **Typesense** requires numbers or numeric strings for ordering comparisons. It rejects null, empty or blank strings, backticks, trailing `*` and strings enclosed in double quotes. Index settings determine how punctuation and spaces affect matches. Use [raw filters](#combining-raw-and-builder-filters) for expressions.
+- **Typesense** requires numbers or numeric strings for ordering comparisons. It rejects null, empty or blank strings, backticks, trailing `*` and strings enclosed in double quotes. To filter on missing values, index a boolean field such as `has_email`. Index settings determine how punctuation and spaces affect matches. Use [raw filters](#combining-raw-and-builder-filters) for expressions.
 
 ```php
 Order::search('Star Trek')
