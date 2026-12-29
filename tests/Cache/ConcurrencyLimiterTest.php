@@ -566,46 +566,22 @@ class ConcurrencyLimiterTest extends TestCase
         }
     }
 
-    public function testFunnelWithZeroLimitDoesNotRunCallback(): void
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testFunnelWithoutSlotsFailsImmediately(int $limit): void
     {
-        $called = false;
+        Sleep::fake(syncWithCarbon: true);
 
-        $result = $this->repository->funnel('zero')
-            ->limit(0)
-            ->releaseAfter(5)
-            ->block(0)
-            ->then(
-                function () use (&$called) {
-                    $called = true;
+        $store = Double::for(Store::class, LockProvider::class)->strict();
+        $store->allows('supportsLocks')->returns(true);
 
-                    return 'should-not-run';
-                },
-                fn () => 'failed',
-            );
+        $result = (new Repository($store))->funnel('empty')
+            ->limit($limit)
+            ->block(2)
+            ->then(fn () => $this->fail('No slot is available.'), fn () => 'failed');
 
-        $this->assertFalse($called);
         $this->assertSame('failed', $result);
-    }
-
-    public function testFunnelWithNegativeLimitDoesNotRunCallback(): void
-    {
-        $called = false;
-
-        $result = $this->repository->funnel('neg')
-            ->limit(-1)
-            ->releaseAfter(5)
-            ->block(0)
-            ->then(
-                function () use (&$called) {
-                    $called = true;
-
-                    return 'should-not-run';
-                },
-                fn () => 'failed',
-            );
-
-        $this->assertFalse($called);
-        $this->assertSame('failed', $result);
+        Sleep::assertNeverSlept();
     }
 
     public function testNegativeSlotLifetimeIsRejected(): void

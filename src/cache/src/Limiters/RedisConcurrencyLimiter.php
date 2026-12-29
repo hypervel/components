@@ -59,11 +59,6 @@ class RedisConcurrencyLimiter extends ConcurrencyLimiter
      */
     protected function claimSlot(string $id): false|Lock
     {
-        // Redis rejects MGET without keys.
-        if ($this->prefixedSlots === []) {
-            return false;
-        }
-
         /** @var RedisStore $store */
         $store = $this->store;
         $lockConnection = $store->lockConnection();

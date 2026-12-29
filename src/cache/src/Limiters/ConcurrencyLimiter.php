@@ -61,6 +61,10 @@ class ConcurrencyLimiter
      */
     public function acquire(int $timeout, int $sleep = 250): Lease
     {
+        if ($this->slots === []) {
+            throw new LimiterTimeoutException;
+        }
+
         $id = Str::random(20);
 
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;

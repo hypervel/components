@@ -72,6 +72,10 @@ class ConcurrencyLimiter
      */
     public function acquire(int $timeout, int $sleep = 250): ConcurrencyLease
     {
+        if ($this->slots === []) {
+            throw new LimiterTimeoutException;
+        }
+
         $id = Str::random(20);
 
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;
@@ -137,12 +141,6 @@ class ConcurrencyLimiter
      */
     protected function claimSlot(string $id): false|string
     {
-        // Without slots there's nothing to claim. Calling eval with zero KEYS
-        // would error inside Lua via unpack({}) → redis.call('mget') with no args.
-        if ($this->slots === []) {
-            return false;
-        }
-
         $result = $this->redis->ensureNotQueueing()->withConnection(
             fn (RedisConnection $connection): mixed => $connection->evalWithShaCache(
                 LuaScripts::acquireConcurrencySlot(),

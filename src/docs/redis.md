@@ -505,7 +505,7 @@ if (Redis::connection('cache')->isCluster()) {
 <a name="concurrency-limiting"></a>
 #### Concurrency Limiting
 
-The `Redis::funnel` method limits how many operations may run at the same time for a named resource:
+Use `Redis::funnel()` to limit concurrent operations on a named resource. A `limit()` of zero or less denies every attempt immediately, even with `block()`.
 
 ```php
 use Hypervel\Support\Facades\Redis;
@@ -566,7 +566,7 @@ If the process exits without releasing the lease, Redis expires the slot after t
 <a name="rate-limiting"></a>
 #### Rate Limiting
 
-Use `Redis::throttle()` to cap executions per window. `every()` requires positive seconds, a positive interval or a future deadline.
+Use `Redis::throttle()` to cap executions per window. An `allow()` value of zero or less denies every attempt without waiting or contacting Redis. `every()` requires positive seconds, a positive interval or a future deadline.
 
 ```php
 Redis::throttle('api')

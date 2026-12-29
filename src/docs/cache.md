@@ -1068,7 +1068,7 @@ Cache::funnel('foo')
     });
 ```
 
-The `funnel` key identifies the resource being limited. The `limit` method defines the maximum concurrent executions. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline so a crash releases the slot. An explicit `0` uses the store's [zero-second lock behavior](#atomic-locks). The `block` method sets how many seconds to wait for an available slot.
+The `funnel` key identifies the resource being limited. `limit()` sets the maximum concurrent executions. Zero or less denies every attempt immediately, even with `block()`. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline so a crash releases the slot. An explicit `0` uses the store's [zero-second lock behavior](#atomic-locks). The `block` method sets how many seconds to wait for an available slot.
 
 For work that cannot fit inside a single callback, acquire a lease and release it explicitly later:
 

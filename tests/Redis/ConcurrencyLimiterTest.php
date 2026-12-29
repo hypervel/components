@@ -177,28 +177,20 @@ class ConcurrencyLimiterTest extends TestCase
         ]);
     }
 
-    public function testBlockWithZeroLimitDoesNotCallEvalAndTimesOut(): void
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testBlockWithoutSlotsTimesOutImmediatelyWithoutRedis(int $limit): void
     {
+        Sleep::fake(syncWithCarbon: true);
         $redis = $this->mockRedis();
-
-        // limit(0) means no slots — acquire must short-circuit before evaluating Lua,
-        // otherwise Lua hits redis.call('mget') with no args and errors.
         $redis->expects('withConnection')->never();
 
         $this->expectException(LimiterTimeoutException::class);
-
-        (new ConcurrencyLimiter($redis, 'zero', 0, 5))->block(0);
-    }
-
-    public function testBlockWithNegativeLimitDoesNotCallEvalAndTimesOut(): void
-    {
-        $redis = $this->mockRedis();
-
-        $redis->expects('withConnection')->never();
-
-        $this->expectException(LimiterTimeoutException::class);
-
-        (new ConcurrencyLimiter($redis, 'neg', -1, 5))->block(0);
+        try {
+            (new ConcurrencyLimiter($redis, 'empty', $limit, 5))->block(2);
+        } finally {
+            Sleep::assertNeverSlept();
+        }
     }
 
     public function testAcquireReturnsOwnedLease(): void

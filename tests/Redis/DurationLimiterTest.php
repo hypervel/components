@@ -20,6 +20,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
 use function time;
@@ -45,6 +46,28 @@ class DurationLimiterTest extends TestCase
 
         $this->assertTrue($result);
         $this->assertSame(4, $limiter->remaining);
+    }
+
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testNoCapacityDeniesEveryAttemptWithoutWaitingOrUsingRedis(int $limit): void
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $redis = Double::for(RedisProxy::class)->strict();
+        $limiter = new DurationLimiter($redis, 'empty', $limit, 60);
+
+        $this->assertTrue($limiter->tooManyAttempts());
+        $this->assertFalse($limiter->acquire());
+
+        $limiter = new DurationLimiter($redis, 'empty', $limit, 60);
+        $this->expectException(LimiterTimeoutException::class);
+        try {
+            $limiter->block(2);
+        } finally {
+            $this->assertSame(0, $limiter->remaining);
+            $this->assertGreaterThan(time(), $limiter->decaysAt);
+            Sleep::assertNeverSlept();
+        }
     }
 
     public function testAcquireUsesShaCachedEvalSignature(): void
