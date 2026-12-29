@@ -127,6 +127,7 @@ Hypervel includes a variety of global "helper" PHP functions. Many of these func
 [Number::spell](#method-number-spell)
 [Number::spellOrdinal](#method-number-spell-ordinal)
 [Number::trim](#method-number-trim)
+[Number::tryParseNonNegativeInteger](#method-number-try-parse-non-negative-integer)
 [Number::useLocale](#method-number-use-locale)
 [Number::withLocale](#method-number-with-locale)
 [Number::useCurrency](#method-number-use-currency)
@@ -2038,6 +2039,18 @@ $number = Number::trim(12.0);
 $number = Number::trim(12.30);
 
 // 12.3
+```
+
+<a name="method-number-try-parse-non-negative-integer"></a>
+#### `Number::tryParseNonNegativeInteger()` {.collection-method}
+
+Use `Number::tryParseNonNegativeInteger()` for a nonnegative integer or a string of decimal digits. Leading zeros are allowed. The method returns `null` for any other input or a value above `PHP_INT_MAX`. It ignores locale settings.
+
+```php
+use Hypervel\Support\Number;
+
+Number::tryParseNonNegativeInteger('005'); // 5
+Number::tryParseNonNegativeInteger('5m');  // null
 ```
 
 <a name="method-number-use-locale"></a>

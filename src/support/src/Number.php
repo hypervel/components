@@ -15,9 +15,11 @@ use RuntimeException;
 
 use function abs;
 use function count;
+use function ctype_digit;
 use function debug_backtrace;
 use function end;
 use function extension_loaded;
+use function filter_var;
 use function floor;
 use function is_finite;
 use function is_float;
@@ -25,7 +27,9 @@ use function is_int;
 use function is_nan;
 use function is_null;
 use function is_numeric;
+use function is_string;
 use function log10;
+use function ltrim;
 use function max;
 use function min;
 use function sprintf;
@@ -187,6 +191,20 @@ class Number
         $formatter = static::formatter($locale ?? static::defaultLocale(), NumberFormatter::DECIMAL);
 
         return $formatter->parse($string, $type ?? NumberFormatter::TYPE_DOUBLE);
+    }
+
+    /**
+     * Accept nonnegative integers and decimal digit strings without rounding or overflow.
+     *
+     * @return null|int<0, max>
+     */
+    public static function tryParseNonNegativeInteger(mixed $value): ?int
+    {
+        if (is_string($value) && ctype_digit($value)) {
+            $value = filter_var(ltrim($value, '0') ?: '0', FILTER_VALIDATE_INT);
+        }
+
+        return is_int($value) && $value >= 0 ? $value : null;
     }
 
     /**
