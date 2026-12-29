@@ -11,6 +11,7 @@ use Hypervel\Console\View\Components\Component;
 use Hypervel\Console\View\Components\Info;
 use Hypervel\Console\View\Components\Task;
 use Hypervel\Console\View\Components\TwoColumnDetail;
+use Hypervel\Console\View\TaskResult;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Database\Events\MigrationEvent as MigrationEventContract;
@@ -279,7 +280,7 @@ class Migrator
                 $this->fireMigrationEvent(new MigrationSkipped($name));
             }
 
-            $this->write(Task::class, $name, fn () => MigrationResult::Skipped->value);
+            $this->write(Task::class, $name, static fn () => TaskResult::Skipped);
 
             return;
         }

@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Console\View\TaskResult;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Collection;
@@ -10,7 +11,6 @@ use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Eloquent\Relations\Relation;
-use Hypervel\Database\Migrations\MigrationResult;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
@@ -360,7 +360,7 @@ try {
     foreach (['' => $account, '-override' => $customAccount] as $variant => $model) {
         foreach (['' => false, '-first' => true] as $suffix => $fresh) {
             $template = $model->newFromBuilder(['id' => 1, 'name' => 'Taylor'])
-                ->mergeCasts(['result' => MigrationResult::class, 'label' => AsAccountName::class]);
+                ->mergeCasts(['result' => TaskResult::class, 'label' => AsAccountName::class]);
 
             $castChecks["model-isset-missing-cast{$variant}{$suffix}"] = static function (int $operations) use ($template, $fresh): void {
                 for ($index = 0; $index < $operations; ++$index) {
