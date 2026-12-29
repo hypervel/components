@@ -195,7 +195,7 @@ $response = $this->from('/dashboard')->post('/user');
 $response = $this->fromRoute('dashboard')->post('/user');
 ```
 
-If you would like the test client to follow redirects returned by your application, you may invoke the `followingRedirects` method before making your request:
+Call `followingRedirects()` before the request to follow [redirects](#assert-redirect). The client stops at a missing, blank or repeated `Location` and returns that response for inspection.
 
 ```php
 $response = $this->followingRedirects()->post('/login');
@@ -1183,7 +1183,7 @@ $response->assertGone();
 <a name="assert-header"></a>
 #### assertHeader
 
-Header names ignore case. Omit the value to check presence. Supply a string or `null` to require exactly one matching value. For multiple lines, compare `$response->headers->all($name)` with the expected list.
+Header names ignore case. Omit the value to check presence. Pass a string to require one exact match. Null lines are omitted. An empty string is present. Use `assertHeaderMissing()` for absence and `$response->headers->all($name)` to inspect the raw list.
 
 ```php
 $response->assertHeader('Retry-After', '60');
@@ -1541,7 +1541,7 @@ $response->assertNotAcceptable();
 <a name="assert-location"></a>
 #### assertLocation
 
-Assert that the response has the given URI value in the `Location` header:
+Check one nonblank `Location` at any status, including `201 Created`. Relative URLs resolve against the application URL.
 
 ```php
 $response->assertLocation($uri);
@@ -1658,10 +1658,10 @@ $response->assertPlainCookie('language', 'en');
 <a name="assert-redirect"></a>
 #### assertRedirect
 
-Assert that the response is a redirect to the given URI:
+Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. To inspect it without asserting, `redirectTarget()` returns the header value or `null` if either check fails. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
 
 ```php
-$response->assertRedirect($uri = null);
+$response->assertRedirect('/dashboard');
 ```
 
 <a name="assert-redirect-back"></a>
@@ -1723,10 +1723,10 @@ $response->assertRedirectToRoute($name, $parameters = []);
 <a name="assert-redirect-to-signed-route"></a>
 #### assertRedirectToSignedRoute
 
-Assert that the response is a redirect to the given [signed route](/docs/{{version}}/urls#signed-urls):
+Check a [signed redirect](/docs/{{version}}/urls#signed-urls) and its expiration. Supply the route name and parameters to check the destination too. Match the `absolute` option used to sign the URL.
 
 ```php
-$response->assertRedirectToSignedRoute($name = null, $parameters = [], $absolute = true);
+$response->assertRedirectToSignedRoute('invitation', ['id' => 42], absolute: false);
 ```
 
 <a name="assert-request-timeout"></a>

@@ -9,6 +9,9 @@ use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\ExpectationFailedException;
 
 class AssertRedirectToSignedRouteTest extends TestCase
 {
@@ -24,6 +27,8 @@ class AssertRedirectToSignedRouteTest extends TestCase
         parent::setUp();
 
         $this->router = $this->app->make(Registrar::class);
+
+        $this->router->get('/')->name('home');
 
         $this->router
             ->get('signed-route')
@@ -85,6 +90,37 @@ class AssertRedirectToSignedRouteTest extends TestCase
                 'param' => 'foo',
                 'extra' => 'another',
             ]);
+    }
+
+    #[TestWith(['home', [], true])]
+    #[TestWith(['home', ['page' => 2], true])]
+    #[TestWith(['signed-route', [], false])]
+    #[TestWith(['signed-route', ['sort' => 'title', 'filter.name' => 'a b'], true])]
+    public function testSignedRedirectMatchesTheGeneratedRoute(string $name, array $parameters, bool $absolute): void
+    {
+        $this->urlGenerator->useOrigin('http://example.test');
+        $target = $this->urlGenerator->signedRoute($name, $parameters, absolute: $absolute);
+
+        TestResponse::fromBaseResponse(new RedirectResponse($target))
+            ->assertRedirectToSignedRoute($name, $parameters, $absolute);
+    }
+
+    public function testSignedRedirectWithFragmentStillMatchesAfterKeyRotation(): void
+    {
+        $target = $this->urlGenerator->temporarySignedRoute('signed-route', 60);
+        config(['app.previous_keys' => [config()->string('app.key')], 'app.key' => 'new-test-key']);
+
+        TestResponse::fromBaseResponse((new RedirectResponse($target))->withFragment('details'))
+            ->assertRedirectToSignedRoute('signed-route');
+    }
+
+    public function testSignedRedirectMustMatchTheLiteralQueryKeys(): void
+    {
+        $target = $this->urlGenerator->signedRoute('signed-route', ['filter.name' => 'title']);
+        $response = TestResponse::fromBaseResponse(new RedirectResponse($target));
+
+        $this->expectException(ExpectationFailedException::class);
+        $response->assertRedirectToSignedRoute('signed-route', ['filter_name' => 'title']);
     }
 
     public function testAssertRedirectToSignedRouteWithRouteNameToTemporarySignedRoute(): void

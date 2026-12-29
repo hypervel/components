@@ -1386,13 +1386,23 @@ EOT,
         $response->assertHeader('Vary', 'Origin');
     }
 
-    public function testNullHeaderRequiresANullValue(): void
+    public function testHeaderAssertionsOnlyConsiderEmittedLines(): void
     {
-        $response = TestResponse::fromBaseResponse(new Response('', 200, ['X-Null' => null, 'X-Empty' => []]));
-        $response->assertHeader('x-null', null);
+        $response = TestResponse::fromBaseResponse(new Response('', 200, [
+            'X-Null' => null,
+            'X-None' => [],
+            'X-Empty' => '',
+            'X-Mixed' => [null, 'yes'],
+        ]));
 
-        $this->expectException(AssertionFailedError::class);
-        $response->assertHeader('X-Empty', null);
+        $response->assertHeaderMissing('x-null')
+            ->assertHeaderMissing('X-None')
+            ->assertHeader('X-Empty', '')
+            ->assertHeader('X-Mixed', 'yes')
+            ->assertHeaderContains('X-Mixed', 'es');
+
+        $this->expectExceptionObject(new AssertionFailedError('assertHeaderMissing()'));
+        $response->assertHeader('X-Null', null);
     }
 
     public function testAssertHeaderMissing(): void
@@ -1421,7 +1431,7 @@ EOT,
 
     public function testAssertPrecognitionSuccessfulWithIncorrectValue(): void
     {
-        $this->expectExceptionObject(new AssertionFailedError('The Precognition-Success header was found, but the value is not `true`.'));
+        $this->expectExceptionObject(new AssertionFailedError('Expected one matching [Precognition-Success] header.'));
 
         $baseResponse = tap(new Response('', 204), function ($response) {
             $response->header('Precognition-Success', '');
@@ -2790,6 +2800,14 @@ EOT,
         $testResponse->assertDownload();
     }
 
+    public function testDownloadRequiresOneDisposition(): void
+    {
+        $response = new Response('', 200, ['Content-Disposition' => ['attachment', 'inline']]);
+
+        $this->expectException(AssertionFailedError::class);
+        TestResponse::fromBaseResponse($response)->assertDownload();
+    }
+
     #[TestWith(['attachment; filename = "test file.txt"', 'test file.txt'])]
     #[TestWith(['Attachment; size=13; FILENAME="a; \"b\"=c.txt"', 'a; "b"=c.txt'])]
     #[TestWith(["attachment; filename*=UTF-8'en'a+b%20c.txt", 'a+b c.txt'])]
@@ -3001,14 +3019,32 @@ EOT,
         $response->assertRedirectContains('url.net');
     }
 
-    public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void
+    public function testCreatedResponseCanHaveALocationWithoutBeingARedirect(): void
     {
-        $response = TestResponse::fromBaseResponse(new Response('', 201));
+        app()->instance('url', new UrlGenerator(new RouteCollection, new Request));
+        $response = TestResponse::fromBaseResponse(new Response('', 201, ['Location' => '/posts/1']));
+        $response->assertLocation('/posts/1');
 
         $this->expectException(ExpectationFailedException::class);
-        $this->expectExceptionMessage('Redirect location [] does not contain [url.com].');
+        $response->assertRedirect();
+    }
+
+    public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 302));
+
+        $this->expectExceptionObject(new ExpectationFailedException('one nonblank Location'));
 
         $response->assertRedirectContains('url.com');
+    }
+
+    public function testBlankLocationCannotMatchTheRootUrl(): void
+    {
+        app()->instance('url', new UrlGenerator(new RouteCollection, new Request));
+        $response = TestResponse::fromBaseResponse(new Response('', 302, ['Location' => '']));
+
+        $this->expectExceptionObject(new ExpectationFailedException('Expected one nonblank Location header.'));
+        $response->assertLocation('/');
     }
 
     public function testAssertHeaderContainsSuccess(): void

@@ -41,12 +41,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 use function array_any;
+use function array_filter;
 use function array_map;
 use function count;
 use function date_default_timezone_get;
 use function explode;
 use function func_num_args;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function is_int;
@@ -54,11 +56,11 @@ use function is_null;
 use function is_object;
 use function is_string;
 use function json_encode;
+use function ksort;
 use function ob_end_clean;
 use function ob_get_level;
 use function ob_start;
 use function rawurldecode;
-use function rtrim;
 use function strtolower;
 use function trim;
 
@@ -152,20 +154,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertSuccessfulPrecognition(): static
     {
-        $this->assertNoContent();
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->headers->has('Precognition-Success'),
-            'Header [Precognition-Success] not present on response.'
-        );
-
-        PHPUnit::withResponse($this)->assertSame(
-            'true',
-            $this->headers->get('Precognition-Success'),
-            'The Precognition-Success header was found, but the value is not `true`.'
-        );
-
-        return $this;
+        return $this->assertNoContent()->assertHeader('Precognition-Success', 'true');
     }
 
     /**
@@ -220,6 +209,30 @@ class TestResponse implements ArrayAccess
         return "Expected response status code [{$expected}] but received {$actual}.";
     }
 
+    /** Returns null for a non-redirect status or a missing, blank or repeated Location. */
+    public function redirectTarget(): ?string
+    {
+        return in_array($this->getStatusCode(), [301, 302, 303, 307, 308], true) ? $this->location() : null;
+    }
+
+    private function location(): ?string
+    {
+        $lines = $this->headerValues('Location');
+
+        return count($lines) === 1 && trim($lines[0]) !== '' ? $lines[0] : null;
+    }
+
+    private function assertRedirectTarget(): string
+    {
+        $target = $this->redirectTarget();
+        $this->assertPresent(
+            $target,
+            "Expected a redirect with one nonblank Location header. Received status {$this->getStatusCode()}."
+        );
+
+        return $target;
+    }
+
     /**
      * Assert whether the response is redirecting to a given URI.
      *
@@ -227,13 +240,10 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirect(Uri|string|null $uri = null): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+        $location = $this->assertRedirectTarget();
 
-        if (! is_null($uri)) {
-            $this->assertLocation($uri);
+        if ($uri !== null) {
+            $this->assertLocationMatches($uri, $location);
         }
 
         return $this;
@@ -246,14 +256,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectContains(Uri|string $uri): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+        $location = $this->assertRedirectTarget();
 
         PHPUnit::withResponse($this)->assertTrue(
-            Str::contains($this->headers->get('Location') ?? '', (string) $uri),
-            'Redirect location [' . $this->headers->get('Location') . '] does not contain [' . $uri . '].'
+            Str::contains($location, (string) $uri),
+            "Redirect location [{$location}] does not contain [{$uri}]."
         );
 
         return $this;
@@ -266,17 +273,13 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectBack(): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
+        $location = $this->assertRedirectTarget();
         $previous = app('url')->previous();
-        $location = $this->headers->get('Location');
 
         // back() rebuilds a same-origin URL, which encodes characters such as the brackets in "filter[status]".
-        $this->assertLocation(
-            $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous
+        $this->assertLocationMatches(
+            $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous,
+            $location
         );
 
         return $this;
@@ -318,16 +321,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToRoute(BackedEnum|string $name, mixed $parameters = []): static
     {
-        $uri = route($name, $parameters);
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
-        $this->assertLocation($uri);
-
-        return $this;
+        return $this->assertRedirect(route($name, $parameters));
     }
 
     /**
@@ -337,31 +331,28 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToSignedRoute(BackedEnum|string|null $name = null, mixed $parameters = [], bool $absolute = true): static
     {
-        if (! is_null($name)) {
-            $uri = route($name, $parameters);
-        }
+        $target = $this->assertRedirectTarget();
+        $url = app('url');
+        $request = Request::create($url->to($target));
 
         PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
-        $request = Request::create($this->headers->get('Location') ?? '');
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $request->hasValidSignature($absolute),
+            $url->hasValidSignature($request, $absolute),
             'The response is not a redirect to a signed route.'
         );
 
-        if (! is_null($name)) {
-            $expectedUri = rtrim($request->fullUrlWithQuery([
-                'signature' => null,
-                'expires' => null,
-            ]), '?');
+        if ($name !== null) {
+            $parameters = Arr::wrap($parameters);
+            ksort($parameters);
 
-            PHPUnit::withResponse($this)->assertEquals(
-                app('url')->to($uri),
-                $expectedUri
+            // Keep signedRoute's query order and literal keys. Parsing changes dots to underscores.
+            $query = array_filter(
+                explode('&', $request->server->getString('QUERY_STRING')),
+                static fn (string $pair): bool => ! in_array(Str::before($pair, '='), ['signature', 'expires'], true)
+            );
+
+            PHPUnit::withResponse($this)->assertSame(
+                $url->route($name, $parameters),
+                $request->url() . ($query === [] ? '' : '?' . implode('&', $query))
             );
         }
 
@@ -377,16 +368,26 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToAction(array|string $name, array $parameters = []): static
     {
-        $uri = action($name, $parameters);
+        return $this->assertRedirect(action($name, $parameters));
+    }
 
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+    /** @phpstan-assert !null $value */
+    private function assertPresent(mixed $value, string $message): void
+    {
+        PHPUnit::withResponse($this)->assertNotNull($value, $message);
+    }
 
-        $this->assertLocation($uri);
+    /** @return list<string> */
+    private function headerValues(string $name): array
+    {
+        $lines = [];
+        foreach ($this->headers->all($name) as $line) {
+            if ($line !== null) {
+                $lines[] = $line;
+            }
+        }
 
-        return $this;
+        return $lines;
     }
 
     /**
@@ -397,12 +398,16 @@ class TestResponse implements ArrayAccess
     public function assertHeader(string $headerName, ?string $value = null): static
     {
         $assert = PHPUnit::withResponse($this);
-        $assert->assertTrue($this->headers->has($headerName), "Header [{$headerName}] not present on response.");
+        if (func_num_args() > 1 && $value === null) {
+            $assert->fail('Use assertHeaderMissing() to check for an omitted header.');
+        }
 
-        if (func_num_args() > 1) {
+        $lines = $this->headerValues($headerName);
+        $assert->assertNotEmpty($lines, "Header [{$headerName}] not present on response.");
+        if ($value !== null) {
             $assert->assertSame(
                 [$value],
-                $this->headers->all($headerName),
+                $lines,
                 "Expected one matching [{$headerName}] header. Use headers->all() for multiple values."
             );
         }
@@ -418,12 +423,11 @@ class TestResponse implements ArrayAccess
     public function assertHeaderContains(string $headerName, string $value): static
     {
         $assert = PHPUnit::withResponse($this);
-        $assert->assertTrue($this->headers->has($headerName), "Header [{$headerName}] not present on response.");
-
-        $lines = $this->headers->all($headerName);
+        $lines = $this->headerValues($headerName);
+        $assert->assertNotEmpty($lines, "Header [{$headerName}] not present on response.");
 
         $assert->assertTrue(
-            array_any($lines, static fn (?string $line): bool => $line !== null && Str::contains($line, $value)),
+            array_any($lines, static fn (string $line): bool => Str::contains($line, $value)),
             "Header [{$headerName}] was found, but [" . implode('], [', $lines) . "] does not contain [{$value}]."
         );
 
@@ -437,8 +441,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertHeaderMissing(string $headerName): static
     {
-        PHPUnit::withResponse($this)->assertFalse(
-            $this->headers->has($headerName),
+        PHPUnit::withResponse($this)->assertEmpty(
+            $this->headerValues($headerName),
             "Unexpected header [{$headerName}] is present on response."
         );
 
@@ -452,12 +456,20 @@ class TestResponse implements ArrayAccess
      */
     public function assertLocation(Uri|string $uri): static
     {
-        PHPUnit::withResponse($this)->assertEquals(
-            app('url')->to((string) $uri),
-            app('url')->to($this->headers->get('Location') ?? '')
-        );
+        $location = $this->location();
+        $this->assertPresent($location, 'Expected one nonblank Location header.');
+        $this->assertLocationMatches($uri, $location);
 
         return $this;
+    }
+
+    private function assertLocationMatches(Uri|string $uri, string $location): void
+    {
+        $url = app('url');
+        PHPUnit::withResponse($this)->assertSame(
+            $url->to((string) $uri),
+            $url->to($location)
+        );
     }
 
     /**
@@ -467,8 +479,10 @@ class TestResponse implements ArrayAccess
      */
     public function assertDownload(?string $filename = null): static
     {
-        $parts = explode(';', $this->headers->get('Content-Disposition') ?? '', 2);
         $assert = PHPUnit::withResponse($this);
+        $lines = $this->headerValues('Content-Disposition');
+        $assert->assertCount(1, $lines, 'Expected one Content-Disposition header.');
+        $parts = explode(';', $lines[0], 2);
         $assert->assertSame('attachment', strtolower(trim($parts[0])), 'Response does not offer a file download.');
 
         if ($filename === null) {
@@ -532,12 +546,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertCookieExpired(string $cookieName): static
     {
-        PHPUnit::withResponse($this)->assertNotNull(
+        $this->assertPresent(
             $cookie = $this->getCookie($cookieName, false),
             "Cookie [{$cookieName}] not present on response."
         );
 
-        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -556,12 +569,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertCookieNotExpired(string $cookieName): static
     {
-        PHPUnit::withResponse($this)->assertNotNull(
+        $this->assertPresent(
             $cookie = $this->getCookie($cookieName, false),
             "Cookie [{$cookieName}] not present on response."
         );
 
-        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -1265,7 +1277,7 @@ class TestResponse implements ArrayAccess
     {
         $this->ensureResponseHasView();
 
-        PHPUnit::withResponse($this)->assertEquals($value, $this->original->name());
+        PHPUnit::withResponse($this)->assertSame($value, $this->original->name());
 
         return $this;
     }

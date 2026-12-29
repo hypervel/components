@@ -274,6 +274,16 @@ class MakesHttpRequestsTest extends TestCase
             ->assertSee('created');
     }
 
+    public function testFollowingRedirectsLeavesCreatedAndAmbiguousResponsesIntact(): void
+    {
+        $router = $this->app->make(Router::class);
+        $router->post('/items', fn () => new Response('', 201, ['Location' => '/items/1']));
+        $router->get('/choose', fn () => new Response('', 302, ['Location' => ['/one', '/two']]));
+
+        $this->followingRedirects()->post('/items')->assertCreated()->assertLocation('/items/1');
+        $this->followingRedirects()->get('/choose')->assertStatus(302);
+    }
+
     public function testGetNotFound(): void
     {
         $this->get('/foo')
