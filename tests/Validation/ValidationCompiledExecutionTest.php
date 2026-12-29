@@ -1959,11 +1959,11 @@ class ValidationCompiledExecutionTest extends TestCase
         yield 'non-numeric' => ['digits:abc', false];
     }
 
-    public function testEmailRejectsLineBreaksInCompiledAndDelegatedExecution(): void
+    public function testEmailRejectsLeadingWhitespaceAndLineBreaksInCompiledAndDelegatedExecution(): void
     {
         foreach ([Validator::class, DelegatedValidationValidator::class] as $validatorClass) {
             foreach (['email', 'email:rfc'] as $rule) {
-                foreach (["user@example.com\r", "user@example.com\n"] as $value) {
+                foreach ([' foo@bar.com', "\tfoo@bar.com", "user@example.com\r", "user@example.com\n"] as $value) {
                     $validator = $this->makeValidator(
                         ['value' => $value],
                         ['value' => $rule],
