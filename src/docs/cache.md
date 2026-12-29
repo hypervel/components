@@ -288,7 +288,7 @@ Locks and lock-backed helpers, such as `Cache::lock`, `Cache::funnel`, and `Cach
 > [!WARNING]
 > Each application server has its own Swoole table. When one server updates or forgets a key, another server can keep serving its local copy until it expires. Keep the local layer's `ttl` short enough for the data you cache. In the example above, another server can serve its existing copy for up to three seconds. Without a layer cap, the item's full lifetime applies.
 
-`Cache::flexible()` rechecks its refresh marker against the bottom layer after acquiring the lock so a stale local marker does not trigger a duplicate refresh.
+`staleWhileRevalidate()` checks the bottom layer before refreshing a stale local entry.
 
 <a name="session-cache"></a>
 ### Session Cache
@@ -496,44 +496,34 @@ $value = Cache::rememberForever('users', function () {
 <a name="negative-caching"></a>
 #### Negative Caching
 
-Sometimes `null` is a real result that you want to cache. For example, you may look up a user, a feature flag, or an external resource and determine that nothing exists. Caching that "not found" result can prevent repeated database queries or API calls for the same missing data. This is often referred to as *negative caching*.
+When a loader returns `null`, `remember()`, `rememberWithWarmth()`, `rememberForever()` and `staleWhileRevalidate()` skip the write. The next lookup runs the loader again.
 
-By default, the `remember` family does not cache `null` values. If the closure returns `null`, the value will be treated as a cache miss and the closure will run again on the next call.
-
-If you would like to cache `null` results, you may use the `rememberNullable`, `rememberForeverNullable`, and `flexibleNullable` methods:
-
-```php
-$value = Cache::rememberNullable('users:'.$id, 300, function () use ($id) {
-    return User::find($id);
-});
-
-$value = Cache::rememberForeverNullable('settings:'.$key, function () use ($key) {
-    return Settings::get($key);
-});
-
-$value = Cache::flexibleNullable('users:'.$id, [5, 10], function () use ($id) {
-    return User::find($id);
-});
-```
-
-If the closure returns a real value, it will be cached as usual. If the closure returns `null`, Hypervel will cache that result and return `null` on subsequent calls until the cache entry expires or is cleared.
-
-The `searNullable` method is also available as an alias of `rememberForeverNullable`.
+To cache a missing result, use `rememberNullable()`, `rememberForeverNullable()` or `staleWhileRevalidateNullable()`. All `remember` methods count a cached null as a hit. Both refresh methods serve a fresh cached null from `staleWhileRevalidateNullable()` without calling the loader. `get()` returns the default and `has()` returns false.
 
 <a name="swr"></a>
 #### Stale While Revalidate
 
-When using the `Cache::remember` method, some users may experience slow response times if the cached value has expired. For certain types of data, it can be useful to allow partially stale data to be served while the cached value is recalculated in the background, preventing some users from experiencing slow response times while cached values are calculated. This is often referred to as the "stale-while-revalidate" pattern, and the `Cache::flexible` method provides an implementation of this pattern.
-
-The flexible method accepts an array that specifies how long the cached value is considered "fresh" and when it becomes "stale". The first value in the array represents the number of seconds the cache is considered fresh, while the second value defines how long it can be served as stale data before recalculation is necessary.
-
-If a request is made within the fresh period (before the first value), the cache is returned immediately without recalculation. If a request is made during the stale period (between the two values), the stale value is served to the user, and a [deferred function](/docs/{{version}}/helpers#deferred-functions) is registered to refresh the cached value after the response is sent to the user. If a request is made after the second value, the cache is considered expired, and the value is recalculated immediately, which may result in a slower response for the user:
+Use `staleWhileRevalidate()` when a slightly outdated result is acceptable. Inject `Hypervel\Contracts\Cache\Repository` as `$cache`. Use a store with locks and a key dedicated to this operation.
 
 ```php
-$value = Cache::flexible('users', [5, 10], function () {
-    return DB::table('users')->get();
-});
+$summary = $cache->staleWhileRevalidate(
+    key: 'catalog:summary',
+    freshFor: 30,
+    expireAfter: 120,
+    lockFor: 15,
+    callback: fn () => $catalog->summary(),
+);
 ```
+
+| Seconds since storage | Result |
+| --- | --- |
+| Under 30 | Return the cached value. |
+| 30 to under 120 | Return the cached value and [defer](/docs/{{version}}/helpers#deferred-functions) one refresh per entry in this request or job. |
+| 120 or more, or a miss | Run the loader immediately. Concurrent misses can run it more than once. |
+
+`expireAfter` includes the fresh period. Require `0 <= freshFor < expireAfter`. Set `lockFor` longer than the longest refresh in seconds. A crashed worker releases its claim when the lease expires. Set `alwaysDefer: true` to request refresh even when the operation fails.
+
+The refresh reads the full entry again under the lock. It skips a deleted or replaced entry. Invalidating during the loader cannot stop its write. A `null` result clears the stale entry unless you use `staleWhileRevalidateNullable()`. Any-mode tagged reads are unsupported.
 
 <a name="retrieve-delete"></a>
 #### Retrieve and Delete
@@ -1047,20 +1037,10 @@ To clear another store's locks, name it directly with `php artisan cache:clear <
 <a name="concurrency-limiting"></a>
 ### Concurrency Limiting
 
-Hypervel's atomic lock functionality also provides a few ways to limit concurrent execution of closures. Use `withoutOverlapping` when you want to allow only one running instance across your infrastructure:
+Inject `Hypervel\Contracts\Cache\Repository` as `$cache`. Use `withoutOverlapping()` on a shared lock store to run one callback at a time. Set the required `lockFor` in seconds above the longest run. The lock is released when the callback finishes or the lease expires, whichever comes first. `waitFor` defaults to 10 seconds.
 
 ```php
-Cache::withoutOverlapping('foo', function () {
-    // Lock acquired after waiting a maximum of 10 seconds...
-});
-```
-
-By default, the lock is held until the closure finishes executing, and the method waits up to 10 seconds to acquire the lock. You may customize these values using additional arguments:
-
-```php
-Cache::withoutOverlapping('foo', function () {
-    // Lock acquired for 120 seconds after waiting a maximum of 5 seconds...
-}, lockFor: 120, waitFor: 5);
+$cache->withoutOverlapping('catalog:import', fn () => $catalog->import(), lockFor: 120, waitFor: 5);
 ```
 
 If the lock cannot be acquired within the specified wait time, a `Hypervel\Contracts\Cache\LockTimeoutException` will be thrown.

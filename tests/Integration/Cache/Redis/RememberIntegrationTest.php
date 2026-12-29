@@ -404,6 +404,32 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('forever_untagged', Cache::get('untagged_forever'));
     }
 
+    public function testNullResultsLeaveKeysAvailableForAdd(): void
+    {
+        $cache = $this->cache();
+        $this->assertNull($cache->remember('temporary', 60, fn () => null));
+        $this->assertNull($cache->rememberForever('permanent', fn () => null));
+
+        $this->assertTrue($cache->add('temporary', 'value', 60));
+        $this->assertTrue($cache->add('permanent', 'value', 60));
+    }
+
+    public function testOrdinaryNullLeavesRefreshableKeysAvailableForAdd(): void
+    {
+        $cache = $this->cache();
+        $this->assertNull($cache->staleWhileRevalidate('key', 0, 60, 5, fn () => null));
+        $this->assertTrue($cache->add('key', 'plain', 60));
+
+        $this->assertNull($cache->staleWhileRevalidate('key', 0, 60, 5, fn () => null));
+        $this->assertNull($cache->get('key'));
+
+        $cache->staleWhileRevalidate('key', 0, 60, 5, fn () => 'stale');
+        $this->assertSame('stale', $cache->staleWhileRevalidate('key', 0, 60, 5, fn () => null));
+        defer()->invoke();
+
+        $this->assertTrue($cache->add('key', 'refilled', 60));
+    }
+
     public function testNonTaggedRememberForeverInAnyMode(): void
     {
         $this->setTagMode(TagMode::Any);

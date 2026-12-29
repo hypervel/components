@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
 use DateInterval;
-use Hypervel\Cache\NullSentinel;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
@@ -373,7 +373,7 @@ class TtlHandlingIntegrationTest extends RedisCacheIntegrationTestCase
 
         $rawValue = $this->redis()->get($this->getCachePrefix() . $namespacedKey);
         $this->assertIsString($rawValue);
-        $this->assertSame(NullSentinel::VALUE, unserialize($rawValue));
+        $this->assertSame(StoredValue::NULL_SENTINEL, unserialize($rawValue));
     }
 
     public function testAnyModePlainTouchExtendsKeyAndTagMetadata(): void

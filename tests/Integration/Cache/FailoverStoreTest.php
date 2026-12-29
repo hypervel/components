@@ -12,8 +12,8 @@ use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheMissed;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\FailoverStore;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -194,7 +194,7 @@ class FailoverStoreTest extends TestCase
         $this->assertSame(1, $count, 'Sentinel round-trips through the primary without re-running the callback');
 
         // Primary's inner store holds the raw sentinel; fallback untouched.
-        $this->assertSame(NullSentinel::VALUE, $primaryRepo->getStore()->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $primaryRepo->getStore()->get('k'));
         $this->assertNull($fallbackRepo->getStore()->get('k'));
     }
 
@@ -220,20 +220,17 @@ class FailoverStoreTest extends TestCase
         $this->assertFalse($invoked);
     }
 
-    public function testPlainFlexibleTreatsCachedSentinelAsHitThroughFailoverStack(): void
+    public function testPlainStaleWhileRevalidateTreatsCachedNullAsHitThroughFailoverStack(): void
     {
         $primaryRepo = new Repository(new ArrayStore(serializesValues: true));
         $fallbackRepo = new Repository(new ArrayStore(serializesValues: true));
 
         $outerRepo = $this->buildFailoverRepository($primaryRepo, $fallbackRepo);
 
-        $outerRepo->flexibleNullable('k', [60, 120], fn () => null);
+        $outerRepo->staleWhileRevalidateNullable('k', 60, 120, 5, fn () => null);
 
-        // Regression test for manyRaw() across FailoverStore. Plain flexible()'s batched
-        // read must see the sentinel as a hit via FailoverStore::manyRaw(), not re-run
-        // the callback or trigger a background refresh.
         $invoked = false;
-        $result = $outerRepo->flexible('k', [60, 120], function () use (&$invoked) {
+        $result = $outerRepo->staleWhileRevalidate('k', 60, 120, 5, function () use (&$invoked) {
             $invoked = true;
             return 'should-not-run';
         });

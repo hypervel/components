@@ -410,15 +410,15 @@ class MemoizedTaggedCacheTest extends TestCase
         $this->assertSame(['foo'], $events[1]->tags);
     }
 
-    public function testFlexibleRefreshesEachTagSetForTheSameKey(): void
+    public function testStaleWhileRevalidateRefreshesEachTagSetForTheSameKey(): void
     {
         $this->freezeTime();
-        Cache::tags(['foo'])->flexible('name', [10, 20], 'foo-1');
-        Cache::tags(['bar'])->flexible('name', [10, 20], 'bar-1');
+        Cache::tags(['foo'])->staleWhileRevalidate('name', 10, 20, 5, static fn () => 'foo-1');
+        Cache::tags(['bar'])->staleWhileRevalidate('name', 10, 20, 5, static fn () => 'bar-1');
 
         $this->travel(11)->seconds();
-        $this->assertSame('foo-1', Cache::memo()->tags(['foo'])->flexible('name', [10, 20], 'foo-2'));
-        $this->assertSame('bar-1', Cache::memo()->tags(['bar'])->flexible('name', [10, 20], 'bar-2'));
+        $this->assertSame('foo-1', Cache::memo()->tags(['foo'])->staleWhileRevalidate('name', 10, 20, 5, static fn () => 'foo-2'));
+        $this->assertSame('bar-1', Cache::memo()->tags(['bar'])->staleWhileRevalidate('name', 10, 20, 5, static fn () => 'bar-2'));
         defer()->invoke();
 
         $this->assertSame('foo-2', Cache::tags(['foo'])->get('name'));

@@ -108,15 +108,18 @@ class CacheRepositoryEnumTest extends TestCase
             fn () => 'remembered'
         ));
 
-        $this->assertSame('flexible', $repo->flexible(
+        $this->assertSame('fresh', $repo->staleWhileRevalidate(
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
-            [60, 120],
-            fn () => 'flexible'
+            60,
+            120,
+            5,
+            fn () => 'fresh'
         ));
 
         $this->assertSame('locked', $repo->withoutOverlapping(
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
-            fn () => 'locked'
+            fn () => 'locked',
+            lockFor: 5,
         ));
     }
 

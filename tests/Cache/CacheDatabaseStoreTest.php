@@ -53,18 +53,13 @@ class CacheDatabaseStoreTest extends TestCase
 
         [$store, $table] = $this->getStore();
 
-        // First call for retrieval
-        $table->expects('whereIn')->with('key', ['prefixfoo'])->returns($table);
+        $table->expects('whereIn')->with('key', ['prefixfoo'])->times(2)->returns($table);
         $table->expects('get')->returns(new Collection([(object) [
             'key' => 'prefixfoo',
             'value' => serialize('bar'),
             'expiration' => $now->copy()->subSeconds(10)->getTimestamp(),
         ]]));
 
-        // Second call for deletion of expired items (includes flexible key cleanup)
-        $table->expects('whereIn')
-            ->with('key', ['prefixfoo', 'prefixhypervel:cache:flexible:created:foo'])
-            ->returns($table);
         $table->expects('where')->with('expiration', '<=', $now->getTimestamp())->returns($table);
         $table->expects('delete');
 
@@ -330,7 +325,7 @@ class CacheDatabaseStoreTest extends TestCase
     public function testItemsMayBeRemovedFromCache(): void
     {
         [$store, $table] = $this->getStore();
-        $table->expects('whereIn')->with('key', ['prefixfoo', 'prefixhypervel:cache:flexible:created:foo'])->returns($table);
+        $table->expects('whereIn')->with('key', ['prefixfoo'])->returns($table);
         $table->expects('delete');
 
         $store->forget('foo');

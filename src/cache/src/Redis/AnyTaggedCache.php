@@ -12,8 +12,8 @@ use Hypervel\Cache\Events\KeyWriteFailed;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\RedisStore;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagSet;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Coroutine\Coroutine;
@@ -79,7 +79,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
         }
 
         if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds));
         }
 
         try {
@@ -89,7 +89,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
                 $this->event(new KeyWriteFailed(
                     $this->getName(),
                     $key,
-                    NullSentinel::unwrap($value),
+                    StoredValue::unwrap($value),
                     $seconds,
                     exception: $exception,
                 ));
@@ -100,10 +100,10 @@ class AnyTaggedCache extends AnyModeTaggedCache
 
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds));
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds));
         }
 
         return $result;
@@ -140,7 +140,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
             $this->event(new WritingManyKeys(
                 $this->getName(),
                 array_map(static fn ($key): string => (string) $key, array_keys($values)),
-                array_map(NullSentinel::unwrap(...), array_values($values)),
+                array_map(StoredValue::unwrap(...), array_values($values)),
                 $seconds
             ));
         }
@@ -153,7 +153,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
                     $this->event(new KeyWriteFailed(
                         $this->getName(),
                         (string) $key,
-                        NullSentinel::unwrap($value),
+                        StoredValue::unwrap($value),
                         $seconds,
                         exception: $exception,
                     ));
@@ -166,12 +166,12 @@ class AnyTaggedCache extends AnyModeTaggedCache
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
                 foreach ($values as $key => $value) {
-                    $this->event(new KeyWritten($this->getName(), (string) $key, NullSentinel::unwrap($value), $seconds));
+                    $this->event(new KeyWritten($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
                 }
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
             foreach ($values as $key => $value) {
-                $this->event(new KeyWriteFailed($this->getName(), (string) $key, NullSentinel::unwrap($value), $seconds));
+                $this->event(new KeyWriteFailed($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
             }
         }
 
@@ -209,7 +209,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
             $this->event(new WritingKey(
                 $this->getName(),
                 $key,
-                NullSentinel::unwrap($value)
+                StoredValue::unwrap($value)
             ));
         }
 
@@ -220,7 +220,7 @@ class AnyTaggedCache extends AnyModeTaggedCache
                 $this->event(new KeyWriteFailed(
                     $this->getName(),
                     $key,
-                    NullSentinel::unwrap($value),
+                    StoredValue::unwrap($value),
                     exception: $exception,
                 ));
             }
@@ -230,10 +230,10 @@ class AnyTaggedCache extends AnyModeTaggedCache
 
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, NullSentinel::unwrap($value)));
+                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value)));
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, NullSentinel::unwrap($value)));
+            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value)));
         }
 
         return $result;

@@ -8,11 +8,11 @@ use Closure;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\FailoverStore;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
@@ -81,37 +81,21 @@ class CacheStackStoreTest extends TestCase
         $this->assertSame('fresh', $store->getAuthoritativeRaw('key'));
     }
 
-    public function testFlexibleSkipsRefreshWhenBottomMarkerIsNewerThanUpperLayer(): void
+    public function testRefreshSkipsAnEntryReplacedInTheBottomLayer(): void
     {
         $top = new ArrayStore;
         $bottom = new ArrayStore;
         $repository = new Repository(new StackStore([$top, $bottom]));
-        $markerKey = Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'key';
-        $expiration = CarbonImmutable::now()->addSeconds(20)->getTimestamp();
-        $topValue = ['value' => 'stale', 'expiration' => $expiration];
-        $bottomValue = ['value' => 'fresh', 'expiration' => $expiration];
-        $topMarker = ['value' => CarbonImmutable::now()->subSeconds(11)->getTimestamp(), 'expiration' => $expiration];
-        $bottomMarker = ['value' => CarbonImmutable::now()->getTimestamp(), 'expiration' => $expiration];
+        $repository->staleWhileRevalidate('key', 0, 20, 5, fn () => 'stale');
+        $other = new Repository(new StackStore([$bottom]));
+        $other->forget('key');
+        $other->staleWhileRevalidate('key', 0, 20, 5, fn () => 'fresh');
 
-        $top->put('key', $topValue, 20);
-        $top->put($markerKey, $topMarker, 20);
-        $bottom->put('key', $bottomValue, 20);
-        $bottom->put($markerKey, $bottomMarker, 20);
+        $this->assertSame('stale', $repository->staleWhileRevalidate('key', 0, 20, 5, fn () => $this->fail()));
+        defer()->first()();
 
-        $callbackInvocations = 0;
-
-        $this->assertSame('stale', $repository->flexible('key', [10, 20], function () use (&$callbackInvocations): string {
-            ++$callbackInvocations;
-
-            return 'refreshed';
-        }));
-
-        defer()->invoke();
-
-        $this->assertSame(0, $callbackInvocations);
-        $this->assertSame($topValue, $top->get('key'));
-        $this->assertSame($bottomValue, $bottom->get('key'));
-        $this->assertSame($bottomMarker, $bottom->get($markerKey));
+        $this->assertSame('stale', $repository->get('key'));
+        $this->assertSame('fresh', $other->get('key'));
     }
 
     #[DataProvider('authoritativeRecordProvider')]
@@ -127,7 +111,7 @@ class CacheStackStoreTest extends TestCase
     {
         return [
             'value' => [['value' => 'fresh'], 'fresh'],
-            'null sentinel' => [['value' => NullSentinel::VALUE], NullSentinel::VALUE],
+            'null sentinel' => [['value' => StoredValue::NULL_SENTINEL], StoredValue::NULL_SENTINEL],
             'missing' => [null, null],
             'scalar' => ['invalid', null],
             'malformed array' => [['expiration' => 123], null],
@@ -301,7 +285,7 @@ class CacheStackStoreTest extends TestCase
         $this->assertNull($result1);
 
         // Stack-level get unwraps the record and returns the stored sentinel.
-        $this->assertSame(NullSentinel::VALUE, $stack->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $stack->get('k'));
 
         // Second remember call: callback must not re-run — sentinel recognized as hit.
         $invoked = false;

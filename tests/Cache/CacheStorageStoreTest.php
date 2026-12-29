@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache;
 
 use __PHP_Incomplete_Class;
-use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Cache\StorageStore;
 use Hypervel\Coroutine\Coroutine;
@@ -293,35 +292,22 @@ class CacheStorageStoreTest extends TestCase
         $this->assertSame('bar', $store->get('foo'));
     }
 
-    public function testForgetRemovesFlexibleCreatedKeyOnlyWhenParentIsForgotten(): void
+    public function testForgetReportsDeletionFailureAndLeavesOtherFilesAlone(): void
     {
         $disk = new ArrayFilesystem;
         $store = new StorageStore($disk, 'cache');
-
         $store->put('foo', 'bar', 60);
-        $store->put(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo', true, 60);
-        $disk->deleteResult = false;
+        $store->put('other', 'unrelated', 60);
 
+        $disk->deleteResult = false;
         $this->assertFalse($store->forget('foo'));
         $this->assertTrue($disk->exists($store->path('foo')));
-        $this->assertTrue($disk->exists($store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo')));
 
         $disk->deleteResult = true;
-
         $this->assertTrue($store->forget('foo'));
         $this->assertFalse($disk->exists($store->path('foo')));
-        $this->assertFalse($disk->exists($store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo')));
-    }
-
-    public function testForgetRemovesFlexibleCreatedKeyWhenParentIsMissing(): void
-    {
-        $disk = new ArrayFilesystem;
-        $store = new StorageStore($disk, 'cache');
-
-        $store->put(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo', true, 60);
-
         $this->assertTrue($store->forget('foo'));
-        $this->assertFalse($disk->exists($store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo')));
+        $this->assertSame('unrelated', $store->get('other'));
     }
 
     #[TestWith(['cache'])]

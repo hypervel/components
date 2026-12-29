@@ -8,9 +8,9 @@ use __PHP_Incomplete_Class;
 use Closure;
 use ErrorException;
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\SwooleTable;
 use Hypervel\Cache\SwooleTableManager;
@@ -211,7 +211,7 @@ class CacheSwooleStoreTest extends TestCase
 
         $repo->rememberNullable('k', 60, fn () => null);
 
-        $this->assertSame(NullSentinel::VALUE, $store->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $store->get('k'));
         $this->assertNull($repo->get('k'));
 
         $invoked = false;

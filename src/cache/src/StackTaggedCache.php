@@ -71,7 +71,7 @@ class StackTaggedCache extends AnyModeTaggedCache
         }
 
         if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds));
         }
 
         try {
@@ -84,7 +84,7 @@ class StackTaggedCache extends AnyModeTaggedCache
                 $this->event(new KeyWriteFailed(
                     $this->getName(),
                     $key,
-                    NullSentinel::unwrap($value),
+                    StoredValue::unwrap($value),
                     $seconds,
                     exception: $exception,
                 ));
@@ -95,10 +95,10 @@ class StackTaggedCache extends AnyModeTaggedCache
 
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds));
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, NullSentinel::unwrap($value), $seconds));
+            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds));
         }
 
         return $result;
@@ -129,7 +129,7 @@ class StackTaggedCache extends AnyModeTaggedCache
             $this->event(new WritingKey(
                 $this->getName(),
                 $key,
-                NullSentinel::unwrap($value)
+                StoredValue::unwrap($value)
             ));
         }
 
@@ -140,7 +140,7 @@ class StackTaggedCache extends AnyModeTaggedCache
                 $this->event(new KeyWriteFailed(
                     $this->getName(),
                     $key,
-                    NullSentinel::unwrap($value),
+                    StoredValue::unwrap($value),
                     exception: $exception,
                 ));
             }
@@ -150,10 +150,10 @@ class StackTaggedCache extends AnyModeTaggedCache
 
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, NullSentinel::unwrap($value)));
+                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value)));
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, NullSentinel::unwrap($value)));
+            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value)));
         }
 
         return $result;

@@ -11,9 +11,9 @@ use Hypervel\Cache\Events\CacheFailedOver;
 use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\MemoizedStore;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Lock;
@@ -93,11 +93,11 @@ class CacheFailoverStoreTest extends TestCase
     public function testAuthoritativeReadDelegatesToCapableRepository(): void
     {
         $backingStore = Double::for(Store::class, AuthoritativeRawReadable::class)->strict();
-        $backingStore->expects('getAuthoritativeRaw')->with('key')->returns(NullSentinel::VALUE);
+        $backingStore->expects('getAuthoritativeRaw')->with('key')->returns(StoredValue::NULL_SENTINEL);
 
         $store = $this->makeFailoverStore(['cache' => $backingStore]);
 
-        $this->assertSame(NullSentinel::VALUE, $store->getAuthoritativeRaw('key'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $store->getAuthoritativeRaw('key'));
     }
 
     public function testAuthoritativeReadRecursesThroughStackBottom(): void

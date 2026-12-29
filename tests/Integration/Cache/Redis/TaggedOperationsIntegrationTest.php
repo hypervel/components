@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\NullSentinel;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
@@ -492,7 +492,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $cache->rememberNullable('key', 60, fn (): null => null);
 
         $this->assertFalse($cache->add('key', 'replacement'));
-        $this->assertSame(NullSentinel::VALUE, $cache->getRaw('key'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $cache->getRaw('key'));
     }
 
     public function testAnyModeAddCreatesTagStructure(): void

@@ -11,11 +11,11 @@ use Hypervel\Cache\Events\CacheMissed;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\MemoizedStore;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
@@ -69,7 +69,7 @@ class CacheMemoizedStoreTest extends TestCase
         $result1 = $outerRepo->rememberNullable('k', 60, fn () => null);
         $this->assertNull($result1);
 
-        $this->assertSame(NullSentinel::VALUE, $memoized->getRaw('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $memoized->getRaw('k'));
 
         $invoked = false;
         $result2 = $outerRepo->rememberNullable('k', 60, function () use (&$invoked) {
@@ -111,15 +111,15 @@ class CacheMemoizedStoreTest extends TestCase
         $this->assertFalse($invoked);
     }
 
-    public function testPlainFlexibleTreatsCachedSentinelAsHitThroughMemoizedStore(): void
+    public function testPlainStaleWhileRevalidateTreatsCachedNullAsHitThroughMemoizedStore(): void
     {
         $innerRepo = new Repository(new ArrayStore(serializesValues: true));
         $outerRepo = new Repository(new MemoizedStore('memoized', $innerRepo));
 
-        $outerRepo->flexibleNullable('k', [60, 120], fn () => null);
+        $outerRepo->staleWhileRevalidateNullable('k', 60, 120, 5, fn () => null);
 
         $invoked = false;
-        $result = $outerRepo->flexible('k', [60, 120], function () use (&$invoked) {
+        $result = $outerRepo->staleWhileRevalidate('k', 60, 120, 5, function () use (&$invoked) {
             $invoked = true;
             return 'should-not-run';
         });

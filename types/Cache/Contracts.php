@@ -29,9 +29,9 @@ function assertCacheContractTypes(
     assertType("'ok'", $lock->block(5, static fn (): string => 'ok'));
 
     // Repository generic methods through the contract.
-    assertType('1', $repository->flexible('key', [10, 20], static fn (): int => 1));
-    assertType('int|null', $repository->flexibleNullable('key', [10, 20], static fn (): ?int => $nullableInt));
-    assertType("'ok'", $repository->withoutOverlapping('key', static fn (): string => 'ok'));
+    assertType('1', $repository->staleWhileRevalidate('key', 10, 20, 5, static fn (): int => 1));
+    assertType('int|null', $repository->staleWhileRevalidateNullable('key', 10, 20, 5, static fn (): ?int => $nullableInt));
+    assertType("'ok'", $repository->withoutOverlapping('key', static fn (): string => 'ok', lockFor: 5));
 
     // Repository and Store array/iterable parameters accept valid mixed/numeric-keyed inputs.
     $repository->many(['alpha', CacheContractTypeFixtureKey::Alpha, 'beta' => 123]);

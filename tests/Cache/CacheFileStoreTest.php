@@ -8,7 +8,6 @@ use __PHP_Incomplete_Class;
 use Closure;
 use Exception;
 use Hypervel\Cache\FileStore;
-use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
@@ -16,7 +15,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\LockableFile;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
-use Hypervel\Support\Str;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Cache\Fixtures\CanceledDeserialization;
 use Hypervel\Tests\TestCase;
@@ -933,56 +931,22 @@ class CacheFileStoreTest extends TestCase
         $store->flushLocks();
     }
 
-    public function testItHandlesForgettingNonFlexibleKeys(): void
+    public function testForgetRemovesOnlyTheRequestedFile(): void
     {
         $store = new FileStore($this->filesystem, $this->tempDir);
+        $store->put('other', 'unrelated', 60);
 
-        $key = Str::random();
-        $path = $store->path($key);
-        $flexiblePath = $store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key);
+        $this->assertFalse($store->forget('foo'));
+        $this->assertFileExists($store->path('other'));
 
-        $store->put($key, 'value', 5);
-
-        $this->assertFileExists($path);
-        $this->assertFileDoesNotExist($flexiblePath);
-
-        $store->forget($key);
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileDoesNotExist($flexiblePath);
+        $store->put('foo', 'value', 60);
+        $this->assertFileExists($store->path('foo'));
+        $this->assertTrue($store->forget('foo'));
+        $this->assertFileDoesNotExist($store->path('foo'));
+        $this->assertSame('unrelated', $store->get('other'));
     }
 
-    public function testItOnlyForgetsFlexibleKeysIfParentIsForgotten(): void
-    {
-        $store = new FileStore($this->filesystem, $this->tempDir);
-
-        $key = Str::random();
-        $flexibleKey = Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key;
-        $path = $store->path($key);
-        $flexiblePath = $store->path($flexibleKey);
-
-        $store->put($flexibleKey, 'created', 60);
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileExists($flexiblePath);
-
-        $this->assertFalse($store->forget($key));
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileExists($flexiblePath);
-
-        $store->put($key, 'value', 60);
-
-        $this->assertFileExists($path);
-        $this->assertFileExists($flexiblePath);
-
-        $this->assertTrue($store->forget($key));
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileDoesNotExist($flexiblePath);
-    }
-
-    public function testForgetPreservesFlexibleCreatedKeyWhenParentDeletionFails(): void
+    public function testForgetReportsFailedFileDeletion(): void
     {
         $files = $this->mockFilesystem();
         $store = new FileStore($files, $this->tempDir);

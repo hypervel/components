@@ -474,13 +474,11 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $this->insertToCacheTable('first', 'a');
         $this->insertToCacheTable('second', 'b');
         $this->insertToCacheTable('third', 'c');
-        $this->insertToCacheTable(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'first', 123);
 
         $queries = $this->countQueries(fn () => $this->assertTrue($store->deleteMultiple(['first', 'second', 'first'])));
 
         $this->assertSame(1, $queries);
         $this->assertSame(['first' => null, 'second' => null, 'third' => 'c'], $store->many(['first', 'second', 'third']));
-        $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'first')]);
     }
 
     public function testManyValuesAreWrittenAndDeletedInChunks(): void

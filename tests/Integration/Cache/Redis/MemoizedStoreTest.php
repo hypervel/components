@@ -13,18 +13,14 @@ use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Events\WritingKey;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\Facades\Cache;
-use Hypervel\Support\Facades\Config;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Swoole\Coroutine\Channel;
-use Throwable;
 
 use function array_keys;
 use function Hypervel\Coroutine\parallel;
@@ -456,113 +452,46 @@ class MemoizedStoreTest extends TestCase
 
     public function testItThrowsWhenUnderlyingStoreDoesNotSupportLocks(): void
     {
-        $this->freezeTime();
-        $exceptions = [];
-        Exceptions::reportable(function (Throwable $e) use (&$exceptions) {
-            $exceptions[] = $e;
-        });
-        Config::set('cache.stores.no-lock', ['driver' => 'no-lock']);
-        Cache::extend('no-lock', fn () => Cache::repository(new class implements Store {
-            public function get(string $key): mixed
-            {
-                return Cache::get($key);
-            }
+        config()->set('cache.stores.no-lock', ['driver' => 'storage', 'disk' => 'local']);
 
-            public function many(array $keys): array
-            {
-                return Cache::many($keys);
-            }
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessage('This cache store does not support locks.');
 
-            public function put(string $key, mixed $value, int $seconds): bool
-            {
-                return Cache::put($key, $value, $seconds);
-            }
-
-            public function putMany(array $values, int $seconds): bool
-            {
-                return Cache::putMany($values, $seconds);
-            }
-
-            public function increment(string $key, int $value = 1): bool|int
-            {
-                return Cache::increment($key, $value);
-            }
-
-            public function decrement(string $key, int $value = 1): bool|int
-            {
-                return Cache::decrement($key, $value);
-            }
-
-            public function forever(string $key, mixed $value): bool
-            {
-                return Cache::forever($key, $value);
-            }
-
-            public function forget(string $key): bool
-            {
-                return Cache::forget($key);
-            }
-
-            public function touch(string $key, int $seconds): bool
-            {
-                return Cache::touch($key, $seconds);
-            }
-
-            public function flush(): bool
-            {
-                return Cache::flush();
-            }
-
-            public function getPrefix(): string
-            {
-                return Cache::getPrefix();
-            }
-        }));
-        Cache::flexible('key', [10, 20], 'value-1');
-
-        $this->travel(11)->seconds();
-        Cache::memo('no-lock')->flexible('key', [10, 20], 'value-2');
-        defer()->invoke();
-        $value = Cache::get('key');
-
-        $this->assertCount(1, $exceptions);
-        $this->assertInstanceOf(BadMethodCallException::class, $exceptions[0]);
-        $this->assertSame('This cache store does not support locks.', $exceptions[0]->getMessage());
+        Cache::memo('no-lock')->staleWhileRevalidate('key', 10, 20, 5, fn () => $this->fail());
     }
 
-    public function testItSupportsWithFlexible(): void
+    public function testMemoizedReadsSupportStaleWhileRevalidate(): void
     {
         $this->freezeTime();
-        Cache::flexible('key', [10, 20], 'value-1');
+        Cache::staleWhileRevalidate('key', 10, 20, 5, static fn () => 'value-1');
 
         $this->travel(11)->seconds();
-        Cache::memo()->flexible('key', [10, 20], 'value-2');
+        Cache::memo()->staleWhileRevalidate('key', 10, 20, 5, static fn () => 'value-2');
         defer()->invoke();
         $value = Cache::get('key');
 
         $this->assertSame('value-2', $value);
     }
 
-    public function testFlexibleRechecksMemoizedMarkerAgainstBackingStore(): void
+    public function testRefreshRechecksMemoizedEntryAgainstBackingStore(): void
     {
         $this->freezeTime();
-        $markerKey = Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'key';
-        Cache::flexible('key', [10, 20], 'value-1');
+        Cache::staleWhileRevalidate('key', 10, 20, 5, static fn () => 'value-1');
 
         $this->travel(11)->seconds();
 
         $callbackInvocations = 0;
-        $this->assertSame('value-1', Cache::memo()->flexible('key', [10, 20], function () use (&$callbackInvocations): string {
+        $this->assertSame('value-1', Cache::memo()->staleWhileRevalidate('key', 10, 20, 5, function () use (&$callbackInvocations): string {
             ++$callbackInvocations;
 
             return 'value-2';
         }));
 
-        Cache::put($markerKey, Cache::get($markerKey) + 1, 20);
+        Cache::put('key', 'replacement', 20);
         defer()->invoke();
 
         $this->assertSame(0, $callbackInvocations);
-        $this->assertSame('value-1', Cache::get('key'));
+        $this->assertSame('replacement', Cache::get('key'));
     }
 
     public function testItSupportsRestoreLock(): void
@@ -591,7 +520,7 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame(1, $count, 'Callback runs once — sentinel is served from memo on the second call');
 
         // Raw inner-store access confirms the sentinel landed in the underlying store.
-        $this->assertSame(NullSentinel::VALUE, Cache::getStore()->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, Cache::getStore()->get('k'));
     }
 
     public function testPlainRememberTreatsCachedSentinelAsHitThroughRealMemoizedStack(): void
@@ -611,14 +540,12 @@ class MemoizedStoreTest extends TestCase
         $this->assertFalse($invoked);
     }
 
-    public function testPlainFlexibleTreatsCachedSentinelAsHitThroughRealMemoizedStack(): void
+    public function testPlainStaleWhileRevalidateTreatsCachedNullAsHitThroughRealMemoizedStack(): void
     {
-        Cache::memo()->flexibleNullable('k', [60, 120], fn () => null);
+        Cache::memo()->staleWhileRevalidateNullable('k', 60, 120, 5, fn () => null);
 
-        // Plain flexible() reads via manyRaw() — must see the sentinel across the memo
-        // layer and return null without re-running or triggering a background refresh.
         $invoked = false;
-        $result = Cache::memo()->flexible('k', [60, 120], function () use (&$invoked) {
+        $result = Cache::memo()->staleWhileRevalidate('k', 60, 120, 5, function () use (&$invoked) {
             $invoked = true;
             return 'should-not-run';
         });

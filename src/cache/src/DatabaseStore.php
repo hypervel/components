@@ -18,7 +18,6 @@ use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\BinaryCodec;
 use Hypervel\Support\InteractsWithTime;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use ReflectionMethod;
 use RuntimeException;
@@ -526,21 +525,16 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Include the creation marker for each flexible cache entry.
-     *
      * @param array<int, string> $keys
-     * @return list<string>
+     * @return array<int, string>
      */
     private function keysForDeletion(array $keys, bool $prefixed = false): array
     {
-        $items = [];
-
-        foreach ($keys as $key) {
-            $items[] = $prefixed ? $key : $this->prefix . $key;
-            $items[] = $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . ($prefixed ? Str::chopStart($key, $this->prefix) : $key);
+        if ($prefixed || $this->prefix === '') {
+            return $keys;
         }
 
-        return $items;
+        return array_map(fn (string $key): string => $this->prefix . $key, $keys);
     }
 
     /**

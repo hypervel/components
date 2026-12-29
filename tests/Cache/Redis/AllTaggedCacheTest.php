@@ -15,7 +15,6 @@ use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Redis\AllTaggedCache;
 use Hypervel\Cache\Redis\AllTagSet;
 use Hypervel\Cache\Redis\Operations\AllTag\Flush;
@@ -25,6 +24,7 @@ use Hypervel\Cache\Redis\Operations\AllTag\PutMany;
 use Hypervel\Cache\Redis\Operations\AllTagOperations;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
@@ -621,7 +621,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
             ->with(
                 "prefix:{$key}",
                 60,
-                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === NullSentinel::VALUE)
+                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === StoredValue::NULL_SENTINEL)
             )
             ->returns($connection->client());
         $connection->client()->expects('exec')->returns([true, 1]);
@@ -639,7 +639,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with("prefix:{$key}")
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -659,7 +659,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with("prefix:{$key}")
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -724,7 +724,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with("prefix:{$key}")
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -818,7 +818,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
         $connection->client()->expects('set')
             ->with(
                 "prefix:{$key}",
-                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === NullSentinel::VALUE)
+                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === StoredValue::NULL_SENTINEL)
             )
             ->returns($connection->client());
         $connection->client()->expects('exec')->returns([true, 1]);
@@ -840,7 +840,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
         $connection->client()->expects('set')
             ->with(
                 "prefix:{$key}",
-                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === NullSentinel::VALUE)
+                Argument::satisfies(fn (string $serialized): bool => unserialize($serialized) === StoredValue::NULL_SENTINEL)
             )
             ->returns($connection->client());
         $connection->client()->expects('exec')->returns([true, 1]);
@@ -861,7 +861,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with("prefix:{$key}")
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -937,42 +937,20 @@ class AllTaggedCacheTest extends RedisCacheTestCase
         $this->assertSame('activity_data', $result);
     }
 
-    public function testFlexibleReadsFreshTaggedValueAndTimestampInOneMget(): void
+    #[TestWith(['cached'])]
+    #[TestWith([null])]
+    public function testFreshTaggedEntryNeedsOneRead(?string $value): void
     {
         $connection = $this->mockConnection();
-        $prefix = hash('xxh128', '_all:tag:store:entries') . ':';
+        $key = hash('xxh128', '_all:tag:store:entries') . ':key';
+        $connection->client()->expects('get')->with("prefix:{$key}")->returns(serialize(StoredValue::refreshable($value)));
 
-        $connection->client()->expects('mget')
-            ->with(["prefix:{$prefix}key", "prefix:{$prefix}" . Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'key'])
-            ->returns([serialize('cached'), serialize(now()->getTimestamp())]);
+        $cache = $this->createStore($connection)->tags(['store']);
+        $result = $value === null
+            ? $cache->staleWhileRevalidateNullable('key', 60, 120, 5, fn () => $this->fail())
+            : $cache->staleWhileRevalidate('key', 60, 120, 5, fn () => $this->fail());
 
-        $store = $this->createStore($connection);
-
-        $this->assertSame('cached', $store->tags(['store'])->flexible('key', [60, 120], fn () => $this->fail('The cached value is fresh.')));
-    }
-
-    public function testFlexibleNullableReturnsNullOnFreshSentinelHit(): void
-    {
-        $connection = $this->mockConnection();
-        $valueKey = hash('xxh128', '_all:tag:posts:entries') . ':digest';
-        $markerKey = hash('xxh128', '_all:tag:posts:entries') . ':hypervel:cache:flexible:created:digest';
-        $now = now()->timestamp;
-
-        // flexible() reads both keys via a single manyRaw() → store->many() → MGET.
-        // phpredis's mget() returns a numeric array in input order.
-        $connection->client()->expects('mget')
-            ->with(["prefix:{$valueKey}", "prefix:{$markerKey}"])
-            ->returns([serialize(NullSentinel::VALUE), serialize($now)]);
-
-        $invoked = false;
-        $store = $this->createStore($connection);
-        $result = $store->tags(['posts'])->flexibleNullable('digest', [60, 120], function () use (&$invoked) {
-            $invoked = true;
-            return 'should-not-run';
-        });
-
-        $this->assertNull($result);
-        $this->assertFalse($invoked);
+        $this->assertSame($value, $result);
     }
 
     public function testAllTaggedCacheSkipsEventDispatchSeamWithoutListenersAndEntersItWithListeners(): void

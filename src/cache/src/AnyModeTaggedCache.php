@@ -184,7 +184,7 @@ abstract class AnyModeTaggedCache extends TaggedCache
                 $this->event(new CacheMissed($this->getName(), $key));
             }
         } elseif ($this->events?->hasListeners(CacheHit::class)) {
-            $this->event(new CacheHit($this->getName(), $key, NullSentinel::unwrap($value)));
+            $this->event(new CacheHit($this->getName(), $key, StoredValue::unwrap($value)));
         }
 
         return $value;

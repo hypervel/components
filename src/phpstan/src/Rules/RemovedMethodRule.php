@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Support\Facades\Cache;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -41,6 +44,8 @@ class RemovedMethodRule implements Rule
     private const array METHODS = [
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
+        'flexible' => [[Repository::class, CacheManager::class, Cache::class], 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
+        'flexiblenullable' => [[Repository::class, CacheManager::class, Cache::class], 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
         'flushproxies' => [[ClearCommand::class], 'Keep AOP proxies with the release. Bootstrap regenerates changed proxies.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],

@@ -76,7 +76,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function get(string $key): mixed
     {
-        return NullSentinel::unwrap($this->getRaw($key));
+        return StoredValue::unwrap($this->getRaw($key));
     }
 
     /**
@@ -117,7 +117,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
     public function many(array $keys): array
     {
         return array_map(
-            NullSentinel::unwrap(...),
+            StoredValue::unwrap(...),
             $this->manyRaw(array_map(fn ($k) => (string) $k, $keys))
         );
     }

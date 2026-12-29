@@ -253,31 +253,42 @@ interface Repository extends CacheInterface, LockProvider
     public function rememberForeverNullable(UnitEnum|string $key, Closure $callback): mixed;
 
     /**
-     * Retrieve an item from the cache by key, refreshing it in the background if it is stale.
+     * Serve stale values while refreshing in the background.
+     * All durations are in seconds. Both freshFor and expireAfter run from storage,
+     * so expireAfter includes the fresh period.
      *
      * @template TCacheValue
      *
-     * @param array{0: DateInterval|DateTimeInterface|int, 1: DateInterval|DateTimeInterface|int} $ttl
-     * @param (Closure(): TCacheValue)|TCacheValue $callback
-     * @param null|array{seconds?: int, owner?: string} $lock
+     * @param Closure(): TCacheValue $callback
      * @return TCacheValue
      */
-    public function flexible(UnitEnum|string $key, array $ttl, mixed $callback, ?array $lock = null, bool $alwaysDefer = false): mixed;
+    public function staleWhileRevalidate(
+        UnitEnum|string $key,
+        int $freshFor,
+        int $expireAfter,
+        int $lockFor,
+        Closure $callback,
+        bool $alwaysDefer = false,
+    ): mixed;
 
     /**
-     * Retrieve an item from the cache by key, refreshing it in the background if it is stale.
-     *
-     * Unlike flexible(), a null return from $callback is stored and returned on
-     * subsequent calls rather than triggering re-execution.
+     * Serve stale values while refreshing in the background. Cache null results.
+     * All durations are in seconds. Both freshFor and expireAfter run from storage,
+     * so expireAfter includes the fresh period.
      *
      * @template TCacheValue
      *
-     * @param array{0: DateInterval|DateTimeInterface|int, 1: DateInterval|DateTimeInterface|int} $ttl
-     * @param (Closure(): TCacheValue)|TCacheValue $callback
-     * @param null|array{seconds?: int, owner?: string} $lock
+     * @param Closure(): TCacheValue $callback
      * @return TCacheValue
      */
-    public function flexibleNullable(UnitEnum|string $key, array $ttl, mixed $callback, ?array $lock = null, bool $alwaysDefer = false): mixed;
+    public function staleWhileRevalidateNullable(
+        UnitEnum|string $key,
+        int $freshFor,
+        int $expireAfter,
+        int $lockFor,
+        Closure $callback,
+        bool $alwaysDefer = false,
+    ): mixed;
 
     /**
      * Set the expiration of a cached item.
@@ -294,7 +305,7 @@ interface Repository extends CacheInterface, LockProvider
      *
      * @throws LockTimeoutException
      */
-    public function withoutOverlapping(UnitEnum|string $key, callable $callback, int $lockFor = 0, int $waitFor = 10, ?string $owner = null): mixed;
+    public function withoutOverlapping(UnitEnum|string $key, callable $callback, int $lockFor, int $waitFor = 10, ?string $owner = null): mixed;
 
     /**
      * Funnel a callback for a maximum number of simultaneous executions.

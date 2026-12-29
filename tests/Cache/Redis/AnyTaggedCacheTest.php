@@ -16,7 +16,6 @@ use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Redis\AnyTaggedCache;
 use Hypervel\Cache\Redis\AnyTagSet;
 use Hypervel\Cache\Redis\Operations\AnyTag\Forever;
@@ -25,6 +24,7 @@ use Hypervel\Cache\Redis\Operations\AnyTag\PutMany;
 use Hypervel\Cache\Redis\Operations\AnyTagOperations;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TaggedCache;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Redis\Exceptions\LuaScriptException;
@@ -922,7 +922,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $connection->expects('evalWithShaCache')
             ->with(Argument::all(function ($script, $keys, $args): bool {
                 foreach (array_merge((array) $keys, (array) $args) as $arg) {
-                    if (is_string($arg) && @unserialize($arg) === NullSentinel::VALUE) {
+                    if (is_string($arg) && @unserialize($arg) === StoredValue::NULL_SENTINEL) {
                         return true;
                     }
                 }
@@ -942,7 +942,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with('prefix:mykey')
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -961,7 +961,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with('prefix:mykey')
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -1021,7 +1021,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with('prefix:mykey')
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -1103,7 +1103,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $connection->expects('evalWithShaCache')
             ->with(Argument::all(function ($script, $keys, $args): bool {
                 foreach (array_merge((array) $keys, (array) $args) as $arg) {
-                    if (is_string($arg) && @unserialize($arg) === NullSentinel::VALUE) {
+                    if (is_string($arg) && @unserialize($arg) === StoredValue::NULL_SENTINEL) {
                         return true;
                     }
                 }
@@ -1123,7 +1123,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with('prefix:mykey')
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $store = $this->createStore($connection);
         $result = $store->setTagMode('any')->tags(['users'])->searNullable('mykey', fn () => 'should-not-run');
@@ -1137,7 +1137,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $connection->client()->expects('get')
             ->with('prefix:mykey')
-            ->returns(serialize(NullSentinel::VALUE));
+            ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $invoked = false;
         $store = $this->createStore($connection);
@@ -1283,7 +1283,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->assertCount(2, $items);
     }
 
-    public function testFlexibleNullableThrowsBadMethodCallException(): void
+    public function testStaleWhileRevalidateNullableThrowsBadMethodCallException(): void
     {
         $connection = $this->mockConnection();
         $store = $this->createStore($connection);
@@ -1292,7 +1292,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessageIsOrContains('Cannot get items via tags in any mode');
 
-        $cache->flexibleNullable('mykey', [60, 120], fn () => 'v');
+        $cache->staleWhileRevalidateNullable('mykey', 60, 120, 5, fn () => 'v');
     }
 
     private function taggedCacheWithOperations(AnyTagOperations $operations, array &$captured): AnyTaggedCache

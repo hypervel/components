@@ -21,14 +21,13 @@ use Hypervel\Cache\Events\ManyKeysRetrievalFailed;
 use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Events\WritingKey;
-use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\Lock;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TaggableStore;
 use Hypervel\Cache\TaggedCache;
 use Hypervel\Container\Container;
@@ -57,7 +56,6 @@ use Swoole\Coroutine\CanceledException;
 use function array_filter;
 use function array_keys;
 use function array_map;
-use function array_search;
 use function array_values;
 use function Hypervel\Support\defer;
 use function in_array;
@@ -89,7 +87,7 @@ class CacheRepositoryTest extends TestCase
     public function testAuthoritativeRawReadUsesItemKeyAndPreservesSentinelEvents(): void
     {
         $store = Double::for(Store::class, AuthoritativeRawReadable::class)->strict();
-        $store->expects('getAuthoritativeRaw')->with('prefix:foo')->returns(NullSentinel::VALUE);
+        $store->expects('getAuthoritativeRaw')->with('prefix:foo')->returns(StoredValue::NULL_SENTINEL);
 
         $repository = new class($store) extends Repository {
             protected function itemKey(string $key): string
@@ -106,7 +104,7 @@ class CacheRepositoryTest extends TestCase
         });
         $repository->setEventDispatcher($dispatcher);
 
-        $this->assertSame(NullSentinel::VALUE, $repository->getAuthoritativeRaw(TestCacheKey::Foo));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $repository->getAuthoritativeRaw(TestCacheKey::Foo));
         $this->assertCount(2, $events);
         $this->assertInstanceOf(RetrievingKey::class, $events[0]);
         $this->assertSame('foo', $events[0]->key);
@@ -236,7 +234,7 @@ class CacheRepositoryTest extends TestCase
     #[TestWith([['foo' => false, 5 => TestCacheKey::Bar], ['foo' => false, 'bar' => 'bar'], true])]
     #[TestWith([[5 => 'foo', 9 => TestCacheKey::Bar], ['foo' => 'foo', 'bar' => 'bar'], true])]
     #[TestWith([['foo' => false], ['foo' => null], false])]
-    #[TestWith([['foo' => false], ['foo' => NullSentinel::VALUE], false])]
+    #[TestWith([['foo' => false], ['foo' => StoredValue::NULL_SENTINEL], false])]
     public function testHasMethodWithArray(array $keys, array $values, bool $expected): void
     {
         $repo = $this->getRepository();
@@ -289,6 +287,26 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('bar', $result);
     }
 
+    public function testNullLoadersSkipExpirationAndLeaveNoStoredValues(): void
+    {
+        $store = new ArrayStore;
+        $repository = new Repository($store);
+        $load = fn () => null;
+
+        $repository->remember('temporary', fn () => $this->fail('No value needs an expiration.'), $load);
+        $repository->rememberForever('permanent', $load);
+        $repository->staleWhileRevalidate('missing', 0, 60, 5, $load);
+
+        $repository->put('plain', 'old', 60);
+        $repository->staleWhileRevalidate('plain', 0, 60, 5, $load);
+
+        $repository->staleWhileRevalidate('stale', 0, 60, 5, fn () => 'old');
+        $repository->staleWhileRevalidate('stale', 0, 60, 5, $load);
+        defer()->first()();
+
+        $this->assertSame([], $store->all());
+    }
+
     public function testRememberWithWarmthReturnsCachedValue(): void
     {
         $repo = $this->getRepository();
@@ -320,7 +338,7 @@ class CacheRepositoryTest extends TestCase
     public function testRememberWithWarmthTreatsNullableSentinelAsWarm(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('foo')->returns(NullSentinel::VALUE);
+        $repo->getStore()->expects('get')->with('foo')->returns(StoredValue::NULL_SENTINEL);
         $repo->getStore()->expects('put')->never();
 
         $this->assertSame([null, true], $repo->rememberWithWarmth('foo', 10, function () {
@@ -493,7 +511,7 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->with('foo')->returns(null);
-        $repo->getStore()->expects('put')->with('foo', NullSentinel::VALUE, 10);
+        $repo->getStore()->expects('put')->with('foo', StoredValue::NULL_SENTINEL, 10);
 
         $result = $repo->rememberNullable('foo', 10, fn () => null);
 
@@ -503,7 +521,7 @@ class CacheRepositoryTest extends TestCase
     public function testRememberNullableReturnsNullOnSentinelHitWithoutInvokingCallback(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('foo')->returns(NullSentinel::VALUE);
+        $repo->getStore()->expects('get')->with('foo')->returns(StoredValue::NULL_SENTINEL);
         $repo->getStore()->expects('put')->never();
 
         $invoked = false;
@@ -541,7 +559,7 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(null);
-        $repo->getStore()->expects('forever')->with('foo', NullSentinel::VALUE);
+        $repo->getStore()->expects('forever')->with('foo', StoredValue::NULL_SENTINEL);
 
         $result = $repo->rememberForeverNullable('foo', fn () => null);
 
@@ -551,7 +569,7 @@ class CacheRepositoryTest extends TestCase
     public function testRememberForeverNullableReturnsNullOnSentinelHit(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->returns(NullSentinel::VALUE);
+        $repo->getStore()->expects('get')->returns(StoredValue::NULL_SENTINEL);
         $repo->getStore()->expects('forever')->never();
 
         $result = $repo->rememberForeverNullable('foo', fn () => 'should-not-run');
@@ -563,109 +581,72 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(null);
-        $repo->getStore()->expects('forever')->with('foo', NullSentinel::VALUE);
+        $repo->getStore()->expects('forever')->with('foo', StoredValue::NULL_SENTINEL);
 
         $result = $repo->searNullable('foo', fn () => null);
 
         $this->assertNull($result);
     }
 
-    public function testFlexibleNullableStoresAndReturnsNonNullValue(): void
+    #[TestWith([null])]
+    #[TestWith(['bar'])]
+    public function testNullableRefreshableValueIsStoredAndReadOnFreshHits(?string $value): void
     {
-        $repo = $this->getRepository();
-        $repo->getStore()
-            ->expects('many')
-            ->with(['foo', 'hypervel:cache:flexible:created:foo'])
-            ->returns(['foo' => null, 'hypervel:cache:flexible:created:foo' => null]);
-        $repo->getStore()
-            ->expects('putMany')
-            ->with(Argument::satisfies(fn ($values) => $values['foo'] === 'bar'), 20);
+        $repo = new Repository(new ArrayStore(serializesValues: true, serializableClasses: false));
 
-        $result = $repo->flexibleNullable('foo', [10, 20], fn () => 'bar');
-
-        $this->assertSame('bar', $result);
+        $this->assertSame($value, $repo->staleWhileRevalidateNullable('foo', 10, 20, 5, fn () => $value));
+        $this->assertSame($value, $repo->staleWhileRevalidateNullable('foo', 10, 20, 5, fn () => $this->fail()));
+        $this->assertSame([$value, true], $repo->rememberWithWarmth('foo', 20, fn () => $this->fail()));
+        $this->assertSame($value ?? 'default', $repo->get('foo', 'default'));
+        $this->assertSame(['foo' => $value ?? 'default'], $repo->many(['foo' => 'default']));
     }
 
-    public function testFlexibleNullableStoresSentinelWhenCallbackReturnsNull(): void
+    public function testRefreshableValuesPreserveIncompleteClassReporting(): void
     {
-        $repo = $this->getRepository();
-        $repo->getStore()
-            ->expects('many')
-            ->with(['foo', 'hypervel:cache:flexible:created:foo'])
-            ->returns(['foo' => null, 'hypervel:cache:flexible:created:foo' => null]);
-        $repo->getStore()
-            ->expects('putMany')
-            ->with(Argument::satisfies(fn ($values) => $values['foo'] === NullSentinel::VALUE), 20);
+        $repo = new Repository(new ArrayStore(serializesValues: true, serializableClasses: false));
+        $repo->staleWhileRevalidate('foo', 10, 20, 5, fn () => new stdClass);
+        $handled = [];
+        Repository::handleUnserializableClassUsing(function ($key, $class) use (&$handled): void {
+            $handled[] = [$key, $class];
+        });
 
-        $result = $repo->flexibleNullable('foo', [10, 20], fn () => null);
-
-        $this->assertNull($result);
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $repo->staleWhileRevalidate('foo', 10, 20, 5, fn () => $this->fail()));
+        $this->assertSame([['foo', stdClass::class]], $handled);
     }
 
-    public function testFlexibleNullableReturnsNullOnFreshSentinelHit(): void
+    public function testOrdinaryArraysWithAMarkerKeyStayIntact(): void
     {
-        $repo = $this->getRepository();
-        $now = CarbonImmutable::now()->getTimestamp();
+        $repo = new Repository(new ArrayStore);
+        $plain = ['__hypervel_cache_swr' => true, 'value' => 'data'];
+        $repo->put('plain', $plain, 20);
 
-        $repo->getStore()
-            ->expects('many')
-            ->with(['foo', 'hypervel:cache:flexible:created:foo'])
-            ->returns([
-                'foo' => NullSentinel::VALUE,
-                'hypervel:cache:flexible:created:foo' => $now,
-            ]);
-
-        $result = $repo->flexibleNullable('foo', [10, 20], fn () => 'should-not-run');
-
-        $this->assertNull($result);
+        $this->assertSame(['plain' => $plain], $repo->many(['plain']));
     }
 
-    public function testFlexibleNullableReturnsValueOnFreshValueHit(): void
+    #[TestWith([-1, 10, 1])]
+    #[TestWith([10, 10, 1])]
+    #[TestWith([0, 10, 0])]
+    public function testRefreshRejectsInvalidDurationsBeforeReading(int $freshFor, int $expireAfter, int $lockFor): void
     {
-        $repo = $this->getRepository();
-        $now = CarbonImmutable::now()->getTimestamp();
+        $this->expectException(InvalidArgumentException::class);
 
-        $repo->getStore()
-            ->expects('many')
-            ->with(['foo', 'hypervel:cache:flexible:created:foo'])
-            ->returns([
-                'foo' => 'cached',
-                'hypervel:cache:flexible:created:foo' => $now,
-            ]);
-
-        $result = $repo->flexibleNullable('foo', [10, 20], fn () => 'new');
-
-        $this->assertSame('cached', $result);
+        $this->getRepository()->staleWhileRevalidate('foo', $freshFor, $expireAfter, $lockFor, fn () => $this->fail());
     }
 
-    public function testFlexibleSkipsRefreshWhenAuthoritativeMarkerChanged(): void
+    public function testRefreshRechecksTheGenerationUnderTheRequestedLockLease(): void
     {
-        $created = CarbonImmutable::now()->subSeconds(11)->getTimestamp();
-        $markerKey = Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo';
         $store = Double::for(Store::class, LockProvider::class, AuthoritativeRawReadable::class)->strict();
         $lock = Double::for(Lock::class)->strict();
-
-        $store->expects('many')->with(['foo', $markerKey])->returns([
-            'foo' => 'stale',
-            $markerKey => $created,
-        ]);
-        $store->expects('lock')->with('hypervel:cache:flexible:lock:foo', 0, null)->returns($lock);
-        $store->expects('getAuthoritativeRaw')->with($markerKey)->returns($created + 1);
-        $store->expects('putMany')->never();
+        $entry = StoredValue::refreshable('stale');
+        $store->expects('supportsLocks')->returns(true);
+        $store->expects('get')->with('foo')->returns($entry);
+        $store->expects('lock')->with('hypervel:cache:swr:lock:foo', 5, null)->returns($lock);
+        $store->expects('getAuthoritativeRaw')->with('foo')->returns(['generation' => 'new'] + $entry);
         $lock->expects('get')->with(Argument::type('callable'))->resolves(fn ($callback) => $callback());
 
         $repository = new Repository($store);
-        $callbackCalled = false;
-
-        $this->assertSame('stale', $repository->flexible('foo', [10, 20], function () use (&$callbackCalled): string {
-            $callbackCalled = true;
-
-            return 'new';
-        }));
-
-        defer()->invoke();
-
-        $this->assertFalse($callbackCalled);
+        $this->assertSame('stale', $repository->staleWhileRevalidate('foo', 0, 20, 5, fn () => $this->fail()));
+        defer()->first()();
     }
 
     public function testMixedUsageGetReturnsNullForCachedNullEntry(): void
@@ -729,13 +710,13 @@ class CacheRepositoryTest extends TestCase
         $this->assertFalse($invoked);
     }
 
-    public function testMixedUsagePlainFlexibleTreatsCachedSentinelAsHit(): void
+    public function testMixedUsagePlainStaleWhileRevalidateTreatsCachedNullAsHit(): void
     {
         $repo = new Repository(new ArrayStore(serializesValues: true));
-        $repo->flexibleNullable('k', [60, 120], fn () => null);
+        $repo->staleWhileRevalidateNullable('k', 60, 120, 5, fn () => null);
 
         $invoked = false;
-        $result = $repo->flexible('k', [60, 120], function () use (&$invoked) {
+        $result = $repo->staleWhileRevalidate('k', 60, 120, 5, function () use (&$invoked) {
             $invoked = true;
             return 'should-not-run';
         });
@@ -750,7 +731,7 @@ class CacheRepositoryTest extends TestCase
 
         $repo->rememberNullable('k', 60, fn () => null);
 
-        $this->assertSame(NullSentinel::VALUE, $repo->getStore()->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $repo->getStore()->get('k'));
         $this->assertNull($repo->get('k'));
 
         $invoked = false;
@@ -769,7 +750,7 @@ class CacheRepositoryTest extends TestCase
 
         $repo->rememberNullable('k', 60, fn () => null);
 
-        $this->assertSame(NullSentinel::VALUE, $repo->getStore()->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $repo->getStore()->get('k'));
         $this->assertNull($repo->get('k'));
 
         $invoked = false;
@@ -959,7 +940,7 @@ class CacheRepositoryTest extends TestCase
 
         $this->assertFalse($repository->add('foo', 'bar', 60));
         $this->assertFalse($repository->add('foo', 'bar'));
-        $this->assertSame(NullSentinel::VALUE, $repository->getRaw('foo'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $repository->getRaw('foo'));
     }
 
     public function testAddWithDatetimeInPastOrZeroSecondsReturnsImmediately(): void
@@ -1361,9 +1342,16 @@ class CacheRepositoryTest extends TestCase
 
         $result = $repo->withoutOverlapping('foo', function () {
             return 'bar';
-        });
+        }, lockFor: 5);
 
         $this->assertSame('bar', $result);
+    }
+
+    public function testWithoutOverlappingRejectsPermanentLocks(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->getRepository()->withoutOverlapping('key', fn () => $this->fail(), lockFor: 0);
     }
 
     public function testAtomicPassesLockAndWaitSecondsToLock(): void
@@ -1815,7 +1803,7 @@ class CacheRepositoryTest extends TestCase
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('withPinnedConnection')->never();
         $store->expects('get')->with('foo')->returns(null);
-        $store->expects('put')->with('foo', NullSentinel::VALUE, 10)->returns(true);
+        $store->expects('put')->with('foo', StoredValue::NULL_SENTINEL, 10)->returns(true);
 
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -1850,7 +1838,7 @@ class CacheRepositoryTest extends TestCase
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('withPinnedConnection')->never();
         $store->expects('get')->with('foo')->returns(null);
-        $store->expects('forever')->with('foo', NullSentinel::VALUE)->returns(true);
+        $store->expects('forever')->with('foo', StoredValue::NULL_SENTINEL)->returns(true);
 
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -1880,55 +1868,34 @@ class CacheRepositoryTest extends TestCase
         $this->assertNull($keyWritten->value);
     }
 
-    public function testFlexibleNullableFiresEventsWithNullPayloadOnCacheMiss(): void
+    public function testNullableRefreshEventsExposeOnlyTheValue(): void
     {
-        $repo = $this->getRepository();
-        $repo->getStore()
-            ->expects('many')
-            ->with(['foo', 'hypervel:cache:flexible:created:foo'])
-            ->returns(['foo' => null, 'hypervel:cache:flexible:created:foo' => null]);
-        $repo->getStore()
-            ->expects('putMany')
-            ->returns(true);
-
-        $captured = [];
+        $repo = new Repository(new ArrayStore);
         $events = Double::for(Dispatcher::class)->strict();
         $events->allows('hasListeners')->returns(true);
-        $events->allows('dispatch')
-            ->resolves(function ($event) use (&$captured) {
-                $captured[] = $event;
-            });
+        $captured = [];
+        $events->allows('dispatch')->resolves(function ($event) use (&$captured): void {
+            if ($event instanceof WritingKey || $event instanceof KeyWritten || $event instanceof CacheHit) {
+                $captured[] = [$event::class, $event->key, $event->value];
+            }
+        });
         $repo->setEventDispatcher($events);
 
-        $result = $repo->flexibleNullable('foo', [10, 20], fn () => null);
+        $repo->staleWhileRevalidateNullable('foo', 10, 20, 5, fn () => null);
+        $repo->get('foo');
 
-        $this->assertNull($result);
-
-        // WritingManyKeys carries an aligned keys/values pair, so we look up the
-        // value-key's entry by its index in the keys array.
-        $writingMany = array_values(array_filter($captured, fn ($e) => $e instanceof WritingManyKeys))[0] ?? null;
-        $this->assertNotNull($writingMany);
-        $valueKeyIndex = array_search('foo', $writingMany->keys, true);
-        $this->assertNotFalse($valueKeyIndex);
-        // Null, not the sentinel value.
-        $this->assertNull($writingMany->values[$valueKeyIndex]);
-
-        // The marker key's KeyWritten carries a real timestamp, so filter to the
-        // value key's KeyWritten specifically.
-        $valueKeyWritten = array_values(array_filter(
-            $captured,
-            fn ($e) => $e instanceof KeyWritten && $e->key === 'foo'
-        ))[0] ?? null;
-        $this->assertNotNull($valueKeyWritten);
-        // Null, not the sentinel value.
-        $this->assertNull($valueKeyWritten->value);
+        $this->assertSame([
+            [WritingKey::class, 'foo', null],
+            [KeyWritten::class, 'foo', null],
+            [CacheHit::class, 'foo', null],
+        ], $captured);
     }
 
     public function testRememberNullableFiresHitEventWithNullPayloadOnSentinelRetrieval(): void
     {
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('withPinnedConnection')->never();
-        $store->expects('get')->with('foo')->returns(NullSentinel::VALUE);
+        $store->expects('get')->with('foo')->returns(StoredValue::NULL_SENTINEL);
 
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -2022,7 +1989,7 @@ class CacheRepositoryTest extends TestCase
         foreach ([
             fn () => $repository->lock('foo', 10),
             fn () => $repository->restoreLock('foo', 'owner'),
-            fn () => $repository->withoutOverlapping('foo', fn (): string => 'bar'),
+            fn () => $repository->withoutOverlapping('foo', fn (): string => 'bar', lockFor: 5),
             fn () => $repository->funnel('foo'),
         ] as $operation) {
             try {
@@ -2043,7 +2010,7 @@ class CacheRepositoryTest extends TestCase
         foreach ([
             fn () => $stackRepository->lock('foo', 10),
             fn () => $stackRepository->restoreLock('foo', 'owner'),
-            fn () => $stackRepository->withoutOverlapping('foo', fn (): string => 'bar'),
+            fn () => $stackRepository->withoutOverlapping('foo', fn (): string => 'bar', lockFor: 5),
         ] as $operation) {
             try {
                 $operation();
