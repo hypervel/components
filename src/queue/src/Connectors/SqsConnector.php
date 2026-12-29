@@ -20,6 +20,7 @@ use Hypervel\Support\Aws\SerializedCredentialProvider;
 use InvalidArgumentException;
 use SensitiveParameter;
 
+use function array_key_exists;
 use function getenv;
 use function gethostname;
 use function hash;
@@ -81,13 +82,42 @@ class SqsConnector implements ConnectorInterface
                 'connect_timeout' => 60,
                 ...($config['http'] ?? []),
             ],
-            'credential_cache' => [
-                'store' => null,
-                'fallback_store' => null,
-                ...($config['credential_cache'] ?? []),
-                'enabled' => (bool) ($config['credential_cache']['enabled'] ?? false),
-            ],
+            'credential_cache' => self::credentialCacheConfiguration($config['credential_cache'] ?? null),
         ];
+    }
+
+    /**
+     * @internal
+     * @return array{store: ?string, fallback_store: ?string, enabled: bool}
+     */
+    public static function credentialCacheConfiguration(mixed $cache, string $key = 'credential_cache'): array
+    {
+        if ($cache !== null && ! is_array($cache)) {
+            throw new InvalidArgumentException("{$key} must be an array or null.");
+        }
+
+        if ($cache === null || ! array_key_exists('enabled', $cache) || $cache['enabled'] === false) {
+            return ['store' => null, 'fallback_store' => null, 'enabled' => false];
+        }
+
+        if ($cache['enabled'] !== true) {
+            throw new InvalidArgumentException("{$key}.enabled must be a boolean.");
+        }
+
+        return [
+            'store' => self::credentialCacheStore($cache['store'] ?? null, "{$key}.store"),
+            'fallback_store' => self::credentialCacheStore($cache['fallback_store'] ?? null, "{$key}.fallback_store"),
+            'enabled' => true,
+        ];
+    }
+
+    private static function credentialCacheStore(mixed $name, string $key): ?string
+    {
+        if ($name !== null && (! is_string($name) || $name === '')) {
+            throw new InvalidArgumentException("{$key} must be a non-empty string or null.");
+        }
+
+        return $name;
     }
 
     /**
@@ -202,7 +232,7 @@ class SqsConnector implements ConnectorInterface
 
         $cache = new AwsCredentialCache(
             fn () => Container::getInstance()->make('cache')->store($store),
-            $fallbackStore ? fn () => Container::getInstance()->make('cache')->store($fallbackStore) : null,
+            $fallbackStore !== null ? fn () => Container::getInstance()->make('cache')->store($fallbackStore) : null,
         );
 
         return fn () => $cache->resolve(static::credentialsCacheKey($config), $provider);

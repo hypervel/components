@@ -11,6 +11,7 @@ use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Queue\Concerns\RegistersQueueConnectors;
+use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Queue\Console\BatchesTableCommand;
 use Hypervel\Queue\Console\ClearCommand;
 use Hypervel\Queue\Console\FailedTableCommand;
@@ -117,16 +118,25 @@ class QueueServiceProvider extends ServiceProvider
         });
 
         // Cached SQS credentials are stored as AWS SDK credential objects.
-        $cache->allowSerializableClassesUsing(function () use ($config): array {
-            foreach ($config->array('queue.connections') as $connection) {
-                // Matches SqsConnector's normalization of the setting.
-                if (($connection['driver'] ?? null) === 'sqs'
-                    && (bool) ($connection['credential_cache']['enabled'] ?? false)) {
-                    return [Credentials::class];
+        $cache->allowSerializableClassesUsing(static function () use ($config): array {
+            $enabled = false;
+
+            foreach ($config->array('queue.connections') as $name => $connection) {
+                if (! isset($connection['credential_cache']) || ($connection['driver'] ?? null) !== 'sqs') {
+                    continue;
+                }
+
+                $settings = SqsConnector::credentialCacheConfiguration(
+                    $connection['credential_cache'],
+                    "queue.connections.{$name}.credential_cache",
+                );
+
+                if ($settings['enabled']) {
+                    $enabled = true;
                 }
             }
 
-            return [];
+            return $enabled ? [Credentials::class] : [];
         });
     }
 

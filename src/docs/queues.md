@@ -173,7 +173,7 @@ The optional `credentials` setting takes precedence and may contain an AWS crede
 
 Calls to the same custom credential provider run one at a time, including when it is shared with S3 or SES. Hypervel does not cache provider results. If your provider fetches the same credentials remotely for every caller, wrap it with the AWS SDK's `CredentialProvider::memoize()` to reuse them until they need refreshing. Do not share a memoized provider between callers that need different credentials, such as different tenants.
 
-When credentials come from the `ecs` or `instance` provider or from the AWS SDK's default credential chain, you may enable the optional `credential_cache` setting so that the processes and pooled connections on the same host or container share the credentials they fetch, instead of each fetching its own copy:
+When credentials come from the `ecs` or `instance` provider or from the AWS SDK's default credential chain, set `credential_cache.enabled` to `true` to share fetched credentials across processes and pooled connections on the same host or container.
 
 ```php
 'credential_cache' => [
@@ -182,6 +182,8 @@ When credentials come from the `ecs` or `instance` provider or from the AWS SDK'
     'fallback_store' => 'file',
 ],
 ```
+
+Omit `credential_cache` or set it to `null` to disable sharing. In a supplied array, `enabled` defaults to false and must be a boolean. When enabled, set `store` and `fallback_store` to nonempty strings or `null`. Both default to `null`. A null fallback disables the secondary store.
 
 A `null` store uses your default cache store, and the optional `fallback_store` is tried when the primary store is unavailable. Credentials are only shared between processes that use the same cache store, so a store local to one process, such as `array`, shares nothing. When the store supports [atomic locks](/docs/{{version}}/cache#atomic-locks), one process refreshes expiring credentials while the others wait for the result, although a lock timeout or an expired lock can still lead to an extra fetch. Cache failures never prevent a connection from fetching its credentials directly. Static `key` and `secret` values and custom credential values, such as arrays, objects, and callables, are never cached. Credentials that never expire, such as keys from environment variables or a shared credentials file, are not stored in the shared cache either, because they have no expiration time to limit how long a shared copy may be used. Each connection's AWS client still keeps them for as long as the client exists.
 

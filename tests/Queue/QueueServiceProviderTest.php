@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Queue;
 
 use __PHP_Incomplete_Class;
 use Aws\Credentials\Credentials;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -167,6 +168,24 @@ class QueueServiceProviderTest extends TestCase
         $this->assertSame(1893456000, $credentials->getExpiration());
     }
 
+    public function testCredentialPolicyChecksConnectionsAfterAnEnabledCache(): void
+    {
+        config([
+            'cache.serializable_classes' => false,
+            'queue.connections' => [
+                'first' => ['driver' => 'sqs', 'credential_cache' => ['enabled' => true]],
+                'second' => ['driver' => 'sqs', 'credential_cache' => ['enabled' => 'false']],
+            ],
+        ]);
+        $cache = new CacheManager($this->app);
+        (new QueueServiceProvider($this->app))->boot($cache, $this->app->make('config'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('queue.connections.second.credential_cache.enabled must be a boolean.');
+
+        $cache->finalizeSerializableClasses();
+    }
+
     #[DefineEnvironment('useSerializingCacheStore')]
     public function testSqsCredentialsAreNotUnserializedWithoutCredentialCaching(): void
     {
@@ -188,12 +207,12 @@ class QueueServiceProviderTest extends TestCase
     }
 
     /**
-     * Enable SQS credential caching with an uncast setting, as the connector accepts.
+     * Enable SQS credential caching with the restricted class policy.
      */
     protected function enableSqsCredentialCaching(Application $app): void
     {
         $this->useSerializingCacheStore($app);
 
-        $app->make('config')->set('queue.connections.sqs.credential_cache', ['enabled' => '1']);
+        $app->make('config')->set('queue.connections.sqs.credential_cache', ['enabled' => true]);
     }
 }
