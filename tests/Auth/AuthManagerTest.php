@@ -524,6 +524,22 @@ class AuthManagerTest extends TestCase
             'model' => AuthManagerCacheUserStub::class,
             'cache' => null,
         ]];
+
+        yield 'flag omitted' => [[
+            'driver' => 'eloquent',
+            'model' => AuthManagerCacheUserStub::class,
+            'cache' => ['store' => 'unused'],
+        ]];
+    }
+
+    public function testCreatingAProviderRejectsAStringCacheFlag(): void
+    {
+        config(['auth.providers.users.cache.enabled' => 'false']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.enabled');
+
+        (new AuthManager($this->app))->createUserProvider('users');
     }
 
     public function testPartialEloquentUserProviderCacheUsesProviderDefaults(): void

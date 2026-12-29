@@ -28,6 +28,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use JMac\Testing\OverriddenDouble;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class AuthServiceProviderTest extends TestCase
 {
@@ -39,7 +40,7 @@ class AuthServiceProviderTest extends TestCase
             'auth' => [
                 'providers' => [
                     'users' => $this->cachedProvider(AuthProviderUser::class),
-                    'admins' => $this->cachedProvider(AuthProviderAdmin::class, enabled: 'yes', store: 'redis'),
+                    'admins' => $this->cachedProvider(AuthProviderAdmin::class, store: 'redis'),
                     'disabled' => $this->cachedProvider(AuthProviderUser::class, enabled: false),
                     'database' => [
                         'driver' => 'database',
@@ -206,6 +207,22 @@ class AuthServiceProviderTest extends TestCase
         $startup();
     }
 
+    #[TestWith([['enabled' => 'false']])]
+    #[TestWith([['enabled' => null]])]
+    #[TestWith([false])]
+    public function testStartupRejectsMalformedProviderCacheSettings(mixed $cache): void
+    {
+        $provider = $this->cachedProvider(AuthProviderUser::class);
+        $provider['cache'] = $cache;
+        $config = new ConfigRepository(['auth' => ['providers' => ['users' => $provider]]]);
+        $startup = $this->bootAndCaptureStartupValidation(Double::for(CacheManager::class)->strict(), $config);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Authentication provider [users] cache');
+
+        $startup();
+    }
+
     public function testStartupRequiresAStringOrNullStore(): void
     {
         $provider = $this->cachedProvider(AuthProviderUser::class);
@@ -323,7 +340,7 @@ class AuthServiceProviderTest extends TestCase
      */
     private function cachedProvider(
         string $model,
-        bool|string $enabled = true,
+        bool $enabled = true,
         ?string $store = null,
     ): array {
         return [

@@ -118,9 +118,9 @@ trait CreatesUserProviders
     protected function createEloquentProvider(array $config): EloquentUserProvider
     {
         $provider = new EloquentUserProvider($this->app->make('hash'), $config['model']);
-        $cache = $config['cache'] ?? null;
+        $cache = EloquentUserProvider::enabledCacheConfiguration($config['cache'] ?? null);
 
-        if ($cache !== null && ($cache['enabled'] ?? false)) {
+        if ($cache !== null) {
             $ttl = array_key_exists('ttl', $cache) ? $cache['ttl'] : EloquentUserProvider::DEFAULT_CACHE_TTL;
 
             if (! is_int($ttl) || $ttl <= 0) {

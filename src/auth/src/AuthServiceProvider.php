@@ -253,13 +253,12 @@ class AuthServiceProvider extends ServiceProvider
                 continue;
             }
 
-            $cache = $provider['cache'] ?? null;
+            $cache = EloquentUserProvider::enabledCacheConfiguration(
+                $provider['cache'] ?? null,
+                "Authentication provider [{$name}]",
+            );
 
             if ($cache === null) {
-                continue;
-            }
-
-            if (! ($cache['enabled'] ?? false)) {
                 continue;
             }
 

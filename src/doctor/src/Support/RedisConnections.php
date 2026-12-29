@@ -32,7 +32,7 @@ final class RedisConnections
             }
 
             $cache = $provider['cache'] ?? null;
-            if (is_array($cache) && ($cache['enabled'] ?? false) && is_string($cache['store'] ?? null)) {
+            if (is_array($cache) && ($cache['enabled'] ?? false) === true && is_string($cache['store'] ?? null)) {
                 $usage->cacheStore($cache['store']);
             }
         }

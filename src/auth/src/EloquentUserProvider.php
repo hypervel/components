@@ -24,6 +24,7 @@ use Throwable;
 
 use function array_all;
 use function array_filter;
+use function array_key_exists;
 use function array_values;
 use function hash_equals;
 use function is_array;
@@ -303,6 +304,31 @@ class EloquentUserProvider implements UserProvider
         $user->forceFill([
             $user->getAuthPasswordName() => $this->hasher->make($credentials['password']),
         ])->save();
+    }
+
+    /**
+     * @internal
+     * @return null|array<array-key, mixed>
+     */
+    public static function enabledCacheConfiguration(mixed $cache, string $provider = 'Authentication provider'): ?array
+    {
+        if ($cache === null) {
+            return null;
+        }
+
+        if (! is_array($cache)) {
+            throw new InvalidArgumentException("{$provider} cache must be an array or null.");
+        }
+
+        if (! array_key_exists('enabled', $cache)) {
+            return null;
+        }
+
+        return match ($cache['enabled']) {
+            true => $cache,
+            false => null,
+            default => throw new InvalidArgumentException("{$provider} cache.enabled must be a boolean."),
+        };
     }
 
     /**
