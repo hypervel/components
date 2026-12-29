@@ -367,6 +367,8 @@ Schedule::command('emails:send')->withoutOverlapping(10);
 
 Behind the scenes, the `withoutOverlapping` method utilizes your application's [cache](/docs/{{version}}/cache) to obtain locks. If necessary, you can clear these cache locks using the `schedule:clear-cache` Artisan command. This is typically only necessary if a task becomes stuck due to an unexpected server problem.
 
+Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns the same key for every lock check and release. Scheduled callbacks still need a [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`.
+
 By default, scheduling locks use the cache store configured by the `cache.schedule_store` option. This option reads the `SCHEDULE_CACHE_STORE` environment variable and may be set to null to use your application's default cache store:
 
 ```ini

@@ -513,11 +513,16 @@ class EventTest extends TestCase
         $event->finish($this->container, 0);
     }
 
-    public function testEmailOutputUsesTheMailContractCallback(): void
+    #[TestWith(['0', '0'])]
+    #[TestWith(['', 'Scheduled Job Output For [php -v]'])]
+    #[TestWith([null, 'Scheduled Job Output For [php -v]'])]
+    public function testEmailOutputUsesTheMailContractCallback(?string $description, string $subject): void
     {
         $event = new Event(Double::for(EventMutex::class)->strict(), 'php -v');
         $event->sendOutputTo($output = 'test.log');
-        $event->description('Daily report');
+        if ($description !== null) {
+            $event->description($description);
+        }
         $event->emailOutputTo($addresses = ['taylor@example.com']);
 
         $filesystem = Double::for(Filesystem::class)->strict();
@@ -527,7 +532,7 @@ class EventTest extends TestCase
         $mailer = Double::for(Mailer::class)->strict();
         $mailer->expects('raw')
             ->with('captured output', Argument::type(Closure::class))
-            ->resolves(function (string $text, Closure $callback) use ($addresses) {
+            ->resolves(function (string $text, Closure $callback) use ($addresses, $subject) {
                 $message = new Message(new Email);
                 $callback($message);
 
@@ -536,7 +541,7 @@ class EventTest extends TestCase
                     static fn ($address) => $address->getAddress(),
                     $message->getSymfonyMessage()->getTo()
                 ));
-                $this->assertSame('Daily report', $message->getSymfonyMessage()->getSubject());
+                $this->assertSame($subject, $message->getSymfonyMessage()->getSubject());
 
                 return null;
             });

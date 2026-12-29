@@ -98,7 +98,7 @@ class Event
     protected array $afterCallbacks = [];
 
     /**
-     * The mutex name resolver callback.
+     * @var null|(Closure(Event): string)
      */
     public ?Closure $mutexNameResolver = null;
 
@@ -579,12 +579,12 @@ class Event
     }
 
     /**
-     * E-mail the output of the event to the recipients.
+     * @param array<array-key, mixed> $addresses
      */
     protected function emailOutput(
         Mailer $mailer,
         Filesystem $filesystem,
-        mixed $addresses,
+        array $addresses,
         bool $onlyIfOutputExists = true
     ): void {
         $text = $this->readOutput($filesystem);
@@ -603,7 +603,7 @@ class Event
      */
     protected function getEmailSubject(): string
     {
-        if ($this->description) {
+        if ($this->description !== null && $this->description !== '') {
             return $this->description;
         }
 
@@ -944,30 +944,28 @@ class Event
         return $this;
     }
 
-    /**
-     * Get the mutex name for the scheduled command.
-     */
     public function mutexName(): string
     {
-        $mutexNameResolver = $this->mutexNameResolver;
-
-        if (! is_null($mutexNameResolver)) {
-            return $mutexNameResolver($this);
+        if ($this->mutexNameResolver !== null) {
+            return ($this->mutexNameResolver)($this);
         }
 
-        return 'framework' . DIRECTORY_SEPARATOR . 'schedule-'
-            . hash('xxh128', $this->expression . static::normalizeCommand($this->command ?? ''));
+        return 'framework' . DIRECTORY_SEPARATOR . 'schedule-' . hash('xxh128', $this->mutexIdentity());
+    }
+
+    protected function mutexIdentity(): string
+    {
+        return $this->expression . static::normalizeCommand($this->command ?? '');
     }
 
     /**
-     * Set the mutex name or name resolver callback.
-     *
+     * @param (Closure(Event): string)|string $mutexName
      * @return $this
      */
     public function createMutexNameUsing(Closure|string $mutexName): static
     {
         $this->mutexNameResolver = is_string($mutexName)
-            ? fn () => $mutexName
+            ? static fn (): string => $mutexName
             : $mutexName;
 
         return $this;

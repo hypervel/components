@@ -13,7 +13,6 @@ use LogicException;
 use RuntimeException;
 use Throwable;
 
-use function hash;
 use function is_object;
 use function is_string;
 use function spl_object_id;
@@ -196,12 +195,9 @@ class CallbackEvent extends Event
         return is_string($this->callback) ? $this->callback : 'Callback';
     }
 
-    /**
-     * Get the mutex name for the scheduled command.
-     */
-    public function mutexName(): string
+    protected function mutexIdentity(): string
     {
-        return 'framework/schedule-' . hash('xxh128', $this->description ?? '');
+        return $this->description ?? '';
     }
 
     /**

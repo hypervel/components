@@ -138,12 +138,15 @@ class CallbackEventTest extends TestCase
         $this->assertSame('strlen', $event->getSummaryForDisplay());
     }
 
-    public function testMutexNameUsesDescription(): void
+    public function testMutexNameDefaultsToDescription(): void
     {
         $event = new CallbackEvent($this->mutex, fn () => true);
         $event->name('unique-task-name');
 
         $this->assertSame('framework/schedule-' . hash('xxh128', 'unique-task-name'), $event->mutexName());
+
+        $event->createMutexNameUsing('shared-lock');
+        $this->assertSame('shared-lock', $event->mutexName());
     }
 
     public function testMutexNameWithoutDescription(): void
