@@ -12,9 +12,12 @@ use Hypervel\Database\Schema\Grammars\PostgresGrammar as PostgresSchemaGrammar;
 use Hypervel\Database\Schema\PostgresBuilder;
 use Hypervel\Database\Schema\PostgresSchemaState;
 use Hypervel\Filesystem\Filesystem;
+use InvalidArgumentException;
 use Override;
 use PDO;
+use PDOStatement;
 use RuntimeException;
+use Stringable;
 
 use function array_map;
 use function array_values;
@@ -22,8 +25,10 @@ use function bin2hex;
 use function explode;
 use function is_bool;
 use function is_null;
+use function is_string;
 use function json_encode;
 use function preg_match;
+use function str_contains;
 use function version_compare;
 
 class PostgresConnection extends PdoConnection
@@ -78,6 +83,23 @@ class PostgresConnection extends PdoConnection
         }
 
         return $bindings;
+    }
+
+    #[Override]
+    public function bindValues(PDOStatement $statement, array $bindings): void
+    {
+        // @TODO Remove when minimum PHP and Swoole versions both reject NUL in PDO_PGSQL text bindings (php/php-src#24238).
+        foreach ($bindings as $key => $value) {
+            if ($value instanceof Stringable && ! $value instanceof BinaryParameter) {
+                $bindings[$key] = $value = (string) $value;
+            }
+
+            if (is_string($value) && str_contains($value, "\0")) {
+                throw new InvalidArgumentException('PostgreSQL text cannot contain NUL bytes. Use BinaryParameter for binary data.');
+            }
+        }
+
+        parent::bindValues($statement, $bindings);
     }
 
     /**
