@@ -11,6 +11,7 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -191,6 +192,14 @@ class ConcurrencyLimiterTest extends TestCase
         } finally {
             Sleep::assertNeverSlept();
         }
+    }
+
+    public function testAcquireRejectsZeroPollingIntervalBeforeCheckingCapacity(): void
+    {
+        $limiter = new ConcurrencyLimiter($this->mockRedis(), 'empty', 0, 5);
+
+        $this->expectException(InvalidArgumentException::class);
+        $limiter->acquire(1, sleep: 0);
     }
 
     public function testAcquireReturnsOwnedLease(): void

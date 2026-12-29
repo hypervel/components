@@ -16,6 +16,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -175,6 +176,14 @@ class DurationLimiterTest extends TestCase
         );
 
         (new DurationLimiter($redis, 'test-key', 5, 60))->clear();
+    }
+
+    public function testBlockRejectsZeroPollingIntervalBeforeCheckingCapacity(): void
+    {
+        $limiter = new DurationLimiter($this->mockRedis(), 'empty', 0, 60);
+
+        $this->expectException(InvalidArgumentException::class);
+        $limiter->block(1, sleep: 0);
     }
 
     public function testBlockExecutesCallbackOnSuccess(): void

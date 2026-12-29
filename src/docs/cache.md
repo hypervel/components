@@ -862,7 +862,7 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 <a name="managing-locks"></a>
 ### Managing Locks
 
-Atomic locks allow for the manipulation of distributed locks without worrying about race conditions. You may create and manage locks using the `Cache::lock` method:
+Pass `Cache::lock()` a name and a lifetime in seconds. Negative lifetimes are invalid. Zero or an omitted lifetime keeps the lock until release on Redis, file, Swoole and array stores. The database store uses `lock_timeout` instead, a positive number of seconds that defaults to 86400.
 
 ```php
 use Hypervel\Support\Facades\Cache;
@@ -918,7 +918,7 @@ Cache::lock('foo', 10)->block(5, function () {
 });
 ```
 
-You may specify the number of milliseconds to sleep between blocked lock acquisition attempts using the `betweenBlockedAttemptsSleepFor` method:
+`block(0)` tries once without waiting. Set a positive interval in milliseconds with `betweenBlockedAttemptsSleepFor()` to control how often a waiting lock retries.
 
 ```php
 Cache::lock('foo', 10)
@@ -1068,7 +1068,7 @@ Cache::funnel('foo')
     });
 ```
 
-The `funnel` key identifies the resource being limited. `limit()` sets the maximum concurrent executions. Zero or less denies every attempt immediately, even with `block()`. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline so a crash releases the slot. An explicit `0` uses the store's [zero-second lock behavior](#atomic-locks). The `block` method sets how many seconds to wait for an available slot.
+The `funnel` key identifies the resource being limited. `limit()` sets the maximum concurrent executions. Zero or less denies every attempt immediately, even with `block()`. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline so a crash releases the slot. An explicit `0` uses the store's [zero-second lock behavior](#atomic-locks). `block()` sets the wait in seconds. `sleep()` sets the retry interval in positive milliseconds.
 
 For work that cannot fit inside a single callback, acquire a lease and release it explicitly later:
 

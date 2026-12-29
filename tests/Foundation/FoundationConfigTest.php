@@ -9,6 +9,7 @@ use Hypervel\Broadcasting\Broadcasters\NullBroadcaster;
 use Hypervel\Broadcasting\BroadcastManager;
 use Hypervel\Bus\DatabaseBatchRepository;
 use Hypervel\Cache\Console\CacheTableCommand;
+use Hypervel\Cache\DatabaseLock;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Config\Repository;
 use Hypervel\ConnectionPool\PoolOptions;
@@ -100,7 +101,7 @@ class FoundationConfigTest extends TestCase
         $this->assertNull($config['schedule_store']);
     }
 
-    public function testDatabaseCacheDefaultsMatchTheGeneratedTables(): void
+    public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockTimeout(): void
     {
         $config = $this->withEnvironmentValues([
             'DB_CACHE_TABLE' => null,
@@ -109,6 +110,7 @@ class FoundationConfigTest extends TestCase
 
         $this->assertSame(CacheTableCommand::TABLE, $config['stores']['database']['table']);
         $this->assertSame(DatabaseStore::DEFAULT_LOCK_TABLE, $config['stores']['database']['lock_table']);
+        $this->assertSame(DatabaseLock::DEFAULT_TIMEOUT_SECONDS, $config['stores']['database']['lock_timeout']);
     }
 
     public function testShippedCacheStoresUseTheirDriverEventDefaults(): void

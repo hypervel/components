@@ -303,6 +303,14 @@ class CacheDatabaseLockTest extends TestCase
         $lock->forceRelease();
     }
 
+    public function testDatabaseLockRejectsZeroDefaultTimeout(): void
+    {
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+
+        $this->expectException(InvalidArgumentException::class);
+        new DatabaseLock($resolver, null, 'key', 'cache_locks', 0, defaultTimeoutInSeconds: 0);
+    }
+
     public function testLockWithDefaultTimeout(): void
     {
         CarbonImmutable::setTestNow($now = CarbonImmutable::now()->startOfSecond());

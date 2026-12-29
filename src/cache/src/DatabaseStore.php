@@ -114,7 +114,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         string $prefix = '',
         string $lockTable = self::DEFAULT_LOCK_TABLE,
         array $lockLottery = [2, 100],
-        int $defaultLockTimeoutInSeconds = 86400,
+        int $defaultLockTimeoutInSeconds = DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
         array|bool|null $serializableClasses = null,
         ?SerializableClassPolicy $serializableClassPolicy = null,
     ) {

@@ -20,6 +20,8 @@ class DatabaseLock extends Lock implements RefreshableLock
 {
     use DetectsConcurrencyErrors;
 
+    public const int DEFAULT_TIMEOUT_SECONDS = 86400;
+
     /**
      * The database connection resolver.
      */
@@ -60,8 +62,12 @@ class DatabaseLock extends Lock implements RefreshableLock
         int $seconds,
         ?string $owner = null,
         ?array $lottery = [2, 100],
-        int $defaultTimeoutInSeconds = 86400
+        int $defaultTimeoutInSeconds = self::DEFAULT_TIMEOUT_SECONDS
     ) {
+        if ($defaultTimeoutInSeconds < 1) {
+            throw new InvalidArgumentException('The database lock timeout must be at least one second.');
+        }
+
         parent::__construct($name, $seconds, $owner);
 
         $this->resolver = $resolver;
@@ -246,9 +252,8 @@ class DatabaseLock extends Lock implements RefreshableLock
     /**
      * Refresh the lock's TTL if still owned by this process.
      *
-     * Database locks are never truly permanent: non-positive acquisition
-     * durations use the default timeout so a crashed process cannot leave an
-     * unreclaimable row. refresh(null) reapplies that acquisition rule.
+     * A zero-second lock uses the default timeout so a crash cannot leave
+     * an unreclaimable row. refresh(null) reapplies that timeout.
      *
      * @throws InvalidArgumentException If an explicit non-positive TTL is provided
      */

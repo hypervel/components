@@ -56,6 +56,10 @@ class DurationLimiter
      */
     public function block(int $timeout, ?callable $callback = null, int $sleep = 750): mixed
     {
+        if ($sleep < 1) {
+            throw new InvalidArgumentException('The polling interval must be at least one millisecond.');
+        }
+
         $deadline = (int) now()->format('Uu') + $timeout * 1_000_000;
 
         while (! $this->acquire()) {

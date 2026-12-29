@@ -269,7 +269,7 @@ class CacheManager implements FactoryContract
             $this->getPrefix($config),
             $config['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE,
             $config['lock_lottery'] ?? [2, 100],
-            $config['lock_timeout'] ?? 86400,
+            $config['lock_timeout'] ?? DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
             serializableClassPolicy: $this->serializableClassPolicy,
         );
 

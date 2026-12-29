@@ -584,6 +584,12 @@ class ConcurrencyLimiterTest extends TestCase
         Sleep::assertNeverSlept();
     }
 
+    public function testFunnelRejectsZeroPollingIntervalEvenWithAFreeSlot(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->repository->funnel('test')->limit(1)->sleep(0)->acquire();
+    }
+
     public function testNegativeSlotLifetimeIsRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);

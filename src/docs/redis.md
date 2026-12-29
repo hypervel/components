@@ -519,7 +519,7 @@ Redis::funnel('reports')
     });
 ```
 
-The `limit` method defines the number of slots. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline for crash recovery. `block()` sets the wait for a free slot. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
+The `limit` method defines the number of slots. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline for crash recovery. For both `funnel()` and `throttle()`, `block()` sets the wait in seconds and `sleep()` sets the retry interval in positive milliseconds. `block(0)` tries once. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
 
 ```php
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
