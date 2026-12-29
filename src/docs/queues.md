@@ -1195,7 +1195,7 @@ In new Hypervel applications, the `database` connection is defined as the defaul
 <a name="delayed-dispatching"></a>
 ### Delayed Dispatching
 
-If you would like to specify that a job should not be immediately available for processing by a queue worker, you may use the `delay` method when dispatching the job. For example, let's specify that a job should not be available for processing until 10 minutes after it has been dispatched:
+Use `delay()` to set when a worker can pick up a job. SQS standard queues and Beanstalkd treat negative delays as zero on dispatch and release. This job waits ten minutes.
 
 ```php
 <?php

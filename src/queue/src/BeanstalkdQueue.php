@@ -22,6 +22,8 @@ use Pheanstalk\Values\TubeName;
 use Pheanstalk\Values\TubeStats;
 use UnitEnum;
 
+use function max;
+
 class BeanstalkdQueue extends Queue
 {
     /**
@@ -243,7 +245,7 @@ class BeanstalkdQueue extends Queue
     {
         $this->pheanstalk->useTube(new TubeName($this->getQueue($queue)));
 
-        return $this->pheanstalk->put($payload, Pheanstalk::DEFAULT_PRIORITY, $this->secondsUntil($delay), $this->timeToRun);
+        return $this->pheanstalk->put($payload, Pheanstalk::DEFAULT_PRIORITY, max(0, $this->secondsUntil($delay)), $this->timeToRun);
     }
 
     /**
