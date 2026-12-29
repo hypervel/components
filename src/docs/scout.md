@@ -83,9 +83,9 @@ class Post extends Model
 <a name="queueing"></a>
 ### Indexing Mode
 
-By default, Hypervel Scout defers indexing during HTTP requests until after the response has been sent to the user. Scout preserves the order of model updates and deletions while draining this work. Outside an active HTTP request, such as in a console command or queue job, Scout performs indexing immediately. This default mode works well for most applications and requires no queue worker or other infrastructure.
+By default, Scout defers HTTP indexing until the request coroutine exits. It processes updates and deletions in order, reports ordinary failures and continues. This is best effort. Cancellation during indexing or error reporting stops the remaining work without replay. Outside HTTP requests, Scout indexes immediately by default.
 
-If you need indexing failures to be persistently tracked and retried, or to wait for a database transaction to commit, you can switch Scout to queue-based indexing by enabling the `queue.enabled` option in your `config/scout.php` configuration file:
+For retries, configure a persistent queue and enable `queue.enabled` in `config/scout.php`. To dispatch only after commit, also set `after_commit` as shown below.
 
 ```php
 'queue' => [
@@ -93,15 +93,13 @@ If you need indexing failures to be persistently tracked and retried, or to wait
 ],
 ```
 
-Once enabled, Scout dispatches indexing as [queued jobs](/docs/{{version}}/queues). The connection and queue those jobs run on are controlled by the `SCOUT_QUEUE_CONNECTION` and `SCOUT_QUEUE_NAME` environment variables, or by setting the `connection` and `queue` values directly under `queue` in `config/scout.php`.
+Set `SCOUT_QUEUE` to enable [queued jobs](/docs/{{version}}/queues). Select the connection and queue with `SCOUT_QUEUE_CONNECTION` and `SCOUT_QUEUE_NAME`, or set `queue.connection` and `queue.queue` in `config/scout.php`.
 
-Of course, if you customize the connection and queue that Scout jobs utilize, you should run a queue worker to process jobs on that connection and queue:
+Run a worker for the configured connection and queue.
 
 ```shell
 php artisan queue:work redis --queue=scout
 ```
-
-Each queue option may also be set via the `SCOUT_QUEUE`, `SCOUT_QUEUE_CONNECTION`, and `SCOUT_QUEUE_NAME` environment variables. If the nested `enabled` option is omitted, Scout keeps its default non-queued mode, deferring work during HTTP requests and running it immediately elsewhere.
 
 #### Transaction-Safe Dispatch
 
@@ -1355,6 +1353,8 @@ If you would like to get the raw search results before they are converted to Elo
 ```php
 $orders = Order::search('Star Trek')->raw();
 ```
+
+To sort on a sortable field, call `orderBy('created_at', 'desc')` before `get()`. The direction accepts `asc` (default) or `desc`, case-insensitively. Any other direction throws `InvalidArgumentException`.
 
 <a name="custom-indexes"></a>
 #### Custom Indexes

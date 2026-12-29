@@ -25,6 +25,7 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
+use InvalidArgumentException;
 
 use function call_user_func;
 use function count;
@@ -281,9 +282,15 @@ class Builder
      */
     public function orderBy(string $column, string $direction = 'asc'): static
     {
+        $direction = strtolower($direction);
+
+        if ($direction !== 'asc' && $direction !== 'desc') {
+            throw new InvalidArgumentException('Order direction must be "asc" or "desc".');
+        }
+
         $this->orders[] = [
             'column' => $column,
-            'direction' => strtolower($direction) === 'asc' ? 'asc' : 'desc',
+            'direction' => $direction,
         ];
 
         return $this;

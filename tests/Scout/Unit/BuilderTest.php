@@ -28,6 +28,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -157,6 +158,18 @@ class BuilderTest extends TestCase
         $builder->orderBy('name', 'ASC');
 
         $this->assertSame([['column' => 'name', 'direction' => 'asc']], $builder->orders);
+    }
+
+    public function testOrderByRejectsInvalidDirection(): void
+    {
+        $builder = new Builder(new SearchableModel, 'query');
+
+        try {
+            $builder->orderBy('name', 'ascending');
+            $this->fail('Expected an invalid sort direction to be rejected.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame([], $builder->orders);
+        }
     }
 
     public function testOrderByDescAddsDescendingOrder(): void
