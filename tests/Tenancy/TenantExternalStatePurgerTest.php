@@ -14,6 +14,8 @@ use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -65,14 +67,17 @@ class TenantExternalStatePurgerTest extends TestCase
             ->returns('tenant:tenant-a:');
 
         $redis = Double::for(RedisFactory::class)->strict();
+        $clients = [];
         foreach (['default', 'analytics'] as $connection) {
+            $clients[] = $client = new FakeRedisClient(scanResults: [['keys' => [], 'iterator' => 0]]);
             $proxy = Double::for(RedisProxy::class)->strict();
             $redis->expects('connection')
                 ->with($connection)
                 ->returns($proxy);
-            $proxy->expects('flushByPattern')
-                ->with('tenant:tenant-a:*')
-                ->returns(1);
+            $proxy->expects('ensureNotQueueing')->returns($proxy);
+            $proxy->expects('withConnection')
+                ->with(Argument::type(Closure::class), false)
+                ->resolves(static fn (Closure $callback): int => $callback((new PhpRedisConnectionStub)->setActiveConnection($client)));
         }
 
         $this->externalState(
@@ -86,6 +91,10 @@ class TenantExternalStatePurgerTest extends TestCase
             ],
             redisConnections: ['default', 'analytics'],
         )->deleteExternalState($tenant);
+
+        foreach ($clients as $client) {
+            $this->assertSame('*tenant:tenant-a:*', $client->getScanCalls()[0]['pattern']);
+        }
     }
 
     /**

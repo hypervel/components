@@ -14,10 +14,7 @@ use Hypervel\Redis\RedisPattern;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\TenancyManager;
 
-use function array_keys;
 use function array_values;
-use function is_string;
-use function str_starts_with;
 
 class TenantCacheStore implements CanFlushLocks, LockProvider, Store
 {
@@ -155,15 +152,7 @@ class TenantCacheStore implements CanFlushLocks, LockProvider, Store
             return true;
         }
 
-        $prefix = $this->tenantPrefix();
-
-        foreach (array_keys($this->store->all(unserialize: false)) as $key) {
-            if (is_string($key) && str_starts_with($key, $prefix)) {
-                $this->store->forget($key);
-            }
-        }
-
-        return true;
+        return $this->store->flushForPrefix($this->tenantPrefix());
     }
 
     /**

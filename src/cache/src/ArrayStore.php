@@ -169,9 +169,20 @@ class ArrayStore extends AbstractArrayStore
     }
 
     /** @internal */
+    public function flushForPrefix(string $prefix): bool
+    {
+        return $this->removeMatchingRecords($this->storageContextKey, $this->getCacheItems(), $prefix);
+    }
+
+    /** @internal */
     public function flushLocksForPrefix(string $prefix): bool
     {
-        $records = $this->getLockRecords();
+        return $this->removeMatchingRecords($this->locksContextKey, $this->getLockRecords(), $prefix);
+    }
+
+    /** @param array<array-key, mixed> $records */
+    private function removeMatchingRecords(string $contextKey, array $records, string $prefix): bool
+    {
         $count = count($records);
 
         foreach ($records as $name => $_) {
@@ -181,7 +192,7 @@ class ArrayStore extends AbstractArrayStore
         }
 
         if (count($records) !== $count) {
-            CoroutineContext::set($this->locksContextKey, $records);
+            CoroutineContext::set($contextKey, $records);
         }
 
         return true;

@@ -1572,6 +1572,8 @@ Redis::zadd($key, $score, $deploymentId);
 The resulting key is `{prefix}:{tenant-uuid}:deploys:queue`, using
 `tenancy.redis.prefix`. Add every Redis connection containing tenant keys to
 `tenancy.redis.purge_connections` so the purge command can remove them.
+Purge also removes slots created by `Redis::funnel(tenant_scoped_key('exports'))`,
+including slots without an expiry.
 
 Named rate limiters automatically include the current tenant. This is combined
 with any scopes registered by your application or other packages. Continue to

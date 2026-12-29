@@ -24,6 +24,12 @@ use function range;
 
 class ConcurrencyLimiter
 {
+    /** @internal */
+    public const string EXPLICIT_HASH_TAG_SLOT_STEM = '_funnel:t:';
+
+    /** @internal */
+    public const string GENERATED_HASH_TAG_SLOT_STEM = '_funnel:{f:';
+
     /**
      * Precomputed slot names. Built once in the constructor.
      *
@@ -69,7 +75,9 @@ class ConcurrencyLimiter
      */
     public static function slotPrefix(string $name): string
     {
-        return RedisConnection::hasHashTag($name) ? '_funnel:t:' . $name . ':' : '_funnel:{f:' . $name . '}:';
+        return RedisConnection::hasHashTag($name)
+            ? self::EXPLICIT_HASH_TAG_SLOT_STEM . $name . ':'
+            : self::GENERATED_HASH_TAG_SLOT_STEM . $name . '}:';
     }
 
     /**
