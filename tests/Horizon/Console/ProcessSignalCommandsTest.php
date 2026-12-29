@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Horizon\Console;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
+use Hypervel\Queue\Queue;
 use Hypervel\Tests\Horizon\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -36,6 +37,62 @@ class ProcessSignalCommandsTest extends TestCase
             ->expectsOutputToContain($message)
             ->doesntExpectOutputToContain('Process:')
             ->assertExitCode(0);
+    }
+
+    public function testStatusMatchesTheExactHostAndSupervisorName(): void
+    {
+        $host = MasterSupervisor::basename();
+        $supervisors = Double::for(SupervisorRepository::class)->strict();
+        $supervisors->expects('all')->returns([
+            (object) ['name' => "{$host}-2-test:mail", 'status' => 'paused'],
+            (object) ['name' => "{$host}-test:priority-mail", 'status' => 'paused'],
+            (object) ['name' => "{$host}-test:mail", 'status' => 'running'],
+        ]);
+        $this->app->instance(SupervisorRepository::class, $supervisors);
+
+        $this->artisan('horizon:supervisor-status', ['name' => 'mail'])
+            ->expectsOutputToContain('mail is running')
+            ->assertExitCode(0);
+    }
+
+    public function testFailedTerminationStillSignalsRemainingLocalMastersAndRestartsWorkers(): void
+    {
+        $host = MasterSupervisor::basename();
+        $masters = Double::for(MasterSupervisorRepository::class)->strict();
+        $masters->expects('all')->returns([
+            (object) ['name' => "{$host}-2-test", 'pid' => 2147483645],
+            (object) ['name' => "{$host}-abcd", 'pid' => 2147483646],
+            (object) ['name' => "{$host}-efgh", 'pid' => 2147483647],
+        ]);
+        $this->app->instance(MasterSupervisorRepository::class, $masters);
+
+        $this->artisan('horizon:terminate')
+            ->doesntExpectOutputToContain('2147483645')
+            ->expectsOutputToContain('FAIL')
+            ->expectsOutputToContain('2147483646')
+            ->expectsOutputToContain('2147483647')
+            ->assertExitCode(1)
+            ->run();
+
+        $this->assertIsInt(cache(Queue::protocol()->restartSignalKey));
+    }
+
+    #[TestWith(['horizon:pause-supervisor'])]
+    #[TestWith(['horizon:continue-supervisor'])]
+    public function testFailedSignalToTheExactSupervisorFailsTheCommand(string $command): void
+    {
+        $host = MasterSupervisor::basename();
+        $supervisors = Double::for(SupervisorRepository::class)->strict();
+        $supervisors->expects('all')->returns([
+            (object) ['name' => "{$host}-2-test:mail", 'pid' => 2147483645],
+            (object) ['name' => "{$host}-test:priority-mail", 'pid' => 2147483646],
+            (object) ['name' => "{$host}-test:mail", 'pid' => 2147483647],
+        ]);
+        $this->app->instance(SupervisorRepository::class, $supervisors);
+
+        $this->artisan($command, ['name' => 'mail'])
+            ->expectsOutputToContain('2147483647')
+            ->assertExitCode(1);
     }
 
     #[TestWith(['horizon:pause-supervisor'])]

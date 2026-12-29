@@ -27,10 +27,15 @@ use function gethostname;
 use function memory_get_usage;
 use function posix_getpid;
 use function sleep;
+use function str_ends_with;
+use function str_starts_with;
+use function strlen;
 
 class MasterSupervisor implements Pausable, Restartable, Terminable
 {
     use ListensForSignals;
+
+    private const int TOKEN_LENGTH = 4;
 
     /**
      * The name of the master supervisor.
@@ -92,10 +97,23 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     public static function name(): string
     {
         if (! static::$token) {
-            static::$token = Str::random(4);
+            static::$token = Str::random(self::TOKEN_LENGTH);
         }
 
         return static::basename() . '-' . static::$token;
+    }
+
+    /**
+     * Match this machine's basename, any master token and the exact supervisor key if supplied.
+     */
+    public static function matchesLocalName(string $name, ?string $supervisor = null): bool
+    {
+        $prefix = static::basename() . '-';
+        $suffix = $supervisor === null ? '' : ':' . $supervisor;
+
+        return strlen($name) === strlen($prefix) + self::TOKEN_LENGTH + strlen($suffix)
+            && str_starts_with($name, $prefix)
+            && str_ends_with($name, $suffix);
     }
 
     /**

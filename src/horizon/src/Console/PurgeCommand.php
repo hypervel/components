@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Horizon\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Horizon\Console\Concerns\SendsProcessSignals;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Contracts\ProcessRepository;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\ProcessInspector;
-use Hypervel\Support\Str;
 
 use function constant;
 use function is_numeric;
-use function posix_get_last_error;
-use function posix_strerror;
 
 class PurgeCommand extends Command
 {
+    use SendsProcessSignals;
+
     /**
      * The name and signature of the console command.
      */
@@ -44,7 +44,7 @@ class PurgeCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(MasterSupervisorRepository $masters): void
+    public function handle(MasterSupervisorRepository $masters): int
     {
         $signal = is_numeric($signal = $this->option('signal'))
                         ? $signal
@@ -52,59 +52,46 @@ class PurgeCommand extends Command
                         : constant($signal);
         $signal = (int) $signal;
 
+        $status = self::SUCCESS;
         foreach ($masters->names() as $master) {
-            if (Str::startsWith($master, MasterSupervisor::basename())) {
-                $this->purge($master, $signal);
+            if (MasterSupervisor::matchesLocalName($master) && ! $this->purge($master, $signal)) {
+                $status = self::FAILURE;
             }
         }
+
+        return $status;
     }
 
-    /**
-     * Purge any orphan processes.
-     */
-    public function purge(string $master, int $signal = SIGTERM): void
+    public function purge(string $master, int $signal = SIGTERM): bool
     {
-        $this->recordOrphans($master, $signal);
+        $orphans = $this->inspector->orphaned();
+        $this->processes->orphaned($master, $orphans);
 
-        $expired = $this->processes->orphanedFor(
-            $master,
-            $this->supervisors->longestActiveTimeout()
-        );
+        if ($orphans !== []) {
+            $this->components->info("Sending signal {$signal} to orphaned processes of [{$master}].");
+        }
 
-        collect($expired)
-            ->whenNotEmpty(fn () => $this->components->info('Sending TERM signal to expired processes of [' . $master . ']'))
-            ->each(function ($processId) use ($master, $signal) {
-                // The ID comes from Redis, so a damaged entry is forgotten without signaling anything.
-                if (ProcessInspector::isProcessId($processId)) {
-                    $this->components->task("Process: {$processId}", fn () => posix_kill((int) $processId, $signal));
-                }
+        $success = true;
+        foreach ($orphans as $processId) {
+            if (! $this->signalProcess((int) $processId, $signal, allowMissing: true)) {
+                $success = false;
+            }
+        }
 
-                $this->processes->forgetOrphans($master, [$processId]);
-            })->whenNotEmpty(fn () => $this->output->writeln(''));
-    }
+        $expired = $this->processes->orphanedFor($master, $this->supervisors->longestActiveTimeout());
+        if ($expired !== []) {
+            $this->components->info("Sending signal {$signal} to expired processes of [{$master}].");
+        }
 
-    /**
-     * Record the orphaned Horizon processes.
-     */
-    protected function recordOrphans(string $master, int $signal): void
-    {
-        $this->processes->orphaned(
-            $master,
-            $orphans = $this->inspector->orphaned()
-        );
+        foreach ($expired as $processId) {
+            // Never signal a process group if the stored ID is damaged.
+            if (ProcessInspector::isProcessId($processId) && ! $this->signalProcess((int) $processId, $signal, allowMissing: true)) {
+                $success = false;
+            }
 
-        collect($orphans)
-            ->whenNotEmpty(fn () => $this->components->info('Sending TERM signal to orphaned processes of [' . $master . ']'))
-            ->each(function ($processId) use ($signal) {
-                $result = true;
+            $this->processes->forgetOrphans($master, [$processId]);
+        }
 
-                $this->components->task("Process: {$processId}", function () use ($processId, $signal, &$result) {
-                    return $result = posix_kill((int) $processId, $signal);
-                });
-
-                if (! $result) {
-                    $this->components->error("Failed to kill orphan process: {$processId} (" . posix_strerror(posix_get_last_error()) . ')');
-                }
-            })->whenNotEmpty(fn () => $this->output->writeln(''));
+        return $success;
     }
 }

@@ -7,9 +7,9 @@ namespace Hypervel\Horizon\Console;
 use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\SupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
-use Hypervel\Support\Str;
+use stdClass;
 
-use function is_null;
+use function array_find;
 
 class SupervisorStatusCommand extends Command
 {
@@ -31,19 +31,19 @@ class SupervisorStatusCommand extends Command
     {
         $name = $this->argument('name');
 
-        $supervisorStatus = optional(collect($supervisors->all())->first(function ($supervisor) use ($name) {
-            return Str::startsWith($supervisor->name, MasterSupervisor::basename())
-                   && Str::endsWith($supervisor->name, $name);
-        }))->status;
+        $supervisorStatus = array_find(
+            $supervisors->all(),
+            static fn (stdClass $supervisor): bool => MasterSupervisor::matchesLocalName($supervisor->name, $name),
+        )?->status;
 
-        if (is_null($supervisorStatus)) {
+        if ($supervisorStatus === null) {
             $this->components->error('Unable to find a supervisor with this name.');
 
-            return 1;
+            return self::FAILURE;
         }
 
         $this->components->info("{$name} is {$supervisorStatus}");
 
-        return 0;
+        return self::SUCCESS;
     }
 }
