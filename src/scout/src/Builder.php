@@ -30,6 +30,8 @@ use InvalidArgumentException;
 use function call_user_func;
 use function func_num_args;
 use function in_array;
+use function is_array;
+use function is_finite;
 use function max;
 use function strtolower;
 use function trim;
@@ -192,6 +194,10 @@ class Builder
             throw new InvalidArgumentException('Scout filter operator must be =, !=, <, <=, > or >=.');
         } elseif ($value === null && $operator !== '=' && $operator !== '!=') {
             throw new InvalidArgumentException('Only = and != can compare a Scout field with null.');
+        }
+
+        if (is_array($value)) {
+            throw new InvalidArgumentException('Use whereIn() for a list of values or options() for an engine expression.');
         }
 
         $this->wheres[] = [
@@ -359,6 +365,8 @@ class Builder
             throw new ScoutException('Semantic searches require a non-empty query.');
         }
 
+        $this->validateMinimumSimilarity($minSimilarity);
+
         $this->semanticSearch = true;
         $this->minimumSimilarity = $minSimilarity;
         $this->hybridSearch = null;
@@ -380,9 +388,11 @@ class Builder
             throw new ScoutException('Hybrid searches require a non-empty query.');
         }
 
-        if ($textWeight <= 0 || $semanticWeight <= 0) {
-            throw new ScoutException('Hybrid search weights must be positive numbers.');
+        if (! is_finite($textWeight) || ! is_finite($semanticWeight) || $textWeight <= 0 || $semanticWeight <= 0) {
+            throw new ScoutException('Hybrid search weights must be finite positive numbers.');
         }
+
+        $this->validateMinimumSimilarity($minSimilarity);
 
         $this->semanticSearch = false;
         $this->minimumSimilarity = $minSimilarity;
@@ -393,6 +403,13 @@ class Builder
         ];
 
         return $this;
+    }
+
+    private function validateMinimumSimilarity(float|int|null $similarity): void
+    {
+        if ($similarity !== null && (! is_finite($similarity) || $similarity < 0 || $similarity > 1)) {
+            throw new ScoutException('The minimum similarity must be between 0 and 1.');
+        }
     }
 
     /**
@@ -491,10 +508,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): PaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -545,10 +561,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): LengthAwarePaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -598,10 +613,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): LengthAwarePaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -645,10 +659,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): PaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -681,6 +694,17 @@ class Builder
         ])->hasMorePagesWhen(
             ($perPage * $page) < $engine->getTotalCount($results)
         )->appends('query', $this->query);
+    }
+
+    private function resolvePerPage(?int $perPage): int
+    {
+        $perPage = $perPage ?: $this->model->getPerPage();
+
+        if ($perPage < 1) {
+            throw new InvalidArgumentException('Scout pagination requires a positive page size.');
+        }
+
+        return $perPage;
     }
 
     /**

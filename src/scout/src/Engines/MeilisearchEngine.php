@@ -19,6 +19,7 @@ use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
+use Hypervel\Scout\Engines\Concerns\CompilesSearchFilters;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\ScopedSearchKey;
@@ -77,6 +78,8 @@ use function trim;
  */
 class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch, UpdatesIndexSettings
 {
+    use CompilesSearchFilters;
+
     protected const int TASK_TIMEOUT_IN_MS = 500_000;
 
     private const int INITIAL_POLL_DELAY_US = 100_000;
@@ -363,6 +366,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
         $filters = [];
 
         foreach ($builder->wheres as ['field' => $field, 'operator' => $operator, 'value' => $value]) {
+            $this->validateFieldName($field);
             $filters[] = $value === null
                 ? $field . ($operator === '!=' ? ' IS NOT NULL' : ' IS NULL')
                 : $field . $operator . $this->formatFilterValue($value);
@@ -370,6 +374,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
         foreach (['IN' => $builder->whereIns, 'NOT IN' => $builder->whereNotIns] as $operator => $clauses) {
             foreach ($clauses as ['field' => $field, 'values' => $values]) {
+                $this->validateFieldName($field);
                 $filters[] = $field . ' ' . $operator . ' [' . implode(', ', array_map($this->formatFilterValue(...), $values)) . ']';
             }
         }
@@ -415,22 +420,6 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
         return is_array($applicationFilters)
             ? [...$applicationFilters, $builderFilters]
             : "({$applicationFilters}) AND ({$builderFilters})";
-    }
-
-    /**
-     * Get the sort array for the query.
-     *
-     * @param Builder<*> $builder
-     * @return array<string>
-     */
-    protected function buildSortFromOrderByClauses(Builder $builder): array
-    {
-        $sort = [];
-        foreach ($builder->orders as $order) {
-            $sort[] = $order['column'] . ':' . $order['direction'];
-        }
-
-        return $sort;
     }
 
     /**
@@ -886,6 +875,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
             );
         }
 
+        $this->validateFieldName($filterField);
         $filter = sprintf('%s = "%s"', $filterField, addcslashes($filterValue, '"\\'));
         $rules = [];
 

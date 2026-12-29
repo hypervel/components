@@ -1238,7 +1238,7 @@ The optional `force` argument is passed to any registered [model-flush guard](#c
 Order::removeAllFromSearch(force: true);
 ```
 
-Meilisearch and Typesense can delete only the documents matched by a Scout builder:
+Meilisearch and Typesense delete every document matching the filters. Search text, semantic similarity and result limits do not narrow a deletion.
 
 ```php
 use App\Models\Order;
@@ -1257,7 +1257,9 @@ $engine->deleteByFilter($builder);
 
 Filtered deletion refuses an empty filter. It uses an explicit `within` index when provided and otherwise targets the model's writable `indexableAs` index. A missing target index is a successful no-op. The method returns only after the engine reports completion; SDK timeout and transport exceptions are not hidden.
 
-Typesense deletes synchronously. Scout waits for Meilisearch to confirm filtered deletion and needs `tasks.get`. Allow up to 500 seconds for polling. Run large deletions in a queued job or console command.
+Typesense deletes synchronously. Prefix filters can delete the wrong documents on Typesense 30.1 and 30.2. For deletion, Scout rejects `*` in raw `filter_by` expressions except for complete `id:*` or `id:=*` clauses, including in joins. Use `where()` for an exact value with an interior asterisk.
+
+Scout waits for Meilisearch to confirm filtered deletion and needs `tasks.get`. Allow up to 500 seconds for polling. Run large deletions in a queued job or console command.
 
 <a name="pausing-indexing"></a>
 ### Pausing Indexing
@@ -1382,7 +1384,10 @@ use App\Models\Order;
 $orders = Order::search('Star Trek')->where('user_id', 1)->get();
 ```
 
-`where()` accepts only `=`, `!=`, `<`, `>`, `>=` and `<=`. For null checks, use `=` or `!=`. Typesense does not accept null filter values. Meilisearch and Typesense reject non-finite floats.
+`where()` compares one value using `=`, `!=`, `<`, `>`, `>=` or `<=`. Use `=` or `!=` for null checks and `whereIn()` or `whereNotIn()` for lists.
+
+- **Meilisearch and Typesense** accept one field name or dotted path per filter or sort. Use letters, numbers, underscores and hyphens in each segment. Filter values can be scalars, backed enums or stringable objects. Floats must be finite.
+- **Typesense** requires numbers or numeric strings for ordering comparisons. It rejects null, empty or blank strings, backticks, trailing `*` and strings enclosed in double quotes. Index settings determine how punctuation and spaces affect matches. Use [raw filters](#combining-raw-and-builder-filters) for expressions.
 
 ```php
 Order::search('Star Trek')
@@ -1428,7 +1433,7 @@ Order::search('Star Trek')
     ->get();
 ```
 
-Use `filter` for Meilisearch and `filter_by` for Typesense. Scout appends its conditions as an outer AND term to a Meilisearch filter array. Search callbacks receive the combined options.
+Use `filter` for Meilisearch. Scout appends its conditions as an outer AND term to a Meilisearch filter array. For Typesense prefix, range or geo expressions, use `options(['filter_by' => $expression])`. Build expressions from trusted input. Search callbacks receive the combined options.
 
 <a name="customizing-the-eloquent-results-query"></a>
 #### Customizing the Eloquent Results Query
@@ -1476,7 +1481,7 @@ $articles = Article::search('staying cool in the summer')
     ->get();
 ```
 
-Set the minimum similarity threshold between `0` and `1`:
+Both `semantic()` and `hybrid()` accept a finite `minSimilarity` from `0` to `1` inclusive. The database engine defaults to `0.6`.
 
 ```php
 $articles = Article::search('renewable energy storage')
@@ -1484,7 +1489,7 @@ $articles = Article::search('renewable energy storage')
     ->get();
 ```
 
-To combine full-text and semantic search, use the `hybrid` method. Its first two arguments control the relative weights of text and semantic results:
+Use `hybrid()` to combine full-text and semantic results. Both weights must be finite and positive.
 
 ```php
 $articles = Article::search('renewable energy storage')
@@ -1499,7 +1504,7 @@ Engines without semantic search support throw a `NotSupportedException` for sema
 
 Meilisearch, Typesense and the collection engine use the search hit count for totals and page links. A deleted or hidden row can shorten a page without changing that count. Apply visibility rules in the search itself. External indexes cannot infer Eloquent global scopes.
 
-In addition to retrieving a collection of models, you may paginate your search results using the `paginate` method. This method will return a `Hypervel\Pagination\LengthAwarePaginator` instance just as if you had [paginated a traditional Eloquent query](/docs/{{version}}/pagination):
+Pass a positive page size. Omitting it or passing `null` or `0` uses the model's default, which must also be positive. `paginate()` returns a [length-aware paginator](/docs/{{version}}/pagination).
 
 ```php
 use App\Models\Order;

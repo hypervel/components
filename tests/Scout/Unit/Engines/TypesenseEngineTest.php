@@ -22,6 +22,7 @@ use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\Scout;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
@@ -33,6 +34,7 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use Throwable;
 use Typesense\ApiCall;
@@ -116,110 +118,86 @@ class TypesenseEngineTest extends TestCase
 
     public function testFilterValuesWithSpecialCharactersAreQuoted(): void
     {
-        $engine = $this->createEngine();
-
+        $expression = 'name:=New* && price:=[10..100] && location:(48.85, 2.34, 5 km)';
         $builder = (new Builder(new TypesenseLifecycleModel, 'test'))
+            ->options(['filter_by' => $expression])
             ->where('band', 'Rock || Roll')
-            ->where('company', '!=', 'Acme (UK)')
-            ->where('title', 'It`s R&&D')
-            ->where('name', 'New*')
-            ->where('price', '[10..100]')
-            ->where('location', ['(48.85, 2.34, 5 km)'])
-            ->where('status', ['Rock || Roll'])
+            ->where('company', '!=', Str::of('Acme (UK)'))
+            ->where('title', '[10..100]')
             ->whereIn('company', ['Laravel', 'Acme (UK)', 'Acme, Inc'])
             ->whereNotIn('band', ['Rock || Roll']);
 
-        $result = $this->invokeMethod($engine, 'filters', [$builder]);
+        $parameters = $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
 
         $this->assertSame(
-            'band:=[`Rock || Roll`] && company:!=[`Acme (UK)`] && title:=`Its R&&D` && name:=New* && price:=[10..100] && location:(48.85, 2.34, 5 km)'
-            . ' && status:`Rock || Roll` && company:=[Laravel, `Acme (UK)`, `Acme, Inc`] && band:!=[`Rock || Roll`]',
-            $result
+            "({$expression}) && " . '(band:=[`Rock || Roll`] && company:!=[`Acme (UK)`] && title:=[`[10..100]`]'
+            . ' && company:=[Laravel, `Acme (UK)`, `Acme, Inc`] && band:!=[`Rock || Roll`])',
+            $parameters['filter_by']
         );
     }
 
-    public function testParseFilterValueMethod(): void
+    public function testFilterValuesRetainTheirScalarRepresentations(): void
     {
-        $engine = $this->createEngine();
+        $builder = (new Builder(new TypesenseLifecycleModel, 'test'))
+            ->where('age', 25)
+            ->where('score', '>=', '3.14')
+            ->where('status', '!=', 'inactive')
+            ->where('catégorie.book-type', TypesenseStringCategory::Books)
+            ->whereIn('id', [1, 2, 3])
+            ->whereIn('flags', [true, false])
+            ->whereIn('price', [3.14, 12345678901234.5])
+            ->whereIn('options', [TypesenseStringCategory::Electronics, TypesenseIntegerPriority::Low])
+            ->whereNotIn('priority', [TypesenseIntegerPriority::High])
+            ->orderBy('name')
+            ->orderByDesc('created_at');
 
-        $this->assertEquals('true', $this->invokeMethod($engine, 'parseFilterValue', [true]));
-        $this->assertEquals('false', $this->invokeMethod($engine, 'parseFilterValue', [false]));
-        $this->assertEquals(25, $this->invokeMethod($engine, 'parseFilterValue', [25]));
-        $this->assertSame('3.14', $this->invokeMethod($engine, 'parseFilterValue', [3.14]));
-        $this->assertSame('12345678901234.5', $this->invokeMethod($engine, 'parseFilterValue', [12345678901234.5]));
-        $this->assertEquals('test', $this->invokeMethod($engine, 'parseFilterValue', ['test']));
-        $this->assertEquals('books', $this->invokeMethod($engine, 'parseFilterValue', [TypesenseStringCategory::Books]));
-        $this->assertEquals(1, $this->invokeMethod($engine, 'parseFilterValue', [TypesenseIntegerPriority::High]));
-        $this->assertEquals(
-            ['electronics', 2],
-            $this->invokeMethod($engine, 'parseFilterValue', [[TypesenseStringCategory::Electronics, TypesenseIntegerPriority::Low]])
+        $parameters = $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
+
+        $this->assertSame(
+            'age:=25 && score:>=3.14 && status:!=inactive && catégorie.book-type:=books && id:=[1, 2, 3]'
+            . ' && flags:=[true, false] && price:=[3.14, 12345678901234.5] && options:=[electronics, 2] && priority:!=[1]',
+            $parameters['filter_by']
         );
+        $this->assertSame('name:asc,created_at:desc', $parameters['sort_by']);
     }
 
-    public function testParseWhereFilterMethod(): void
+    #[TestWith(['='])]
+    #[TestWith(['!='])]
+    public function testComparisonsRejectLiteralBackticks(string $operator): void
     {
-        $engine = $this->createEngine();
-
-        $this->assertEquals('status:=active', $this->invokeMethod($engine, 'parseWhereFilter', ['active', 'status']));
-        $this->assertEquals('age:=25', $this->invokeMethod($engine, 'parseWhereFilter', [25, 'age']));
-        $this->assertEquals('age:>=25', $this->invokeMethod($engine, 'parseWhereFilter', [25, 'age', '>=']));
-        $this->assertEquals('status:!=inactive', $this->invokeMethod($engine, 'parseWhereFilter', ['inactive', 'status', '!=']));
-        $this->assertEquals('tags:tag1tag2tag3', $this->invokeMethod($engine, 'parseWhereFilter', [['tag1', 'tag2', 'tag3'], 'tags']));
-        $this->assertEquals('status:!=inactive', $this->invokeMethod($engine, 'parseWhereFilter', [['inactive'], 'status', '!=']));
-    }
-
-    #[DataProvider('unsupportedOperatorValues')]
-    public function testParseWhereFilterRejectsUnsupportedOperators(array|string $value): void
-    {
-        $engine = $this->createEngine();
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->where('body', $operator, 'A`B`C');
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Unsupported Typesense filter operator [LIKE].');
 
-        $this->invokeMethod($engine, 'parseWhereFilter', [$value, 'status', 'LIKE']);
+        $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
     }
 
-    public static function unsupportedOperatorValues(): array
+    #[DataProvider('unrepresentableFilterValues')]
+    public function testDeleteByFilterRejectsUnrepresentableValues(string $value): void
     {
-        return [
-            'scalar' => ['active'],
-            'array' => [['active']],
-        ];
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->whereNotIn('title', [$value]);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->createPartialEngineWithConfig()->deleteByFilter($builder);
     }
 
-    public function testParseWhereInFilterMethod(): void
+    public function testOrderingRequiresANumericValue(): void
     {
-        $engine = $this->createEngine();
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->where('price', '>', 'free');
 
-        $this->assertEquals(
-            'category:=[electronics, books]',
-            $this->invokeMethod($engine, 'parseWhereInFilter', [['electronics', 'books'], 'category'])
-        );
-        $this->assertEquals('id:=[1, 2, 3]', $this->invokeMethod($engine, 'parseWhereInFilter', [[1, 2, 3], 'id']));
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
     }
 
-    public function testParseWhereNotInFilterMethod(): void
+    public function testSortRequiresASingleField(): void
     {
-        $engine = $this->createEngine();
+        $builder = (new Builder(new TypesenseLifecycleModel, ''))->orderBy('price,ranking');
 
-        $this->assertEquals(
-            'brand:!=[apple, samsung]',
-            $this->invokeMethod($engine, 'parseWhereNotInFilter', [['apple', 'samsung'], 'brand'])
-        );
-    }
+        $this->expectException(InvalidArgumentException::class);
 
-    public function testParseOrderByMethod(): void
-    {
-        $engine = $this->createEngine();
-
-        $orders = [
-            ['column' => 'name', 'direction' => 'asc'],
-            ['column' => 'created_at', 'direction' => 'desc'],
-        ];
-
-        $result = $this->invokeMethod($engine, 'parseOrderBy', [$orders]);
-
-        $this->assertEquals('name:asc,created_at:desc', $result);
+        $this->createPartialEngineWithConfig()->buildSearchParameters($builder, 1, 10);
     }
 
     public function testMapIdsMethod(): void
@@ -794,7 +772,7 @@ class TypesenseEngineTest extends TestCase
         $client->expects('getCollections')->returns($collections);
 
         $model = new TypesenseLifecycleModel;
-        $model->searchParameters = ['filter_by' => 'from_model:=true'];
+        $model->searchParameters = ['filter_by' => 'name:=Old*'];
         $builder = (new Builder($model, ''))
             ->options(['filter_by' => 'status:=active || status:=trial']);
         $runner = new EngineOperationRunner;
@@ -854,6 +832,28 @@ class TypesenseEngineTest extends TestCase
         $builder = (new Builder($model, ''))->where('tenant_id', 42);
 
         $this->createPartialEngineWithConfig($client)->deleteByFilter($builder);
+    }
+
+    #[TestWith(['title:!=Tar*', true])]
+    #[TestWith(['id:* && title:=Tar *'])]
+    #[TestWith(['title:=Tar:*'])]
+    #[TestWith(['title:="Tar*"'])]
+    #[TestWith(['title:=[`Tar=*`]'])]
+    public function testDeleteByFilterRejectsRawPrefixesBeforeIo(string $filter, bool $fromModel = false): void
+    {
+        $model = new TypesenseLifecycleModel;
+        $builder = (new Builder($model, ''))->where('account_id', 42);
+
+        if ($fromModel) {
+            $model->searchParameters = ['filter_by' => $filter];
+        } else {
+            $builder->options(['filter_by' => $filter]);
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('prefix');
+
+        $this->createEngine()->deleteByFilter($builder);
     }
 
     public function testDeleteByFilterRejectsNonFiniteComparisons(): void
@@ -1684,35 +1684,17 @@ class TypesenseEngineTest extends TestCase
         $engine->buildSearchParameters($builder, 1, 10);
     }
 
-    /**
-     * @param array<string, mixed> $options
-     */
-    #[DataProvider('invalidSemanticSearchVectors')]
-    public function testSemanticSearchRejectsInvalidVectorQueries(array $options, float $minSimilarity, string $message): void
+    public function testSemanticSearchRejectsAnEmptyVector(): void
     {
         $engine = $this->createSemanticEngine(['attribute' => 'embedding', 'dimensions' => 2]);
-
         $builder = (new Builder(new SearchableModelWithPrecomputedEmbedding, 'conceptual query'))
-            ->options($options)
-            ->semantic($minSimilarity);
+            ->options(['vector' => []])
+            ->semantic(0.5);
 
         $this->expectException(ScoutException::class);
-        $this->expectExceptionMessageIs($message);
+        $this->expectExceptionMessageIs('The Typesense query [vector] must be a non-empty embedding array.');
 
         $engine->buildSearchParameters($builder, 1, 10);
-    }
-
-    /**
-     * Provide semantic search vectors and similarities Typesense rejects.
-     *
-     * @return array<string, array{array<string, mixed>, float, string}>
-     */
-    public static function invalidSemanticSearchVectors(): array
-    {
-        return [
-            'empty query vector' => [['vector' => []], 0.5, 'The Typesense query [vector] must be a non-empty embedding array.'],
-            'similarity above one' => [['vector' => [0.1, 0.2]], 1.5, 'The minimum similarity must be between 0 and 1.'],
-        ];
     }
 
     public function testSemanticSearchRequiresEmbeddingSettings(): void
@@ -1752,9 +1734,9 @@ class TypesenseEngineTest extends TestCase
         $engine = $this->createPartialEngineWithConfig($client);
 
         $model = new TypesenseLifecycleModel;
-        $model->searchParameters = ['filter_by' => 'published:=true'];
+        $model->searchParameters = ['filter_by' => 'id:* || $Customers(id:=*)'];
 
-        $ordinaryBuilder = (new Builder($model, ''))->where('account_id', 42);
+        $ordinaryBuilder = (new Builder($model, 'article'))->semantic()->where('code', 'A*B');
         $engine->deleteByFilter($ordinaryBuilder);
 
         $explicitBuilder = (new Builder($model, ''))->where('account_id', 42);
@@ -1762,7 +1744,7 @@ class TypesenseEngineTest extends TestCase
         $engine->deleteByFilter($explicitBuilder);
 
         $this->assertSame([
-            '(published:=true) && (account_id:=42)',
+            '(id:* || $Customers(id:=*)) && (code:=[`A*B`])',
             'account_id:=42',
         ], $sentFilters);
     }
@@ -1816,7 +1798,7 @@ class TypesenseEngineTest extends TestCase
         ];
     }
 
-    #[DataProvider('unsafeScopedSearchKeyValues')]
+    #[DataProvider('unrepresentableFilterValues')]
     public function testScopedSearchKeyRejectsUnrepresentableFilterValues(string $value): void
     {
         $engine = new TypesenseEngine(
@@ -1836,11 +1818,11 @@ class TypesenseEngineTest extends TestCase
     }
 
     /**
-     * Provide scoped-key values Typesense cannot represent as one exact literal.
+     * Provide values Typesense cannot represent as one exact literal.
      *
      * @return array<string, array{string}>
      */
-    public static function unsafeScopedSearchKeyValues(): array
+    public static function unrepresentableFilterValues(): array
     {
         return [
             'empty' => [''],

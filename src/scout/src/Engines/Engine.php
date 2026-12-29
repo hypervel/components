@@ -14,10 +14,6 @@ use Hypervel\Scout\EngineOperationRunner;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Support\Number;
-use InvalidArgumentException;
-
-use function is_finite;
 
 /**
  * Abstract base class for search engine implementations.
@@ -119,15 +115,6 @@ abstract class Engine
      * Delete a search index.
      */
     abstract public function deleteIndex(string $name): mixed;
-
-    protected function formatFilterFloat(float $value): string
-    {
-        if (! is_finite($value)) {
-            throw new InvalidArgumentException('Meilisearch and Typesense filters require finite floats.');
-        }
-
-        return Number::toString($value);
-    }
 
     /**
      * Get the import concurrency allowed for the given model.

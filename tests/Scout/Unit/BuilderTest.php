@@ -32,6 +32,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class BuilderTest extends TestCase
 {
@@ -91,12 +92,15 @@ class BuilderTest extends TestCase
         ], $builder->wheres);
     }
 
-    public function testUnsupportedComparisonOperatorIsRejected(): void
+    #[TestWith(['<>', 1])]
+    #[TestWith(['LIKE', 'active'])]
+    #[TestWith(['LIKE', ['active']])]
+    public function testUnsupportedComparisonOperatorIsRejected(string $operator, mixed $value): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Scout filter operator must be =, !=, <, <=, > or >=.');
 
-        (new Builder(new SearchableModel, ''))->where('ranking', '<>', 1);
+        (new Builder(new SearchableModel, ''))->where('ranking', $operator, $value);
     }
 
     public function testWhereRejectsOrderingAgainstNull(): void
@@ -104,6 +108,16 @@ class BuilderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         (new Builder(new SearchableModel, ''))->where('archived_at', '>', null);
+    }
+
+    public function testWhereRejectsArrayValues(): void
+    {
+        $builder = new Builder(new SearchableModel, '');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('whereIn()');
+
+        $builder->where('status', ['draft', 'published']);
     }
 
     public function testWhereInAddsConstraint(): void
@@ -367,12 +381,30 @@ class BuilderTest extends TestCase
         }
     }
 
-    public function testHybridSearchRequiresPositiveWeights(): void
+    #[TestWith([1, 0])]
+    #[TestWith([NAN, 1])]
+    #[TestWith([1, INF])]
+    public function testHybridSearchRequiresPositiveWeights(float|int $text, float|int $semantic): void
     {
         $this->expectException(ScoutException::class);
         $this->expectExceptionMessageIsOrContains('positive numbers');
 
-        (new Builder(Double::for(Model::class)->strict(), 'query'))->hybrid(1, 0);
+        (new Builder(new SearchableModel, 'query'))->hybrid($text, $semantic);
+    }
+
+    public function testSemanticSearchRejectsSimilarityAboveOne(): void
+    {
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIs('The minimum similarity must be between 0 and 1.');
+
+        (new Builder(new SearchableModel, 'query'))->semantic(1.5);
+    }
+
+    public function testHybridSearchRejectsNanSimilarity(): void
+    {
+        $this->expectException(ScoutException::class);
+
+        (new Builder(new SearchableModel, 'query'))->hybrid(minSimilarity: NAN);
     }
 
     public function testUnsupportedEnginesRejectSemanticSearch(): void
@@ -937,6 +969,25 @@ class BuilderTest extends TestCase
         $this->assertNotSame($lengthAware, $lengthAwareRaw);
         $this->assertSame(15, $lengthAware->perPage());
         $this->assertSame(15, $lengthAwareRaw->perPage());
+    }
+
+    public function testNegativePageSizeFailsBeforeResolvingTheEngine(): void
+    {
+        $builder = new Builder(Double::for(SearchableModel::class)->strict(), 'query');
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $builder->paginate(-5);
+    }
+
+    public function testPaginationRejectsAnInvalidModelDefault(): void
+    {
+        $model = Double::for(SearchableModel::class)->strict();
+        $model->expects('getPerPage')->returns(0);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        (new Builder($model, 'query'))->simplePaginateRaw();
     }
 
     public function testPublicPaginationBoundariesClampInvalidPagesBeforeEngineDispatch(): void

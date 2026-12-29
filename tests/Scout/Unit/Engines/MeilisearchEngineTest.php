@@ -1116,6 +1116,17 @@ class MeilisearchEngineTest extends TestCase
         (new MeilisearchEngine($client))->deleteByFilter($builder);
     }
 
+    public function testDeleteByFilterRejectsAListWithoutASingleFieldName(): void
+    {
+        $engine = new MeilisearchEngine(Double::for(Client::class)->strict());
+        $builder = (new Builder(new MeilisearchTestSearchableModel, ''))->within('products')->whereIn('unit price', [10]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('field name');
+
+        $engine->deleteByFilter($builder);
+    }
+
     public function testDeleteByFilterRejectsNonFiniteComparisons(): void
     {
         $engine = new MeilisearchEngine(Double::for(Client::class)->strict());
