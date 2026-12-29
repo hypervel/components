@@ -9,6 +9,7 @@ use DateTime;
 use ErrorException;
 use Exception;
 use Generator;
+use Hypervel\Contracts\Database\ShouldRetryTransaction;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
@@ -999,6 +1000,33 @@ class DatabaseConnectionTest extends TestCase
         $this->assertSame(2, $attempts);
         $this->assertSame(1, $wrappedExceptions);
         $this->assertSame(0, $connection->transactionLevel());
+    }
+
+    public function testMarkedExceptionsShareTheOuterTransactionAttemptLimitWithDeadlocks(): void
+    {
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $conflict = new class extends RuntimeException implements ShouldRetryTransaction {};
+        $outer = $inner = 0;
+
+        try {
+            $connection->transaction(function () use ($connection, $conflict, &$outer, &$inner): void {
+                ++$outer;
+                $connection->transaction(static function () use ($conflict, &$inner): never {
+                    if (++$inner === 2) {
+                        throw new PDOException('Deadlock found when trying to get lock');
+                    }
+
+                    throw $conflict;
+                }, 3);
+            }, 3);
+            $this->fail('Expected the last snapshot conflict to propagate.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($conflict, $exception);
+        }
+
+        $this->assertSame(3, $outer);
+        $this->assertSame($outer, $inner);
+        $this->assertFalse($connection->inTransaction());
     }
 
     public function testTransactionMethodRollsbackAndThrows(): void

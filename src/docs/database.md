@@ -1180,6 +1180,8 @@ DB::transaction(function () {
 }, attempts: 5);
 ```
 
+If your application detects a conflict, such as a record whose version changed after you read it, you may throw an exception that implements `Hypervel\Contracts\Database\ShouldRetryTransaction`. Let it reach the outermost `transaction` call. After rolling back, Hypervel runs the entire closure again if it has attempts left. Read the version inside the closure so each attempt sees a fresh value. Keep side effects such as sending email outside the closure.
+
 PostgreSQL and MariaDB report both an expired lock timeout and a `NOWAIT` lock failure as the same retryable error. Therefore, when a transaction allows multiple attempts, Hypervel may retry either condition on those databases. MySQL reports `NOWAIT` failures separately, and Hypervel does not retry them. Use a single attempt when a `NOWAIT` query must fail immediately without retrying.
 
 <a name="manually-using-transactions"></a>

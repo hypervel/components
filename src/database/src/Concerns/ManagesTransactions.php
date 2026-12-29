@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Concerns;
 
 use Closure;
+use Hypervel\Contracts\Database\ShouldRetryTransaction;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\DeadlockException;
@@ -158,9 +159,10 @@ trait ManagesTransactions
 
         // Only retry after all failed work is closed; a callback may leave manual transaction levels open.
         // Nested deadlocks already passed the driver's policy, which may not recognize our wrapper.
+        // Application conflicts opt into this retry without changing driver error detection.
         if (! $canceled && $cleanedUp
             && $this->transactions === 0
-            && ($e instanceof DeadlockException || $this->causedByConcurrencyError($e))
+            && ($e instanceof DeadlockException || $e instanceof ShouldRetryTransaction || $this->causedByConcurrencyError($e))
             && $currentAttempt < $maxAttempts) {
             return;
         }
