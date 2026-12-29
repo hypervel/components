@@ -513,6 +513,43 @@ class ArtisanCommandTest extends TestCase
         $this->assertSame(4, $selected);
     }
 
+    #[TestWith(['Two', '2', null])]
+    #[TestWith(['2', '2', "Choose from 'Two', 'Four'"])]
+    #[TestWith(['Two', 'Two', "Choose from '2', '4'"])]
+    #[TestWith(['Two', 2, "Choose from '2', '4'"])]
+    public function testSparseChoicesReturnValuesForCommandsAndKeysForPrompts(string $command, string|int $prompt, ?string $error): void
+    {
+        Artisan::command('pick', function () {
+            $options = [2 => 'Two', 4 => 'Four'];
+            $this->choice('Command', $options);
+            $this->components->choice('Prompt', $options);
+        });
+
+        $input = (new ConsoleInput)->answer('Command', $command)->answer('Prompt', $prompt);
+        if ($error === null) {
+            $this->artisan('pick', input: $input)->assertSuccessful();
+            return;
+        }
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains($error);
+        (void) $this->artisan('pick', input: $input);
+    }
+
+    #[TestWith([4])]
+    #[TestWith([[2, '4']])]
+    #[TestWith([['number' => 2]])]
+    public function testMultiselectRequiresAListOfOfferedValues(int|array $answer): void
+    {
+        Artisan::command('numbers', function () {
+            $this->choice('Numbers', [2, 4], multiple: true);
+        });
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('Numbers');
+        (void) $this->artisan('numbers', input: (new ConsoleInput)->choice('Numbers', $answer, [2, 4]));
+    }
+
     public function testConsoleCommandExpectationsDoNotLeakIntoNestedCommands(): void
     {
         $this->registerContainsCommand();

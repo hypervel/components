@@ -51,7 +51,9 @@ $this->artisan('reports:publish', input: $input)
 ```
 
 - Use `confirm()` with an explicit boolean answer for confirmations.
-- `choice()` checks the offered options. Pass `strict: true` to check list order. Supply the selected key for a keyed list or an array of selections for multiselect.
+- Both `answer()` and `choice()` check menu selections. Supply the exact value for a list or the key as a string for a map. Multiselect takes a list of selections, or `[]` for no selection.
+- For sparse integer keys, supply the value for `$this->choice()` and the key as a string for `$this->components->choice()` or Prompts.
+- Use `choice()` to also check the offered options. Pass `strict: true` to check list order. Suggestions allow free text.
 - For search, script two answers with the same label. Use `answer()` for the search text, then `choice()` for the selection and matching options.
 
 ## Observe command events

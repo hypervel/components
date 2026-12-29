@@ -336,7 +336,7 @@ class PromptsAssertionTest extends TestCase
         $this->artisan('test:multiselect', input: $input)
             ->assertLine('You like John, Jane.');
 
-        $input = (new ConsoleInput)->choice('Which names do you like?', ['None'], ['John', 'Jane', 'Sally', 'Jack']);
+        $input = (new ConsoleInput)->choice('Which names do you like?', [], ['John', 'Jane', 'Sally', 'Jack']);
 
         $this->artisan('test:multiselect', input: $input)
             ->assertLine('You like nobody.');

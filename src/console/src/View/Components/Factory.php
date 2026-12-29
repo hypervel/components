@@ -18,7 +18,7 @@ use function ucfirst;
  * @method mixed ask(string $question, ?string $default = null, bool $multiline = false)
  * @method mixed askWithCompletion(string $question, callable|iterable<mixed, string> $choices, ?string $default = null)
  * @method void bulletList(array<int, string> $elements, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
- * @method mixed choice(string $question, array<array-key, string> $choices, mixed $default = null, ?int $attempts = null, bool $multiple = false)
+ * @method mixed choice(string $question, array<array-key, string> $choices, string|int|float|bool|null $default = null, ?int $attempts = null, bool $multiple = false)
  * @method bool confirm(string $question, bool $default = false)
  * @method void info(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)
  * @method void success(string $string, int $verbosity = OutputInterface::VERBOSITY_NORMAL)

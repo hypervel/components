@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Console;
 
 use Hypervel\Console\OutputStyle;
+use Hypervel\Console\PromptChoiceQuestion;
 use Hypervel\Testing\ConsoleInput;
 use Override;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -15,7 +16,17 @@ use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Question\Question;
 
+use function array_any;
 use function array_is_list;
+use function array_key_exists;
+use function array_keys;
+use function array_map;
+use function get_debug_type;
+use function implode;
+use function in_array;
+use function is_scalar;
+use function is_string;
+use function var_export;
 
 /** @internal */
 class FakeOutputStyle extends OutputStyle
@@ -75,6 +86,10 @@ class FakeOutputStyle extends OutputStyle
                     PHPUnit::assertEqualsCanonicalizing($step['choices'], $actual, $message);
                 }
             }
+
+            if ($question instanceof ChoiceQuestion) {
+                $this->assertChoiceAnswer($question, $step['answer']);
+            }
         } catch (AssertionFailedError $failure) {
             // A command may catch the assertion and return normally.
             $this->failure = $failure;
@@ -85,6 +100,33 @@ class FakeOutputStyle extends OutputStyle
         ++$this->position;
 
         return $step['answer'];
+    }
+
+    private function assertChoiceAnswer(ChoiceQuestion $question, mixed $answer): void
+    {
+        if ($question->isMultiselect()) {
+            PHPUnit::assertIsList($answer, 'Question "' . $question->getQuestion() . '" requires a list of selections.');
+        } else {
+            $answer = [$answer];
+        }
+
+        $choices = $question->getChoices();
+        $returnsKeys = $question instanceof PromptChoiceQuestion
+            ? ! array_is_list($choices)
+            : array_any($choices, static fn (mixed $value, int|string $key): bool => is_string($key));
+
+        foreach ($answer as $selection) {
+            $valid = $returnsKeys
+                ? is_string($selection) && array_key_exists($selection, $choices)
+                : in_array($selection, $choices, true);
+
+            if (! $valid) {
+                $options = $returnsKeys ? array_map(strval(...), array_keys($choices)) : $choices;
+                $describe = static fn (mixed $value): string => is_scalar($value) ? var_export($value, true) : get_debug_type($value);
+                PHPUnit::fail('Invalid selection ' . $describe($selection) . ' for "' . $question->getQuestion()
+                    . '". Choose from ' . implode(', ', array_map($describe, $options)) . '.');
+            }
+        }
     }
 
     public function verifyInput(): void
