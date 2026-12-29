@@ -29,6 +29,17 @@ class CallbackEvent extends Event
      */
     protected const string CALLBACK_CONTEXT_KEY_PREFIX = '__console.scheduling_callback.';
 
+    public ?string $description = null {
+        set {
+            $name = $value === '' ? null : $value;
+            if ($name === null && ($this->withoutOverlapping || $this->onOneServer)) {
+                throw new LogicException('A scheduled callback needs a name while locking is enabled.');
+            }
+
+            $this->description = $name;
+        }
+    }
+
     /**
      * The callback to call.
      *
@@ -150,7 +161,7 @@ class CallbackEvent extends Event
     /**
      * Do not allow the event to overlap each other.
      *
-     * The expiration time of the underlying cache lock may be specified in minutes.
+     * @param positive-int $expiresAt lock lifetime in minutes
      *
      * @return $this
      *
@@ -158,7 +169,7 @@ class CallbackEvent extends Event
      */
     public function withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true): static
     {
-        if (! isset($this->description)) {
+        if ($this->description === null) {
             throw new LogicException(
                 "A scheduled event name is required to prevent overlapping. Use the 'name' method before 'withoutOverlapping'."
             );
@@ -176,7 +187,7 @@ class CallbackEvent extends Event
      */
     public function onOneServer(): static
     {
-        if (! isset($this->description)) {
+        if ($this->description === null) {
             throw new LogicException(
                 "A scheduled event name is required to only run on one server. Use the 'name' method before 'onOneServer'."
             );
@@ -190,14 +201,13 @@ class CallbackEvent extends Event
      */
     public function getSummaryForDisplay(): string
     {
-        return $this->displayDescription() ?? (is_string($this->callback) ? $this->callback : 'Callback');
+        return $this->description ?? (is_string($this->callback) ? $this->callback : 'Callback');
     }
 
     public function getSummaryForListing(string $basePath): string
     {
-        $description = $this->displayDescription();
-        if ($description !== null) {
-            return $description;
+        if ($this->description !== null) {
+            return $this->description;
         }
 
         $callback = $this->callback;

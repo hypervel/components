@@ -110,7 +110,7 @@ class ConsoleSchedulingIntegration extends Feature
             ?string $schedule = null
         ) use ($startCheckIn, $finishCheckIn, $monitoredTasks): SchedulingEvent {
             /** @var SchedulingEvent $this */
-            if ($monitorSlug === null && empty($this->command) && empty($this->description)) {
+            if ($monitorSlug === null && ($this->command ?? '') === '' && ($this->description ?? '') === '') {
                 throw new RuntimeException(
                     'The command and description are not set, please set a slug manually for this scheduled command using the `sentryMonitor(\'your-monitor-slug\')` macro.'
                 );
@@ -312,7 +312,7 @@ class ConsoleSchedulingIntegration extends Feature
             }
 
             // Closures without a name have nothing to make a stable slug from
-            if (empty($task->command) && empty($task->description)) {
+            if (($task->command ?? '') === '' && ($task->description ?? '') === '') {
                 continue;
             }
 
@@ -621,8 +621,8 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function makeSlugForScheduled(SchedulingEvent $scheduled): string
     {
-        if (empty($scheduled->command)) {
-            if (! empty($scheduled->description) && class_exists($scheduled->description)) {
+        if (($scheduled->command ?? '') === '') {
+            if (($scheduled->description ?? '') !== '' && class_exists($scheduled->description)) {
                 $generatedSlug = Str::slug(
                     // We reverse the class name to have the class name at the start of the slug instead of at the end (and possibly cut off)
                     implode('_', array_reverse(explode('\\', $scheduled->description)))
@@ -653,7 +653,7 @@ class ConsoleSchedulingIntegration extends Feature
      */
     private function getCommandNameForScheduled(SchedulingEvent $scheduled): ?string
     {
-        if (empty($scheduled->command)) {
+        if (($scheduled->command ?? '') === '') {
             return null;
         }
 

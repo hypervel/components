@@ -85,6 +85,22 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
         $this->assertEquals('custom-slug', $this->getLastCheckIn()->getMonitorSlug());
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testZeroIsAValidNameForAnImplicitSlug(bool $manual): void
+    {
+        $task = $this->getScheduler()->call(static fn () => null)->name('0');
+        if ($manual) {
+            $task->sentryMonitor();
+        }
+
+        $this->startCommand('schedule:run');
+        $task->run($this->app);
+
+        $this->assertSentryCheckInCount(2);
+        $this->assertSame('scheduled_0', $this->getLastCheckIn()->getMonitorSlug());
+    }
+
     public function testUnnamedClosureIsNotMonitored(): void
     {
         $task = $this->getScheduler()->call(function (): void {

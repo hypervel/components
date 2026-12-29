@@ -84,6 +84,25 @@ class CallbackEventTest extends TestCase
         $event->withoutOverlapping();
     }
 
+    public function testEmptyNameCannotEnableOverlapProtection(): void
+    {
+        $event = new CallbackEvent($this->mutex, fn () => true);
+
+        $this->expectException(LogicException::class);
+        $event->name('')->withoutOverlapping();
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testCannotClearTheNameUsedForLocking(bool $singleServer): void
+    {
+        $event = (new CallbackEvent($this->mutex, fn () => true))->name('0');
+        $singleServer ? $event->onOneServer() : $event->withoutOverlapping();
+
+        $this->expectException(LogicException::class);
+        $event->description = $singleServer ? null : '';
+    }
+
     public function testWithoutOverlappingSucceedsWithDescription(): void
     {
         $this->mutex->allows('exists')->returns(false);

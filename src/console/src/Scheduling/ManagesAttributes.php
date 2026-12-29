@@ -65,7 +65,7 @@ trait ManagesAttributes
     public bool $onOneServer = false;
 
     /**
-     * The number of minutes the mutex should be valid.
+     * @var positive-int lock lifetime in minutes
      */
     public protected(set) int $expiresAt = 1440;
 
@@ -143,7 +143,7 @@ trait ManagesAttributes
     /**
      * Do not allow the event to overlap each other.
      *
-     * The expiration time of the underlying cache lock may be specified in minutes.
+     * @param positive-int $expiresAt lock lifetime in minutes
      *
      * @return $this
      */

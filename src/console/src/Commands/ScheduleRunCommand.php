@@ -328,7 +328,12 @@ class ScheduleRunCommand extends Command
             } elseif (! $event->filtersPass($this->hypervel)) {
                 $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::ConditionNotMet);
             } elseif ($event->hasOverlapLock()) {
+                $this->eventsRan = true;
                 $this->dispatchTaskSkipped($event, ScheduledTaskSkipReason::Overlapping);
+
+                if ($this->output->isVerbose()) {
+                    $this->components->info(sprintf('Skipping [%s] because its overlap lock is held.', $event->getSummaryForDisplay()));
+                }
             } else {
                 $this->runScheduledEvent($event, $startedAt);
                 $this->eventsRan = true;

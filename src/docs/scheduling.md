@@ -367,7 +367,7 @@ Schedule::command('emails:send')->withoutOverlapping(10);
 
 Set the expiry longer than the longest expected run. After expiry another run can start. Each run releases only its own lock. Use `schedule:clear-cache` only when no tasks are running. It forcibly clears overlap locks, including those held by active tasks.
 
-Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Scheduled callbacks still need a [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`.
+Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
 
 `withoutOverlapping()` and `onOneServer()` require a [cache store](/docs/{{version}}/cache) with atomic locks. Set `SCHEDULE_CACHE_STORE` or leave it unset to use the default store. On one host, use the `file` store or point the `database` store at a shared SQLite file. `array` is local to one coroutine and `null` provides no exclusion.
 
@@ -793,7 +793,7 @@ Hypervel dispatches a variety of [events](/docs/{{version}}/events) during the s
 
 </div>
 
-Read `ScheduledTaskSkipped::$reason` as a `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` (`Paused`, `ConditionNotMet`, `Overlapping` or `RanOnAnotherServer`). The scheduler evaluates `when()` and `skip()` before checking the overlap lock. If another run acquires the lock after that check, `ScheduledTaskFinished` reports the skip through `$event->task->wasSkippedDueToOverlapping()`.
+Read `ScheduledTaskSkipped::$reason` as a `Hypervel\Console\Scheduling\ScheduledTaskSkipReason` (`Paused`, `ConditionNotMet`, `Overlapping` or `RanOnAnotherServer`). The scheduler evaluates `when()` and `skip()` before checking the overlap lock. Use `schedule:run -v` to see which tasks skipped because a lock was held. If another run acquires the lock after that check, `ScheduledTaskFinished` reports the skip through `$event->task->wasSkippedDueToOverlapping()`.
 
 The `ScheduledTaskFailed` event's `runtime` property contains the elapsed execution time in seconds, or `null` when the runtime is unavailable. A failure before the task runs, such as an exception thrown by a `ScheduledTaskStarting` listener, dispatches `ScheduledTaskFailed` without a runtime and still stops `schedule:run`.
 

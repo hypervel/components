@@ -71,6 +71,7 @@ use function is_string;
 use function microtime;
 use function spl_object_id;
 use function substr_count;
+use function trim;
 use function usleep;
 
 class ScheduleRunCommandTest extends TestCase
@@ -1269,33 +1270,44 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertSame(['12:34:37', '12:34:42', '12:34:57', '12:35:00', '12:35:06'], $runs);
     }
 
-    public function testSingleServerEventClaimedElsewhereDoesNotReportThatNoCommandsWereReady(): void
+    #[TestWith([false, false, 'Skipping [test:locked] because the command already ran on another server.'])]
+    #[TestWith([true, false, ''])]
+    #[TestWith([true, true, 'Skipping [test:locked] because its overlap lock is held.'])]
+    public function testLockedEventDoesNotReportAnIdleSchedule(bool $overlap, bool $verbose, string $message): void
     {
-        $event = new Event(Double::for(EventMutex::class)->strict(), 'test:single-server');
-        $event->onOneServer();
+        $mutex = Double::for(EventMutex::class)->strict();
+        $event = (new Event($mutex, 'test:locked'))->onOneServer();
 
         $schedule = Double::for(Schedule::class)->strict();
         $schedule->expects('dueEventsAt')
             ->with(Argument::same($this->app), Argument::type(CarbonInterface::class))
             ->returns(new Collection([$event]));
-        $schedule->expects('serverShouldRun')
-            ->with(Argument::same($event), Argument::type(CarbonInterface::class))
-            ->returns(false);
+        if ($overlap) {
+            $event->withoutOverlapping();
+            $mutex->expects('exists')->returns(true);
+        } else {
+            $schedule->expects('serverShouldRun')
+                ->with(Argument::same($event), Argument::type(CarbonInterface::class))
+                ->returns(false);
+        }
 
         $command = $this->makeCommand();
         (new ReflectionProperty($command, 'schedule'))->setValue($command, $schedule);
         $command->setInput(new ArrayInput([], $command->getDefinition()));
         (new ReflectionProperty($command, 'startedAt'))->setValue($command, Date::now());
         $output = $this->captureOutput($command);
+        if ($verbose) {
+            $output->setVerbosity(BufferedOutput::VERBOSITY_VERBOSE);
+        }
 
         (new ReflectionMethod($command, 'runOnce'))->invoke($command);
 
         $display = $output->fetch();
-
-        $this->assertStringContainsString(
-            'Skipping [test:single-server] because the command already ran on another server.',
-            $display,
-        );
+        if ($message === '') {
+            $this->assertSame('', trim($display));
+        } else {
+            $this->assertStringContainsString($message, $display);
+        }
         $this->assertStringNotContainsString('No scheduled commands are ready to run.', $display);
     }
 
