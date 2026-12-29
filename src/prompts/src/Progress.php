@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Prompts;
 
 use Closure;
-use Hyperf\Coroutine\Coroutine;
 use InvalidArgumentException;
 use RuntimeException;
+use Swoole\Coroutine;
 use Throwable;
 
 /**
@@ -205,7 +205,9 @@ class Progress extends Prompt
         }
 
         // Swoole 6.3.1 and later block pcntl_signal() inside coroutines.
-        return ! Coroutine::inCoroutine() || version_compare((string) phpversion('swoole'), '6.3.1', '<');
+        return ! extension_loaded('swoole')
+            || version_compare((string) phpversion('swoole'), '6.3.1', '<')
+            || Coroutine::getCid() < 0;
     }
 
     /**
