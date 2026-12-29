@@ -83,9 +83,9 @@ However, it is possible to encrypt your environment file using Hypervel's built-
 <a name="additional-environment-files"></a>
 #### Additional Environment Files
 
-Before loading your application's environment variables, Hypervel determines if an `APP_ENV` environment variable has been externally provided or if the `--env` CLI argument has been specified. If so, Hypervel will attempt to load an `.env.[APP_ENV]` file if it exists. If it does not exist, the default `.env` file will be loaded.
+At startup, `--env` selects the environment. If you omit it, Hypervel checks the external `APP_ENV` variable. For example, `php artisan serve --env=staging` selects `.env.staging`. If that file is missing, Hypervel uses the configured base file (normally `.env`), even if `APP_ENV` names another environment. External variables still override values in the file.
 
-The `--env` option also applies when starting the application server, for example `php artisan serve --env=staging`.
+Supply a nonblank name with `--env`. The value `0` is a valid name. Arguments after `--` do not select an environment.
 
 <a name="environment-variable-types"></a>
 ### Environment Variable Types
@@ -306,7 +306,7 @@ Or, the key may be provided directly to the command via the `--key` option:
 php artisan env:decrypt --key=3UVsEgGVK36XN82KKeyLFMhvosbZN1aF
 ```
 
-When the `env:decrypt` command is invoked, Hypervel will decrypt the contents of the `.env.encrypted` file and place the decrypted contents in the `.env` file.
+By default, `env:decrypt` restores the selected file under its original name. For example, `.env.staging.encrypted` becomes `.env.staging`. Omit optional arguments to use their defaults. The commands reject missing values for `--env`, `--key`, `--path` and `--filename` so a blank value cannot redirect a write or select another key.
 
 The `--cipher` option may be provided to the `env:decrypt` command in order to use a custom encryption cipher:
 
@@ -418,9 +418,11 @@ To give your application a speed boost, you should cache all of your configurati
 
 You should typically run the `php artisan config:cache` command as part of your production deployment process. The command should not be run during local development as configuration options will frequently need to be changed during the course of your application's development.
 
-Once the configuration has been cached, your application's `.env` file will not be loaded by the framework during requests or Artisan commands; therefore, the `env` function will only return external, system level environment variables.
+With cached configuration, normal requests and Artisan commands skip loading `.env`. The `env()` helper can still read external variables. Call `env()` only in configuration files and [read configuration values](#accessing-configuration-values) elsewhere.
 
-For this reason, you should ensure you are only calling the `env` function from within your application's configuration (`config`) files. You can see many examples of this by examining Hypervel's default configuration files. Configuration values may be accessed from anywhere in your application using the `config` function [described above](#accessing-configuration-values).
+`config:cache` rebuilds from source in a fresh process that reads the selected file again. `route:cache` uses cached configuration when present, so rebuild configuration before routes.
+
+Start `config:cache`, `route:cache`, `optimize` and `doctor` in the target environment. Passing a different `--env` to an in-process call fails because the running application already selected its paths. Start a separate process instead, for example `php artisan optimize --env=staging`.
 
 The `config:clear` command may be used to purge the cached configuration:
 

@@ -7,6 +7,8 @@ namespace Hypervel\Support;
 use Dotenv\Dotenv;
 use Hypervel\Support\Attributes\BootOnly;
 
+use function array_fill_keys;
+
 class DotenvManager
 {
     /**
@@ -32,6 +34,17 @@ class DotenvManager
 
         // @phpstan-ignore return.type (Dotenv's parser rejects empty names)
         return $names;
+    }
+
+    /**
+     * Let a fresh Artisan process load its own file while keeping external overrides.
+     *
+     * @internal
+     * @return array<string, false>
+     */
+    public static function freshProcessEnvironment(): array
+    {
+        return array_fill_keys(self::getLoadedVariableNames(), false);
     }
 
     /**

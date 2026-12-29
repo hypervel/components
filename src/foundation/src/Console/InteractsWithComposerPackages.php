@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
+use Hypervel\Support\DotenvManager;
 use Hypervel\Support\Facades\Process as ProcessFacade;
 use Symfony\Component\Process\Process;
 
@@ -49,7 +50,9 @@ trait InteractsWithComposerPackages
      */
     protected function runInstallationCommand(array $arguments): void
     {
-        $process = ProcessFacade::forever()->path($this->hypervel->basePath());
+        $process = ProcessFacade::forever()
+            ->path($this->hypervel->basePath())
+            ->env(DotenvManager::freshProcessEnvironment());
         $interactive = $this->input->isInteractive() && $process->supportsTty();
         $env = $this->hasOption('env') ? $this->option('env') : null;
 

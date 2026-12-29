@@ -803,6 +803,21 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertSame(0, $exitCode);
     }
 
+    public function testRejectsRepairsForAnotherEnvironmentBeforeApplyingFixes(): void
+    {
+        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
+        config(['doctor-testing.shared-state-fixed' => false]);
+
+        $this->artisan('doctor', [
+            '--only' => ['FixesSharedStateDiagnostic'],
+            '--fix' => true,
+            '--format' => 'agent',
+            '--env' => 'other-environment',
+        ])->expectsOutputToContain('separate process')->assertFailed();
+
+        $this->assertFalse(config('doctor-testing.shared-state-fixed'));
+    }
+
     public function testRejectsFixesWithJsonOutput(): void
     {
         $this->artisan('doctor --only=ApplicationKeyIsSet --fix --format=json')

@@ -18,6 +18,7 @@ use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\Status;
 use Hypervel\Doctor\Support\Configured;
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\Support\Logger;
 use Laravel\AgentDetector\AgentDetector;
@@ -71,6 +72,8 @@ class DoctorCommand extends Command
      */
     public function handle(Doctor $doctor, Repository $config): int
     {
+        EnvironmentDetector::ensureStartupEnvironment($this->input);
+
         try {
             $format = $this->format();
             $failOn = $this->failOn();

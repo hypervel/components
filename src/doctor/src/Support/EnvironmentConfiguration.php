@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Support\DotenvManager;
 use Hypervel\Support\Facades\Process;
-use Symfony\Component\Console\Input\ArgvInput;
 
-use function array_fill_keys;
 use function is_file;
 use function json_decode;
 
@@ -22,12 +21,13 @@ class EnvironmentConfiguration
         $cachePath = app()->getCachedConfigPath();
         $arguments = [PHP_BINARY, 'artisan'];
 
-        if (($input = new ArgvInput)->hasParameterOption('--env')) {
-            $arguments[] = '--env=' . $input->getParameterOption('--env');
+        $environment = EnvironmentDetector::startupEnvironmentOption();
+        if ($environment !== null) {
+            $arguments[] = '--env=' . $environment;
         }
 
         $process = Process::path(base_path())
-            ->env(['APP_CONFIG_CACHE' => $cachePath] + array_fill_keys(DotenvManager::getLoadedVariableNames(), false));
+            ->env(['APP_CONFIG_CACHE' => $cachePath] + DotenvManager::freshProcessEnvironment());
 
         if (is_file($cachePath)
             && ! (clone $process)->forever()->run([...$arguments, 'config:cache'])->successful()) {

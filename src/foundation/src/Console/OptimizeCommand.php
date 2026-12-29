@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Stringable;
@@ -28,6 +29,8 @@ class OptimizeCommand extends Command
      */
     public function handle(): void
     {
+        EnvironmentDetector::ensureStartupEnvironment($this->input);
+
         $this->components->info('Caching framework bootstrap, configuration, and metadata.');
 
         $exceptions = (new Stringable($this->option('except') ?? ''))->explode(',')

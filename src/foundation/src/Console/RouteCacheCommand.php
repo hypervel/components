@@ -7,11 +7,12 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Routing\RouteCollection;
+use Hypervel\Support\DotenvManager;
 use LogicException;
 use RuntimeException;
-use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -56,6 +57,8 @@ class RouteCacheCommand extends Command
      */
     public function handle(): int
     {
+        $environment = EnvironmentDetector::ensureStartupEnvironment($this->input);
+
         // Subprocess branch: invoked internally via --dump-to, not by the user.
         // The app booted against a guaranteed-unused cache path, so the router
         // holds a live RouteCollection loaded from source route definitions.
@@ -71,7 +74,7 @@ class RouteCacheCommand extends Command
             return self::SUCCESS;
         }
 
-        $compiled = $this->getFreshCompiledRoutesFromSubprocess();
+        $compiled = $this->getFreshCompiledRoutesFromSubprocess($environment);
 
         if (($compiled['attributes'] ?? []) === []) {
             $this->components->error("Your application doesn't have any routes.");
@@ -125,7 +128,7 @@ class RouteCacheCommand extends Command
      *
      * @return array<string, mixed>
      */
-    protected function getFreshCompiledRoutesFromSubprocess(): array
+    protected function getFreshCompiledRoutesFromSubprocess(?string $environment): array
     {
         $dumpPath = @tempnam(sys_get_temp_dir(), 'hypervel-routes-');
         $buildPath = null;
@@ -149,8 +152,8 @@ class RouteCacheCommand extends Command
                 '--dump-to=' . $dumpPath,
             ];
 
-            if (($input = new ArgvInput)->hasParameterOption('--env')) {
-                $arguments[] = '--env=' . $input->getParameterOption('--env');
+            if ($environment !== null) {
+                $arguments[] = '--env=' . $environment;
             }
 
             $process = new Process(
@@ -159,7 +162,7 @@ class RouteCacheCommand extends Command
                 [
                     'APP_ROUTES_CACHE' => $buildPath,
                     'HYPERVEL_AUTOLOAD_PATH' => $this->resolveSubprocessAutoloadPath(),
-                ],
+                ] + DotenvManager::freshProcessEnvironment(),
             );
 
             $process->setTimeout(null);
