@@ -100,7 +100,7 @@ class CallbackEvent extends Event
      */
     public function shouldSkipDueToOverlapping(): bool
     {
-        return $this->description && parent::shouldSkipDueToOverlapping();
+        return $this->description !== null && parent::shouldSkipDueToOverlapping();
     }
 
     /**
@@ -202,16 +202,6 @@ class CallbackEvent extends Event
     public function mutexName(): string
     {
         return 'framework/schedule-' . hash('xxh128', $this->description ?? '');
-    }
-
-    /**
-     * Clear the mutex for the event.
-     */
-    protected function removeMutex(): void
-    {
-        if ($this->description) {
-            parent::removeMutex();
-        }
     }
 
     /**

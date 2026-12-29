@@ -634,13 +634,9 @@ php artisan schedule:run
 <a name="testing-scheduled-tasks"></a>
 ### Testing Scheduled Tasks
 
-If you would like to run one of your scheduled tasks immediately, you may use the `schedule:test` Artisan command:
+Run a task immediately with `php artisan schedule:test`. To skip the prompt, pass `--name` with the exact callback name or command including its arguments. For Artisan commands, omit the `php artisan` prefix.
 
-```shell
-php artisan schedule:test
-```
-
-If your application has multiple scheduled tasks, Hypervel will prompt you to choose the task that should be executed. You may also pass the `--name` option to run a specific scheduled task by name.
+A named task must match exactly once. Missing or ambiguous names exit 1 without running a task. Otherwise, the command returns the task's exit code. A callback fails only when it returns `false` or throws. An overlap lock produces `SKIPPED` and exit code 0.
 
 <a name="task-output"></a>
 ## Task Output
