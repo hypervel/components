@@ -232,15 +232,17 @@ PHPStan's own settings, such as its rule level, paths and baseline, keep working
 <a name="configuration-and-services"></a>
 ### Configuration and Services
 
-Configuration types come from your configuration files themselves, never from the values on your machine. For example, the following `enabled` option is a `bool` no matter what your `.env` file contains:
+PHPStan infers types from your configuration files. Here `enabled` is a `bool` because an unrecognized value stops configuration loading.
 
 ```php
 // config/feature.php
-return ['enabled' => (bool) env('FEATURE_ENABLED', false)];
-
-// Inferred as bool...
-$enabled = config('feature.enabled');
+return [
+    'enabled' => filter_var(env('FEATURE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        ?? throw new InvalidArgumentException('FEATURE_ENABLED must be a boolean.'),
+];
 ```
+
+In application code, PHPStan infers `bool` for `config('feature.enabled')`. Read it with `config()->boolean('feature.enabled')`.
 
 PHPStan infers configuration value types through the `config` helper, the `Config` facade and calls such as `app('config')->get('app.name')` that resolve the application's repository. A repository received as a parameter or property, or created with `new Repository($items)`, may hold different values. Those reads keep the repository's declared return types.
 
@@ -897,11 +899,7 @@ Some infrastructure code genuinely needs the process environment, such as code t
 <a name="casting-environment-variables"></a>
 ### Casting Environment Variables
 
-The `env` helper converts [reserved values](/docs/{{version}}/configuration#environment-variable-types) such as `true` and `null`, but otherwise reads environment values as strings. Passing a numeric or boolean default does not convert them. Cast these values in your configuration files:
-
-```php
-'port' => (int) env('DB_PORT', 3306),
-```
+The `env` helper converts [reserved values](/docs/{{version}}/configuration#environment-variable-types) such as `true` and `null`, but otherwise reads environment values as strings. Passing a numeric or boolean default does not convert them. Use the [boolean filter](/docs/{{version}}/configuration#retrieving-environment-configuration) for flags. A `(bool)` cast turns `off` into true. Cast or parse numbers in the configuration file according to the setting's accepted values.
 
 The check reports unconverted `env()` and `Env::get()` reads with boolean, integer or float defaults used directly as configuration values, including nested defaults such as `env('CACHE_TTL', env('DEFAULT_TTL', 60))`. Casts and conversions such as `filter_var()` are allowed. Values held in variables are not followed. When an environment variable holds a name or other text, use a string default instead.
 

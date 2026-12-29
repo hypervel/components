@@ -116,7 +116,7 @@ class UncastEnvValueRule implements Rule
                 $errors[] = RuleErrorBuilder::message(sprintf('%s can return a string, but its default is %s.', $reader, $type))
                     ->identifier('hypervel.uncastEnvValue')
                     ->line($read->getStartLine())
-                    ->tip("Cast it in the config file to its default's type, such as (int) env('DB_PORT', 3306). When the variable holds a name or other text, use a string default instead.")
+                    ->tip("Convert it in the config file to the default's type. For flags, use FILTER_VALIDATE_BOOLEAN with FILTER_NULL_ON_FAILURE and reject unknown values. For text, use a string default.")
                     ->build();
             }
         }
