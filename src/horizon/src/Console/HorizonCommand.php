@@ -8,6 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\ProvisioningPlan;
+use Swoole\Process;
 
 class HorizonCommand extends Command
 {
@@ -41,14 +42,14 @@ class HorizonCommand extends Command
 
         $this->components->info('Horizon started successfully.');
 
-        pcntl_async_signals(true);
-
-        pcntl_signal(SIGINT, function () use ($master) {
+        Process::signal(SIGINT, function () use ($master) {
             $this->output->writeln('');
 
             $this->components->info('Shutting down.');
 
-            return $master->terminate();
+            // The handler runs in its own coroutine. Let the monitor loop terminate,
+            // so it cannot persist the master record again after it was removed.
+            $master->requestTermination();
         });
 
         $master->monitor();

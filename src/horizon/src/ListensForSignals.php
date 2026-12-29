@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Horizon;
 
 use Hypervel\Support\Arr;
+use Swoole\Process;
 
 trait ListensForSignals
 {
@@ -18,21 +19,20 @@ trait ListensForSignals
      */
     protected function listenForSignals(): void
     {
-        pcntl_async_signals(true);
-
-        pcntl_signal(SIGTERM, function () {
+        // Swoole 6.3.1 and later block pcntl_signal() inside coroutines.
+        Process::signal(SIGTERM, function () {
             $this->pendingSignals['terminate'] = 'terminate';
         });
 
-        pcntl_signal(SIGUSR1, function () {
+        Process::signal(SIGUSR1, function () {
             $this->pendingSignals['restart'] = 'restart';
         });
 
-        pcntl_signal(SIGUSR2, function () {
+        Process::signal(SIGUSR2, function () {
             $this->pendingSignals['pause'] = 'pause';
         });
 
-        pcntl_signal(SIGCONT, function () {
+        Process::signal(SIGCONT, function () {
             $this->pendingSignals['continue'] = 'continue';
         });
     }

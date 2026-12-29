@@ -19,6 +19,8 @@ jobs:
             swoole: "5.1.6"
           - php: "8.4"
             swoole: "6.0.2"
+          - php: "8.4"
+            swoole: "6.3.3"
 
     name: PHP ${{ matrix.php }} (swoole-${{ matrix.swoole }})
 

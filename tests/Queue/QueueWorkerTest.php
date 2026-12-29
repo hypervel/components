@@ -32,6 +32,7 @@ use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
 use Hypervel\Support\Carbon;
 use Mockery as m;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -612,6 +613,58 @@ class QueueWorkerTest extends TestCase
         $this->assertSame($timers, Timer::stats()['num']);
     }
 
+    #[DataProvider('quitSignals')]
+    public function testDaemonStopsOnQuitSignal(int $signal)
+    {
+        $worker = $this->signalWorker();
+
+        Coroutine::create(fn () => posix_kill(getmypid(), $signal));
+
+        // The time limit only keeps the test from hanging when the signal is lost.
+        $status = $worker->daemon('default', 'queue', $this->workerOptions(['maxTime' => 5]));
+
+        $this->assertSame(Worker::EXIT_SUCCESS, $status);
+        $this->assertTrue($worker->shouldQuit);
+    }
+
+    public static function quitSignals(): array
+    {
+        return [
+            'SIGTERM' => [SIGTERM],
+            'SIGQUIT' => [SIGQUIT],
+        ];
+    }
+
+    public function testDaemonIsPausedAndContinuedBySignals()
+    {
+        $worker = $this->signalWorker();
+
+        Coroutine::create(function () use ($worker, &$paused, &$continued) {
+            posix_kill(getmypid(), SIGUSR2);
+            $this->waitUntil(fn () => $worker->paused);
+            $paused = $worker->paused;
+
+            posix_kill(getmypid(), SIGCONT);
+            $this->waitUntil(fn () => ! $worker->paused);
+            $continued = ! $worker->paused;
+
+            $worker->shouldQuit = true;
+        });
+
+        $worker->daemon('default', 'queue', $this->workerOptions(['maxTime' => 15]));
+
+        $this->assertTrue($paused);
+        $this->assertTrue($continued);
+    }
+
+    private function signalWorker(): SignalWorker
+    {
+        // An exit coordinator resumed by an earlier test would end every timer immediately.
+        CoordinatorManager::clear(Constants::WORKER_EXIT);
+
+        return new SignalWorker(...$this->workerDependencies('default', ['queue' => []]));
+    }
+
     /**
      * Wait for the given condition without depending on timer precision.
      */
@@ -705,6 +758,14 @@ class KillRecordingWorker extends InsomniacWorker
         $this->waitForRunningJobs($options);
 
         ++$this->killed;
+    }
+}
+
+class SignalWorker extends KillRecordingWorker
+{
+    protected function supportsAsyncSignals(): bool
+    {
+        return true;
     }
 }
 
