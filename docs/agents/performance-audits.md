@@ -43,7 +43,7 @@ Follow the relevant benchmark README and any active plan for baselines, run coun
 
 ### Examples that set the standard
 
-These are individual comparisons from the framework's benchmark records. Use them to calibrate decisions, never as targets for another workload. The [performance investigation](../plans/2026-12-11-0422-hypervel-performance-optimizations.md) covers more examples, rejected designs and measurement pitfalls.
+These are individual comparisons from the framework's benchmark records. Use them to calibrate decisions, never as targets for another workload.
 
 | Evidence | Lesson |
 | --- | --- |

@@ -60,7 +60,7 @@ class PackageManifestConsistencyTest extends TestCase
 
                     if ($dependency === 'ext-redis') {
                         // Native test doubles require a newer development client than published packages.
-                        // Remove this exception with docs/plans/todo/phpredis-6.3-minimum.md.
+                        // Remove this exception when published packages also require PhpRedis 6.3.
                         $this->assertTrue(
                             Intervals::isSubsetOf(
                                 $versionParser->parseConstraints($rootConstraint),
