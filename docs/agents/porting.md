@@ -12,6 +12,8 @@ Before adding a missing upstream API or test, check Hypervel's source, tests and
 
 Omit upstream-only integrations, deprecated APIs and compatibility shims. A deprecated dependency alone does not make the capability obsolete.
 
+Prefer open protocols and self-hostable services. Leave drivers for proprietary SaaS-only products to third-party packages unless broad demand and a clear integration benefit justify ongoing maintenance and testing.
+
 Trace real consumers before changing a contract. Preserve needed capabilities, including useful extension points. Internal calls between methods do not promise that overriding one will change the other. Never silently bypass a supported override. Explain its replacement and make an invalid override fail.
 
 Resolve doubts with focused tests or prototypes. Before implementation, reach peer consensus on public contract changes, structural redesigns and performance improvements, including the expected benefit, correctness and complexity. Follow [When to Stop and Report](../../AGENTS.md#when-to-stop-and-report) for owner decisions.

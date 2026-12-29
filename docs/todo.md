@@ -20,7 +20,7 @@
 
 ## Swoole
 
-- Follow the [dependency fixes for shared error handlers](plans/2026-12-22-hypervel-error-handler-isolation.md#dependency-fixes-to-explore), especially Symfony Process waits and Mailer connections. Verify warnings reach the right coroutine and overlapping restores preserve the worker's handler. [Swoole #6549](https://github.com/swoole/swoole-src/pull/6549) was declined.
+- Investigate shared error handlers during Symfony Process waits and Mailer connections. Verify warnings reach the right coroutine and overlapping restores preserve the worker's handler. [Swoole #6549](https://github.com/swoole/swoole-src/pull/6549) was declined.
 
 ## Testing
 
