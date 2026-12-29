@@ -11,13 +11,11 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 
-use function array_slice;
 use function hash;
-use function implode;
 use function is_null;
+use function ltrim;
 use function serialize;
 use function sprintf;
-use function str_split;
 use function substr;
 use function trim;
 use function unserialize;
@@ -47,6 +45,8 @@ class StorageStore implements Store
      */
     protected string $prefix;
 
+    private string $prefixDirectory;
+
     /**
      * The classes that should be allowed during unserialization.
      *
@@ -73,7 +73,7 @@ class StorageStore implements Store
     ) {
         $this->disk = $disk;
         $this->directory = trim($directory, '/');
-        $this->prefix = $prefix;
+        $this->setPrefix($prefix);
         $this->serializableClasses = $serializableClasses;
         $this->serializableClassPolicy = $serializableClassPolicy;
     }
@@ -174,14 +174,7 @@ class StorageStore implements Store
      */
     public function flush(): bool
     {
-        if ($this->directory === '') {
-            $files = $this->disk->allFiles();
-
-            return $files === [] || $this->disk->delete($files);
-        }
-
-        return $this->disk->deleteDirectory($this->directory)
-            && $this->disk->makeDirectory($this->directory);
+        return $this->disk->deleteDirectory($this->prefixDirectory);
     }
 
     /**
@@ -274,9 +267,9 @@ class StorageStore implements Store
      */
     public function path(string $key): string
     {
-        $parts = array_slice(str_split($hash = hash('xxh128', $this->prefix . $key), 2), 0, 2);
+        $hash = hash('xxh128', $key);
 
-        return trim($this->directory . '/' . implode('/', $parts) . '/' . $hash, '/');
+        return $this->prefixDirectory . '/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash;
     }
 
     /**
@@ -331,5 +324,6 @@ class StorageStore implements Store
     public function setPrefix(string $prefix): void
     {
         $this->prefix = $prefix;
+        $this->prefixDirectory = ltrim($this->directory . '/' . hash('xxh128', $prefix), '/');
     }
 }

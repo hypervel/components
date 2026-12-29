@@ -105,15 +105,15 @@ class CacheStorageStoreTest extends TestCase
         }
     }
 
-    public function testPathUsesPrefixInXxh128Digest(): void
+    public function testPathHashesPrefixAndKeySeparately(): void
     {
         $prefix = 'prefix:';
         $key = 'foo';
-        $hash = hash('xxh128', $prefix . $key);
+        $hash = hash('xxh128', $key);
         $store = new StorageStore(new ArrayFilesystem, 'cache', $prefix);
 
         $this->assertSame(
-            'cache/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash,
+            'cache/' . hash('xxh128', $prefix) . '/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash,
             $store->path($key),
         );
     }
@@ -324,25 +324,37 @@ class CacheStorageStoreTest extends TestCase
         $this->assertFalse($disk->exists($store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo')));
     }
 
-    public function testFlushRemovesScopedDirectory(): void
+    #[TestWith(['cache'])]
+    #[TestWith([''])]
+    public function testFlushOnlyDeletesTheCurrentPrefix(string $directory): void
     {
         $disk = new ArrayFilesystem;
-        $store = new StorageStore($disk, 'cache');
+        $store = new StorageStore($disk, $directory);
+        $disk->put('uploads/file', 'value');
+        $store->put('team:item', 'first', 60);
 
-        $store->put('foo', 'bar', 60);
-        $disk->put('other/file', 'value');
-
+        $store->setPrefix('team:');
+        $store->put('item', 'second', 60);
         $this->assertTrue($store->flush());
-        $this->assertNull($store->get('foo'));
-        $this->assertTrue($disk->exists('other/file'));
+        $this->assertNull($store->get('item'));
+
+        $store->setPrefix('');
+        $this->assertSame('first', $store->get('team:item'));
+        $this->assertTrue($store->flush());
+        $this->assertNull($store->get('team:item'));
+        $this->assertTrue($disk->exists('uploads/file'));
     }
 
-    public function testFlushWithEmptyRootDirectoryDoesNotIssueAnEmptyDelete(): void
+    public function testFlushReportsDirectoryDeletionFailure(): void
     {
-        $disk = new ArrayFilesystem;
-        $disk->deleteResult = false;
+        $disk = new class extends ArrayFilesystem {
+            public function deleteDirectory(string $directory): bool
+            {
+                return false;
+            }
+        };
 
-        $this->assertTrue((new StorageStore($disk))->flush());
+        $this->assertFalse((new StorageStore($disk))->flush());
     }
 
     public function testExpirationHeaderRemainsTenBytesBeforeSeptember2001(): void
