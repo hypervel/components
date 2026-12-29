@@ -6,6 +6,7 @@ namespace Hypervel\Tenancy\Cache;
 
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\RedisStore;
+use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Store;
@@ -18,7 +19,7 @@ use function array_values;
 use function is_string;
 use function str_starts_with;
 
-class TenantCacheStore implements LockProvider, Store
+class TenantCacheStore implements CanFlushLocks, LockProvider, Store
 {
     /**
      * Create a tenant-scoped cache store.
@@ -171,6 +172,16 @@ class TenantCacheStore implements LockProvider, Store
     public function getPrefix(): string
     {
         return $this->store->getPrefix() . $this->tenantPrefix();
+    }
+
+    public function supportsFlushingLocks(): bool
+    {
+        return $this->store->supportsFlushingLocks();
+    }
+
+    public function flushLocks(): bool
+    {
+        return $this->store->flushLocksForPrefix($this->tenantPrefix());
     }
 
     public function supportsLocks(): bool

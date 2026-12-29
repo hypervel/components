@@ -18,6 +18,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 class TenantExternalStatePurgerTest extends TestCase
@@ -54,7 +55,9 @@ class TenantExternalStatePurgerTest extends TestCase
             ->with('tenant-secondary')
             ->returns($secondStore);
         $firstStore->expects('clear')->returns(true);
+        $firstStore->expects('flushLocks')->returns(true);
         $secondStore->expects('clear')->returns(true);
+        $secondStore->expects('flushLocks')->returns(true);
 
         $tenancy = $this->tenantContext($tenant);
         $tenancy->expects('tenantScopedKey')
@@ -88,7 +91,9 @@ class TenantExternalStatePurgerTest extends TestCase
     /**
      * Assert a failed cache flush stops later cleanup and remains retryable.
      */
-    public function testStopsExternalCleanupWhenACacheStoreCannotBeFlushed(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testStopsExternalCleanupWhenACacheStoreCannotBeFlushed(bool $cleared): void
     {
         $tenant = $this->tenant();
         $cache = Double::for(CacheFactory::class)->strict();
@@ -96,7 +101,10 @@ class TenantExternalStatePurgerTest extends TestCase
         $cache->expects('store')
             ->with('tenant')
             ->returns($store);
-        $store->expects('clear')->returns(false);
+        $store->expects('clear')->returns($cleared);
+        if ($cleared) {
+            $store->expects('flushLocks')->returns(false);
+        }
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage(

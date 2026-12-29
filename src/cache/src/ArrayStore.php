@@ -8,6 +8,8 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\CarbonImmutable;
 
 use function array_key_exists;
+use function count;
+use function str_starts_with;
 
 class ArrayStore extends AbstractArrayStore
 {
@@ -164,6 +166,25 @@ class ArrayStore extends AbstractArrayStore
     public function clearLockRecords(): void
     {
         CoroutineContext::set($this->locksContextKey, []);
+    }
+
+    /** @internal */
+    public function flushLocksForPrefix(string $prefix): bool
+    {
+        $records = $this->getLockRecords();
+        $count = count($records);
+
+        foreach ($records as $name => $_) {
+            if (str_starts_with((string) $name, $prefix)) {
+                unset($records[$name]);
+            }
+        }
+
+        if (count($records) !== $count) {
+            CoroutineContext::set($this->locksContextKey, $records);
+        }
+
+        return true;
     }
 
     /**

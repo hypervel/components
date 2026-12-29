@@ -1556,9 +1556,10 @@ Select that store explicitly at the call site:
 Cache::store('tenant')->put('dashboard', $data, 300);
 ```
 
-Keys and locks are prefixed with the current tenant UUID. The store fails when
-no tenant is current, and `flush()` removes only the current tenant's
-namespace. The default application cache remains global.
+The tenant store requires a current tenant and prefixes keys and locks with
+its UUID. `clear()` removes that tenant's values and leaves locks held.
+`flushLocks()` removes only that tenant's locks. Tenant purge clears both,
+including locks without an expiry. The default application cache remains global.
 
 When working directly with Redis, add the tenant prefix explicitly:
 

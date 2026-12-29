@@ -50,7 +50,8 @@ class TenantExternalStatePurger
             $tenant,
             function (): void {
                 foreach ($this->tenantCacheStores() as $name) {
-                    if (! $this->cache->store($name)->clear()) {
+                    $store = $this->cache->store($name);
+                    if (! $store->clear() || ! $store->flushLocks()) {
                         throw new RuntimeException(
                             "Unable to flush tenant cache store [{$name}]. Retry the purge after repairing the cache store.",
                         );
