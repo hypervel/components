@@ -275,9 +275,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         return $this->callAllStores(static fn (StackStoreProxy $store) => $store->flush());
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         $store = $this->bottomStore();

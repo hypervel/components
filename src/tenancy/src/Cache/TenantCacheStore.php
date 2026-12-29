@@ -173,9 +173,6 @@ class TenantCacheStore implements LockProvider, Store
         return $this->store->getPrefix() . $this->tenantPrefix();
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

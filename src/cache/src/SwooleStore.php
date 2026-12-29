@@ -442,9 +442,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         });
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

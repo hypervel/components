@@ -24,6 +24,7 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Events\Dispatcher as EventDispatcher;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -36,7 +37,6 @@ use Throwable;
 
 use function array_keys;
 use function serialize;
-use function sprintf;
 use function unserialize;
 
 class CacheFailoverStoreTest extends TestCase
@@ -50,25 +50,25 @@ class CacheFailoverStoreTest extends TestCase
         $this->assertInstanceOf(CanFlushLocks::class, $store);
     }
 
-    public function testFlushLocksCallsFlushLocksOnAllBackingStores(): void
+    public function testNestedLocksAreCreatedRestoredAndFlushedOnlyOnTheFirstLockProvider(): void
     {
-        $storeA = new ArrayStore;
-        $storeB = new ArrayStore;
+        $primary = new ArrayStore;
+        $secondary = new ArrayStore;
+        $store = $this->makeFailoverStore([
+            'plain' => new StackStore([Double::for(Store::class)->strict()]),
+            'stack' => new StackStore([$this->makeFailoverStore(['primary' => $primary])]),
+            'secondary' => $secondary,
+        ]);
 
-        $this->assertTrue($storeA->lock('lock-a', 60)->get());
-        $this->assertTrue($storeB->lock('lock-b', 60)->get());
+        $this->assertTrue($store->supportsLocks());
+        $this->assertTrue($store->lock('key', 60, 'owner')->get());
+        $this->assertTrue($primary->lock('key')->isOwnedBy('owner'));
+        $this->assertTrue($secondary->lock('key', 60, 'other')->get());
+        $this->assertTrue($store->restoreLock('key', 'owner')->isOwnedByCurrentProcess());
 
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('store')->with('store-a')->returns(new Repository($storeA));
-        $cache->expects('store')->with('store-b')->returns(new Repository($storeB));
-
-        $failover = new FailoverStore($cache, new EventDispatcher, ['store-a', 'store-b']);
-
-        $result = $failover->flushLocks();
-
-        $this->assertTrue($result);
-        $this->assertNull($storeA->getLockRecord('lock-a'));
-        $this->assertNull($storeB->getLockRecord('lock-b'));
+        $this->assertTrue($store->flushLocks());
+        $this->assertNull($primary->getLockRecord('key'));
+        $this->assertTrue($secondary->lock('key')->isOwnedBy('other'));
     }
 
     public function testIncompleteClassHandlerRunsOnceAcrossFailoverRepositories(): void
@@ -210,144 +210,51 @@ class CacheFailoverStoreTest extends TestCase
         ];
     }
 
-    public function testLockFlushCapabilityRequiresEveryLockProviderToSupportFlushing(): void
-    {
-        $flushable = $this->lockStore();
-        $flushable->expects('supportsFlushingLocks')->returns(true);
-
-        $unsupported = Double::for(Store::class, LockProvider::class)->strict();
-        $unsupported->allows('supportsLocks')->returns(true);
-
-        $store = $this->makeFailoverStore([
-            'plain' => Double::for(Store::class)->strict(),
-            'flushable' => $flushable,
-            'unsupported' => $unsupported,
-        ]);
-
-        $this->assertFalse($store->supportsFlushingLocks());
-    }
-
-    public function testLockFlushCapabilityRequiresEveryFlushableStoreToBeCurrentlySupported(): void
-    {
-        $supported = $this->lockStore();
-        $supported->expects('supportsFlushingLocks')->returns(true);
-
-        $unsupported = $this->lockStore();
-        $unsupported->expects('supportsFlushingLocks')->returns(false);
-
-        $store = $this->makeFailoverStore([
-            'supported' => $supported,
-            'unsupported' => $unsupported,
-        ]);
-
-        $this->assertFalse($store->supportsFlushingLocks());
-    }
-
-    public function testLockFlushCapabilityIsTrueWhenEveryLockProviderSupportsIt(): void
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    public function testLockCapabilitiesComeOnlyFromTheSelectedProvider(bool $flushable, bool $separate): void
     {
         $first = $this->lockStore();
-        $first->expects('supportsFlushingLocks')->returns(true);
+        $first->expects('supportsFlushingLocks')->returns($flushable);
+        $first->expects('hasSeparateLockStore')->returns($separate);
+        $store = $this->makeFailoverStore(['first' => $first], storeNames: ['first', 'unused']);
 
-        $second = $this->lockStore();
-        $second->expects('supportsFlushingLocks')->returns(true);
-
-        $store = $this->makeFailoverStore([
-            'plain' => Double::for(Store::class)->strict(),
-            'first' => $first,
-            'second' => $second,
-        ]);
-
-        $this->assertTrue($store->supportsFlushingLocks());
+        $this->assertSame($flushable, $store->supportsFlushingLocks());
+        $this->assertSame($separate, $store->hasSeparateLockStore());
     }
 
-    public function testFlushLocksPreflightsEveryLockProviderBeforeChangingState(): void
+    public function testFlushLocksRejectsAnUnflushableLockProvider(): void
     {
-        $first = $this->lockStore();
-        $first->expects('supportsFlushingLocks')->returns(true);
-        $first->expects('flushLocks')->never();
+        $first = Double::for(Store::class, LockProvider::class)->strict();
+        $first->allows('supportsLocks')->returns(true);
+        $store = $this->makeFailoverStore(['first' => $first, 'second' => new ArrayStore]);
 
-        $second = $this->lockStore();
-        $second->expects('supportsFlushingLocks')->returns(false);
-        $second->expects('flushLocks')->never();
-
-        $store = $this->makeFailoverStore([
-            'first' => $first,
-            'second' => $second,
-        ]);
-
+        $this->assertFalse($store->supportsFlushingLocks());
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs(sprintf(
-            'The failover cache store [%s] does not support flushing locks.',
-            $second::class
-        ));
+        $this->expectExceptionMessageIs('This cache store does not support flushing locks.');
 
         $store->flushLocks();
     }
 
-    public function testFlushLocksAttemptsEveryStoreAndAggregatesFalseResults(): void
+    public function testFlushLocksReturnsFalseFromTheSelectedProvider(): void
     {
         $first = $this->lockStore();
         $first->expects('supportsFlushingLocks')->returns(true);
         $first->expects('flushLocks')->returns(false);
 
-        $second = $this->lockStore();
-        $second->expects('supportsFlushingLocks')->returns(true);
-        $second->expects('flushLocks')->returns(true);
-
-        $store = $this->makeFailoverStore([
-            'first' => $first,
-            'second' => $second,
-        ]);
-
-        $this->assertFalse($store->flushLocks());
+        $this->assertFalse($this->makeFailoverStore(['first' => $first])->flushLocks());
     }
 
-    public function testFlushLocksAttemptsEveryStoreAndPreservesTheEarliestFailure(): void
+    public function testFlushLocksPropagatesFailureWithoutTryingAnotherStore(): void
     {
         $first = $this->lockStore();
         $first->expects('supportsFlushingLocks')->returns(true);
-        $first->expects('flushLocks')->throws(new RuntimeException('first failure'));
-
-        $second = $this->lockStore();
-        $second->expects('supportsFlushingLocks')->returns(true);
-        $second->expects('flushLocks')->throws(new RuntimeException('second failure'));
-
-        $store = $this->makeFailoverStore([
-            'first' => $first,
-            'second' => $second,
-        ]);
+        $first->expects('flushLocks')->throws(new RuntimeException('flush failed'));
+        $store = $this->makeFailoverStore(['first' => $first], storeNames: ['first', 'unused']);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('first failure');
-
+        $this->expectExceptionMessageIs('flush failed');
         $store->flushLocks();
-    }
-
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testFlushLocksStopsAtCancellation(bool $cleanupThrows): void
-    {
-        $cancellation = new CanceledException('flush canceled');
-        if ($cleanupThrows) {
-            $cancellation = new RuntimeException('Lock cleanup failed.', previous: $cancellation);
-        }
-        $first = $this->lockStore();
-        $first->expects('supportsFlushingLocks')->returns(true);
-        $first->expects('flushLocks')->throws($cancellation);
-        $second = $this->lockStore();
-        $second->expects('supportsFlushingLocks')->returns(true);
-        $second->expects('flushLocks')->never();
-        $store = $this->makeFailoverStore([
-            'first' => $first,
-            'second' => $second,
-        ]);
-
-        try {
-            $store->flushLocks();
-            $this->fail('Flushing the lock stores was expected to be canceled.');
-        } catch (Throwable $exception) {
-            $this->assertSame($cancellation, $exception);
-        }
     }
 
     #[TestWith([false])]
@@ -616,38 +523,48 @@ class CacheFailoverStoreTest extends TestCase
         $this->assertSame($exception, $captured->exception);
     }
 
-    public function testSeparateLockStoreReportingRequiresEveryLockProviderToBeSeparate(): void
+    #[TestWith(['lock'])]
+    #[TestWith(['restoreLock'])]
+    public function testLockFailureNeverSelectsAnotherProviderOrChangesDataFailureHistory(string $operation): void
     {
-        $separate = $this->lockStore();
-        $separate->expects('hasSeparateLockStore')->returns(true);
+        $failure = new RuntimeException('lock unavailable');
+        $first = $this->lockStore();
+        $first->expects($operation)->throws($failure);
+        $first->expects('get')->throws(new RuntimeException('data unavailable'));
+        $events = new EventDispatcher;
+        $failures = [];
+        $events->listen(CacheFailedOver::class, function (CacheFailedOver $event) use (&$failures): void {
+            $failures[] = $event->storeName;
+        });
+        $store = $this->makeFailoverStore(['first' => $first, 'second' => new ArrayStore], $events);
 
-        $shared = $this->lockStore();
-        $shared->expects('hasSeparateLockStore')->returns(false);
+        try {
+            if ($operation === 'lock') {
+                $store->lock('key');
+            } else {
+                $store->restoreLock('key', 'owner');
+            }
 
-        $store = $this->makeFailoverStore([
-            'plain' => Double::for(Store::class)->strict(),
-            'separate' => $separate,
-            'shared' => $shared,
-        ]);
+            $this->fail('The lock failure must reach the caller.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
 
-        $this->assertFalse($store->hasSeparateLockStore());
+        $this->assertSame([], $failures);
+        $this->assertNull($store->get('key'));
+        $this->assertSame(['first'], $failures);
     }
 
-    public function testSeparateLockStoreReportingIsTrueWhenEveryLockProviderIsSeparate(): void
+    public function testInvalidLockLifetimeDoesNotReportAnOutage(): void
     {
-        $first = $this->lockStore();
-        $first->expects('hasSeparateLockStore')->returns(true);
+        $events = Double::for(Dispatcher::class)->strict();
+        $events->allows('hasListeners')->with(CacheFailedOver::class)->returns(true);
+        $events->expects('dispatch')->never();
+        $store = $this->makeFailoverStore(['first' => new ArrayStore], $events);
 
-        $second = $this->lockStore();
-        $second->expects('hasSeparateLockStore')->returns(true);
-
-        $store = $this->makeFailoverStore([
-            'plain' => Double::for(Store::class)->strict(),
-            'first' => $first,
-            'second' => $second,
-        ]);
-
-        $this->assertTrue($store->hasSeparateLockStore());
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The lock lifetime cannot be negative.');
+        $store->lock('key', -1);
     }
 
     public function testLockSkipsNonLockingStoresWithoutFiringFailoverAndPreservesFailureHistory(): void

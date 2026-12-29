@@ -222,9 +222,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         return $this->getForeverOperation()->executeMany($values);
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

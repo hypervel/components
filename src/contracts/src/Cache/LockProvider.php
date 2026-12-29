@@ -7,11 +7,8 @@ namespace Hypervel\Contracts\Cache;
 interface LockProvider
 {
     /**
-     * Determine if the store can currently create locks.
-     *
-     * Composite stores and repositories may implement this interface while
-     * delegating to a layer that cannot create locks; this probe reports
-     * the real capability.
+     * Report whether the configured store supports locks, including through wrappers.
+     * An outage must never change this answer or redirect a lock to another store.
      */
     public function supportsLocks(): bool;
 

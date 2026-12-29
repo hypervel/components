@@ -311,9 +311,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
         return $this->put($key, $value, 0);
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

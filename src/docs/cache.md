@@ -300,7 +300,7 @@ Session cache values use the serialization strategy configured for the session. 
 <a name="cache-failover"></a>
 ### Cache Failover
 
-The `failover` cache driver provides automatic failover functionality when interacting with the cache. If the primary cache store of the `failover` store fails for any reason, Hypervel will automatically attempt to use the next configured store in the list. This is particularly useful for ensuring high availability in production environments where cache reliability is critical.
+The `failover` driver retries cache data operations on another store when a store fails. [Atomic locks](#atomic-locks) always use one store.
 
 To configure a failover cache store, specify the `failover` driver and provide an array of store names to attempt in order. By default, Hypervel includes an example failover configuration in your application's `config/cache.php` configuration file:
 
@@ -322,9 +322,9 @@ CACHE_STORE=failover
 
 When a cache store operation fails and failover is activated, Hypervel will dispatch the `Hypervel\Cache\Events\CacheFailedOver` event, allowing you to report or log that a cache store has failed. Its `storeName` identifies the failed backing store, while `failoverStoreName` identifies the configured failover store when available.
 
-Reads, writes, increments, locks, and other ordinary operations stop after the first store call that does not throw. `forget`, `flush`, and flushing [cache tags](#cache-tags) instead attempt every configured store so a stale lower-priority value cannot reappear later. They return `false` after a partial failure; if every store throws, the last exception is rethrown.
+Reads, writes and increments stop at the first store that returns without throwing. `forget`, `flush` and flushing [cache tags](#cache-tags) try every store to prevent stale values from reappearing. A partial failure returns `false`. If every store throws, the last exception propagates.
 
-Each operation selects the first available backing store independently. If availability changes, a lock and a later `restoreLock` or read are not guaranteed to use the same backing store.
+A data read can use a different store from the lock protecting it. Use a single store when both must share a backend.
 
 <a name="cache-usage"></a>
 ## Cache Usage
@@ -857,7 +857,9 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 ## Atomic Locks
 
 > [!WARNING]
-> To utilize this feature, your application must be using the `redis`, `database`, `file`, `swoole`, `array`, `worker-array`, `failover`, or `stack` cache driver as your application's default cache driver. Stack locks are delegated to the bottom layer, so the bottom store must support locks. Failover locks use the first available backing store that supports locks (see [Cache Failover](#cache-failover)). For distributed locks, all servers must be communicating with the same central cache server.
+> Use a lock-capable store such as `redis`, `database`, `file`, `swoole`, `array` or `worker-array`. For distributed locks, configure all servers to use the same shared lock storage.
+>
+> A stack uses its bottom layer. A [failover store](#cache-failover) uses the first configured store that supports locks for both `lock` and `restoreLock`. Errors propagate without triggering `CacheFailedOver`. Switching stores during an outage could give two callers the same lock.
 
 <a name="managing-locks"></a>
 ### Managing Locks
@@ -1012,7 +1014,7 @@ You may clear all atomic locks in the cache using the `flushLocks` method:
 Cache::flushLocks();
 ```
 
-The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. Failover stores require at least one store that provides locks, and each such store must support flushing locks.
+The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
 
 You may check whether the current configuration supports flushing locks using the `supportsFlushingLocks` method:
 
@@ -1032,6 +1034,8 @@ You may also flush only cache locks from the command line using the `--locks` op
 ```shell
 php artisan cache:clear --locks
 ```
+
+To clear another store's locks, name it directly with `php artisan cache:clear <store> --locks`.
 
 <a name="concurrency-limiting"></a>
 ### Concurrency Limiting
@@ -1291,7 +1295,7 @@ To increase performance, you may disable cache events by setting the `events` co
 ],
 ```
 
-The failover store disables ordinary events on its outer repository by default because its backing repositories already dispatch them. The `CacheFailedOver` event is still dispatched when a backing store fails.
+Memoized and failover caches rely on their backing repositories for events by default. For example, `flushLocks()` reports the selected lock store's name. The `CacheFailedOver` event still reports [data failover](#cache-failover).
 
 <a name="credits"></a>
 ## Credits
