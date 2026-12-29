@@ -1286,7 +1286,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         // Guzzle merges client defaults into the options passed to global middleware.
         $client = $this->makeClient(
             [new Response(200, [], 'OK')],
-            ['telescope_tags' => ['scout', 'algolia']],
+            ['telescope_tags' => ['scout', 'meilisearch']],
         );
 
         $this->executeTransfer($client, new Request('GET', 'https://example.com/api'));
@@ -1296,7 +1296,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertNotNull($entry);
         $tags = $this->entryTags($entry->uuid);
         $this->assertContains('scout', $tags);
-        $this->assertContains('algolia', $tags);
+        $this->assertContains('meilisearch', $tags);
     }
 
     public function testBackedEnumTelescopeTagsAreNormalizedToStrings(): void
@@ -1309,7 +1309,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->executeTransfer(
             $client,
             new Request('GET', 'https://example.com/api'),
-            ['telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Algolia]],
+            ['telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Meilisearch]],
         );
 
         $entry = $this->loadTelescopeEntries()->first();
@@ -1317,7 +1317,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertNotNull($entry);
         $tags = $this->entryTags($entry->uuid);
         $this->assertContains('scout', $tags);
-        $this->assertContains('algolia', $tags);
+        $this->assertContains('meilisearch', $tags);
     }
 
     public function testIntegerBackedEnumTelescopeTagsAreNormalizedToStrings(): void

@@ -4,20 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout;
 
-use Algolia\AlgoliaSearch\Algolia;
-use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
 use Closure;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\CollectionEngine;
 use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
-use Hypervel\Scout\Engines\TurbopufferEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use InvalidArgumentException;
@@ -102,42 +97,6 @@ class EngineManager
     }
 
     /**
-     * Create an Algolia engine instance.
-     *
-     * @throws RuntimeException
-     */
-    public function createAlgoliaDriver(): AlgoliaEngine
-    {
-        $this->ensureAlgoliaClientIsInstalled();
-
-        /** @var Repository $config */
-        $config = $this->container->make('config');
-
-        return new AlgoliaEngine(
-            $this->container->make(AlgoliaSearchClient::class),
-            $config->boolean('scout.soft_delete'),
-            $config->boolean('scout.identify'),
-            $config->array('scout.algolia', []),
-        );
-    }
-
-    /**
-     * Ensure the Algolia client is installed.
-     *
-     * @throws RuntimeException
-     */
-    protected function ensureAlgoliaClientIsInstalled(): void
-    {
-        if (class_exists(Algolia::class) && version_compare(Algolia::VERSION, '4.0.0', '>=')) {
-            return;
-        }
-
-        throw new RuntimeException(
-            'Please install the Algolia client: algolia/algoliasearch-client-php (^4.0).'
-        );
-    }
-
-    /**
      * Create a Meilisearch engine instance.
      */
     public function createMeilisearchDriver(): MeilisearchEngine
@@ -202,21 +161,6 @@ class EngineManager
 
         throw new RuntimeException(
             'Please install the Typesense client: typesense/typesense-php.'
-        );
-    }
-
-    /**
-     * Create a Turbopuffer engine instance.
-     */
-    public function createTurbopufferDriver(): TurbopufferEngine
-    {
-        /** @var Repository $config */
-        $config = $this->container->make('config');
-
-        return new TurbopufferEngine(
-            $this->container->make(TurbopufferClient::class),
-            $config->array('scout.turbopuffer', []),
-            $config->boolean('scout.soft_delete'),
         );
     }
 

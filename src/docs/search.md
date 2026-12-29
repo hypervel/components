@@ -35,7 +35,7 @@ For semantic search that matches results by *meaning* rather than exact keywords
 <a name="introduction-scout-search-engines"></a>
 #### Hypervel Scout Search
 
-For applications that want a `Searchable` trait that automatically keeps search indexes in sync with Eloquent models, [Hypervel Scout](/docs/{{version}}/scout) offers both a built-in database engine and drivers for third-party services like Algolia, Meilisearch, Typesense, and Turbopuffer.
+Use [Hypervel Scout](/docs/{{version}}/scout) to keep a search index in sync with Eloquent models. Choose the built-in database engine, Meilisearch or Typesense.
 
 <a name="full-text-search"></a>
 ## Full-Text Search
@@ -205,7 +205,7 @@ On PostgreSQL, Scout also supports [weighted full-text search and typo tolerance
 <a name="third-party-engines"></a>
 ### Third-Party Engines
 
-Scout also supports third-party search engines such as [Algolia](https://www.algolia.com/), [Meilisearch](https://www.meilisearch.com), and [Typesense](https://typesense.org). These dedicated search services offer advanced features like typo tolerance, faceted filtering, geo-search, and custom ranking rules — features that become important at very large scale or when you need a highly polished search-as-you-type experience.
+Scout supports [Meilisearch](https://www.meilisearch.com) and [Typesense](https://typesense.org) for typo tolerance, faceted filtering, geo-search and custom ranking.
 
 Since Scout provides a unified API across all of its drivers, switching from the database engine to a third-party engine later requires minimal code changes. You may start with the database engine and migrate to a third-party service only if your application's needs outgrow what the database can provide.
 

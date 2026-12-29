@@ -403,7 +403,6 @@ Integration tests that use an external service must use that service's test trai
 | `InteractsWithClickHouse` | ClickHouse | `CLICKHOUSE_HOSTS` or `CLICKHOUSE_URL`, `CLICKHOUSE_PORT`, `CLICKHOUSE_USERNAME`, `CLICKHOUSE_PASSWORD` |
 | `InteractsWithMeilisearch` | Meilisearch | `MEILISEARCH_HOST`, `MEILISEARCH_PORT`, `MEILISEARCH_KEY` |
 | `InteractsWithTypesense` | Typesense | `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_API_KEY`, `TYPESENSE_PROTOCOL` |
-| `InteractsWithAlgolia` | Algolia | `ALGOLIA_APP_ID`, `ALGOLIA_SECRET` |
 | `InteractsWithMailpit` | Mailpit | `MAILPIT_HOST`, `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` |
 | `InteractsWithMercure` | Mercure | `MERCURE_URL`, `MERCURE_JWT_SECRET` |
 | `InteractsWithSshServer` | OpenSSH | `SSH_TEST_HOST`, `SSH_TEST_USERNAME`, `SSH_TEST_PRIVATE_KEY_PATH` or `SSH_TEST_PASSWORD`. See [SSH integration tests](/docs/{{version}}/ssh#integration-tests). |
@@ -411,7 +410,7 @@ Integration tests that use an external service must use that service's test trai
 
 These traits are in the `Hypervel\Foundation\Testing\Concerns` namespace, except `InteractsWithClickHouse` and `InteractsWithSshServer`. Those two belong to the framework's own test suite and are not installed with its packages.
 
-The Meilisearch, Typesense, and Algolia traits require their corresponding client package: `meilisearch/meilisearch-php`, `typesense/typesense-php`, or `algolia/algoliasearch-client-php`.
+Install `meilisearch/meilisearch-php` for `InteractsWithMeilisearch` or `typesense/typesense-php` for `InteractsWithTypesense`.
 
 This applies whether the test calls the service directly or reaches it through the application or package code under test.
 
@@ -419,7 +418,7 @@ These traits are required for external-service tests to work correctly under Par
 
 The traits handle service-specific setup and cleanup. If a service is not configured, the trait skips the test before connecting. If the service is configured but unreachable or misconfigured, the test fails.
 
-Each test gets a unique prefix. Start every index or collection name with `$this->meilisearchTestPrefix`, `$this->typesenseTestPrefix`, or `$this->algoliaTestPrefix`. Teardown deletes everything with that prefix. If you set a prefix yourself, setup also clears it. Reserve it for that test alone.
+Each test gets a unique prefix. Start every index or collection name with `$this->meilisearchTestPrefix` or `$this->typesenseTestPrefix`. Teardown deletes everything with that prefix. If you set a prefix yourself, setup also clears it. Reserve it for that test alone.
 
 `InteractsWithMailpit` points the `smtp` mailer at Mailpit and makes it the default. Send mail to addresses at `$this->mailpitDomain` and read the delivered messages with `$this->mailpitMessages()`. Cleanup deletes only messages sent to that domain.
 

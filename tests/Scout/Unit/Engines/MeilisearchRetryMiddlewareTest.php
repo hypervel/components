@@ -14,35 +14,27 @@ use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Middleware as GuzzleMiddleware;
+use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Request as Psr7Request;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Http\Message\RequestInterface;
+use Swoole\Coroutine\CanceledException;
 
-use function array_map;
+use function array_fill;
+use function count;
 
-/**
- * Behavior tests for the Guzzle retry middleware produced by
- * MeilisearchRetryPolicy::middleware().
- *
- * Tests construct a Guzzle client with the same handler stack the production
- * binding uses (MeilisearchRetryPolicy::middleware()), but with MockHandler
- * at the bottom of the stack instead of a real network handler. This
- * verifies actual retry behavior — request counts, response handling,
- * exception bubbling — rather than middleware presence.
- *
- * Attempt counts are derived from MockHandler::count(), which returns the
- * number of remaining queued items. After a request, consumed = initial
- * queue length - count().
- *
- * A small base delay (1 ms) is used so test runtime stays under a few ms
- * even when many retries fire.
- */
 class MeilisearchRetryMiddlewareTest extends TestCase
 {
-    public function testEngineSmokeTestRetriesOn5xxThenSucceeds(): void
+    #[TestWith(['/multi-search'])]
+    #[TestWith(['/indexes/books/facet-search'])]
+    #[TestWith(['/indexes/books/similar'])]
+    #[TestWith(['/indexes/books/documents/fetch'])]
+    public function testReadOnlyPostsRetryOnTransientFailure(string $path): void
     {
         $mock = new MockHandler([
             new Response(500),
@@ -50,10 +42,51 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/test', ['body' => '{}']);
+        $response = $client->post($path, ['body' => '{}']);
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $mock->count(), 'all queued responses consumed');
+    }
+
+    #[TestWith(['POST', '/indexes/books/documents'])]
+    #[TestWith(['POST', '/indexes/books/documents/delete'])]
+    #[TestWith(['PUT', '/indexes/books/documents'])]
+    #[TestWith(['DELETE', '/indexes/search'])]
+    public function testWritesDoNotRetryAfterTimeout(string $method, string $path): void
+    {
+        $failure = new NetworkTimeoutException('Timed out', new Psr7Request($method, $path));
+        $mock = new MockHandler([$failure, new Response(200)]);
+
+        try {
+            $this->buildClient($mock, 1)->request($method, $path);
+            $this->fail('The write timeout was swallowed.');
+        } catch (NetworkTimeoutException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+    }
+
+    public function testCleanupFailureWrappingCancellationStopsRetries(): void
+    {
+        $failure = new ConnectException('Cleanup failed', new Psr7Request('GET', '/health'), new CanceledException);
+        $mock = new MockHandler([$failure, new Response(200)]);
+
+        try {
+            $this->buildClient($mock, 1)->get('/health');
+            $this->fail('The cancellation was swallowed.');
+        } catch (ConnectException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+    }
+
+    public function testNonSeekableSearchBodyIsNotReplayed(): void
+    {
+        $mock = new MockHandler([new Response(503), new Response(200)]);
+        $response = $this->buildClient($mock, 1)->post('/indexes/books/search', [
+            'body' => new NoSeekStream(Utils::streamFor('{}')),
+            'http_errors' => false,
+        ]);
+
+        $this->assertSame(503, $response->getStatusCode());
     }
 
     public function test500ThenSuccessRetriesOnce(): void
@@ -64,7 +97,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x');
+        $response = $client->get('/health');
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $mock->count(), '2 attempts consumed');
@@ -78,7 +111,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x');
+        $response = $client->get('/health');
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $mock->count(), '2 attempts consumed');
@@ -93,7 +126,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x', ['http_errors' => false]);
+        $response = $client->get('/health', ['http_errors' => false]);
 
         $this->assertSame(400, $response->getStatusCode());
         $this->assertSame(1, $mock->count(), 'only the first response was consumed (no retry)');
@@ -101,14 +134,14 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
     public function testConnectionExceptionThenSuccessRetriesOnce(): void
     {
-        $request = new Psr7Request('POST', 'http://example.test/x');
+        $request = new Psr7Request('GET', 'https://meilisearch.test/health');
         $mock = new MockHandler([
             new ConnectException('Connection refused', $request),
             new Response(200),
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x');
+        $response = $client->get('/health');
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $mock->count(), '2 attempts consumed');
@@ -117,7 +150,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
     #[DataProvider('timeoutExceptions')]
     public function testTimeoutRetriesStopAtConfiguredLimit(string $exceptionClass, int $maxRetries): void
     {
-        $request = new Psr7Request('POST', 'https://meilisearch.test/x');
+        $request = new Psr7Request('GET', 'https://meilisearch.test/health');
         $exception = $exceptionClass === ResponseTimeoutException::class
             ? new ResponseTimeoutException('Transfer timed out', $request, new Response(200))
             : new NetworkTimeoutException('Transfer timed out', $request);
@@ -125,7 +158,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         $client = $this->buildClient($mock, $maxRetries);
 
         try {
-            $response = $client->post('/x');
+            $response = $client->get('/health');
 
             $this->assertSame(2, $maxRetries);
             $this->assertSame(200, $response->getStatusCode());
@@ -152,13 +185,13 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
     public function testResponseExceptionIsNotRetried(): void
     {
-        $request = new Psr7Request('POST', 'https://meilisearch.test/x');
+        $request = new Psr7Request('GET', 'https://meilisearch.test/health');
         $exception = new ResponseException('Response failed', $request, new Response(200));
         $mock = new MockHandler([$exception, new Response(200)]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
         try {
-            $client->post('/x');
+            $client->get('/health');
             $this->fail('The response failure was not propagated.');
         } catch (RequestException $caught) {
             $this->assertSame($exception, $caught);
@@ -181,7 +214,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
         $thrown = null;
         try {
-            $client->post('/x');
+            $client->get('/health');
         } catch (ServerException $e) {
             $thrown = $e;
         }
@@ -202,7 +235,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
         $thrown = null;
         try {
-            $client->post('/x');
+            $client->get('/health');
         } catch (ServerException $e) {
             $thrown = $e;
         }
@@ -220,7 +253,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x');
+        $response = $client->get('/health');
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(1, $mock->count(), 'only the first response was consumed (no retry needed)');
@@ -228,7 +261,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
     public function testCombinedRetryableConditionsAcrossAttempts(): void
     {
-        $request = new Psr7Request('POST', 'http://example.test/x');
+        $request = new Psr7Request('GET', 'https://meilisearch.test/health');
         $mock = new MockHandler([
             new ConnectException('Connection refused', $request),
             new Response(500),
@@ -237,7 +270,7 @@ class MeilisearchRetryMiddlewareTest extends TestCase
         ]);
         $client = $this->buildClient($mock, maxRetries: 3);
 
-        $response = $client->post('/x');
+        $response = $client->get('/health');
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $mock->count(), 'all 4 attempts consumed');
@@ -245,56 +278,26 @@ class MeilisearchRetryMiddlewareTest extends TestCase
 
     public function testRequestPreservedAcrossRetries(): void
     {
-        $container = [];
-        $mock = new MockHandler([
-            new Response(500),
-            new Response(500),
-            new Response(200),
+        $snapshots = [];
+        $attempt = static function (RequestInterface $request) use (&$snapshots): Response {
+            $snapshots[] = [
+                $request->getMethod(),
+                $request->getUri()->getPath(),
+                $request->getHeaderLine('Authorization'),
+                $request->getHeaderLine('Content-Type'),
+                $request->getBody()->getContents(),
+            ];
+            return new Response(count($snapshots) === 3 ? 200 : 500);
+        };
+        $client = $this->buildClient(new MockHandler([$attempt, $attempt, $attempt]), 2);
+        $client->post('/proxy/indexes/books/search', [
+            'headers' => ['Authorization' => 'Bearer search-key'],
+            'json' => ['q' => 'hello'],
         ]);
 
-        $stack = HandlerStack::create($mock);
-
-        // Push retry FIRST and history SECOND so history sits inside retry. Per
-        // HandlerStack::resolve() (uses array_reverse), the last pushed entry
-        // becomes the innermost wrapper. With this order, retry's recursive
-        // calls go back through history on every attempt — so each retry is
-        // captured rather than only the initial request.
-        $stack->push(MeilisearchRetryPolicy::middleware(maxRetries: 3, baseDelayMs: 1));
-        $stack->push(GuzzleMiddleware::history($container));
-
-        $client = new GuzzleClient([
-            'base_uri' => 'https://meilisearch.test',
-            'handler' => $stack,
-        ]);
-        $client->post('/index/posts/documents', [
-            'headers' => [
-                'Authorization' => 'Bearer master-key',
-                'Content-Type' => 'application/json',
-            ],
-            'body' => '{"id":42,"title":"hello"}',
-        ]);
-
-        $this->assertCount(3, $container);
-
-        // Extract just the request snapshots for comparison.
-        $snapshots = array_map(fn ($transaction) => [
-            'method' => $transaction['request']->getMethod(),
-            'path' => $transaction['request']->getUri()->getPath(),
-            'authorization' => $transaction['request']->getHeaderLine('Authorization'),
-            'content_type' => $transaction['request']->getHeaderLine('Content-Type'),
-            'body' => (string) $transaction['request']->getBody(),
-        ], $container);
-
-        // All three attempts must carry identical method, path, headers, and body.
-        $this->assertSame($snapshots[0], $snapshots[1]);
-        $this->assertSame($snapshots[1], $snapshots[2]);
-
-        // Spot-check the values match what was originally sent.
-        $this->assertSame('POST', $snapshots[0]['method']);
-        $this->assertSame('/index/posts/documents', $snapshots[0]['path']);
-        $this->assertSame('Bearer master-key', $snapshots[0]['authorization']);
-        $this->assertSame('application/json', $snapshots[0]['content_type']);
-        $this->assertSame('{"id":42,"title":"hello"}', $snapshots[0]['body']);
+        $this->assertSame(array_fill(0, 3, [
+            'POST', '/proxy/indexes/books/search', 'Bearer search-key', 'application/json', '{"q":"hello"}',
+        ]), $snapshots);
     }
 
     /**

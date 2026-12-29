@@ -291,7 +291,7 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
     /**
      * Return the selected Scout driver.
      *
-     * @return 'algolia'|'meilisearch'|'typesense'
+     * @return 'meilisearch'|'typesense'
      */
     abstract protected function searchDriver(): string;
 
@@ -356,9 +356,7 @@ abstract class TenantScoutIntegrationTestCase extends TestCase
      */
     protected function searchPrefix(): string
     {
-        return $this->searchPrefix ??= SearchTestPrefix::generate(
-            $this->searchDriver() === 'algolia' ? env('ALGOLIA_TEST_PREFIX', 'tenancy') : 'tenancy'
-        );
+        return $this->searchPrefix ??= SearchTestPrefix::generate('tenancy');
     }
 
     /**

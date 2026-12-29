@@ -6,13 +6,11 @@ namespace Hypervel\Tests\Scout\Tenancy\TenantScoutIndexPurgerTest;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Http\Client\Request;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
-use Hypervel\Scout\EngineManager;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
@@ -21,7 +19,6 @@ use Hypervel\Scout\Integrations\Tenancy\TenantScoutIndexPurger;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
-use Hypervel\Support\Facades\Http;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Contracts\TenantExternalStateCleaner;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
@@ -71,7 +68,7 @@ class TenantScoutIndexPurgerTest extends TestCase
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testPurgesOnlyTheTenantFromThePrimaryIndex(): void
     {
-        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('deleteByFilter')
             ->resolves(function (Builder $builder) use ($engine): void {
                 // Simulate the engine's preparer call; the Scout integration suite covers the real path.
@@ -106,7 +103,7 @@ class TenantScoutIndexPurgerTest extends TestCase
             $builder->where('status', 'published');
         });
 
-        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('deleteByFilter')
             ->resolves(function (Builder $builder) use ($engine): void {
                 // Simulate the engine's preparer call; the Scout integration suite covers the real path.
@@ -169,47 +166,6 @@ class TenantScoutIndexPurgerTest extends TestCase
             ['filter_by' => ScoutConfiguration::TENANT_FIELD . ':=' . self::TENANT_KEY],
             $capturedFilter,
         );
-    }
-
-    #[Group('tenancy-security-invariant-search-tenant-filter')]
-    public function testPurgesTenantDocumentsOnTurbopufferEngine(): void
-    {
-        config()->set('scout.turbopuffer', [
-            'api_key' => 'tpuf-test-key',
-            'region' => 'gcp-us-central1',
-            'base_url' => 'https://turbopuffer.test',
-            'retries' => 0,
-        ]);
-
-        Http::fake([
-            'https://turbopuffer.test/v2/namespaces/hypervel_scout_purge_models' => Http::response([
-                'rows_affected' => 2,
-                'rows_remaining' => false,
-            ], 200),
-        ]);
-
-        $appCallbackCalled = false;
-        Scout::prepareBuilderUsing(static function (Builder $builder) use (&$appCallbackCalled): void {
-            $appCallbackCalled = true;
-            $builder->where('status', 'published');
-        });
-
-        $engine = $this->app->make(EngineManager::class)->engine('turbopuffer');
-        $tenant = $this->tenant();
-        $result = $this->app->make(TenancyManager::class)->forTenant(
-            $tenant,
-            fn () => $this->scoutCleanerUsing($engine)->clean($tenant),
-        );
-
-        $this->assertTrue($result->completed);
-        $this->assertFalse($appCallbackCalled);
-        Http::assertSentCount(1);
-        Http::assertSent(static fn (Request $request): bool => $request->method() === 'POST'
-            && $request->url() === 'https://turbopuffer.test/v2/namespaces/hypervel_scout_purge_models'
-            && $request->data() === [
-                'delete_by_filter' => [ScoutConfiguration::TENANT_FIELD, 'Eq', self::TENANT_KEY],
-                'delete_by_filter_allow_partial' => true,
-            ]);
     }
 
     public function testRejectsPartitionedEngineWithoutDeletesByFilter(): void

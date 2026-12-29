@@ -4,17 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout;
 
-use Algolia\AlgoliaSearch\Algolia;
-use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
-use Algolia\AlgoliaSearch\Configuration\SearchConfig as AlgoliaSearchConfig;
-use Algolia\AlgoliaSearch\Http\GuzzleHttpClient;
-use Algolia\AlgoliaSearch\Support\AlgoliaAgent;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Foundation\Application as HypervelApplication;
-use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
 use Hypervel\Log\Handlers\StreamHandler;
@@ -29,7 +23,6 @@ use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
 use Hypervel\Scout\Engines\TypesenseHttpClient;
 use Hypervel\Scout\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Scout\Integrations\Tenancy\TenantModelObserver;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 use Meilisearch\Client as MeilisearchClient;
@@ -39,7 +32,6 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Typesense\Client as TypesenseClient;
 
-use function class_exists;
 use function dirname;
 use function sprintf;
 
@@ -55,10 +47,8 @@ class ScoutServiceProvider extends ServiceProvider
             'scout'
         );
 
-        $this->registerAlgoliaClient();
         $this->registerMeilisearchClient();
         $this->registerTypesenseClient();
-        $this->registerTurbopufferClient();
 
         $this->app->singletonIf(
             ModelObserver::class,
@@ -81,7 +71,6 @@ class ScoutServiceProvider extends ServiceProvider
     {
         SearchableSchema::register();
 
-        $this->configureAlgoliaSdk();
         $this->bootTenancy();
 
         if ($this->app->runningInConsole()) {
@@ -100,55 +89,6 @@ class ScoutServiceProvider extends ServiceProvider
         }
 
         $this->app->make(TenancyIntegration::class)->boot();
-    }
-
-    /**
-     * Configure Algolia's SDK-wide settings.
-     */
-    protected function configureAlgoliaSdk(): void
-    {
-        if (! class_exists(Algolia::class)) {
-            return;
-        }
-
-        // Pin the HTTP client to Guzzle explicitly rather than relying on
-        // Algolia::getHttpClient()'s internal auto-decide heuristic. The
-        // heuristic can change under ^4.0 minor releases (swap to PSR-18
-        // discovery, reorder Guzzle detection, etc.) with no semver signal.
-        // Explicit injection pins the HTTP client choice at our boundary.
-        Algolia::setHttpClient(new GuzzleHttpClient(new GuzzleClient([
-            'telescope_tags' => [TelescopeTag::Scout, TelescopeTag::Algolia],
-            'handler' => $this->createHttpHandler(),
-        ])));
-
-        AlgoliaAgent::addAlgoliaAgent('Hypervel Scout', 'Hypervel Scout', HypervelApplication::VERSION);
-    }
-
-    /**
-     * Register the Algolia search client.
-     */
-    protected function registerAlgoliaClient(): void
-    {
-        $this->app->singleton(AlgoliaSearchClient::class, function () {
-            $config = $this->app->make('config');
-
-            $algoliaConfig = new AlgoliaSearchConfig([
-                'appId' => $config->string('scout.algolia.id'),
-                'apiKey' => $config->string('scout.algolia.secret'),
-            ]);
-
-            if (($connectTimeout = $config->nullableInteger('scout.algolia.connect_timeout', null)) !== null) {
-                $algoliaConfig->setConnectTimeout($connectTimeout);
-            }
-            if (($readTimeout = $config->nullableInteger('scout.algolia.read_timeout', null)) !== null) {
-                $algoliaConfig->setReadTimeout($readTimeout);
-            }
-            if (($writeTimeout = $config->nullableInteger('scout.algolia.write_timeout', null)) !== null) {
-                $algoliaConfig->setWriteTimeout($writeTimeout);
-            }
-
-            return AlgoliaSearchClient::createWithConfig($algoliaConfig);
-        });
     }
 
     /**
@@ -173,11 +113,6 @@ class ScoutServiceProvider extends ServiceProvider
                 $guzzleOptions['timeout'] = $timeout;
             }
 
-            // The meilisearch/meilisearch-php client has no built-in retry
-            // mechanism (unlike Algolia's PHP client which has host failover,
-            // and Typesense's which has num_retries). Add HTTP-level retry at
-            // the Guzzle layer for parity, using MeilisearchRetryPolicy to
-            // decide what to retry and how long to wait between attempts.
             $maxRetries = $config->integer('scout.meilisearch.retries', 3);
             $baseDelayMs = $config->integer('scout.meilisearch.initial_retry_delay_ms', 100);
 
@@ -251,19 +186,6 @@ class ScoutServiceProvider extends ServiceProvider
         $stack->push(new ReleaseIdleDatabaseConnections, 'release_idle_database_connections');
 
         return $stack;
-    }
-
-    /**
-     * Register the Turbopuffer client.
-     */
-    protected function registerTurbopufferClient(): void
-    {
-        $this->app->singleton(TurbopufferClient::class, function (): TurbopufferClient {
-            return new TurbopufferClient(
-                $this->app->make(HttpFactory::class),
-                $this->app->make('config')->array('scout.turbopuffer', []),
-            );
-        });
     }
 
     /**

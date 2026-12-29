@@ -18,7 +18,6 @@ Run from the repository root after `composer install`. Use Docker Compose for is
 | Reverb with Redis | `bin/run-server-tests.sh reverb` |
 | Grpc with plaintext and TLS Go peers | `bin/run-server-tests.sh grpc` |
 | Scout/Meilisearch, Scout/Typesense | `bin/run-server-tests.sh meilisearch` or `bin/run-server-tests.sh typesense` |
-| Scout/Algolia | `vendor/bin/paratest tests/Integration/Scout/Algolia` with test credentials |
 | Broadcasting with Mercure | `bin/run-server-tests.sh mercure` |
 | [Ssh](../../tests/Integration/Ssh/Fixtures/README.md) | `bin/run-ssh-tests.sh` |
 | [ClickHouse](../../tests/Integration/ClickHouse/Fixtures/README.md) | `bin/run-clickhouse-tests.sh single` or `cluster` for replication, failover and Kafka. Cluster needs the host Docker socket to restart nodes. |
