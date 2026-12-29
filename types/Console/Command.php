@@ -9,6 +9,7 @@ use Hypervel\Console\ContainerCommandLoader;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Console\Parser;
 use Hypervel\Console\View\Components\Factory;
+use Hypervel\Console\View\TaskResult;
 use Hypervel\Container\Container;
 use Symfony\Component\Console\Completion\CompletionInput;
 use Symfony\Component\Console\Completion\CompletionSuggestions;
@@ -63,6 +64,10 @@ class ConsoleTypingCommand extends Command
     public function renderDetails(Factory $components, Stringable $label, Stringable $value): void
     {
         $components->twoColumnDetail($label, $value);
+        $components->task('Save', static function (): void {});
+        $components->task('Check', static fn (): bool => false);
+        $components->task('Skip', static fn (): TaskResult => TaskResult::Skipped);
+        $components->task('Exit', static fn (): int => 2); // @phpstan-ignore argument.type (exit codes are not task results)
     }
 
     /**

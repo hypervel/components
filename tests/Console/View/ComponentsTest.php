@@ -28,6 +28,7 @@ use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Question\Question;
+use UnexpectedValueException;
 
 use function explode;
 use function mb_strwidth;
@@ -157,12 +158,12 @@ class ComponentsTest extends TestCase
     {
         $output = new BufferedOutput;
 
-        (new Task($output))->render('My task', fn (): int => TaskResult::Success->value);
+        (new Task($output))->render('My task', fn (): TaskResult => TaskResult::Success);
         $result = $output->fetch();
         $this->assertStringContainsString('My task', $result);
         $this->assertStringContainsString('DONE', $result);
 
-        (new Task($output))->render('My task', fn (): int => TaskResult::Failure->value);
+        (new Task($output))->render('My task', fn (): TaskResult => TaskResult::Failure);
         $result = $output->fetch();
         $this->assertStringContainsString('My task', $result);
         $this->assertStringContainsString('FAIL', $result);
@@ -170,10 +171,23 @@ class ComponentsTest extends TestCase
         (new Task($output))->render('My task', fn (): bool => false);
         $this->assertStringContainsString('FAIL', $output->fetch());
 
-        (new Task($output))->render('My task', fn (): int => TaskResult::Skipped->value);
+        (new Task($output))->render('My task', fn (): TaskResult => TaskResult::Skipped);
         $result = $output->fetch();
         $this->assertStringContainsString('My task', $result);
         $this->assertStringContainsString('SKIPPED', $result);
+    }
+
+    public function testTaskRejectsAnExitCodeAsAResult(): void
+    {
+        $output = new BufferedOutput;
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('TaskResult, bool or nothing');
+
+        try {
+            (new Task($output))->render('My task', fn (): int => 2);
+        } finally {
+            $this->assertStringEndsWith('FAIL' . PHP_EOL, $output->fetch());
+        }
     }
 
     public function testTaskAlignsMultibyteDescriptions(): void

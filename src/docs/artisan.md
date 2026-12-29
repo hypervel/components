@@ -831,6 +831,11 @@ $this->newLine();
 $this->newLine(3);
 ```
 
+<a name="task-results"></a>
+#### Task Results
+
+`$this->components->task($description, $callback)` displays the callback's result. Return `Hypervel\Console\View\TaskResult::Success`, `Failure` or `Skipped`. Returning `true` or nothing means success and `false` means failure. Exceptions propagate. Convert a command's integer exit code to a result explicitly and return the exit code from the command handler.
+
 <a name="tables"></a>
 #### Tables
 

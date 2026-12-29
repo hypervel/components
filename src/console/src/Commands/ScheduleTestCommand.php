@@ -91,16 +91,16 @@ class ScheduleTestCommand extends Command
         );
 
         $exitCode = null;
-        $this->components->task($description, function () use ($event, &$exitCode): int {
+        $this->components->task($description, function () use ($event, &$exitCode): TaskResult {
             $event->run($this->hypervel);
 
             if ($event->wasSkippedDueToOverlapping()) {
-                return TaskResult::Skipped->value;
+                return TaskResult::Skipped;
             }
 
             $exitCode = $event->exitCode();
 
-            return $exitCode === self::SUCCESS ? TaskResult::Success->value : TaskResult::Failure->value;
+            return $exitCode === self::SUCCESS ? TaskResult::Success : TaskResult::Failure;
         });
 
         if (! $event instanceof CallbackEvent) {

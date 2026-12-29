@@ -8,7 +8,9 @@ use Hypervel\Console\View\TaskResult;
 use Hypervel\Support\InteractsWithTime;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
+use UnexpectedValueException;
 
+use function get_debug_type;
 use function max;
 use function mb_strwidth;
 use function microtime;
@@ -24,7 +26,7 @@ class Task extends Component
     /**
      * Render the component using the given arguments.
      *
-     * @param null|(callable(): mixed) $task
+     * @param null|callable():(bool|TaskResult|void) $task
      *
      * @throws Throwable
      */
@@ -43,10 +45,16 @@ class Task extends Component
 
         $startTime = microtime(true);
 
-        $result = TaskResult::Failure->value;
+        $status = ' <fg=red;options=bold>FAIL</>';
 
         try {
-            $result = $task === null ? TaskResult::Success->value : $task();
+            $result = $task === null ? TaskResult::Success : $task();
+            $status = match ($result) {
+                false, TaskResult::Failure => $status,
+                TaskResult::Skipped => ' <fg=yellow;options=bold>SKIPPED</>',
+                true, null, TaskResult::Success => ' <fg=green;options=bold>DONE</>',
+                default => throw new UnexpectedValueException('A task must return TaskResult, bool or nothing. Got ' . get_debug_type($result) . '.'),
+            };
         } finally {
             $runTime = $task
                 ? (' ' . $this->runTimeForHumans($startTime))
@@ -61,15 +69,8 @@ class Task extends Component
             // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
             $this->output->write("<fg=gray>{$runTime}</>", false, $verbosity);
 
-            $this->output->writeln(
-                match ($result) {
-                    false, TaskResult::Failure->value => ' <fg=red;options=bold>FAIL</>',
-                    TaskResult::Skipped->value => ' <fg=yellow;options=bold>SKIPPED</>',
-                    default => ' <fg=green;options=bold>DONE</>'
-                },
-                // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
-                $verbosity,
-            );
+            // @phpstan-ignore argument.type (the level is one of Symfony's verbosity constants)
+            $this->output->writeln($status, $verbosity);
         }
     }
 }
