@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Console\OptimizeClearCommandTest;
 
+use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Console\ClosureCommand;
 use Hypervel\Support\ServiceProvider;
@@ -18,9 +19,14 @@ class OptimizeClearCommandTest extends TestCase
 
     public function testCanRunOptimizeClearWithPackageRegisteredCommand(): void
     {
+        $cache = $this->app->make(Repository::class);
+        $cache->put('report', 42, 60);
+
         $this->artisan('optimize:clear')
             ->assertSuccessful()
             ->expectsOutputToContain('ServiceProviderWithOptimizeClear');
+
+        $this->assertSame(42, $cache->get('report'));
     }
 
     public function testCanExcludeCommandsByKey(): void
