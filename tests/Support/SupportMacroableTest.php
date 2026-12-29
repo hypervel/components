@@ -294,6 +294,7 @@ class TestMixin
     public function methodOne()
     {
         return function ($value) {
+            // @phpstan-ignore hypervel.extraArguments (The closure runs on TestMacroable and calls the registered macro.)
             return $this->methodTwo($value);
         };
     }

@@ -16,5 +16,21 @@ class ConsoleTest extends TestCase
         $this->artisan('env');
         (void) $this->artisan('env');
         artisan($this, 'env');
+        $this->get('/missing')->assertNotFound(404);
     }
+}
+
+interface BasicReader
+{
+    public function read(): string;
+}
+
+interface SizedReader
+{
+    public function read(int $bytes): string;
+}
+
+function readChunk(BasicReader&SizedReader $reader): string
+{
+    return $reader->read(1024);
 }

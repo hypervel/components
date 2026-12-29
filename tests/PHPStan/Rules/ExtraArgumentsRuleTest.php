@@ -19,7 +19,7 @@ class ExtraArgumentsRuleTest extends RuleTestCase
     public function testRule(): void
     {
         $error = static fn (string $method, int $given, int $taken, int $line): array => [
-            "{$method}() is called with {$given} arguments but takes at most {$taken}. It cannot read the others, so they are dropped or the call throws.",
+            "Too many positional arguments for {$method}(). Got {$given}, maximum {$taken}. Extra arguments may be silently ignored.",
             $line,
         ];
 
