@@ -240,11 +240,11 @@ class RedisProxy implements ConnectionContract
         $existingConnection = CoroutineContext::get($this->getContextKey());
         $hasExistingConnection = $existingConnection instanceof RedisConnection;
         $mode = $this->queueingMode($existingConnection);
-        if ($command === 'multi' && $mode === Redis::PIPELINE) {
+        if ($mode !== null && $command === 'multi' && $mode === Redis::PIPELINE) {
             throw new LogicException('Cannot run a transaction callback inside an open Redis pipeline. Queue the transaction with multi() and exec() on the pipeline client.');
         }
 
-        $instance = $this->dispatchCommand($command, [], ownsStart: $mode === Redis::ATOMIC);
+        $instance = $this->dispatchCommand($command, [], ownsStart: $mode === null);
         if ($instance === false) {
             $operation = $command === 'multi' ? 'transaction' : 'pipeline';
             throw new RedisException("Failed to start Redis {$operation} on connection [{$this->poolName}].");
@@ -476,7 +476,7 @@ class RedisProxy implements ConnectionContract
      */
     public function isQueueing(): bool
     {
-        return $this->queueingMode(CoroutineContext::get($this->getContextKey())) !== Redis::ATOMIC;
+        return $this->queueingMode(CoroutineContext::get($this->getContextKey())) !== null;
     }
 
     /**
@@ -494,14 +494,14 @@ class RedisProxy implements ConnectionContract
     }
 
     /**
-     * Get the native mode that the next command on this connection will use.
+     * Null means an immediate reply. Check it before using PhpRedis constants because the extension is optional.
      */
-    private function queueingMode(?RedisConnection $connection): int
+    private function queueingMode(?RedisConnection $connection): ?int
     {
         // An invalidated connection reconnects before its next command.
-        return $connection !== null && $connection->check()
-            ? ($connection->client()?->getMode() ?? Redis::ATOMIC)
-            : Redis::ATOMIC;
+        $mode = $connection?->check() ? $connection->client()?->getMode() : null;
+
+        return $mode !== null && $mode !== Redis::ATOMIC ? $mode : null;
     }
 
     /**
@@ -844,8 +844,7 @@ class RedisProxy implements ConnectionContract
         // the caller's result transformation mode.
         $contextConnection = CoroutineContext::get($this->getContextKey());
         $connection = $contextConnection ?? $pool->borrow();
-        $discoveryException = null;
-        $releaseException = null;
+        $failure = null;
         $masters = [];
 
         try {
@@ -859,33 +858,19 @@ class RedisProxy implements ConnectionContract
             $masters = $connection->masters();
         } catch (Throwable $exception) {
             // Master discovery reads the client's cached topology; only reconnecting waits, and it classifies itself.
-            $discoveryException = $exception;
+            $failure = $exception;
         }
 
         if ($contextConnection === null) {
             try {
                 $connection->release();
             } catch (Throwable $exception) {
-                $releaseException = $exception;
+                $failure = Coroutine::preferCancellation($failure, $exception);
             }
         }
 
-        // Preserve discovery failures over ordinary release failures while
-        // still allowing cancellation from either boundary to take precedence.
-        if ($discoveryException !== null && Coroutine::causedByCancellation($discoveryException)) {
-            throw $discoveryException;
-        }
-
-        if ($releaseException !== null && Coroutine::causedByCancellation($releaseException)) {
-            throw $releaseException;
-        }
-
-        if ($discoveryException !== null) {
-            throw $discoveryException;
-        }
-
-        if ($releaseException !== null) {
-            throw $releaseException;
+        if ($failure !== null) {
+            throw $failure;
         }
 
         $failures = [];
