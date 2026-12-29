@@ -7,6 +7,7 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Queue\Middleware\WithoutOverlapping;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -36,6 +37,7 @@ class RemovedMethodRule implements Rule
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
+        'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
     ];

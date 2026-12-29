@@ -21,6 +21,7 @@ use Hypervel\Contracts\Queue\ShouldQueueAfterCommit;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Bus\Dispatchable;
+use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Queue\Connectors\ConnectorInterface;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
@@ -35,6 +36,7 @@ use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\Factories\UserFactory;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -65,6 +67,14 @@ class UniqueJobTest extends QueueTestCase
         $config->set('cache.default', 'database');
         $config->set('cache.stores.custom_unique', ['driver' => 'custom_unique']);
         $config->set('queue.default', env('QUEUE_CONNECTION', 'database'));
+    }
+
+    public function testNegativeUniqueLockLifetimeIsRejectedBeforeAccessingTheStore(): void
+    {
+        $lock = new UniqueLock(Double::for(Cache::class)->strict());
+
+        $this->expectException(InvalidArgumentException::class);
+        $lock->acquireForDispatch(new #[UniqueFor(-1)] class extends UniqueTestJob {});
     }
 
     public function testUniqueJobsAreNotDispatched(): void

@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Middleware;
 
-use DateInterval;
+use ArgumentCountError;
 use DateTimeInterface;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Queue\Queue;
 use Hypervel\Queue\QueueProtocol;
 use Hypervel\Support\FailureReporter;
-use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\SafeCaller;
 use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
+use function func_num_args;
 use function hash;
 use function Hypervel\Support\enum_value;
 use function is_null;
@@ -25,21 +25,15 @@ use function method_exists;
 
 class WithoutOverlapping
 {
-    use InteractsWithTime;
-
     /**
      * The job's unique key used for preventing overlaps.
      */
     public string $key;
 
     /**
-     * The number of seconds before the lock should expire.
+     * Retry delay in seconds or retry date. Null discards a blocked job.
      */
-    public int $expiresAfter {
-        set => $value < 0
-            ? throw new InvalidArgumentException('The overlap lock lifetime cannot be negative.')
-            : $value;
-    }
+    public DateTimeInterface|int|null $releaseAfter = 0;
 
     /**
      * The prefix of the lock key.
@@ -62,19 +56,21 @@ class WithoutOverlapping
     protected ?string $storeName = null;
 
     /**
-     * Create a new middleware instance.
-     *
-     * @param int|string|UnitEnum $key the job's unique key used for preventing overlaps
-     * @param null|DateTimeInterface|int $releaseAfter the number of seconds before a job should be available again if no lock was acquired
-     * @param DateTimeInterface|int $expiresAfter the number of seconds before the lock should expire
+     * Choose a positive lock lifetime longer than the maximum job runtime.
      */
     public function __construct(
-        UnitEnum|int|string $key = '',
-        public DateTimeInterface|int|null $releaseAfter = 0,
-        DateTimeInterface|int $expiresAfter = 0
+        UnitEnum|int|string $key,
+        public readonly int $lockSeconds,
     ) {
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Pass only the key and lockSeconds. Use releaseAfter() or dontRelease() to control retries.');
+        }
+
+        if ($lockSeconds < 1) {
+            throw new InvalidArgumentException('The overlap lock lifetime must be positive.');
+        }
+
         $this->key = (string) enum_value($key);
-        $this->expiresAfter = $this->expirySeconds($expiresAfter);
 
         if ($this->prefix === QueueProtocol::DEFAULT_OVERLAP_LOCK_PREFIX) {
             $this->prefix = Queue::protocol()->overlapLockPrefix;
@@ -89,7 +85,7 @@ class WithoutOverlapping
         $container = Container::getInstance();
         $lock = $container->make(CacheFactory::class)
             ->store($this->storeName)
-            ->lock($this->getLockKey($job), $this->expiresAfter);
+            ->lock($this->getLockKey($job), $this->lockSeconds);
 
         if ($lock->get()) {
             try {
@@ -114,7 +110,7 @@ class WithoutOverlapping
     }
 
     /**
-     * Set the delay (in seconds) to release the job back to the queue.
+     * Set the retry delay in seconds or the time to retry when the lock is held.
      *
      * @return $this
      */
@@ -133,18 +129,6 @@ class WithoutOverlapping
     public function dontRelease(): static
     {
         $this->releaseAfter = null;
-
-        return $this;
-    }
-
-    /**
-     * Set the maximum number of seconds that can elapse before the lock is released.
-     *
-     * @return $this
-     */
-    public function expireAfter(DateInterval|DateTimeInterface|int $expiresAfter): static
-    {
-        $this->expiresAfter = $this->expirySeconds($expiresAfter);
 
         return $this;
     }

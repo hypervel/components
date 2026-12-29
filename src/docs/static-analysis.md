@@ -848,7 +848,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Sleeping](#sleeping) | `hypervel.rawSleep` |
 | [Worker State](#worker-state) | `hypervel.workerSharedState`, `hypervel.staticStateMutation`, `hypervel.unboundedWorkerCache` |
 | [Restricted Methods](#restricted-methods) | `hypervel.restrictedCall`, `hypervel.restrictedAttribute` |
-| [Removed APIs](#removed-apis) | `hypervel.removedMethod` |
+| [Removed APIs](#removed-apis) | `hypervel.removedMethod`, `hypervel.extraArguments` |
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
@@ -1344,7 +1344,9 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 <a name="removed-apis"></a>
 ### Removed APIs
 
-Application and test analysis report calls to removed Hypervel helpers with `hypervel.removedMethod`. Use the replacement named in the message.
+Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
+
+`hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. For [queue overlap locks](/docs/{{version}}/queues#preventing-job-overlaps), pass the key and `lockSeconds` to the constructor and set the retry delay with `releaseAfter()`.
 
 <a name="unsupported-methods"></a>
 ### Unsupported Methods

@@ -39,3 +39,11 @@ function locks(CommandMutex $commands, Command $command, ?CacheEventMutex $event
     $schedule->create($event, new \DateTimeImmutable);
     $commands->acquire($command)?->release();
 }
+
+namespace QueueConsumer;
+
+use Hypervel\Queue\Middleware\WithoutOverlapping;
+
+$lock = new WithoutOverlapping('orders', lockSeconds: 180);
+$lock->expireAfter(180);
+new WithoutOverlapping('orders', 30, 180);

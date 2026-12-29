@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Queue\WithoutOverlappingJobsTest;
 
-use DateTimeImmutable;
+use ArgumentCountError;
 use Exception;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
@@ -22,6 +22,7 @@ use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -33,16 +34,20 @@ class WithoutOverlappingJobsTest extends QueueTestCase
 {
     use VerifiesDoubles;
 
-    public function testNegativeOverlapExpiryIsRejected(): void
+    #[TestWith([0])]
+    #[TestWith([-1])]
+    public function testOverlapLockRequiresAPositiveLifetime(int $seconds): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new WithoutOverlapping(expiresAfter: -1);
+        new WithoutOverlapping('orders', lockSeconds: $seconds);
     }
 
-    public function testExpiredDeadlineCannotDisableJobLockExpiry(): void
+    public function testRetryDelayCannotSilentlyReplaceTheLockLifetime(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        (new WithoutOverlapping)->expireAfter(new DateTimeImmutable('yesterday'));
+        $this->expectException(ArgumentCountError::class);
+        $this->expectExceptionMessage('releaseAfter()');
+        // @phpstan-ignore hypervel.extraArguments (verify the runtime rejection of the removed retry parameter)
+        new WithoutOverlapping('orders', 10, 180);
     }
 
     public function testNonOverlappingJobsAreExecuted(): void
@@ -58,7 +63,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
 
         $this->assertTrue($job->isDeleted());
 
-        $lockKey = (new WithoutOverlapping)->getLockKey($command);
+        $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command);
 
         $this->assertTrue(OverlappingTestJob::$handled);
         $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
@@ -78,7 +83,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
                 'command' => serialize($command = new FailedOverlappingTestJob),
             ]);
         } finally {
-            $lockKey = (new WithoutOverlapping)->getLockKey($command);
+            $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command);
 
             $this->assertTrue(FailedOverlappingTestJob::$handled);
             $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
@@ -99,7 +104,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         }
 
         try {
-            (new WithoutOverlapping)->handle($job, static function () use ($jobFails, $failure): void {
+            (new WithoutOverlapping('', lockSeconds: 180))->handle($job, static function () use ($jobFails, $failure): void {
                 if ($jobFails) {
                     throw $failure;
                 }
@@ -120,7 +125,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $this->failLockReleaseWith($cancellation);
 
         try {
-            (new WithoutOverlapping)->handle(new FakeJob, static fn () => throw $failure);
+            (new WithoutOverlapping('', lockSeconds: 180))->handle(new FakeJob, static fn () => throw $failure);
             $this->fail('Expected cancellation.');
         } catch (CanceledException $exception) {
             $this->assertSame($jobCanceled ? $failure : $cancellation, $exception);
@@ -142,7 +147,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $lock->expects('get')->returns(true);
         $lock->expects('release')->throws($failure);
         $cache = Double::for(Cache::class)->strict();
-        $cache->expects('lock')->returns($lock);
+        $cache->expects('lock')->with(Argument::type('string'), 180)->returns($lock);
         $factory = Double::for(CacheFactory::class)->strict();
         $factory->expects('store')->returns($cache);
         $this->app->instance(CacheFactory::class, $factory->instance());
@@ -153,7 +158,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         OverlappingTestJob::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
-        $lockKey = (new WithoutOverlapping)->getLockKey($command = new OverlappingTestJob);
+        $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new OverlappingTestJob);
         $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
@@ -172,7 +177,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         SkipOverlappingTestJob::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
-        $lockKey = (new WithoutOverlapping)->getLockKey($command = new SkipOverlappingTestJob);
+        $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new SkipOverlappingTestJob);
         $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
@@ -191,7 +196,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         OverlappingTestJobWithSharedKeyOne::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
-        $lockKey = (new WithoutOverlapping)->shared()->getLockKey(new OverlappingTestJobWithSharedKeyTwo);
+        $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->shared()->getLockKey(new OverlappingTestJobWithSharedKeyTwo);
         $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
@@ -209,7 +214,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
     public function testLockIsTakenOnTheNamedStore(): void
     {
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
-        $lockKey = (new WithoutOverlapping)->getLockKey($command = new StoreOverlappingTestJob);
+        $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new StoreOverlappingTestJob);
 
         // A lock held on the default store does not block a job that names another store.
         $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
@@ -252,32 +257,32 @@ class WithoutOverlappingJobsTest extends QueueTestCase
 
         $this->assertSame(
             'hypervel:queue:overlap:' . OverlappingTestJob::class . ':7',
-            (new WithoutOverlapping(7))->getLockKey($job)
+            (new WithoutOverlapping(7, lockSeconds: 180))->getLockKey($job)
         );
 
         $this->assertSame(
             'hypervel:queue:overlap:7',
-            (new WithoutOverlapping(7))->shared()->getLockKey($job)
+            (new WithoutOverlapping(7, lockSeconds: 180))->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'hypervel:queue:overlap:' . OverlappingTestJob::class . ':key',
-            (new WithoutOverlapping('key'))->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->getLockKey($job)
         );
 
         $this->assertSame(
             'hypervel:queue:overlap:key',
-            (new WithoutOverlapping('key'))->shared()->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:' . OverlappingTestJob::class . ':key',
-            (new WithoutOverlapping('key'))->withPrefix('prefix:')->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->withPrefix('prefix:')->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:key',
-            (new WithoutOverlapping('key'))->withPrefix('prefix:')->shared()->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->withPrefix('prefix:')->shared()->getLockKey($job)
         );
     }
 
@@ -287,52 +292,52 @@ class WithoutOverlappingJobsTest extends QueueTestCase
 
         $this->assertSame(
             'hypervel:queue:overlap:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':key',
-            (new WithoutOverlapping('key'))->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->getLockKey($job)
         );
 
         $this->assertSame(
             'hypervel:queue:overlap:key',
-            (new WithoutOverlapping('key'))->shared()->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':key',
-            (new WithoutOverlapping('key'))->withPrefix('prefix:')->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->withPrefix('prefix:')->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:key',
-            (new WithoutOverlapping('key'))->withPrefix('prefix:')->shared()->getLockKey($job)
+            (new WithoutOverlapping('key', lockSeconds: 180))->withPrefix('prefix:')->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':unit',
-            (new WithoutOverlapping(UnitCategory::unit))->withPrefix('prefix:')->getLockKey($job)
+            (new WithoutOverlapping(UnitCategory::unit, lockSeconds: 180))->withPrefix('prefix:')->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:unit',
-            (new WithoutOverlapping(UnitCategory::unit))->withPrefix('prefix:')->shared()->getLockKey($job)
+            (new WithoutOverlapping(UnitCategory::unit, lockSeconds: 180))->withPrefix('prefix:')->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':backed',
-            (new WithoutOverlapping(BackedCategory::backed))->withPrefix('prefix:')->getLockKey($job)
+            (new WithoutOverlapping(BackedCategory::backed, lockSeconds: 180))->withPrefix('prefix:')->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:backed',
-            (new WithoutOverlapping(BackedCategory::backed))->withPrefix('prefix:')->shared()->getLockKey($job)
+            (new WithoutOverlapping(BackedCategory::backed, lockSeconds: 180))->withPrefix('prefix:')->shared()->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:' . hash('xxh128', 'App\Actions\WithoutOverlappingTestAction') . ':0',
-            (new WithoutOverlapping(IntBackedCategory::Zero))->withPrefix('prefix:')->getLockKey($job)
+            (new WithoutOverlapping(IntBackedCategory::Zero, lockSeconds: 180))->withPrefix('prefix:')->getLockKey($job)
         );
 
         $this->assertSame(
             'prefix:0',
-            (new WithoutOverlapping(IntBackedCategory::Zero))->withPrefix('prefix:')->shared()->getLockKey($job)
+            (new WithoutOverlapping(IntBackedCategory::Zero, lockSeconds: 180))->withPrefix('prefix:')->shared()->getLockKey($job)
         );
     }
 }
@@ -357,7 +362,7 @@ class OverlappingTestJob
      */
     public function middleware(): array
     {
-        return [new WithoutOverlapping];
+        return [new WithoutOverlapping('', lockSeconds: 180)];
     }
 }
 
@@ -368,7 +373,7 @@ class SkipOverlappingTestJob extends OverlappingTestJob
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping)->dontRelease()];
+        return [(new WithoutOverlapping('', lockSeconds: 180))->dontRelease()];
     }
 }
 
@@ -405,7 +410,7 @@ class OverlappingTestJobWithSharedKeyOne
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping)->shared()];
+        return [(new WithoutOverlapping('', lockSeconds: 180))->shared()];
     }
 }
 
@@ -429,7 +434,7 @@ class OverlappingTestJobWithSharedKeyTwo
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping)->shared()];
+        return [(new WithoutOverlapping('', lockSeconds: 180))->shared()];
     }
 }
 
@@ -440,7 +445,7 @@ class StoreOverlappingTestJob extends OverlappingTestJob
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping)->store(OverlapStore::Overlaps)];
+        return [(new WithoutOverlapping('', lockSeconds: 180))->store(OverlapStore::Overlaps)];
     }
 }
 

@@ -500,7 +500,7 @@ In the example above, the `UpdateSearchIndex` job is unique. So, the job will no
 
 When a unique job dispatched through its static `dispatch` method or by the [scheduler](/docs/{{version}}/scheduling#scheduling-queued-jobs) is not queued because its lock is already held, Hypervel dispatches the `Hypervel\Queue\Events\UniqueJobSkipped` event if an active listener is registered. The event's `job` property contains the job that was skipped.
 
-In certain cases, you may want to define a specific "key" that makes the job unique or you may want to specify a timeout beyond which the job no longer stays unique. To accomplish this, you may use the `UniqueFor` attribute and define a `uniqueId` method on your job class:
+Use `uniqueId()` to identify duplicates. Set `UniqueFor` in seconds to bound the lock lifetime after a crash. Include queue delays, retries and execution time. Negative durations are invalid. Zero or an omitted duration uses the [store's zero-second lock behavior](/docs/{{version}}/cache#atomic-locks).
 
 ```php
 <?php
@@ -871,150 +871,35 @@ The `RateLimited` middleware supports every configured rate limiter store.
 <a name="preventing-job-overlaps"></a>
 ### Preventing Job Overlaps
 
-Hypervel includes a `Hypervel\Queue\Middleware\WithoutOverlapping` middleware that allows you to prevent job overlaps based on an arbitrary key. This can be helpful when a queued job is modifying a resource that should only be modified by one job at a time.
-
-Keys may be strings, integers, or enums. Backed enums use their value, while unit enums use their case name.
-
-For example, let's imagine you have a queued job that updates a user's credit score and you want to prevent credit score update job overlaps for the same user ID. To accomplish this, you can return the `WithoutOverlapping` middleware from your job's `middleware` method:
+Use `WithoutOverlapping` to run one job at a time per key. Choose a positive `lockSeconds` longer than the maximum run. A crash leaves the lock until expiry. If it expires while the job is running, another job can start.
 
 ```php
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
 public function middleware(): array
 {
-    return [new WithoutOverlapping($this->user->id)];
+    return [
+        (new WithoutOverlapping($this->orderId, lockSeconds: 180))
+            ->store('redis')
+            ->releaseAfter(30),
+    ];
 }
 ```
 
-Releasing an overlapping job back onto the queue will still increment the job's total number of attempts. You may wish to tune your `Tries` and `MaxExceptions` attributes on your job class accordingly. For example, leaving `Tries` to 1 as it is by default would prevent any overlapping job from being retried later.
-
-Any overlapping jobs of the same type will be released back to the queue. You may also specify the number of seconds that must elapse before the released job will be attempted again:
-
-```php
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
-public function middleware(): array
-{
-    return [(new WithoutOverlapping($this->order->id))->releaseAfter(60)];
-}
-```
-
-If you wish to immediately delete any overlapping jobs so that they will not be retried, you may use the `dontRelease` method:
-
-```php
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
-public function middleware(): array
-{
-    return [(new WithoutOverlapping($this->order->id))->dontRelease()];
-}
-```
-
-Set `expireAfter()` longer than the job's maximum runtime so a crash cannot leave the lock held indefinitely. Use positive seconds, a positive interval or a future deadline. The default of `0` uses the [cache driver's zero-second lock behavior](/docs/{{version}}/cache#atomic-locks).
-
-```php
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
-public function middleware(): array
-{
-    return [(new WithoutOverlapping($this->order->id))->expireAfter(180)];
-}
-```
-
-> [!WARNING]
-> The `WithoutOverlapping` middleware requires a cache driver that supports [locks](/docs/{{version}}/cache#atomic-locks). Currently, the `redis`, `database`, `file`, `swoole`, `array`, and `worker-array` cache drivers support atomic locks.
-
-The lock is stored in your application's default cache store, so it only prevents overlaps between workers that share that store. For example, `array` locks only last for the current job, `worker-array` locks are local to one worker, and a Swoole table is shared only by the workers of one server, not by separately started `queue:work` processes. You may choose the store that should hold the lock using the `store` method:
-
-```php
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
-public function middleware(): array
-{
-    return [(new WithoutOverlapping($this->order->id))->store('redis')];
-}
-```
+- Pass a string, integer or enum key. Backed enums use their value and unit enums use their case name. Use `''` for one lock across all jobs of the same type.
+- Choose a [lock-capable cache store](/docs/{{version}}/cache#atomic-locks) shared by all participating workers. The default cache store applies unless you call `store()`. Separate worker processes cannot coordinate through `array`, `worker-array` or separate Swoole tables.
+- On contention the job returns to the queue immediately by default. `releaseAfter()` takes a delay in seconds or a retry date. Each release consumes an attempt, so configure [enough attempts](#max-attempts). Use `dontRelease()` to discard the overlapping job.
 
 <a name="sharing-lock-keys"></a>
 #### Sharing Lock Keys Across Job Classes
 
-By default, the `WithoutOverlapping` middleware groups jobs by their [custom display name](#custom-job-names), or by their class name when no custom name is defined. Jobs in different groups may overlap even when they use the same lock key. However, you can instruct Hypervel to apply the key across job classes using the `shared` method:
+The default lock includes the job's [display name](#custom-job-names) or its class name. Use the same key and `shared()` on each job class that modifies the same resource.
 
 ```php
-use Hypervel\Queue\Middleware\WithoutOverlapping;
-
-class ProviderIsDown
-{
-    // ...
-
-    public function middleware(): array
-    {
-        return [
-            (new WithoutOverlapping("status:{$this->provider}"))->shared(),
-        ];
-    }
-}
-
-class ProviderIsUp
-{
-    // ...
-
-    public function middleware(): array
-    {
-        return [
-            (new WithoutOverlapping("status:{$this->provider}"))->shared(),
-        ];
-    }
-}
+(new WithoutOverlapping("status:{$this->provider}", lockSeconds: 180))->shared();
 ```
 
-If you need to customize the lock key namespace, you may use the `withPrefix` method:
-
-```php
-use Hypervel\Queue\Middleware\WithoutOverlapping;
-
-/**
- * Get the middleware the job should pass through.
- *
- * @return array<int, object>
- */
-public function middleware(): array
-{
-    return [
-        (new WithoutOverlapping("status:{$this->provider}"))->withPrefix('podcasts:'),
-    ];
-}
-```
-
-When a package such as Tenancy scopes job locks automatically, you may call the `globally` method to share the overlap lock across all scopes without changing the job's own execution context:
-
-```php
-use Hypervel\Queue\Middleware\WithoutOverlapping;
-
-public function middleware(): array
-{
-    return [
-        (new WithoutOverlapping('shared-provider-quota'))->globally(),
-    ];
-}
-```
+`withPrefix()` changes the lock key prefix. `shared()` preserves the current tenant scope. Use `globally()` only for a resource shared across all tenants. It removes the lock scope and leaves the job's execution context intact.
 
 <a name="throttling-exceptions"></a>
 ### Throttling Exceptions

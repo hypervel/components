@@ -405,7 +405,7 @@ class TenantQueueLocksTest extends TestCase
 
         // Default WithoutOverlapping: holding tenant A's lock blocks A, not B.
         $job = new TenantOverlappingJob('resource-1');
-        $middleware = new WithoutOverlapping('resource-1');
+        $middleware = new WithoutOverlapping('resource-1', lockSeconds: 180);
         $lockKeyA = $tenancy->forTenant($tenantA, static fn (): string => $middleware->getLockKey($job));
         $lockKeyB = $tenancy->forTenant($tenantB, static fn (): string => $middleware->getLockKey($job));
         $this->assertNotSame($lockKeyA, $lockKeyB);
@@ -425,7 +425,7 @@ class TenantQueueLocksTest extends TestCase
 
         // WithoutOverlapping::shared() shares across job classes within the same tenant, not across tenants.
         TenantLockObservation::reset();
-        $sharedMiddleware = (new WithoutOverlapping('shared-1'))->shared();
+        $sharedMiddleware = (new WithoutOverlapping('shared-1', lockSeconds: 180))->shared();
         $sharedKeyA = $tenancy->forTenant($tenantA, static fn (): string => $sharedMiddleware->getLockKey(new SharedOverlappingJobA('shared-1')));
         $sharedKeyAOtherClass = $tenancy->forTenant($tenantA, static fn (): string => $sharedMiddleware->getLockKey(new SharedOverlappingJobB('shared-1')));
         $sharedKeyB = $tenancy->forTenant($tenantB, static fn (): string => $sharedMiddleware->getLockKey(new SharedOverlappingJobA('shared-1')));
@@ -446,7 +446,7 @@ class TenantQueueLocksTest extends TestCase
 
         // WithoutOverlapping::globally() contends across tenants on the shared platform key.
         TenantLockObservation::reset();
-        $globalMiddleware = (new WithoutOverlapping('platform-1'))->globally();
+        $globalMiddleware = (new WithoutOverlapping('platform-1', lockSeconds: 180))->globally();
         $globalKeyA = $tenancy->forTenant($tenantA, static fn (): string => $globalMiddleware->getLockKey(new GlobalOverlappingJob('platform-1')));
         $globalKeyB = $tenancy->forTenant($tenantB, static fn (): string => $globalMiddleware->getLockKey(new GlobalOverlappingJob('platform-1')));
         $this->assertSame($globalKeyA, $globalKeyB);
@@ -771,7 +771,7 @@ class TenantOverlappingJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping($this->key))->dontRelease()];
+        return [(new WithoutOverlapping($this->key, lockSeconds: 180))->dontRelease()];
     }
 
     public function handle(TenancyManager $tenancy): void
@@ -795,7 +795,7 @@ class SharedOverlappingJobA implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping($this->key))->shared()->dontRelease()];
+        return [(new WithoutOverlapping($this->key, lockSeconds: 180))->shared()->dontRelease()];
     }
 
     public function handle(TenancyManager $tenancy): void
@@ -819,7 +819,7 @@ class SharedOverlappingJobB implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping($this->key))->shared()->dontRelease()];
+        return [(new WithoutOverlapping($this->key, lockSeconds: 180))->shared()->dontRelease()];
     }
 
     public function handle(TenancyManager $tenancy): void
@@ -843,7 +843,7 @@ class GlobalOverlappingJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping($this->key))->globally()->dontRelease()];
+        return [(new WithoutOverlapping($this->key, lockSeconds: 180))->globally()->dontRelease()];
     }
 
     public function handle(TenancyManager $tenancy): void
