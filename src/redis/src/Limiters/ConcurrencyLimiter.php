@@ -12,6 +12,7 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use Throwable;
 
 use function array_map;
@@ -49,6 +50,10 @@ class ConcurrencyLimiter
         protected int $maxLocks,
         protected int $releaseAfter
     ) {
+        if ($releaseAfter < 0) {
+            throw new InvalidArgumentException('The slot lifetime cannot be negative.');
+        }
+
         // All slot keys must hash to one cluster node: the acquire script
         // runs a multi-key MGET, which fails with CROSSSLOT otherwise.
         $this->keyPrefix = $redis->isCluster() && ! RedisConnection::hasHashTag($name)

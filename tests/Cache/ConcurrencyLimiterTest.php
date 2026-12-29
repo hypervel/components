@@ -20,6 +20,7 @@ use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -605,6 +606,12 @@ class ConcurrencyLimiterTest extends TestCase
 
         $this->assertFalse($called);
         $this->assertSame('failed', $result);
+    }
+
+    public function testNegativeSlotLifetimeIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->repository->funnel('test')->limit(1)->releaseAfter(-1)->acquire();
     }
 
     public function testReleaseAfterAcceptsDateInterval(): void

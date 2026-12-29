@@ -14,6 +14,7 @@ use Hypervel\Redis\RedisProxy;
 use Hypervel\Redis\RedisSentinelFactory;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -54,6 +55,12 @@ class ConcurrencyLimiterBuilderTest extends TestCase
 
         $this->assertSame($builder, $result);
         $this->assertSame(120, $builder->releaseAfter);
+    }
+
+    public function testNegativeSlotLifetimeIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->createBuilder()->limit(1)->releaseAfter(-1)->acquire();
     }
 
     public function testBlockSetsTimeout(): void

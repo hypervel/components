@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Queue\WithoutOverlappingJobsTest;
 
+use DateTimeImmutable;
 use Exception;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
@@ -18,6 +19,7 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -30,6 +32,18 @@ use function serialize;
 class WithoutOverlappingJobsTest extends QueueTestCase
 {
     use VerifiesDoubles;
+
+    public function testNegativeOverlapExpiryIsRejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new WithoutOverlapping(expiresAfter: -1);
+    }
+
+    public function testExpiredDeadlineCannotDisableJobLockExpiry(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new WithoutOverlapping)->expireAfter(new DateTimeImmutable('yesterday'));
+    }
 
     public function testNonOverlappingJobsAreExecuted(): void
     {

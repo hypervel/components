@@ -8,6 +8,7 @@ use Carbon\CarbonInterval;
 use DateInterval;
 use DateTimeInterface;
 use Hypervel\Support\Facades\Date;
+use InvalidArgumentException;
 
 use function ceil;
 use function is_int;
@@ -20,7 +21,7 @@ use function time;
 trait InteractsWithTime
 {
     /**
-     * Get the number of seconds until the given DateTime.
+     * An elapsed delay is ready immediately.
      */
     protected function secondsUntil(DateInterval|DateTimeInterface|int $delay): int
     {
@@ -29,6 +30,27 @@ trait InteractsWithTime
         return $delay instanceof DateTimeInterface
             ? max(0, $delay->getTimestamp() - $this->currentTime())
             : (int) $delay;
+    }
+
+    /**
+     * Never turn a deadline into zero, which can mean a permanent lock.
+     * Each caller defines its own range for explicit integer lifetimes.
+     */
+    protected function expirySeconds(DateInterval|DateTimeInterface|int $expiry): int
+    {
+        if (is_int($expiry)) {
+            return $expiry;
+        }
+
+        $now = Date::now();
+        $deadline = $expiry instanceof DateInterval ? $now->add($expiry) : $expiry;
+        $seconds = (int) ceil($now->diffInSeconds($deadline, false));
+
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('The expiry must be in the future.');
+        }
+
+        return $seconds;
     }
 
     /**

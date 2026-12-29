@@ -13,6 +13,7 @@ use Hypervel\Queue\QueueProtocol;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
 use Hypervel\Support\SafeCaller;
+use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
@@ -34,7 +35,11 @@ class WithoutOverlapping
     /**
      * The number of seconds before the lock should expire.
      */
-    public int $expiresAfter;
+    public int $expiresAfter {
+        set => $value < 0
+            ? throw new InvalidArgumentException('The overlap lock lifetime cannot be negative.')
+            : $value;
+    }
 
     /**
      * The prefix of the lock key.
@@ -69,7 +74,7 @@ class WithoutOverlapping
         DateTimeInterface|int $expiresAfter = 0
     ) {
         $this->key = (string) enum_value($key);
-        $this->expiresAfter = $this->secondsUntil($expiresAfter);
+        $this->expiresAfter = $this->expirySeconds($expiresAfter);
 
         if ($this->prefix === QueueProtocol::DEFAULT_OVERLAP_LOCK_PREFIX) {
             $this->prefix = Queue::protocol()->overlapLockPrefix;
@@ -139,7 +144,7 @@ class WithoutOverlapping
      */
     public function expireAfter(DateInterval|DateTimeInterface|int $expiresAfter): static
     {
-        $this->expiresAfter = $this->secondsUntil($expiresAfter);
+        $this->expiresAfter = $this->expirySeconds($expiresAfter);
 
         return $this;
     }

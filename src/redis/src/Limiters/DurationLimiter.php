@@ -9,6 +9,7 @@ use Hypervel\Database\ConnectionResolver;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Sleep;
+use InvalidArgumentException;
 
 use function Hypervel\Support\now;
 use function is_callable;
@@ -43,6 +44,9 @@ class DurationLimiter
         protected int $maxLocks,
         protected int $decay
     ) {
+        if ($decay < 1) {
+            throw new InvalidArgumentException('The throttle window must be positive.');
+        }
     }
 
     /**

@@ -398,7 +398,7 @@ public function isolatableId(): string
 <a name="lock-expiration-time"></a>
 #### Lock Expiration Time
 
-Each run releases its own lock on exit. The lock expires after one hour even if the command is still running. Set `isolationLockExpiresAt()` longer than the longest expected run to prevent overlap.
+Each run releases its own lock on exit. By default the lock expires after one hour even if the command is still running. Choose a lifetime that covers the longest expected run. Return positive seconds, a positive interval or a future deadline from `isolationLockExpiresAt()`. Hypervel rounds the remaining time up to whole seconds.
 
 ```php
 use DateTimeInterface;

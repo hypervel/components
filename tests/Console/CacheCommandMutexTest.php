@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console;
 
 use BadMethodCallException;
+use DateInterval;
+use DateTimeImmutable;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\Repository;
@@ -12,8 +14,10 @@ use Hypervel\Cache\StackStore;
 use Hypervel\Console\CacheCommandMutex;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -59,6 +63,49 @@ class CacheCommandMutexTest extends TestCase
     public function testCanAcquireMutex(): void
     {
         $this->assertNotNull($this->mutex->acquire($this->command));
+    }
+
+    public function testShortCommandDeadlineExpiresInsteadOfCreatingAPermanentLock(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfSecond());
+        $command = new class extends Command {
+            protected ?string $name = 'short';
+
+            public function isolationLockExpiresAt(): DateTimeImmutable
+            {
+                return CarbonImmutable::now()->addMilliseconds(100);
+            }
+        };
+
+        $this->assertNotNull($this->mutex->acquire($command));
+        $this->travel(1)->second();
+        $this->assertFalse($this->mutex->exists($command));
+    }
+
+    public function testCommandCannotDisableExpiryWithAZeroInterval(): void
+    {
+        $command = new class extends Command {
+            public function isolationLockExpiresAt(): DateInterval
+            {
+                return new DateInterval('PT0S');
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->mutex->acquire($command);
+    }
+
+    public function testCommandCannotDisableExpiryWithZeroSeconds(): void
+    {
+        $command = new class extends Command {
+            public function isolationLockExpiresAt(): int
+            {
+                return 0;
+            }
+        };
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->mutex->acquire($command);
     }
 
     public function testCannotAcquireHeldMutex(): void

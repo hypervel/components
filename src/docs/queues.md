@@ -921,7 +921,7 @@ public function middleware(): array
 }
 ```
 
-The `WithoutOverlapping` middleware is powered by Hypervel's atomic lock feature. Sometimes, your job may unexpectedly fail or timeout in such a way that the lock is not released. Therefore, you may explicitly define a lock expiration time using the `expireAfter` method. For example, the example below will instruct Hypervel to release the `WithoutOverlapping` lock three minutes after the job has started processing:
+Set `expireAfter()` longer than the job's maximum runtime so a crash cannot leave the lock held indefinitely. Use positive seconds, a positive interval or a future deadline. The default of `0` uses the [cache driver's zero-second lock behavior](/docs/{{version}}/cache#atomic-locks).
 
 ```php
 /**

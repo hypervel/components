@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Console;
 
-use Carbon\CarbonInterval;
 use Hypervel\Contracts\Cache\Factory as Cache;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
+use InvalidArgumentException;
 
 use function method_exists;
 
@@ -28,11 +28,15 @@ class CacheCommandMutex implements CommandMutex
 
     public function acquire(Command $command): ?Lock
     {
-        $expiresAt = method_exists($command, 'isolationLockExpiresAt')
-            ? $command->isolationLockExpiresAt()
-            : CarbonInterval::hour();
+        $seconds = method_exists($command, 'isolationLockExpiresAt')
+            ? $this->expirySeconds($command->isolationLockExpiresAt())
+            : 3600;
 
-        $lock = $this->lock($command, $this->secondsUntil($expiresAt));
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('The command isolation lock lifetime must be positive.');
+        }
+
+        $lock = $this->lock($command, $seconds);
 
         return $lock->acquire() ? $lock : null;
     }

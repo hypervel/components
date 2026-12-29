@@ -519,7 +519,7 @@ Redis::funnel('reports')
     });
 ```
 
-The `limit` method defines the number of slots. The `releaseAfter` method defines a crash-safety timeout in seconds, and `block` defines how long to wait for a free slot. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
+The `limit` method defines the number of slots. Set `releaseAfter()` to positive seconds, a positive interval or a future deadline for crash recovery. `block()` sets the wait for a free slot. If a slot cannot be acquired within the wait time and no failure callback is supplied, Hypervel throws a `Hypervel\Contracts\Limiters\LimiterTimeoutException`:
 
 ```php
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
@@ -566,7 +566,7 @@ If the process exits without releasing the lease, Redis expires the slot after t
 <a name="rate-limiting"></a>
 #### Rate Limiting
 
-The `Redis::throttle` method limits how many times an operation may run during a time window:
+Use `Redis::throttle()` to cap executions per window. `every()` requires positive seconds, a positive interval or a future deadline.
 
 ```php
 Redis::throttle('api')

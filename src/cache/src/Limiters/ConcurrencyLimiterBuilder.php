@@ -71,7 +71,7 @@ class ConcurrencyLimiterBuilder
      */
     public function releaseAfter(DateInterval|DateTimeInterface|int $releaseAfter): static
     {
-        $this->releaseAfter = $this->secondsUntil($releaseAfter);
+        $this->releaseAfter = $this->expirySeconds($releaseAfter);
 
         return $this;
     }
