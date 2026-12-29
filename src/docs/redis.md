@@ -71,7 +71,7 @@ You may configure your application's Redis settings via the `config/database.php
         'username' => env('REDIS_USERNAME'),
         'password' => env('REDIS_PASSWORD'),
         'port' => (int) env('REDIS_PORT', 6379),
-        'database' => env('REDIS_DB', '0'),
+        'database' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
         'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
         'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
         'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
@@ -106,7 +106,7 @@ REDIS_CACHE_URL="tls://user:password@127.0.0.1:6380?database=0"
 
 Include a scheme and host in each URL. Use `redis`, `valkey` or `tcp` for TCP and `rediss`, `valkeys` or `tls` for TLS. Schemes are case-insensitive. The URL determines the transport. Hypervel rejects `driver` and `scheme` query parameters. For [Unix sockets](#unix-socket-connections), leave the URL and scheme unset.
 
-Choose a database in the URL path (`/2`) or query (`?database=2`). Supplying both is an error. Either overrides the connection's `database` setting. Use a nonnegative integer or a string of decimal digits. Leave environment values uncast so Hypervel can reject invalid indexes before connecting. Redis Cluster supports only database 0.
+Choose a database in the URL path (`/2`) or query (`?database=2`). Supplying both is an error. Either overrides the connection's `database` setting. Use a nonnegative integer or a string of decimal digits. [Parse the environment value](/docs/{{version}}/helpers#method-number-try-parse-non-negative-integer) before connecting. An integer cast can silently select database 0 for malformed input. Redis Cluster supports only database 0.
 
 <a name="key-prefixes"></a>
 #### Key Prefixes
@@ -264,7 +264,7 @@ Redis Sentinel provides high availability for Redis by monitoring your Redis mas
 'default' => [
     'username' => env('REDIS_USERNAME'),
     'password' => env('REDIS_PASSWORD'),
-    'database' => env('REDIS_DB', '0'),
+    'database' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
     'sentinel' => [
         'enabled' => true,
         'master_name' => env('REDIS_SENTINEL_MASTER', 'mymaster'),

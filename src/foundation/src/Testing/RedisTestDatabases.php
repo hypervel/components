@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
-use Hypervel\Redis\RedisConfig;
 use Hypervel\Support\Env;
+use Hypervel\Support\Number;
 use RuntimeException;
 
 use function array_filter;
@@ -156,7 +156,7 @@ class RedisTestDatabases
      */
     public static function integerEnvironmentValue(string $key, mixed $value): int
     {
-        return RedisConfig::tryParseDatabaseIndex($value)
+        return Number::tryParseNonNegativeInteger($value)
             ?? throw new RuntimeException("{$key} must be a non-negative integer.");
     }
 }

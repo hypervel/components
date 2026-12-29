@@ -6,6 +6,7 @@ namespace Hypervel\Redis;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Number;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -15,13 +16,9 @@ use function array_replace;
 use function array_unique;
 use function array_values;
 use function count;
-use function ctype_digit;
-use function filter_var;
 use function in_array;
 use function is_array;
-use function is_int;
 use function is_string;
-use function ltrim;
 use function preg_match;
 use function sprintf;
 use function strtolower;
@@ -91,7 +88,7 @@ class RedisConfig
             $connectionConfig['sentinel'] = $sentinelConfig;
         }
 
-        $connectionConfig['database'] = self::tryParseDatabaseIndex($connectionConfig['database'])
+        $connectionConfig['database'] = Number::tryParseNonNegativeInteger($connectionConfig['database'])
             ?? throw new InvalidArgumentException("The redis connection [{$name}] database must be a non-negative integer.");
 
         $this->validateConnectionConfig($name, $connectionConfig);
@@ -148,18 +145,6 @@ class RedisConfig
     public function disableEvents(): void
     {
         $this->eventsOverride = false;
-    }
-
-    /**
-     * @internal
-     */
-    public static function tryParseDatabaseIndex(mixed $database): ?int
-    {
-        if (is_string($database) && ctype_digit($database)) {
-            $database = filter_var(ltrim($database, '0') ?: '0', FILTER_VALIDATE_INT);
-        }
-
-        return is_int($database) && $database >= 0 ? $database : null;
     }
 
     /**
