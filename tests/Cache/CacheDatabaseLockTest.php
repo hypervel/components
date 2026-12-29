@@ -46,6 +46,27 @@ class CacheDatabaseLockTest extends TestCase
         $this->assertTrue($lock->acquire());
     }
 
+    public function testFailedPruningDoesNotLeaveALockBehind(): void
+    {
+        $database = new PDO('sqlite::memory:');
+        $database->exec('create table cache_locks (key text primary key, owner text, expiration integer)');
+        $database->exec("insert into cache_locks values ('expired', 'other', 0)");
+        $database->exec("create trigger fail_prune before delete on cache_locks begin select raise(abort, 'prune failed'); end");
+        $connection = new SQLiteConnection($database, ':memory:', config: ['driver' => 'sqlite']);
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->returns($connection);
+        $lock = new DatabaseLock($resolver, null, 'key', 'cache_locks', 60, lottery: [1, 1]);
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('prune failed');
+
+        try {
+            $lock->acquire();
+        } finally {
+            $this->assertFalse($lock->isLocked());
+        }
+    }
+
     public function testOwnershipAndLifetimeReadTheWriterInsteadOfAStaleReplica(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestamp(1000));

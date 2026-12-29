@@ -20,6 +20,8 @@ class DatabaseLock extends Lock implements RefreshableLock
 {
     use DetectsConcurrencyErrors;
 
+    public const array DEFAULT_LOTTERY = [2, 100];
+
     public const int DEFAULT_TIMEOUT_SECONDS = 86400;
 
     /**
@@ -61,7 +63,7 @@ class DatabaseLock extends Lock implements RefreshableLock
         string $table,
         int $seconds,
         ?string $owner = null,
-        ?array $lottery = [2, 100],
+        ?array $lottery = self::DEFAULT_LOTTERY,
         int $defaultTimeoutInSeconds = self::DEFAULT_TIMEOUT_SECONDS
     ) {
         if ($defaultTimeoutInSeconds < 1) {
@@ -109,6 +111,10 @@ class DatabaseLock extends Lock implements RefreshableLock
             }
         }
 
+        if ($this->lottery !== null && count($this->lottery) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
+            $this->pruneExpiredLocks();
+        }
+
         $record = [
             'key' => $this->name,
             'owner' => $this->owner,
@@ -136,10 +142,6 @@ class DatabaseLock extends Lock implements RefreshableLock
                 ]);
 
             $acquired = $updated >= 1 || $this->ownsLockAfterUnchangedUpdate($connection);
-        }
-
-        if ($this->lottery !== null && count($this->lottery) === 2 && random_int(1, $this->lottery[1]) <= $this->lottery[0]) {
-            $this->pruneExpiredLocks();
         }
 
         return $acquired;

@@ -113,7 +113,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         string $table,
         string $prefix = '',
         string $lockTable = self::DEFAULT_LOCK_TABLE,
-        array $lockLottery = [2, 100],
+        array $lockLottery = DatabaseLock::DEFAULT_LOTTERY,
         int $defaultLockTimeoutInSeconds = DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
         array|bool|null $serializableClasses = null,
         ?SerializableClassPolicy $serializableClassPolicy = null,
@@ -380,9 +380,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         return $results;
     }
 
-    /**
-     * Determine if the store can currently create locks.
-     */
     public function supportsLocks(): bool
     {
         return true;

@@ -101,7 +101,7 @@ class FoundationConfigTest extends TestCase
         $this->assertNull($config['schedule_store']);
     }
 
-    public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockTimeout(): void
+    public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockSettings(): void
     {
         $config = $this->withEnvironmentValues([
             'DB_CACHE_TABLE' => null,
@@ -110,6 +110,7 @@ class FoundationConfigTest extends TestCase
 
         $this->assertSame(CacheTableCommand::TABLE, $config['stores']['database']['table']);
         $this->assertSame(DatabaseStore::DEFAULT_LOCK_TABLE, $config['stores']['database']['lock_table']);
+        $this->assertSame(DatabaseLock::DEFAULT_LOTTERY, $config['stores']['database']['lock_lottery']);
         $this->assertSame(DatabaseLock::DEFAULT_TIMEOUT_SECONDS, $config['stores']['database']['lock_timeout']);
     }
 
