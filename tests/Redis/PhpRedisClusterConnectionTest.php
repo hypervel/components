@@ -35,7 +35,6 @@ use function array_map;
 use function array_replace;
 use function array_reverse;
 use function array_shift;
-use function defined;
 use function implode;
 use function is_array;
 use function stream_get_contents;
@@ -805,10 +804,6 @@ class PhpRedisClusterConnectionTest extends TestCase
 
     public function testClusterOptionsUseNativeFailoverAndPackIgnoreNumbersConstants(): void
     {
-        if (! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis does not support OPT_PACK_IGNORE_NUMBERS.');
-        }
-
         $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig(['options' => ['failover' => RedisCluster::FAILOVER_DISTRIBUTE, 'pack_ignore_numbers' => true]])) extends PhpRedisClusterConnectionStub {
             /**
              * Apply the configured options to the given client.

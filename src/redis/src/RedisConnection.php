@@ -49,7 +49,6 @@ use function is_int;
 use function is_string;
 use function max;
 use function method_exists;
-use function phpversion;
 use function sha1;
 use function sprintf;
 use function str_contains;
@@ -59,7 +58,6 @@ use function strtolower;
 use function swoole_clear_error;
 use function swoole_last_error;
 use function ucfirst;
-use function version_compare;
 
 /**
  * Base class for pooled Redis connections.
@@ -612,19 +610,9 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected function setOptions(Redis|RedisCluster $redis): void
     {
-        $options = $this->configuredPhpRedisOptions();
-        $compressionConfigured = false;
-
-        foreach ($options as $name => $value) {
+        foreach ($this->configuredPhpRedisOptions() as $name => $value) {
             if (is_string($name)) {
                 $name = strtolower($name);
-
-                if ($name === 'pack_ignore_numbers'
-                    && ! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-                    throw new InvalidRedisOptionException(
-                        'The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.'
-                    );
-                }
 
                 if ($name === 'backoff_algorithm') {
                     $value = $this->parseBackoffAlgorithm($value);
@@ -646,21 +634,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
             }
 
             $redis->setOption($name, $value);
-            if ($name === Redis::OPT_COMPRESSION) {
-                $compressionConfigured = true;
-            }
-        }
-
-        // @TODO Remove when the minimum PhpRedis version reaches 6.4.0. Before
-        // 6.4.0RC1, compressed JSON could be returned undecoded.
-        // https://github.com/phpredis/phpredis/commit/cf95cd0a79be69943292d34e7ec1d700cd06761d
-        // @phpstan-ignore argument.type (a native client requires the extension)
-        if ($compressionConfigured && version_compare(phpversion('redis'), '6.4.0RC1', '<')
-            && $redis->getOption(Redis::OPT_SERIALIZER) === Redis::SERIALIZER_JSON
-            && $redis->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
-            throw new InvalidRedisOptionException(
-                'PhpRedis may return compressed JSON without decoding it. Disable compression, use another serializer or upgrade to PhpRedis 6.4.'
-            );
         }
     }
 
@@ -2122,8 +2095,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * Unlike regular Redis commands where phpredis auto-serializes,
      * Lua ARGV parameters must be pre-serialized strings.
-     *
-     * Requires phpredis 6.0+ which provides the _pack() method.
      *
      * @template TKey of array-key
      * @param array<TKey, mixed> $values

@@ -23,8 +23,6 @@ use function sprintf;
 
 class RedisStore implements Store
 {
-    // @TODO Benchmark INCREX against this script once Redis and Valkey support
-    // equivalent bounds and expiry, and phpredis supports key prefixes and cluster routing.
     private const string FIXED_WINDOW_FUNCTIONS = <<<'LUA'
 local function load_fixed(key, policy)
     local raw = redis.call('GET', key)

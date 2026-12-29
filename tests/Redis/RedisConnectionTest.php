@@ -3551,10 +3551,6 @@ class RedisConnectionTest extends TestCase
 
     public function testReconnectSetsPackIgnoreNumbersOnStandaloneConnection(): void
     {
-        if (! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis does not support OPT_PACK_IGNORE_NUMBERS.');
-        }
-
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
@@ -3562,37 +3558,6 @@ class RedisConnectionTest extends TestCase
             ->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['pack_ignore_numbers' => true]]), $redis) extends PhpRedisConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
-    }
-
-    public function testReconnectRejectsNamedPackIgnoreNumbersWhenPhpRedisDoesNotSupportIt(): void
-    {
-        if (defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis supports OPT_PACK_IGNORE_NUMBERS.');
-        }
-
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-        $redis->allows('setOption')->returns(true);
-        $redis->expects('close')->returns(true);
-
-        $this->expectException(InvalidRedisOptionException::class);
-        $this->expectExceptionMessageIs('The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.');
 
         new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['pack_ignore_numbers' => true]]), $redis) extends PhpRedisConnection {
             public function __construct(

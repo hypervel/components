@@ -9,7 +9,6 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Redis\Events\CommandExecuted;
-use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
@@ -32,10 +31,8 @@ use function array_values;
 use function constant;
 use function defined;
 use function ksort;
-use function phpversion;
 use function sort;
 use function uniqid;
-use function version_compare;
 
 class RedisConnectionTest extends TestCase
 {
@@ -823,7 +820,7 @@ class RedisConnectionTest extends TestCase
         }
     }
 
-    public function testCompressedJsonRequiresAPhpRedisVersionThatDecodesItReliably(): void
+    public function testCompressedJsonRoundTrip(): void
     {
         $algorithm = array_find(['COMPRESSION_LZF', 'COMPRESSION_ZSTD', 'COMPRESSION_LZ4'], static fn (string $name): bool => defined(PhpRedis::class . '::' . $name));
         if ($algorithm === null) {
@@ -834,11 +831,6 @@ class RedisConnectionTest extends TestCase
             'compression' => constant(PhpRedis::class . '::' . $algorithm),
             PhpRedis::OPT_SERIALIZER => PhpRedis::SERIALIZER_JSON,
         ]);
-
-        if (version_compare(phpversion('redis'), '6.4.0RC1', '<')) {
-            $this->expectException(InvalidRedisOptionException::class);
-            $this->expectExceptionMessage('JSON');
-        }
 
         $redis = $this->redisClient($connection);
         $redis->set('example', ['name' => 'Taylor']);
