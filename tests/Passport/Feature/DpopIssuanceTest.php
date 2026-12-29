@@ -391,7 +391,7 @@ class DpopIssuanceTest extends PassportTestCase
         $user = UserFactory::new()->create();
         $cookie = $this->app->make(ApiTokenCookieFactory::class)->make($user->id, 'csrf', 'passport');
         Route::get('/cookie-user', static fn (Request $request): array => ['id' => $request->user()->getKey()])->middleware('auth:passport');
-        $this->withCredentials()->withUnencryptedCookie(Passport::cookie(), $cookie->getValue());
+        $this->withUnencryptedCookie(Passport::cookie(), $cookie->getValue());
         $this->getJson('/cookie-user', ['X-CSRF-TOKEN' => 'csrf'])->assertOk()->assertJsonPath('id', $user->id);
 
         $this->getJson('/cookie-user', ['X-CSRF-TOKEN' => 'csrf', 'Authorization' => 'DPoP invalid'])->assertUnauthorized();

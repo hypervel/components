@@ -7,8 +7,13 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Cookie\Middleware\EncryptCookies;
+use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
+use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Horizon\Supervisor;
+use Hypervel\Passport\Guards\TokenGuard;
+use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
@@ -50,6 +55,10 @@ class RemovedMethodRule implements Rule
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
+        'serialized' => [[EncryptCookies::class, PreventRequestForgery::class, TokenGuard::class], 'Cookies always contain strings.'],
+        'withcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
+        'withoutcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
+        'withcredentials' => [[TestCase::class, MakesHttpRequests::class], 'Remove this call. JSON requests send configured cookies.'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],

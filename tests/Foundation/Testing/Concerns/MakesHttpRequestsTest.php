@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Routing\Registrar;
+use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
@@ -231,15 +232,24 @@ class MakesHttpRequestsTest extends TestCase
         $this->assertSame('new-value', $this->unencryptedCookies['new-cookie']);
     }
 
-    public function testWithoutAndWithCredentials(): void
+    public function testJsonRequestsSendConfiguredCookies(): void
     {
-        $this->encryptCookies = false;
+        EncryptCookies::except('73');
+        $this->app->make(Router::class)
+            ->post('/cookies', fn (Request $request) => $request->cookies->all())
+            ->middleware(EncryptCookies::class);
 
-        $this->assertSame([], $this->prepareCookiesForJsonRequest());
+        $this->postJson('/cookies')->assertExactJson([]);
+        $this->withCookies([42 => 'encrypted', 73 => 'overridden'])
+            ->withUnencryptedCookies([73 => 'plain'])
+            ->postJson('/cookies')
+            ->assertExactJson([42 => 'encrypted', 73 => 'plain']);
 
-        $this->withCredentials();
-        $this->defaultCookies = ['foo' => 'bar'];
-        $this->assertSame(['foo' => 'bar'], $this->prepareCookiesForJsonRequest());
+        $this->withoutMiddleware(EncryptCookies::class)
+            ->disableCookieEncryption()
+            ->withCookie('42', 'raw')
+            ->postJson('/cookies')
+            ->assertExactJson([42 => 'raw', 73 => 'plain']);
     }
 
     public function testCookieHelperRespectsConfiguredSecureDefault(): void

@@ -11,7 +11,6 @@ use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_merge;
@@ -47,14 +46,6 @@ class EncryptCookies
      */
     protected static array $onlyEncrypt = [];
 
-    /**
-     * Indicates if cookies should be serialized.
-     */
-    protected static bool $serialize = false;
-
-    /**
-     * Create a new middleware instance.
-     */
     public function __construct(
         protected EncrypterContract $encrypter,
     ) {
@@ -74,9 +65,7 @@ class EncryptCookies
         $this->except = array_merge($this->except, (array) $name);
     }
 
-    /**
-     * Handle an incoming request.
-     */
+    /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
         return $this->encrypt($next($this->decrypt($request)));
@@ -97,7 +86,8 @@ class EncryptCookies
             }
 
             try {
-                $value = $this->validateValue($key, $this->decryptCookie($key, $cookie));
+                $keys ??= $this->encrypter->getAllKeys();
+                $value = $this->decryptCookie($key, $cookie, $keys);
 
                 $request->cookies->set($key, $value);
 
@@ -115,65 +105,21 @@ class EncryptCookies
     }
 
     /**
-     * Validate and remove the cookie value prefix from the value.
-     *
-     * @param array<array-key, mixed>|string $value
-     * @phpstan-return ($value is array ? array<array-key, mixed> : ?string)
+     * @param array<array-key, mixed>|string $cookie
+     * @param non-empty-list<string> $keys
+     * @return null|array<array-key, mixed>|string
      */
-    protected function validateValue(string $key, array|string $value): array|string|null
+    protected function decryptCookie(string $name, array|string $cookie, array $keys): array|string|null
     {
-        return is_array($value)
-            ? $this->validateArray($key, $value)
-            : CookieValuePrefix::validate($key, $value, $this->encrypter->getAllKeys());
-    }
-
-    /**
-     * Validate and remove the cookie value prefix from all values of an array.
-     *
-     * @param array<array-key, mixed> $value
-     * @return array<array-key, mixed>
-     */
-    protected function validateArray(string $key, array $value): array
-    {
-        $validated = [];
-
-        foreach ($value as $index => $subValue) {
-            $validated[$index] = $this->validateValue("{$key}[{$index}]", $subValue);
+        if (is_string($cookie)) {
+            return CookieValuePrefix::validate($name, $this->encrypter->decryptString($cookie), $keys);
         }
 
-        return $validated;
-    }
-
-    /**
-     * Decrypt the given cookie and return the value.
-     *
-     * @param array<array-key, mixed>|string $cookie
-     * @return array<array-key, mixed>|string
-     */
-    protected function decryptCookie(string $name, array|string $cookie): array|string
-    {
-        return is_array($cookie)
-            ? $this->decryptArray($cookie)
-            : $this->encrypter->decrypt($cookie, static::serialized($name));
-    }
-
-    /**
-     * Decrypt an array based cookie.
-     *
-     * @param array<array-key, mixed> $cookie
-     * @return array<array-key, mixed>
-     */
-    protected function decryptArray(array $cookie): array
-    {
         $decrypted = [];
 
         foreach ($cookie as $key => $value) {
-            if (is_string($value)) {
-                $decrypted[$key] = $this->encrypter->decrypt($value, static::serialized((string) $key));
-            }
-
-            if (is_array($value)) {
-                $decrypted[$key] = $this->decryptArray($value);
+            if (is_string($value) || is_array($value)) {
+                $decrypted[$key] = $this->decryptCookie("{$name}[{$key}]", $value, $keys);
             }
         }
 
@@ -192,24 +138,12 @@ class EncryptCookies
                 continue;
             }
 
-            $response->headers->setCookie($this->duplicate(
-                $cookie,
-                $this->encrypter->encrypt(
-                    CookieValuePrefix::create($name, $this->encrypter->getKey()) . $value,
-                    static::serialized($name)
-                )
-            ));
+            $key ??= $this->encrypter->getKey();
+            $encrypted = $this->encrypter->encryptString(CookieValuePrefix::create($name, $key) . $value);
+            $response->headers->setCookie($cookie->withValue($encrypted));
         }
 
         return $response;
-    }
-
-    /**
-     * Duplicate a cookie with a new value.
-     */
-    protected function duplicate(Cookie $cookie, mixed $value): Cookie
-    {
-        return $cookie->withValue($value);
     }
 
     /**
@@ -268,21 +202,11 @@ class EncryptCookies
     }
 
     /**
-     * Determine if the cookie contents should be serialized.
-     */
-    public static function serialized(string $name): bool
-    {
-        return static::$serialize;
-    }
-
-    /**
      * Flush all static state.
      */
     public static function flushState(): void
     {
         static::$neverEncrypt = [];
         static::$onlyEncrypt = [];
-
-        static::$serialize = false;
     }
 }

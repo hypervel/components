@@ -2935,7 +2935,7 @@ EOT,
 
         $cookieName = 'cookie-name';
         $cookieValue = 'cookie-value';
-        $encryptedValue = $encrypter->encrypt(CookieValuePrefix::create($cookieName, $encrypter->getKey()) . $cookieValue, false);
+        $encryptedValue = $encrypter->encryptString(CookieValuePrefix::create($cookieName, $encrypter->getKey()) . $cookieValue);
 
         $response = TestResponse::fromBaseResponse(
             (new Response)->withCookie(new Cookie($cookieName, $encryptedValue))
@@ -3441,28 +3441,31 @@ EOT,
         $response->assertSessionMissingInput(['bar', 'baz']);
     }
 
-    public function testGetEncryptedCookie(): void
+    public function testGetEncryptedCookieAfterKeyRotation(): void
     {
-        $container = Container::getInstance();
-        $encrypter = new Encrypter(str_repeat('a', 16));
-        $container->instance('encrypter', $encrypter);
+        $writer = new Encrypter(str_repeat('a', 16));
+        $reader = (new Encrypter(str_repeat('b', 16)))->previousKeys([$writer->getKey()]);
+        Container::getInstance()->instance('encrypter', $reader);
 
         $cookieName = 'cookie-name';
         $cookieValue = 'cookie-value';
-        $encryptedValue = $encrypter->encrypt(
-            CookieValuePrefix::create($cookieName, $encrypter->getKey()) . $cookieValue,
-            false
-        );
+        $encryptedValue = $writer->encryptString(CookieValuePrefix::create($cookieName, $writer->getKey()) . $cookieValue);
 
         $response = TestResponse::fromBaseResponse(
             (new Response)->withCookie(new Cookie($cookieName, $encryptedValue))
+                ->withCookie(new Cookie('other', $encryptedValue))
         );
 
         $cookie = $response->getCookie($cookieName);
 
         $this->assertInstanceOf(Cookie::class, $cookie);
-        $this->assertEquals($cookieName, $cookie->getName());
-        $this->assertEquals($cookieValue, $cookie->getValue());
+        $this->assertSame($cookieName, $cookie->getName());
+        $this->assertSame($cookieValue, $cookie->getValue());
+        $this->assertSame($encryptedValue, $response->getCookie('other', decrypt: false)->getValue());
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('Cookie [other]');
+        $response->getCookie('other');
     }
 
     public function testHandledExceptionIsIncludedInAssertionFailure(): void

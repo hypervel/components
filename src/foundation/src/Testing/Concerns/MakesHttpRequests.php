@@ -8,6 +8,7 @@ use BackedEnum;
 use Closure;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Cookie\CookieValuePrefix;
 use Hypervel\Coroutine\Waiter;
@@ -55,18 +56,10 @@ trait MakesHttpRequests
      */
     protected array $defaultHeaders = [];
 
-    /**
-     * Additional cookies for the request.
-     *
-     * @var array<string, mixed>
-     */
+    /** @var array<array-key, string> */
     protected array $defaultCookies = [];
 
-    /**
-     * Additional cookies that will not be encrypted for the request.
-     *
-     * @var array<string, mixed>
-     */
+    /** @var array<array-key, mixed> */
     protected array $unencryptedCookies = [];
 
     /**
@@ -85,13 +78,6 @@ trait MakesHttpRequests
      * Indicates whether cookies should be encrypted.
      */
     protected bool $encryptCookies = true;
-
-    /**
-     * Indicated whether JSON requests should be performed "with credentials" (cookies).
-     *
-     * @see https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/withCredentials
-     */
-    protected bool $withCredentials = false;
 
     /**
      * The coroutine waiter for test requests.
@@ -250,12 +236,12 @@ trait MakesHttpRequests
     /**
      * Define additional cookies to be sent with the request.
      *
-     * @param array<string, mixed> $cookies
+     * @param array<array-key, string> $cookies
      * @return $this
      */
     public function withCookies(array $cookies): static
     {
-        $this->defaultCookies = array_merge($this->defaultCookies, $cookies);
+        $this->defaultCookies = array_replace($this->defaultCookies, $cookies);
 
         return $this;
     }
@@ -275,12 +261,12 @@ trait MakesHttpRequests
     /**
      * Define additional cookies that will not be encrypted before sending with the request.
      *
-     * @param array<string, mixed> $cookies
+     * @param array<array-key, mixed> $cookies
      * @return $this
      */
     public function withUnencryptedCookies(array $cookies): static
     {
-        $this->unencryptedCookies = array_merge($this->unencryptedCookies, $cookies);
+        $this->unencryptedCookies = array_replace($this->unencryptedCookies, $cookies);
 
         return $this;
     }
@@ -305,18 +291,6 @@ trait MakesHttpRequests
     public function followingRedirects(): static
     {
         $this->followRedirects = true;
-
-        return $this;
-    }
-
-    /**
-     * Include cookies and authorization headers for JSON requests.
-     *
-     * @return $this
-     */
-    public function withCredentials(): static
-    {
-        $this->withCredentials = true;
 
         return $this;
     }
@@ -593,7 +567,7 @@ trait MakesHttpRequests
             $method,
             $uri,
             [],
-            $this->prepareCookiesForJsonRequest(),
+            $this->prepareCookiesForRequest(),
             $files,
             $this->transformHeadersToServerVars($headers),
             $content
@@ -609,7 +583,7 @@ trait MakesHttpRequests
      * in onRequest().
      *
      * @param array<array-key, mixed> $parameters
-     * @param array<string, mixed> $cookies
+     * @param array<array-key, mixed> $cookies
      * @param array<array-key, mixed> $files
      * @param array<string, mixed> $server
      * @return TestResponse<SymfonyResponse>
@@ -863,31 +837,24 @@ trait MakesHttpRequests
         return $files;
     }
 
-    /**
-     * If enabled, encrypt cookie values for request.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<array-key, mixed> */
     protected function prepareCookiesForRequest(): array
     {
-        if (! $this->encryptCookies) {
-            return array_merge($this->defaultCookies, $this->unencryptedCookies);
+        $cookies = $this->defaultCookies;
+        if ($cookies === []) {
+            return $this->unencryptedCookies;
         }
 
-        return (new Collection($this->defaultCookies))
-            ->map(fn ($value, $key) => encrypt(CookieValuePrefix::create($key, app('encrypter')->getKey()) . $value, false))
-            ->merge($this->unencryptedCookies)
-            ->all();
-    }
+        if ($this->encryptCookies) {
+            $encrypter = $this->app->make(Encrypter::class);
+            $key = $encrypter->getKey();
 
-    /**
-     * Prepare cookies for JSON requests.
-     *
-     * @return array<string, mixed>
-     */
-    protected function prepareCookiesForJsonRequest(): array
-    {
-        return $this->withCredentials ? $this->prepareCookiesForRequest() : [];
+            foreach ($cookies as $name => $value) {
+                $cookies[$name] = $encrypter->encryptString(CookieValuePrefix::create((string) $name, $key) . $value);
+            }
+        }
+
+        return array_replace($cookies, $this->unencryptedCookies);
     }
 
     /**

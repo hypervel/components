@@ -445,13 +445,7 @@ $this->assertTrue($response['created']);
 > [!NOTE]
 > The `assertJson` method converts the response to an array to verify that the given array exists within the JSON response returned by the application. So, if there are other properties in the JSON response, this test will still pass as long as the given fragment is present.
 
-If you would like JSON requests to include the cookies and authorization headers configured on the test client, you may invoke the `withCredentials` method before making the request:
-
-```php
-$response = $this->withCredentials()->postJson('/api/user', [
-    'name' => 'Sally',
-]);
-```
+JSON requests send the cookies and headers configured on the test client. Use `withCookie()` for encrypted cookies and `withUnencryptedCookie()` for plain values.
 
 <a name="verifying-exact-match"></a>
 #### Asserting Exact JSON Matches
@@ -1045,7 +1039,7 @@ $response->assertConflict();
 <a name="assert-cookie"></a>
 #### assertCookie
 
-Omit the value to check presence without decrypting. A string must match the decrypted value exactly. Explicit `null` requires a present cookie with a null value. For custom decoding, use `getCookie($name, decrypt: true, unserialize: true)`.
+Omit the value to check presence without decrypting. A string must match the decrypted value exactly. The assertion fails if the value was encrypted for another cookie name. Explicit `null` requires a present cookie with a null value. Use `getCookie($name, decrypt: false)` for the raw cookie.
 
 ```php
 $response->assertCookie('session');

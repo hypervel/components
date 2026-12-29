@@ -519,7 +519,7 @@ class TestResponse implements ArrayAccess
     public function assertCookie(string $cookieName, ?string $value = null): static
     {
         if (func_num_args() > 2) {
-            throw new ArgumentCountError('Use assertPlainCookie() for plain cookies or getCookie() for custom decoding.');
+            throw new ArgumentCountError('Use assertPlainCookie() for plain cookies.');
         }
 
         return $this->assertCookieValue($cookieName, $value, func_num_args() > 1, decrypt: $value !== null);
@@ -600,25 +600,29 @@ class TestResponse implements ArrayAccess
         return $this;
     }
 
-    /**
-     * Get the given cookie from the response.
-     */
-    public function getCookie(string $cookieName, bool $decrypt = true, bool $unserialize = false): ?Cookie
+    public function getCookie(string $cookieName, bool $decrypt = true): ?Cookie
     {
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Cookies contain strings. Use getCookie($name, decrypt: false) for the raw value.');
+        }
+
         foreach ($this->headers->getCookies() as $cookie) {
-            if ($cookie->getName() === $cookieName) {
-                $value = $cookie->getValue();
-                if (! $decrypt || $value === null) {
-                    return $cookie;
-                }
-
-                $decrypted = app('encrypter')->decrypt($value, $unserialize);
-                if (! is_string($decrypted)) {
-                    PHPUnit::withResponse($this)->fail("Decrypted cookie [{$cookieName}] must contain a string.");
-                }
-
-                return $cookie->withValue(CookieValuePrefix::remove($decrypted));
+            if ($cookie->getName() !== $cookieName) {
+                continue;
             }
+
+            $value = $cookie->getValue();
+            if (! $decrypt || $value === null) {
+                return $cookie;
+            }
+
+            $encrypter = app('encrypter');
+            $decrypted = CookieValuePrefix::validate($cookieName, $encrypter->decryptString($value), $encrypter->getAllKeys());
+            if ($decrypted === null) {
+                PHPUnit::withResponse($this)->fail("Cookie [{$cookieName}] was not encrypted for this name. Use decrypt: false for the raw value.");
+            }
+
+            return $cookie->withValue($decrypted);
         }
 
         return null;

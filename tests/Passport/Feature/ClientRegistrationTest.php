@@ -244,7 +244,7 @@ class ClientRegistrationTest extends PassportTestCase
         if ($cookie) {
             Passport::withoutCookieEncryption();
             $token = app(ApiTokenCookieFactory::class)->make($user->id, 'csrf', 'passport');
-            $this->withCredentials()->withUnencryptedCookie(Passport::cookie(), $token->getValue())
+            $this->withUnencryptedCookie(Passport::cookie(), $token->getValue())
                 ->withHeader('X-CSRF-TOKEN', 'csrf');
         } else {
             $this->actingAs($user, 'web');

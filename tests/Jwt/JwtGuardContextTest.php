@@ -159,8 +159,7 @@ class JwtGuardContextTest extends TestCase
         $this->jwtManager->expects('decode')->with('cookie-token')->returns(['sub' => 1]);
         $this->provider->expects('retrieveById')->with(1)->returns($this->user(1));
 
-        $this->withCredentials()
-            ->withCookie('token', 'cookie-token')
+        $this->withCookie('token', 'cookie-token')
             ->getJson('/jwt-context/cookie-user')
             ->assertOk()
             ->assertJson(['id' => 1]);
@@ -170,8 +169,7 @@ class JwtGuardContextTest extends TestCase
     {
         $this->jwtManager->expects('decode')->never();
 
-        $this->withCredentials()
-            ->withUnencryptedCookie('token', 'not-encrypted')
+        $this->withUnencryptedCookie('token', 'not-encrypted')
             ->getJson('/jwt-context/cookie-user')
             ->assertOk()
             ->assertExactJson(['id' => null]);
