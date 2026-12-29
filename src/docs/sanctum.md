@@ -187,7 +187,7 @@ Token caching is disabled by default. You may enable and configure it in your ap
 ],
 ```
 
-The cache record and each of its members are optional. Omitting the record disables caching. When caching is enabled, omitted members use the default cache store, a 300-second TTL, the `sanctum` prefix, and a 300-second last-used update interval.
+The cache record and each of its members are optional. Omitting the record disables caching. When caching is enabled, omitted members use the default cache store, a 300-second TTL, the `sanctum` prefix, and a 300-second last-used update interval. An explicit `prefix` must be a string. Sanctum checks it at startup.
 
 When caching is enabled, Sanctum adds the selected personal access token model, Eloquent models used by configured Sanctum guard providers, and Hypervel's standard Eloquent collection and pivot classes to the cache class policy automatically. Declare custom-provider morph targets, nested `$with` relations, custom collections or pivots, and other application-owned objects from a service provider:
 

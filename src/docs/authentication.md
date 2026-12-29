@@ -220,7 +220,9 @@ You may enable the cache per Eloquent provider in your application's `config/aut
 ],
 ```
 
-Omitting `cache`, setting it to `null` or omitting `enabled` disables caching. An explicit `enabled` must be a boolean. See the [accepted environment values](/docs/{{version}}/configuration#retrieving-environment-configuration). When enabled, the provider uses the default store for 300 seconds under the `auth_user` prefix with no tags unless you override those settings. The `ttl` must be a positive integer.
+Omitting `cache`, setting it to `null` or omitting `enabled` disables caching. An explicit `enabled` must be a boolean. See the [accepted environment values](/docs/{{version}}/configuration#retrieving-environment-configuration).
+
+When enabled, the provider uses the default store for 300 seconds under the `auth_user` prefix with no tags unless you override those settings. The `ttl` must be a positive integer. Use a string for `prefix`. Null or an empty string selects the default prefix.
 
 Hypervel automatically allows configured provider models and its standard Eloquent collection and pivot classes to be restored from the cache. If your cached user contains application-owned relations, custom collections or pivots, or other nested objects, declare those classes from a service provider:
 

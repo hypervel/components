@@ -315,7 +315,7 @@ class PersonalAccessToken extends Model implements HasAbilities
      */
     protected static function getCacheKey(int|string $tokenId): string
     {
-        $prefix = config()->string('sanctum.cache.prefix', 'sanctum');
+        $prefix = config()->string('sanctum.cache.prefix', Sanctum::DEFAULT_CACHE_PREFIX);
         return "{$prefix}:{$tokenId}";
     }
 

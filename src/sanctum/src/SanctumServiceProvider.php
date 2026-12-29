@@ -156,6 +156,7 @@ class SanctumServiceProvider extends ServiceProvider implements ReportsRedisUsag
         }
 
         $store = $config->nullableString('sanctum.cache.store', null);
+        $config->string('sanctum.cache.prefix', Sanctum::DEFAULT_CACHE_PREFIX);
 
         $ttl = $config->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL);
 

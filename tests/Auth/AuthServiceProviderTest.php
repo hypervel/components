@@ -209,6 +209,7 @@ class AuthServiceProviderTest extends TestCase
 
     #[TestWith([['enabled' => 'false']])]
     #[TestWith([['enabled' => null]])]
+    #[TestWith([['enabled' => true, 'prefix' => 42]])]
     #[TestWith([false])]
     public function testStartupRejectsMalformedProviderCacheSettings(mixed $cache): void
     {

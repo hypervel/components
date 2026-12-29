@@ -600,7 +600,7 @@ class AuthManagerTest extends TestCase
         $container->instance('cache', $cacheManager);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The auth user cache TTL must be a positive integer.');
+        $this->expectExceptionMessageIs('Authentication provider cache TTL must be a positive integer.');
 
         $manager->createUserProvider('users');
     }

@@ -322,6 +322,10 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
             throw new InvalidArgumentException('Passport pushed authorization request lifetime must be a positive integer.');
         }
 
+        // Remote client keys use the store and prefix even when token caching is disabled.
+        $store = $config->nullableString('passport.cache.store', null);
+        $config->string('passport.cache.prefix', Passport::DEFAULT_CACHE_PREFIX);
+
         if ($config->integer('passport.client_keys.ttl') <= 0 || $config->integer('passport.client_keys.refresh_interval') <= 0) {
             throw new InvalidArgumentException('Passport client key cache TTL and refresh interval must be positive integers.');
         }
@@ -368,8 +372,6 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
         if ($config->integer('passport.cache.ttl', Passport::DEFAULT_CACHE_TTL) <= 0) {
             throw new InvalidArgumentException('Passport cache TTL must be a positive integer.');
         }
-
-        $store = $config->nullableString('passport.cache.store', null);
 
         $this->app->make(ModelCacheStoreValidator::class)->validate(
             $this->app->make(CacheManager::class)->store($store === '' ? null : $store),

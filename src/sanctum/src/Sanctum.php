@@ -23,6 +23,8 @@ class Sanctum
 {
     public const int DEFAULT_CACHE_TTL = 300;
 
+    public const string DEFAULT_CACHE_PREFIX = 'sanctum';
+
     public const int DEFAULT_LAST_USED_AT_UPDATE_INTERVAL = 300;
 
     /** @var class-string<PersonalAccessToken> */

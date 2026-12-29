@@ -73,12 +73,14 @@ class SanctumConfigTest extends TestCase
     {
         $config = $this->loadConfigWithEnvironmentValues([
             'SANCTUM_CACHE_TTL' => null,
+            'SANCTUM_CACHE_PREFIX' => null,
             'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => null,
         ]);
 
         $this->assertTrue($config['routes']);
         $this->assertSame('sanctum', $config['prefix']);
         $this->assertSame(Sanctum::DEFAULT_CACHE_TTL, $config['cache']['ttl']);
+        $this->assertSame(Sanctum::DEFAULT_CACHE_PREFIX, $config['cache']['prefix']);
         $this->assertSame(
             Sanctum::DEFAULT_LAST_USED_AT_UPDATE_INTERVAL,
             $config['cache']['last_used_at_update_interval'],
