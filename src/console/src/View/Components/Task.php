@@ -46,9 +46,7 @@ class Task extends Component
         $result = TaskResult::Failure->value;
 
         try {
-            $result = ($task ?: fn () => TaskResult::Success->value)();
-        } catch (Throwable $e) {
-            throw $e;
+            $result = $task === null ? TaskResult::Success->value : $task();
         } finally {
             $runTime = $task
                 ? (' ' . $this->runTimeForHumans($startTime))
@@ -65,7 +63,7 @@ class Task extends Component
 
             $this->output->writeln(
                 match ($result) {
-                    TaskResult::Failure->value => ' <fg=red;options=bold>FAIL</>',
+                    false, TaskResult::Failure->value => ' <fg=red;options=bold>FAIL</>',
                     TaskResult::Skipped->value => ' <fg=yellow;options=bold>SKIPPED</>',
                     default => ' <fg=green;options=bold>DONE</>'
                 },

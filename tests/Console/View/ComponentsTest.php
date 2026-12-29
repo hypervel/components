@@ -167,6 +167,9 @@ class ComponentsTest extends TestCase
         $this->assertStringContainsString('My task', $result);
         $this->assertStringContainsString('FAIL', $result);
 
+        (new Task($output))->render('My task', fn (): bool => false);
+        $this->assertStringContainsString('FAIL', $output->fetch());
+
         (new Task($output))->render('My task', fn (): int => TaskResult::Skipped->value);
         $result = $output->fetch();
         $this->assertStringContainsString('My task', $result);
