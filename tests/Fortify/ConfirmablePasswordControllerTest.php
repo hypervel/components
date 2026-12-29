@@ -264,7 +264,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response = $this->withoutExceptionHandling()
             ->actingAs($this->user)
-            ->withSession(['auth.password_confirmed_at_web' => now()->subMinute(1)->unix()])
+            ->withSession(['auth.password_confirmed_at_web' => now()->subMinute()->unix()])
             ->get(
                 '/user/confirmed-password-status',
             );
@@ -336,7 +336,7 @@ class ConfirmablePasswordControllerTest extends TestCase
         Auth::guard('admin')->setUser($admin);
 
         $response = $this->withoutExceptionHandling()
-            ->withSession(['auth.password_confirmed_at_admin' => now()->subMinute(1)->unix()])
+            ->withSession(['auth.password_confirmed_at_admin' => now()->subMinute()->unix()])
             ->get(
                 '/user/confirmed-password-status',
             );
@@ -352,7 +352,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response = $this->withoutExceptionHandling()
             ->actingAs($this->user)
-            ->withSession(['auth.password_confirmed_at_admin' => now()->subMinute(1)->unix()])
+            ->withSession(['auth.password_confirmed_at_admin' => now()->subMinute()->unix()])
             ->get(
                 '/user/confirmed-password-status',
             );

@@ -178,7 +178,7 @@ class DataParameterFixture
         DataParameterDependency $dependency,
         DataParameterDependency ...$dependencies,
     ): self {
-        return new self('value');
+        return new self('value', 'app');
     }
 }
 

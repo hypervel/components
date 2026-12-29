@@ -45,7 +45,7 @@ PHP);
         $response->assertSee('people');
 
         $response = $this->get('/categories/cars');
-        $response->assertNotFound(404);
+        $response->assertNotFound();
 
         $response = $this->get('/categories-default/');
         $response->assertSee('fruits');
