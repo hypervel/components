@@ -4,10 +4,8 @@
 - [Installation](#installation)
     - [Indexing Mode](#queueing)
 - [Driver Prerequisites](#driver-prerequisites)
-    - [Algolia](#algolia)
     - [Meilisearch](#meilisearch)
     - [Typesense](#typesense)
-    - [Turbopuffer](#turbopuffer)
 - [Configuration](#configuration)
     - [Configuring Searchable Data](#configuring-searchable-data)
     - [Customizing the Scout Builder](#customizing-the-scout-builder)
@@ -18,11 +16,9 @@
     - [Null Engine](#null-engine)
 - [Third-Party Engine Configuration](#third-party-engine-configuration)
     - [Configuring Model Indexes](#configuring-model-indexes)
-    - [Algolia](#algolia-configuration)
     - [Meilisearch](#meilisearch-configuration)
         - [Tenant Tokens](#meilisearch-tenant-tokens)
     - [Typesense](#typesense-configuration)
-    - [Turbopuffer](#turbopuffer-configuration)
 - [Third-Party Engine Indexing](#indexing)
     - [Batch Import](#batch-import)
     - [Adding Records](#adding-records)
@@ -47,7 +43,7 @@
 
 Scout ships with a built-in `database` engine that uses MySQL / PostgreSQL full-text indexes and `LIKE` clauses to search your existing database — no external service required. For most applications, this is all you need. For an overview of all search options available in Hypervel, consult the [search documentation](/docs/{{version}}/search).
 
-Scout also includes drivers for [Algolia](https://www.algolia.com/), [Meilisearch](https://www.meilisearch.com), [Typesense](https://typesense.org), and [Turbopuffer](https://turbopuffer.com) when you need features like typo tolerance, faceted filtering, vector search, or geo-search at massive scale. A "collection" driver is also available for local development, and you are free to write [custom engines](#custom-engines) as well.
+Use [Meilisearch](https://www.meilisearch.com) or [Typesense](https://typesense.org) for features such as typo tolerance, faceted filtering and geo-search. Scout also provides a collection driver for local development and supports [custom engines](#custom-engines).
 
 <a name="installation"></a>
 ## Installation
@@ -58,9 +54,9 @@ First, install Scout via the Composer package manager:
 composer require hypervel/scout
 ```
 
-On supported engines, `scout:delete-all-indexes` submits deletions for indexes matching `scout.prefix`. With an empty prefix, the command refuses to run unless you pass `--force`, which can delete other applications' indexes on a shared server.
+Scout reports what it requested from the engine. Meilisearch can still fail while applying an index, settings, document or deletion task. Check task status before relying on the result.
 
-On Algolia, include the primary of every selected replica or unlink the replica first. The command checks this before deleting anything. It waits only for primary deletions that release selected replicas. Checking those tasks requires `addObject` in addition to `listIndexes` and `deleteIndex`.
+`scout:delete-all-indexes` targets indexes matching `scout.prefix`. With an empty prefix the command requires `--force`, which can delete other applications' indexes on a shared server.
 
 After installing Scout, you should publish the Scout configuration file using the `vendor:publish` Artisan command. This command will publish the `scout.php` configuration file to your application's `config` directory:
 
@@ -151,7 +147,7 @@ If you have registered custom job classes using the `Scout::makeSearchableUsing`
 
 The default coroutine-backed mode is the right choice for most applications. Stick with it when:
 
-- Best-effort indexing is acceptable. Transient failures are retried automatically at the HTTP layer, but if those retries are exhausted, the failure is logged and the change is dropped from the index until something else triggers a re-index — typically `php artisan scout:import` or a manual `$model->searchable()` call.
+- Best-effort indexing is acceptable. HTTP retries depend on the driver. If indexing fails, check the index before resubmitting the current model with `$model->searchable()` or rebuilding with `scout:import`.
 - You're not indexing inside a database transaction that needs to commit first.
 
 Switch to queue mode when:
@@ -159,22 +155,13 @@ Switch to queue mode when:
 - You need failed indexing operations to be persistently tracked. Failed jobs land in the `failed_jobs` table and can be inspected and retried via `php artisan queue:retry`.
 - You need indexing to wait for a database transaction to commit (use `after_commit` for this).
 
-Regardless of the chosen mode, some Scout drivers like Algolia and Meilisearch index records asynchronously on the engine side, so even though the indexing call has completed within your Hypervel application, the search engine itself may not reflect the new and updated records immediately.
+Meilisearch indexes asynchronously. New or updated records may take time to appear even after Scout sends the write.
 
 > [!NOTE]
 > This section is about how Scout indexes models when your application saves or deletes them. It does not affect the `scout:import` and `scout:queue-import` Artisan commands — see [Batch Import](#batch-import) for those.
 
 <a name="driver-prerequisites"></a>
 ## Driver Prerequisites
-
-<a name="algolia"></a>
-### Algolia
-
-When using the Algolia driver, you should configure your Algolia `id` and `secret` credentials in your `config/scout.php` configuration file. Once your credentials have been configured, you will also need to install the Algolia PHP SDK via the Composer package manager:
-
-```shell
-composer require algolia/algoliasearch-client-php
-```
 
 <a name="meilisearch"></a>
 ### Meilisearch
@@ -195,9 +182,11 @@ MEILISEARCH_HOST=http://127.0.0.1:7700
 MEILISEARCH_KEY=masterKey
 ```
 
-The host defaults to `http://localhost:7700`. By default, Scout retries transient failures up to three times with an initial 100-millisecond delay.
+The host defaults to `http://localhost:7700`. Scout retries transient failures on replayable reads, including search POSTs. `meilisearch.retries` defaults to three retries with exponential backoff starting at 100 milliseconds. Set it to `0` to disable retries.
 
-In `config/scout.php`, set `meilisearch.connect_timeout` to limit how long Scout waits to connect and `meilisearch.timeout` to limit each attempt, including the connection. Specify both values in whole seconds. Omitting them or setting them to `null` allows 60 seconds to connect and leaves the total time unlimited. A server that stops responding can then hold the request indefinitely. Each retry starts a new timeout and may repeat a write.
+Scout stops on cancellation and never automatically retries a Meilisearch write at the HTTP layer. A timeout or proxy error can follow a successful write. Check the outcome before trying again, especially for index swaps.
+
+In `config/scout.php`, set `meilisearch.connect_timeout` to limit the connection and `meilisearch.timeout` to limit each attempt, including the connection. Both take whole seconds. Omitting them or setting them to `null` allows 60 seconds to connect and leaves the total time unlimited. Each retry starts a new timeout.
 
 For more information regarding Meilisearch, please consult the [Meilisearch documentation](https://www.meilisearch.com/docs/getting_started/overview).
 
@@ -231,19 +220,6 @@ TYPESENSE_PROTOCOL=http
 ```
 
 Additional settings and schema definitions for your Typesense collections can be found within your application's `config/scout.php` configuration file. For more information regarding Typesense, please consult the [Typesense documentation](https://typesense.org/docs/guide/#quick-start).
-
-<a name="turbopuffer"></a>
-### Turbopuffer
-
-[Turbopuffer](https://turbopuffer.com) is a search engine that supports full-text, semantic, and hybrid search. To use the Turbopuffer driver, set the `SCOUT_DRIVER` environment variable and provide your Turbopuffer API key:
-
-```ini
-SCOUT_DRIVER=turbopuffer
-TURBOPUFFER_API_KEY=tpuf_...
-TURBOPUFFER_REGION=gcp-us-central1
-```
-
-The `TURBOPUFFER_REGION` environment variable is optional and defaults to `gcp-us-central1`.
 
 <a name="configuration"></a>
 ## Configuration
@@ -398,7 +374,7 @@ Scout::guardModelFlushUsing(function (Model $model, Engine $engine, bool $force)
 });
 ```
 
-Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`, except during tenant purges, which skip the application builder callback while still enforcing framework tenant verification. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, lazy Typesense collection creation, and the `schema` and `distance_metric` settings Scout sends with each Turbopuffer write. When [Tenancy](/docs/{{version}}/tenancy#scout) is enabled, Scout runs your callbacks first and enforces tenant isolation on the final operation.
+Registering a callback replaces the previously registered callback for that lifecycle. Builder preparation runs once before each terminal Scout search and before filtered deletion through `DeletesByFilter`, except during tenant purges, which skip the application builder callback while still enforcing framework tenant verification. Document preparation receives the final document, including Scout metadata, its engine key, and any embedding Scout adds. Settings preparation runs for `scout:index`, `scout:sync-index-settings`, and lazy Typesense collection creation. When [Tenancy](/docs/{{version}}/tenancy#scout) is enabled, Scout runs your callbacks first and enforces tenant isolation on the final operation.
 
 > [!WARNING]
 > Lifecycle callbacks persist for the worker lifetime. Register them only during application boot and do not capture request-scoped state. Arbitrary direct engine and search SDK calls remain low-level operations and do not invoke these callbacks automatically; `DeletesByFilter::deleteByFilter` is an explicit prepared Builder terminal.
@@ -618,7 +594,7 @@ To use the collection engine, you may simply set the value of the `SCOUT_DRIVER`
 SCOUT_DRIVER=collection
 ```
 
-Once you have specified the collection driver as your preferred driver, you may start [executing search queries](#searching) against your models. Search engine indexing, such as the indexing needed to seed Algolia, Meilisearch, or Typesense indexes, is unnecessary when using the collection engine.
+The collection driver needs no index. You can start [searching](#searching) immediately.
 
 #### Differences From Database Engine
 
@@ -640,7 +616,7 @@ Scout also selects the null engine when the resolved `scout.driver` setting is a
 <a name="third-party-engine-configuration"></a>
 ## Third-Party Engine Configuration
 
-The following configuration options are only relevant when using a third-party search engine such as Algolia, Meilisearch, or Typesense. If you are using the [database engine](#database-engine), you may skip this section.
+Use these settings for external search engines. The [database engine](#database-engine) queries your tables directly.
 
 <a name="configuring-model-indexes"></a>
 ### Configuring Model Indexes
@@ -744,73 +720,6 @@ class User extends Model
 
 > [!WARNING]
 > Meilisearch document identifiers may contain only letters, numbers, hyphens, and underscores, so custom Scout keys must follow that format when using Meilisearch.
-
-<a name="algolia-configuration"></a>
-### Algolia
-
-<a name="algolia-index-settings"></a>
-#### Index Settings
-
-Sometimes you may want to configure additional settings on your Algolia indexes. While you can manage these settings via the Algolia UI, it is sometimes more efficient to manage the desired state of your index configuration directly from your application's `config/scout.php` configuration file.
-
-This approach allows you to deploy these settings through your application's automated deployment pipeline, avoiding manual configuration and ensuring consistency across multiple environments. You may configure filterable attributes, ranking, faceting, or [any other supported settings](https://www.algolia.com/doc/rest-api/search/#tag/Indices/operation/setSettings).
-
-To get started, add settings for each index in your application's `config/scout.php` configuration file:
-
-```php
-use App\Models\User;
-use App\Models\Flight;
-
-'algolia' => [
-    'id' => env('ALGOLIA_APP_ID', ''),
-    'secret' => env('ALGOLIA_SECRET', ''),
-    'index-settings' => [
-        User::class => [
-            'searchableAttributes' => ['id', 'name', 'email'],
-            'attributesForFaceting'=> ['filterOnly(email)'],
-            // Other settings fields...
-        ],
-        Flight::class => [
-            'searchableAttributes'=> ['id', 'destination'],
-        ],
-    ],
-],
-```
-
-Entries may also be keyed by a literal index name string instead of a model class, which is useful when an index is not tied to a single model:
-
-```php
-'index-settings' => [
-    'flights_v2' => [
-        'searchableAttributes' => ['id', 'destination'],
-    ],
-],
-```
-
-If the model underlying a given index is soft deletable and is included in the `index-settings` array, Scout will automatically include support for faceting on soft deleted models on that index. If you have no other faceting attributes to define for a soft deletable model index, you may simply add an empty entry to the `index-settings` array for that model:
-
-```php
-'index-settings' => [
-    Flight::class => []
-],
-```
-
-After configuring your application's index settings, you must invoke the `scout:sync-index-settings` Artisan command. This command will inform Algolia of your currently configured index settings. For convenience, you may wish to make this command part of your deployment process:
-
-```shell
-php artisan scout:sync-index-settings
-```
-
-<a name="algolia-identifying-users"></a>
-#### Identifying Users
-
-Scout allows you to auto identify users when using Algolia. Associating the authenticated user with search operations may be helpful when viewing your search analytics within Algolia's dashboard. You can enable user identification by defining a `SCOUT_IDENTIFY` environment variable as `true` in your application's `.env` file:
-
-```ini
-SCOUT_IDENTIFY=true
-```
-
-Enabling this feature will also pass the request's IP address and your authenticated user's primary identifier to Algolia so this data is associated with any search request that is made by the user.
 
 <a name="meilisearch-configuration"></a>
 ### Meilisearch
@@ -1105,104 +1014,16 @@ Scout owns the `page` and `per_page` parameters used by Typesense. Choose the re
 
 Typesense accepts between 1 and 250 results per paginator page. Scout rejects values outside that range before sending the search request.
 
-<a name="turbopuffer-configuration"></a>
-### Turbopuffer
-
-Turbopuffer requires a schema and searchable attributes for each model. Define them in the `model-settings` array of your `turbopuffer` configuration within the `scout` configuration file:
-
-```php
-use App\Models\Article;
-
-'turbopuffer' => [
-    // ...
-    'model-settings' => [
-        Article::class => [
-            'searchable-attributes' => [
-                'title' => 3,
-                'body' => 1,
-            ],
-            'schema' => [
-                'title' => ['type' => 'string', 'full_text_search' => true],
-                'body' => ['type' => 'string', 'full_text_search' => true],
-                'status' => ['type' => 'string'],
-            ],
-        ],
-    ],
-],
-```
-
-The numeric values assigned to `searchable-attributes` are relative BM25 weights. In the example above, matches in the article title contribute three times the score of matches in the body.
-
-To enable semantic and hybrid search, add an `embedding` setting and vector schema to the model's configuration:
-
-```php
-'turbopuffer' => [
-    // ...
-    'model-settings' => [
-        Article::class => [
-            'searchable-attributes' => [
-                'title' => 3,
-                'body' => 1,
-            ],
-            'embedding' => [
-                'attribute' => 'embedding',
-                'dimensions' => 1536,
-            ],
-            'schema' => [
-                'title' => ['type' => 'string', 'full_text_search' => true],
-                'body' => ['type' => 'string', 'full_text_search' => true],
-                'embedding' => ['type' => '[1536]f32', 'ann' => true],
-            ],
-        ],
-    ],
-],
-```
-
-Your model's `toSearchableEmbedding` method should return the source text that Scout should embed or a precomputed embedding array. Scout generates source-text embeddings using the [Hypervel AI SDK](/docs/{{version}}/ai-sdk).
-
-Alternatively, you may use Turbopuffer's native embeddings without installing the Hypervel AI SDK or defining a `toSearchableEmbedding` method. Set the embedding driver to `turbopuffer` and configure an `embed` schema on the searchable source attribute:
-
-```php
-'embedding' => [
-    'driver' => 'turbopuffer',
-    'attribute' => 'embedding_text',
-],
-
-'schema' => [
-    // ...
-    'embedding_text' => [
-        'type' => 'string',
-        'embed' => [
-            'model' => 'voyage/voyage-4',
-            'dimensions' => 1024,
-            'attribute' => 'embedding',
-        ],
-    ],
-],
-```
-
-The source attribute must be included in the model's `toSearchableArray` output.
-
-To search with a precomputed query vector, pass a Turbopuffer `rank_by` expression to the `options` method:
-
-```php
-$articles = Article::search()
-    ->options(['rank_by' => ['embedding', 'ANN', $queryEmbedding]])
-    ->get();
-```
-
-Scout pages through Turbopuffer results by fetching the requested window, so paginated searches may not go beyond 10,000 results.
-
 <a name="indexing"></a>
 ## Third-Party Engine Indexing
 
 > [!NOTE]
-> The indexing features described in this section are primarily relevant when using a third-party engine (Algolia, Meilisearch, Typesense, or Turbopuffer). The database engine searches your database tables directly, so it does not require manual index management.
+> Meilisearch and Typesense store separate indexes. The database engine searches your tables directly.
 
 <a name="batch-import"></a>
 ### Batch Import
 
-If you are installing Scout into an existing project, you may already have database records you need to import into your indexes. Scout provides a `scout:import` Artisan command that you may use to import all of your existing records into your search indexes:
+`scout:import` scans the model's rows and waits for local import jobs. Its count includes rows skipped by `shouldBeSearchable()`.
 
 ```shell
 php artisan scout:import "App\Models\Post"
@@ -1213,6 +1034,8 @@ You may pass the `--fresh` option to flush the index before importing. This is u
 ```shell
 php artisan scout:import "App\Models\Post" --fresh
 ```
+
+With Meilisearch, `--fresh` waits for the clear before sending documents. A missing index is fine. A failed or canceled clear stops the import so stale documents cannot survive a reported success. Grant `tasks.get` for this check. A standalone `scout:flush` only submits the clear.
 
 Alternatively, the `scout:queue-import` command imports your existing records via [queued jobs](/docs/{{version}}/queues). The work is processed in parallel by your queue workers:
 
@@ -1234,7 +1057,7 @@ Imports run in ascending key order by default. To process the range from the hig
 php artisan scout:queue-import "App\Models\Post" --order=desc
 ```
 
-The `--min` and `--max` options are useful for resuming a partial import, or for running several imports in parallel against different ranges. There is no `--fresh` option — to rebuild the index from scratch, run `scout:flush` first.
+Use `--min` and `--max` to resume a partial import or queue separate ranges. To rebuild from scratch, run `scout:flush` and confirm the clear succeeded before queuing the import.
 
 The `flush` command may be used to remove all of a model's records from your search indexes:
 
@@ -1415,7 +1238,7 @@ The optional `force` argument is passed to any registered [model-flush guard](#c
 Order::removeAllFromSearch(force: true);
 ```
 
-Algolia, Meilisearch, Typesense, and Turbopuffer can also delete only the documents matched by a Scout Builder:
+Meilisearch and Typesense can delete only the documents matched by a Scout builder:
 
 ```php
 use App\Models\Order;
@@ -1434,7 +1257,7 @@ $engine->deleteByFilter($builder);
 
 Filtered deletion refuses an empty filter. It uses an explicit `within` index when provided and otherwise targets the model's writable `indexableAs` index. A missing target index is a successful no-op. The method returns only after the engine reports completion; SDK timeout and transport exceptions are not hidden.
 
-Since Algolia and Meilisearch perform these deletions asynchronously, Scout waits for them to finish before returning. Large deletions may take several minutes; Meilisearch waits up to 500 seconds and checks every five seconds, so long deletions should run in a queued job or console command instead of a web request. Typesense deletes synchronously. Turbopuffer limits how many documents each request may delete, so Scout repeats the request until no matching documents remain.
+Typesense deletes synchronously. Scout waits for Meilisearch to confirm filtered deletion and needs `tasks.get`. Allow up to 500 seconds for polling. Run large deletions in a queued job or console command.
 
 <a name="pausing-indexing"></a>
 ### Pausing Indexing
@@ -1584,24 +1407,22 @@ $orders = Order::search('Star Trek')->whereNotIn(
 )->get();
 ```
 
-When using Algolia, Scout preserves the type of each filter value. Pass integers and finite floats for numeric filters, strings for text filters, and booleans for boolean filters. Numeric-looking strings remain text values.
-
 > [!WARNING]
 > If your application is using Meilisearch, you must configure your application's [filterable attributes](#meilisearch-index-settings) before utilizing Scout's "where" clauses.
 
 <a name="combining-raw-and-builder-filters"></a>
 ### Combining Raw and Builder Filters
 
-Algolia, Meilisearch, Typesense, and Turbopuffer preserve a raw application filter supplied through `options` when you also add Scout `where` clauses. Scout groups the application expression with its compiled Builder expression so neither side changes the other's precedence:
+Meilisearch and Typesense group raw filters from `options()` with Scout `where` clauses to preserve operator precedence.
 
 ```php
 Order::search('Star Trek')
-    ->options(['filters' => 'status:open OR status:paid']) // Algolia
+    ->options(['filter' => 'status = "open" OR status = "paid"'])
     ->where('account_id', 42)
     ->get();
 ```
 
-Use `filter` for Meilisearch, `filter_by` for Typesense, and `filters` for Turbopuffer. Meilisearch array filters retain their documented nested OR and outer AND structure; Scout appends its Builder expression as one additional outer AND term. Engine search callbacks receive the final composed options.
+Use `filter` for Meilisearch and `filter_by` for Typesense. Scout appends its conditions as an outer AND term to a Meilisearch filter array. Search callbacks receive the combined options.
 
 <a name="customizing-the-eloquent-results-query"></a>
 #### Customizing the Eloquent Results Query
@@ -1622,7 +1443,7 @@ When using a third-party engine, this callback is invoked after the relevant mod
 <a name="semantic-search"></a>
 ### Semantic Search
 
-The database, Meilisearch, Typesense, and Turbopuffer engines support semantic search, which matches records based on the meaning of a query. The [database engine](#database-semantic-and-hybrid-search) requires PostgreSQL with pgvector. When Scout generates embeddings, semantic and hybrid searches require the [Hypervel AI SDK](/docs/{{version}}/ai-sdk). [Meilisearch's](#meilisearch-semantic-and-hybrid-search), [Typesense's](#typesense-embeddings), and [Turbopuffer's](#turbopuffer-configuration) native embeddings and their supported precomputed query vectors do not require the AI SDK.
+Semantic search matches records by meaning. Use [PostgreSQL with pgvector](#database-semantic-and-hybrid-search), [Meilisearch](#meilisearch-semantic-and-hybrid-search) or [Typesense](#typesense-embeddings). Install the [Hypervel AI SDK](/docs/{{version}}/ai-sdk) when Scout generates embeddings. Meilisearch and Typesense can use native embeddings or precomputed query vectors without the SDK.
 
 Install the SDK and configure its embedding provider before using generated embeddings:
 
@@ -1630,7 +1451,7 @@ Install the SDK and configure its embedding provider before using generated embe
 composer require hypervel/ai
 ```
 
-Scout enables caching for generated embeddings even when `ai.caching.embeddings.cache` is disabled. The cache store, duration, and individual-input caching follow the AI SDK's [embedding cache configuration](/docs/{{version}}/ai-sdk#caching-embeddings). For Meilisearch, Typesense, and Turbopuffer, you may set `provider` and `model` in a model's `embedding` configuration to override the SDK's defaults.
+Scout enables caching for generated embeddings even when `ai.caching.embeddings.cache` is disabled. The cache store, duration, and individual-input caching follow the AI SDK's [embedding cache configuration](/docs/{{version}}/ai-sdk#caching-embeddings). For Meilisearch and Typesense, you may set `provider` and `model` in a model's `embedding` configuration to override the SDK's defaults.
 
 After configuring embeddings for the selected engine, invoke the `semantic` method on a search query:
 
@@ -1649,7 +1470,7 @@ $articles = Article::search('staying cool in the summer')
     ->get();
 ```
 
-When using the database engine, Meilisearch, or Typesense, you may provide a minimum similarity threshold between `0` and `1`. Turbopuffer does not support similarity thresholds and ignores this argument:
+Set the minimum similarity threshold between `0` and `1`:
 
 ```php
 $articles = Article::search('renewable energy storage')
@@ -1743,24 +1564,17 @@ $orders = Order::search('Star Trek')->onlyTrashed()->get();
 <a name="customizing-engine-searches"></a>
 ### Customizing Engine Searches
 
-If you need to perform advanced customization of the search behavior of an engine you may pass a closure as the second argument to the `search` method. For example, you could use this callback to add geo-location data before the search query is sent to Algolia:
+Pass a callback to `search()` for engine-specific behavior. Keep the supplied options so Scout's filters still apply. [Tenant-scoped models](/docs/{{version}}/tenancy#scout) reject these callbacks.
 
 ```php
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use App\Models\Order;
+use Meilisearch\Endpoints\Indexes;
 
-Order::search(
-    'Star Trek',
-    function (SearchClient $algolia, string $query, array $options) {
-        $options['aroundLatLng'] = '36,111';
-        $options['aroundRadius'] = 1000000;
+Order::search('Star Trek', static function (Indexes $index, string $query, array $options): array {
+    $options['showRankingScore'] = true;
 
-        return $algolia->searchSingleIndex(
-            'orders',
-            array_merge(['query' => $query], $options),
-        );
-    }
-)->get();
+    return $index->rawSearch($query, $options);
+})->get();
 ```
 
 <a name="custom-engines"></a>
@@ -1791,7 +1605,7 @@ abstract public function createIndex(string $name, array $options = []): mixed;
 abstract public function deleteIndex(string $name): mixed;
 ```
 
-You may find it helpful to review the implementations of these methods on the `Hypervel\Scout\Engines\AlgoliaEngine` class. This class will provide you with a good starting point for learning how to implement each of these methods in your own engine.
+See `Hypervel\Scout\Engines\MeilisearchEngine` for a complete implementation.
 
 <a name="engine-capabilities"></a>
 #### Engine Capabilities
@@ -1805,7 +1619,7 @@ Custom external engines may opt into additional Scout features by implementing t
 - `IssuesScopedSearchKeys` — issues short-lived `Hypervel\Scout\ScopedSearchKey` browser credentials restricted to one filter value and index set.
 - `SupportsSemanticSearch` — declares support for `semantic()` and `hybrid()` queries.
 
-Built-in external engines advertise only the capabilities they support. Algolia, Meilisearch, Typesense, and Turbopuffer all implement `PreparesPartitionedSearch`, `DeletesByFilter`, and `ConfiguresFilterAttributes`. Algolia, Meilisearch, and Typesense also implement `IssuesScopedSearchKeys` using their driver-owned `search_key` settings in `config/scout.php`; Turbopuffer does not issue browser search credentials.
+Meilisearch and Typesense implement `PreparesPartitionedSearch`, `DeletesByFilter`, `ConfiguresFilterAttributes` and `IssuesScopedSearchKeys`. Each uses its own `search_key` settings in `config/scout.php`.
 
 <a name="registering-the-engine"></a>
 #### Registering the Engine

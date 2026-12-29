@@ -10,9 +10,12 @@ use Hypervel\Ai\AiServiceProvider;
 use Hypervel\Ai\Embeddings;
 use Hypervel\Ai\Prompts\EmbeddingsPrompt;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Engine\Channel;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\EngineOperationObserver;
@@ -25,6 +28,7 @@ use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\Searchable;
 use Hypervel\Support\LazyCollection;
+use Hypervel\Support\Sleep;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
@@ -40,8 +44,11 @@ use Meilisearch\Endpoints\Indexes;
 use Meilisearch\Exceptions\ApiException;
 use Meilisearch\Exceptions\TimeOutException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function array_fill;
+use function array_map;
 use function base64_decode;
 use function base64_encode;
 use function explode;
@@ -99,6 +106,20 @@ class MeilisearchEngineTest extends TestCase
         $engine->update(new EloquentCollection);
     }
 
+    public function testUpdateEmptySearchableArrayDoesNotAddDocumentsToIndex(): void
+    {
+        $client = Double::for(Client::class)->strict();
+        $index = Double::for(Indexes::class)->strict();
+        $client->expects('index')->with('users')->returns($index);
+        $index->expects('addDocuments')->never();
+
+        $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
+        $model->expects('indexableAs')->returns('users');
+        $model->expects('toSearchableArray')->returns([]);
+
+        (new MeilisearchEngine($client))->update(new EloquentCollection([$model]));
+    }
+
     public function testUpdateWithSoftDeletesAddsSoftDeleteMetadata(): void
     {
         $client = Double::for(Client::class)->strict();
@@ -109,9 +130,7 @@ class MeilisearchEngineTest extends TestCase
             ->returns($index);
 
         $index->expects('addDocuments')
-            ->with(Argument::satisfies(function ($documents) {
-                return isset($documents[0]['__soft_deleted']);
-            }), 'id');
+            ->with([['id' => 1, 'title' => 'Test', '__soft_deleted' => 0]], 'id');
 
         $engine = new MeilisearchEngine($client, softDelete: true);
 
@@ -123,7 +142,11 @@ class MeilisearchEngineTest extends TestCase
         $model->allows('getScoutKey')->returns(1);
         $model->expects('pushSoftDeleteMetadata');
 
-        $engine->update(new EloquentCollection([$model]));
+        $empty = Double::for(MeilisearchTestSoftDeleteModel::class)->strict();
+        $empty->expects('pushSoftDeleteMetadata');
+        $empty->expects('toSearchableArray')->returns([]);
+
+        $engine->update(new EloquentCollection([$model, $empty]));
     }
 
     public function testUpdatePreparesTheFinalSearchableDocument(): void
@@ -353,13 +376,13 @@ class MeilisearchEngineTest extends TestCase
         $engine->delete(new EloquentCollection);
     }
 
-    public function testSearchPerformsSearchOnMeilisearch(): void
+    public function testSearchPreservesStringZeroIndex(): void
     {
         $client = Double::for(Client::class)->strict();
         $index = Double::for(Indexes::class)->strict();
 
         $client->expects('index')
-            ->with('test_index')
+            ->with('0')
             ->returns($index);
 
         $index->expects('rawSearch')
@@ -369,10 +392,10 @@ class MeilisearchEngineTest extends TestCase
         $engine = new MeilisearchEngine($client);
 
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
-        $model->allows('searchableAs')->returns('test_index');
+        $model->expects('searchableAs')->never();
         $model->allows('getScoutKeyName')->returns('id');
 
-        $builder = new Builder($model, 'test query');
+        $builder = (new Builder($model, 'test query'))->within('0');
 
         $result = $engine->search($builder);
 
@@ -855,14 +878,13 @@ class MeilisearchEngineTest extends TestCase
         $this->assertCount(0, $results);
     }
 
-    public function testMapRespectsOrder(): void
+    public function testMapAndLazyMapPreserveHitOrderAndExcludeUnmatchedKeys(): void
     {
         $client = Double::for(Client::class)->strict();
         $engine = new MeilisearchEngine($client);
 
-        // Create mock models
         $mockModels = [];
-        foreach ([1, 2, 3, 4] as $id) {
+        foreach ([1, 2, 3, 4, '01'] as $id) {
             $mock = Double::for(MeilisearchTestSearchableModel::class)->strict();
             $mock->allows('getScoutKey')->returns($id);
             $mockModels[] = $mock;
@@ -872,11 +894,14 @@ class MeilisearchEngineTest extends TestCase
 
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
         $model->allows('getScoutKeyName')->returns('id');
-        $model->allows('getScoutModelsByIds')->returns($models);
+        $model->expects('getScoutModelsByIds')->returns($models);
+        $query = Double::for(EloquentBuilder::class)->strict();
+        $query->expects('cursor')->returns(new LazyCollection($mockModels));
+        $model->expects('queryScoutModelsByIds')->returns($query);
 
         $builder = Double::for(Builder::class)->strict();
 
-        $results = $engine->map($builder, [
+        $results = [
             'totalHits' => 4,
             'hits' => [
                 ['id' => 1],
@@ -884,12 +909,11 @@ class MeilisearchEngineTest extends TestCase
                 ['id' => 4],
                 ['id' => 3],
             ],
-        ], $model);
+        ];
 
-        $this->assertCount(4, $results);
-        // Check order is respected: 1, 2, 4, 3
-        $resultIds = $results->map(fn ($m) => $m->getScoutKey())->all();
-        $this->assertEquals([1, 2, 4, 3], $resultIds);
+        foreach ([$engine->map($builder, $results, $model), $engine->lazyMap($builder, $results, $model)] as $matches) {
+            $this->assertSame([1, 2, 4, 3], $matches->map(fn ($match) => $match->getScoutKey())->all());
+        }
     }
 
     public function testLazyMapReturnsEmptyCollectionWhenNoHits(): void
@@ -951,6 +975,49 @@ class MeilisearchEngineTest extends TestCase
         $engine->flush($model);
     }
 
+    public function testFreshImportStopsOnCanceledClear(): void
+    {
+        $client = Double::for(Client::class)->strict();
+        $index = Double::for(Indexes::class)->strict();
+        $client->expects('index')->with('users')->returns($index);
+        $index->expects('deleteAllDocuments')->returns(['taskUid' => 123]);
+        $client->expects('getTask')->with(123)->returns(['status' => 'canceled']);
+
+        $engine = new MeilisearchEngine($client);
+        $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
+        $model->expects('indexableAs')->returns('users');
+
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIs('Meilisearch index clear task [123] ended with status [canceled].');
+
+        Scout::whileImporting(static fn () => $engine->flush($model));
+    }
+
+    public function testCancelingTheWaitStopsPollingBeforeAnotherRequest(): void
+    {
+        $client = Double::for(Client::class)->strict();
+        $index = Double::for(Indexes::class)->strict();
+        $client->expects('index')->with('users')->returns($index);
+        $index->expects('deleteAllDocuments')->returns(['taskUid' => 123]);
+        $client->expects('getTask')->times(1)->with(123)->returns(['status' => 'processing']);
+        $engine = new MeilisearchEngine($client);
+        $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
+        $model->expects('indexableAs')->returns('users');
+
+        $finished = new Channel(1);
+        $waiter = EngineCoroutine::create(static function () use ($engine, $model, $finished): void {
+            try {
+                Scout::whileImporting(static fn () => $engine->flush($model));
+                $finished->push(false);
+            } catch (Throwable $exception) {
+                $finished->push($exception);
+            }
+        });
+
+        $this->assertTrue(EngineCoroutine::cancelById($waiter->getId()));
+        $this->assertInstanceOf(CanceledException::class, $finished->pop(1));
+    }
+
     public function testDeleteByFilterPreparesTheBuilderAndWaitsForTheDefaultWriteIndex(): void
     {
         $client = Double::for(Client::class)->strict();
@@ -959,8 +1026,8 @@ class MeilisearchEngineTest extends TestCase
         $index->expects('deleteDocuments')
             ->with(['filter' => [['visibility=true', 'visibility=false'], 'status="active" AND tenant_id=42']])
             ->returns(['taskUid' => 123]);
-        $client->expects('waitForTask')
-            ->with(123, 500_000, 5_000)
+        $client->expects('getTask')
+            ->with(123)
             ->returns(['status' => 'succeeded']);
 
         $runner = new EngineOperationRunner;
@@ -989,17 +1056,23 @@ class MeilisearchEngineTest extends TestCase
         $this->assertSame('users_write', $observer->operations[0]->index);
     }
 
-    public function testDeleteByFilterUsesAnExplicitIndex(): void
+    public function testDeleteByFilterWaitsForTheExplicitIndexWithCappedBackoff(): void
     {
+        Sleep::fake();
         $client = Double::for(Client::class)->strict();
         $index = Double::for(Indexes::class)->strict();
         $client->expects('index')->with('users_v2')->returns($index);
         $index->expects('deleteDocuments')
             ->with(['filter' => 'tenant_id=42'])
             ->returns(['taskUid' => 123]);
-        $client->expects('waitForTask')
-            ->with(123, 500_000, 5_000)
-            ->returns(['status' => 'succeeded']);
+        $client->expects('getTask')
+            ->times(8)
+            ->with(123)
+            ->returns(...[
+                ['status' => 'enqueued'],
+                ...array_fill(0, 6, ['status' => 'processing']),
+                ['status' => 'succeeded'],
+            ]);
 
         $engine = new MeilisearchEngine($client);
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
@@ -1007,6 +1080,11 @@ class MeilisearchEngineTest extends TestCase
         $builder = (new Builder($model, ''))->within('users_v2')->where('tenant_id', 42);
 
         $engine->deleteByFilter($builder);
+
+        Sleep::assertSequence(array_map(
+            static fn (int $milliseconds): Sleep => Sleep::for($milliseconds)->milliseconds(),
+            [100, 200, 400, 800, 1600, 3200, 5000],
+        ));
     }
 
     public function testDeleteByFilterTreatsAMissingIndexAsAlreadyDeleted(): void
@@ -1017,8 +1095,8 @@ class MeilisearchEngineTest extends TestCase
         $index->expects('deleteDocuments')
             ->with(['filter' => 'tenant_id=42'])
             ->returns(['taskUid' => 123]);
-        $client->expects('waitForTask')
-            ->with(123, 500_000, 5_000)
+        $client->expects('getTask')
+            ->with(123)
             ->returns([
                 'status' => 'failed',
                 'error' => ['code' => 'index_not_found'],
@@ -1035,7 +1113,7 @@ class MeilisearchEngineTest extends TestCase
     {
         $client = Double::for(Client::class)->strict();
         $client->expects('index')->never();
-        $client->expects('waitForTask')->never();
+        $client->expects('getTask')->never();
         $engine = new MeilisearchEngine($client);
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
         $model->expects('indexableAs')->never();
@@ -1059,7 +1137,7 @@ class MeilisearchEngineTest extends TestCase
     {
         $client = Double::for(Client::class)->strict();
         $client->expects('index')->never();
-        $client->expects('waitForTask')->never();
+        $client->expects('getTask')->never();
         $observer = Double::for(EngineOperationObserver::class)->strict();
         $observer->expects('starting')->never();
         $observer->expects('finished')->never();
@@ -1081,9 +1159,9 @@ class MeilisearchEngineTest extends TestCase
         $index = Double::for(Indexes::class)->strict();
         $client->expects('index')->with('users')->returns($index);
         $index->expects('deleteDocuments')->returns(['taskUid' => 123]);
-        $client->expects('waitForTask')
-            ->with(123, 500_000, 5_000)
-            ->returns(['status' => 'failed']);
+        $client->expects('getTask')
+            ->with(123)
+            ->returns(['status' => 'failed', 'error' => ['code' => 'invalid_document_filter']]);
 
         $engine = new MeilisearchEngine($client);
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
@@ -1091,28 +1169,28 @@ class MeilisearchEngineTest extends TestCase
         $builder = (new Builder($model, ''))->where('tenant_id', 42);
 
         $this->expectException(ScoutException::class);
-        $this->expectExceptionMessageIs('Meilisearch filter deletion did not complete successfully.');
+        $this->expectExceptionMessageIs('Meilisearch filter deletion task [123] ended with status [failed] and error [invalid_document_filter].');
 
         $engine->deleteByFilter($builder);
     }
 
-    public function testDeleteByFilterPreservesSdkTimeouts(): void
+    public function testDeleteByFilterTimesOutWhileTheTaskIsPending(): void
     {
+        Sleep::preventStraySleeping();
         $client = Double::for(Client::class)->strict();
         $index = Double::for(Indexes::class)->strict();
-        $timeout = new TimeOutException('Timed out waiting for deletion.');
         $client->expects('index')->with('users')->returns($index);
         $index->expects('deleteDocuments')->returns(['taskUid' => 123]);
-        $client->expects('waitForTask')
-            ->with(123, 500_000, 5_000)
-            ->throws($timeout);
+        $client->expects('getTask')->with(123)->returns(['status' => 'enqueued']);
 
-        $engine = new MeilisearchEngine($client);
+        $engine = new class($client) extends MeilisearchEngine {
+            protected const int TASK_TIMEOUT_IN_MS = 10;
+        };
         $model = Double::for(MeilisearchTestSearchableModel::class)->strict();
         $model->allows('indexableAs')->returns('users');
         $builder = (new Builder($model, ''))->where('tenant_id', 42);
 
-        $this->expectExceptionObject($timeout);
+        $this->expectException(TimeOutException::class);
 
         $engine->deleteByFilter($builder);
     }

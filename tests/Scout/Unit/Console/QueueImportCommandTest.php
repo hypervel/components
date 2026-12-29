@@ -27,7 +27,7 @@ class QueueImportCommandTest extends TestCase
 
         $this->artisan('scout:queue-import', ['model' => SearchableModel::class])
             ->assertOutputContains('models up to ID: 5')
-            ->assertOutputContains('records have been queued')
+            ->assertOutputContains('Queued import jobs for')
             ->assertSuccessful();
 
         Bus::assertDispatched(MakeRangeSearchable::class, 1);

@@ -5,35 +5,48 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Scout\Meilisearch;
 
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Integration tests for Scout console commands with Meilisearch.
  */
 class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTestCase
 {
-    public function testImportCommandIndexesModels(): void
+    #[TestWith(['scout:import', 'Records scanned: 3.', ['--fresh' => true]])]
+    #[TestWith(['scout:queue-import', 'Queued import jobs for'])]
+    public function testImportCommandIndexesModels(string $command, string $message, array $options = []): void
     {
-        // Create models without triggering Scout indexing
         SearchableModel::withoutSyncingToSearch(function (): void {
             SearchableModel::create(['title' => 'First Document', 'body' => 'Content']);
             SearchableModel::create(['title' => 'Second Document', 'body' => 'Content']);
             SearchableModel::create(['title' => 'Third Document', 'body' => 'Content']);
         });
 
-        // Verify models exist in DB
         $this->assertCount(3, SearchableModel::all());
 
-        // Run the import command
-        $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOutputContains('have been imported')
+        $this->artisan($command, ['model' => SearchableModel::class, ...$options])
+            ->assertOutputContains($message)
             ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
-        // Verify models are searchable
         $results = SearchableModel::search('Document')->get();
 
         $this->assertCount(3, $results);
+    }
+
+    public function testFreshImportClearsStaleDocumentsEvenWhenTheTableIsEmpty(): void
+    {
+        $index = $this->meilisearch->index((new SearchableModel)->indexableAs());
+        $task = $index->addDocuments([['id' => 1, 'title' => 'Stale document']], 'id');
+        $this->waitForMeilisearchTask($task['taskUid']);
+
+        $this->artisan('scout:import', ['model' => SearchableModel::class, '--fresh' => true])
+            ->assertSuccessful()
+            ->assertOutputContains('Requested a flush')
+            ->assertOutputContains('No records found');
+
+        $this->assertSame([], $index->search('')->getHits());
     }
 
     public function testFlushCommandRemovesModels(): void
@@ -64,9 +77,10 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
         $this->assertCount(0, $results);
     }
 
-    public function testDeleteAllIndexesCommandRemovesAllIndexes(): void
+    #[TestWith(['scout:delete-index', 'Requested deletion of index'])]
+    #[TestWith(['scout:delete-all-indexes', 'Requested deletion of matching indexes'])]
+    public function testDeleteCommandRemovesIndex(string $command, string $message): void
     {
-        // Create models without triggering Scout indexing
         SearchableModel::withoutSyncingToSearch(function (): void {
             SearchableModel::create(['title' => 'First', 'body' => 'Content']);
         });
@@ -76,13 +90,12 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
 
         $this->waitForMeilisearchTasks();
 
-        // Verify model is indexed
         $results = SearchableModel::search('')->get();
         $this->assertCount(1, $results);
 
-        // Run the delete-all-indexes command
-        $this->artisan('scout:delete-all-indexes')
-            ->assertOutputContains('All indexes deleted successfully')
+        $parameters = $command === 'scout:delete-index' ? ['name' => (new SearchableModel)->indexableAs()] : [];
+        $this->artisan($command, $parameters)
+            ->assertOutputContains($message)
             ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();

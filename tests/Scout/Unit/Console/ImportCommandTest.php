@@ -36,6 +36,13 @@ class ImportCommandTest extends TestCase
         (void) $this->artisan('scout:import', ['model' => 'NonExistentModel']);
     }
 
+    public function testImportReportsAnEmptyScan(): void
+    {
+        $this->artisan('scout:import', ['model' => SearchableModel::class])
+            ->assertOutputContains('No records found')
+            ->assertSuccessful();
+    }
+
     public function testScoutImportIgnoresQueueEnabledConfigAndRunsSync(): void
     {
         $this->app->make('config')->set('scout.queue.enabled', true);
@@ -47,7 +54,7 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOutputContains('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
@@ -71,7 +78,7 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class, '--fresh' => true])
-            ->assertOutputContains('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
@@ -92,7 +99,7 @@ class ImportCommandTest extends TestCase
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOutputContains('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         $countAfterImport = $eventCount;
@@ -134,7 +141,7 @@ class ImportCommandTest extends TestCase
             $this->assertSame($failure, $exception);
         }
 
-        $this->assertStringNotContainsString('records have been imported', $tester->getDisplay());
+        $this->assertStringNotContainsString('Finished processing', $tester->getDisplay());
         $this->assertFalse(CoroutineContext::has(SearchableModel::SCOUT_RUNNER_CONTEXT_KEY));
 
         $failingEngine->received('importConcurrency')->times(1);
@@ -154,7 +161,7 @@ class ImportCommandTest extends TestCase
 
         $this->assertSame(0, $status, $tester->getDisplay());
         $successfulEngine->received('importConcurrency')->times(1);
-        $this->assertStringContainsString('records have been imported', $tester->getDisplay());
+        $this->assertStringContainsString('Finished processing', $tester->getDisplay());
         $this->assertFalse(CoroutineContext::has(SearchableModel::SCOUT_RUNNER_CONTEXT_KEY));
     }
 }

@@ -37,6 +37,6 @@ class FlushCommand extends Command
 
         $class::removeAllFromSearch(force: true);
 
-        $this->info("All [{$class}] records have been flushed.");
+        $this->info("Requested a flush for [{$class}].");
     }
 }

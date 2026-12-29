@@ -31,7 +31,7 @@ class MeilisearchIndexSettingsIntegrationTest extends MeilisearchScoutIntegratio
         // Run the sync command
         $this->artisan('scout:sync-index-settings')
             ->assertSuccessful()
-            ->assertOutputContains('synced successfully');
+            ->assertOutputContains('Submitted settings for index');
 
         $this->waitForMeilisearchTasks();
 

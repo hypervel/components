@@ -143,7 +143,7 @@ class QueueImportCommand extends Command
             }
         }
 
-        $this->info("All [{$class}] records have been queued for importing.");
+        $this->info("Queued import jobs for [{$class}].");
 
         return Command::SUCCESS;
     }
@@ -199,7 +199,7 @@ class QueueImportCommand extends Command
             return Command::SUCCESS;
         }
 
-        $this->info("All [{$class}] records have been queued for importing.");
+        $this->info("Queued import jobs for [{$class}].");
 
         return Command::SUCCESS;
     }

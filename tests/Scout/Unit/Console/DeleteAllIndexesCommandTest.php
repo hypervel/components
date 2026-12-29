@@ -19,7 +19,7 @@ class DeleteAllIndexesCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testDeletesAllIndexesSuccessfully(): void
+    public function testReportsNoMatchingIndexes(): void
     {
         $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('deleteAllIndexes')
@@ -35,7 +35,7 @@ class DeleteAllIndexesCommandTest extends TestCase
         $command = Double::for(new DeleteAllIndexesCommand)->passthru();
         $command->allows('option')->with('force')->returns(false);
         $command->expects('info')
-            ->with('All indexes deleted successfully.');
+            ->with('No matching indexes.');
 
         $result = $command->handle($manager, $config);
 
@@ -67,27 +67,23 @@ class DeleteAllIndexesCommandTest extends TestCase
         $this->assertSame(1, $result);
     }
 
-    public function testHandlesExceptionFromEngine(): void
+    public function testPropagatesEngineFailures(): void
     {
+        $failure = new Exception('Connection failed');
         $engine = Double::for(MeilisearchEngine::class)->strict();
-        $engine->expects('deleteAllIndexes')
-            ->with('test_')
-            ->throws(new Exception('Connection failed'));
+        $engine->expects('deleteAllIndexes')->with('test_')->throws($failure);
 
         $manager = Double::for(EngineManager::class)->strict();
         $manager->expects('engine')
             ->returns($engine);
 
-        $config = $this->configWithPrefix('test_');
-
         $command = Double::for(new DeleteAllIndexesCommand)->passthru();
         $command->allows('option')->with('force')->returns(false);
-        $command->expects('error')
-            ->with('Connection failed');
+        $command->expects('error')->never();
 
-        $result = $command->handle($manager, $config);
+        $this->expectExceptionObject($failure);
 
-        $this->assertSame(1, $result);
+        $command->handle($manager, $this->configWithPrefix('test_'));
     }
 
     public function testRefusesWhenPrefixEmptyAndNotForced(): void
@@ -138,7 +134,7 @@ class DeleteAllIndexesCommandTest extends TestCase
         $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('deleteAllIndexes')
             ->with('app_')
-            ->returns([]);
+            ->returns([['taskUid' => 123]]);
 
         $manager = Double::for(EngineManager::class)->strict();
         $manager->expects('engine')
@@ -148,7 +144,7 @@ class DeleteAllIndexesCommandTest extends TestCase
 
         $command = Double::for(new DeleteAllIndexesCommand)->passthru();
         $command->allows('option')->with('force')->returns(false);
-        $command->expects('info');
+        $command->expects('info')->with('Requested deletion of matching indexes.');
 
         $result = $command->handle($manager, $config);
 

@@ -43,21 +43,24 @@ class ImportCommand extends Command
             $class = $this->resolveModelClass((string) $this->argument('model'));
             $chunk = $this->option('chunk');
             $fresh = $this->option('fresh');
+            $scanned = 0;
 
             Scout::whileReportingImportProgress(
-                function (Collection $models) use ($class): void {
+                function (Collection $models) use ($class, &$scanned): void {
+                    $scanned += $models->count();
                     /** @var null|(Model&SearchableInterface) $lastModel */
                     $lastModel = $models->last();
                     $key = $lastModel?->getScoutKey();
 
                     if ($key !== null) {
-                        $this->line("<comment>Imported [{$class}] models up to ID:</comment> {$key}");
+                        $this->line("<comment>Scanned [{$class}] models up to ID:</comment> {$key}");
                     }
                 },
                 function () use ($class, $chunk, $fresh): void {
                     try {
                         if ($fresh) {
                             $class::removeAllFromSearch();
+                            $this->info("Requested a flush for [{$class}].");
                         }
 
                         $class::makeAllSearchable($chunk !== null ? (int) $chunk : null);
@@ -67,7 +70,9 @@ class ImportCommand extends Command
                 }
             );
 
-            $this->info("All [{$class}] records have been imported.");
+            $this->info($scanned === 0
+                ? "No records found for [{$class}]."
+                : "Finished processing [{$class}] for import. Records scanned: {$scanned}.");
         });
     }
 }
