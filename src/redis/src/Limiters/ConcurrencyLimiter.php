@@ -54,15 +54,22 @@ class ConcurrencyLimiter
             throw new InvalidArgumentException('The slot lifetime cannot be negative.');
         }
 
-        // All slot keys must hash to one cluster node: the acquire script
-        // runs a multi-key MGET, which fails with CROSSSLOT otherwise.
-        $this->keyPrefix = $redis->isCluster() && ! RedisConnection::hasHashTag($name)
-            ? '{' . $name . '}'
-            : $name;
+        $this->keyPrefix = self::slotPrefix($name);
 
         $this->slots = $maxLocks < 1
             ? []
             : array_map(fn (int $i): string => $this->keyPrefix . $i, range(1, $maxLocks));
+    }
+
+    /**
+     * Keep all slots on one Cluster node, even through stores that hide the connection.
+     * Explicit tags and generated tags must never alias each other.
+     *
+     * @internal
+     */
+    public static function slotPrefix(string $name): string
+    {
+        return RedisConnection::hasHashTag($name) ? '_funnel:t:' . $name . ':' : '_funnel:{f:' . $name . '}:';
     }
 
     /**

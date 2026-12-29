@@ -393,16 +393,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        $store = $this->bottomStore();
-
-        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
-    }
-
-    /**
      * Begin executing a new tags operation.
      *
      * @throws NotSupportedException when the layer composition cannot support tags

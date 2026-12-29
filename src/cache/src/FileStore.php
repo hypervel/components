@@ -396,11 +396,11 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Determine if the store can currently flush locks.
+     * @phpstan-assert-if-true !=null $this->lockDirectory
      */
     public function supportsFlushingLocks(): bool
     {
-        return $this->hasSeparateLockStore();
+        return $this->lockDirectory !== null && $this->lockDirectory !== $this->directory;
     }
 
     /**
@@ -410,7 +410,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
+        if (! $this->supportsFlushingLocks()) {
             throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
         }
 
@@ -643,15 +643,5 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     protected function expiresAtHeader(int $expiresAt): string
     {
         return sprintf('%010d', $expiresAt);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     *
-     * @phpstan-assert-if-true !=null $this->lockDirectory
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return $this->lockDirectory !== null && $this->lockDirectory !== $this->directory;
     }
 }

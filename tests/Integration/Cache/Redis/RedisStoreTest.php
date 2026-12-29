@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use BadMethodCallException;
 use DateTime;
 use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyForgetFailed;
@@ -776,19 +775,22 @@ class RedisStoreTest extends TestCase
         }
     }
 
-    public function testLockOperationsRejectATransactionOpenOnTheLockConnection(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testLockOperationsRejectATransactionOpenOnTheLockConnection(bool $separate): void
     {
-        $store = $this->getStoreWithSeparateLockStorage();
+        $store = $separate ? $this->getStoreWithSeparateLockStorage() : Cache::build(['driver' => 'redis']);
         $this->assertTrue($store->lock('held', 60)->acquire());
 
         // Creating a lock or funnel runs no command, so it may happen before the transaction.
         $lock = $store->lock('foo');
         $funnel = $store->funnel('bar')->limit(1)->releaseAfter(60)->block(0);
 
-        // A lock on its own idle connection is unaffected by a transaction on the cache connection.
-        $store->getStore()->connection()->transaction(function () use ($store): void {
-            $this->assertTrue($store->lock('baz', 60)->get());
-        });
+        if ($separate) {
+            $store->getStore()->connection()->transaction(function () use ($store): void {
+                $this->assertTrue($store->lock('baz', 60)->get());
+            });
+        }
 
         foreach (['lock' => $lock->get(...), 'funnel' => $funnel->acquire(...), 'lock flush' => $store->flushLocks(...)] as $name => $operation) {
             // The rejection is caught inside the callback so EXEC still runs anything that was queued.
@@ -807,45 +809,28 @@ class RedisStoreTest extends TestCase
         $this->assertFalse($store->lock('held', 60)->get());
     }
 
-    public function testHasSeparateLockStoreReturnsTrueWhenLockConnectionDiffers(): void
+    #[WithConfig('database.redis.options.prefix', 'app_*:')]
+    public function testSharedConnectionKeepsValuesAndOtherStoresLocksIsolated(): void
     {
-        $store = $this->getStoreWithSeparateLockStorage();
+        $cache = Cache::build(['driver' => 'redis', 'prefix' => 'cache?:']);
+        $other = Cache::build(['driver' => 'redis', 'prefix' => 'cache1:']);
 
-        $this->assertTrue($store->hasSeparateLockStore());
-    }
+        $this->assertTrue($cache->lock('reports')->get());
+        $cache->forever('reports', 'daily');
+        $this->assertTrue($cache->forget('reports'));
+        $this->assertFalse($cache->lock('reports')->get());
 
-    public function testHasSeparateLockStoreReturnsFalseWhenLockConnectionIsSame(): void
-    {
-        $store = Cache::store('redis');
-        $store->setConnection('default');
-        $store->setLockConnection('default');
+        $cache->forever('reports', 'weekly');
+        $this->assertTrue($other->lock('reports')->get());
+        $funnel = $cache->funnel('exports')->limit(1)->block(0);
+        $lease = $funnel->acquire();
 
-        $this->assertFalse($store->hasSeparateLockStore());
-    }
-
-    public function testRepositoryFlushLocksThrowsExceptionWhenLockConnectionIsSame(): void
-    {
-        $repository = Cache::store('redis');
-        /** @var RedisStore $store */
-        $store = $repository->getStore();
-        $store->setConnection('default');
-        $store->setLockConnection('default');
-
-        $this->expectException(BadMethodCallException::class);
-
-        $repository->flushLocks();
-    }
-
-    public function testStoreFlushLocksThrowsExceptionWhenLockConnectionIsSame(): void
-    {
-        /** @var RedisStore $store */
-        $store = Cache::store('redis')->getStore();
-        $store->setConnection('default');
-        $store->setLockConnection('default');
-
-        $this->expectException(RuntimeException::class);
-
-        $store->flushLocks();
+        $this->assertTrue($cache->flushLocks());
+        $this->assertFalse($lease->release());
+        $this->assertSame('weekly', $cache->get('reports'));
+        $this->assertFalse($other->lock('reports')->get());
+        $this->assertTrue($cache->lock('reports')->get());
+        $funnel->acquire()->release();
     }
 
     /**

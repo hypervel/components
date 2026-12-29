@@ -910,34 +910,12 @@ class CacheFileStoreTest extends TestCase
         $this->assertFalse($result, 'Flushing locks should not clean locks directory');
     }
 
-    public function testHasSeparateLockStoreReturnsTrueWhenLockDirectoryDiffers(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory('/locks');
-
-        $this->assertTrue($store->hasSeparateLockStore());
-    }
-
-    public function testHasSeparateLockStoreReturnsFalseWhenLockDirectoryIsSame(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory($this->tempDir);
-
-        $this->assertFalse($store->hasSeparateLockStore());
-    }
-
-    public function testHasSeparateLockStoreReturnsFalseWhenLockDirectoryIsNull(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory(null);
-
-        $this->assertFalse($store->hasSeparateLockStore());
-    }
-
     public function testSupportsFlushingLocksRequiresSeparateLockDirectory(): void
     {
         $store = new FileStore(new Filesystem, $this->tempDir);
 
+        $this->assertFalse($store->supportsFlushingLocks());
+        $store->setLockDirectory($this->tempDir);
         $this->assertFalse($store->supportsFlushingLocks());
 
         $store->setLockDirectory('/locks');

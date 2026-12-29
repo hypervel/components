@@ -89,14 +89,6 @@ class NullStore extends TaggableStore implements CanFlushLocks, LockProvider
     }
 
     /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return false;
-    }
-
-    /**
      * Adjust the expiration time of a cached item.
      */
     public function touch(string $key, int $seconds): bool

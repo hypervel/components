@@ -329,13 +329,6 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
             ?? throw new BadMethodCallException('This failover cache store has no lock-providing stores to flush.');
     }
 
-    public function hasSeparateLockStore(): bool
-    {
-        $store = $this->lockRepository()?->getStore();
-
-        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
-    }
-
     /**
      * Get the cache key prefix.
      */

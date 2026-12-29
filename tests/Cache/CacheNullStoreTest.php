@@ -96,6 +96,5 @@ class CacheNullStoreTest extends TestCase
         $this->assertInstanceOf(CanFlushLocks::class, $store);
         $this->assertTrue($store->supportsFlushingLocks());
         $this->assertTrue($store->flushLocks());
-        $this->assertFalse($store->hasSeparateLockStore());
     }
 }

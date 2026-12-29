@@ -292,6 +292,16 @@ class ConcurrencyLimiterTest extends TestCase
         }
     }
 
+    public function testNumericSuffixDoesNotCollideWithAnotherFunnelsSlot(): void
+    {
+        $reports = $this->repository->funnel('reports')->limit(11)->block(0);
+        foreach (range(1, 11) as $slot) {
+            $reports->acquire();
+        }
+
+        $this->assertTrue($this->repository->funnel('reports1')->limit(1)->block(0)->acquire()->release());
+    }
+
     public function testFunnelMethodOnRepository(): void
     {
         $store = [];

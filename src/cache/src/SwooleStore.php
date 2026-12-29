@@ -393,15 +393,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Remove all locks from the store.
-     *
-     * @throws RuntimeException
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
-            throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
-        }
-
         return $this->flushMatchingKeys($this->isLockKey(...));
     }
 
@@ -461,14 +455,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     public function restoreLock(string $name, string $owner): SwooleLock
     {
         return $this->lock($name, 0, $owner);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return true;
     }
 
     /**

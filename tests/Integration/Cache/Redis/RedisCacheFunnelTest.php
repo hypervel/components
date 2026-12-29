@@ -23,6 +23,21 @@ class RedisCacheFunnelTest extends CacheFunnelTestCase
         return Cache::store('redis');
     }
 
+    public function testMemoAndDirectAccessContendForTheSameFunnel(): void
+    {
+        $cache = $this->cache();
+        $lease = $cache->funnel('reports')->limit(1)->block(0)->acquire();
+
+        try {
+            $this->assertFalse(Cache::memo('redis')->funnel('reports')->limit(1)->block(0)
+                ->then(fn () => true, fn () => false));
+            $cache->funnel('{reports}')->limit(1)->block(0)->acquire()->release();
+            $this->assertTrue($cache->lock('reports:1')->get());
+        } finally {
+            $lease->release();
+        }
+    }
+
     public function testCoroutineConcurrencyAllSlotsHeldAllFail(): void
     {
         $cache = $this->cache();
@@ -81,7 +96,7 @@ class RedisCacheFunnelTest extends CacheFunnelTestCase
         // The Lua acquire path must SET without EX in that case (EX 0 errors).
         // Slot still releases via the explicit RedisLock release after the callback.
         $cache = $this->cache();
-        $cache->lock('{perm}1')->forceRelease();
+        $cache->lock('_funnel:t:{perm}:1')->forceRelease();
 
         $first = $cache->funnel('{perm}')
             ->limit(1)
@@ -97,13 +112,13 @@ class RedisCacheFunnelTest extends CacheFunnelTestCase
             ->then(fn () => 'second');
         $this->assertSame('second', $second);
 
-        $cache->lock('{perm}1')->forceRelease();
+        $cache->lock('_funnel:t:{perm}:1')->forceRelease();
     }
 
     public function testFastPathLeaseRefreshReappliesReleaseAfterTtl(): void
     {
         $cache = $this->cache();
-        $cache->lock('{refresh-ttl}1')->forceRelease();
+        $cache->lock('_funnel:t:{refresh-ttl}:1')->forceRelease();
 
         $lease = $cache->funnel('{refresh-ttl}')
             ->limit(1)
@@ -126,7 +141,7 @@ class RedisCacheFunnelTest extends CacheFunnelTestCase
             $this->assertGreaterThan($decayedLifetime, $refreshedLifetime);
         } finally {
             $lease->release();
-            $cache->lock('{refresh-ttl}1')->forceRelease();
+            $cache->lock('_funnel:t:{refresh-ttl}:1')->forceRelease();
         }
     }
 

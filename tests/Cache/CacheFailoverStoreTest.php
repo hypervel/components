@@ -191,7 +191,6 @@ class CacheFailoverStoreTest extends TestCase
         ] : []);
 
         $this->assertFalse($store->supportsFlushingLocks());
-        $this->assertFalse($store->hasSeparateLockStore());
 
         $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessageIs('This failover cache store has no lock-providing stores to flush.');
@@ -210,17 +209,15 @@ class CacheFailoverStoreTest extends TestCase
         ];
     }
 
-    #[TestWith([true, false])]
-    #[TestWith([false, true])]
-    public function testLockCapabilitiesComeOnlyFromTheSelectedProvider(bool $flushable, bool $separate): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testLockFlushCapabilityComesOnlyFromTheSelectedProvider(bool $flushable): void
     {
         $first = $this->lockStore();
         $first->expects('supportsFlushingLocks')->returns($flushable);
-        $first->expects('hasSeparateLockStore')->returns($separate);
         $store = $this->makeFailoverStore(['first' => $first], storeNames: ['first', 'unused']);
 
         $this->assertSame($flushable, $store->supportsFlushingLocks());
-        $this->assertSame($separate, $store->hasSeparateLockStore());
     }
 
     public function testFlushLocksRejectsAnUnflushableLockProvider(): void

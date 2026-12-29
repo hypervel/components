@@ -50,7 +50,7 @@ Use a dedicated queue for jobs that Hypervel will process. In this example, the 
 <a name="configuring-redis"></a>
 ### Configuring Redis
 
-Both applications need access to the same queue. To share worker signals and job locks as well, configure the same cache and lock stores. The following example uses a standalone Redis server for both applications.
+Use the same queue and cache database settings in both applications. This example shares worker signals and job locks on standalone Redis with PhpRedis.
 
 ```ini
 REDIS_HOST=127.0.0.1
@@ -60,15 +60,17 @@ REDIS_QUEUE_CONNECTION=default
 REDIS_DB=0
 
 CACHE_STORE=redis
-CACHE_PREFIX=shop_cache:
+CACHE_PREFIX=""
 REDIS_CACHE_CONNECTION=cache
 REDIS_CACHE_DB=1
-REDIS_CACHE_LOCK_CONNECTION=default
 ```
 
-In this example, both applications store cached values on the `cache` connection (database `1`) and acquire locks on the `default` connection (database `0`). These are Laravel 13's Redis defaults. Without the `REDIS_CACHE_DB` and `REDIS_CACHE_LOCK_CONNECTION` overrides, Hypervel uses the `cache` connection for both and selects the database specified by `REDIS_DB`.
+Both applications use database `1` for cache values and database `0` for queues and locks. Configure locks separately so both clients produce `shop:_lock:<name>` while cache values keep the `shop:` prefix.
 
-If you have customized your Redis connections, make sure the host, database, prefixes, and serialization settings match in both applications. When using Redis Cluster, both frameworks automatically add a hash tag to queue names that don't already have one.
+- **Hypervel** — Set `REDIS_CACHE_LOCK_CONNECTION=default`. The cache store adds `_lock:` to lock keys.
+- **Laravel** — In `config/database.php`, copy the `default` Redis connection to `locks` and set its `prefix` to `shop:_lock:`. Set `REDIS_CACHE_LOCK_CONNECTION=locks`.
+
+Keep serialization settings aligned. If you customize prefixes, match the full physical keys for values and locks separately. On Redis Cluster, both frameworks automatically tag queue names that lack a hash tag.
 
 The `queue:pause` and `queue:resume` commands identify a queue by its connection name and queue name. For this example, run `php artisan queue:pause redis:webhooks` in either application to pause processing. The `queue:restart` signal applies to all workers polling the shared cache key, including workers listening to other queues.
 
@@ -136,7 +138,7 @@ Jobs that carry IDs or other simple values are the easiest to share. When choosi
 - **Serialized objects** – Your Hypervel application needs a compatible class for every object Laravel serializes, including job middleware and objects stored in [context](/docs/{{version}}/context).
 - **Eloquent models** – The bridge recognizes Laravel's model identifiers. Your worker needs matching model classes, database connection names, and access to the records.
 - **Encrypted jobs** – Configure both applications to use the same application key and cipher.
-- **Unique, debounced, or overlapping jobs** – Use the same job identity, cache store, and lock scope in both applications. For example, a tenant-specific lock in Hypervel has a different key from an unscoped lock in Laravel.
+- **Unique, debounced, or overlapping jobs** – Match job identity, [physical keys](#configuring-redis) and lock scope in both applications. For example, a tenant-specific lock in Hypervel has a different key from an unscoped lock in Laravel.
 - **Batches** – Keep a batch and its jobs in one framework since Hypervel and Laravel use different batch schemas and track progress differently.
 - **Rate limits** – Each framework tracks its own rate limits, even when both applications use the same Redis server.
 

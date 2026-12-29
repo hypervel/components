@@ -276,16 +276,6 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        $store = $this->repository->getStore();
-
-        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
-    }
-
-    /**
      * Adjust the expiration time of a cached item.
      */
     public function touch(string $key, int $seconds): bool

@@ -44,7 +44,7 @@ Some of the data retrieval or processing tasks performed by your application cou
 Thankfully, Hypervel provides an expressive, unified API for various cache backends, allowing you to take advantage of their blazing fast data retrieval and speed up your web application.
 
 > [!NOTE]
-> Non-tagged Hypervel Redis cache keys and atomic lock keys can be shared with Laravel applications using the same Redis connection, cache prefix, and serialization settings. To share cached `false` values or arrays whose only key is `__hypervel_cache_native_value`, configure both applications with `Redis::SERIALIZER_NONE`. Tagged-cache storage is Hypervel-specific and is not interchangeable with Laravel's tagged caches because Hypervel uses separate `_all` and `_any` tag namespaces to support its Redis tag modes.
+> Redis reserves `_lock:` after the cache prefix for locks, and `_all:` and `_any:` for cache tags. Keep application keys outside these namespaces. Clients sharing cache values need matching prefixes and serialization settings. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, configure `Redis::SERIALIZER_NONE` on both sides.
 
 <a name="configuration"></a>
 ## Configuration
@@ -859,6 +859,8 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 > [!WARNING]
 > Use a lock-capable store such as `redis`, `database`, `file`, `swoole`, `array` or `worker-array`. For distributed locks, configure all servers to use the same shared lock storage.
 >
+> To share a Redis lock, use the same Redis database, client and cache prefixes, `_lock:` namespace, lock name and owner encoding. Reserve lock names starting with `_funnel:` for concurrency limits.
+>
 > A stack uses its bottom layer. A [failover store](#cache-failover) uses the first configured store that supports locks for both `lock` and `restoreLock`. Errors propagate without triggering `CacheFailedOver`. Switching stores during an outage could give two callers the same lock.
 
 <a name="managing-locks"></a>
@@ -1014,7 +1016,7 @@ You may clear all atomic locks in the cache using the `flushLocks` method:
 Cache::flushLocks();
 ```
 
-The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
+`redis`, `array`, `worker-array`, `swoole` and `tenant` support `flushLocks()`. `null` does nothing. `database` needs a separate lock table and `file` needs a separate lock directory. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
 
 You may check whether the current configuration supports flushing locks using the `supportsFlushingLocks` method:
 
@@ -1024,10 +1026,10 @@ if (Cache::supportsFlushingLocks()) {
 }
 ```
 
-If the configured store reports that it cannot flush locks, Hypervel throws a `BadMethodCallException`. Calling `flushLocks` directly on a `redis`, `database`, or `file` store throws a `RuntimeException` if the configured lock connection name, table, or directory matches the one used for cache entries.
+The repository throws `BadMethodCallException` for an unsupported store. Calling `flushLocks()` directly on a database or file store without separate lock storage throws `RuntimeException`.
 
 > [!WARNING]
-> The `flushLocks` method removes every lock in the lock store, regardless of which application or process owns the lock. For Redis, it removes every key in the lock connection's database. Use a database dedicated to locks; a different connection name or key prefix does not provide isolation.
+> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Every application sharing that prefix is affected. Ordinary Redis `flush()` clears the entire cache database, including locks stored there.
 
 You may also flush only cache locks from the command line using the `--locks` option:
 

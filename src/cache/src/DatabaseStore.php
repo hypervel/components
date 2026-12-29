@@ -528,7 +528,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function supportsFlushingLocks(): bool
     {
-        return $this->hasSeparateLockStore();
+        return $this->lockTable !== $this->table;
     }
 
     /**
@@ -538,7 +538,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
+        if (! $this->supportsFlushingLocks()) {
             throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
         }
 
@@ -690,13 +690,5 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         }
 
         return unserialize($value);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return $this->lockTable !== $this->table;
     }
 }

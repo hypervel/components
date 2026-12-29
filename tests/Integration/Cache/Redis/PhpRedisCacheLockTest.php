@@ -181,7 +181,7 @@ class PhpRedisCacheLockTest extends TestCase
         $store = Cache::store('redis');
 
         $store->lock('foo')->forceRelease();
-        $this->assertNull($store->lockConnection()->get($store->getPrefix() . 'foo'));
+        $this->assertNull($store->lockConnection()->get($store->lockKey('foo')));
 
         $lock = $store->lock('foo', 3);
         $this->assertTrue($lock->get());
@@ -199,7 +199,7 @@ class PhpRedisCacheLockTest extends TestCase
         $this->assertGreaterThan($decayedLifetime, $refreshedLifetime);
 
         $lock->release();
-        $this->assertNull($store->lockConnection()->get($store->getPrefix() . 'foo'));
+        $this->assertNull($store->lockConnection()->get($store->lockKey('foo')));
 
         $lock = $store->lock('foo', 10);
         $this->assertTrue($lock->get());
@@ -218,8 +218,8 @@ class PhpRedisCacheLockTest extends TestCase
         $lock = $store->lock('foo', 10);
         $this->assertTrue($lock->get());
         $this->assertTrue($lock->refresh(30));
-        $this->assertGreaterThan(10, $store->lockConnection()->ttl($store->getPrefix() . 'foo'));
+        $this->assertGreaterThan(10, $store->lockConnection()->ttl($store->lockKey('foo')));
         $lock->release();
-        $this->assertNull($store->lockConnection()->get($store->getPrefix() . 'foo'));
+        $this->assertNull($store->lockConnection()->get($store->lockKey('foo')));
     }
 }

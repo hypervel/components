@@ -26,10 +26,10 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Redis\Factory as Redis;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Attributes\BootOnly;
 use ReflectionMethod;
-use RuntimeException;
 
 use function array_map;
 use function array_values;
@@ -227,12 +227,18 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         return true;
     }
 
+    /** @internal */
+    public function lockKey(string $name): string
+    {
+        return $this->prefix . '_lock:' . $name;
+    }
+
     /**
      * Get a lock instance.
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): RedisLock
     {
-        return new RedisLock($this->lockConnection(), $this->prefix . $name, $seconds, $owner);
+        return new RedisLock($this->lockConnection(), $this->lockKey($name), $seconds, $owner);
     }
 
     /**
@@ -300,25 +306,21 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function supportsFlushingLocks(): bool
     {
-        return $this->hasSeparateLockStore();
+        return true;
     }
 
     /**
      * Remove all locks from the store.
-     *
-     * @throws RuntimeException
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
-            throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
-        }
+        return $this->flushLocksForPrefix('');
+    }
 
-        $connection = $this->lockConnection();
-
-        StoreContext::ensureNotQueuing($connection);
-
-        $connection->flushdb();
+    /** @internal */
+    public function flushLocksForPrefix(string $prefix): bool
+    {
+        $this->lockConnection()->flushByPattern(RedisPattern::escape($this->lockKey($prefix)) . '*');
 
         return true;
     }
@@ -448,14 +450,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     public function lockConnection(): RedisProxy
     {
         return $this->redis->connection($this->lockConnection ?? $this->connection);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return ($this->lockConnection ?? $this->connection) !== $this->connection;
     }
 
     /**

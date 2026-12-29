@@ -12,7 +12,6 @@ use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullSentinel;
-use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
@@ -462,15 +461,6 @@ class CacheMemoizedStoreTest extends TestCase
         $this->expectExceptionMessageIs('This cache store does not support flushing locks.');
 
         (new MemoizedStore('test', new Repository($store)))->flushLocks();
-    }
-
-    public function testSeparateLockStoreReportingDelegatesToUnderlyingStore(): void
-    {
-        $separate = new MemoizedStore('test', new Repository(new ArrayStore));
-        $shared = new MemoizedStore('test', new Repository(new NullStore));
-
-        $this->assertTrue($separate->hasSeparateLockStore());
-        $this->assertFalse($shared->hasSeparateLockStore());
     }
 
     public function testSupportsLocksReflectsUnderlyingStoreCapability(): void

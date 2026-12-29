@@ -507,7 +507,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $this->assertDatabaseMissing($this->getLocksTableName(), ['key' => $this->withCachePrefix('stale-lock')]);
     }
 
-    public function testHasSeparateLockStoreReturnsTrueWhenTablesAreDifferent(): void
+    public function testSupportsFlushingLocksReturnsTrueWhenTablesAreDifferent(): void
     {
         $store = new DatabaseStore(
             resolver: app('db'),
@@ -516,10 +516,10 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             lockTable: $this->getLocksTableName(),
         );
 
-        $this->assertTrue($store->hasSeparateLockStore());
+        $this->assertTrue($store->supportsFlushingLocks());
     }
 
-    public function testHasSeparateLockStoreReturnsFalseWhenTablesAreTheSame(): void
+    public function testSupportsFlushingLocksReturnsFalseWhenTablesAreTheSame(): void
     {
         $store = new DatabaseStore(
             resolver: app('db'),
@@ -528,7 +528,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             lockTable: $this->getCacheTableName(),
         );
 
-        $this->assertFalse($store->hasSeparateLockStore());
+        $this->assertFalse($store->supportsFlushingLocks());
     }
 
     public function testFlushLocksThrowsExceptionWhenTablesAreTheSame(): void

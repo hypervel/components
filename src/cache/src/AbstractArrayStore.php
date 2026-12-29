@@ -10,7 +10,6 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\DateFactory;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\InteractsWithTime;
-use RuntimeException;
 
 use function microtime;
 use function round;
@@ -192,15 +191,9 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
 
     /**
      * Remove all locks from the store.
-     *
-     * @throws RuntimeException
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
-            throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
-        }
-
         $this->clearLockRecords();
 
         return true;
@@ -233,14 +226,6 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     public function restoreLock(string $name, string $owner): ArrayLock
     {
         return $this->lock($name, 0, $owner);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return true;
     }
 
     /**

@@ -43,8 +43,7 @@ class LimiterConnectionReleaseTest extends TestCase
             $redis->allows('ensureNotQueueing')->returns($redis);
 
             if ($funnel) {
-                $redis->expects('isCluster')->returns(false);
-                $redis->expects('withConnection')->times(2)->returns(false, 'waiting0');
+                $redis->expects('withConnection')->times(2)->returns(false, '_funnel:{f:waiting}:1');
                 $limiter = new ConcurrencyLimiter($redis, 'waiting', 1, 10);
             } else {
                 $redis->expects('withConnection')->times(2)->returns([0, time() + 10, '2'], [1, time() + 10, 1]);

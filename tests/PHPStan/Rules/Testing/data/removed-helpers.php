@@ -56,3 +56,12 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 $lock = new WithoutOverlapping('orders', lockSeconds: 180);
 $lock->expireAfter(180);
 new WithoutOverlapping('orders', 30, 180);
+
+namespace CacheConsumer;
+
+use Hypervel\Cache\RedisStore;
+
+function flushable(RedisStore $store): bool
+{
+    return $store->hasSeparateLockStore();
+}
