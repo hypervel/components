@@ -101,6 +101,19 @@ class ScheduleTestCommandTest extends TestCase
         $this->assertFalse($event->mutex->exists($event));
     }
 
+    public function testClearCacheSkipsUnprotectedTasksOnAStoreWithoutLocks(): void
+    {
+        config(['cache.stores.storage' => ['driver' => 'storage']]);
+        $this->schedule->useCache('storage');
+        $this->schedule->command(BarCommandStub::class);
+        $this->schedule->call(fn () => true);
+
+        $this->artisan('schedule:clear-cache')
+            ->expectsOutputToContain('No overlap locks were found.')
+            ->assertSuccessful()
+            ->run();
+    }
+
     public function testClearCacheNamesTheCallbackAndForcesRelease(): void
     {
         $event = $this->schedule->call(fn () => true)->name('weekly')->withoutOverlapping();

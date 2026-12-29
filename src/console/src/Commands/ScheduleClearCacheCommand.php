@@ -29,7 +29,7 @@ class ScheduleClearCacheCommand extends Command
         $mutexCleared = false;
 
         foreach ($schedule->events() as $event) {
-            if ($event->mutex->exists($event)) {
+            if ($event->hasOverlapLock()) {
                 $this->components->info(sprintf('Clearing lock for [%s]', $event->command ?? $event->getSummaryForDisplay()));
 
                 $event->mutex->forceRelease($event);

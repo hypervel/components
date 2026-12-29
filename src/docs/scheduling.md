@@ -365,7 +365,7 @@ Set the lock lifetime with `withoutOverlapping()` in positive whole minutes. The
 Schedule::command('emails:send')->withoutOverlapping(10);
 ```
 
-Set the expiry longer than the longest expected run. After expiry another run can start. Each run releases only its own lock. Use `schedule:clear-cache` only when no tasks are running. It forcibly clears overlap locks, including those held by active tasks.
+Set the expiry longer than the longest expected run. After expiry another run can start. Each run releases only its own lock. Use `schedule:clear-cache` only when no tasks are running. It forcibly releases locks for tasks currently configured with `withoutOverlapping()`, even if a task is still active.
 
 Use `createMutexNameUsing()` to set a custom lock key. Pass a string or a closure that returns a stable key for the task. Give callbacks a nonempty [name](#naming-unique-jobs) before `withoutOverlapping()` or `onOneServer()`. You cannot clear it while locking is enabled.
 
