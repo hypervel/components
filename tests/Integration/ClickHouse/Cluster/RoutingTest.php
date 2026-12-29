@@ -113,6 +113,9 @@ class RoutingTest extends TestCase
                 $table->engine('Memory');
             });
 
+            // Cleanup must not reuse the schema socket after its HTTP listener restarts.
+            $schema->getConnection()->disconnect();
+
             try {
                 $this->stopHttpListener($selected);
 
