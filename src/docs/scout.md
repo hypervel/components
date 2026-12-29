@@ -893,6 +893,8 @@ The `connection_timeout_seconds` setting only limits how long Scout waits to con
 
 If a write succeeds but the response is lost, the client may send the write again. For example, when using the `create` import action, the second attempt may report that the document already exists. Set `num_retries` to `0` to disable retries.
 
+Typesense can accept some documents and reject others in the same import. Scout throws `TypesenseClientError` with the failure count, the first failed document's position in the submitted batch (starting at 1) and the server's reason. Accepted documents stay indexed.
+
 Scout's default HTTP client stops retries when a request is canceled. If you catch `TypesenseClientError` or use a custom queue exception reporter, [check for cancellation](/docs/{{version}}/coroutines#coroutine-cancellation) before handling the error. If you supply your own HTTP client, ensure the SDK doesn't retry canceled requests.
 
 <a name="typesense-searchable-data"></a>
@@ -1225,6 +1227,8 @@ Or, if you already have a collection of Eloquent models in memory, you may call 
 ```php
 $orders->unsearchable();
 ```
+
+For bulk removal in Typesense, call `unsearchable()` once on the collection. Scout batches consecutive IDs from the same index and deletes IDs containing filter syntax individually.
 
 To remove all of the model records from their corresponding index, you may invoke the `removeAllFromSearch` method:
 

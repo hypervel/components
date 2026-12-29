@@ -12,10 +12,12 @@ use Hypervel\Scout\Jobs\RemoveFromSearch;
 use Hypervel\Scout\Searchable;
 use Hypervel\Tests\Integration\Scout\Typesense\Fixtures\Models\TypesenseSearchableModel;
 
+use function array_column;
 use function array_fill;
 use function array_merge;
 use function implode;
 use function serialize;
+use function sort;
 use function strlen;
 use function unserialize;
 
@@ -79,6 +81,27 @@ class TypesenseEngineIntegrationTest extends TypesenseScoutIntegrationTestCase
             'query_by' => 'title',
         ]);
         $this->assertSame(0, $results['found']);
+    }
+
+    public function testDeleteMatchesExactIdsAndTreatsCommasLiterally(): void
+    {
+        $models = new EloquentCollection;
+        foreach (['01', 'a..b', 'x,y', '1', 'x', 'y'] as $id) {
+            $models->push((new TypesenseSearchableModel(['id' => $id, 'title' => 'Article']))->setKeyType('string'));
+        }
+        $this->engine->update($models);
+
+        $this->engine->delete($models->take(3));
+
+        $results = $this->typesense->collections[$models->first()->indexableAs()]->documents->search([
+            'q' => '*',
+            'query_by' => 'title',
+        ]);
+
+        $remaining = array_column(array_column($results['hits'], 'document'), 'id');
+        sort($remaining);
+
+        $this->assertSame(['1', 'x', 'y'], $remaining);
     }
 
     public function testSearchReturnsMatchingResults(): void

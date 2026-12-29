@@ -54,7 +54,9 @@ use function array_column;
 use function array_map;
 use function array_shift;
 use function array_slice;
+use function implode;
 use function range;
+use function sprintf;
 
 #[WithConfig('ai.caching.embeddings.store', 'array')]
 class TypesenseEngineTest extends TestCase
@@ -598,6 +600,31 @@ class TypesenseEngineTest extends TestCase
         $this->createPartialEngineWithConfig($client)->update(new EloquentCollection([$model]));
     }
 
+    public function testUpdateReportsAllFailuresBySubmittedPosition(): void
+    {
+        $api = Double::for(ApiCall::class)->strict();
+        $api->expects('post')->returns(implode("\n", [
+            '{"success":true}',
+            '{"success":false,"error":"Invalid title"}',
+            '{"success":true}',
+            '{"success":false,"error":"Invalid body"}',
+        ]));
+        $client = Double::for(TypesenseClient::class)->strict();
+        $client->expects('getCollections')->returns(new Collections($api));
+
+        $models = new EloquentCollection;
+        foreach (range(1, 5) as $id) {
+            $model = new TypesenseLifecycleModel;
+            $model->searchableData = $id === 2 ? [] : ['id' => (string) $id];
+            $models->push($model);
+        }
+
+        $this->expectException(TypesenseClientError::class);
+        $this->expectExceptionMessageIs('Typesense import failures: 2. First failure at document 2: Invalid title');
+
+        $this->createPartialEngineWithConfig($client)->update($models);
+    }
+
     public function testDeleteRemovesDocumentsFromIndex(): void
     {
         $model = $this->createSearchableModelDouble();
@@ -623,6 +650,35 @@ class TypesenseEngineTest extends TestCase
         $client->expects('getCollections')->returns($collections);
 
         $this->createEngine($client)->delete(new EloquentCollection([$model]));
+    }
+
+    public function testDeleteBatchesConsecutiveKeysWithinTheEncodedFilterLimit(): void
+    {
+        config(['scout.prefix' => '']);
+        $requests = [];
+        $api = Double::for(ApiCall::class)->strict();
+        $api->allows('delete')->resolves(function (string $path, bool $asJson, array $parameters) use (&$requests): array {
+            $requests[] = [$path, $parameters['filter_by'] ?? null];
+
+            return [];
+        });
+        $client = Double::for(TypesenseClient::class)->strict();
+        $client->allows('getCollections')->returns(new Collections($api));
+
+        $keys = array_map(fn (int $id): string => sprintf('00000001-0000-4000-8000-%012d', $id), range(1, 106));
+        $models = new EloquentCollection;
+        foreach ($keys as $key) {
+            $models->push((new SearchableModel(['id' => $key]))->setKeyType('string')->setTable('articles'));
+        }
+        $models->push((new SearchableModel(['id' => 9]))->setTable('posts'));
+
+        $this->createEngine($client)->delete($models);
+
+        $this->assertSame([
+            ['/collections/articles/documents/', 'id:=[' . implode(',', array_slice($keys, 0, 104)) . ']'],
+            ['/collections/articles/documents/', 'id:=[' . implode(',', array_slice($keys, 104)) . ']'],
+            ['/collections/posts/documents/9', null],
+        ], $requests);
     }
 
     public function testDeleteUsesStoredScoutKeyFromRemoveableCollection(): void
@@ -661,7 +717,7 @@ class TypesenseEngineTest extends TestCase
         $engine->delete(new EloquentCollection([]));
     }
 
-    public function testDeleteDocumentReturnsEmptyArrayWhenDocumentNotFound(): void
+    public function testDeleteIgnoresMissingDocuments(): void
     {
         $model = $this->createSearchableModelDouble();
         $model->allows('getScoutKey')->returns(123);

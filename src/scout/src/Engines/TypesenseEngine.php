@@ -30,7 +30,6 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use InvalidArgumentException;
 use SensitiveParameter;
-use stdClass;
 use Stringable;
 use Typesense\Client as Typesense;
 use Typesense\Collection as TypesenseCollection;
@@ -72,7 +71,6 @@ use function is_float;
 use function is_int;
 use function is_numeric;
 use function is_string;
-use function json_decode;
 use function max;
 use function method_exists;
 use function min;
@@ -82,6 +80,7 @@ use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function trim;
 
 /**
@@ -92,6 +91,8 @@ use function trim;
 class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch
 {
     use CompilesSearchFilters;
+
+    private const int MAX_DELETE_FILTER_BYTES = 4096;
 
     /**
      * The maximum number of results that can be fetched per page.
@@ -229,50 +230,30 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     }
 
     /**
-     * Import the given documents into the index.
-     *
-     * @param array<array<string, mixed>> $documents
-     * @return Collection<int, stdClass>
+     * @param array<int, array<string, mixed>> $documents
      * @throws TypesenseClientError
      */
-    protected function importDocuments(
-        TypesenseCollection $collectionIndex,
-        array $documents,
-        ?string $action = null
-    ): Collection {
-        $action = $action ?? $this->getConfig('typesense.import_action', 'upsert');
+    private function importDocuments(TypesenseCollection $collection, array $documents): void
+    {
+        $action = $this->getConfig('typesense.import_action', 'upsert');
 
-        /** @var array<array{success: false, error: string, code?: int, document?: string}|array{success: true, code?: int, document?: string}> $importedDocuments */
-        $importedDocuments = $collectionIndex->getDocuments()->import($documents, ['action' => $action]);
+        /** @var list<array{success: false, error: string}|array{success: true}> $results */
+        $results = $collection->getDocuments()->import($documents, ['action' => $action]);
+        $failures = 0;
+        $firstFailure = null;
 
-        $results = [];
-
-        foreach ($importedDocuments as $importedDocument) {
-            if (! $importedDocument['success']) {
-                throw new TypesenseClientError("Error importing document: {$importedDocument['error']}");
+        foreach ($results as $offset => $result) {
+            if ($result['success'] === true) {
+                continue;
             }
 
-            $results[] = $this->createImportSortingDataObject($importedDocument);
+            ++$failures;
+            $firstFailure ??= sprintf('First failure at document %d: %s', $offset + 1, $result['error']);
         }
 
-        return collect($results);
-    }
-
-    /**
-     * Create an import sorting data object for a given document.
-     *
-     * @param array{success: bool, error?: string, code?: int, document?: string} $document
-     */
-    protected function createImportSortingDataObject(array $document): stdClass
-    {
-        $data = new stdClass;
-
-        $data->code = $document['code'] ?? 0;
-        $data->success = $document['success'];
-        $data->error = $document['error'] ?? null;
-        $data->document = json_decode($document['document'] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
-
-        return $data;
+        if ($firstFailure !== null) {
+            throw new TypesenseClientError("Typesense import failures: {$failures}. {$firstFailure}");
+        }
     }
 
     /**
@@ -283,36 +264,58 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     public function delete(EloquentCollection $models): void
     {
-        /** @var EloquentCollection<int, Model&SearchableInterface> $models */
-        $models->each(function (Model $model) use ($models): void {
-            $modelId = $models instanceof RemoveableScoutCollection
-                ? $model->getAttribute($model->getScoutKeyName())
-                : $model->getScoutKey();
+        $storedKeys = $models instanceof RemoveableScoutCollection;
+        $ids = [];
+        $index = '';
+        $filterBytes = 0;
 
-            $this->deleteDocument(
-                $this->collection($model->indexableAs()),
-                $modelId,
-            );
-        });
+        /** @var Model&SearchableInterface $model */
+        foreach ($models as $model) {
+            $id = (string) ($storedKeys
+                ? $model->getAttribute($model->getScoutKeyName())
+                : $model->getScoutKey());
+            $target = $model->indexableAs();
+            $canBatch = preg_match('/\A[A-Za-z0-9._-]+\z/', $id) === 1;
+
+            // The SDK URL-encodes id:=[] and each comma (%2C). Simple IDs pass through unchanged.
+            $nextBytes = $filterBytes + 3 + strlen($id);
+            if ($ids !== [] && (! $canBatch || $target !== $index || $nextBytes > self::MAX_DELETE_FILTER_BYTES)) {
+                $this->deleteDocuments($index, $ids);
+                $ids = [];
+            }
+
+            if (! $canBatch) {
+                $this->deleteDocuments($target, [$id]);
+                continue;
+            }
+
+            $index = $target;
+            $filterBytes = $ids === [] ? strlen('id%3A%3D%5B%5D') + strlen($id) : $nextBytes;
+            $ids[] = $id;
+        }
+
+        if ($ids !== []) {
+            $this->deleteDocuments($index, $ids);
+        }
     }
 
     /**
-     * Delete a document from the index.
-     *
-     * Returns an empty array if the document doesn't exist (idempotent delete).
-     * Other errors (network, auth, etc.) are allowed to bubble up.
-     *
-     * @return array<string, mixed>
-     * @throws TypesenseClientError
+     * @param non-empty-list<string> $ids
      */
-    protected function deleteDocument(TypesenseCollection $collectionIndex, mixed $modelId): array
+    private function deleteDocuments(string $index, array $ids): void
     {
-        $document = $collectionIndex->getDocuments()[(string) $modelId];
+        $documents = $this->collection($index)->getDocuments();
 
         try {
-            return $document->delete();
+            if (count($ids) === 1) {
+                $documents[$ids[0]]->delete();
+
+                return;
+            }
+
+            $documents->delete(['filter_by' => 'id:=[' . implode(',', $ids) . ']']);
         } catch (ObjectNotFound) {
-            return [];
+            // The document or collection is already absent.
         }
     }
 
