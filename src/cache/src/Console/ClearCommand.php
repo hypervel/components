@@ -9,7 +9,6 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Repository;
-use Hypervel\Filesystem\Filesystem;
 
 use function array_diff;
 use function explode;
@@ -31,13 +30,8 @@ class ClearCommand extends Command
      */
     protected string $description = 'Flush the application cache';
 
-    /**
-     * Create a new cache clear command instance.
-     */
-    public function __construct(
-        protected CacheManager $cache,
-        protected Filesystem $files,
-    ) {
+    public function __construct(protected CacheManager $cache)
+    {
         parent::__construct();
     }
 
@@ -61,11 +55,7 @@ class ClearCommand extends Command
             [$this->argument('store'), $this->tags()]
         );
 
-        $successful = $this->cache()->flush();
-
-        $this->flushProxies();
-
-        if (! $successful) {
+        if (! $this->cache()->flush()) {
             $this->components->error('Failed to clear cache. Make sure you have the appropriate permissions.');
 
             return self::FAILURE;
@@ -119,14 +109,6 @@ class ClearCommand extends Command
         $cache = $this->cache->store($this->argument('store'));
 
         return empty($this->tags()) ? $cache : $cache->tags($this->tags());
-    }
-
-    /**
-     * Flush the AOP proxy cache directory.
-     */
-    public function flushProxies(): void
-    {
-        $this->files->deleteDirectory($this->hypervel->bootstrapPath('cache/aop'));
     }
 
     /**

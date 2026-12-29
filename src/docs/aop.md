@@ -246,17 +246,7 @@ If no aspects have been registered, no proxy files are generated, but registrati
 
 Each targeted source file must declare exactly one named class, interface, trait, or enum. Nested anonymous classes are supported, but multiple named class-like declarations should be split into separate files before applying an aspect. Methods that return by reference cannot be intercepted because the aspect pipeline returns values rather than reference identities.
 
-The `cache:clear` Artisan command removes generated AOP proxies:
-
-```shell
-php artisan cache:clear
-```
-
-You may also inspect whether AOP proxies are cached using the `about` command:
-
-```shell
-php artisan about
-```
+Workers can load proxy files on first use. Keep the files until all workers using the release have stopped. Run `php artisan about` to check whether proxies are cached.
 
 <a name="testing-aspects"></a>
 ## Testing Aspects

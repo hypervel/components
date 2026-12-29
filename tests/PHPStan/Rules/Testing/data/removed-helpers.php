@@ -59,9 +59,17 @@ new WithoutOverlapping('orders', 30, 180);
 
 namespace CacheConsumer;
 
+use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Cache\RedisStore;
+use Hypervel\Support\Collection;
 
 function flushable(RedisStore $store): bool
 {
     return $store->hasSeparateLockStore();
+}
+
+function proxies(ClearCommand $command): void
+{
+    $command->flushProxies();
+    Collection::flushProxies();
 }

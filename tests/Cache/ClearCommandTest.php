@@ -10,7 +10,6 @@ use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -31,31 +30,20 @@ class ClearCommandTest extends TestCase
 
     private CacheManager&DoubleInterface $cacheManager;
 
-    private Filesystem&DoubleInterface $files;
-
     private Repository $cacheRepository;
 
-    /**
-     * Set up the command and its dependencies.
-     */
     protected function setUp(): void
     {
         parent::setUp();
 
-        $app = new Application;
-        $app->instance('path.storage', __DIR__);
-
         $this->cacheManager = Double::for(CacheManager::class)->strict();
-        $this->files = Double::for(Filesystem::class)->strict();
         $this->cacheRepository = new Repository(new ArrayStore);
-        $this->command = new ClearCommand($this->cacheManager, $this->files);
-        $this->command->setHypervel($app);
+        $this->command = new ClearCommand($this->cacheManager);
+        $this->command->setHypervel(new Application);
     }
 
     public function testClearWithNoStoreArgument(): void
     {
-        $this->files->expects('deleteDirectory');
-
         $this->cacheRepository->put('foo', 'bar');
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
@@ -69,7 +57,6 @@ class ClearCommandTest extends TestCase
         $store = Double::for(Store::class)->strict();
         $store->expects('flush')->returns(false);
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
-        $this->files->expects('deleteDirectory');
 
         $this->assertSame(SymfonyCommand::FAILURE, $this->runCommand($this->command));
     }
@@ -79,7 +66,6 @@ class ClearCommandTest extends TestCase
     {
         ClearCommand::prohibit();
         $this->cacheManager->expects('store')->never();
-        $this->files->expects('deleteDirectory')->never();
 
         $this->assertSame(SymfonyCommand::FAILURE, $this->runCommand($this->command, $options));
     }
@@ -94,8 +80,6 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgument(): void
     {
-        $this->files->expects('deleteDirectory');
-
         $this->cacheRepository->put('foo', 'bar');
         $this->cacheManager->expects('store')->with('foo')->returns($this->cacheRepository);
 
@@ -117,8 +101,6 @@ class ClearCommandTest extends TestCase
     #[TestWith(['0', ['0']])]
     public function testClearWithTagsOption(string $option, array $tags): void
     {
-        $this->files->expects('deleteDirectory');
-
         $this->cacheRepository->tags($tags)->put('tagged', 'value');
         $this->cacheRepository->put('untagged', 'value');
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
@@ -131,8 +113,6 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgumentAndTagsOption(): void
     {
-        $this->files->expects('deleteDirectory');
-
         $this->cacheRepository->tags(['foo'])->put('tagged', 'value');
         $this->cacheRepository->put('untagged', 'value');
         $this->cacheManager->expects('store')->with('redis')->returns($this->cacheRepository);
@@ -143,23 +123,12 @@ class ClearCommandTest extends TestCase
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 
-    public function testClearWillFlushAopProxyDirectory(): void
-    {
-        $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
-
-        $this->files->expects('deleteDirectory')->with($this->command->getHypervel()->bootstrapPath('cache/aop'));
-
-        $this->runCommand($this->command);
-    }
-
     public function testClearLocksWithNoStoreArgument(): void
     {
         $store = $this->lockFlushingStore();
         $store->expects('flushLocks')->returns(true);
         $store->expects('flush')->never();
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
-
-        $this->files->expects('deleteDirectory')->never();
 
         $this->assertSame(0, $this->runCommand($this->command, ['--locks' => true]));
     }
