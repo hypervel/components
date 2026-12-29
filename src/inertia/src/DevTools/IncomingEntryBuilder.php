@@ -261,21 +261,13 @@ class IncomingEntryBuilder
      */
     protected function resolveRedirectLocation(SymfonyResponse $response): ?string
     {
-        $inertiaLocation = $response->headers->get(Header::LOCATION);
+        $location = match (true) {
+            $response->getStatusCode() === 409 => $response->headers->get(Header::REDIRECT) ?? $response->headers->get(Header::LOCATION),
+            $response->isRedirection() => $response->headers->get('Location'),
+            default => null,
+        };
 
-        if (is_string($inertiaLocation) && $inertiaLocation !== '') {
-            return $inertiaLocation;
-        }
-
-        $status = $response->getStatusCode();
-
-        if ($status < 300 || $status >= 400) {
-            return null;
-        }
-
-        $location = $response->headers->get('Location');
-
-        return is_string($location) && $location !== '' ? $location : null;
+        return $location === '' ? null : $location;
     }
 
     /**
