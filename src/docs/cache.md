@@ -149,6 +149,11 @@ php artisan make:cache-table
 php artisan migrate
 ```
 
+Keys, lock names and owners are case-sensitive and preserve trailing spaces. Include the store prefix when sizing keys and lock names.
+
+- MySQL and MariaDB allow 1,020 bytes per identifier and 16,777,215 bytes per serialized value. Oversized writes throw `InvalidArgumentException`, even with strict SQL mode off.
+- PostgreSQL stores identifiers as text. Keys and lock names must fit a primary index entry. Use a fixed-length digest for long inputs such as full URLs.
+
 The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack and failover layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
 
 <a name="redis"></a>
@@ -191,6 +196,8 @@ The `storage` cache driver allows you to store cached values on any of your appl
     'path' => env('CACHE_STORAGE_PATH', 'framework/cache/data'),
 ],
 ```
+
+Reserve the directory named by the prefix’s `xxh128` hash under `path`. Each prefix, including the empty string, has its own directory. Clearing the store deletes only that directory, even when `path` is the disk root.
 
 <a name="swoole-table-cache"></a>
 ### Swoole Table Cache
@@ -626,7 +633,7 @@ Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 - Redis removes values and tag indexes under the store prefix. Locks and funnel slots survive. Give each store a distinct, non-overlapping prefix. An empty store prefix requires a dedicated Redis database or an exclusive Redis client prefix.
 - A Redis clear scans the database and runs `UNLINK` in batches. Writes can interleave and a failure can leave a partial clear. Use [tags](#cache-tags) for targeted invalidation.
 - Use `Redis::connection('cache')->flushdb('ASYNC')` only if that connection has a dedicated database and you intend to delete **every key, including active locks**. This skips the scan and sends one command per primary.
-- A database store clears its whole cache table, including other prefixes.
+- Database stores delete rows whose keys start with the literal store prefix. Use non-overlapping prefixes for shared tables. An empty prefix clears the whole table and requires dedicated tables.
 
 <a name="cache-memoization"></a>
 ### Cache Memoization
@@ -1027,7 +1034,7 @@ if (Cache::supportsFlushingLocks()) {
 The repository throws `BadMethodCallException` for an unsupported store. Calling `flushLocks()` directly on a database or file store without separate lock storage throws `RuntimeException`.
 
 > [!WARNING]
-> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Every application sharing that prefix is affected.
+> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Database stores delete locks under their store prefix. Every application sharing a prefix is affected.
 
 You may also flush only cache locks from the command line using the `--locks` option:
 

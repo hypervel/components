@@ -8,12 +8,14 @@ use Hypervel\Cache\DatabaseLock;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\QueryException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -54,17 +56,38 @@ class DatabaseLockTest extends DatabaseTestCase
     }
 
     #[RequiresDatabase(['mysql', 'mariadb'])]
-    public function testOverlongLockNamesFailWithoutLeavingATruncatedLock(): void
+    public function testOverlongLockNamesAndOwnersFailBeforePruningOrInserting(): void
     {
-        // INSERT IGNORE would silently truncate the lock name on MySQL and MariaDB.
-        try {
-            Cache::store('database')->lock(str_repeat('a', 300))->get();
-            $this->fail('The overlong lock name was accepted.');
-        } catch (QueryException $exception) {
-            $this->assertSame('22001', $exception->getCode());
+        DB::table('cache_locks')->insert(['key' => 'expired', 'owner' => 'worker', 'expiration' => 0]);
+        $oversized = str_repeat('a', 1021);
+
+        foreach ([[$oversized, 'worker'], ['reports', $oversized]] as [$name, $owner]) {
+            $lock = new DatabaseLock(app('db'), null, $name, 'cache_locks', 60, $owner, [1, 1]);
+            try {
+                $lock->acquire();
+                $this->fail('An overlong lock identifier was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('1021 bytes. Maximum is 1020.', $exception->getMessage());
+            }
         }
 
-        $this->assertSame(0, DB::table('cache_locks')->count());
+        $this->assertSame(['expired'], DB::table('cache_locks')->pluck('key')->all());
+    }
+
+    public function testLockOwnerMustMatchExactly(): void
+    {
+        $store = Cache::store('database');
+        $lock = $store->lock('reports', 60, 'Worker');
+        $this->assertTrue($lock->get());
+
+        foreach (['worker', 'Worker ', 'Wörker'] as $owner) {
+            $other = $store->restoreLock('reports', $owner);
+            $this->assertFalse($other->release());
+            $this->assertFalse($other->refresh(120));
+            $this->assertFalse($other->get());
+        }
+
+        $this->assertTrue($lock->release());
     }
 
     public function testOwnerCanAcquireItsLiveLockAgainWithinTheSameSecond(): void
@@ -280,7 +303,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection = Double::for(Connection::class)->strict();
         $table = Double::for(Builder::class)->strict();
 
-        $table->expects('insert')->times($hasConcurrencyError ? 1 : 0)->returns(true);
+        $table->expects('insertOrIgnore')->times($hasConcurrencyError ? 1 : 0)->returns(1);
 
         $table->expects('where')->with('expiration', '<=', Argument::any())->returns($table);
         $table->expects('delete')->throws(
@@ -292,7 +315,7 @@ class DatabaseLockTest extends DatabaseTestCase
             )
         );
 
-        $connection->allows('getDriverName')->returns('mysql');
+        $connection->allows('getQueryGrammar')->returns(new MySqlGrammar($connection));
         $connection->expects('transactionLevel')->times($hasConcurrencyError ? 1 : 0)->returns(0);
         $connection->expects('table')->times($hasConcurrencyError ? 2 : 1)->with('cache_locks')->returns($table);
         $resolver->allows('connection')->with(null)->returns($connection);
@@ -313,7 +336,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection = Double::for(Connection::class)->strict();
         $insertBuilder = Double::for(Builder::class)->strict();
 
-        $insertBuilder->expects('insert')->throws(
+        $insertBuilder->expects('insertOrIgnore')->throws(
             new QueryException(
                 'mysql',
                 'insert into cache_locks (key, owner, expiration) values (?, ?, ?)',
@@ -322,7 +345,7 @@ class DatabaseLockTest extends DatabaseTestCase
             )
         );
 
-        $connection->allows('getDriverName')->returns('mysql');
+        $connection->allows('getQueryGrammar')->returns(new MySqlGrammar($connection));
         $connection->allows('transactionLevel')->returns(1);
         $connection->expects('table')->with('cache_locks')->returns($insertBuilder);
         $resolver->allows('connection')->with(null)->returns($connection);

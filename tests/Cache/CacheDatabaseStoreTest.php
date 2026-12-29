@@ -12,6 +12,9 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\Grammars\Grammar;
+use Hypervel\Database\Query\Grammars\PostgresGrammar;
+use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
@@ -19,7 +22,9 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use stdClass;
 
 use function base64_encode;
@@ -331,9 +336,39 @@ class CacheDatabaseStoreTest extends TestCase
         $store->forget('foo');
     }
 
+    #[TestWith(['UTF-16be', 'aÿ', 'aĀtwo'])]
+    #[TestWith(['UTF-16le', 'app:', 'appк'])]
+    public function testFlushPreservesAdjacentPrefixesInUtf16Databases(string $encoding, string $prefix, string $unrelated): void
+    {
+        $database = new PDO('sqlite::memory:');
+        $database->exec("pragma encoding = '{$encoding}'");
+        $database->exec('create table cache (key text primary key, value text, expiration integer)');
+        $connection = new SQLiteConnection($database, ':memory:', config: ['driver' => 'sqlite']);
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->returns($connection);
+        $store = new DatabaseStore($resolver, null, 'cache');
+        $store->putMany([$prefix . 'one' => 1, $unrelated => 2], 60);
+        $store->setPrefix($prefix);
+        $store->flush();
+
+        $this->assertSame([$unrelated], $connection->table('cache')->pluck('key')->all());
+    }
+
+    public function testUnknownGrammarCannotClearAPrefixedStore(): void
+    {
+        [$store, $table] = $this->getStore();
+        $table->expects('delete')->never();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Use dedicated tables with an empty prefix.');
+
+        $store->flush();
+    }
+
     public function testItemsMayBeFlushedFromCache(): void
     {
         [$store, $table] = $this->getStore();
+        $store->setPrefix('');
         $table->expects('delete')->returns(2);
 
         $result = $store->flush();
@@ -349,6 +384,7 @@ class CacheDatabaseStoreTest extends TestCase
         $lockConnection->expects('table')->with('cache_locks')->returns($lockTable);
         $lockTable->expects('delete')->returns(2);
 
+        $store->setPrefix('');
         $store->setLockConnection('locks');
         $result = $store->flushLocks();
         $this->assertTrue($result);
@@ -591,6 +627,7 @@ class CacheDatabaseStoreTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(Connection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('getGrammar')->returns(new Grammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);
         $connection->allows('table')->with('table')->returns($table);
@@ -615,6 +652,7 @@ class CacheDatabaseStoreTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(PostgresConnection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('getGrammar')->returns(new PostgresGrammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);
         $connection->allows('table')->with('table')->returns($table);
@@ -632,6 +670,7 @@ class CacheDatabaseStoreTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $connection = Double::for(SQLiteConnection::class)->strict();
         $table = Double::for(Builder::class)->strict();
+        $table->allows('getGrammar')->returns(new SQLiteGrammar($connection));
 
         $resolver->allows('connection')->with('default')->returns($connection);
         $connection->allows('table')->with('table')->returns($table);

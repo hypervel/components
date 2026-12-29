@@ -360,18 +360,6 @@ abstract class TestCase extends TestbenchTestCase
     }
 
     /**
-     * Create the database cache table.
-     */
-    protected function createCacheTable(): void
-    {
-        Schema::create('cache', function (Blueprint $table): void {
-            $table->string('key')->unique();
-            $table->text('value');
-            $table->integer('expiration');
-        });
-    }
-
-    /**
      * Define test routes.
      */
     protected function setUpRoutes(): void
