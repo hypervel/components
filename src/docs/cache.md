@@ -1228,7 +1228,7 @@ Hypervel includes several Artisan commands for working with cache stores:
 | Command | Purpose |
 | --- | --- |
 | `cache:clear [store]` | Flush a cache store. |
-| `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged cache entries for a store that supports tags. |
+| `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged entries. Every tag name must be non-empty. Use `--tags` and `--locks` separately. |
 | `cache:clear [store] --locks` | Flush cache locks for a store that supports lock flushing. |
 | `cache:forget {key} [store]` | Forget a single cache key. |
 | `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |

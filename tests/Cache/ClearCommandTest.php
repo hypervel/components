@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
+use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Cache\Events\CacheLocksFlushed;
 use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -19,6 +22,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -143,11 +147,17 @@ class ClearCommandTest extends TestCase
         $this->assertSame(0, $this->runCommand($this->command, ['store' => 'redis', '--locks' => true]));
     }
 
-    public function testClearLocksCannotBeUsedWithTags(): void
+    #[TestWith(['--tags'])]
+    #[TestWith(['--tags='])]
+    #[TestWith(['--tags=foo,,bar'])]
+    #[TestWith(['--tags=foo', '--locks'])]
+    #[TestWith(['--tags', '--locks'])]
+    public function testInvalidTagSelectionFailsBeforeResolvingTheStore(string ...$options): void
     {
         $this->cacheManager->expects('store')->never();
 
-        $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true, '--tags' => 'foo']));
+        $input = new ArgvInput(['artisan', ...$options]);
+        $this->assertSame(SymfonyCommand::FAILURE, $this->command->run($input, new NullOutput));
     }
 
     public function testClearLocksWillFailWhenNotSupportedByStore(): void
@@ -157,6 +167,18 @@ class ClearCommandTest extends TestCase
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
 
         $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true]));
+    }
+
+    public function testClearLocksPropagatesListenerErrorsAfterFlushing(): void
+    {
+        $events = new Dispatcher;
+        $events->listen(CacheLocksFlushed::class, static fn () => throw new BadMethodCallException('Listener failed.'));
+        $this->cacheRepository->setEventDispatcher($events);
+        $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('Listener failed.');
+        $this->runCommand($this->command, ['--locks' => true]);
     }
 
     public function testClearLocksWillFailWhenFlushLocksFails(): void
