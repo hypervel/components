@@ -224,7 +224,7 @@ class ExceptionPropagationTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
         $connection->client()->allows('getLastError')->returns('MISCONF Redis is configured to save RDB snapshots');
-        $connection->client()->expects('flushdb')
+        $connection->client()->expects('scan')
             ->throws(new RedisException('MISCONF Redis is configured to save RDB snapshots'));
 
         $store = $this->createStore($connection);

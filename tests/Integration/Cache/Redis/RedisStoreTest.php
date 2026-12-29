@@ -825,6 +825,18 @@ class RedisStoreTest extends TestCase
         $funnel = $cache->funnel('exports')->limit(1)->block(0);
         $lease = $funnel->acquire();
 
+        $other->forever('reports', 'monthly');
+        $cache->tags(['reports'])->forever('latest', 'today');
+        $this->assertTrue($cache->flush());
+        $this->assertNull($cache->get('reports'));
+        $this->assertNull($cache->tags(['reports'])->get('latest'));
+        $this->assertSame(0, $cache->getStore()->connection()->exists('cache?:_all:tag:reports:entries'));
+        $this->assertSame('monthly', $other->get('reports'));
+        $this->assertFalse($cache->lock('reports')->get());
+        $this->assertTrue($lease->release());
+
+        $lease = $funnel->acquire();
+        $cache->forever('reports', 'weekly');
         $this->assertTrue($cache->flushLocks());
         $this->assertFalse($lease->release());
         $this->assertSame('weekly', $cache->get('reports'));

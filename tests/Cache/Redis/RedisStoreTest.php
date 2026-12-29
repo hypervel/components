@@ -146,7 +146,6 @@ class RedisStoreTest extends RedisCacheTestCase
             'touchOperation' => 'getTouchOperation',
             'incrementOperation' => 'getIncrementOperation',
             'decrementOperation' => 'getDecrementOperation',
-            'flushOperation' => 'getFlushOperation',
             'anyTagOperations' => 'anyTagOps',
             'allTagOperations' => 'allTagOps',
         ];

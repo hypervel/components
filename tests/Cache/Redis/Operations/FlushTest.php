@@ -4,36 +4,29 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache\Redis\Operations;
 
-use Hypervel\Cache\Redis\Operations\Flush;
-use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Tests\Cache\Redis\RedisCacheTestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Matching\Argument;
+use RedisException;
 
-/**
- * Tests for the Flush operation.
- */
 class FlushTest extends RedisCacheTestCase
 {
-    public function testFlushesCached(): void
+    public function testFlushOnlyUnlinksValuesAndTagMetadataOnTheRawConnection(): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->expects('flushdb')->returns(true);
+        $connection->client()->expects('scan')->returns(['prefix:foo', 'prefix:_lock:foo', 'prefix:_any:tag:registry']);
+        $connection->client()->expects('unlink')->with('prefix:foo', 'prefix:_any:tag:registry')->returns(2);
 
-        $redis = $this->createStore($connection);
-        $result = $redis->flush();
-        $this->assertTrue($result);
+        $this->assertTrue($this->createStore($connection)->flush());
     }
 
-    public function testFlushEnablesTransformsAndPropagatesFailure(): void
+    public function testFlushPropagatesFailedDeletion(): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->expects('flushdb')->returns(false);
-        $context = Double::for(StoreContext::class)->strict();
-        $context->expects('withConnection')
-            ->with(Argument::type('callable'), true)
-            ->resolves(fn (callable $callback) => $callback($connection->shouldTransform(true)));
+        $connection->client()->expects('scan')->returns(['prefix:foo']);
+        $connection->client()->expects('unlink')->with('prefix:foo')->returns(false);
 
-        $this->assertFalse((new Flush($context))->execute());
+        $this->expectException(RedisException::class);
+        $this->expectExceptionMessageIsOrContains('UNLINK');
+
+        $this->createStore($connection)->flush();
     }
 }

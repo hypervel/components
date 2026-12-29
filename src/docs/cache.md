@@ -621,14 +621,12 @@ Cache::put('key', 'value', 0);
 Cache::put('key', 'value', -5);
 ```
 
-You may clear the entire cache using the `flush` method:
+Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 
-```php
-Cache::flush();
-```
-
-> [!WARNING]
-> Flushing the cache does not respect your configured cache "prefix" and may remove entries from the underlying cache store that are used by other applications. Consider this carefully when clearing a cache which is shared by other applications.
+- Redis removes values and tag indexes under the store prefix. Locks and funnel slots survive. Give each store a distinct, non-overlapping prefix. An empty store prefix requires a dedicated Redis database or an exclusive Redis client prefix.
+- A Redis clear scans the database and runs `UNLINK` in batches. Writes can interleave and a failure can leave a partial clear. Use [tags](#cache-tags) for targeted invalidation.
+- Use `Redis::connection('cache')->flushdb('ASYNC')` only if that connection has a dedicated database and you intend to delete **every key, including active locks**. This skips the scan and sends one command per primary.
+- A database store clears its whole cache table, including other prefixes.
 
 <a name="cache-memoization"></a>
 ### Cache Memoization
@@ -1029,7 +1027,7 @@ if (Cache::supportsFlushingLocks()) {
 The repository throws `BadMethodCallException` for an unsupported store. Calling `flushLocks()` directly on a database or file store without separate lock storage throws `RuntimeException`.
 
 > [!WARNING]
-> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Every application sharing that prefix is affected. Ordinary Redis `flush()` clears the entire cache database, including locks stored there.
+> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Every application sharing that prefix is affected.
 
 You may also flush only cache locks from the command line using the `--locks` option:
 
