@@ -129,6 +129,13 @@ class GenericModelPropertyTypeTest extends PHPStanTestCase
         ];
     }
 
+    public function testMalformedKeyDoesNotResolveToAnAccessorOrRelationCount(): void
+    {
+        $property = new GenericModelPropertyType(new ObjectType(User::class), static::getContainer()->getByType(ModelPropertyHelper::class));
+
+        $this->assertTrue($property->isSuperTypeOf(new ConstantStringType("bad\xFF_count"))->maybe());
+    }
+
     /** @param class-string<Type> $expectedTypeClass */
     #[DataProvider('dataIntersect')]
     public function testIntersect(

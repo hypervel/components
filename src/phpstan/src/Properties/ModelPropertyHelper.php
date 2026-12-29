@@ -42,6 +42,7 @@ use function array_keys;
 use function array_values;
 use function in_array;
 use function is_string;
+use function mb_check_encoding;
 use function method_exists;
 use function realpath;
 use function spl_object_id;
@@ -535,7 +536,7 @@ class ModelPropertyHelper
      */
     public function hasAccessor(ClassReflection $classReflection, string $propertyName): bool
     {
-        if (! $classReflection->is(Model::class)) {
+        if (! $classReflection->is(Model::class) || ! mb_check_encoding($propertyName, 'UTF-8')) {
             return false;
         }
 
