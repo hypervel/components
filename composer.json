@@ -458,19 +458,27 @@
             "cooldown": {
                 "period": "1 day",
                 "ignore": {
+                    "aws/aws-sdk-php": {
+                        "constraint": "3.416.0",
+                        "reason": "Allow this release in fresh development installs during cooldown."
+                    },
                     "egulias/email-validator": {
-                        "constraint": "4.0.7",
-                        "reason": "Allow the security fix during cooldown."
+                        "constraint": "4.0.6 || 4.0.7",
+                        "reason": "Allow these releases in fresh development installs during cooldown."
                     },
                     "hypervel/guzzle": null,
                     "hypervel/guzzle-promises": null,
                     "league/commonmark": {
-                        "constraint": "2.12.0",
-                        "reason": "Allow the security fix during cooldown."
+                        "constraint": "2.12.1",
+                        "reason": "Allow this release in fresh development installs during cooldown."
                     },
                     "nette/php-generator": {
-                        "constraint": "4.2.6",
+                        "constraint": "4.2.7",
                         "reason": "Allow the security fix during cooldown."
+                    },
+                    "nette/utils": {
+                        "constraint": "3.2.11 || 4.0.12",
+                        "reason": "Allow these releases in fresh development installs during cooldown."
                     },
                     "php-http/client-common": {
                         "constraint": "2.8.1",
@@ -479,6 +487,14 @@
                     "php-http/message": {
                         "constraint": "1.17.0",
                         "reason": "Allow the security fix during cooldown."
+                    },
+                    "phpunit/php-code-coverage": {
+                        "constraint": "14.7.3",
+                        "reason": "Allow this release in fresh development installs during cooldown."
+                    },
+                    "phpunit/phpunit": {
+                        "constraint": "13.5.7",
+                        "reason": "Allow this release in fresh development installs during cooldown."
                     }
                 }
             }
