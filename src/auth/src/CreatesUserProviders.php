@@ -10,6 +10,7 @@ use Hypervel\Database\ConnectionResolverInterface;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_key_exists;
 use function call_user_func;
 use function Hypervel\Support\enum_value;
 use function is_int;
@@ -120,7 +121,7 @@ trait CreatesUserProviders
         $cache = $config['cache'] ?? null;
 
         if ($cache !== null && ($cache['enabled'] ?? false)) {
-            $ttl = $cache['ttl'] ?? EloquentUserProvider::DEFAULT_CACHE_TTL;
+            $ttl = array_key_exists('ttl', $cache) ? $cache['ttl'] : EloquentUserProvider::DEFAULT_CACHE_TTL;
 
             if (! is_int($ttl) || $ttl <= 0) {
                 throw new InvalidArgumentException('The auth user cache TTL must be a positive integer.');

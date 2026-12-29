@@ -249,6 +249,7 @@ class AuthServiceProviderTest extends TestCase
 
     public static function invalidCacheTtlProvider(): iterable
     {
+        yield 'null' => [null];
         yield 'zero' => [0];
         yield 'negative' => [-1];
         yield 'numeric string' => ['300'];

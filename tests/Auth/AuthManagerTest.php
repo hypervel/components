@@ -561,7 +561,7 @@ class AuthManagerTest extends TestCase
     }
 
     #[DataProvider('invalidCacheTtlProvider')]
-    public function testCreateEloquentUserProviderRejectsInvalidCacheTtl(mixed $ttl, string $message): void
+    public function testCreateEloquentUserProviderRejectsInvalidCacheTtl(mixed $ttl): void
     {
         $manager = new AuthManager($container = $this->getContainer([
             'providers' => [
@@ -584,19 +584,17 @@ class AuthManagerTest extends TestCase
         $container->instance('cache', $cacheManager);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs($message);
+        $this->expectExceptionMessageIs('The auth user cache TTL must be a positive integer.');
 
         $manager->createUserProvider('users');
     }
 
-    /**
-     * Provide invalid auth user cache TTLs.
-     */
     public static function invalidCacheTtlProvider(): iterable
     {
-        yield 'zero' => [0, 'The auth user cache TTL must be a positive integer.'];
-        yield 'negative' => [-1, 'The auth user cache TTL must be a positive integer.'];
-        yield 'string' => ['300', 'The auth user cache TTL must be a positive integer.'];
+        yield 'null' => [null];
+        yield 'zero' => [0];
+        yield 'negative' => [-1];
+        yield 'string' => ['300'];
     }
 
     public function testGetUserResolverIsolatedPerCoroutine(): void

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function dirname;
 
@@ -15,7 +16,7 @@ class SanctumConfigTest extends TestCase
     {
         $config = $this->loadConfigWithEnvironmentValues([
             'SANCTUM_CACHE_TTL' => '600',
-            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => '120',
+            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => '0120',
         ]);
 
         $this->assertSame(600, $config['cache']['ttl']);
@@ -33,12 +34,16 @@ class SanctumConfigTest extends TestCase
         $this->assertTrue($config['cache']['enabled']);
     }
 
-    public function testInvalidLastUsedUpdateIntervalRemainsInvalid(): void
+    #[TestWith(['5m', 'true'])]
+    #[TestWith(['true', 'not-an-interval'])]
+    public function testInvalidCacheDurationsCannotBecomeValidSeconds(string $ttl, string $interval): void
     {
         $config = $this->loadConfigWithEnvironmentValues([
-            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => 'not-an-interval',
+            'SANCTUM_CACHE_TTL' => $ttl,
+            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => $interval,
         ]);
 
+        $this->assertNull($config['cache']['ttl']);
         $this->assertNull($config['cache']['last_used_at_update_interval']);
     }
 

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Number;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -208,8 +210,8 @@ return [
     */
 
     'client_keys' => [
-        'ttl' => (int) env('PASSPORT_CLIENT_KEYS_TTL', 3600),
-        'refresh_interval' => (int) env('PASSPORT_CLIENT_KEYS_REFRESH_INTERVAL', 60),
+        'ttl' => Number::tryParseNonNegativeInteger(env('PASSPORT_CLIENT_KEYS_TTL', 3600)),
+        'refresh_interval' => Number::tryParseNonNegativeInteger(env('PASSPORT_CLIENT_KEYS_REFRESH_INTERVAL', 60)),
     ],
 
     /*
@@ -242,7 +244,7 @@ return [
     'cache' => [
         'enabled' => (bool) env('PASSPORT_CACHE_ENABLED', false),
         'store' => env('PASSPORT_CACHE_STORE'),
-        'ttl' => (int) env('PASSPORT_CACHE_TTL', 300),
+        'ttl' => Number::tryParseNonNegativeInteger(env('PASSPORT_CACHE_TTL', 300)),
         'prefix' => env('PASSPORT_CACHE_PREFIX', 'passport'),
     ],
 

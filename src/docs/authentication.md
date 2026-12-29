@@ -211,7 +211,7 @@ You may enable the cache per Eloquent provider in your application's `config/aut
         'cache' => [
             'enabled' => (bool) env('AUTH_USER_CACHE_ENABLED', false),
             'store' => env('AUTH_USER_CACHE_STORE'),
-            'ttl' => (int) env('AUTH_USER_CACHE_TTL', 300),
+            'ttl' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('AUTH_USER_CACHE_TTL', 300)),
             'prefix' => env('AUTH_USER_CACHE_PREFIX', 'auth_user'),
             'tags' => null,
         ],

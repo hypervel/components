@@ -27,6 +27,7 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function array_all;
+use function array_key_exists;
 use function call_user_func;
 use function Hypervel\Support\enum_value;
 use function is_a;
@@ -280,7 +281,7 @@ class AuthServiceProvider extends ServiceProvider
                 );
             }
 
-            $ttl = $cache['ttl'] ?? EloquentUserProvider::DEFAULT_CACHE_TTL;
+            $ttl = array_key_exists('ttl', $cache) ? $cache['ttl'] : EloquentUserProvider::DEFAULT_CACHE_TTL;
 
             if (! is_int($ttl) || $ttl <= 0) {
                 throw new InvalidArgumentException(

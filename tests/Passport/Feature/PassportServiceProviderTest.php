@@ -132,6 +132,19 @@ class PassportServiceProviderTest extends PassportTestCase
         $this->assertSame(Passport::DEFAULT_CACHE_PREFIX, $config['cache']['prefix']);
     }
 
+    public function testInvalidCacheDurationsCannotBecomeValidSeconds(): void
+    {
+        $config = $this->withEnvironmentValues([
+            'PASSPORT_CACHE_TTL' => '5m',
+            'PASSPORT_CLIENT_KEYS_TTL' => '3_600',
+            'PASSPORT_CLIENT_KEYS_REFRESH_INTERVAL' => 'true',
+        ], fn (): array => require dirname(__DIR__, 3) . '/src/passport/config/passport.php');
+
+        $this->assertNull($config['cache']['ttl']);
+        $this->assertNull($config['client_keys']['ttl']);
+        $this->assertNull($config['client_keys']['refresh_interval']);
+    }
+
     public function testPartialCacheConfigUsesPackageDefaultsAtStartup(): void
     {
         config(['cache.default' => 'file', 'passport.cache' => ['enabled' => true]]);

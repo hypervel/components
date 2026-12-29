@@ -8,6 +8,7 @@ use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Auth\Passwords\PasswordBrokerManager;
 use Hypervel\Support\Env;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_key_exists;
 use function dirname;
@@ -23,11 +24,13 @@ class AuthConfigTest extends TestCase
         $this->assertFalse($config['providers']['users']['cache']['enabled']);
     }
 
-    public function testUserCacheTtlIsLoadedAsIntegerFromEnvironment(): void
+    #[TestWith(['600', 600])]
+    #[TestWith(['5m', null])]
+    public function testUserCacheTtlRequiresWholeSeconds(string $value, ?int $expected): void
     {
-        $config = $this->loadConfigWithEnvironmentValue('AUTH_USER_CACHE_TTL', '600');
+        $config = $this->loadConfigWithEnvironmentValue('AUTH_USER_CACHE_TTL', $value);
 
-        $this->assertSame(600, $config['providers']['users']['cache']['ttl']);
+        $this->assertSame($expected, $config['providers']['users']['cache']['ttl']);
     }
 
     public function testUserCacheDefaultsMatchTheProviderDefaults(): void
