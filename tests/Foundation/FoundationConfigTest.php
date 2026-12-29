@@ -17,6 +17,7 @@ use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Constant;
 
@@ -220,6 +221,24 @@ class FoundationConfigTest extends TestCase
                 $effectiveConnection['options']['prefix'],
             );
         }
+    }
+
+    public function testRedisDatabaseOverrideWorksWhileAnInvalidDefaultIsRejected(): void
+    {
+        $database = $this->withEnvironmentValues([
+            'REDIS_URL' => null,
+            'REDIS_CACHE_URL' => null,
+            'REDIS_DB' => '2oops',
+            'REDIS_CACHE_DB' => '004',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $redis = new RedisConfig(new Repository(['database' => $database]));
+        $this->assertSame(4, $redis->connectionConfig('cache')['database']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('connection [default] database');
+
+        $redis->connectionConfig('default');
     }
 
     public function testRedisOmissionDefaultsMatchShippedDefaults(): void

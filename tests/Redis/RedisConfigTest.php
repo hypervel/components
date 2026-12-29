@@ -10,6 +10,7 @@ use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class RedisConfigTest extends TestCase
 {
@@ -296,6 +297,7 @@ class RedisConfigTest extends TestCase
         $config = new Repository(['database' => ['redis' => [
             'options' => [],
             'clustered' => [
+                'database' => '0',
                 'cluster' => [
                     'enabled' => true,
                     'seeds' => ['127.0.0.1:7000', '127.0.0.1:7001'],
@@ -574,18 +576,22 @@ class RedisConfigTest extends TestCase
         (new RedisConfig($config))->connectionConfig('sentinel');
     }
 
-    public function testConnectionConfigParsesUrl(): void
+    #[TestWith(['redis', 'tcp'])]
+    #[TestWith(['REDISS', 'tls'])]
+    #[TestWith(['ValkeyS', 'tls'])]
+    public function testConnectionConfigParsesUrl(string $scheme, string $transport): void
     {
         $config = new Repository(['database' => ['redis' => [
             'options' => [],
             'default' => [
-                'url' => 'redis://myuser:secret@redis.example.com:6380/3',
+                'url' => "{$scheme}://myuser:secret@redis.example.com:6380/3",
                 'options' => [],
             ],
         ]]]);
 
         $connectionConfig = (new RedisConfig($config))->connectionConfig('default');
 
+        $this->assertSame($transport, $connectionConfig['scheme']);
         $this->assertSame('redis.example.com', $connectionConfig['host']);
         $this->assertSame(6380, $connectionConfig['port']);
         $this->assertSame('myuser', $connectionConfig['username']);
@@ -593,12 +599,52 @@ class RedisConfigTest extends TestCase
         $this->assertSame(3, $connectionConfig['database']);
     }
 
-    public function testConnectionConfigUrlOverridesExplicitValues(): void
+    #[TestWith([['url' => 'https://example.test:6379'], 'redis, rediss, valkey, valkeys, tcp or tls'])]
+    #[TestWith([['url' => 'redis:a23'], 'scheme and host'])]
+    #[TestWith([['url' => 'redis://null/2'], 'scheme and host'])]
+    #[TestWith([['url' => '0'], 'scheme and host'])]
+    #[TestWith([['url' => 'rediss://localhost?driver=tcp'], 'driver'])]
+    #[TestWith([['url' => 'rediss://localhost?driver=null'], 'driver'])]
+    #[TestWith([['url' => 'rediss://localhost?scheme=null'], 'scheme'])]
+    #[TestWith([['driver' => null], 'driver'])]
+    #[TestWith([['url' => 'redis://localhost/cache?database=2'], 'path or query'])]
+    #[TestWith([['url' => 'redis://localhost/cache'], 'database'])]
+    #[TestWith([['url' => 'redis://localhost/2oops'], 'database'])]
+    #[TestWith([['url' => 'redis://localhost?database=2.5'], 'database'])]
+    #[TestWith([['url' => 'redis://localhost?database[]=1'], 'database'])]
+    #[TestWith([['database' => PHP_INT_MAX . '0'], 'database'])]
+    #[TestWith([['database' => null], 'database'])]
+    #[TestWith([['database' => false], 'database'])]
+    #[TestWith([['database' => ''], 'database'])]
+    #[TestWith([[
+        'database' => -1,
+        'sentinel' => ['enabled' => true, 'nodes' => ['localhost:26379'], 'master_name' => 'master'],
+    ], 'database'])]
+    #[TestWith([[
+        'database' => 1,
+        'cluster' => ['enabled' => true, 'seeds' => ['localhost:7000']],
+    ], 'Cluster only supports database 0'])]
+    public function testInvalidSettingsCannotRedirectTheConnection(array $settings, string $message): void
+    {
+        $config = new Repository(['database' => ['redis' => [
+            'options' => [],
+            'default' => $settings + ['host' => 'fallback', 'port' => 6379],
+        ]]]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        (new RedisConfig($config))->connectionConfig('default');
+    }
+
+    #[TestWith(['redis://urlhost:6380/2'])]
+    #[TestWith(['redis://urlhost:6380/?database=2'])]
+    public function testConnectionConfigUrlOverridesExplicitValues(string $url): void
     {
         $config = new Repository(['database' => ['redis' => [
             'options' => [],
             'default' => [
-                'url' => 'redis://urlhost:6380/2',
+                'url' => $url,
                 'host' => 'confighost',
                 'port' => 6379,
                 'database' => 0,
@@ -632,21 +678,24 @@ class RedisConfigTest extends TestCase
         $this->assertSame(0, $connectionConfig['database']);
     }
 
-    public function testConnectionConfigNormalizesExplicitStringDatabase(): void
+    #[TestWith(['4', 4])]
+    #[TestWith(['004', 4])]
+    #[TestWith(['0', 0])]
+    public function testConnectionConfigNormalizesExplicitStringDatabase(string $database, int $expected): void
     {
         $config = new Repository(['database' => ['redis' => [
             'options' => [],
             'default' => [
                 'host' => '127.0.0.1',
                 'port' => 6379,
-                'database' => '4',
+                'database' => $database,
                 'options' => [],
             ],
         ]]]);
 
         $connectionConfig = (new RedisConfig($config))->connectionConfig('default');
 
-        $this->assertSame(4, $connectionConfig['database']);
+        $this->assertSame($expected, $connectionConfig['database']);
     }
 
     public function testConnectionConfigAcceptsUrlOnlyConnection(): void

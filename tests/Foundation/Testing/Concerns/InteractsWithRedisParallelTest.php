@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_key_exists;
@@ -191,14 +192,26 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->harness()->parallelRedisDb();
     }
 
-    public function testInvalidNegativeRedisEnvironmentValueFails(): void
+    #[TestWith(['-1'])]
+    #[TestWith(['null'])]
+    public function testInvalidRedisDatabaseCannotFallBackToZero(string $value): void
     {
-        $this->setRedisEnvironmentValue('REDIS_DB', '-1');
+        $this->setRedisEnvironmentValue('REDIS_DB', $value);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('REDIS_DB must be a non-negative integer.');
 
         RedisTestDatabases::baseDatabase();
+    }
+
+    public function testOverflowingMaximumFailsBeforeBuildingTheWorkerRange(): void
+    {
+        $this->setRedisEnvironmentValue('REDIS_TEST_DB_MAX', PHP_INT_MAX . '0');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('REDIS_TEST_DB_MAX must be a non-negative integer.');
+
+        RedisTestDatabases::maximumDatabase();
     }
 
     public function testInvalidTestTokenFails(): void

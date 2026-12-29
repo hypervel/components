@@ -6,7 +6,6 @@ namespace Hypervel\Redis;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -16,9 +15,13 @@ use function array_replace;
 use function array_unique;
 use function array_values;
 use function count;
+use function ctype_digit;
+use function filter_var;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
+use function ltrim;
 use function preg_match;
 use function sprintf;
 use function strtolower;
@@ -51,9 +54,14 @@ class RedisConfig
             throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
         }
 
-        $connectionConfig = $this->parseConnectionConfiguration($connectionConfig);
+        $connectionConfig = (new RedisUrlParser)->parseConfiguration($connectionConfig);
+        if (array_key_exists('driver', $connectionConfig)) {
+            throw new InvalidArgumentException("Remove driver from Redis connection [{$name}]. Set the transport with scheme or the URL scheme.");
+        }
+
         $connectionConfig += [
             'scheme' => null,
+            'database' => 0,
             'username' => null,
             'password' => null,
             'timeout' => null,
@@ -83,16 +91,16 @@ class RedisConfig
             $connectionConfig['sentinel'] = $sentinelConfig;
         }
 
+        $connectionConfig['database'] = self::tryParseDatabaseIndex($connectionConfig['database'])
+            ?? throw new InvalidArgumentException("The redis connection [{$name}] database must be a non-negative integer.");
+
         $this->validateConnectionConfig($name, $connectionConfig);
 
         if ((bool) ($connectionConfig['cluster']['enabled'] ?? false)) {
+            unset($connectionConfig['database']);
             $connectionConfig = $this->normalizeClusterConfiguration($name, $connectionConfig);
         } else {
-            $connectionConfig += [
-                'database' => 0,
-                'name' => null,
-            ];
-            $connectionConfig['database'] = (int) $connectionConfig['database'];
+            $connectionConfig['name'] ??= null;
         }
 
         $sharedOptions = $redisConfig['options'];
@@ -143,29 +151,15 @@ class RedisConfig
     }
 
     /**
-     * Parse and normalize a Redis connection configuration.
-     *
-     * Handles URL-based configuration and translates the `driver` key
-     * produced by the URL parser into a `scheme` key for transport
-     * protocol selection (tcp/tls). The `driver` key is removed since
-     * Redis connections don't have a driver concept like databases.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
+     * @internal
      */
-    private function parseConnectionConfiguration(#[SensitiveParameter] array $config): array
+    public static function tryParseDatabaseIndex(mixed $database): ?int
     {
-        $parsed = (new ConfigurationUrlParser)->parseConfiguration($config);
-
-        $driver = strtolower((string) ($parsed['driver'] ?? ''));
-
-        if (in_array($driver, ['tcp', 'tls'], true)) {
-            $parsed['scheme'] = $driver;
+        if (is_string($database) && ctype_digit($database)) {
+            $database = filter_var(ltrim($database, '0') ?: '0', FILTER_VALIDATE_INT);
         }
 
-        unset($parsed['driver']);
-
-        return $parsed;
+        return is_int($database) && $database >= 0 ? $database : null;
     }
 
     /**
@@ -191,14 +185,10 @@ class RedisConfig
     }
 
     /**
-     * Validate a Redis connection config entry.
+     * @param array<string, mixed> $connectionConfig
      */
-    private function validateConnectionConfig(string $name, #[SensitiveParameter] mixed $connectionConfig): void
+    private function validateConnectionConfig(string $name, #[SensitiveParameter] array $connectionConfig): void
     {
-        if (! is_array($connectionConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
-        }
-
         $scheme = $connectionConfig['scheme'];
 
         if ($scheme !== null && (! is_string($scheme) || ! in_array($scheme, ['tcp', 'tls'], true))) {
@@ -230,6 +220,10 @@ class RedisConfig
         }
 
         if ($clusterEnabled) {
+            if ($connectionConfig['database'] !== 0) {
+                throw new InvalidArgumentException("Redis Cluster only supports database 0. Check the database setting for connection [{$name}].");
+            }
+
             $seeds = $clusterConfig['seeds'] ?? null;
             if (! is_array($seeds) || $seeds === []) {
                 throw new InvalidArgumentException(sprintf('The redis connection [%s] cluster seeds must be a non-empty array.', $name));

@@ -69,7 +69,7 @@ class RedisPrefixTest extends IntegrationTestCase
         $connection = [
             'username' => 'horizon',
             'password' => 'secret',
-            'database' => 4,
+            'database' => 0,
             'context' => ['stream' => ['verify_peer' => true]],
             'cluster' => [
                 'enabled' => true,

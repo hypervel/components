@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Support\Env;
 use RuntimeException;
 
@@ -11,8 +12,6 @@ use function array_filter;
 use function array_key_exists;
 use function array_values;
 use function ctype_digit;
-use function is_int;
-use function is_string;
 use function range;
 use function sprintf;
 
@@ -149,13 +148,7 @@ class RedisTestDatabases
     public static function integerEnvironment(string $key, int $default): int
     {
         // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (Redis integration tests are configured through the test process environment)
-        $value = Env::get($key);
-
-        if ($value === null) {
-            return $default;
-        }
-
-        return static::integerEnvironmentValue($key, $value);
+        return static::integerEnvironmentValue($key, Env::get($key, $default));
     }
 
     /**
@@ -163,18 +156,7 @@ class RedisTestDatabases
      */
     public static function integerEnvironmentValue(string $key, mixed $value): int
     {
-        if (is_int($value)) {
-            if ($value < 0) {
-                throw new RuntimeException("{$key} must be a non-negative integer.");
-            }
-
-            return $value;
-        }
-
-        if (is_string($value) && ctype_digit($value)) {
-            return (int) $value;
-        }
-
-        throw new RuntimeException("{$key} must be a non-negative integer.");
+        return RedisConfig::tryParseDatabaseIndex($value)
+            ?? throw new RuntimeException("{$key} must be a non-negative integer.");
     }
 }
