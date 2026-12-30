@@ -104,6 +104,8 @@ REDIS_URL="tcp://127.0.0.1:6379?database=0"
 REDIS_CACHE_URL="tls://user:password@127.0.0.1:6380?database=0"
 ```
 
+Use a nonempty connection name. Omit the name or pass `null` for the default. Names such as `jobs.primary` are literal keys in `database.redis`. The names `client`, `options` and `clusters` are reserved. Set `events`, `cluster.enabled` and `sentinel.enabled` to booleans. They default to false.
+
 Include a scheme and host in each URL. Use `redis`, `valkey` or `tcp` for TCP and `rediss`, `valkeys` or `tls` for TLS. Schemes are case-insensitive. The URL determines the transport. Hypervel rejects `driver` and `scheme` query parameters. For [Unix sockets](#unix-socket-connections), leave the URL and scheme unset.
 
 Percent-encode reserved characters and non-ASCII bytes in the username and password. For example, write `@` as `%40`. You can also omit credentials from the URL and set `username` and `password` separately. Hypervel decodes URL credentials once. Malformed URLs fail before a connection opens.
@@ -234,7 +236,7 @@ If your application is utilizing Redis Cluster, you should define a `cluster` ar
     ],
     'cluster' => [
         'enabled' => true,
-        'seeds' => explode(',', env('REDIS_CLUSTER_SEEDS', '127.0.0.1:6379')),
+        'seeds' => env_array('REDIS_CLUSTER_SEEDS'),
     ],
 ],
 ```
@@ -272,7 +274,7 @@ Redis Sentinel provides high availability for Redis by monitoring your Redis mas
     'sentinel' => [
         'enabled' => true,
         'master_name' => env('REDIS_SENTINEL_MASTER', 'mymaster'),
-        'nodes' => explode(',', env('REDIS_SENTINEL_NODES', '127.0.0.1:26379')),
+        'nodes' => env_array('REDIS_SENTINEL_NODES'),
     ],
 ],
 ```
@@ -457,7 +459,7 @@ Redis::listenForFailures(function (CommandFailed $event): void {
 });
 ```
 
-Listening for a failure does not suppress the command's exception. You may also use `Redis::listen` to register a callback that receives a `Hypervel\Redis\Events\CommandExecuted` event after each successful command.
+Listening for a failure does not suppress the command's exception. Use `Redis::listen` for successful commands. Both `CommandExecuted` and `CommandFailed` report elapsed milliseconds in `$event->time`, including zero for very fast commands.
 
 When Hypervel detects that a coroutine was canceled while waiting for a Redis reply, it throws a `Swoole\Coroutine\CanceledException` without calling the command's success or failure listeners. This also applies when you cancel the coroutine without asking Swoole to throw an exception.
 

@@ -111,7 +111,7 @@ class RedisConnectionsAreReachableTest extends TestCase
         $this->assertSame('skip', $result->status->value);
     }
 
-    public function testReportsConnectionsWhoseServerRejectsThePing(): void
+    public function testEmptyCacheConnectionDoesNotHideARejectedLockConnection(): void
     {
         config([
             'cache.default' => 'redis',
@@ -124,7 +124,11 @@ class RedisConnectionsAreReachableTest extends TestCase
         $result = RedisPingServer::check(new RedisConnectionsAreReachable, 'default', '-ERR max number of clients reached');
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertSame('- default: Redis rejected PING: ERR max number of clients reached', $result->details);
+        $this->assertSame(
+            "- cache.stores.redis.connection: The Redis connection [cache.stores.redis.connection] must be a non-empty string.\n"
+            . '- default: Redis rejected PING: ERR max number of clients reached',
+            $result->details,
+        );
     }
 
     public function testInvalidConnectionsDoNotHideARejectedLockConnection(): void
@@ -132,6 +136,8 @@ class RedisConnectionsAreReachableTest extends TestCase
         config([
             'cache.default' => 'redis',
             'cache.stores.redis' => ['driver' => 'redis', 'connection' => false, 'lock_connection' => 'locks', 'tag_mode' => 'typo'],
+            'session.driver' => 'redis',
+            'session.connection' => '',
             'rate-limiter.default' => 'redis',
             'rate-limiter.stores.redis' => ['driver' => 'redis', 'connection' => ''],
         ]);
@@ -140,6 +146,7 @@ class RedisConnectionsAreReachableTest extends TestCase
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('Configuration value for key [cache.stores.redis.connection]', $result->details);
+        $this->assertStringContainsString('[session.connection] must be a non-empty string', $result->details);
         $this->assertStringContainsString('[rate-limiter.stores.redis.connection] must be a non-empty string', $result->details);
         $this->assertStringContainsString('locks: Redis rejected PING: ERR too many clients', $result->details);
     }

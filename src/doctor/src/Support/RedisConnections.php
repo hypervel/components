@@ -76,21 +76,13 @@ final class RedisConnections
      */
     public static function name(string $key, bool $required = false): string
     {
-        if (str_starts_with($key, 'rate-limiter.stores.')) {
-            $name = config()->string($key);
+        $name = match (true) {
+            $key === 'session.connection' => config()->nullableString($key) ?? SessionManager::DEFAULT_REDIS_CONNECTION,
+            $required => config()->string($key),
+            default => config()->nullableString($key, null) ?? 'default',
+        };
 
-            return $name !== '' ? $name : throw new InvalidArgumentException("The Redis connection [{$key}] must be a non-empty string.");
-        }
-
-        if ($key === 'session.connection') {
-            $name = config()->nullableString($key);
-
-            return $name === null || $name === '' ? SessionManager::DEFAULT_REDIS_CONNECTION : $name;
-        }
-
-        $name = $required ? config()->string($key) : config()->nullableString($key, null);
-
-        return $name === null || $name === '' ? 'default' : $name;
+        return $name !== '' ? $name : throw new InvalidArgumentException("The Redis connection [{$key}] must be a non-empty string.");
     }
 
     /**

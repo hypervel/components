@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Support\Env;
 use RuntimeException;
 
@@ -94,11 +95,13 @@ class RedisTestConfiguration
         $database = static::primaryDatabase($token);
         $clusterSeeds = $usesCluster ? static::clusterSeeds() : [];
 
-        foreach ($config->array('database.redis') as $name => $connection) {
+        $connections = $config->array('database.redis');
+        foreach ($connections as $name => $connection) {
             if (in_array($name, ['client', 'options'], true) || ! is_array($connection)) {
                 continue;
             }
 
+            RedisConfig::validateConnectionName((string) $name);
             $url = $connection['url'] ?? null;
 
             if ($url !== null && $url !== '') {
@@ -125,7 +128,9 @@ class RedisTestConfiguration
                 $connection['database'] = $database;
             }
 
-            $config->set("database.redis.{$name}", $connection);
+            $connections[$name] = $connection;
         }
+
+        $config->set('database.redis', $connections);
     }
 }

@@ -174,12 +174,9 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
         $this->configureUsing(static function (ConfigRepository $config): void {
             if (! $config->has('queue.connections.tenancy-data')) {
                 $redisQueue = $config->nullableArray('queue.connections.redis', null);
-                $redisConnection = is_array($redisQueue)
-                    && ($redisQueue['driver'] ?? null) === 'redis'
-                    && is_string($redisQueue['connection'] ?? null)
-                    && $redisQueue['connection'] !== ''
-                        ? $redisQueue['connection']
-                        : 'default';
+                $redisConnection = ($redisQueue['driver'] ?? null) === 'redis'
+                    ? ($redisQueue['connection'] ?? 'default')
+                    : 'default';
 
                 $config->set('queue.connections.tenancy-data', [
                     'driver' => 'redis',

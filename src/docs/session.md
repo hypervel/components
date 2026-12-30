@@ -75,7 +75,7 @@ Hypervel's generated sessions table uses a nullable, indexed string for the `use
 [Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements), then [configure your Redis connection](/docs/{{version}}/redis#configuration).
 
 > [!NOTE]
-> The `SESSION_CONNECTION` environment variable, or the `connection` option in the `session.php` configuration file, may be used to specify which Redis connection is used for session storage.
+> Set `SESSION_CONNECTION` to a nonempty Redis connection name. Leave it unset to use the `session` connection. The corresponding `session.connection` setting accepts null for this default.
 
 Redis session keys use the `SESSION_PREFIX` environment variable and default to your application ID followed by `_session:`. The session prefix is separate from `SESSION_CONNECTION`: the connection selects where sessions are stored, while the prefix separates session keys from other data on that connection. Any prefix configured on the Redis connection will also be applied.
 

@@ -7,6 +7,7 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Testing\RedisTestConfiguration;
 use Hypervel\Redis\Pool\PoolManager;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testing\ParallelTesting;
@@ -236,9 +237,11 @@ trait InteractsWithRedis
      */
     protected function createRedisConnectionWithOptions(string $name, array $options, int $maxConnections = 10): string
     {
+        RedisConfig::validateConnectionName($name);
         $config = $this->app->make('config');
+        $connections = $config->array('database.redis');
 
-        if ($config->nullableArray("database.redis.{$name}", null) !== null) {
+        if (isset($connections[$name])) {
             return $name;
         }
 
@@ -250,7 +253,8 @@ trait InteractsWithRedis
             'max_connections' => $maxConnections,
         ]);
 
-        $config->set("database.redis.{$name}", $connection);
+        $connections[$name] = $connection;
+        $config->set('database.redis', $connections);
 
         return $name;
     }

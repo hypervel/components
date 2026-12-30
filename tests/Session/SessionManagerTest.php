@@ -83,6 +83,18 @@ class SessionManagerTest extends TestCase
         $this->assertNull($this->databaseConnectionFromHandler($this->handlerFromStore($store)));
     }
 
+    public function testEmptyRedisConnectionCannotSelectTheSessionDefault(): void
+    {
+        $manager = new SessionManager($this->getContainer([
+            'session.driver' => 'redis',
+            'session.connection' => '',
+        ]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Redis connection names cannot be empty');
+        $manager->driver();
+    }
+
     public function testRedisDriverUsesConfiguredSessionPrefix(): void
     {
         $container = $this->getContainer([

@@ -788,7 +788,7 @@ class RedisSessionHandlerTest extends TestCase
     ): SessionManager {
         $this->app->make('config')->set([
             'session.driver' => 'redis',
-            'session.connection' => '',
+            'session.connection' => null,
             'session.encrypt' => $encrypted,
             'session.lifetime' => $lifetime,
             'session.prefix' => $prefix,

@@ -940,10 +940,11 @@ class ConfigurationValidator
     public function validateCredentialCache(string $package): void
     {
         $store = $this->config->nullableString("{$package}.cache.store", null);
-        $store = $store === null || $store === ''
-            ? $this->config->string('cache.default')
-            : $store;
+        if ($store === '') {
+            throw MisconfigurationException::because("{$package}.cache.store cannot be empty. Use null for the default store.");
+        }
 
+        $store ??= $this->config->string('cache.default');
         if ($this->config->nullableString("cache.stores.{$store}.driver", null) === 'tenant') {
             throw MisconfigurationException::because(
                 "{$package}.cache.store [{$store}] cannot use the [tenant] driver. Credentials are read before tenant resolution and invalidated during central maintenance; select a shared cache store.",
@@ -967,8 +968,7 @@ class ConfigurationValidator
             $backing = $store['store'] ?? null;
 
             if (
-                ! is_string($name)
-                || $name === ''
+                $name === ''
                 || ! is_string($backing)
                 || $backing === ''
             ) {

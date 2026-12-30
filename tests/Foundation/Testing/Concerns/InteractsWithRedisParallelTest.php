@@ -360,10 +360,15 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->setRedisEnvironmentValue('REDIS_TEST_DB_MAX', '8');
         $this->setParallelTestingToken('3');
         $config = $this->app->make('config');
+        $connections = $config->array('database.redis');
+        $connections['jobs.primary'] = $connections['default'];
+        $config->set('database.redis', $connections);
 
         $harness = $this->harness();
         $harness->runSetUp();
 
+        $this->assertSame(6, $config->array('database.redis')['jobs.primary']['database']);
+        $this->assertArrayNotHasKey('jobs', $config->array('database.redis'));
         $this->assertSame(6, $config->integer('database.redis.default.database'));
         $this->assertSame(6, $config->integer('database.redis.cache.database'));
         $this->assertSame(6, $config->integer('database.redis.session.database'));
@@ -425,8 +430,8 @@ class InteractsWithRedisParallelTest extends TestCase
         $harness = $this->harness();
 
         $harness->runSetUp();
-        $connectionName = $harness->createConnection('assertions', ['prefix' => ''], 3);
-        $connection = $config->array("database.redis.{$connectionName}");
+        $connectionName = $harness->createConnection('assertions.cluster', ['prefix' => ''], 3);
+        $connection = $config->array('database.redis')[$connectionName];
 
         $this->assertSame('test-user', $connection['username']);
         $this->assertSame('tls', $connection['scheme']);
@@ -478,6 +483,8 @@ class InteractsWithRedisParallelTest extends TestCase
     public function testSetupRejectsUrlConfiguredConnections(): void
     {
         $this->setRedisEnvironmentValue('REDIS_HOST', '127.0.0.1');
+        $this->setRedisEnvironmentValue('REDIS_DB', '7');
+        $this->app->make('config')->set('database.redis.default.database', 2);
         $this->app->make('config')->set('database.redis.cache.url', 'redis://127.0.0.1:6379/4');
         $harness = $this->harness();
 
@@ -488,6 +495,7 @@ class InteractsWithRedisParallelTest extends TestCase
             $harness->runSetUp();
         } finally {
             $this->assertSame(0, $harness->flushRedisCalls);
+            $this->assertSame(2, config()->integer('database.redis.default.database'));
         }
     }
 

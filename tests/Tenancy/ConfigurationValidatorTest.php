@@ -1001,7 +1001,7 @@ class ConfigurationValidatorTest extends TestCase
                 'driver' => 'file',
                 'path' => storage_path('framework/cache/data'),
             ],
-            'cache.stores.tenant-media' => [
+            'cache.stores.0' => [
                 'driver' => 'tenant',
                 'store' => 'local',
             ],
@@ -1009,7 +1009,7 @@ class ConfigurationValidatorTest extends TestCase
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(
-            'tenant cache store [tenant-media] backing [local]',
+            'tenant cache store [0] backing [local]',
         );
 
         $this->validate();
@@ -1193,7 +1193,7 @@ class ConfigurationValidatorTest extends TestCase
         );
         $this->assertInstanceOf(InvalidArgumentException::class, $caught->getPrevious());
         $this->assertStringContainsString(
-            'The redis connection [missing] must be an array.',
+            'Redis connection [missing] has not been configured.',
             $caught->getPrevious()->getMessage(),
         );
     }

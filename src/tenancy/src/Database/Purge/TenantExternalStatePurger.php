@@ -15,7 +15,6 @@ use Hypervel\Tenancy\TenancyManager;
 use RuntimeException;
 
 use function is_array;
-use function is_string;
 
 class TenantExternalStatePurger
 {
@@ -83,11 +82,11 @@ class TenantExternalStatePurger
 
         foreach ($configurations as $name => $store) {
             if (
-                is_string($name)
+                $name !== ''
                 && is_array($store)
                 && ($store['driver'] ?? null) === 'tenant'
             ) {
-                $stores[] = $name;
+                $stores[] = (string) $name;
             }
         }
 

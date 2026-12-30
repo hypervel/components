@@ -25,7 +25,7 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
 {
     public string $name = 'Redis supports configured features';
 
-    public string $group = 'cache';
+    public string $group = 'redis';
 
     /**
      * Get the diagnostic's named message definitions.

@@ -250,7 +250,7 @@ class RedisConfigTest extends TestCase
     public function testConnectionConfigThrowsForMissingConnection(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The redis connection [default] must be an array.');
+        $this->expectExceptionMessageIs('Redis connection [default] has not been configured.');
 
         $config = new Repository(['database' => ['redis' => []]]);
 
@@ -642,6 +642,9 @@ class RedisConfigTest extends TestCase
     }
 
     #[TestWith([['url' => 'https://example.test:6379'], 'redis, rediss, valkey, valkeys, tcp or tls'])]
+    #[TestWith([['url' => 'redis://host?cluster[enabled]=off'], 'cluster.enabled'])]
+    #[TestWith([['sentinel' => ['enabled' => 'no']], 'sentinel.enabled'])]
+    #[TestWith([['events' => null], 'events'])]
     #[TestWith([['url' => 'redis://host:6379x/1'], 'malformed'])]
     #[TestWith([['url' => 'redis://host:/1'], 'malformed'])]
     #[TestWith([['url' => 'redis://host:65536'], 'port'])]

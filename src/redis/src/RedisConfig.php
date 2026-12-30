@@ -17,6 +17,7 @@ use function count;
 use function explode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_string;
 use function sprintf;
 use function str_contains;
@@ -45,16 +46,7 @@ class RedisConfig
     public function connectionConfig(string $name): array
     {
         $redisConfig = $this->all();
-        $connectionConfig = $redisConfig[$name] ?? null;
-
-        if (! is_array($connectionConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
-        }
-
-        $connectionConfig = (new RedisUrlParser)->parseConfiguration($connectionConfig);
-        if (array_key_exists('driver', $connectionConfig)) {
-            throw new InvalidArgumentException("Remove driver from Redis connection [{$name}]. Set the transport with scheme or the URL scheme.");
-        }
+        $connectionConfig = self::parseConnection($name, $redisConfig);
 
         $connectionConfig += [
             'scheme' => null,
@@ -101,6 +93,60 @@ class RedisConfig
         }
 
         return $connectionConfig;
+    }
+
+    /** @internal */
+    public static function validateConnectionName(string $name): void
+    {
+        if ($name === '') {
+            throw new InvalidArgumentException('Redis connection names cannot be empty. Omit the name to use the default connection.');
+        }
+
+        if (in_array($name, ['client', 'options', 'clusters'], true)) {
+            throw new InvalidArgumentException("Redis connection name [{$name}] is reserved. Choose a different name.");
+        }
+    }
+
+    /**
+     * Resolve the URL and mode before Horizon chooses a prefix or a pool selects its client.
+     *
+     * @internal
+     * @param array<array-key, mixed> $connections
+     * @return array<string, mixed>
+     */
+    public static function parseConnection(string $name, #[SensitiveParameter] array $connections): array
+    {
+        self::validateConnectionName($name);
+        $connection = $connections[$name] ?? throw new InvalidArgumentException("Redis connection [{$name}] has not been configured.");
+        if (! is_array($connection)) {
+            throw new InvalidArgumentException("The redis connection [{$name}] must be an array.");
+        }
+
+        $connection = (new RedisUrlParser)->parseConfiguration($connection);
+        if (array_key_exists('driver', $connection)) {
+            throw new InvalidArgumentException("Remove driver from Redis connection [{$name}]. Set the transport with scheme or the URL scheme.");
+        }
+
+        if (array_key_exists('events', $connection) && ! is_bool($connection['events'])) {
+            throw new InvalidArgumentException("Redis connection [{$name}] events must be a boolean.");
+        }
+
+        foreach (['cluster', 'sentinel'] as $mode) {
+            $settings = $connection[$mode] ?? [];
+            if (! is_array($settings)) {
+                throw new InvalidArgumentException("The redis connection [{$name}] {$mode} config must be an array.");
+            }
+
+            if (array_key_exists('enabled', $settings) && ! is_bool($settings['enabled'])) {
+                throw new InvalidArgumentException("Redis connection [{$name}] {$mode}.enabled must be a boolean.");
+            }
+        }
+
+        if (($connection['cluster']['enabled'] ?? false) && ($connection['sentinel']['enabled'] ?? false)) {
+            throw new InvalidArgumentException("The redis connection [{$name}] cannot enable both cluster and sentinel.");
+        }
+
+        return $connection;
     }
 
     /**
@@ -168,23 +214,7 @@ class RedisConfig
         }
 
         $clusterConfig = $connectionConfig['cluster'] ?? [];
-        if (! is_array($clusterConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] cluster config must be an array.', $name));
-        }
-
-        $sentinelConfig = $connectionConfig['sentinel'] ?? [];
-        if (! is_array($sentinelConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] sentinel config must be an array.', $name));
-        }
-
-        $clusterEnabled = (bool) ($clusterConfig['enabled'] ?? false);
-        $sentinelEnabled = (bool) ($sentinelConfig['enabled'] ?? false);
-
-        if ($clusterEnabled && $sentinelEnabled) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] cannot enable both cluster and sentinel.', $name));
-        }
-
-        if ($clusterEnabled) {
+        if ($clusterConfig['enabled'] ?? false) {
             if ($connectionConfig['database'] !== 0) {
                 throw new InvalidArgumentException("Redis Cluster only supports database 0. Check the database setting for connection [{$name}].");
             }
@@ -208,7 +238,8 @@ class RedisConfig
 
         $connectionConfig['name'] ??= null;
 
-        if ($sentinelEnabled) {
+        $sentinelConfig = $connectionConfig['sentinel'] ?? [];
+        if ($sentinelConfig['enabled'] ?? false) {
             $connectionConfig['sentinel'] = $this->normalizeSentinelConfig($name, $sentinelConfig);
 
             return;

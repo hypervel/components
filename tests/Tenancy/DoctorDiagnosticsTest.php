@@ -95,7 +95,7 @@ class DoctorDiagnosticsTest extends TestCase
             'queue.connections.tenancy-data.connection' => 'jobs',
             'tenancy.data_operations.lock_store' => 'leases',
             'cache.stores.leases' => ['driver' => 'redis', 'connection' => 'unused', 'lock_connection' => 'locks'],
-            'cache.stores.secondary' => ['driver' => 'tenant', 'store' => 'backing'],
+            'cache.stores.0' => ['driver' => 'tenant', 'store' => 'backing'],
             'cache.stores.backing' => ['driver' => 'redis', 'connection' => 'secondary'],
         ]);
         $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary'], ActiveDrivers::redisConnections());

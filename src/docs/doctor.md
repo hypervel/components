@@ -204,9 +204,9 @@ Doctor ships with a focused suite of diagnostics that cover common configuration
 
 Platform checks read the root Composer manifest and installed package metadata. This includes dependency extension constraints, such as the framework's Swoole requirement, without keeping a second version list. Compatible Composer providers and replacements can satisfy extension requirements. Root development requirements apply only when the installed metadata records a development installation. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
 
-Run `php artisan doctor --only=cache` to include both Redis checks. Doctor follows the default cache, queue, rate limiter, and broadcaster, Redis sessions, Redis batch results, and enabled Eloquent user caches. It checks stack and failover members and separate cache lock connections.
+Run `php artisan doctor --only=redis` for both Redis checks. Doctor follows the default cache, queue, rate limiter and broadcaster, Redis sessions, Redis batch results and enabled Eloquent user caches. It checks stack and failover members and separate cache lock connections.
 
-Registered providers also report enabled Sanctum, Passport, and Saloon OAuth account caches, Horizon's reserved connection, and positive SSH target or group concurrency and group rate limits. Reverb uses its scaling connection for built-in scaling and for configured apps with a webhook URL and batching enabled. Doctor does not run dynamic SSH policies or query custom Reverb app providers.
+Registered providers also report Permission's named cache store, enabled Sanctum, Passport and Saloon OAuth account caches, Horizon's reserved connection, and positive SSH target or group concurrency and group rate limits. Reverb uses its scaling connection for built-in scaling and for configured apps with a webhook URL and batching enabled. Doctor does not run dynamic SSH policies or query custom Reverb app providers.
 
 With Tenancy registered, the same checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Running only the `hypervel/tenancy` diagnostics skips the shared Redis checks.
 

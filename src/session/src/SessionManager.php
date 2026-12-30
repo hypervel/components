@@ -9,6 +9,7 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Session\Contracts\CanManageUserSessions;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Manager;
@@ -131,11 +132,8 @@ class SessionManager extends Manager
      */
     protected function createRedisDriver(): Store
     {
-        $connection = $this->config->nullableString('session.connection');
-
-        if ($connection === null || $connection === '') {
-            $connection = self::DEFAULT_REDIS_CONNECTION;
-        }
+        $connection = $this->config->nullableString('session.connection') ?? self::DEFAULT_REDIS_CONNECTION;
+        RedisConfig::validateConnectionName($connection);
 
         return $this->buildSession(new RedisSessionHandler(
             $this->container->make(RedisFactory::class),

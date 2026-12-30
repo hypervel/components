@@ -10,6 +10,7 @@ use Hypervel\Doctor\Diagnostics\RedisSupportsConfiguredFeatures;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Passport\PassportServiceProvider;
+use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Saloon\SaloonServiceProvider;
@@ -96,6 +97,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     {
         $app->register(SanctumServiceProvider::class);
         $app->register(PassportServiceProvider::class);
+        $app->register(PermissionServiceProvider::class);
         $app->register(SaloonServiceProvider::class);
     }
 
@@ -114,11 +116,13 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'sanctum.cache' => ['enabled' => true, 'store' => 'tokens'],
             'passport.cache' => ['enabled' => true, 'store' => 'clients'],
             'saloon.oauth_accounts.cache' => ['enabled' => true, 'store' => 'accounts'],
+            'permission.cache.store' => 'default',
+            'cache.stores.default' => ['driver' => 'redis', 'connection' => 'permissions'],
             'cache.stores.tokens' => ['driver' => 'redis', 'connection' => 'tokens'],
             'cache.stores.clients' => ['driver' => 'redis', 'connection' => 'clients'],
             'cache.stores.accounts' => ['driver' => 'redis', 'connection' => 'accounts'],
         ]);
-        $this->redisInfo(array_fill_keys(['limits', 'default', 'batches', 'auth', 'locks', 'tokens', 'clients', 'accounts'], ['redis_version' => '7.2.0']));
+        $this->redisInfo(array_fill_keys(['limits', 'default', 'batches', 'auth', 'locks', 'tokens', 'clients', 'accounts', 'permissions'], ['redis_version' => '7.2.0']));
 
         $result = (new RedisSupportsConfiguredFeatures)->check();
 
@@ -131,11 +135,11 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'passport.cache.enabled' => false,
             'saloon.oauth_accounts.cache.enabled' => false,
         ]);
-        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions'], ActiveDrivers::redisConnections());
     }
 
     #[DataProvider('activeFeatures')]
-    public function testChecksEachConnectionOnceAtItsStrictestRequirement(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false $cacheConnection = 'data'): void
+    public function testChecksEachConnectionOnceAtItsStrictestRequirement(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false|null $cacheConnection = 'data'): void
     {
         config([
             'cache.default' => 'stack',
@@ -169,7 +173,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         return [
             'any-tag cache' => ['any', false, ['data' => ['redis_version' => '7.4.0']], 'fail'],
             'enum any-tag cache' => [TagMode::Any, false, ['data' => ['redis_version' => '8.0.0']], 'pass'],
-            'empty cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0'], 'data' => ['redis_version' => '7.2.0']], 'pass', ''],
+            'null cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0'], 'data' => ['redis_version' => '7.2.0']], 'pass', null],
             'invalid cache and unsupported session' => ['any', true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
             'session tracking' => ['all', true, ['data' => ['redis_version' => '7.4.0']], 'fail'],
             'shared feature connection on Valkey' => ['any', true, ['data' => ['valkey_version' => '9.0.0', 'redis_version' => '7.2.0']], 'pass'],

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Horizon;
 
 use Closure;
-use Exception;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Foundation\DevCommands;
 use Hypervel\Horizon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Http\Request;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\HtmlString;
@@ -89,17 +89,11 @@ class Horizon
      *
      * Mutates process-global config (database.redis.horizon);
      * per-request use races across coroutines.
-     *
-     * @throws Exception
      */
     #[BootOnly]
     public static function use(string $connection): void
     {
-        $config = config()->nullableArray("database.redis.{$connection}", null);
-
-        if ($config === null) {
-            throw new Exception("Redis connection [{$connection}] has not been configured.");
-        }
+        $config = RedisConfig::parseConnection($connection, config()->array('database.redis'));
 
         $prefix = config()->string('horizon.prefix');
 

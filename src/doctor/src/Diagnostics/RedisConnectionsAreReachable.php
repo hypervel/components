@@ -19,7 +19,7 @@ class RedisConnectionsAreReachable extends Diagnostic
 {
     public string $name = 'Redis connects';
 
-    public string $group = 'cache';
+    public string $group = 'redis';
 
     /**
      * Get the diagnostic's named message definitions.
