@@ -75,6 +75,16 @@ class RouteTest extends FeatureTestCase
         ];
     }
 
+    public function testDumpEntriesRemainReadableWhenCachingIsDisabled(): void
+    {
+        config(['cache.default' => 'disabled', 'cache.stores.disabled.driver' => 'null']);
+        $entry = EntryModelFactory::new()->create(['type' => EntryType::DUMP]);
+
+        $this->post('/telescope/telescope-api/dumps')
+            ->assertSuccessful()
+            ->assertJsonExactFragment($entry->uuid, 'entries.0.id');
+    }
+
     public function testTagLinksMatchLiterallyWhileSearchesMatchAnyListedTag(): void
     {
         $entries = [];

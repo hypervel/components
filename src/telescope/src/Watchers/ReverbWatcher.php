@@ -41,6 +41,7 @@ class ReverbWatcher extends Watcher
 
         $this->entriesRepository = $app->make(EntriesRepository::class);
 
+        $cache = $app->make(CacheFactory::class);
         $events = $app->make(Dispatcher::class);
         $listen = $this->options['events'] ?? $this->defaultEvents();
         $eventMap = $this->eventMap();
@@ -49,7 +50,7 @@ class ReverbWatcher extends Watcher
             if (isset($eventMap[$eventName])) {
                 $events->listen(
                     $eventMap[$eventName],
-                    fn ($event) => $this->recordReverbEvent($eventName, $event, $app->make(CacheFactory::class))
+                    fn ($event) => $this->recordReverbEvent($eventName, $event, $cache)
                 );
             }
         }

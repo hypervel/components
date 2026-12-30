@@ -22,7 +22,7 @@ class DumpController extends EntryController
      */
     public function index(Request $request, EntriesRepository $storage): array
     {
-        $this->cache->store()->put('telescope:dump-watcher', true, now()->addSeconds(4));
+        $this->cache->store()->tryPut('telescope:dump-watcher', true, now()->addSeconds(4));
 
         return [
             'dump' => (new HtmlDumper)->dump((new VarCloner)->cloneVar(true), true),
