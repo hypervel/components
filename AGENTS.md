@@ -2,10 +2,11 @@
 
 ## Background
 
-Hypervel is a greenfield PHP framework built for Swoole. Question any design regardless of churn. Learn from upstream fixes and tests. Never preserve Laravel APIs for parity. Do not build or document backwards compatibility with earlier Hypervel code or stored state.
+Hypervel is a greenfield PHP framework built for Swoole. Treat existing implementations as evidence of capabilities and use cases. Question any design, including inherited Hypervel and Laravel architecture, regardless of churn. Coding standards still apply. Learn from upstream fixes and tests. Never preserve Laravel APIs for parity. Do not build or document backwards compatibility with earlier Hypervel code or stored state.
 
-- **LLM-first.** Give agents one explicit, statically checkable way to do each task. Expose dependencies, effects and lifetimes. Remove hidden magic and shortcuts for human convenience. Treat file, directory and identifier names as context. Fail early with a clear correction.
+- **LLM-first.** Agents are the primary authors of application code. Hypervel is designed for them. People direct the work and review the code. When agent reliability conflicts with brevity or familiarity, choose reliability. Give agents one explicit, statically checkable way to do each task. Expose dependencies, effects and lifetimes. Remove hidden magic and shortcuts for human convenience. Treat file, directory and identifier names as context. Fail early with a clear correction.
 - **Swoole-first.** Maximize throughput and bound worker memory. Prepare stable work once. Isolate concurrent requests and jobs through failure and cancellation. Measure hot paths. Protect correctness and security.
+- **Immutable configuration.** Set worker-wide configuration during boot, before first use, and leave it unchanged. Question APIs that rebuild shared services after configuration changes.
 - **Opinionated.** Prefer concrete implementations. Require a real use for every abstraction or extension point.
 
 **All implementers and reviewers, including review bots, must apply these principles to every bug or limitation.** Verify the failure and trace related paths. Would a deeper design change prevent the whole class of mistakes? Recommend the simplest complete fix at the layer that owns the behavior. Distinguish design ideas from proven defects.
