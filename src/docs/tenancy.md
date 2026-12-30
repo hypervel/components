@@ -1240,9 +1240,12 @@ The callback runs after Tenancy's built-in host, guard, session, and membership
 checks; returning `false` denies issuance. Applications that need custom service
 behavior may still subclass `TenantImpersonation` and override `authorize()`.
 
-A handoff or impersonation token is consumed on first presentation, including
-a rejected attempt. Consume the token outside an application database transaction
-so a later rollback cannot make a login link usable again.
+Use the complete URL returned by `issue()`. Keep the `token` query parameter
+out of logs. The endpoint rejects a missing, blank or non-string token with
+404 before attempting a claim. Once the controller reaches `consume()`, a
+successful claim spends the token even if a later check rejects the login.
+Consume it outside an application database transaction so a rollback cannot
+make a login link usable again.
 
 Consumed records are retained for the number of days configured by
 `tenancy.impersonation.retention_days`. An activity log may use the current

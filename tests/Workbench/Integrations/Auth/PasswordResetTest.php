@@ -43,13 +43,10 @@ class PasswordResetTest extends TestCase
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification): bool {
-            $response = $this->get('/reset-password/' . $notification->token);
-
-            $response->assertStatus(200);
-
-            return true;
-        });
+        $notification = Notification::sent($user, ResetPassword::class)->sole();
+        $this->get($notification->toMail($user)->actionUrl)
+            ->assertOk()
+            ->assertSee('name="token" value="' . $notification->token . '"', escape: false);
     }
 
     public function testPasswordCanBeResetWithValidToken(): void

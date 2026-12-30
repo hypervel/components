@@ -29,10 +29,17 @@ class NewPasswordControllerTest extends TestCase
     {
         Fortify::resetPasswordView(fn (): string => 'hello world');
 
-        $response = $this->get('/reset-password/token');
+        $response = $this->get('/reset-password?token=token');
 
         $response->assertStatus(200);
         $response->assertSeeText('hello world');
+    }
+
+    public function testResetRequiresAStringToken(): void
+    {
+        $this->get('/reset-password')->assertNotFound();
+        $this->get('/reset-password?token[]=value')->assertNotFound();
+        $this->postJson('/reset-password', ['token' => ['value']])->assertInvalid(['token']);
     }
 
     public function testPasswordCanBeReset(): void

@@ -150,7 +150,7 @@ Fortify automatically registers the following authentication routes based on the
 | `/register`                        | `POST` | Create new user                     |
 | `/forgot-password`                 | `GET`  | Display password reset request form |
 | `/forgot-password`                 | `POST` | Send password reset link            |
-| `/reset-password/{token}`          | `GET`  | Display password reset form         |
+| `/reset-password?token=…`          | `GET`  | Display password reset form         |
 | `/reset-password`                  | `POST` | Update password                     |
 | `/email/verify`                    | `GET`  | Display email verification notice   |
 | `/email/verify/{id}/{hash}`        | `GET`  | Verify email address                |

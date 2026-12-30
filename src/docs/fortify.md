@@ -126,7 +126,9 @@ Supplying options to `Features::twoFactorAuthentication()` or `Features::passkey
 
 Fortify does not ship frontend views, but view routes are enabled by default. If `fortify.views` is `true`, Fortify registers view routes for login, registration, password reset, email verification, password confirmation, and two-factor challenge pages. Register view responses with the methods below, or set `fortify.views` to `false` when your application only uses JSON endpoints.
 
-If views are disabled while password resets remain enabled, define a route named `password.reset` or [customize the password reset URL](/docs/{{version}}/passwords#reset-link-customization) during boot with `ResetPassword::createUrlUsing()`.
+Keep `{token}` out of `fortify.paths.password.reset`. Read `$request->query('token')` in the reset view and submit it in a hidden field. A missing, blank or non-string query token returns 404.
+
+If views are disabled while password resets remain enabled, define a [`password.reset` route](/docs/{{version}}/passwords#the-password-reset-form) or [customize the password reset URL](/docs/{{version}}/passwords#reset-link-customization) during boot with `ResetPassword::createUrlUsing()`.
 
 Register view responses during boot:
 
