@@ -7,9 +7,13 @@ namespace Hypervel\Tests\Mcp\Feature\Testing\Tools\AssertSeeTest;
 use Hypervel\Mcp\Request;
 use Hypervel\Mcp\Response;
 use Hypervel\Mcp\Server;
+use Hypervel\Mcp\Server\Testing\TestResponse;
 use Hypervel\Mcp\Server\Tool;
+use Hypervel\Mcp\Transport\JsonRpcResponse;
 use Hypervel\Tests\Mcp\Fixtures\EmbeddedResourceTool;
 use Hypervel\Tests\Mcp\TestCase;
+use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\ExpectationFailedException;
 
 class HotelT extends Server
@@ -82,6 +86,36 @@ class AssertSeeTest extends TestCase
         $response->assertSee('Your booking is confirmed!')
             ->assertDontSee('The booking date cannot be in the past.')
             ->assertDontSee('Please select a more reasonable date.');
+    }
+
+    #[TestWith(['assertSee', []])]
+    #[TestWith(['assertDontSee', []])]
+    #[TestWith(['assertSee', ['confirmed', '']])]
+    public function testRejectsEmptyTextExpectations(string $method, array $text): void
+    {
+        $response = HotelT::tool(BookingTool::class);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}($text);
+    }
+
+    public function testRejectsAnEmptyErrorSubstring(): void
+    {
+        $response = HotelT::tool(BookingTool::class, ['register' => false]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertHasErrors(['']);
+    }
+
+    public function testKeepsDistinctNumericText(): void
+    {
+        $response = new TestResponse(new BookingTool, JsonRpcResponse::result(1, [
+            'content' => [['type' => 'text', 'text' => '1'], ['type' => 'text', 'text' => '01']],
+        ]));
+
+        $response->assertSee('01');
+        $this->expectException(ExpectationFailedException::class);
+        $response->assertDontSee('01');
     }
 
     public function testPreservesNumericArgumentNames(): void

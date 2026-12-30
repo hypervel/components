@@ -86,6 +86,14 @@ class AssertErrorsTest extends TestCase
         $response->assertOk();
     }
 
+    public function testEmptyResponseRejectsAnEmptyNegativeSubstring(): void
+    {
+        $response = ShopT::tool(EmptyErrorTool::class);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertDontSee('');
+    }
+
     public function testMayFailToAssertValidationFails(): void
     {
         $response = ShopT::tool(BuyTool::class, ['id' => 1]);

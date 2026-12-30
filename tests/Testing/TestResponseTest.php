@@ -1422,6 +1422,16 @@ EOT,
         $response->assertHeader('X-Null', null);
     }
 
+    #[TestWith(['assertHeaderMissing'])]
+    #[TestWith(['assertCookieMissing'])]
+    public function testMissingChecksRejectBlankNames(string $method): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}(" \t");
+    }
+
     public function testAssertHeaderMissing(): void
     {
         $this->expectExceptionObject(new ExpectationFailedException('Unexpected header [Location] is present on response.'));

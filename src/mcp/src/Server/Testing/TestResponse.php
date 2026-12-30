@@ -26,6 +26,7 @@ use PHPUnit\Framework\Assert;
 use RuntimeException;
 use stdClass;
 
+use function array_any;
 use function array_filter;
 use function array_key_exists;
 use function array_key_first;
@@ -246,26 +247,7 @@ class TestResponse
      */
     public function assertSee(array|string $text): static
     {
-        $seeable = collect([
-            ...$this->content(),
-            ...$this->errors(),
-        ])->filter(fn (string $message): bool => $message !== '')->unique()->values()->all();
-
-        foreach (is_array($text) ? $text : [$text] as $segment) {
-            foreach ($seeable as $message) {
-                if (str_contains($message, $segment)) {
-                    continue 2;
-                }
-            }
-
-            // @phpstan-ignore staticMethod.impossibleType (report the missing segment)
-            Assert::assertTrue(false, "The expected text [{$segment}] was not found in the response content.");
-        }
-
-        // @phpstan-ignore staticMethod.alreadyNarrowedType (counts a passed assertion)
-        Assert::assertTrue(true);
-
-        return $this;
+        return $this->assertText($text, present: true);
     }
 
     /**
@@ -275,24 +257,29 @@ class TestResponse
      */
     public function assertDontSee(array|string $text): static
     {
-        $seeable = collect([
-            ...$this->content(),
-            ...$this->errors(),
-        ])->filter(fn (string $message): bool => $message !== '')->unique()->values()->all();
+        return $this->assertText($text, present: false);
+    }
 
-        foreach (is_array($text) ? $text : [$text] as $segment) {
-            foreach ($seeable as $message) {
-                if (str_contains($message, $segment)) {
-                    // @phpstan-ignore staticMethod.impossibleType (report the unexpected segment)
-                    Assert::assertTrue(false, "The unexpected text [{$segment}] was found in the response content.");
-
-                    return $this;
-                }
-            }
+    /** @param array<string>|string $text */
+    private function assertText(array|string $text, bool $present): static
+    {
+        if ($text === []) {
+            Assert::fail('Provide at least one text segment.');
         }
 
-        // @phpstan-ignore staticMethod.alreadyNarrowedType (counts a passed assertion)
-        Assert::assertTrue(true);
+        $messages = array_key_exists('error', $this->response->content) ? $this->errors() : $this->content();
+        foreach (is_array($text) ? $text : [$text] as $segment) {
+            if ($segment === '') {
+                Assert::fail('Provide a nonempty text segment.');
+            }
+
+            $found = array_any($messages, static fn (string $message): bool => str_contains($message, $segment));
+            if ($present) {
+                Assert::assertTrue($found, "The expected text [{$segment}] was not found in the response content.");
+            } else {
+                Assert::assertFalse($found, "The unexpected text [{$segment}] was found in the response content.");
+            }
+        }
 
         return $this;
     }
@@ -376,6 +363,8 @@ class TestResponse
      */
     public function assertStructuredContentPaths(array $paths): static
     {
+        Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
+
         foreach ($paths as $path => $expected) {
             $this->assertStructuredContentPath($path, $expected);
         }
@@ -402,6 +391,8 @@ class TestResponse
      */
     public function assertStructuredContentPathsCanonicalizing(array $paths): static
     {
+        Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
+
         foreach ($paths as $path => $expected) {
             $this->assertStructuredContentPathCanonicalizing($path, $expected);
         }
@@ -452,6 +443,8 @@ class TestResponse
      */
     public function assertStructuredContentFragments(array $data): static
     {
+        Assert::assertNotEmpty($data, 'Provide at least one structured content fragment.');
+
         foreach ($data as $fragment) {
             $this->assertStructuredContentFragment($fragment);
         }
@@ -500,6 +493,8 @@ class TestResponse
      */
     public function assertStructuredContentMissingPaths(array $paths): static
     {
+        Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
+
         foreach ($paths as $path) {
             $this->assertStructuredContentMissingPath($path);
         }
@@ -712,6 +707,10 @@ class TestResponse
         Assert::assertNotEmpty($errors, 'The response has no errors.');
 
         foreach ($messages as $message) {
+            if ($message === '') {
+                Assert::fail('Provide a nonempty error substring or omit messages to check for any error.');
+            }
+
             foreach ($errors as $error) {
                 if (str_contains($error, $message)) {
                     continue 2;
@@ -779,10 +778,14 @@ class TestResponse
     /**
      * Assert that the response contains the expected completions.
      *
-     * @param array<int, string> $expectedValues
+     * @param array<string> $expectedValues
      */
-    public function assertHasCompletions(array $expectedValues = []): static
+    public function assertHasCompletions(array $expectedValues): static
     {
+        if ($expectedValues === []) {
+            Assert::fail('Provide at least one expected completion or use assertCompletionValues([]) for none.');
+        }
+
         $actualValues = $this->completionValues();
 
         foreach ($expectedValues as $expected) {
@@ -870,7 +873,7 @@ class TestResponse
             $this->primitive instanceof Resource => collect($this->response->toArray()['result']['contents'] ?? [])
                 ->map(fn (array $item): string => $item['text'] ?? $item['blob'] ?? ''),
             default => throw new RuntimeException('This primitive type is not supported.'),
-        })->filter(fn (string $message): bool => $message !== '')->unique()->values()->all();
+        })->filter(fn (string $message): bool => $message !== '')->values()->all();
     }
 
     /**

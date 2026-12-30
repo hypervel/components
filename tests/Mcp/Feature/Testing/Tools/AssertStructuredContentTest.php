@@ -149,6 +149,18 @@ class AssertStructuredContentTest extends TestCase
             ->assertStructuredContent(fn (AssertableJson $json): AssertableJson => $json->count(0));
     }
 
+    #[TestWith(['assertStructuredContentPaths'])]
+    #[TestWith(['assertStructuredContentPathsCanonicalizing'])]
+    #[TestWith(['assertStructuredContentFragments'])]
+    #[TestWith(['assertStructuredContentMissingPaths'])]
+    public function testRejectsEmptyStructuredContentBatches(string $method): void
+    {
+        $response = BookingServer::tool(GetBookingTool::class);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}([]);
+    }
+
     public function testMayAssertTheStructuredContent(): void
     {
         $response = BookingServer::tool(GetBookingTool::class);

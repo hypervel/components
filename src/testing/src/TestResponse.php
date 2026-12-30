@@ -444,6 +444,10 @@ class TestResponse implements ArrayAccess
      */
     public function assertHeaderMissing(string $headerName): static
     {
+        if (trim($headerName) === '') {
+            PHPUnit::withResponse($this)->fail('Provide a nonblank header name.');
+        }
+
         PHPUnit::withResponse($this)->assertEmpty(
             $this->headerValues($headerName),
             "Unexpected header [{$headerName}] is present on response."
@@ -599,6 +603,10 @@ class TestResponse implements ArrayAccess
      */
     public function assertCookieMissing(string $cookieName): static
     {
+        if (trim($cookieName) === '') {
+            PHPUnit::withResponse($this)->fail('Provide a nonblank cookie name.');
+        }
+
         PHPUnit::withResponse($this)->assertNull(
             $this->getCookie($cookieName, false),
             "Cookie [{$cookieName}] is present on response."

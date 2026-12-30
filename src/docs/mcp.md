@@ -2747,13 +2747,13 @@ You may assert that a response is successful using the `assertOk` method. This c
 $response->assertOk();
 ```
 
-You may assert that a response contains specific text using the `assertSee` method:
+Use `assertSee()` and `assertDontSee()` to check response text and errors. Pass one nonempty substring or a nonempty array of them. Matches cannot span messages.
 
 ```php
 $response->assertSee('The current weather in New York City is 72°F and sunny.');
 ```
 
-For tools that return [structured content](#structured-responses), you may assert counts, values at specific paths, and the structure of the response:
+Supply at least one expectation when checking registration, multiple paths or fragments. For tools that return [structured content](#structured-responses), you can check counts, values at specific paths and the structure of the response.
 
 ```php
 $response
@@ -2800,7 +2800,9 @@ The following structured content assertions are available:
 | `assertStructuredContentIsArray($key = null)` | Assert that the structured content, optionally at a given key, is a JSON array. |
 | `assertStructuredContentIsObject($key = null)` | Assert that the structured content, optionally at a given key, is a JSON object. |
 
-You may assert that a response contains an error using the `assertHasErrors` method:
+Pass at least one expected suggestion to `assertHasCompletions(['London'])`. Only the values matter. Use `assertCompletionValues([])` or `assertCompletionCount(0)` for an empty result.
+
+Use `assertHasErrors()` for any error or pass nonempty message substrings to check specific errors.
 
 ```php
 $response->assertHasErrors();

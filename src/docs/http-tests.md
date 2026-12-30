@@ -1065,7 +1065,7 @@ $response->assertCookieNotExpired($cookieName);
 <a name="assert-cookie-missing"></a>
 #### assertCookieMissing
 
-Assert that the response does not contain the given cookie:
+Check that the response omits a cookie. Supply a nonblank name.
 
 ```php
 $response->assertCookieMissing($cookieName);
@@ -1193,7 +1193,7 @@ $response->assertHeaderContains($headerName, $value);
 <a name="assert-header-missing"></a>
 #### assertHeaderMissing
 
-Assert that the given header is not present on the response:
+Check that the response omits a header. Supply a nonblank name.
 
 ```php
 $response->assertHeaderMissing($headerName);

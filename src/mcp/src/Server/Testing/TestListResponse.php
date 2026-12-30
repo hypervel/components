@@ -35,20 +35,7 @@ class TestListResponse
      */
     public function assertRegistered(array|string $classes): static
     {
-        $itemNames = Arr::pluck($this->items, 'name');
-        $classes = is_array($classes) ? $classes : [$classes];
-        $container = Container::getInstance();
-
-        foreach ($classes as $class) {
-            $name = $container->make($class)->name();
-
-            Assert::assertContains($name, $itemNames, "The expected class [{$class}] was not found in the response content.");
-        }
-
-        // @phpstan-ignore staticMethod.alreadyNarrowedType (counts a passed assertion)
-        Assert::assertTrue(true);
-
-        return $this;
+        return $this->assertRegistration($classes, registered: true);
     }
 
     /**
@@ -58,6 +45,16 @@ class TestListResponse
      */
     public function assertNotRegistered(array|string $classes): static
     {
+        return $this->assertRegistration($classes, registered: false);
+    }
+
+    /** @param array<class-string<Primitive>>|class-string<Primitive> $classes */
+    private function assertRegistration(array|string $classes, bool $registered): static
+    {
+        if ($classes === []) {
+            Assert::fail('Provide at least one class to check for registration.');
+        }
+
         $itemNames = Arr::pluck($this->items, 'name');
         $classes = is_array($classes) ? $classes : [$classes];
         $container = Container::getInstance();
@@ -65,11 +62,12 @@ class TestListResponse
         foreach ($classes as $class) {
             $name = $container->make($class)->name();
 
-            Assert::assertNotContains($name, $itemNames, "The expected class [{$class}] was found in the response content.");
+            if ($registered) {
+                Assert::assertContains($name, $itemNames, "The expected class [{$class}] was not found in the response content.");
+            } else {
+                Assert::assertNotContains($name, $itemNames, "The expected class [{$class}] was found in the response content.");
+            }
         }
-
-        // @phpstan-ignore staticMethod.alreadyNarrowedType (counts a passed assertion)
-        Assert::assertTrue(true);
 
         return $this;
     }

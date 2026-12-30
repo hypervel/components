@@ -400,6 +400,10 @@ class SlackMessage implements Arrayable
      */
     public function assertSeeInBlocks(string $string): self
     {
+        if ($string === '') {
+            PHPUnit::fail('Provide a nonempty block text substring.');
+        }
+
         PHPUnit::assertStringContainsString(
             $string,
             $this->blockTextForAssertions(),

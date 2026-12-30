@@ -11,6 +11,8 @@ use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\Support\Result;
 use Hypervel\Prompts\TextPrompt;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function Hypervel\Prompts\text;
 use function strlen;
@@ -25,6 +27,16 @@ class TextPromptTest extends TestCase
         Prompt::fake(['J', 'e', 's', 's', Key::ENTER]);
         $result = text(label: 'What is your name?');
         $this->assertSame('Jess', $result);
+    }
+
+    #[TestWith(['assertOutputContains'])]
+    #[TestWith(['assertStrippedOutputContains'])]
+    public function testOutputChecksRejectEmptySubstrings(string $method): void
+    {
+        Prompt::fake();
+
+        $this->expectException(AssertionFailedError::class);
+        Prompt::{$method}('');
     }
 
     public function testAcceptsDefaultValue(): void

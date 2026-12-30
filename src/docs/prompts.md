@@ -1797,6 +1797,8 @@ Custom prompt classes may override the `validateIntrinsic` method to enforce rul
 
 Use [Console Tests](/docs/{{version}}/console-tests) to script answers with `ConsoleInput` and check styled messages and tables on the command result.
 
+When testing a prompt directly with `Prompt::fake()`, pass a nonempty substring to `Prompt::assertOutputContains()`. Use `Prompt::assertStrippedOutputContains()` to ignore terminal escape sequences.
+
 <a name="credits"></a>
 ## Credits
 
