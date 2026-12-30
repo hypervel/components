@@ -4,29 +4,17 @@
 
 **Run verification commands sequentially** — Never overlap formatting, static analysis or tests. Wait for each command to finish before starting another. A tool’s built-in parallelism, such as ParaTest workers, is fine.
 
-Run from the repository root after `composer install`. Use Docker Compose for isolated services. Paths in the service rows are relative to `tests/Integration/`.
+**Always use `composer test:parallel`** to run the full components test suite. This runs raw ParaTest with Hypervel's parallel testing flag supplied by `phpunit.xml.dist`.
 
-| Tests | Command |
-| --- | --- |
-| Full suite, including configured services such as Mailpit | `composer test:parallel` |
-| Single class | `vendor/bin/phpunit --no-progress path/to/TestClass.php` |
-| Testbench changes, always check package mode | `composer test:testbench` |
-| `tests/PHPStan` | `composer test:phpstan` or `vendor/bin/phpunit -c phpunit.phpstan.xml.dist path/to/TestClass.php` |
-| `Database`, `*/Database` | `bin/run-database-tests.sh all` for portable changes, or `bin/run-database-tests.sh --isolated pgsql` for one driver (`mysql`, `mariadb`, `pgsql`, `sqlite`) |
-| `Redis`, `*/Redis`, Cache, Horizon, Queue, standalone `tests/Permission` | `bin/run-redis-tests.sh --isolated redis`, `valkey` or `cluster` |
-| Engine, HttpServer, OpenTelemetry/Server, Saloon excluding Redis | `bin/run-server-tests.sh engine` |
-| Reverb with Redis | `bin/run-server-tests.sh reverb` |
-| Grpc with plaintext and TLS Go peers | `bin/run-server-tests.sh grpc` |
-| Scout/Meilisearch, Scout/Typesense | `bin/run-server-tests.sh meilisearch` or `bin/run-server-tests.sh typesense` |
-| Broadcasting with Mercure | `bin/run-server-tests.sh mercure` |
-| [Ssh](../../tests/Integration/Ssh/Fixtures/README.md) | `bin/run-ssh-tests.sh` |
-| [ClickHouse](../../tests/Integration/ClickHouse/Fixtures/README.md) | `bin/run-clickhouse-tests.sh single` or `cluster` for replication, failover and Kafka. Cluster needs the host Docker socket to restart nodes. |
+**Always use `composer test:testbench`** after Testbench changes. This runs the scoped Testbench package-mode contract suite through the real `package:test` command.
 
-Append ParaTest options to narrow a service run. Database `all` requires a match on every driver. For Redis, specify one suite and use `--option=value`, e.g. `bin/run-redis-tests.sh --isolated redis tests/Integration/Cache --filter=RedisCacheLockTest`. Cluster runs serially and limits `tests/Integration/Redis` to supported files.
+ParaTest defaults to the machine CPU count when no process count is specified. Redis integration runs need `REDIS_TEST_DB_MIN` / `REDIS_TEST_DB_MAX` to cover the chosen worker count, or an explicit `--processes` / `-p` value that fits the configured range.
 
-For a configured host, omit `--isolated` for one database driver or use `bin/run-redis-tests.sh standalone` or `cluster`. Redis tests flush data. Use disposable databases and size `REDIS_TEST_DB_MIN` through `REDIS_TEST_DB_MAX` for the ParaTest worker count (CPU count by default, override with `-p`). To launch host fixtures manually, use `bin/start-test-servers.sh` with `engine`, `reverb` or `grpc`.
+`TEST_TOKEN` is runner-owned worker identity. Tests must use the assigned value unless they explicitly exercise token-dependent behavior; such tests must restore every environment source they mutate or run in an isolated subprocess.
 
-The runner owns `TEST_TOKEN`. Tests that exercise token-dependent behavior must restore every environment source they change or use an isolated subprocess.
+To run a single test class: `./vendor/bin/phpunit --no-progress path/to/TestClass.php`.
+
+The analyzer tests in `tests/PHPStan` run as a separate suite: use `composer test:phpstan`, or `./vendor/bin/phpunit -c phpunit.phpstan.xml.dist --no-progress path/to/TestClass.php` for a single class.
 
 ## Writing Tests
 
