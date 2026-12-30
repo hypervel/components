@@ -36,6 +36,7 @@ trait HasCollection
     {
         static::$resolvedCollectionClasses[static::class] ??= ($this->resolveCollectionFromAttribute() ?? static::$collectionClass);
 
+        // @phpstan-ignore return.type (the collection class is resolved at runtime, so its template types cannot be inferred)
         return new static::$resolvedCollectionClasses[static::class]($models);
     }
 
