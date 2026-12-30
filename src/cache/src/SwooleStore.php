@@ -31,17 +31,15 @@ use function str_starts_with;
 use function unserialize;
 
 /**
- * @phpstan-type TableRow array{value: string, expiration: float, last_used_at: float, used_count: int}
- * @phpstan-type EvictionFingerprint array{value_hash: string, expiration: float, last_used_at: float, used_count: int}
+ * @phpstan-type TableRow array{value: string, expiration: float, last_used_at: float}
+ * @phpstan-type EvictionFingerprint array{value_hash: string, expiration: float, last_used_at: float}
  * @phpstan-type IntervalMetadata array{key: string, metadataKey: string, resolver: string, lastRefreshedAt: ?float, refreshingAt: ?float, refreshInterval: int}
  */
 class SwooleStore implements CanFlushLocks, LockProvider, Store
 {
+    use RetrievesMultipleKeys;
+
     public const string EVICTION_POLICY_LRU = 'lru';
-
-    public const string EVICTION_POLICY_LFU = 'lfu';
-
-    public const string EVICTION_POLICY_TTL = 'ttl';
 
     public const string EVICTION_POLICY_NOEVICTION = 'noeviction';
 
@@ -87,8 +85,17 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         protected float $evictionProportion,
         protected SerializableClassPolicy $serializableClassPolicy = new SerializableClassPolicy,
     ) {
+        self::ensureValidEvictionPolicy($evictionPolicy);
         $this->table = $this->state->table();
         $this->hashOptions = ['seed' => $this->state->hashSeed()];
+    }
+
+    /** @internal */
+    public static function ensureValidEvictionPolicy(string $evictionPolicy): void
+    {
+        if ($evictionPolicy !== self::EVICTION_POLICY_LRU && $evictionPolicy !== self::EVICTION_POLICY_NOEVICTION) {
+            throw new InvalidArgumentException("Unsupported Swoole eviction policy [{$evictionPolicy}]. Use lru or noeviction.");
+        }
     }
 
     /**
@@ -135,44 +142,11 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Retrieve multiple items from the cache by key.
-     * Items not found in the cache will have a null value.
-     */
-    public function many(array $keys): array
-    {
-        $results = [];
-
-        foreach ($keys as $key) {
-            $results[$key] = $this->get($key);
-        }
-
-        return $results;
-    }
-
-    /**
      * Store an item in the cache for a given number of seconds.
      */
     public function put(string $key, mixed $value, int $seconds): bool
     {
-        return $this->putSerialized(
-            $this->userKey($key),
-            serialize($value),
-            $this->expiration($seconds),
-        );
-    }
-
-    /**
-     * Store multiple items in the cache for a given number of seconds.
-     */
-    public function putMany(array $values, int $seconds): bool
-    {
-        $result = true;
-
-        foreach ($values as $key => $value) {
-            $result = $this->put((string) $key, $value, $seconds) && $result;
-        }
-
-        return $result;
+        return $this->putSerialized($this->userKey($key), serialize($value), $seconds);
     }
 
     /**
@@ -182,16 +156,15 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     {
         $tableKey = $this->userKey($key);
         $serialized = serialize($value);
-        $expiration = $this->expiration($seconds);
-
-        $result = $this->state->withRowLock($tableKey, function () use ($key, $tableKey, $serialized, $expiration): bool {
+        $result = $this->state->withRowLock($tableKey, function () use ($key, $tableKey, $serialized, $seconds): bool {
             $existingExpiration = $this->table->get($tableKey, 'expiration');
+            $now = $this->getCurrentTimestamp();
 
-            if ($existingExpiration !== false && $existingExpiration > $this->getCurrentTimestamp()) {
+            if ($existingExpiration !== false && $existingExpiration > $now) {
                 return false;
             }
 
-            $this->putSerializedOrFail($key, $tableKey, $serialized, $expiration);
+            $this->putOrFail($key, $tableKey, $this->valueRow($serialized, $now + $seconds, $now));
 
             return true;
         });
@@ -206,27 +179,30 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
         $tableKey = $this->userKey($key);
         $wroteNewRecord = false;
 
-        $result = $this->state->withRowLock($tableKey, function () use ($key, $tableKey, $value, &$wroteNewRecord): int {
+        $result = $this->state->withRowLock($tableKey, function () use ($key, $tableKey, $value, &$wroteNewRecord): int|false {
             $record = $this->rawGet($tableKey);
-
-            if ($this->recordIsFalseOrExpired($record)) {
+            $now = $record === false ? null : $this->getCurrentTimestamp();
+            if ($this->recordIsFalseOrExpired($record, $now)) {
+                $this->putOrFail($key, $tableKey, $this->valueRow(serialize($value), PHP_FLOAT_MAX, $now));
                 $wroteNewRecord = true;
-                $incremented = $value;
-                $expiration = PHP_FLOAT_MAX;
-            } else {
-                // Counters never deserialize classes, regardless of the user-value policy.
-                $incremented = (int) (unserialize($record['value'], ['allowed_classes' => false]) + $value);
-                $expiration = $record['expiration'];
+
+                return $value;
             }
 
-            $this->putSerializedOrFail($key, $tableKey, serialize($incremented), $expiration);
+            // Counters never deserialize classes, regardless of the user-value policy.
+            $incremented = Counter::increment(unserialize($record['value'], ['allowed_classes' => false]), $value);
+            if ($incremented === false) {
+                return false;
+            }
 
-            return $incremented;
+            $row = $this->valueRow(serialize($incremented), $record['expiration'], $now);
+
+            return $this->table->set($tableKey, $row) ? $incremented : false;
         });
 
         if ($wroteNewRecord) {
@@ -239,9 +215,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -249,18 +225,20 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
      */
     public function forever(string $key, mixed $value): bool
     {
-        return $this->putSerialized($this->userKey($key), serialize($value), PHP_FLOAT_MAX);
+        return $this->putSerialized($this->userKey($key), serialize($value), null);
     }
 
     /**
      * Store a serialized user value.
      */
-    private function putSerialized(string $tableKey, string $serialized, float $expiration): bool
+    private function putSerialized(string $tableKey, string $serialized, ?int $seconds): bool
     {
-        $result = $this->state->withRowLock(
-            $tableKey,
-            fn (): bool => $this->rawPutSerialized($tableKey, $serialized, $expiration),
-        );
+        $result = $this->state->withRowLock($tableKey, function () use ($tableKey, $serialized, $seconds): bool {
+            $now = $seconds === null ? null : $this->getCurrentTimestamp();
+            $expiration = $now === null ? PHP_FLOAT_MAX : $now + $seconds;
+
+            return $this->table->set($tableKey, $this->valueRow($serialized, $expiration, $now));
+        });
 
         $this->evictRecordsIfNeeded();
 
@@ -369,10 +347,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     {
         $tableKey = $this->userKey($key);
 
-        return $this->state->withRowLock(
-            $tableKey,
-            fn (): bool => $this->rawForget($tableKey),
-        );
+        $this->state->withRowLock($tableKey, fn (): bool => $this->rawForget($tableKey));
+
+        return true;
     }
 
     /**
@@ -393,15 +370,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Remove all locks from the store.
-     *
-     * @throws RuntimeException
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
-            throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
-        }
-
         return $this->flushMatchingKeys($this->isLockKey(...));
     }
 
@@ -464,14 +435,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return true;
-    }
-
-    /**
      * Attempt to acquire a lock.
      */
     public function acquireLock(string $name, string $owner, int $seconds): bool
@@ -486,10 +449,10 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
                 return false;
             }
 
-            $this->putSerializedOrFail($name, $key, serialize([
-                'owner' => $owner,
-                'expiresAt' => $expiresAt,
-            ]), PHP_FLOAT_MAX);
+            $this->putOrFail($name, $key, [
+                'value' => serialize(['owner' => $owner, 'expiresAt' => $expiresAt]),
+                'expiration' => PHP_FLOAT_MAX,
+            ]);
 
             return true;
         });
@@ -608,7 +571,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         }
 
         while ($this->memoryLimitIsReached()) {
-            if ($this->removeRecordsByEvictionPolicy() === 0) {
+            if ($this->removeRecordsByLRU() === 0) {
                 return;
             }
         }
@@ -651,58 +614,7 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         return $conflictRate > $allowedMemoryUsage || $memoryUsage > $allowedMemoryUsage;
     }
 
-    /**
-     * Remove records by the configured eviction policy.
-     */
-    protected function removeRecordsByEvictionPolicy(): int
-    {
-        if ($this->evictionPolicy === static::EVICTION_POLICY_NOEVICTION) {
-            return 0;
-        }
-
-        if ($this->evictionPolicy === static::EVICTION_POLICY_LRU) {
-            return $this->removeRecordsByLRU();
-        }
-
-        if ($this->evictionPolicy === static::EVICTION_POLICY_LFU) {
-            return $this->removeRecordsByLFU();
-        }
-
-        if ($this->evictionPolicy === static::EVICTION_POLICY_TTL) {
-            return $this->removeRecordsByTTL();
-        }
-
-        throw new InvalidArgumentException("Eviction policy [{$this->evictionPolicy}] is not supported.");
-    }
-
-    /**
-     * Remove records by least recently used.
-     */
     protected function removeRecordsByLRU(): int
-    {
-        return $this->handleRecordsEviction('last_used_at');
-    }
-
-    /**
-     * Remove records by least frequently used.
-     */
-    protected function removeRecordsByLFU(): int
-    {
-        return $this->handleRecordsEviction('used_count');
-    }
-
-    /**
-     * Remove records by TTL.
-     */
-    protected function removeRecordsByTTL(): int
-    {
-        return $this->handleRecordsEviction('expiration');
-    }
-
-    /**
-     * Handle records eviction.
-     */
-    protected function handleRecordsEviction(string $column): int
     {
         $quantity = (int) round($this->table->getSize() * $this->evictionProportion);
 
@@ -710,10 +622,10 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
             return 0;
         }
 
-        $heap = new /** @extends LimitedMaxHeap<array{key: string, value: mixed, fingerprint: array{value_hash: string, expiration: float, last_used_at: float, used_count: int}}> */ class($quantity) extends LimitedMaxHeap {
+        $heap = new /** @extends LimitedMaxHeap<array{key: string, fingerprint: array{value_hash: string, expiration: float, last_used_at: float}}> */ class($quantity) extends LimitedMaxHeap {
             protected function compare($left, $right): int
             {
-                return $left['value'] <=> $right['value'];
+                return $left['fingerprint']['last_used_at'] <=> $right['fingerprint']['last_used_at'];
             }
         };
 
@@ -722,9 +634,12 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
                 continue;
             }
 
+            if ($heap->count() === $quantity && $record['last_used_at'] >= $heap->top()['fingerprint']['last_used_at']) {
+                continue;
+            }
+
             $heap->insert([
                 'key' => $key,
-                'value' => $record[$column],
                 'fingerprint' => $this->evictionFingerprint($record),
             ]);
         }
@@ -754,7 +669,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
             'value_hash' => hash('xxh128', $record['value']),
             'expiration' => $record['expiration'],
             'last_used_at' => $record['last_used_at'],
-            'used_count' => $record['used_count'],
         ];
     }
 
@@ -801,13 +715,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     {
         if ($this->evictionPolicy === static::EVICTION_POLICY_LRU) {
             $this->table->update($key, ['last_used_at' => $now ?? $this->getCurrentTimestamp()]);
-
-            return;
-        }
-
-        if ($this->evictionPolicy === static::EVICTION_POLICY_LFU) {
-            // A concurrent delete can make incr allocate. A full table must not discard the hit.
-            @$this->table->incr($key, 'used_count', 1);
         }
     }
 
@@ -862,12 +769,26 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Store a value whose caller has already established eligibility to write.
+     * @return array{value: string, expiration: float, last_used_at?: float}
      */
-    protected function putSerializedOrFail(string $key, string $tableKey, string $serialized, float $expiration): void
+    private function valueRow(string $serialized, float $expiration, ?float $now): array
+    {
+        $row = ['value' => $serialized, 'expiration' => $expiration];
+
+        if ($this->evictionPolicy === static::EVICTION_POLICY_LRU) {
+            $row['last_used_at'] = $now ?? $this->getCurrentTimestamp();
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param array{value: string, expiration: float, last_used_at?: float} $row
+     */
+    private function putOrFail(string $key, string $tableKey, array $row): void
     {
         // Report the logical key even when Swoole emits an allocation warning.
-        if (! @$this->rawPutSerialized($tableKey, $serialized, $expiration)) {
+        if (! @$this->table->set($tableKey, $row)) {
             throw new RuntimeException("The Swoole cache table is full while writing [{$key}]. Check rows and conflict_proportion in cache.swoole_tables.");
         }
     }

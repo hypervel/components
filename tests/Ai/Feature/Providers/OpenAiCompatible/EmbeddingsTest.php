@@ -17,6 +17,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
+use function array_fill;
 use function array_key_exists;
 use function array_reverse;
 use function json_decode;
@@ -44,7 +45,7 @@ class EmbeddingsTest extends TestCase
         Http::fake(['*' => Http::response([
             'object' => 'list',
             'data' => [
-                ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
+                ['object' => 'embedding', 'index' => 0, 'embedding' => array_fill(0, 768, 0.1)],
             ],
             'usage' => ['prompt_tokens' => 5],
         ])]);
@@ -81,7 +82,7 @@ class EmbeddingsTest extends TestCase
             'usage' => ['prompt_tokens' => 10],
         ])]);
 
-        $response = Ai::instance('openai-compatible')->embeddings(['Hello', 'World']);
+        $response = Ai::instance('openai-compatible')->embeddings(['Hello', 'World'], dimensions: 3);
 
         $this->assertCount(2, $response->embeddings);
         $this->assertSame([0.1, 0.2, 0.3], $response->embeddings[0]);
@@ -98,7 +99,7 @@ class EmbeddingsTest extends TestCase
             'usage' => ['prompt_tokens' => 1],
         ])]);
 
-        Ai::instance('openai-compatible')->embeddings(['test']);
+        Ai::instance('openai-compatible')->embeddings(['test'], dimensions: 1);
 
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer test-key'));
     }
@@ -113,7 +114,7 @@ class EmbeddingsTest extends TestCase
             'usage' => ['prompt_tokens' => 1],
         ])]);
 
-        Ai::instance('openai-compatible')->embeddings(['test']);
+        Ai::instance('openai-compatible')->embeddings(['test'], dimensions: 1);
 
         Http::assertSent(fn (Request $request): bool => ! $request->hasHeader('Authorization'));
     }
@@ -128,6 +129,7 @@ class EmbeddingsTest extends TestCase
 
         Ai::instance('openai-compatible')->embeddings(
             inputs: ['Hello'],
+            dimensions: 1,
             providerOptions: ['user' => 'test-user'],
         );
 
@@ -160,6 +162,16 @@ class EmbeddingsTest extends TestCase
         ]]);
 
         Ai::instance('openai-compatible')->embeddings(['Hello']);
+    }
+
+    public function testConfiguredWidthRequiresTheNameOfTheModelItDescribes(): void
+    {
+        config(['ai.providers.openai-compatible.models.embeddings.default' => null]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('models.embeddings.default');
+
+        Ai::instance('openai-compatible')->embeddings(['Hello'], model: 'another-model');
     }
 
     public function testEmbeddingsRequestOmitsDimensionsWhenNoneAreConfigured(): void

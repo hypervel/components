@@ -60,6 +60,6 @@ Hypervel shares its workbench across packages. Put package-specific controllers,
 Remove tests specific to these unsupported features without further approval.
 
 - **Built-in database drivers:** SQL Server, MongoDB, DynamoDB are not provided. Hypervel ships MySQL, MariaDB, PostgreSQL, and SQLite drivers.
-- **Cache drivers:** Memcached, APC / APCu, DynamoDB, MongoDB
+- **Cache drivers:** Memcached, APC / APCu, DynamoDB, MongoDB, `storage`, `failover`
 - **Dynamic connections:** `DB::build()`, `DB::connectUsing()` — incompatible with Swoole connection pooling
 - **Container access:** ArrayAccess and dynamic service properties

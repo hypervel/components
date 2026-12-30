@@ -68,6 +68,14 @@ class QueryBuilderWhereLikeTest extends DatabaseTestCase
         $this->assertSame(5, DB::table('users')->whereNotLike('email', 'john.doe@example.com', true)->count());
     }
 
+    public function testCaseSensitiveLikeTreatsBracketsLiterally(): void
+    {
+        DB::table('users')->insert(['name' => 'J[oa]hn Doe', 'email' => 'alias@example.com']);
+
+        $this->assertSame(['J[oa]hn Doe'], DB::table('users')->whereLike('name', 'J[oa]hn%', true)->pluck('name')->all());
+        $this->assertTrue(DB::table('users')->where('name', 'John Doe')->whereNotLike('name', 'J[oa]hn%', true)->exists());
+    }
+
     public function testWhereLikeWithPercentWildcardCaseSensitive(): void
     {
         $this->assertSame(2, DB::table('users')->whereLike('email', '%Doe@example.com', true)->count());

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Exception;
+use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Events\MasterSupervisorLooped;
@@ -22,6 +23,7 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\SupervisorProcessWithFak
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
@@ -275,6 +277,31 @@ class MasterSupervisorTest extends IntegrationTestCase
 
         // Assert that the supervisor is removed...
         $this->assertNull(resolve(MasterSupervisorRepository::class)->find($master->name));
+    }
+
+    public function testMasterForwardsWaitEvenWhenOtherTerminationRequestsArePending(): void
+    {
+        $master = new class extends MasterSupervisor {
+            public function listen(): void
+            {
+                $this->listenForSignals();
+            }
+        };
+        $signals = Double::for(SignalRegistry::class)->strict();
+        $signals->expects('register')->with($master, Argument::any(), Argument::capture($handle));
+        $this->app->instance(SignalRegistry::class, $signals);
+
+        $process = Double::for(Process::class)->strict();
+        $process->allows('stop')->with(0.0);
+        $process->expects('signal')->with(SIGQUIT);
+        $process->allows('isRunning')->returns(false);
+        $master->supervisors[] = new SupervisorProcess($this->supervisorOptions(), $process);
+
+        $master->listen();
+        $handle(SIGTERM);
+        $handle(SIGQUIT);
+        $master->requestTermination();
+        $master->loop();
     }
 
     public function testSupervisorContinuesTerminationIfSupervisorsTakeTooLong(): void

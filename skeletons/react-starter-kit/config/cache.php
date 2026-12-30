@@ -36,7 +36,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Expired database entries and stale Redis tag references are pruned from
-    | the default store, including its stack and failover layers. Set stores
+    | the default store, including its stack layers. Set stores
     | to a list of names to select the stores for either task explicitly.
     | Keep the scheduler running so expired rows and tag indexes don't build up.
     |
@@ -68,18 +68,16 @@ return [
     | same cache driver to group types of items stored in your caches.
     |
     | Supported drivers: "array", "worker-array", "database", "file",
-    |                    "storage", "redis", "swoole", "stack", "session",
-    |                    "failover", "null"
+    |                    "redis", "swoole", "stack", "session", "null"
     |
-    | Database, storage, and Redis stores may define a store-specific prefix;
-    | omission or null inherits the global cache prefix. Nullable connection,
-    | lock connection, and disk values select their manager's default.
+    | Database and Redis stores inherit the global prefix when their prefix
+    | is omitted or null. Null connection and lock connection names select
+    | their manager's default.
     |
     | File stores use the operating system's permissions unless "permission"
     | sets one mode for cache files and generated directories. Cache repository
-    | events are enabled by default; setting "events" to false disables them
-    | for a store. The failover repository disables its outer events because
-    | its backing stores dispatch them.
+    | events are enabled by default. Set "events" to false to disable them
+    | for a store.
     |
     */
 
@@ -115,12 +113,6 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
-        'storage' => [
-            'driver' => 'storage',
-            'disk' => env('CACHE_STORAGE_DISK'),
-            'path' => env('CACHE_STORAGE_PATH', 'framework/cache/data'),
-        ],
-
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
@@ -145,14 +137,6 @@ return [
                     'ttl' => 3, // seconds
                 ],
                 'redis',
-            ],
-        ],
-
-        'failover' => [
-            'driver' => 'failover',
-            'stores' => [
-                'database',
-                'array',
             ],
         ],
     ],

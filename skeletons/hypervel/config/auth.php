@@ -112,32 +112,13 @@ return [
             | (security). The record may be omitted; omitted members use the
             | defaults shown below.
             |
-            | Supported stores: 'redis', 'database', 'file', 'storage',
-            | 'swoole', and stacks containing only supported stores. Array,
-            | worker-array, null, session, and failover stores are rejected.
-            | Stack layers are validated recursively.
+            | Use Redis or a database for shared invalidation. File and Swoole
+            | stores work only when all workers share their data and locks.
+            | A cache stack can retain stale users after invalidation and is
+            | rejected. Configure the store before starting workers.
             |
-            | Cross-node behavior:
-            |   - 'redis' / 'database': fully shared — invalidation is global.
-            |   - 'storage': shared only when its configured disk is shared.
-            |   - 'file' / 'swoole' used as the only store: node-local, with no
-            |     cross-node invalidation (single-instance deployments only).
-            |   - 'stack' with a node-local upper tier (e.g. [swoole, redis]):
-            |     eventually consistent — the shared lower tier clears
-            |     globally, but each node's L1 serves its stale entry until
-            |     the L1 TTL expires. This is the microcaching trade-off.
-            |
-            | A short-lived node-local L1 over a shared L2 can reduce shared
-            | cache traffic, with bounded L1 staleness as the trade-off. Cache
-            | configuration is read during process startup and must not change
-            | while a worker is serving requests.
-            |
-            | Cache tags (optional):
-            |   Set 'tags' to an array of tag names (e.g. ['auth_users'])
-            |   to add those cache tags to every cached user. This is useful
-            |   for bulk cache invalidation using Cache::store(...)->tags([...])->flush().
-            |   Requires a store with any-mode tag support (e.g. a Redis
-            |   store with tag_mode=any, or a stack over any-mode taggable layers).
+            | Set 'tags' to an array of names for bulk invalidation. This
+            | requires Redis with tag_mode=any.
             |
             */
             'cache' => [

@@ -708,7 +708,7 @@ class JwtGuardTest extends TestCase
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('decode')->with('valid-token')->times(2)->returns(['sub' => 1]);
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('valid-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', false);
 
         $guard = $this->createGuard(
             provider: $provider,
@@ -774,7 +774,7 @@ class JwtGuardTest extends TestCase
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $this->stubDecodeThenBlacklisted($jwtManager, 'valid-token', ['sub' => 1]);
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('valid-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', false);
 
         $guard = $this->createGuard(
             provider: $provider,
@@ -831,7 +831,7 @@ class JwtGuardTest extends TestCase
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('decode')->with('valid-token')->returns(['sub' => 1]);
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('valid-token', true)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', true);
 
         $guard = $this->createGuard(
             provider: $provider,
@@ -1024,7 +1024,7 @@ class JwtGuardTest extends TestCase
 
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('active-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('active-token', false);
 
         $guard = $this->createGuard(
             jwtManager: $jwtManager,
@@ -1272,7 +1272,7 @@ class JwtGuardTest extends TestCase
     public function testInvalidateReturnsGuardInstance(): void
     {
         $jwtManager = Double::for(ManagerContract::class)->strict();
-        $jwtManager->expects('invalidate')->with('valid-token', true)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', true);
 
         $guard = $this->createGuard(
             jwtManager: $jwtManager,
@@ -1290,7 +1290,7 @@ class JwtGuardTest extends TestCase
 
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $this->stubDecodeThenBlacklisted($jwtManager, 'valid-token', ['sub' => 1]);
-        $jwtManager->expects('invalidate')->with('valid-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', false);
 
         $guard = $this->createGuard(provider: $provider, jwtManager: $jwtManager, request: null)
             ->setToken('valid-token');
@@ -1305,7 +1305,7 @@ class JwtGuardTest extends TestCase
     {
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $this->stubDecodeThenBlacklisted($jwtManager, 'valid-token', ['sub' => 1]);
-        $jwtManager->expects('invalidate')->with('valid-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', false);
 
         $guard = $this->createGuard(jwtManager: $jwtManager, request: null)
             ->setToken('valid-token');
@@ -1330,7 +1330,7 @@ class JwtGuardTest extends TestCase
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('decode')->with('first-token')->returns(['sub' => 1]);
         $jwtManager->expects('decode')->with('second-token')->returns(['sub' => 2]);
-        $jwtManager->expects('invalidate')->with('first-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('first-token', false);
 
         $guard = $this->createGuard(provider: $provider, jwtManager: $jwtManager, request: null);
 
@@ -1380,7 +1380,7 @@ class JwtGuardTest extends TestCase
 
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('decode')->with('valid-token')->times(2)->returns(['sub' => 1]);
-        $jwtManager->expects('invalidate')->with('valid-token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('valid-token', false);
 
         $guard = $this->createGuard(provider: $provider, jwtManager: $jwtManager, request: null)
             ->setToken('valid-token');

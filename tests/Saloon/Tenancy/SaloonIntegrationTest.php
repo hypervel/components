@@ -151,7 +151,7 @@ class SaloonIntegrationTest extends TestCase
     {
         Schema::dropIfExists('oauth_accounts');
         Schema::dropIfExists('saloon_account_owners');
-        $this->app->make(CacheFactory::class)->store('saloon-accounts')->flush();
+        $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/saloon-accounts'));
         $this->app->make('files')->deleteDirectory($this->app->storagePath('saloon-exports'));
     }
 

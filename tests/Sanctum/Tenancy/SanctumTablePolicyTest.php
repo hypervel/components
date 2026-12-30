@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sanctum\Tenancy;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -58,7 +57,7 @@ class SanctumTablePolicyTest extends TestCase
             'sanctum.cache' => ['enabled' => true, 'store' => 'file'],
             'cache.stores.file' => [
                 'driver' => 'file',
-                'path' => $app->storagePath('framework/cache/data'),
+                'path' => $app->storagePath('framework/cache/data/sanctum-table-policy'),
             ],
             'queue.connections.tenancy-test' => ['driver' => 'redis', 'retry_after' => 3900],
             'tenancy.data_operations.connection' => 'tenancy-test',
@@ -74,7 +73,7 @@ class SanctumTablePolicyTest extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
-        $this->app->make(CacheFactory::class)->store('file')->flush();
+        $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum-table-policy'));
     }
 
     /**

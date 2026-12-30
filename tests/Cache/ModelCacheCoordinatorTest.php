@@ -12,7 +12,6 @@ use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\Lock;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
@@ -129,7 +128,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null, $envelope);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -452,7 +451,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -480,7 +479,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->returns(false);
 
@@ -510,7 +509,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->with(
+        $repository->expects('tryPut')->with(
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
@@ -561,7 +560,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -603,7 +602,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->with(
+        $repository->expects('tryPut')->with(
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
@@ -639,7 +638,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
 
         try {
@@ -676,7 +675,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('a-very-long-data-key')->returns(null);
         $repository->expects('getStore')->times(2)->returns($store);
-        $repository->expects('forget')->with('a-very-long-data-key')->returns(true);
+        $repository->expects('forget')->with('a-very-long-data-key');
         $store->expects('lock')->times(2)->resolves(
             function (string $name, int $seconds) use (&$lockNames, $fillLock, $invalidateLock): LockContract {
                 $lockNames[] = [$name, $seconds];
@@ -697,7 +696,7 @@ class ModelCacheCoordinatorTest extends TestCase
             300,
             fn (): string => 'uncached',
         ));
-        $this->assertTrue($coordinator->invalidate($repository, 'a-very-long-data-key'));
+        $coordinator->invalidate($repository, 'a-very-long-data-key');
 
         $this->assertSame($lockNames[0][0], $lockNames[1][0]);
         $this->assertSame(10, $lockNames[0][1]);
@@ -833,43 +832,20 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator->fill($missRepository, $this->source, 'key', 300, fn (): string => 'database');
     }
 
-    public function testStackAndFailoverTopologiesAreRejectedThroughDirectAndMemoizedStores(): void
+    public function testStacksAreRejectedThroughDirectAndMemoizedStores(): void
     {
-        $failoverStore = Double::for(FailoverStore::class)->strict();
-        $failoverStore->expects('getRaw')->times(2)->with('key')->returns(null);
-        $failoverStore->expects('getPrefix')->returns('');
+        $repository = new Repository(new StackStore([new ArrayStore]));
+        $coordinator = new ModelCacheCoordinator($this->container);
 
-        $stores = [
-            'stack' => new StackStore([new ArrayStore]),
-            'failover' => $failoverStore,
-        ];
-
-        foreach ($stores as $name => $store) {
-            $repository = new Repository($store);
-
-            foreach ([
-                "direct {$name}" => $repository,
-                "memoized {$name}" => new Repository(new MemoizedStore($name, $repository)),
-            ] as $label => $candidate) {
-                try {
-                    (new ModelCacheCoordinator($this->container))->fill(
-                        $candidate,
-                        $this->source,
-                        'key',
-                        300,
-                        fn (): string => 'database',
-                    );
-                } catch (UnsupportedModelCacheStoreException $exception) {
-                    $this->assertStringContainsString(
-                        'cannot guarantee that cached values and locks use the same backend',
-                        $exception->getMessage(),
-                        $label,
-                    );
-
-                    continue;
-                }
-
-                $this->fail("Expected {$label} to be rejected for coordinated model caching.");
+        foreach ([$repository, new Repository(new MemoizedStore('stack', $repository))] as $candidate) {
+            try {
+                $coordinator->fill($candidate, $this->source, 'key', 300, fn (): string => 'database');
+                $this->fail('Expected the stack to be rejected for coordinated model caching.');
+            } catch (UnsupportedModelCacheStoreException $exception) {
+                $this->assertStringContainsString(
+                    'cannot guarantee that cached values and locks use the same backend',
+                    $exception->getMessage(),
+                );
             }
         }
     }
@@ -880,7 +856,7 @@ class ModelCacheCoordinatorTest extends TestCase
         foreach ([
             new StackStore([new ArrayStore, new ArrayStore]),
             new StackStore([new StackStoreProxy(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
-            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(FailoverStore::class)->strict()])]),
+            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(Store::class)->strict()])]),
         ] as $store) {
             try {
                 $coordinator->invalidate(new Repository($store), 'key');
@@ -901,7 +877,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->never();
 
@@ -995,13 +971,11 @@ class ContendedCoordinatorWorkerArrayStore extends WorkerArrayStore
         $this->operations[] = $operation;
     }
 
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
-        $forgotten = parent::forgetCacheItem($key);
+        parent::forgetCacheItem($key);
 
         $this->operations[] = 'forget';
-
-        return $forgotten;
     }
 }
 

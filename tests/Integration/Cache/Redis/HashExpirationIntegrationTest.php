@@ -78,7 +78,7 @@ class HashExpirationIntegrationTest extends RedisCacheIntegrationTestCase
 
     public function testForeverItemsDoNotSetHashFieldExpiration(): void
     {
-        Cache::tags(['permanent'])->forever('eternal', 'forever value');
+        Cache::tags(['permanent'])->put('eternal', 'forever value', ttl: null);
 
         // Field should exist
         $this->assertTrue($this->anyModeTagHasEntry('permanent', 'eternal'));

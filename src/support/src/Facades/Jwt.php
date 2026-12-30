@@ -16,7 +16,7 @@ namespace Hypervel\Support\Facades;
  * @method static string getDefaultDriver()
  * @method static array<array-key, mixed> getDrivers()
  * @method static bool hasBlacklistEnabled()
- * @method static bool invalidate(string $token, bool $forceForever = false)
+ * @method static void invalidate(string $token, bool $forceForever = false)
  * @method static string refresh(string $token, bool $forceForever = false, bool $resetClaims = false, array<string, mixed> $customClaims = [], int|false|null $ttl = false)
  * @method static \Hypervel\Jwt\JwtManager setContainer(\Hypervel\Contracts\Container\Container $container)
  *

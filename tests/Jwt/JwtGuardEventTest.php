@@ -268,7 +268,7 @@ class JwtGuardEventTest extends TestCase
         $jwtManager = Double::for(ManagerContract::class)->strict();
         $jwtManager->expects('decode')->with('token')->returns(['sub' => 1]);
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('token', false);
 
         $events = $this->dispatcherListeningFor(Logout::class, function (Logout $event) use ($user): bool {
             return $event->guard === 'jwt' && $event->user === $user;
@@ -293,7 +293,7 @@ class JwtGuardEventTest extends TestCase
             ->with('token')
             ->throws(new TokenExpiredException('Token has expired'));
         $jwtManager->expects('hasBlacklistEnabled')->returns(true);
-        $jwtManager->expects('invalidate')->with('token', false)->returns(true);
+        $jwtManager->expects('invalidate')->with('token', false);
 
         $events = $this->dispatcherListeningFor(Logout::class, function (Logout $event): bool {
             return $event->guard === 'jwt' && $event->user === null;

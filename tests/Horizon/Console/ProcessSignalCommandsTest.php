@@ -65,7 +65,9 @@ class ProcessSignalCommandsTest extends TestCase
             ->assertExitCode(0);
     }
 
-    public function testFailedTerminationStillSignalsRemainingLocalMastersAndRestartsWorkers(): void
+    #[TestWith([[], SIGTERM])]
+    #[TestWith([['--wait' => true], SIGQUIT])]
+    public function testFailedTerminationStillSignalsRemainingLocalMastersAndRestartsWorkers(array $options, int $signal): void
     {
         $host = MasterSupervisor::basename();
         $masters = Double::for(MasterSupervisorRepository::class)->strict();
@@ -76,14 +78,15 @@ class ProcessSignalCommandsTest extends TestCase
         ]);
         $this->app->instance(MasterSupervisorRepository::class, $masters);
 
-        $this->artisan('horizon:terminate')
+        $this->artisan('horizon:terminate', $options)
+            ->assertOutputContains('Sending signal ' . $signal)
             ->assertOutputMissing('2147483645')
             ->assertOutputContains('FAIL')
             ->assertOutputContains('2147483646')
             ->assertOutputContains('2147483647')
             ->assertExitCode(1);
 
-        $this->assertIsInt(cache(Queue::protocol()->restartSignalKey));
+        $this->assertIsInt($this->app->make('cache')->store()->get(Queue::protocol()->restartSignalKey));
     }
 
     #[TestWith(['horizon:pause-supervisor'])]

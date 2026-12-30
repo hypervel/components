@@ -9,7 +9,6 @@ use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\DatabaseStore;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\ModelCacheStoreValidator;
@@ -18,7 +17,6 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StorageStore;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\TaggedCache;
 use Hypervel\Container\Container;
@@ -411,8 +409,6 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         yield 'Array' => [ArrayStore::class];
         yield 'Null' => [NullStore::class];
         yield 'Session' => [SessionStore::class];
-        yield 'Failover' => [FailoverStore::class];
-        yield 'Storage' => [StorageStore::class];
         yield 'Stack' => [StackStore::class];
     }
 

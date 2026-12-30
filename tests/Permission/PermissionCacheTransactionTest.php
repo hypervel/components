@@ -218,7 +218,7 @@ class PermissionCacheTransactionTest extends TestCase
             $registrar,
             $tokenCacheKey,
         ): void {
-            $this->assertTrue($registrar->forgetCachedPermissions());
+            $registrar->forgetCachedPermissions();
             $this->assertSame($catalogPayload, $cache->get($catalogCacheKey));
             $this->assertSame($assignmentToken, $cache->get($tokenCacheKey));
         });
@@ -250,7 +250,7 @@ class PermissionCacheTransactionTest extends TestCase
                 'name' => 'uncommitted-reset-role',
                 'guard_name' => 'web',
             ]);
-            $this->assertTrue($registrar->forgetCachedPermissions());
+            $registrar->forgetCachedPermissions();
             $this->assertTrue($registrar->getRoles()->contains('name', 'uncommitted-reset-role'));
             $this->assertSame($catalogPayload, $cache->get($catalogCacheKey));
             $this->assertSame($assignmentToken, $cache->get($tokenCacheKey));
@@ -290,7 +290,7 @@ class PermissionCacheTransactionTest extends TestCase
             $connection->beginTransaction();
 
             try {
-                $this->assertTrue($registrar->forgetCachedPermissions());
+                $registrar->forgetCachedPermissions();
             } finally {
                 $connection->rollBack();
             }
@@ -1057,11 +1057,11 @@ class CountingPermissionCacheCoordinator extends ModelCacheCoordinator
     /**
      * Count an exact cache invalidation.
      */
-    public function invalidate(CacheRepository $cache, string $key): bool
+    public function invalidate(CacheRepository $cache, string $key): void
     {
         ++$this->invalidationCount;
 
-        return parent::invalidate($cache, $key);
+        parent::invalidate($cache, $key);
     }
 }
 

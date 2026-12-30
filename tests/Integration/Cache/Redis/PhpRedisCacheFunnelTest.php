@@ -176,7 +176,7 @@ class PhpRedisCacheFunnelTest extends TestCase
     protected function assertFunnelAcquiresAndReleases(): void
     {
         $repository = Cache::store('redis');
-        $repository->lock('{test}1')->forceRelease();
+        $repository->lock('_funnel:t:{test}:1')->forceRelease();
 
         $first = $repository->funnel('{test}')
             ->limit(1)
@@ -207,6 +207,6 @@ class PhpRedisCacheFunnelTest extends TestCase
             $lease->release();
         }
 
-        $repository->lock('{test}1')->forceRelease();
+        $repository->lock('_funnel:t:{test}:1')->forceRelease();
     }
 }

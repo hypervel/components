@@ -58,7 +58,7 @@ class RelationConnectionsTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('passport-relations')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-relations'));
         } finally {
             parent::tearDown();
         }

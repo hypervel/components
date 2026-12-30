@@ -18,6 +18,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function pack;
 
@@ -93,7 +94,7 @@ class DatabaseEloquentAsVectorCastTest extends TestCase
         $this->useGrammar(PostgresGrammar::class);
 
         $model = new AsVectorTestModel;
-        $model->embedding = new Collection([0.5, -1.25, 3.75]);
+        $model->embedding = new Collection([1 => 0.5, '-1.25', 3.75]);
 
         $this->assertSame('[0.5,-1.25,3.75]', $model->getAttributes()['embedding']);
         $this->assertSame([0.5, -1.25, 3.75], $model->embedding);
@@ -128,6 +129,19 @@ class DatabaseEloquentAsVectorCastTest extends TestCase
 
         $model = new AsVectorTestModel;
         $model->embedding = 'not a vector';
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['broken'])]
+    public function testSetRejectsNonNumericCoordinates(?string $coordinate): void
+    {
+        $this->useGrammar(PostgresGrammar::class);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('numeric coordinates');
+
+        $model = new AsVectorTestModel;
+        $model->embedding = [0.5, $coordinate];
     }
 
     public function testVectorCanBeReadBackBeforeSavingOnMariaDb(): void

@@ -14,6 +14,7 @@ use Hypervel\Horizon\Events\SupervisorLooped;
 use Hypervel\Horizon\Events\WorkerProcessRestarting;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\PhpBinary;
+use Hypervel\Horizon\ProcessPool;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Horizon\SupervisorCommands\Scale;
 use Hypervel\Horizon\SupervisorOptions;
@@ -32,6 +33,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
@@ -238,8 +240,11 @@ class SupervisorTest extends IntegrationTestCase
 
     // A missing registration lets the signal's default action end the process, so run it apart from the suite.
     #[RunInSeparateProcess]
-    public function testProcessSignalsControlTheSupervisorThroughItsRegisteredHandlers(): void
+    #[TestWith([SIGTERM, false])]
+    #[TestWith([SIGQUIT, true])]
+    public function testProcessSignalsControlTheSupervisorThroughItsRegisteredHandlers(int $signal, bool $wait): void
     {
+        config(['horizon.fast_termination' => true]);
         $supervisor = new class($this->supervisorOptions()) extends Supervisor {
             public function listen(): void
             {
@@ -284,7 +289,12 @@ class SupervisorTest extends IntegrationTestCase
             $this->assertTrue($supervisor->working);
             $this->assertNull($supervisor->exitStatus());
 
-            $supervisor->deliver(SIGTERM);
+            $pool = Double::for(ProcessPool::class)->strict();
+            $pool->expects('scale')->with(0);
+            $pool->expects('runningProcesses')->times($wait ? 1 : 0)->returns(collect());
+            $supervisor->processPools = collect([$pool]);
+
+            $supervisor->deliver($signal);
             $this->assertFalse($supervisor->working);
             $this->assertSame(0, $supervisor->exitStatus());
         } finally {

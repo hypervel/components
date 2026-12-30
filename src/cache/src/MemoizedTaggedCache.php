@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
+use BadMethodCallException;
 use DateInterval;
 use DateTimeInterface;
 use UnitEnum;
 
 use function array_key_exists;
 use function Hypervel\Support\enum_value;
-use function is_array;
 use function is_null;
 
 /**
@@ -48,7 +48,6 @@ class MemoizedTaggedCache extends TaggedCache
         parent::__construct($taggedCache->getStore(), $taggedCache->getTags());
 
         $this->config = ['store' => $taggedCache->getName()];
-        $this->default = $taggedCache->getDefaultCacheTime();
 
         if (! is_null($taggedCache->getEventDispatcher())) {
             $this->setEventDispatcher($taggedCache->getEventDispatcher());
@@ -84,11 +83,16 @@ class MemoizedTaggedCache extends TaggedCache
      */
     public function manyRaw(array $keys): array
     {
+        if ($keys === []) {
+            return $this->taggedCache->manyRaw([]);
+        }
+
+        $prefix = $this->store->getPrefix();
         [$memoized, $missing] = [[], []];
 
         foreach ($keys as $key) {
             $stringKey = (string) $key;
-            $prefixedKey = $this->prefix($stringKey);
+            $prefixedKey = $prefix . $stringKey;
 
             if (array_key_exists($prefixedKey, $this->cache)) {
                 $memoized[$stringKey] = $this->cache[$prefixedKey];
@@ -103,7 +107,7 @@ class MemoizedTaggedCache extends TaggedCache
             $retrieved = $this->taggedCache->manyRaw($missing);
 
             foreach ($retrieved as $key => $value) {
-                $this->cache[$this->prefix((string) $key)] = $value;
+                $this->cache[$prefix . $key] = $value;
             }
         }
 
@@ -120,35 +124,41 @@ class MemoizedTaggedCache extends TaggedCache
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(array|UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
-        if (is_array($key)) {
-            return $this->putMany($key, $value);
-        }
-
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
         $this->forgetMemoized($key);
 
-        return $this->taggedCache->put($key, $value, $ttl);
+        return $this->taggedCache->tryPut($key, $value, $ttl);
     }
 
     /**
      * Store multiple items in the cache for a given number of seconds.
      */
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
-        foreach ($values as $key => $value) {
-            $this->forgetMemoized((string) $key);
+        if ($values === []) {
+            return true;
         }
 
-        return $this->taggedCache->putMany($values, $ttl);
+        if ($this->taggedCache instanceof AnyModeTaggedCache) {
+            $this->memoizedStore->forgetMemoizedKeys($values);
+        } else {
+            $prefix = $this->store->getPrefix();
+
+            foreach ($values as $key => $value) {
+                unset($this->cache[$prefix . $key]);
+            }
+        }
+
+        return $this->taggedCache->tryPutMany($values, $ttl);
     }
 
     /**
      * Store an item in the cache if the key does not exist.
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
@@ -182,49 +192,43 @@ class MemoizedTaggedCache extends TaggedCache
     }
 
     /**
-     * Store an item in the cache indefinitely.
-     */
-    public function forever(UnitEnum|string $key, mixed $value): bool
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        $this->forgetMemoized($key);
-
-        return $this->taggedCache->forever($key, $value);
-    }
-
-    /**
      * Adjust the expiration time of a cached item.
      */
     public function touch(UnitEnum|string $key, DateInterval|DateTimeInterface|int $ttl): bool
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
-        $this->forgetMemoized($key);
+        if (! $this->taggedCache instanceof AnyModeTaggedCache) {
+            $this->forgetMemoized($key);
+        }
 
         return $this->taggedCache->touch($key, $ttl);
     }
 
-    /**
-     * Remove an item from the cache.
-     */
-    public function forget(array|UnitEnum|string $key): bool
+    public function forgetMany(iterable $keys): void
     {
-        if (is_array($key)) {
-            return $this->deleteMultiple($key);
+        if ($this->taggedCache instanceof AnyModeTaggedCache) {
+            throw new BadMethodCallException('Use Cache::forgetMany() with the full keys, or flush() to remove all tagged items.');
         }
 
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
+        parent::forgetMany($keys);
+    }
+
+    public function tryForget(string $key): bool
+    {
+        if ($this->taggedCache instanceof AnyModeTaggedCache) {
+            throw new BadMethodCallException('Cannot forget items via tags in any mode. Use Cache::forget() with the full key.');
+        }
 
         $this->forgetMemoized($key);
 
-        return $this->taggedCache->forget($key);
+        return $this->taggedCache->tryForget($key);
     }
 
     /**
      * Remove all items from the cache.
      */
-    public function flush(): bool
+    public function tryFlush(): bool
     {
         // A clone isn't registered with the memoized store, so the store-level
         // flushes below don't reach its own memoized values.
@@ -236,7 +240,7 @@ class MemoizedTaggedCache extends TaggedCache
             $this->memoizedStore->flushTagged();
         }
 
-        return $this->taggedCache->flush();
+        return $this->taggedCache->tryFlush();
     }
 
     /**
@@ -316,7 +320,7 @@ class MemoizedTaggedCache extends TaggedCache
     public function __call(string $method, array $parameters): mixed
     {
         if (static::hasMacro($method)) {
-            return $this->macroCall($method, $parameters);
+            return parent::__call($method, $parameters);
         }
 
         return $this->taggedCache->{$method}(...$parameters);

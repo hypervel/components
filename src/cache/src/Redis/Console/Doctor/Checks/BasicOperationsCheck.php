@@ -71,10 +71,10 @@ final class BasicOperationsCheck implements CheckInterface
         );
 
         // RememberForever
-        $value = $context->cache->rememberForever($context->prefixed('basic:forever'), fn (): string => 'permanent');
+        $value = $context->cache->remember($context->prefixed('basic:forever'), null, fn (): string => 'permanent');
         $result->assert(
             $value === 'permanent',
-            'rememberForever() stores without expiration'
+            'remember() with a null TTL stores without expiration'
         );
 
         return $result;

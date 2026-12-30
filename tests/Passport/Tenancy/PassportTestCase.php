@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Passport\Tenancy;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
@@ -52,7 +51,7 @@ abstract class PassportTestCase extends TestCase
             'passport.public_key' => $keys['public'],
             'cache.stores.file' => [
                 'driver' => 'file',
-                'path' => $app->storagePath('framework/cache/data'),
+                'path' => $app->storagePath('framework/cache/data/passport-tenancy'),
             ],
         ]);
     }
@@ -85,7 +84,7 @@ abstract class PassportTestCase extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
-        $this->app->make(CacheFactory::class)->store('file')->flush();
+        $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-tenancy'));
     }
 
     /**

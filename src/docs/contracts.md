@@ -99,7 +99,7 @@ This table provides a quick reference to common Hypervel contracts and their equ
 | [Hypervel\Contracts\Cache\Lock](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/Lock.php) | &nbsp; |
 | [Hypervel\Contracts\Cache\LockProvider](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/LockProvider.php) | &nbsp; |
 | [Hypervel\Contracts\Cache\RefreshableLock](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/RefreshableLock.php) | &nbsp; |
-| [Hypervel\Contracts\Cache\Repository](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/Repository.php) | `Cache::driver()` |
+| [Hypervel\Contracts\Cache\Repository](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/Repository.php) | `Cache::store()` |
 | [Hypervel\Contracts\Cache\Store](https://github.com/hypervel/contracts/blob/{{version}}/src/Cache/Store.php) | &nbsp; |
 | [Hypervel\Contracts\Concurrency\Driver](https://github.com/hypervel/contracts/blob/{{version}}/src/Concurrency/Driver.php) | `Concurrency` |
 | [Hypervel\Contracts\Config\Repository](https://github.com/hypervel/contracts/blob/{{version}}/src/Config/Repository.php) | `Config` |

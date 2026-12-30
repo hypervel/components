@@ -173,9 +173,8 @@ class CacheTest extends TestCase
 
         $firstToken = $registrar->modelAssignmentCacheToken();
 
-        $this->assertTrue($registrar->forgetCachedPermissions());
-        // The database store's forget() reports success even when the key is already gone.
-        $this->assertSame($this->usesDatabaseCacheStore(), $registrar->forgetCachedPermissions());
+        $registrar->forgetCachedPermissions();
+        $registrar->forgetCachedPermissions();
 
         $this->assertMatchesRegularExpression('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/', $firstToken);
         $this->assertNotSame($firstToken, $registrar->modelAssignmentCacheToken());

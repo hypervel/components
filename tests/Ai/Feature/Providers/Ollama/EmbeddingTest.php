@@ -16,6 +16,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use RuntimeException;
 
+use function array_fill;
 use function array_key_exists;
 use function json_decode;
 use function str_ends_with;
@@ -164,11 +165,27 @@ class EmbeddingTest extends TestCase
         });
     }
 
+    public function testAnotherModelUsesItsNativeSizeEvenWhenTheDefaultHasConfiguredDimensions(): void
+    {
+        config([
+            'ai.caching.embeddings.store' => 'array',
+            'ai.providers.ollama.models.embeddings.dimensions' => 1024,
+        ]);
+        Http::fake(['*' => $this->fakeOllamaEmbeddingsResponse()]);
+
+        Embeddings::for(['Hello'])->cache()->generate(provider: 'ollama', model: 'qwen3-embedding:0.6b');
+
+        Http::assertSent(fn (Request $request): bool => ! array_key_exists('dimensions', json_decode($request->body(), true)));
+    }
+
     public function testEmbeddingsRequestSendsTheConfiguredDimensions(): void
     {
-        config(['ai.providers.ollama.models.embeddings.dimensions' => 1024]);
+        config([
+            'ai.providers.ollama.models.embeddings.default' => 'qwen3-embedding:0.6b',
+            'ai.providers.ollama.models.embeddings.dimensions' => 1024,
+        ]);
 
-        Http::fake(['*' => $this->fakeOllamaEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeOllamaEmbeddingsResponse(1024)]);
 
         Embeddings::for(['Hello'])->generate(provider: 'ollama', model: 'qwen3-embedding:0.6b');
 
@@ -177,7 +194,7 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsRequestSendsExplicitDimensions(): void
     {
-        Http::fake(['*' => $this->fakeOllamaEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeOllamaEmbeddingsResponse(512)]);
 
         Embeddings::for(['Hello'])->dimensions(512)->generate(provider: 'ollama', model: 'nomic-embed-text');
 
@@ -211,13 +228,11 @@ class EmbeddingTest extends TestCase
     /**
      * Create an embeddings response.
      */
-    protected function fakeOllamaEmbeddingsResponse(): PromiseInterface
+    protected function fakeOllamaEmbeddingsResponse(int $dimensions = 3): PromiseInterface
     {
         return Http::response([
             'model' => 'nomic-embed-text',
-            'embeddings' => [
-                [0.1, 0.2, 0.3],
-            ],
+            'embeddings' => [array_fill(0, $dimensions, 0.1)],
             'prompt_eval_count' => 10,
         ]);
     }

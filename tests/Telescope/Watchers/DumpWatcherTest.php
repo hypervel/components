@@ -46,7 +46,7 @@ class DumpWatcherTest extends FeatureTestCase
 
     public function testInactiveDumpWatcherDelegatesWithLabel(): void
     {
-        cache()->forget('telescope:dump-watcher');
+        $this->app->make(CacheFactory::class)->store()->forget('telescope:dump-watcher');
         $delegated = [];
         $this->installWatcher(
             $this->app->make(CacheFactory::class),

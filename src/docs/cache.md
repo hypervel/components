@@ -8,7 +8,6 @@
     - [Swoole Table Cache](#swoole-table-cache)
     - [Building Cache Stacks](#building-cache-stacks)
     - [Session Cache](#session-cache)
-    - [Cache Failover](#cache-failover)
 - [Cache Usage](#cache-usage)
     - [Obtaining a Cache Instance](#obtaining-a-cache-instance)
     - [Retrieving Items From the Cache](#retrieving-items-from-the-cache)
@@ -16,7 +15,6 @@
     - [Extending Item Lifetime](#extending-item-lifetime)
     - [Removing Items From the Cache](#removing-items-from-the-cache)
     - [Cache Memoization](#cache-memoization)
-    - [The Cache Helper](#the-cache-helper)
 - [Cache Tags](#cache-tags)
     - [Redis Tag Modes](#redis-tag-modes)
     - [All Tag Mode](#all-tag-mode)
@@ -44,12 +42,12 @@ Some of the data retrieval or processing tasks performed by your application cou
 Thankfully, Hypervel provides an expressive, unified API for various cache backends, allowing you to take advantage of their blazing fast data retrieval and speed up your web application.
 
 > [!NOTE]
-> Non-tagged Hypervel Redis cache keys and atomic lock keys can be shared with Laravel applications using the same Redis connection, cache prefix, and serialization settings. To share cached `false` values or arrays whose only key is `__hypervel_cache_native_value`, configure both applications with `Redis::SERIALIZER_NONE`. Tagged-cache storage is Hypervel-specific and is not interchangeable with Laravel's tagged caches because Hypervel uses separate `_all` and `_any` tag namespaces to support its Redis tag modes.
+> Redis reserves `_lock:` after the cache prefix for locks, and `_all:` and `_any:` for cache tags. Keep application keys outside these namespaces. Clients sharing cache values need matching prefixes and serialization settings. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, configure `Redis::SERIALIZER_NONE` on both sides.
 
 <a name="configuration"></a>
 ## Configuration
 
-Your application's cache configuration file is located at `config/cache.php`. In this file, you may specify which cache store you would like to be used by default throughout your application. Hypervel supports Redis, relational databases, local files, filesystem disks, Swoole tables, session storage, cache stacks, failover stores, and the `array`, `worker-array`, and `null` stores that are convenient for automated tests and in-memory cache data.
+Choose the default store in `config/cache.php`. Hypervel supports Redis, relational databases, local files, Swoole tables, sessions, cache stacks, `array`, `worker-array` and `null`. Configure replication and failover within the backing service so all clients share the same data and locks.
 
 The cache configuration file also contains a variety of other options that you may review. By default, Hypervel is configured to use the `database` cache driver, which stores serialized cache values in your application's database.
 
@@ -117,7 +115,7 @@ public function boot(): void
 
 The resolver is evaluated after all providers have run their `boot` methods. Configure any values it reads, such as model classes, in `boot` as well. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
 
-The policy applies to serializing array and worker-array stores, database, file, storage, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
+The policy applies to serializing array and worker-array stores, database, file, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
 
 When a denied root object is read, PHP returns an `__PHP_Incomplete_Class`. Nested denied objects follow normal PHP behavior: using the object directly raises an error containing `The script tried to` and names the denied class. Eloquent's `toArray` and `toJson` omit an incomplete relation instead of returning it as `null`. Add the named class to the configured array or a boot-time resolver. If the class was removed from the application, clear the stale cache entry instead.
 
@@ -149,7 +147,12 @@ php artisan make:cache-table
 php artisan migrate
 ```
 
-The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack and failover layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+Keys, lock names and owners are case-sensitive and preserve trailing spaces. Include the store prefix when sizing keys and lock names.
+
+- MySQL and MariaDB allow 1,020 bytes per identifier and 16,777,215 bytes per serialized value. Oversized writes throw `InvalidArgumentException`, even with strict SQL mode off.
+- PostgreSQL stores identifiers as text. Keys and lock names must fit a primary index entry. Use a fixed-length digest for long inputs such as full URLs.
+
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
 
 <a name="redis"></a>
 #### Redis
@@ -179,19 +182,6 @@ php artisan cache:redis-doctor
 
 Cache operations, locks, and funnels need replies from Redis as they run, so they cannot use a Redis connection while it is queuing a pipeline or transaction. Calling them inside a `pipeline` or `transaction` callback on the connection they use throws a `LogicException`, so make those calls before or after the pipeline.
 
-<a name="storage"></a>
-#### Storage
-
-The `storage` cache driver allows you to store cached values on any of your application's configured [filesystem disks](/docs/{{version}}/filesystem). This can be useful when you want to use an existing disk, such as an S3 disk, as a key / value cache store:
-
-```php
-'storage' => [
-    'driver' => 'storage',
-    'disk' => env('CACHE_STORAGE_DISK'),
-    'path' => env('CACHE_STORAGE_PATH', 'framework/cache/data'),
-],
-```
-
 <a name="swoole-table-cache"></a>
 ### Swoole Table Cache
 
@@ -199,7 +189,7 @@ The `swoole` cache driver stores cache values in a Swoole table. This can be use
 
 Resolving a Swoole cache store, directly or inside a stack, leaves its table unallocated in a standalone command until the store needs it. Servers allocate their configured tables before forking workers.
 
-Swoole tables are bounded by their configured row count and column size. Hypervel's Swoole cache store supports `lru`, `lfu`, `ttl`, and `noeviction` eviction policies, as well as a memory-limit buffer and eviction proportion:
+Swoole tables have a fixed row count and column size. Configure how the store frees space when it approaches capacity.
 
 ```php
 use Hypervel\Cache\SwooleStore;
@@ -215,7 +205,9 @@ use Hypervel\Cache\SwooleStore;
 ],
 ```
 
-The available eviction policy constants are `EVICTION_POLICY_LRU`, `EVICTION_POLICY_LFU`, `EVICTION_POLICY_TTL`, and `EVICTION_POLICY_NOEVICTION`.
+`EVICTION_POLICY_LRU` evicts the least recently used entries first. Reads, successful writes and counter changes update recency. `EVICTION_POLICY_NOEVICTION` removes only expired entries and skips recency tracking.
+
+With either policy, writing a new key throws if the table has no room for another row. Size the table for bursts between eviction passes.
 
 The `eviction_interval` option controls how often stale records are pruned and memory-pressure eviction runs. The `interval_refresh_interval` option controls how often registered interval caches are checked and refreshed by the first Swoole worker.
 
@@ -272,7 +264,7 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 
 This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
 
-When retrieving data, if there is a cache hit in the `swoole` layer, the data will be returned immediately and the Redis cache will not be queried. If there is a cache miss in the `swoole` layer, the stack driver will check the Redis layer. If Redis contains the value, the value will be returned and backfilled into the Swoole layer for future requests.
+Reads stop at the first hit and copy it to the layers that missed. If it expires before a copy, the read still returns that value and leaves the destination untouched. A concurrent update can race a live copy and leave stale data indefinitely for permanent entries without a layer TTL.
 
 If a later layer rejects a write or throws an exception, Hypervel removes the value from the earlier layers that were already written. A failed backfill does not hide a valid value from a lower layer. However, exceptions raised while backfilling are still thrown so configuration and service failures remain visible.
 
@@ -281,50 +273,12 @@ Locks and lock-backed helpers, such as `Cache::lock`, `Cache::funnel`, and `Cach
 > [!WARNING]
 > Each application server has its own Swoole table. When one server updates or forgets a key, another server can keep serving its local copy until it expires. Keep the local layer's `ttl` short enough for the data you cache. In the example above, another server can serve its existing copy for up to three seconds. Without a layer cap, the item's full lifetime applies.
 
-`Cache::flexible()` rechecks its refresh marker against the bottom layer after acquiring the lock so a stale local marker does not trigger a duplicate refresh.
+`staleWhileRevalidate()` checks the bottom layer before refreshing a stale local entry.
 
 <a name="session-cache"></a>
 ### Session Cache
 
-The `session` cache driver stores cache values inside the active session store. This is useful for per-user scratch data that should live with the user's session:
-
-```php
-'session' => [
-    'driver' => 'session',
-    'key' => env('SESSION_CACHE_KEY', '_cache'),
-],
-```
-
-Session cache values use the serialization strategy configured for the session. With the default `json` strategy, cached PHP objects do not retain their type or value across requests, so this store does not provide PSR-16's exact-value guarantee for objects. If your application needs to cache PHP objects in the session, set the `serialization` option in `config/session.php` to `php` and review the [security considerations](/docs/{{version}}/session#configuration).
-
-<a name="cache-failover"></a>
-### Cache Failover
-
-The `failover` driver retries cache data operations on another store when a store fails. [Atomic locks](#atomic-locks) always use one store.
-
-To configure a failover cache store, specify the `failover` driver and provide an array of store names to attempt in order. By default, Hypervel includes an example failover configuration in your application's `config/cache.php` configuration file:
-
-```php
-'failover' => [
-    'driver' => 'failover',
-    'stores' => [
-        'database',
-        'array',
-    ],
-],
-```
-
-Once you have configured a store that uses the `failover` driver, you will need to set the failover store as your default cache store in your application's `.env` file to make use of the failover functionality:
-
-```ini
-CACHE_STORE=failover
-```
-
-When a cache store operation fails and failover is activated, Hypervel will dispatch the `Hypervel\Cache\Events\CacheFailedOver` event, allowing you to report or log that a cache store has failed. Its `storeName` identifies the failed backing store, while `failoverStoreName` identifies the configured failover store when available.
-
-Reads, writes and increments stop at the first store that returns without throwing. `forget`, `flush` and flushing [cache tags](#cache-tags) try every store to prevent stale values from reappearing. A partial failure returns `false`. If every store throws, the last exception propagates.
-
-A data read can use a different store from the lock protecting it. Use a single store when both must share a backend.
+Use `$cache->store('session')` on the injected cache factory for short-lived values scoped to one browser session. [Session caching](/docs/{{version}}/session#session-cache) shares the session’s storage and serialization settings.
 
 <a name="cache-usage"></a>
 ## Cache Usage
@@ -405,6 +359,19 @@ Cache::put(CacheKey::Visits, 10, 600);
 $visits = Cache::get(CacheKey::Visits);
 ```
 
+<a name="reading-and-writing-batches"></a>
+#### Reading and Writing Batches
+
+For several keys, use `getMany()` and `putMany()` on an injected `Hypervel\Contracts\Cache\Repository`. This lets drivers with native batch support avoid a round trip per key.
+
+```php
+$cache->putMany(['stock:7' => 12, 'stock:9' => 4], 60);
+$stock = $cache->getMany(['stock:7', 'stock:9', 'stock:11'], default: 0);
+// ['stock:7' => 12, 'stock:9' => 4, 'stock:11' => 0]
+```
+
+`getMany()` reads each distinct key from the iterable's values once and returns a keyed array in first-seen order. Missing and null values use the default, which is `null` when omitted.
+
 <a name="retrieving-typed-values"></a>
 #### Retrieving Typed Values
 
@@ -418,7 +385,7 @@ $active = Cache::boolean('user:active', false);
 $settings = Cache::array('user:settings', []);
 ```
 
-Like `get`, these methods accept a default value or a closure that returns the default when the item is missing. An `InvalidArgumentException` is thrown if the retrieved value has an incompatible type, or if the item is missing and no suitable default is provided. The `integer` and `float` methods also accept numeric strings that represent valid integer or float values, respectively.
+Supply a default or a closure for a miss. An incompatible value or a miss without a suitable default throws `InvalidArgumentException`. `integer()` and `float()` accept numeric strings of the requested type and reject booleans.
 
 <a name="determining-item-existence"></a>
 #### Determining Item Existence
@@ -453,7 +420,9 @@ Cache::decrement('key');
 Cache::decrement('key', $amount);
 ```
 
-If the item does not exist or has expired, these methods start from zero and store the new value indefinitely.
+Missing and expired counters start at zero and get the same lifetime as a `ttl: null` write. Updates preserve the deadline. Use integers or their exact decimal strings, such as `'0'` or `'-12'`. Invalid values, overflow and decrementing by `PHP_INT_MIN` return `false` without changing the counter. Check with `=== false` because zero is a valid result.
+
+Stacks read the bottom layer before changing a counter or its expiry. Updates across layers are not atomic. Use a single atomic store such as Redis for shared counters.
 
 When using a Redis cache store, atomic counters require disabling both PhpRedis serialization and compression or enabling the PhpRedis 6.2+ `pack_ignore_numbers` option. See the [PhpRedis serialization documentation](/docs/{{version}}/redis#phpredis-serialization) for configuration details.
 
@@ -468,7 +437,7 @@ $value = Cache::remember('users', $seconds, function () {
 });
 ```
 
-If the item does not exist in the cache, the closure passed to the `remember` method will be executed and its result will be placed in the cache.
+Pass a TTL closure to `remember()`, `rememberWithWarmth()` or [`rememberNullable()`](#negative-caching) to set expiry from the loader result. Cache hits skip the closure. Only `rememberNullable()` passes it a null result.
 
 If you need to know whether the item was retrieved from the cache instead of by executing the given closure, you may use the `rememberWithWarmth` method. This method returns an array containing the cached value and a boolean indicating whether the item was "warm", meaning it was retrieved from the cache and not resolved from the closure:
 
@@ -478,60 +447,54 @@ If you need to know whether the item was retrieved from the cache instead of by 
 });
 ```
 
-You may use the `rememberForever` method to retrieve an item from the cache or store it forever if it does not exist:
-
-```php
-$value = Cache::rememberForever('users', function () {
-    return DB::table('users')->get();
-});
-```
+Pass `null` as the lifetime to `remember()` or `rememberNullable()` to keep a result without an expiry. If the store refuses a fill, the caller still receives the loaded value. Store exceptions propagate.
 
 <a name="negative-caching"></a>
 #### Negative Caching
 
-Sometimes `null` is a real result that you want to cache. For example, you may look up a user, a feature flag, or an external resource and determine that nothing exists. Caching that "not found" result can prevent repeated database queries or API calls for the same missing data. This is often referred to as *negative caching*.
+When a loader returns `null`, `remember()`, `rememberWithWarmth()` and `staleWhileRevalidate()` skip the write. The next lookup runs the loader again.
 
-By default, the `remember` family does not cache `null` values. If the closure returns `null`, the value will be treated as a cache miss and the closure will run again on the next call.
+To cache a missing result, use `rememberNullable()` or `staleWhileRevalidateNullable()`. All `remember` methods count a cached null as a hit. Both refresh methods serve a fresh cached null from `staleWhileRevalidateNullable()` without calling the loader. `get()` returns the default and `has()` returns false.
 
-If you would like to cache `null` results, you may use the `rememberNullable`, `rememberForeverNullable`, and `flexibleNullable` methods:
+Give missing results a shorter lifetime so new records appear sooner. Here `$cache` is an injected `Hypervel\Contracts\Cache\Repository`.
 
 ```php
-$value = Cache::rememberNullable('users:'.$id, 300, function () use ($id) {
-    return User::find($id);
-});
-
-$value = Cache::rememberForeverNullable('settings:'.$key, function () use ($key) {
-    return Settings::get($key);
-});
-
-$value = Cache::flexibleNullable('users:'.$id, [5, 10], function () use ($id) {
-    return User::find($id);
-});
+$name = $cache->rememberNullable(
+    key: "catalog:product:{$id}:name",
+    ttl: fn (?string $name): int => $name === null ? 30 : 3600,
+    callback: fn (): ?string => $catalog->productName($id),
+);
 ```
-
-If the closure returns a real value, it will be cached as usual. If the closure returns `null`, Hypervel will cache that result and return `null` on subsequent calls until the cache entry expires or is cleared.
-
-The `searNullable` method is also available as an alias of `rememberForeverNullable`.
 
 <a name="swr"></a>
 #### Stale While Revalidate
 
-When using the `Cache::remember` method, some users may experience slow response times if the cached value has expired. For certain types of data, it can be useful to allow partially stale data to be served while the cached value is recalculated in the background, preventing some users from experiencing slow response times while cached values are calculated. This is often referred to as the "stale-while-revalidate" pattern, and the `Cache::flexible` method provides an implementation of this pattern.
-
-The flexible method accepts an array that specifies how long the cached value is considered "fresh" and when it becomes "stale". The first value in the array represents the number of seconds the cache is considered fresh, while the second value defines how long it can be served as stale data before recalculation is necessary.
-
-If a request is made within the fresh period (before the first value), the cache is returned immediately without recalculation. If a request is made during the stale period (between the two values), the stale value is served to the user, and a [deferred function](/docs/{{version}}/helpers#deferred-functions) is registered to refresh the cached value after the response is sent to the user. If a request is made after the second value, the cache is considered expired, and the value is recalculated immediately, which may result in a slower response for the user:
+Use `staleWhileRevalidate()` when a slightly outdated result is acceptable. Inject `Hypervel\Contracts\Cache\Repository` as `$cache`. Use a store with locks and a key dedicated to this operation.
 
 ```php
-$value = Cache::flexible('users', [5, 10], function () {
-    return DB::table('users')->get();
-});
+$summary = $cache->staleWhileRevalidate(
+    key: 'catalog:summary',
+    freshFor: 30,
+    expireAfter: 120,
+    lockFor: 15,
+    callback: fn () => $catalog->summary(),
+);
 ```
+
+| Seconds since storage | Result |
+| --- | --- |
+| Under 30 | Return the cached value. |
+| 30 to under 120 | Return the cached value and [defer](/docs/{{version}}/helpers#deferred-functions) one refresh per entry in this request or job. |
+| 120 or more, or a miss | Run the loader immediately. Concurrent misses can run it more than once. |
+
+`expireAfter` includes the fresh period. Require `0 <= freshFor < expireAfter`. Set `lockFor` longer than the longest refresh in seconds. A crashed worker releases its claim when the lease expires. Set `alwaysDefer: true` to request refresh even when the operation fails.
+
+The refresh reads the full entry again under the lock. It skips a deleted or replaced entry. Invalidating during the loader cannot stop its write. A `null` result clears the stale entry unless you use `staleWhileRevalidateNullable()`. Any-mode tagged reads are unsupported.
 
 <a name="retrieve-delete"></a>
 #### Retrieve and Delete
 
-If you need to retrieve an item from the cache and then delete the item, you may use the `pull` method. Like the `get` method, `null` will be returned if the item does not exist in the cache:
+`pull()` reads and deletes in separate steps. Concurrent callers can read the same value. On a miss or cached null it returns the default, calling a default closure after deletion so a replacement survives.
 
 ```php
 $value = Cache::pull('key');
@@ -542,28 +505,19 @@ $value = Cache::pull('key', 'default');
 <a name="storing-items-in-the-cache"></a>
 ### Storing Items in the Cache
 
-You may use the `put` method on the `Cache` facade to store items in the cache:
+Inject `Hypervel\Contracts\Cache\Repository` for the default store. Give each write a lifetime in seconds, a `DateInterval`, a deadline or `null` for no expiry. Eviction can still remove a permanent entry.
 
 ```php
-Cache::put('key', 'value', $seconds = 10);
+$cache->put('report:7', $report, ttl: 600);
+$cache->put('import:cursor', $cursor, ttl: null);
 ```
 
-If the storage time is not passed to the `put` method, the item will be stored indefinitely:
-
-```php
-Cache::put('key', 'value');
-```
-
-Instead of passing the number of seconds as an integer, you may also pass a `DateTimeInterface` instance representing the desired expiration time of the cached item:
-
-```php
-Cache::put('key', 'value', now()->plus(minutes: 10));
-```
+`put()` and `putMany()` return void. They throw if the store refuses a write. For optional fills, use `tryPut()` or `tryPutMany()`. They return `false` on refusal and let exceptions propagate. A batch can succeed for some keys before a failure.
 
 <a name="store-if-not-present"></a>
 #### Store if Not Present
 
-The `add` method will only add the item to the cache if it does not already exist in the cache store. The method will return `true` if the item is actually added to the cache. Otherwise, the method will return `false`. The `add` method is an atomic operation on stores that provide native support for it:
+`add()` returns `true` if it stored the item and `false` otherwise. For atomic creation of an untagged item, pass a positive lifetime and use Redis, database, file or Swoole. With `ttl: null`, the repository reads before writing, so concurrent callers can both succeed.
 
 ```php
 Cache::add('key', 'value', $seconds);
@@ -572,7 +526,7 @@ Cache::add('key', 'value', $seconds);
 <a name="extending-item-lifetime"></a>
 ### Extending Item Lifetime
 
-The `touch` method allows you to extend the lifetime (TTL) of an existing cache item. The `touch` method will return `true` if the cache item exists and its expiration time was successfully extended. If the item does not exist in the cache, the method will return `false`:
+`touch()` sets a live entry’s expiry without changing its value, including null. It succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key.
 
 ```php
 Cache::touch('key', 3600);
@@ -584,51 +538,21 @@ You may provide an integer number of seconds, a `DateInterval`, or a `DateTimeIn
 Cache::touch('key', now()->plus(hours: 2));
 ```
 
-Providing a zero or negative number of seconds, or an expiration time in the past, removes the item from the cache.
-
-<a name="storing-items-forever"></a>
-#### Storing Items Forever
-
-The `forever` method may be used to store an item in the cache permanently. Since these items will not expire, they must be manually removed from the cache using the `forget` method:
-
-```php
-Cache::forever('key', 'value');
-```
-
-> [!NOTE]
-> If you are using the `swoole` driver, items stored using the `forever` method do not expire based on time, but may still be evicted when the table reaches its capacity, depending on the configured eviction policy.
+An elapsed deadline or nonpositive lifetime uses the [deletion rules](#removing-items-from-the-cache).
 
 <a name="removing-items-from-the-cache"></a>
 ### Removing Items From the Cache
 
-You may remove items from the cache using the `forget` method:
+Use `forget()` for one key and `forgetMany()` for an iterable of keys. Missing keys count as success. Both methods, `flush()` and `flushLocks()` return void and throw on refusal. A failed batch may already have removed some keys.
 
-```php
-Cache::forget('key');
-```
+Nonpositive lifetimes and elapsed deadlines delete the targeted values. A refused deletion throws for `put()` and `putMany()` and returns `false` for `tryPut()`, `tryPutMany()` and `touch()`.
 
-You may pass an array of keys to remove multiple items. The method returns `true` only if every removal succeeds:
+Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 
-```php
-Cache::forget(['first', 'second']);
-```
-
-You may also remove items by providing a zero or negative number of expiration seconds:
-
-```php
-Cache::put('key', 'value', 0);
-
-Cache::put('key', 'value', -5);
-```
-
-You may clear the entire cache using the `flush` method:
-
-```php
-Cache::flush();
-```
-
-> [!WARNING]
-> Flushing the cache does not respect your configured cache "prefix" and may remove entries from the underlying cache store that are used by other applications. Consider this carefully when clearing a cache which is shared by other applications.
+- Redis removes values and tag indexes under the store prefix. Locks and funnel slots survive. Give each store a distinct, non-overlapping prefix. An empty store prefix requires a dedicated Redis database or an exclusive Redis client prefix.
+- A Redis clear scans the database and runs `UNLINK` in batches. Writes can interleave and a failure can leave a partial clear. Use [tags](#cache-tags) for targeted invalidation.
+- Use `Redis::connection('cache')->flushdb('ASYNC')` only if that connection has a dedicated database and you intend to delete **every key, including active locks**. This skips the scan and sends one command per primary.
+- Database stores delete rows whose keys start with the literal store prefix. Use non-overlapping prefixes for shared tables. An empty prefix clears the whole table and requires dedicated tables.
 
 <a name="cache-memoization"></a>
 ### Cache Memoization
@@ -666,11 +590,11 @@ $value = Cache::memo()->get('key');
 When calling methods that modify cache values (such as `put`, `increment`, `remember`, etc.), the memoized cache automatically forgets the memoized value and delegates the mutating method call to the underlying cache store:
 
 ```php
-Cache::memo()->put('name', 'John');   // Writes to underlying cache...
+Cache::memo()->put('name', 'John', 600);   // Writes to underlying cache...
 Cache::memo()->get('name');           // Hits underlying cache...
 Cache::memo()->get('name');           // Memoized, does not hit cache...
 
-Cache::memo()->put('name', 'Jane');   // Forgets memoized value, writes new value...
+Cache::memo()->put('name', 'Jane', 600);   // Forgets memoized value, writes new value...
 Cache::memo()->get('name');           // Hits underlying cache again...
 ```
 
@@ -686,41 +610,13 @@ When the underlying store uses [any tag mode](#any-tag-mode), tagged items are r
 
 Memoized values are scoped to the current request, job, or coroutine context. They are not stored on the worker for the lifetime of the process.
 
-<a name="the-cache-helper"></a>
-### The Cache Helper
-
-In addition to using the `Cache` facade, you may also use the global `cache` function to retrieve and store data via the cache. When the `cache` function is called with a single, string argument, it will return the value of the given key:
-
-```php
-$value = cache('key');
-```
-
-If you provide an array of key / value pairs and an expiration time to the function, it will store values in the cache for the specified duration:
-
-```php
-cache(['key' => 'value'], $seconds);
-
-cache(['key' => 'value'], now()->plus(minutes: 10));
-```
-
-When the `cache` function is called without any arguments, it returns an instance of the `Hypervel\Contracts\Cache\Factory` implementation, allowing you to call other caching methods:
-
-```php
-cache()->remember('users', $seconds, function () {
-    return DB::table('users')->get();
-});
-```
-
-> [!NOTE]
-> When testing calls to the global `cache` function, you may use the `Cache::shouldReceive` method just as if you were [testing the facade](/docs/{{version}}/mocking#mocking-facades).
-
 <a name="cache-tags"></a>
 ## Cache Tags
 
 > [!WARNING]
-> Cache tags are supported by the `redis`, `array`, `failover`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition; see [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `storage`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
+> Cache tags are supported by the `redis`, `array`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition. See [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
 
-The `flush` method returns `true` only when every tag or taggable stack layer accepts the flush. The null cache driver rejects tag identifier writes, so tagged flushes on that driver return `false` even though tagged reads continue to behave as cache misses.
+Tagged `flush()` returns `void` and throws if a tag or stack layer rejects the flush. Flushing tags on the `null` store succeeds because it holds no values.
 
 <a name="redis-tag-modes"></a>
 ### Redis Tag Modes
@@ -790,10 +686,10 @@ Because tags are invalidation indexes in `any` mode, flushing any one tag remove
 Cache::tags(['user:42'])->flush();
 ```
 
-Tag membership is synchronized by tagged writes. Plain `Cache::forget($key)` removes any-mode tag membership for that key, and `Cache::touch($key, $ttl)` keeps the key and tag metadata TTLs in sync. Plain `put` and `forever` are plain rewrites; they do not add tags or refresh tag metadata for an already-tagged value. To change a tagged value's TTL or tags, write it again through `tags()`. Avoid application keys starting with `_any:tag:` or ending in `:_any:tags`, which Redis uses for tag indexes. On Redis Cluster, a flush across slots can stop after removing a tag entry but before deleting its value, so retrying the flush may miss that value. A flush can also miss a key that is retagged while stale tags are being pruned.
+Tag membership is synchronized by tagged writes. Plain `Cache::forget($key)` removes any-mode tag membership for that key, and `Cache::touch($key, $ttl)` keeps the key and tag metadata TTLs in sync. Plain `put()` does not add tags or refresh tag metadata for an already-tagged value. To change a tagged value's TTL or tags, write it again through `tags()`. Avoid application keys starting with `_any:tag:` or ending in `:_any:tags`, which Redis uses for tag indexes. On Redis Cluster, a flush across slots can stop after removing a tag entry but before deleting its value, so retrying the flush may miss that value. A flush can also miss a key that is retagged while stale tags are being pruned.
 
 > [!WARNING]
-> In `any` mode, attempting to retrieve, check, pull, forget, touch, or retrieve many cache items through a tagged cache will throw a `BadMethodCallException`. Use the direct `Cache::get`, `Cache::has`, `Cache::pull`, `Cache::forget`, `Cache::touch`, and `Cache::many` methods with the full cache key instead.
+> In `any` mode, call `Cache::get`, `Cache::has`, `Cache::pull`, `Cache::forget` and `Cache::touch` with the full key. For batches, use `Cache::getMany`, `Cache::many` or `Cache::forgetMany`. Calling these methods through `tags()` throws `BadMethodCallException`, even for an empty batch.
 
 The `items` method returns a generator yielding all key / value pairs indexed by the given tags. This can be useful for debugging or bulk operations:
 
@@ -851,7 +747,7 @@ php artisan cache:prune-stale-tags
 php artisan cache:prune-stale-tags redis
 ```
 
-The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack or failover layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
+The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
 
 <a name="atomic-locks"></a>
 ## Atomic Locks
@@ -859,7 +755,9 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 > [!WARNING]
 > Use a lock-capable store such as `redis`, `database`, `file`, `swoole`, `array` or `worker-array`. For distributed locks, configure all servers to use the same shared lock storage.
 >
-> A stack uses its bottom layer. A [failover store](#cache-failover) uses the first configured store that supports locks for both `lock` and `restoreLock`. Errors propagate without triggering `CacheFailedOver`. Switching stores during an outage could give two callers the same lock.
+> To share a Redis lock, use the same Redis database, client and cache prefixes, `_lock:` namespace, lock name and owner encoding. Reserve lock names starting with `_funnel:` for concurrency limits.
+>
+> A stack uses its bottom layer for locks.
 
 <a name="managing-locks"></a>
 ### Managing Locks
@@ -964,19 +862,24 @@ Cache::lock('processing')->forceRelease();
 <a name="refreshing-locks"></a>
 ### Refreshing Locks
 
-The `redis`, `database`, `file`, `swoole`, and `array` cache lock drivers support atomic TTL refresh and remaining-lifetime inspection via the `Hypervel\Contracts\Cache\RefreshableLock` interface. This is useful for long-running work where you want to extend the lock as you go rather than acquiring a single conservative lock up front:
+The `redis`, `database`, `file`, `swoole`, and `array` drivers support atomic lock refresh. Stop work if `refresh()` returns false. The lock has expired or changed owners.
 
 ```php
+use Hypervel\Contracts\Cache\RefreshableLock;
 use RuntimeException;
 
 $lock = Cache::lock('processing', 60);
+
+if (! $lock instanceof RefreshableLock) {
+    throw new RuntimeException('Processing requires a refreshable lock.');
+}
 
 if ($lock->get()) {
     try {
         foreach ($items as $item) {
             $this->process($item);
 
-            if (! $lock->refresh()) {
+            if (! $lock->refresh(120)) {
                 throw new RuntimeException('Lost the lock while processing.');
             }
         }
@@ -986,24 +889,9 @@ if ($lock->get()) {
 }
 ```
 
-The `refresh` method is atomic. If the lock has expired or has been acquired by another process, it will return `false` without modifying the lock. You may pass an explicit TTL to refresh the lock for a different duration:
+Pass positive seconds to change the duration for one refresh. A nonpositive argument throws `InvalidArgumentException`. Omit it to reuse the original duration. For locks acquired with zero seconds, `refresh()` checks ownership on permanent locks and extends the database driver's default timeout.
 
-```php
-$lock->refresh(120);
-```
-
-Calling `refresh` without arguments re-applies the duration used when the lock was acquired. For native-expiry drivers such as Redis, file, Swoole, and array, a lock acquired with `0` seconds is permanent, so `refresh()` verifies ownership and returns whether this process still owns the lock. Database locks cannot be truly permanent because the database has no native TTL cleanup; a lock acquired with `0` seconds uses the driver's default crash-safety timeout, and `refresh()` extends that timeout again.
-
-Calling `refresh` with a non-positive explicit TTL will throw an `InvalidArgumentException`.
-
-You may inspect the number of seconds remaining before a refreshable lock expires using the `getRemainingLifetime` method. This method returns `null` if the lock does not exist or has no expiration:
-
-```php
-$remaining = $lock->getRemainingLifetime();
-```
-
-> [!NOTE]
-> If your code may receive different lock implementations, check that the lock is an instance of `Hypervel\Contracts\Cache\RefreshableLock` before calling `refresh` or `getRemainingLifetime`. Non-refreshable lock drivers throw a `RuntimeException` for these methods.
+`getRemainingLifetime()` returns the seconds left, or `null` for a missing or permanent lock.
 
 <a name="flushing-locks"></a>
 ### Flushing Locks
@@ -1014,7 +902,7 @@ You may clear all atomic locks in the cache using the `flushLocks` method:
 Cache::flushLocks();
 ```
 
-The `flushLocks` method is supported by the `array`, `worker-array`, `swoole`, and `null` cache drivers. The `redis`, `database`, and `file` drivers support it only when lock storage is configured separately from regular cache storage. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
+`redis`, `array`, `worker-array`, `swoole` and `tenant` support `flushLocks()`. `null` does nothing. `database` needs a separate lock table and `file` needs a separate lock directory. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store.
 
 You may check whether the current configuration supports flushing locks using the `supportsFlushingLocks` method:
 
@@ -1024,10 +912,10 @@ if (Cache::supportsFlushingLocks()) {
 }
 ```
 
-If the configured store reports that it cannot flush locks, Hypervel throws a `BadMethodCallException`. Calling `flushLocks` directly on a `redis`, `database`, or `file` store throws a `RuntimeException` if the configured lock connection name, table, or directory matches the one used for cache entries.
+The repository throws `BadMethodCallException` for an unsupported store. Calling `flushLocks()` directly on a database or file store without separate lock storage throws `RuntimeException`.
 
 > [!WARNING]
-> The `flushLocks` method removes every lock in the lock store, regardless of which application or process owns the lock. For Redis, it removes every key in the lock connection's database. Use a database dedicated to locks; a different connection name or key prefix does not provide isolation.
+> `flushLocks()` removes active locks, including funnel slots, regardless of owner. Redis scans the lock database in batches and removes only keys under the store's lock prefix, even on a shared connection. Database stores delete locks under their store prefix. Every application sharing a prefix is affected.
 
 You may also flush only cache locks from the command line using the `--locks` option:
 
@@ -1040,20 +928,10 @@ To clear another store's locks, name it directly with `php artisan cache:clear <
 <a name="concurrency-limiting"></a>
 ### Concurrency Limiting
 
-Hypervel's atomic lock functionality also provides a few ways to limit concurrent execution of closures. Use `withoutOverlapping` when you want to allow only one running instance across your infrastructure:
+Inject `Hypervel\Contracts\Cache\Repository` as `$cache`. Use `withoutOverlapping()` on a shared lock store to run one callback at a time. Set the required `lockFor` in seconds above the longest run. The lock is released when the callback finishes or the lease expires, whichever comes first. `waitFor` defaults to 10 seconds.
 
 ```php
-Cache::withoutOverlapping('foo', function () {
-    // Lock acquired after waiting a maximum of 10 seconds...
-});
-```
-
-By default, the lock is held until the closure finishes executing, and the method waits up to 10 seconds to acquire the lock. You may customize these values using additional arguments:
-
-```php
-Cache::withoutOverlapping('foo', function () {
-    // Lock acquired for 120 seconds after waiting a maximum of 5 seconds...
-}, lockFor: 120, waitFor: 5);
+$cache->withoutOverlapping('catalog:import', fn () => $catalog->import(), lockFor: 120, waitFor: 5);
 ```
 
 If the lock cannot be acquired within the specified wait time, a `Hypervel\Contracts\Cache\LockTimeoutException` will be thrown.
@@ -1228,7 +1106,7 @@ Hypervel includes several Artisan commands for working with cache stores:
 | Command | Purpose |
 | --- | --- |
 | `cache:clear [store]` | Flush a cache store. |
-| `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged cache entries for a store that supports tags. |
+| `cache:clear [store] --tags=tag-a,tag-b` | Flush tagged entries. Every tag name must be non-empty. Use `--tags` and `--locks` separately. |
 | `cache:clear [store] --locks` | Flush cache locks for a store that supports lock flushing. |
 | `cache:forget {key} [store]` | Forget a single cache key. |
 | `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |
@@ -1260,7 +1138,6 @@ To execute code on every cache operation, you may listen for various [events](/d
 
 | Event Name                                      |
 |-------------------------------------------------|
-| `Hypervel\Cache\Events\CacheFailedOver`         |
 | `Hypervel\Cache\Events\CacheFlushed`            |
 | `Hypervel\Cache\Events\CacheFlushing`           |
 | `Hypervel\Cache\Events\CacheFlushFailed`        |
@@ -1295,7 +1172,7 @@ To increase performance, you may disable cache events by setting the `events` co
 ],
 ```
 
-Memoized and failover caches rely on their backing repositories for events by default. For example, `flushLocks()` reports the selected lock store's name. The `CacheFailedOver` event still reports [data failover](#cache-failover).
+Memoized caches rely on their backing repositories for events. For example, `flushLocks()` reports the backing store’s name.
 
 <a name="credits"></a>
 ## Credits

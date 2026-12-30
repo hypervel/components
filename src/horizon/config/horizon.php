@@ -176,11 +176,9 @@ return [
     | Fast Termination
     |--------------------------------------------------------------------------
     |
-    | When this option is enabled, Horizon's "terminate" command will not
-    | wait on all of the workers to terminate unless the --wait option
-    | is provided. Fast termination can shorten deployment delay by
-    | allowing a new instance of Horizon to start while the last
-    | instance will continue to terminate each of its workers.
+    | Let supervisors exit while their workers finish current jobs, so a
+    | replacement can start sooner. Use horizon:terminate --wait to make
+    | supervisors wait for their workers during a particular shutdown.
     |
     */
 

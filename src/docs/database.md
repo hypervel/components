@@ -866,7 +866,7 @@ Floating-point arithmetic remains approximate: `0.1 + 0.2` is sent as `0.3000000
 <a name="binding-binary-values"></a>
 #### Binding Binary Values
 
-When passing an already-encoded binary string directly to the query builder, wrap it in a `BinaryParameter`. This tells the database driver to bind the value as binary instead of text:
+Wrap binary data in `BinaryParameter` when using the query builder. PostgreSQL rejects text bindings containing a NUL byte with `QueryException`.
 
 ```php
 use Hypervel\Database\BinaryParameter;

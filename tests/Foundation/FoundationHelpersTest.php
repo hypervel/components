@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use DateTimeZone;
 use Hypervel\Broadcasting\FakePendingBroadcast;
 use Hypervel\Broadcasting\PendingBroadcast;
-use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Support\Responsable;
@@ -204,31 +203,6 @@ class FoundationHelpersTest extends TestCase
         $result = today(null);
 
         $this->assertSame(CarbonImmutable::class, $result::class);
-    }
-
-    public function testCache(): void
-    {
-        $this->freezeTime();
-
-        // cache() returns the CacheManager
-        $this->assertInstanceOf(CacheManager::class, cache());
-
-        // cache(['foo' => 'bar'], 1) puts
-        cache(['foo' => 'bar'], 1);
-        $this->assertSame('bar', $this->app->make('cache')->get('foo'));
-
-        // cache('foo') gets
-        $this->assertSame('bar', cache('foo'));
-
-        // cache('foo', null) gets with null default
-        $this->assertSame('bar', cache('foo', null));
-
-        // cache('baz', 'default') gets with default
-        $this->assertSame('default', cache('baz', 'default'));
-
-        // cache(['foo' => 'bar'], 1) expires after one second
-        $this->travel(1)->second();
-        $this->assertNull(cache('foo'));
     }
 
     public function testSessionAcceptsEnumKeys(): void

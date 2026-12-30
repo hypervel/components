@@ -332,14 +332,12 @@ class SqsBatchLifecycleTest extends TestCase
         $deleted = [];
         if ($overflowCleanup) {
             $store = Double::for(Cache::class)->strict();
-            $store->expects('put')->times(3)->returns(true);
-            $store->expects('forget')->times(2)->resolves(static function (string $path) use (&$deleted, $reportedFailure): bool {
+            $store->expects('put')->times(3);
+            $store->expects('forget')->times(2)->resolves(static function (string $path) use (&$deleted, $reportedFailure): void {
                 $deleted[] = $path;
                 if (count($deleted) === 1) {
                     throw $reportedFailure;
                 }
-
-                return true;
             });
             $cache = Double::for(CacheFactory::class)->strict();
             $cache->expects('store')->with('overflow')->returns($store);

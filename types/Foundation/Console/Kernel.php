@@ -32,12 +32,12 @@ function (ConsoleApplication $console, KernelContract $contract, Kernel $kernel)
     Artisan::addCommandPaths([2 => '/app/Console/Commands']);
     Artisan::addCommandRoutePaths([3 => '/routes/console.php']);
 
-    // Console\Application::call() and Kernel::{call,queue}() accept mixed option/argument maps.
-    $console->call('cache:clear', ['--tags' => ['users'], 'store' => 'redis']);
-    $contract->call('cache:clear', ['--tags' => ['users'], 'store' => 'redis']);
-    $contract->queue('cache:clear', ['--tags' => ['users']]);
-    Artisan::call('cache:clear', ['--tags' => ['users']]);
-    Artisan::queue('cache:clear', ['--tags' => ['users']]);
+    $parameters = ['--path' => ['database/migrations'], '--database' => 'mysql'];
+    $console->call('migrate:status', $parameters);
+    $contract->call('migrate:status', $parameters);
+    $contract->queue('migrate:status', $parameters);
+    Artisan::call('migrate:status', $parameters);
+    Artisan::queue('migrate:status', $parameters);
 
     // whenCommandLifecycleIsLongerThan() accepts zero-arg callbacks and infers typed handler parameters.
     $contract->whenCommandLifecycleIsLongerThan(1000, static function (): void {

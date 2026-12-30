@@ -179,13 +179,13 @@ class WorkerTimeoutTest extends TestCase
     }
 
     #[TestWith(['processed-blocks', 'processed'])]
-    #[TestWith(['failed-blocks', 'failed-start'])]
-    public function testBlockingAfterTheJobBodyStopsTheWorkerBeforeItReservesAnotherJob(string $mode, string $lastJobEvent): void
+    #[TestWith(['failed-blocks', "failed-start\nreported-failure"])]
+    public function testBlockingAfterTheJobBodyStopsTheWorkerBeforeItReservesAnotherJob(string $mode, string $jobEvents): void
     {
         $process = $this->runWorker($mode);
 
         $this->assertSame(SIGKILL, $process->getTermSignal());
-        $this->assertSame("attempt:1\n{$lastJobEvent}\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
+        $this->assertSame("attempt:1\n{$jobEvents}\ntimed-out\nstopping\nkill-callback\n", $process->getOutput());
 
         $database = new PDO('sqlite:' . $this->directory . '/queue.sqlite');
         $this->assertSame(0, (int) $database->query('SELECT COUNT(*) FROM failed_jobs')->fetchColumn());

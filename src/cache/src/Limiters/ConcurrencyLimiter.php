@@ -11,6 +11,7 @@ use Hypervel\Contracts\Limiters\Lease;
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Redis\Limiters\ConcurrencyLimiter as RedisLimiter;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -31,6 +32,8 @@ class ConcurrencyLimiter
      */
     protected array $slots;
 
+    protected string $keyPrefix;
+
     /**
      * Create a new concurrency limiter instance.
      *
@@ -41,7 +44,7 @@ class ConcurrencyLimiter
      */
     public function __construct(
         protected LockProvider $store,
-        protected string $name,
+        string $name,
         protected int $maxLocks,
         protected int $releaseAfter,
     ) {
@@ -49,9 +52,10 @@ class ConcurrencyLimiter
             throw new InvalidArgumentException('The slot lifetime cannot be negative.');
         }
 
+        $this->keyPrefix = RedisLimiter::slotPrefix($name);
         $this->slots = $maxLocks < 1
             ? []
-            : array_map(fn (int $i): string => $name . $i, range(1, $maxLocks));
+            : array_map(fn (int $i): string => $this->keyPrefix . $i, range(1, $maxLocks));
     }
 
     /**

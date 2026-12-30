@@ -6,12 +6,7 @@ namespace Hypervel\Cache;
 
 use DateInterval;
 use DateTimeInterface;
-use Hypervel\Cache\Events\CacheFlushed;
-use Hypervel\Cache\Events\CacheFlushFailed;
-use Hypervel\Cache\Events\CacheFlushing;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Coroutine\Coroutine;
-use Throwable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
@@ -19,6 +14,8 @@ use function method_exists;
 
 abstract class TaggedCache extends Repository
 {
+    protected const bool BATCH_TAGGED_WRITES = false;
+
     /**
      * The tag set instance.
      */
@@ -37,16 +34,16 @@ abstract class TaggedCache extends Repository
     /**
      * Store multiple items in the cache for a given number of seconds.
      */
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
-        if ($ttl === null) {
-            return $this->putManyForever($values);
+        if (static::BATCH_TAGGED_WRITES || $ttl === null) {
+            return parent::tryPutMany($values, $ttl);
         }
 
         $result = true;
 
         foreach ($values as $key => $value) {
-            $result = $this->put((string) $key, $value, $ttl) && $result;
+            $result = $this->tryPut((string) $key, $value, $ttl) && $result;
         }
 
         return $result;
@@ -72,44 +69,9 @@ abstract class TaggedCache extends Repository
         return $this->store->decrement($this->itemKey($key), $value);
     }
 
-    /**
-     * Remove all items from the cache.
-     */
-    public function flush(): bool
+    protected function flushStore(): bool
     {
-        if ($this->events?->hasListeners(CacheFlushing::class)) {
-            $this->event(new CacheFlushing($this->getName()));
-        }
-
-        try {
-            $result = $this->tags->reset();
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(CacheFlushFailed::class)) {
-                $this->event(new CacheFlushFailed($this->getName(), exception: $exception));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(CacheFlushed::class)) {
-                $this->event(new CacheFlushed($this->getName()));
-            }
-        } elseif ($this->events?->hasListeners(CacheFlushFailed::class)) {
-            $this->event(new CacheFlushFailed($this->getName()));
-        }
-
-        return $result;
-    }
-
-    /**
-     * Remove all items from the cache.
-     *
-     * A tagged cache's PSR clear() scope is the tag set, not the whole store.
-     */
-    public function clear(): bool
-    {
-        return $this->flush();
+        return $this->store instanceof NullStore || $this->tags->reset();
     }
 
     /**

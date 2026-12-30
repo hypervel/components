@@ -14,10 +14,13 @@ use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 class TenantExternalStatePurgerTest extends TestCase
@@ -53,8 +56,10 @@ class TenantExternalStatePurgerTest extends TestCase
         $cache->expects('store')
             ->with('tenant-secondary')
             ->returns($secondStore);
-        $firstStore->expects('clear')->returns(true);
-        $secondStore->expects('clear')->returns(true);
+        $firstStore->expects('flush');
+        $firstStore->expects('flushLocks');
+        $secondStore->expects('flush');
+        $secondStore->expects('flushLocks');
 
         $tenancy = $this->tenantContext($tenant);
         $tenancy->expects('tenantScopedKey')
@@ -62,14 +67,17 @@ class TenantExternalStatePurgerTest extends TestCase
             ->returns('tenant:tenant-a:');
 
         $redis = Double::for(RedisFactory::class)->strict();
+        $clients = [];
         foreach (['default', 'analytics'] as $connection) {
+            $clients[] = $client = new FakeRedisClient(scanResults: [['keys' => [], 'iterator' => 0]]);
             $proxy = Double::for(RedisProxy::class)->strict();
             $redis->expects('connection')
                 ->with($connection)
                 ->returns($proxy);
-            $proxy->expects('flushByPattern')
-                ->with('tenant:tenant-a:*')
-                ->returns(1);
+            $proxy->expects('ensureNotQueueing')->returns($proxy);
+            $proxy->expects('withConnection')
+                ->with(Argument::type(Closure::class), false)
+                ->resolves(static fn (Closure $callback): int => $callback((new PhpRedisConnectionStub)->setActiveConnection($client)));
         }
 
         $this->externalState(
@@ -83,12 +91,18 @@ class TenantExternalStatePurgerTest extends TestCase
             ],
             redisConnections: ['default', 'analytics'],
         )->deleteExternalState($tenant);
+
+        foreach ($clients as $client) {
+            $this->assertSame('*tenant:tenant-a:*', $client->getScanCalls()[0]['pattern']);
+        }
     }
 
     /**
      * Assert a failed cache flush stops later cleanup and remains retryable.
      */
-    public function testStopsExternalCleanupWhenACacheStoreCannotBeFlushed(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testStopsExternalCleanupWhenACacheStoreCannotBeFlushed(bool $cleared): void
     {
         $tenant = $this->tenant();
         $cache = Double::for(CacheFactory::class)->strict();
@@ -96,12 +110,15 @@ class TenantExternalStatePurgerTest extends TestCase
         $cache->expects('store')
             ->with('tenant')
             ->returns($store);
-        $store->expects('clear')->returns(false);
+        $failure = new RuntimeException('Cache unavailable.');
+        if ($cleared) {
+            $store->expects('flush');
+            $store->expects('flushLocks')->throws($failure);
+        } else {
+            $store->expects('flush')->throws($failure);
+        }
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage(
-            'Retry the purge after repairing the cache store.',
-        );
+        $this->expectExceptionObject($failure);
 
         $this->externalState(
             cache: $cache,

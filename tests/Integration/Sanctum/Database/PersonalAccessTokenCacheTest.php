@@ -126,7 +126,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store(self::CACHE_STORE)->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum-database'));
         } finally {
             parent::tearDown();
         }

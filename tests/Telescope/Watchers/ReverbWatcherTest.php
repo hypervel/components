@@ -343,14 +343,14 @@ class ReverbWatcherTest extends FeatureTestCase
         // watcher's startRecording() actually checks the pause cache key.
         Telescope::stopRecording();
 
-        $this->app->make(CacheFactory::class)->forever('telescope:pause-recording', true);
+        $this->app->make(CacheFactory::class)->store()->put('telescope:pause-recording', true, ttl: null);
 
         $connection = new FakeConnection;
 
         event(new ConnectionEstablished($connection));
 
         $this->app->make(CacheFactory::class)->forget('telescope:pause-recording');
-        Telescope::startRecording();
+        Telescope::startRecording($this->app->make('cache'));
 
         $entries = $this->loadTelescopeEntries();
 

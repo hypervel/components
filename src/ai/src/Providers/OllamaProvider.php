@@ -107,9 +107,9 @@ class OllamaProvider extends Provider implements EmbeddingProvider, TextProvider
     /**
      * Get the default dimensions of the default embeddings model.
      */
-    public function defaultEmbeddingsDimensions(): int
+    public function defaultEmbeddingsDimensions(): ?int
     {
-        return $this->config['models']['embeddings']['dimensions'] ?? 0;
+        return $this->config['models']['embeddings']['dimensions'] ?? null;
     }
 
     /**

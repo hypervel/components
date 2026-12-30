@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
+use BadMethodCallException;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Cache\Events\CacheLocksFlushed;
 use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Filesystem\Filesystem;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -19,7 +21,9 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -31,32 +35,21 @@ class ClearCommandTest extends TestCase
 
     private CacheManager&DoubleInterface $cacheManager;
 
-    private Filesystem&DoubleInterface $files;
-
     private Repository $cacheRepository;
 
-    /**
-     * Set up the command and its dependencies.
-     */
     protected function setUp(): void
     {
         parent::setUp();
 
-        $app = new Application;
-        $app->instance('path.storage', __DIR__);
-
         $this->cacheManager = Double::for(CacheManager::class)->strict();
-        $this->files = Double::for(Filesystem::class)->strict();
         $this->cacheRepository = new Repository(new ArrayStore);
-        $this->command = new ClearCommand($this->cacheManager, $this->files);
-        $this->command->setHypervel($app);
+        $this->command = new ClearCommand($this->cacheManager);
+        $this->command->setHypervel(new Application);
     }
 
     public function testClearWithNoStoreArgument(): void
     {
-        $this->files->expects('deleteDirectory');
-
-        $this->cacheRepository->put('foo', 'bar');
+        $this->cacheRepository->put('foo', 'bar', ttl: null);
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
         $this->assertSame(SymfonyCommand::SUCCESS, $this->runCommand($this->command));
@@ -69,9 +62,10 @@ class ClearCommandTest extends TestCase
         $store = Double::for(Store::class)->strict();
         $store->expects('flush')->returns(false);
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
-        $this->files->expects('deleteDirectory');
 
-        $this->assertSame(SymfonyCommand::FAILURE, $this->runCommand($this->command));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('rejected flush()');
+        $this->runCommand($this->command);
     }
 
     #[DataProvider('prohibitedOptions')]
@@ -79,7 +73,6 @@ class ClearCommandTest extends TestCase
     {
         ClearCommand::prohibit();
         $this->cacheManager->expects('store')->never();
-        $this->files->expects('deleteDirectory')->never();
 
         $this->assertSame(SymfonyCommand::FAILURE, $this->runCommand($this->command, $options));
     }
@@ -94,9 +87,7 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgument(): void
     {
-        $this->files->expects('deleteDirectory');
-
-        $this->cacheRepository->put('foo', 'bar');
+        $this->cacheRepository->put('foo', 'bar', ttl: null);
         $this->cacheManager->expects('store')->with('foo')->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['store' => 'foo']);
@@ -117,10 +108,8 @@ class ClearCommandTest extends TestCase
     #[TestWith(['0', ['0']])]
     public function testClearWithTagsOption(string $option, array $tags): void
     {
-        $this->files->expects('deleteDirectory');
-
-        $this->cacheRepository->tags($tags)->put('tagged', 'value');
-        $this->cacheRepository->put('untagged', 'value');
+        $this->cacheRepository->tags($tags)->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['--tags' => $option]);
@@ -131,10 +120,8 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgumentAndTagsOption(): void
     {
-        $this->files->expects('deleteDirectory');
-
-        $this->cacheRepository->tags(['foo'])->put('tagged', 'value');
-        $this->cacheRepository->put('untagged', 'value');
+        $this->cacheRepository->tags(['foo'])->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with('redis')->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['store' => 'redis', '--tags' => 'foo']);
@@ -143,23 +130,12 @@ class ClearCommandTest extends TestCase
         $this->assertSame('value', $this->cacheRepository->get('untagged'));
     }
 
-    public function testClearWillFlushAopProxyDirectory(): void
-    {
-        $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
-
-        $this->files->expects('deleteDirectory')->with($this->command->getHypervel()->bootstrapPath('cache/aop'));
-
-        $this->runCommand($this->command);
-    }
-
     public function testClearLocksWithNoStoreArgument(): void
     {
         $store = $this->lockFlushingStore();
         $store->expects('flushLocks')->returns(true);
         $store->expects('flush')->never();
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
-
-        $this->files->expects('deleteDirectory')->never();
 
         $this->assertSame(0, $this->runCommand($this->command, ['--locks' => true]));
     }
@@ -174,11 +150,17 @@ class ClearCommandTest extends TestCase
         $this->assertSame(0, $this->runCommand($this->command, ['store' => 'redis', '--locks' => true]));
     }
 
-    public function testClearLocksCannotBeUsedWithTags(): void
+    #[TestWith(['--tags'])]
+    #[TestWith(['--tags='])]
+    #[TestWith(['--tags=foo,,bar'])]
+    #[TestWith(['--tags=foo', '--locks'])]
+    #[TestWith(['--tags', '--locks'])]
+    public function testInvalidTagSelectionFailsBeforeResolvingTheStore(string ...$options): void
     {
         $this->cacheManager->expects('store')->never();
 
-        $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true, '--tags' => 'foo']));
+        $input = new ArgvInput(['artisan', ...$options]);
+        $this->assertSame(SymfonyCommand::FAILURE, $this->command->run($input, new NullOutput));
     }
 
     public function testClearLocksWillFailWhenNotSupportedByStore(): void
@@ -190,6 +172,18 @@ class ClearCommandTest extends TestCase
         $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true]));
     }
 
+    public function testClearLocksPropagatesListenerErrorsAfterFlushing(): void
+    {
+        $events = new Dispatcher;
+        $events->listen(CacheLocksFlushed::class, static fn () => throw new BadMethodCallException('Listener failed.'));
+        $this->cacheRepository->setEventDispatcher($events);
+        $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
+
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('Listener failed.');
+        $this->runCommand($this->command, ['--locks' => true]);
+    }
+
     public function testClearLocksWillFailWhenFlushLocksFails(): void
     {
         $store = $this->lockFlushingStore();
@@ -197,7 +191,9 @@ class ClearCommandTest extends TestCase
         $store->expects('flush')->never();
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
 
-        $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true]));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('rejected flushLocks()');
+        $this->runCommand($this->command, ['--locks' => true]);
     }
 
     /**

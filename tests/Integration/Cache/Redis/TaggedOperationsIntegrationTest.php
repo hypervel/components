@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\NullSentinel;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
@@ -49,7 +49,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::tags(['old'])->put('item', 'old', 60);
         $this->redis()->del($this->getCachePrefix() . 'item');
 
-        $this->assertTrue(Cache::tags(['new'])->add('item', 'replacement'));
+        $this->assertTrue(Cache::tags(['new'])->add('item', 'replacement', ttl: null));
         $this->assertSame(['new'], $this->getAnyModeReverseIndex('item'));
         $this->assertSame(-1, $this->redis()->ttl($this->anyModeReverseIndexKey('item')));
     }
@@ -70,17 +70,17 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $lastTag = $tags[8000];
         $tagged = Cache::tags($tags);
 
-        $this->assertTrue($tagged->putMany(['many' => 'many-value'], 60));
-        $this->assertTrue($tagged->put('put', 'put-value', 60));
+        $this->assertTrue($tagged->tryPutMany(['many' => 'many-value'], 60));
+        $this->assertTrue($tagged->tryPut('put', 'put-value', 60));
         $this->assertTrue($tagged->add('add', 'add-value', 60));
-        $this->assertTrue($tagged->forever('forever', 'forever-value'));
+        $this->assertTrue($tagged->tryPut('forever', 'forever-value', ttl: null));
         $this->assertSame(1, $tagged->increment('counter'));
 
         foreach (['many', 'put', 'add', 'forever', 'counter'] as $key) {
             $this->assertSame(8001, $this->redis()->scard($this->anyModeReverseIndexKey($key)));
         }
 
-        $this->assertTrue(Cache::tags([$lastTag])->flush());
+        Cache::tags([$lastTag])->flush();
 
         foreach (['many', 'put', 'add', 'forever', 'counter'] as $key) {
             $this->assertNull(Cache::get($key));
@@ -155,7 +155,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::tags(['posts'])->forever('eternal', 'content');
+        Cache::tags(['posts'])->put('eternal', 'content', ttl: null);
 
         $entries = $this->getAllModeTagEntries('posts');
         $score = (int) reset($entries);
@@ -398,6 +398,13 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertEquals(15, Cache::tags(['counters'])->get('views'));
     }
 
+    public function testAllModeRejectedDecrementDoesNotIndexAMissingCounter(): void
+    {
+        $this->setTagMode(TagMode::All);
+        $this->assertFalse(Cache::tags(['counters'])->decrement('count', PHP_INT_MIN));
+        $this->assertSame([], $this->getAllModeTagEntries('counters'));
+    }
+
     #[DataProvider('counterMethods')]
     public function testAllModeFailedCountersPreserveValuesAndMemberships(string $method): void
     {
@@ -417,6 +424,21 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     public static function counterMethods(): array
     {
         return [['increment'], ['decrement']];
+    }
+
+    public function testAnyModeInvalidCounterDoesNotChangeValueOrTags(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $original = Cache::tags(['old']);
+        $replacement = Cache::tags(['new']);
+        $original->put('count', '01', 60);
+        $this->assertFalse($replacement->increment('count'));
+        $this->assertSame('01', Cache::get('count'));
+        $original->put('count', PHP_INT_MAX, 60);
+        $this->assertFalse($replacement->increment('count'));
+        $this->assertFalse($replacement->decrement('count', PHP_INT_MIN));
+        $this->assertSame((string) PHP_INT_MAX, Cache::get('count'));
+        $this->assertSame(['old'], $this->getAnyModeReverseIndex('count'));
     }
 
     public function testAnyModeIncrementMaintainsTagStructure(): void
@@ -491,8 +513,8 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $cache = Cache::tags(['posts']);
         $cache->rememberNullable('key', 60, fn (): null => null);
 
-        $this->assertFalse($cache->add('key', 'replacement'));
-        $this->assertSame(NullSentinel::VALUE, $cache->getRaw('key'));
+        $this->assertFalse($cache->add('key', 'replacement', ttl: null));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $cache->getRaw('key'));
     }
 
     public function testAnyModeAddCreatesTagStructure(): void
@@ -510,7 +532,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::tags(['eternal'])->forever('forever_key', 'forever_value');
+        Cache::tags(['eternal'])->put('forever_key', 'forever_value', ttl: null);
 
         $this->assertCount(1, $this->getAllModeTagEntries('eternal'));
     }
@@ -519,7 +541,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::tags(['eternal'])->forever('forever_key', 'forever_value');
+        Cache::tags(['eternal'])->put('forever_key', 'forever_value', ttl: null);
 
         $this->assertTrue($this->anyModeTagHasEntry('eternal', 'forever_key'));
         $this->assertContains('eternal', $this->getAnyModeReverseIndex('forever_key'));
@@ -601,7 +623,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
             $values["large_key_{$i}"] = "value_{$i}";
         }
 
-        $result = Cache::tags(['large_batch'])->putMany($values, 60);
+        $result = Cache::tags(['large_batch'])->tryPutMany($values, 60);
         $this->assertTrue($result);
 
         // Verify first and last items exist
@@ -626,7 +648,7 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
             $values["large_key_{$i}"] = "value_{$i}";
         }
 
-        $result = Cache::tags(['large_batch'])->putMany($values, 60);
+        $result = Cache::tags(['large_batch'])->tryPutMany($values, 60);
         $this->assertTrue($result);
 
         // Verify first and last items exist

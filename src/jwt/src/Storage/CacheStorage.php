@@ -52,7 +52,7 @@ class CacheStorage implements StorageContract
      */
     public function add(string $key, mixed $value, int $minutes): bool
     {
-        return $this->writeCache()->put($this->storageKey($key), $value, $minutes * 60);
+        return $this->writeCache()->tryPut($this->storageKey($key), $value, $minutes * 60);
     }
 
     /**
@@ -60,7 +60,7 @@ class CacheStorage implements StorageContract
      */
     public function forever(string $key, mixed $value): bool
     {
-        return $this->writeCache()->forever($this->storageKey($key), $value);
+        return $this->writeCache()->tryPut($this->storageKey($key), $value, ttl: null);
     }
 
     /**
@@ -74,9 +74,9 @@ class CacheStorage implements StorageContract
     /**
      * Remove an item from storage.
      */
-    public function destroy(string $key): bool
+    public function destroy(string $key): void
     {
-        return $this->readCache()->forget($this->storageKey($key));
+        $this->readCache()->forget($this->storageKey($key));
     }
 
     /**
@@ -85,9 +85,9 @@ class CacheStorage implements StorageContract
      * Only a store with tag support can clear the blacklist without removing
      * other cache entries, so on any other store the cache's tags() call throws.
      */
-    public function flush(): bool
+    public function flush(): void
     {
-        return $this->cache->tags([$this->tag])->flush();
+        $this->cache->tags([$this->tag])->flush();
     }
 
     /**

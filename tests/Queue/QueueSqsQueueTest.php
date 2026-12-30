@@ -18,7 +18,6 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
-use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
@@ -1175,7 +1174,7 @@ class QueueSqsQueueTest extends TestCase
         $pointer = json_encode(['@pointer' => $path], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, $payload)->returns(true);
+        $store->expects('put')->with($path, $payload, null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -1239,7 +1238,7 @@ class QueueSqsQueueTest extends TestCase
         $pointer = json_encode(['@pointer' => $path], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, $payload)->returns(true);
+        $store->expects('put')->with($path, $payload, null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -1298,7 +1297,7 @@ class QueueSqsQueueTest extends TestCase
         $path = null;
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with(Argument::capture($path), $payload)->returns(true);
+        $store->expects('put')->with(Argument::capture($path), $payload, null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -1345,7 +1344,7 @@ class QueueSqsQueueTest extends TestCase
     #[TestWith([null])]
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testPushRawFailsBeforeSendingWhenOverflowStorageReturnsFalse(?bool $cleanupThrows): void
+    public function testPushRawFailsBeforeSendingWhenOverflowStorageThrows(?bool $cleanupThrows): void
     {
         $payload = json_encode(['uuid' => 'failed-write'], JSON_THROW_ON_ERROR);
         $path = SqsQueue::EXTENDED_PAYLOAD_CACHE_PREFIX . 'failed-write';
@@ -1355,9 +1354,9 @@ class QueueSqsQueueTest extends TestCase
         }
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->returns(false);
+        $store->expects('put')->throws(new RuntimeException('Overflow write failed.'));
         if ($cleanupThrows === null) {
-            $store->expects('forget')->with($path)->returns(true);
+            $store->expects('forget')->with($path);
         } else {
             $store->expects('forget')->with($path)->throws($cancellation);
         }
@@ -1383,7 +1382,7 @@ class QueueSqsQueueTest extends TestCase
         } catch (Throwable $exception) {
             if ($cleanupThrows === null) {
                 $this->assertInstanceOf(RuntimeException::class, $exception);
-                $this->assertStringContainsString('Unable to store the SQS overflow payload', $exception->getMessage());
+                $this->assertStringContainsString('Overflow write failed.', $exception->getMessage());
             } else {
                 $this->assertSame($cancellation, $exception);
             }
@@ -1413,9 +1412,9 @@ class QueueSqsQueueTest extends TestCase
         Container::getInstance()->instance(ExceptionHandler::class, $handler);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, $payload)->throws($cancellation);
+        $store->expects('put')->with($path, $payload, null)->throws($cancellation);
         if ($deleteCleanupThrows === null) {
-            $store->expects('forget')->with($path)->returns(true);
+            $store->expects('forget')->with($path);
         } else {
             $store->expects('forget')->with($path)->throws($cleanupCancellation);
         }
@@ -1462,7 +1461,7 @@ class QueueSqsQueueTest extends TestCase
         $payload = json_encode(['uuid' => 'ambiguous'], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->returns(true);
+        $store->expects('put');
         $store->expects('forget')->never();
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -1494,7 +1493,7 @@ class QueueSqsQueueTest extends TestCase
         $cancellation = new CanceledException;
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->returns(true);
+        $store->expects('put');
         $store->expects('forget')->never();
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -1525,7 +1524,7 @@ class QueueSqsQueueTest extends TestCase
     public function testClearFlushesOverflowStoreWhenFlushOnClearEnabled(): void
     {
         $store = new Repository(new ArrayStore);
-        $store->put('foo', 'bar');
+        $store->put('foo', 'bar', ttl: null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -1560,11 +1559,8 @@ class QueueSqsQueueTest extends TestCase
 
     public function testClearFailsWhenTheOverflowStoreCannotBeFlushed(): void
     {
-        $store = Double::for(CacheStore::class)->strict();
-        $store->expects('flush')->returns(false);
-
         $repository = Double::for(CacheRepository::class)->strict();
-        $repository->expects('getStore')->returns($store);
+        $repository->expects('flush')->throws(new RuntimeException('Overflow flush failed.'));
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($repository);
@@ -1591,7 +1587,7 @@ class QueueSqsQueueTest extends TestCase
         $this->expectSqsCommand('purgeQueue', ['QueueUrl' => $this->queueUrl], null);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Unable to clear the SQS overflow payload store.');
+        $this->expectExceptionMessageIs('Overflow flush failed.');
 
         $queue->clear($this->queueName);
     }
@@ -1655,7 +1651,7 @@ class QueueSqsQueueTest extends TestCase
     public function testClearForwardsConfiguredStoreNameToFactory(): void
     {
         $store = new Repository(new ArrayStore);
-        $store->put('foo', 'bar');
+        $store->put('foo', 'bar', ttl: null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('redis')->returns($store);
@@ -2094,9 +2090,9 @@ class QueueSqsQueueTest extends TestCase
         $rejectedPath = SqsQueue::EXTENDED_PAYLOAD_CACHE_PREFIX . 'rejected';
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($acceptedPath, $firstPayload)->returns(true);
-        $store->expects('put')->with($rejectedPath, $secondPayload)->returns(true);
-        $store->expects('forget')->with($rejectedPath)->returns(true);
+        $store->expects('put')->with($acceptedPath, $firstPayload, null);
+        $store->expects('put')->with($rejectedPath, $secondPayload, null);
+        $store->expects('forget')->with($rejectedPath);
         $store->expects('forget')->never()->with($acceptedPath);
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -2139,7 +2135,7 @@ class QueueSqsQueueTest extends TestCase
         $path = SqsQueue::EXTENDED_PAYLOAD_CACHE_PREFIX . 'ambiguous';
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, $payload)->returns(true);
+        $store->expects('put')->with($path, $payload, null);
         $store->expects('forget')->never();
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -2182,10 +2178,10 @@ class QueueSqsQueueTest extends TestCase
         $secondPath = SqsQueue::EXTENDED_PAYLOAD_CACHE_PREFIX . 'job-2';
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($firstPath, $firstPayload)->ordered()->returns(true);
-        $store->expects('put')->with($secondPath, $secondPayload)->ordered()->returns(false);
-        $store->expects('forget')->with($firstPath)->ordered()->returns(true);
-        $store->expects('forget')->with($secondPath)->ordered()->returns(true);
+        $store->expects('put')->with($firstPath, $firstPayload, null)->ordered();
+        $store->expects('put')->with($secondPath, $secondPayload, null)->ordered()->throws(new RuntimeException('Overflow write failed.'));
+        $store->expects('forget')->with($firstPath)->ordered();
+        $store->expects('forget')->with($secondPath)->ordered();
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -2229,7 +2225,7 @@ class QueueSqsQueueTest extends TestCase
             $queue->bulk(array_map('strval', range(1, 11)), 'data', $this->queueName);
             $this->fail('Expected overflow storage to fail.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('Unable to store the SQS overflow payload', $exception->getMessage());
+            $this->assertStringContainsString('Overflow write failed.', $exception->getMessage());
         }
 
         $queueing = array_values(array_filter($dispatched, static fn (object $event): bool => $event instanceof JobQueueing));
@@ -2265,14 +2261,14 @@ class QueueSqsQueueTest extends TestCase
         Container::getInstance()->instance(ExceptionHandler::class, $handler);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($firstPath, $firstPayload)->ordered()->returns(true);
-        $store->expects('put')->with($secondPath, $secondPayload)->ordered()->throws($cancellation);
+        $store->expects('put')->with($firstPath, $firstPayload, null)->ordered();
+        $store->expects('put')->with($secondPath, $secondPayload, null)->ordered()->throws($cancellation);
         if ($deleteCleanupThrows === null) {
-            $store->expects('forget')->with($firstPath)->ordered()->returns(true);
+            $store->expects('forget')->with($firstPath)->ordered();
         } else {
             $store->expects('forget')->with($firstPath)->ordered()->throws($cleanupCancellation);
         }
-        $store->expects('forget')->with($secondPath)->ordered()->returns(true);
+        $store->expects('forget')->with($secondPath)->ordered();
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -2345,10 +2341,10 @@ class QueueSqsQueueTest extends TestCase
         }
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($firstPath, $firstPayload)->ordered()->returns(true);
-        $store->expects('put')->with($secondPath, $secondPayload)->ordered()->returns(false);
+        $store->expects('put')->with($firstPath, $firstPayload, null)->ordered();
+        $store->expects('put')->with($secondPath, $secondPayload, null)->ordered()->throws(new RuntimeException('Overflow write failed.'));
         $store->expects('forget')->with($firstPath)->ordered()->throws($cleanupCancellation);
-        $store->expects('forget')->with($secondPath)->ordered()->returns(true);
+        $store->expects('forget')->with($secondPath)->ordered();
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -2394,7 +2390,7 @@ class QueueSqsQueueTest extends TestCase
         }
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, $payload)->returns(true);
+        $store->expects('put')->with($path, $payload, null);
         $store->expects('forget')->never();
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -2459,15 +2455,13 @@ class QueueSqsQueueTest extends TestCase
 
         $store = Double::for(CacheRepository::class)->strict();
         $store->expects('put')->times(11)->resolves(
-            function () use (&$writes, $cancellation): bool {
+            function () use (&$writes, $cancellation): void {
                 if (++$writes === 11) {
                     throw $cancellation;
                 }
-
-                return true;
             }
         );
-        $store->expects('forget')->with($currentPath)->returns(true);
+        $store->expects('forget')->with($currentPath);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -2556,7 +2550,7 @@ class QueueSqsQueueTest extends TestCase
     public function testBulkRetainsAmbiguousChunkPointersAndNeverWritesLaterChunks(): void
     {
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->times(10)->returns(true);
+        $store->expects('put')->times(10);
         $store->expects('forget')->never();
 
         $cache = Double::for(CacheFactory::class)->strict();
@@ -2709,7 +2703,7 @@ class QueueSqsQueueTest extends TestCase
         $finalPayload = null;
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('put')->with($path, Argument::capture($finalPayload))->returns(true);
+        $store->expects('put')->with($path, Argument::capture($finalPayload), null);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);

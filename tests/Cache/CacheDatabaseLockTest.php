@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache;
 
 use Closure;
-use Exception;
 use Hypervel\Cache\DatabaseLock;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\Grammars\MariaDbGrammar;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\Grammars\PostgresGrammar;
+use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteConnection;
-use Hypervel\Database\UniqueConstraintViolationException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -224,7 +226,7 @@ class CacheDatabaseLockTest extends TestCase
     public function testATakeoverThatChangedNoRowIsConfirmedWithACurrentReadWhereOnlyChangedRowsCount(string $driver, bool $owned): void
     {
         $insert = Double::for(Builder::class)->strict();
-        $insert->expects('insert')->throws(new UniqueConstraintViolationException('', '', [], new Exception));
+        $insert->expects('insertOrIgnore')->returns(0);
         $update = Double::for(Builder::class)->strict();
         $update->expects('where')->with('key', 'foo');
         $update->expects('where')->with(Argument::type(Closure::class));
@@ -525,7 +527,12 @@ class CacheDatabaseLockTest extends TestCase
         $table->allows('useWritePdo');
 
         $resolver->allows('connection')->with($connectionName)->returns($connection);
-        $connection->allows('getDriverName')->returns($driver);
+        $connection->allows('getQueryGrammar')->returns(match ($driver) {
+            'mysql' => new MySqlGrammar($connection),
+            'mariadb' => new MariaDbGrammar($connection),
+            'sqlite' => new SQLiteGrammar($connection),
+            'pgsql' => new PostgresGrammar($connection),
+        });
         $connection->allows('table')->with('cache_locks')->returns(...($tables === [] ? [$table] : $tables));
 
         $lock = new DatabaseLock(

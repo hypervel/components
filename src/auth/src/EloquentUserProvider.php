@@ -13,11 +13,11 @@ use Hypervel\Contracts\Auth\UserProvider;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Hashing\Hasher as HasherContract;
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use Hypervel\Support\FailureReporter;
 use InvalidArgumentException;
 use SensitiveParameter;
 use Throwable;
@@ -631,11 +631,7 @@ class EloquentUserProvider implements UserProvider
                             $descriptor['prefix'] . ':' . $modelClass . ':' . $identifierSegment,
                         );
                     } catch (Throwable $throwable) {
-                        if (Coroutine::causedByCancellation($throwable)) {
-                            throw $throwable;
-                        }
-
-                        $exception ??= $throwable;
+                        FailureReporter::captureOrThrowCancellation($exception, $throwable);
                     }
                 }
 

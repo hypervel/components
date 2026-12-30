@@ -74,10 +74,6 @@ class PendingProviderTest extends TestCase
             $provider->allows('name')->returns($name);
             $provider->expects('withHeaders')->with(['X-Provider' => $name]);
 
-            if ($kind === 'embeddings') {
-                $provider->allows('defaultEmbeddingsDimensions')->returns(1);
-            }
-
             $expectation = $provider->expects($method)->with(Argument::all(
                 fn (mixed ...$arguments): bool => in_array(['account' => $name], $arguments, true)
             ));
@@ -130,10 +126,6 @@ class PendingProviderTest extends TestCase
         $provider = Double::for($contract)->strict();
         $provider->expects('withHeaders')->times(2)->with([]);
         $provider->expects($method)->times(2)->returns($response);
-
-        if ($kind === 'embeddings') {
-            $provider->allows('defaultEmbeddingsDimensions')->returns(1);
-        }
 
         Ai::extend('custom', fn (): Provider => $provider);
 

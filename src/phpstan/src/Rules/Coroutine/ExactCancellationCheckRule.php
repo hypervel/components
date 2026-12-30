@@ -63,7 +63,7 @@ class ExactCancellationCheckRule implements Rule
             return [];
         }
 
-        $error = RuleErrorBuilder::message('Checking instanceof CanceledException misses cancellation carried by another exception. Use Coroutine::causedByCancellation(), or Coroutine::preferCancellation() to choose between failures.')
+        $error = RuleErrorBuilder::message('Checking instanceof CanceledException misses cancellation carried by another exception. Use Coroutine::causedByCancellation(), or FailureReporter::preferCancellation() to choose between failures.')
             ->identifier('hypervel.cancellation.exactType')
             ->addTip('A cleanup or callback failure can carry the cancellation as its previous exception.');
 

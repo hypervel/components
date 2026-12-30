@@ -21,15 +21,16 @@ assertType('mixed', $cache->pull('cache', 28));
 assertType('mixed', $cache->pull('cache', function (): int {
     return 30;
 }));
-assertType('33', $cache->sear('cache', function (): int {
+assertType('33', $cache->rememberNullable('cache', null, function (): int {
     return 33;
 }));
 assertType('36', $cache->remember('cache', CarbonImmutable::now(), function (): int {
     return 36;
 }));
+assertType('null', $cache->rememberNullable('cache', fn (null $value): int => 10, fn () => null));
 assertType('array{36, bool}', $cache->rememberWithWarmth('cache', CarbonImmutable::now(), function (): int {
     return 36;
 }));
-assertType('36', $cache->rememberForever('cache', function (): int {
+assertType('36', $cache->remember('cache', null, function (): int {
     return 36;
 }));

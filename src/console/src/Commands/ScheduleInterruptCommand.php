@@ -41,7 +41,7 @@ class ScheduleInterruptCommand extends Command
             return self::FAILURE;
         }
 
-        $this->cache->forever('hypervel:schedule:interrupt', Date::now()->getTimestampMs());
+        $this->cache->put('hypervel:schedule:interrupt', Date::now()->getTimestampMs(), ttl: null);
 
         $this->components->info('Broadcasting schedule interrupt signal.');
 

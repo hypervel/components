@@ -12,7 +12,6 @@ use Hypervel\Cache\Redis\Operations\Add;
 use Hypervel\Cache\Redis\Operations\AllTagOperations;
 use Hypervel\Cache\Redis\Operations\AnyTagOperations;
 use Hypervel\Cache\Redis\Operations\Decrement;
-use Hypervel\Cache\Redis\Operations\Flush;
 use Hypervel\Cache\Redis\Operations\Forever;
 use Hypervel\Cache\Redis\Operations\Forget;
 use Hypervel\Cache\Redis\Operations\Get;
@@ -26,16 +25,19 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Redis\Factory as Redis;
+use Hypervel\Redis\Operations\FlushByPattern;
+use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Attributes\BootOnly;
 use ReflectionMethod;
-use RuntimeException;
 
 use function array_map;
 use function array_values;
 use function count;
 use function func_get_args;
 use function is_array;
+use function str_starts_with;
 
 class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 {
@@ -93,8 +95,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     private ?Increment $incrementOperation = null;
 
     private ?Decrement $decrementOperation = null;
-
-    private ?Flush $flushOperation = null;
 
     /**
      * Cached tag operation containers.
@@ -227,12 +227,18 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         return true;
     }
 
+    /** @internal */
+    public function lockKey(string $name): string
+    {
+        return $this->prefix . '_lock:' . $name;
+    }
+
     /**
      * Get a lock instance.
      */
     public function lock(string $name, int $seconds = 0, ?string $owner = null): RedisLock
     {
-        return new RedisLock($this->lockConnection(), $this->prefix . $name, $seconds, $owner);
+        return new RedisLock($this->lockConnection(), $this->lockKey($name), $seconds, $owner);
     }
 
     /**
@@ -292,7 +298,17 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function flush(): bool
     {
-        return $this->getFlushOperation()->execute();
+        $pattern = RedisPattern::escape($this->prefix) . '*';
+        $lockPrefix = $this->lockKey('');
+
+        $this->getContext()->withConnection(
+            static fn (RedisConnection $connection): int => (new FlushByPattern($connection))->execute(
+                $pattern,
+                static fn (string $key): bool => ! str_starts_with($key, $lockPrefix),
+            ),
+        );
+
+        return true;
     }
 
     /**
@@ -300,25 +316,21 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function supportsFlushingLocks(): bool
     {
-        return $this->hasSeparateLockStore();
+        return true;
     }
 
     /**
      * Remove all locks from the store.
-     *
-     * @throws RuntimeException
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
-            throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
-        }
+        return $this->flushLocksForPrefix('');
+    }
 
-        $connection = $this->lockConnection();
-
-        StoreContext::ensureNotQueuing($connection);
-
-        $connection->flushdb();
+    /** @internal */
+    public function flushLocksForPrefix(string $prefix): bool
+    {
+        $this->lockConnection()->flushByPattern(RedisPattern::escape($this->lockKey($prefix)) . '*');
 
         return true;
     }
@@ -451,14 +463,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     }
 
     /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return ($this->lockConnection ?? $this->connection) !== $this->connection;
-    }
-
-    /**
      * Specify the name of the connection that should be used to store data.
      *
      * Persists on the cached store for the worker lifetime and triggers
@@ -571,7 +575,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
         $this->touchOperation = null;
         $this->incrementOperation = null;
         $this->decrementOperation = null;
-        $this->flushOperation = null;
 
         // Tag operation containers
         $this->anyTagOperations = null;
@@ -644,10 +647,5 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     private function getDecrementOperation(): Decrement
     {
         return $this->decrementOperation ??= new Decrement($this->getContext());
-    }
-
-    private function getFlushOperation(): Flush
-    {
-        return $this->flushOperation ??= new Flush($this->getContext());
     }
 }

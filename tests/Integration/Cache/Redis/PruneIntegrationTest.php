@@ -238,7 +238,7 @@ class PruneIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::tags(['posts', 'user:1'])->forever('post:1', 'data');
+        Cache::tags(['posts', 'user:1'])->put('post:1', 'data', ttl: null);
 
         // Flush posts tag
         Cache::tags(['posts'])->flush();

@@ -51,8 +51,8 @@ class RedisConnectionsAreReachableTest extends TestCase
     {
         config([
             'cache.default' => 'stack',
-            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['array', 'failover' => ['ttl' => 60]]],
-            'cache.stores.failover' => ['driver' => 'failover', 'stores' => ['redis', 'redis']],
+            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['array', 'nested' => ['ttl' => 60]]],
+            'cache.stores.nested' => ['driver' => 'stack', 'stores' => ['redis', 'redis']],
             'cache.stores.redis' => [
                 'driver' => 'redis',
                 'connection' => 'cache',

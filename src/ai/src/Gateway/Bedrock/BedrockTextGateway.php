@@ -684,6 +684,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             return $this->generateCohereEmbeddings($provider, $model, $client, $inputs, $providerOptions);
         }
 
+        if (! str_contains($model, 'amazon.titan-embed-text-v1') && ! str_contains($model, 'amazon.titan-embed-g1-text-02')) {
+            $providerOptions['dimensions'] = $dimensions;
+        }
+
         $embeddings = [];
         $totalTokens = 0;
 
@@ -695,10 +699,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         'modelId' => $model,
                         'contentType' => 'application/json',
                         'accept' => 'application/json',
-                        'body' => json_encode(array_merge($providerOptions, [
-                            'inputText' => $input,
-                            'dimensions' => $dimensions,
-                        ]), JSON_THROW_ON_ERROR),
+                        'body' => json_encode(['inputText' => $input] + $providerOptions, JSON_THROW_ON_ERROR),
                     ]),
                 );
 

@@ -65,8 +65,8 @@ abstract class FeatureTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->app->make(CacheFactoryContract::class)
-            ->forever('telescope:dump-watcher', true);
+        $cache = $this->app->make(CacheFactoryContract::class);
+        $cache->store()->put('telescope:dump-watcher', true, ttl: null);
         $this->app->instance('env', 'production');
 
         // Clear any entries recorded during bootstrap (e.g. migrations).
@@ -75,7 +75,7 @@ abstract class FeatureTestCase extends TestCase
         EntryModel::truncate();
 
         // Recording is coroutine-local. Tests start it here because they do not fire RequestReceived.
-        Telescope::startRecording();
+        Telescope::startRecording($cache);
     }
 
     protected function tearDown(): void

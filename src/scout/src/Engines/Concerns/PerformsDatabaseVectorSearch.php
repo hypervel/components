@@ -19,7 +19,6 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function class_exists;
-use function count;
 use function is_array;
 use function is_string;
 use function json_encode;
@@ -256,15 +255,9 @@ trait PerformsDatabaseVectorSearch
             throw new ScoutException('Semantic search requires the Hypervel AI SDK. Please install the [hypervel/ai] package.');
         }
 
-        $embeddings = Embeddings::for(array_values($inputs))
+        return Embeddings::for(array_values($inputs))
             ->cache()
             ->generate()->embeddings;
-
-        if (count($embeddings) !== count($inputs)) {
-            throw new ScoutException('Hypervel AI returned an unexpected number of embeddings.');
-        }
-
-        return $embeddings;
     }
 
     /**

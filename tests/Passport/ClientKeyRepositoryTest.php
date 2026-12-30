@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passport;
 
 use Firebase\JWT\JWT;
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Passport\Bridge\ParsedKey;
 use Hypervel\Passport\Client;
 use Hypervel\Passport\ClientKeyRepository;
 use Hypervel\Passport\Database\Factories\SigningKeyFactory;
+use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
@@ -18,6 +21,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
 use function Hypervel\Coroutine\parallel;
+use function is_array;
 use function str_repeat;
 use function usleep;
 
@@ -74,6 +78,24 @@ class ClientKeyRepositoryTest extends TestCase
         $this->travel(3601)->seconds();
         $this->assertNotNull($keys->find($client, 'third', 'RS256'));
         Http::assertSentCount(3);
+    }
+
+    public function testRefusedCacheWritePreservesFetchedKeysAndTheRefreshCooldown(): void
+    {
+        config(['cache.stores.client-keys' => ['driver' => 'refuse-document']]);
+        Cache::extend('refuse-document', static fn () => new Repository(new class extends ArrayStore {
+            public function put(string $key, mixed $value, int $seconds): bool
+            {
+                return ! is_array($value) && parent::put($key, $value, $seconds);
+            }
+        }));
+        Http::fake(['https://keys.example/jwks' => Http::response(['keys' => [$this->key()]])]);
+        $client = $this->client();
+        $keys = $this->app->make(ClientKeyRepository::class);
+
+        $this->assertNotNull($keys->find($client, null, 'RS256'));
+        $this->assertNull($keys->find($client, null, 'RS256'));
+        Http::assertSentCount(1);
     }
 
     public function testConcurrentColdLookupsShareOneDownload(): void

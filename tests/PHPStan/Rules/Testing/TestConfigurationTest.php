@@ -10,7 +10,6 @@ use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Testing\PHPStanTestCase;
 
 use function array_map;
-use function array_pop;
 use function dirname;
 
 class TestConfigurationTest extends PHPStanTestCase
@@ -55,7 +54,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 71, 76, 82, 83, 84], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -64,10 +63,13 @@ class TestConfigurationTest extends PHPStanTestCase
 
         $this->assertStringContainsString('totalProcessCount()', $errors[10]->getMessage());
         $this->assertStringContainsString('Pass lockSeconds', $errors[11]->getMessage());
-        $this->assertSame('hypervel.extraArguments', array_pop($errors)->getIdentifier());
+        $this->assertStringContainsString('supportsFlushingLocks()', $errors[13]->getMessage());
+
+        $this->assertStringContainsString('staleWhileRevalidate()', $errors[15]->getMessage());
+        $this->assertStringContainsString('staleWhileRevalidateNullable()', $errors[16]->getMessage());
 
         foreach ($errors as $error) {
-            $this->assertSame('hypervel.removedMethod', $error->getIdentifier());
+            $this->assertSame($error->getLine() === 58 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());
         }
     }
 }

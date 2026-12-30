@@ -98,7 +98,7 @@ class ServerFactoryTest extends TestCase
                 'driver' => 'file', 'path' => $this->app->storagePath('framework/cache/data/passport-file-migration'),
             ],
         ]);
-        $this->beforeApplicationDestroyed(fn () => $this->app->make('cache')->store('passport-file-migration')->flush());
+        $this->beforeApplicationDestroyed(fn () => $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-file-migration')));
         $now = CarbonImmutable::now();
         $client = Client::forceCreate([
             'name' => 'Client', 'secret' => 'client-secret', 'revoked' => false,

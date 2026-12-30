@@ -56,7 +56,6 @@ class OptimizeClearCommand extends Command
     {
         return [
             'config' => 'config:clear',
-            'cache' => 'cache:clear',
             'compiled' => 'clear-compiled',
             'events' => 'event:clear',
             'routes' => 'route:clear',

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Unit;
 
-use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
@@ -86,7 +85,6 @@ class StubMirrorsTest extends TestCase
     {
         foreach (['offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset'] as $method) {
             yield "config {$method}" => ['Config/Repository.stub', ConfigRepository::class, $method];
-            yield "cache {$method}" => ['Cache/Repository.stub', CacheRepository::class, $method];
         }
 
         yield 'lazy collection getIterator' => ['Support/Collections.stub', LazyCollection::class, 'getIterator'];

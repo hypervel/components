@@ -13,6 +13,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_fill;
 use function json_decode;
 
 class EmbeddingTest extends TestCase
@@ -23,6 +24,7 @@ class EmbeddingTest extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         $app->make('config')->set('ai.providers.cohere.key', 'test-key');
+        $app->make('config')->set('ai.providers.cohere.models.embeddings.dimensions', 3);
     }
 
     public function testEmbeddingsRequestIncludesModelTextsInputTypeAndEmbeddingTypes(): void
@@ -58,10 +60,10 @@ class EmbeddingTest extends TestCase
     #[DataProvider('dimensionModels')]
     public function testRequestedDimensionsAreSentOnlyForCapableModels(string $model, ?int $expected): void
     {
-        config(['ai.providers.cohere.models.embeddings.dimensions' => 512]);
-        Http::fake(['*' => $this->fakeCohereEmbeddingsResponse()]);
+        $dimensions = $expected ?? 1024;
+        Http::fake(['*' => $this->fakeCohereEmbeddingsResponse($dimensions)]);
 
-        Embeddings::for(['Hello'])->dimensions(512)->generate(provider: 'cohere', model: $model);
+        Embeddings::for(['Hello'])->dimensions($dimensions)->generate(provider: 'cohere', model: $model);
 
         Http::assertSent(fn (Request $request): bool => ($request['output_dimension'] ?? null) === $expected);
     }
@@ -129,7 +131,7 @@ class EmbeddingTest extends TestCase
 
     public function testProviderOptionsCannotOverrideFrameworkControlledKeys(): void
     {
-        Http::fake(['*' => $this->fakeCohereEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeCohereEmbeddingsResponse(512)]);
 
         Embeddings::for(['Hello'])
             ->dimensions(512)
@@ -154,10 +156,10 @@ class EmbeddingTest extends TestCase
     /**
      * Create a Cohere embedding response.
      */
-    protected function fakeCohereEmbeddingsResponse(): PromiseInterface
+    protected function fakeCohereEmbeddingsResponse(?int $dimensions = null): PromiseInterface
     {
         return Http::response([
-            'embeddings' => ['float' => [[0.1, 0.2, 0.3]]],
+            'embeddings' => ['float' => [$dimensions === null ? [0.1, 0.2, 0.3] : array_fill(0, $dimensions, 0.1)]],
             'meta' => ['billed_units' => ['input_tokens' => 10]],
         ]);
     }

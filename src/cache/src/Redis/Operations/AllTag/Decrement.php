@@ -44,6 +44,11 @@ class Decrement
      */
     public function execute(string $key, int $value, array $tagIds): int|false
     {
+        // A pipeline would add memberships even after Redis rejects this decrement.
+        if ($value === PHP_INT_MIN) {
+            return false;
+        }
+
         if ($this->context->isCluster()) {
             return $this->executeCluster($key, $value, $tagIds);
         }

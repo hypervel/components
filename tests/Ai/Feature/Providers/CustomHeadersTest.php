@@ -32,7 +32,7 @@ class CustomHeadersTest extends TestCase
 
         Http::fake(['*' => fakeCustomHeadersEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'voyageai', model: 'voyage-4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         Http::assertSent(fn (Request $request): bool => $request->header('X-Session-Affinity') === ['abc-123']);
     }
@@ -47,7 +47,7 @@ class CustomHeadersTest extends TestCase
 
         Http::fake(['*' => fakeCustomHeadersEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'voyageai', model: 'voyage-4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         Http::assertSent(fn (Request $request): bool => $request->header('Authorization') === ['Bearer proxy-token']);
     }

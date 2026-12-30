@@ -7,13 +7,12 @@ namespace Hypervel\Tests\Integration\Cache;
 use Exception;
 use Hypervel\Cache\Limiters\ConcurrencyLease as CacheConcurrencyLease;
 use Hypervel\Cache\Limiters\RefreshableConcurrencyLease as CacheRefreshableConcurrencyLease;
-use Hypervel\Cache\RedisStore;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Limiters\LimiterTimeoutException;
 use Hypervel\Contracts\Limiters\RefreshableLease;
-use Hypervel\Redis\RedisConnection;
+use Hypervel\Redis\Limiters\ConcurrencyLimiter;
 use Hypervel\Testbench\TestCase;
 use Throwable;
 
@@ -318,7 +317,7 @@ abstract class CacheFunnelTestCase extends TestCase
                 $this->markTestSkipped('This cache store does not support restoring locks.');
             }
 
-            $wrongLock = $store->restoreLock('{lease-owner}1', 'wrong-owner');
+            $wrongLock = $store->restoreLock('_funnel:t:{lease-owner}:1', 'wrong-owner');
             $wrongLease = $wrongLock instanceof RefreshableLock
                 ? new CacheRefreshableConcurrencyLease($wrongLock)
                 : new CacheConcurrencyLease($wrongLock);
@@ -344,8 +343,6 @@ abstract class CacheFunnelTestCase extends TestCase
     protected function releaseFunnelLocks(): void
     {
         $cache = $this->cache();
-        $store = $cache->getStore();
-        $cluster = $store instanceof RedisStore && $store->lockConnection()->isCluster();
         $slots = [
             ['test', 1],
             ['test', 2],
@@ -361,11 +358,7 @@ abstract class CacheFunnelTestCase extends TestCase
         ];
 
         foreach ($slots as [$name, $slot]) {
-            $tagged = $cluster && ! RedisConnection::hasHashTag($name)
-                ? '{' . $name . '}'
-                : $name;
-
-            $cache->lock($tagged . $slot)->forceRelease();
+            $cache->lock(ConcurrencyLimiter::slotPrefix($name) . $slot)->forceRelease();
         }
     }
 

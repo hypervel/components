@@ -6,7 +6,6 @@ namespace Hypervel\Cache;
 
 use Hypervel\Support\CarbonImmutable;
 
-use function array_key_exists;
 use function count;
 use function key;
 use function min;
@@ -57,15 +56,9 @@ class WorkerArrayStore extends AbstractArrayStore
     /**
      * Remove the cached item for the given key.
      */
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
-        if (! array_key_exists($key, $this->storage)) {
-            return false;
-        }
-
         unset($this->storage[$key]);
-
-        return true;
     }
 
     /**

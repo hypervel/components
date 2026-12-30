@@ -37,7 +37,7 @@ class UniqueUntilProcessingJobTest extends QueueTestCase
     {
         // Job that does not release and gets processed
         UniqueTestJobThatDoesNotRelease::dispatch();
-        $lockKey = DB::table('cache_locks')->orderBy('id')->first()->key;
+        $lockKey = DB::table('cache_locks')->first()->key;
         $this->assertNotNull($lockKey);
         $this->runQueueWorkerCommand(['--once' => true]);
         $this->assertFalse(UniqueTestJobThatDoesNotRelease::$released);
@@ -52,7 +52,7 @@ class UniqueUntilProcessingJobTest extends QueueTestCase
         $this->runQueueWorkerCommand(['--once' => true]);
         $this->assertFalse(UniqueUntilProcessingJobThatReleases::$handled);
         $this->assertTrue(UniqueUntilProcessingJobThatReleases::$released);
-        $lockKey = DB::table('cache_locks')->orderBy('id')->first()->key ?? null;
+        $lockKey = DB::table('cache_locks')->first()->key ?? null;
         $this->assertNotNull($lockKey);
 
         UniqueUntilProcessingJobThatReleases::dispatch();
