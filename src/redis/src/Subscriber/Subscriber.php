@@ -48,6 +48,7 @@ class Subscriber
      * @throws Throwable
      */
     public function __construct(
+        #[SensitiveParameter]
         public string $host,
         public int $port = 6379,
         #[SensitiveParameter]

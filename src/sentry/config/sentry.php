@@ -78,9 +78,11 @@ return [
     'logs_channel_level' => env('SENTRY_LOG_LEVEL', env('LOG_LEVEL', 'debug')),
 
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#send_default_pii
-    'send_default_pii' => (bool) env('SENTRY_SEND_DEFAULT_PII', false),
+    'send_default_pii' => filter_var(env('SENTRY_SEND_DEFAULT_PII', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        ?? throw new InvalidArgumentException('SENTRY_SEND_DEFAULT_PII must be a boolean.'),
 
-    // Configures which data is collected automatically, `null` keeps collecting data based on `send_default_pii`
+    // Null follows send_default_pii. In a collection settings array, cache keys
+    // and Redis arguments require an explicit 'database_query_data' => true.
     'data_collection' => null,
 
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#ignore_exceptions

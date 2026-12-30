@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Support;
 
+use function array_is_list;
 use function array_slice;
 use function count;
 use function implode;
@@ -17,10 +18,14 @@ class RedisQueryTextFormatter
     /**
      * Format a canonical Redis command without exposing value arguments.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     public function format(string $command, array $parameters): string
     {
+        if (! array_is_list($parameters)) {
+            return $command;
+        }
+
         $parameters = match ($command) {
             'DEL',
             'EXISTS',
@@ -213,7 +218,7 @@ class RedisQueryTextFormatter
     /**
      * Return a hash key followed by its scalar field positions.
      *
-     * @param array<int, mixed> $parameters
+     * @param list<mixed> $parameters
      * @return array<int, mixed>
      */
     protected function hashKeyAndFields(array $parameters): array

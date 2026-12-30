@@ -8,8 +8,10 @@ use Hypervel\Engine\Channel;
 use Hypervel\Redis\Subscriber\CommandBuilder;
 use Hypervel\Redis\Subscriber\CommandInvoker;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
+use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Redis\Subscriber\Exceptions\SubscribeException;
 use Hypervel\Redis\Subscriber\Subscriber;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -23,7 +25,15 @@ use function strlen;
 
 class SubscriberTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
+
+    public function testRejectedEndpointHidesCredentialsThroughoutTheTrace(): void
+    {
+        $failure = $this->assertTraceArgumentsHide('private-password', static fn () => new Subscriber('tcp://user:private-password@localhost'));
+
+        $this->assertInstanceOf(SocketException::class, $failure);
+    }
 
     public function testSubscribeDelegatesToCommandInvoker(): void
     {

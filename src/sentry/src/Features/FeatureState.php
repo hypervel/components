@@ -35,7 +35,7 @@ class FeatureState implements NonCopyableContext
     /** @var array<class-string, true> */
     public array $cleanupRegistered = [];
 
-    /** @var list<int> */
+    /** @var list<null|int> null marks a single key, which can report a hit or miss. */
     public array $cacheRemainingEvents = [];
 
     /** @var list<Notification> */

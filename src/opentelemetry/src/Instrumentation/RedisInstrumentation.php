@@ -136,13 +136,10 @@ class RedisInstrumentation extends AbstractInstrumentation
      */
     protected function commandFailed(CommandFailed $event): void
     {
-        /** @var float $time */
-        $time = $event->time;
-
         $this->recordCommand(
             $event->command,
             $event->parameters,
-            $time,
+            $event->time,
             $event->connectionName,
             $event->exception,
         );
@@ -151,7 +148,7 @@ class RedisInstrumentation extends AbstractInstrumentation
     /**
      * Record one completed Redis operation.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function recordCommand(
         string $command,
@@ -251,7 +248,7 @@ class RedisInstrumentation extends AbstractInstrumentation
     /**
      * Resolve the bounded Redis query text.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function queryText(
         string $command,

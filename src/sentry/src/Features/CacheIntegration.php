@@ -20,6 +20,7 @@ use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Coroutine\Coroutine;
@@ -31,9 +32,7 @@ use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Hypervel\Sentry\Integration;
-use Hypervel\Support\Str;
 use Sentry\Breadcrumb;
-use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
@@ -41,15 +40,14 @@ use Sentry\Tracing\SpanStatus;
 use Throwable;
 
 use function array_key_last;
-use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_unique;
 use function count;
 use function implode;
+use function is_array;
 use function is_string;
 use function microtime;
-use function rtrim;
 use function strtoupper;
 
 class CacheIntegration extends Feature
@@ -63,6 +61,8 @@ class CacheIntegration extends Feature
     private const string SESSION_KEY_RESOLUTION_CONTEXT_KEY = '__sentry.session_key.resolving';
 
     private const string SESSION_KEY_PLACEHOLDER = '{sessionKey}';
+
+    private bool $explicitGranularQueryData = false;
 
     /**
      * Indicates whether to attempt to detect the session key when running in the console.
@@ -88,6 +88,10 @@ class CacheIntegration extends Feature
      */
     public function onBoot(): void
     {
+        $collection = $this->getUserConfig()['data_collection'] ?? null;
+        // The SDK defaults database_query_data to true even for unrelated granular settings.
+        $this->explicitGranularQueryData = is_array($collection) && ($collection['database_query_data'] ?? false) === true;
+
         /** @var Dispatcher $dispatcher */
         $dispatcher = $this->container->make('events');
 
@@ -133,33 +137,34 @@ class CacheIntegration extends Feature
      */
     public function handleCacheEventsForBreadcrumbs(CacheEvent $event): void
     {
-        switch (true) {
-            case $event instanceof KeyWritten:
-                $message = 'Written';
-                break;
-            case $event instanceof KeyForgotten:
-                $message = 'Forgotten';
-                break;
-            case $event instanceof CacheMissed:
-                $message = 'Missed';
-                break;
-            case $event instanceof CacheHit:
-                $message = 'Read';
-                break;
-            default:
-                // In case events are added in the future we do nothing when an unknown event is encountered
-                return;
+        $message = match (true) {
+            $event instanceof KeyWritten => 'Written',
+            $event instanceof KeyForgotten => 'Forgotten',
+            $event instanceof CacheMissed => 'Missed',
+            $event instanceof CacheHit => 'Read',
+            default => null,
+        };
+
+        if ($message === null) {
+            return;
         }
 
-        $displayKey = $this->replaceSessionKey($event->key);
+        $metadata = [];
+        if ($this->shouldCollectCacheData()) {
+            $sessionKey = $this->getSessionKey();
+            $message .= ': ' . ($event->key === $sessionKey ? self::SESSION_KEY_PLACEHOLDER : $event->key);
+            if ($event->tags !== []) {
+                $metadata['tags'] = $this->maskSessionKeys($event->tags, $sessionKey);
+            }
+        }
 
         Integration::addBreadcrumb(
             new Breadcrumb(
                 Breadcrumb::LEVEL_INFO,
                 Breadcrumb::TYPE_DEFAULT,
                 'cache',
-                "{$message}: {$displayKey}",
-                $event->tags ? ['tags' => $event->tags] : []
+                $message,
+                $metadata,
             )
         );
     }
@@ -174,67 +179,34 @@ class CacheIntegration extends Feature
         }
 
         $this->withParentSpanIfSampled(function (Span $parentSpan) use ($event): void {
-            if ($event instanceof RetrievingKey || $event instanceof RetrievingManyKeys) {
-                $keys = $event instanceof RetrievingKey ? [$event->key] : $event->keys;
+            $operation = match (true) {
+                $event instanceof RetrievingKey, $event instanceof RetrievingManyKeys => 'cache.get',
+                $event instanceof WritingKey, $event instanceof WritingManyKeys => 'cache.put',
+                $event instanceof ForgettingKey => 'cache.remove',
+                default => null,
+            };
 
-                $displayKeys = $this->replaceSessionKeys($keys);
-
-                $this->pushCacheSpan(
-                    $parentSpan->startChild(
-                        SpanContext::make()
-                            ->setOp('cache.get')
-                            ->setData([
-                                'cache.key' => $displayKeys,
-                            ])
-                            ->setOrigin('auto.cache')
-                            ->setDescription(implode(', ', $displayKeys))
-                    ),
-                    $event instanceof RetrievingManyKeys ? count(array_unique($keys)) : 1,
-                );
+            if ($operation === null) {
+                return;
             }
 
-            if ($event instanceof WritingKey || $event instanceof WritingManyKeys) {
-                $keys = $event instanceof WritingKey ? [$event->key] : $event->keys;
-
-                $displayKeys = $this->replaceSessionKeys($keys);
-
-                $data = [
-                    'cache.key' => $displayKeys,
-                ];
-
-                // A `null` TTL means the entry never expires, in which case the TTL is omitted
-                if ($event->seconds !== null) {
-                    $data['cache.ttl'] = $event->seconds;
-                }
-
-                $this->pushCacheSpan(
-                    $parentSpan->startChild(
-                        SpanContext::make()
-                            ->setOp('cache.put')
-                            ->setData($data)
-                            ->setOrigin('auto.cache')
-                            ->setDescription(implode(', ', $displayKeys))
-                    ),
-                    count($keys),
-                );
+            $context = SpanContext::make()->setOp($operation)->setOrigin('auto.cache');
+            $keys = $event instanceof RetrievingManyKeys || $event instanceof WritingManyKeys ? $event->keys : null;
+            $data = [];
+            if ($this->shouldCollectCacheData()) {
+                $displayKeys = $this->maskSessionKeys($keys ?? [$event->key], $this->getSessionKey());
+                $data['cache.key'] = $displayKeys;
+                $context->setDescription(implode(', ', $displayKeys));
             }
 
-            if ($event instanceof ForgettingKey) {
-                $displayKey = $this->replaceSessionKey($event->key);
-
-                $this->pushCacheSpan(
-                    $parentSpan->startChild(
-                        SpanContext::make()
-                            ->setOp('cache.remove')
-                            ->setData([
-                                'cache.key' => [$displayKey],
-                            ])
-                            ->setOrigin('auto.cache')
-                            ->setDescription($displayKey)
-                    ),
-                    1,
-                );
+            if (($event instanceof WritingKey || $event instanceof WritingManyKeys) && $event->seconds !== null) {
+                $data['cache.ttl'] = $event->seconds;
             }
+
+            $this->pushSpan($parentSpan->startChild($context->setData($data)));
+            FeatureState::current()->cacheRemainingEvents[] = $keys === null || count($keys) === 1
+                ? null
+                : ($event instanceof RetrievingManyKeys ? count(array_unique($keys)) : count($keys));
         });
     }
 
@@ -250,29 +222,13 @@ class CacheIntegration extends Feature
             return;
         }
 
+        $finishedAt = microtime(true);
         $context = SpanContext::make()
             ->setOp('db.redis')
-            ->setOrigin('auto.cache.redis');
-
-        $keyForDescription = '';
-        $firstParameter = $event->parameters[0] ?? null;
-
-        // If the first parameter is a string and does not contain a newline we use it as the description since it's most likely a key
-        // This is not a perfect solution but it's the best we can do without understanding the command that was executed
-        if (is_string($firstParameter) && $firstParameter !== '' && ! Str::contains($firstParameter, "\n")) {
-            $keyForDescription = $this->replaceSessionKey($firstParameter);
-        }
-
-        $context->setDescription(rtrim(strtoupper($event->command) . ' ' . $keyForDescription));
-
-        if ($event->time === null) {
-            $now = microtime(true);
-            $context->setStartTimestamp($now);
-            $context->setEndTimestamp($now);
-        } else {
-            $context->setStartTimestamp(microtime(true) - $event->time / 1000);
-            $context->setEndTimestamp($context->getStartTimestamp() + $event->time / 1000);
-        }
+            ->setOrigin('auto.cache.redis')
+            ->setDescription(strtoupper($event->command))
+            ->setStartTimestamp($finishedAt - $event->time / 1000)
+            ->setEndTimestamp($finishedAt);
 
         $data = [
             'coroutine.id' => Coroutine::id(),
@@ -296,19 +252,14 @@ class CacheIntegration extends Feature
             ];
         }
 
+        $collectData = $this->shouldCollectCacheData();
         if ($event instanceof CommandFailed) {
             $context->setStatus(SpanStatus::internalError());
-            $data['db.redis.error'] = $event->exception->getMessage();
+            $data['db.redis.error'] = $collectData ? $event->exception->getMessage() : $event->exception::class;
         }
 
-        $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
-
-        $shouldCollectParameters = $policy->isLegacyMode()
-            ? $this->shouldSendDefaultPii()
-            : $policy->shouldCollectDatabaseQueryData();
-
-        if ($shouldCollectParameters) {
-            $data['db.redis.parameters'] = $this->replaceSessionKeys($event->parameters);
+        if ($collectData) {
+            $data['db.redis.parameters'] = $this->maskSessionKeys($event->parameters, $this->getSessionKey());
         }
 
         if ($this->isTracingFeatureEnabled('redis_origin')) {
@@ -335,18 +286,11 @@ class CacheIntegration extends Feature
             || $event instanceof KeyRetrievalFailed
             || $event instanceof ManyKeysRetrievalFailed) {
             $failed = $event instanceof KeyRetrievalFailed || $event instanceof ManyKeysRetrievalFailed;
-            $finishedSpan = $this->finishCacheSpan(
+            $this->finishCacheSpan(
                 $failed ? SpanStatus::internalError() : SpanStatus::ok(),
                 $event instanceof ManyKeysRetrievalFailed,
+                $failed ? null : $event instanceof CacheHit,
             );
-
-            if (! $failed
-                && $finishedSpan !== null
-                && count($finishedSpan->getData()['cache.key'] ?? []) === 1) {
-                $finishedSpan->setData([
-                    'cache.hit' => $event instanceof CacheHit,
-                ]);
-            }
 
             return true;
         }
@@ -379,19 +323,9 @@ class CacheIntegration extends Feature
     }
 
     /**
-     * Track the number of terminal events expected for the cache span.
-     */
-    private function pushCacheSpan(Span $span, int $remainingEvents): void
-    {
-        $this->pushSpan($span);
-
-        FeatureState::current()->cacheRemainingEvents[] = $remainingEvents;
-    }
-
-    /**
      * Finish the cache span after its last key result or a whole-operation failure.
      */
-    private function finishCacheSpan(?SpanStatus $status, bool $failedOperation = false): ?Span
+    private function finishCacheSpan(?SpanStatus $status, bool $failedOperation = false, ?bool $hit = null): ?Span
     {
         // If a cache listener throws and its caller continues, tracing may remain
         // inaccurate until coroutine cleanup. We accept this request-local limitation
@@ -404,13 +338,29 @@ class CacheIntegration extends Feature
 
         $index = array_key_last($state->cacheRemainingEvents);
 
-        if (! $failedOperation && --$state->cacheRemainingEvents[$index] > 0) {
+        $singleKey = $state->cacheRemainingEvents[$index] === null;
+        if (! $singleKey && ! $failedOperation && --$state->cacheRemainingEvents[$index] > 0) {
             return null;
         }
 
         array_pop($state->cacheRemainingEvents);
 
-        return $this->maybeFinishSpan($status);
+        $span = $this->maybeFinishSpan($status);
+        if ($singleKey && $hit !== null) {
+            $span?->setData(['cache.hit' => $hit]);
+        }
+
+        return $span;
+    }
+
+    private function shouldCollectCacheData(): bool
+    {
+        $options = SentrySdk::getCurrentHub()->getClient()?->getOptions();
+        $collection = $options?->getDataCollection();
+
+        return $collection === null
+            ? $options?->shouldSendDefaultPii() ?? false
+            : $this->explicitGranularQueryData && $collection->shouldCollectDatabaseQueryData();
     }
 
     /**
@@ -419,11 +369,8 @@ class CacheIntegration extends Feature
     private function getSessionKey(): ?string
     {
         try {
-            // A session key is highly unusual to be available when running in the console
-            // So we skip trying to get the session key in that case to prevent booting up the session store unnecessarily
-            // Doing this anyway can result in unnecessary database connections for example
-            // See: https://github.com/getsentry/sentry-laravel/issues/1057
-            if (! $this->detectSessionKeyOnConsole && app()->runningInConsole()) {
+            // Avoid opening a session store for console commands.
+            if (! $this->detectSessionKeyOnConsole && $this->container instanceof Application && $this->container->runningInConsole()) {
                 return null;
             }
 
@@ -445,8 +392,6 @@ class CacheIntegration extends Feature
             CoroutineContext::set(self::SESSION_KEY_RESOLUTION_CONTEXT_KEY, true);
 
             try {
-                // It is safe for us to get the session ID here without checking if the session is started
-                // because getting the session ID does not start the session.
                 return $this->resolveSessionStoreKey();
             } finally {
                 CoroutineContext::forget(self::SESSION_KEY_RESOLUTION_CONTEXT_KEY);
@@ -456,9 +401,7 @@ class CacheIntegration extends Feature
                 throw $exception;
             }
 
-            // We can assume the session store is not available here so there is no session key to retrieve
-            // We capture a generic exception to avoid breaking the application because some code paths can
-            // result in an exception other than the expected `BindingResolutionException`
+            // Telemetry must not make cache access depend on session availability.
             return null;
         }
     }
@@ -491,29 +434,35 @@ class CacheIntegration extends Feature
     }
 
     /**
-     * Replace a session key with a placeholder.
-     */
-    private function replaceSessionKey(string $value): string
-    {
-        return $value === $this->getSessionKey() ? self::SESSION_KEY_PLACEHOLDER : $value;
-    }
-
-    /**
-     * Replace session keys in an array of keys with placeholders.
+     * Redis accepts key lists and key/value maps as individual arguments.
      *
      * @param array<array-key, mixed> $values
-     *
-     * @return array<array-key, mixed>
+     * @return ($values is list<string> ? list<string> : array<array-key, mixed>)
      */
-    private function replaceSessionKeys(array $values): array
+    private function maskSessionKeys(array $values, ?string $sessionKey): array
     {
-        $sessionKey = $this->getSessionKey();
+        if ($sessionKey === null) {
+            return $values;
+        }
 
-        return array_map(
-            static fn (mixed $value): mixed => is_string($value) && $value === $sessionKey
-                ? self::SESSION_KEY_PLACEHOLDER
-                : $value,
-            $values
-        );
+        foreach ($values as $index => $value) {
+            if ($value === $sessionKey) {
+                $values[$index] = self::SESSION_KEY_PLACEHOLDER;
+            } elseif (is_array($value)) {
+                foreach ($value as $key => $item) {
+                    if ($key === $sessionKey) {
+                        unset($value[$key]);
+                        $key = self::SESSION_KEY_PLACEHOLDER;
+                        $value[$key] = $item;
+                    }
+                    if ($item === $sessionKey) {
+                        $value[$key] = self::SESSION_KEY_PLACEHOLDER;
+                    }
+                }
+                $values[$index] = $value;
+            }
+        }
+
+        return $values;
     }
 }

@@ -243,9 +243,19 @@ class ConfigTest extends TestCase
 
         $defaultConfig = $this->withEnvironmentValues([
             'SENTRY_TENANCY_TAG_EVENTS' => null,
+            'SENTRY_SEND_DEFAULT_PII' => 'off',
         ], fn (): array => $this->sentryConfig());
 
         $this->assertTrue($defaultConfig['tenancy']['tag_events']);
+        $this->assertFalse($defaultConfig['send_default_pii']);
+    }
+
+    public function testInvalidPiiSettingCannotEnableDataCollection(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('SENTRY_SEND_DEFAULT_PII');
+
+        $this->withEnvironmentValues(['SENTRY_SEND_DEFAULT_PII' => 'typo'], fn (): array => $this->sentryConfig());
     }
 
     public function testTenancyConfigIsStrippedBeforeBuildingSdkClient(): void

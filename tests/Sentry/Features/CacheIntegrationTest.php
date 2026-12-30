@@ -56,6 +56,7 @@ class CacheIntegrationTest extends TestCase
 
     protected array $defaultSetupConfig = [
         'sentry.traces_sample_rate' => 1.0,
+        'sentry.send_default_pii' => true,
         'sentry.features' => [
             CacheIntegration::class,
         ],
@@ -75,6 +76,59 @@ class CacheIntegrationTest extends TestCase
         });
 
         parent::setUp();
+    }
+
+    #[TestWith([['sentry.send_default_pii' => false]])]
+    #[TestWith([['sentry.data_collection' => []]])]
+    #[TestWith([['sentry.data_collection' => ['user_info' => true]]])]
+    #[TestWith([['sentry.data_collection' => ['database_query_data' => false]]])]
+    public function testPrivateCacheTelemetryRecordsOutcomesWithoutKeysOrSessionLookup(array $config): void
+    {
+        $this->resetApplicationWithConfig($config);
+        $session = Double::for(Session::class)->strict();
+        $this->app->instance('session.store', $session);
+        $transaction = $this->startTransaction();
+
+        $this->dispatchHypervelEvent(new RetrievingKey('array', 'private-key'));
+        $this->dispatchHypervelEvent(new CacheMissed('array', 'private-key', ['private-tag']));
+        $connection = $this->createRedisConnection('default');
+        $this->dispatchHypervelEvent(new CommandExecuted('echo', ['private-data'], 0.005, $connection));
+        $this->dispatchHypervelEvent(new CommandFailed('eval', ['script'], new RuntimeException('private-key'), $connection, 0.1));
+
+        [, $cache, $redis, $failure] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertFalse($cache->getData()['cache.hit']);
+        $this->assertArrayNotHasKey('cache.key', $cache->getData());
+        $this->assertNull($cache->getDescription());
+        $this->assertSame('Missed', $this->getLastSentryBreadcrumb()->getMessage());
+        $this->assertSame([], $this->getLastSentryBreadcrumb()->getMetadata());
+        $this->assertSame('ECHO', $redis->getDescription());
+        $this->assertArrayNotHasKey('db.redis.parameters', $redis->getData());
+        $this->assertSame(RuntimeException::class, $failure->getData()['db.redis.error']);
+        $this->assertEquals(SpanStatus::internalError(), $failure->getStatus());
+        $session->unused();
+    }
+
+    public function testCacheTelemetryFollowsTheActiveClientsCollectionMode(): void
+    {
+        unset($this->defaultSetupConfig['sentry.send_default_pii']);
+        $this->resetApplicationWithConfig([]);
+        $options = $this->getSentryClientFromContainer()->getOptions();
+
+        Cache::get('customer');
+        $this->assertSame('Missed', $this->getLastSentryBreadcrumb()->getMessage());
+
+        $options->setSendDefaultPii(true);
+        Cache::get('customer');
+        $this->assertSame('Missed: customer', $this->getLastSentryBreadcrumb()->getMessage());
+    }
+
+    public function testUnrelatedGranularSettingsOverrideLegacyConsent(): void
+    {
+        $this->getSentryClientFromContainer()->getOptions()->setDataCollection(['user_info' => false]);
+
+        $span = $this->executeRedisCommandAndReturnSpan();
+
+        $this->assertArrayNotHasKey('db.redis.parameters', $span->getData());
     }
 
     public function testCacheBreadcrumbForWriteAndHitIsRecorded(): void
@@ -519,7 +573,7 @@ class CacheIntegrationTest extends TestCase
 
         $span = $this->executeRedisCommandAndReturnSpan();
 
-        $this->assertSame('SET foo', $span->getDescription());
+        $this->assertSame('SET', $span->getDescription());
         $this->assertSame(['foo', 'bar'], $span->getData()['db.redis.parameters']);
     }
 
@@ -535,17 +589,21 @@ class CacheIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('db.redis.parameters', $span->getData());
     }
 
-    public function testRedisParametersAreRecordedWithDataCollection(): void
+    public function testRedisAndCacheIdentifiersRequireExplicitGranularCollection(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.tracing.redis_commands' => true,
             'sentry.send_default_pii' => false,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $span = $this->executeRedisCommandAndReturnSpan();
 
         $this->assertSame(['foo', 'bar'], $span->getData()['db.redis.parameters']);
+
+        $this->dispatchHypervelEvent(new CacheMissed('array', 'customer', ['tenant']));
+        $this->assertSame('Missed: customer', $this->getLastSentryBreadcrumb()->getMessage());
+        $this->assertSame(['tags' => ['tenant']], $this->getLastSentryBreadcrumb()->getMetadata());
     }
 
     public function testRedisParametersAreNotRecordedWhenDatabaseQueryDataIsDisabled(): void
@@ -571,7 +629,7 @@ class CacheIntegrationTest extends TestCase
         ]);
 
         $this->assertTrue($this->app->make(CacheIntegration::class)->isApplicable());
-        $this->assertSame('SET foo', $this->executeRedisCommandAndReturnSpan()->getDescription());
+        $this->assertSame('SET', $this->executeRedisCommandAndReturnSpan()->getDescription());
     }
 
     public function testRedisEventsAreNotEnabledWithoutRedisCommandTracing(): void
@@ -620,6 +678,7 @@ class CacheIntegrationTest extends TestCase
 
     public function testRedisCommandCreatesSpanWhenParentSpanExists(): void
     {
+        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false]);
         $this->registerObservedRedisPool();
         $transaction = $this->startTransaction();
 
@@ -630,7 +689,7 @@ class CacheIntegrationTest extends TestCase
 
         $redisSpan = $spans[1];
         $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals('GET test-key', $redisSpan->getDescription());
+        $this->assertSame('GET', $redisSpan->getDescription());
 
         $spanData = $redisSpan->getData();
         $this->assertSame(Coroutine::id(), $spanData['coroutine.id']);
@@ -648,7 +707,9 @@ class CacheIntegrationTest extends TestCase
 
         $this->dispatchHypervelEvent(new CommandExecuted('GET', [$sessionId], 0.005, $this->createRedisConnection('default')));
 
-        $this->assertEquals('GET {sessionKey}', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+        $span = $transaction->getSpanRecorder()->getSpans()[1];
+        $this->assertSame('GET', $span->getDescription());
+        $this->assertSame(['{sessionKey}'], $span->getData()['db.redis.parameters']);
     }
 
     public function testRedisParametersRequirePiiConsentAndRedactSessionKey(): void
@@ -666,14 +727,14 @@ class CacheIntegrationTest extends TestCase
         $this->assertSame(['{sessionKey}', 'value'], $redisSpan->getData()['db.redis.parameters']);
     }
 
-    public function testRedisKeyZeroIsPreservedInDescription(): void
+    public function testRedisKeyZeroIsPreservedInParameters(): void
     {
         $this->registerObservedRedisPool();
         $transaction = $this->startTransaction();
 
         $this->dispatchHypervelEvent(new CommandExecuted('GET', ['0'], 0.005, $this->createRedisConnection('default')));
 
-        $this->assertSame('GET 0', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+        $this->assertSame(['0'], $transaction->getSpanRecorder()->getSpans()[1]->getData()['db.redis.parameters']);
     }
 
     public function testRedisSessionKeyFallbackIsReentrySafe(): void
@@ -693,8 +754,8 @@ class CacheIntegrationTest extends TestCase
 
         $spans = $transaction->getSpanRecorder()->getSpans();
         $this->assertCount(3, $spans);
-        $this->assertSame('GET inner-key', $spans[1]->getDescription());
-        $this->assertSame('GET {sessionKey}', $spans[2]->getDescription());
+        $this->assertSame(['inner-key'], $spans[1]->getData()['db.redis.parameters']);
+        $this->assertSame(['{sessionKey}'], $spans[2]->getData()['db.redis.parameters']);
     }
 
     #[TestWith([false], 'ordinary resolution failure')]
@@ -719,7 +780,7 @@ class CacheIntegrationTest extends TestCase
         $this->assertSame($canceled ? $failure : null, $caught);
 
         if (! $canceled) {
-            $this->assertSame('GET test-key', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+            $this->assertSame(['test-key'], $transaction->getSpanRecorder()->getSpans()[1]->getData()['db.redis.parameters']);
         }
     }
 
@@ -830,7 +891,9 @@ class CacheIntegrationTest extends TestCase
         $this->assertCount(2, $transaction->getSpanRecorder()->getSpans());
     }
 
-    public function testFailedRedisCommandCreatesErrorSpanWithTime(): void
+    #[TestWith([0.005])]
+    #[TestWith([0.0])]
+    public function testFailedRedisCommandCreatesErrorSpanWithTime(float $milliseconds): void
     {
         $this->registerObservedRedisPool('cache');
         $client = Double::for(Redis::class)->strict();
@@ -840,16 +903,16 @@ class CacheIntegrationTest extends TestCase
         $connection->invalidate();
         $transaction = $this->startTransaction();
 
-        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $connection, 0.005));
+        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $connection, $milliseconds));
 
         $spans = $transaction->getSpanRecorder()->getSpans();
         $this->assertCount(2, $spans);
 
         $redisSpan = $spans[1];
         $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals('GET test-key', $redisSpan->getDescription());
+        $this->assertSame('GET', $redisSpan->getDescription());
         $this->assertEquals(SpanStatus::internalError(), $redisSpan->getStatus());
-        $this->assertEqualsWithDelta(0.000005, $redisSpan->getEndTimestamp() - $redisSpan->getStartTimestamp(), 0.000001);
+        $this->assertEqualsWithDelta($milliseconds / 1000, $redisSpan->getEndTimestamp() - $redisSpan->getStartTimestamp(), 0.000001);
 
         $spanData = $redisSpan->getData();
         $this->assertEquals('redis', $spanData['db.system']);
@@ -860,20 +923,20 @@ class CacheIntegrationTest extends TestCase
         $this->assertEquals(10, $spanData['db.redis.pool.max']);
     }
 
-    public function testFailedRedisCommandCreatesErrorSpanWithoutTime(): void
+    public function testSessionRotationUpdatesMaskingInRedisKeyListsAndMaps(): void
     {
-        $this->registerObservedRedisPool();
+        $this->startSession();
+        $session = $this->app->make('session.store');
+        $connection = $this->createRedisConnection('default');
         $transaction = $this->startTransaction();
 
-        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $this->createRedisConnection('default')));
+        $this->dispatchHypervelEvent(new CommandExecuted('MGET', [[$session->getId(), 'other']], 0.1, $connection));
+        $session->migrate();
+        $this->dispatchHypervelEvent(new CommandExecuted('MSET', [[$session->getId() => 'value']], 0.1, $connection));
 
-        $spans = $transaction->getSpanRecorder()->getSpans();
-        $this->assertCount(2, $spans);
-
-        $redisSpan = $spans[1];
-        $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals(SpanStatus::internalError(), $redisSpan->getStatus());
-        $this->assertSame($redisSpan->getStartTimestamp(), $redisSpan->getEndTimestamp());
+        [, $read, $write] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertSame([['{sessionKey}', 'other']], $read->getData()['db.redis.parameters']);
+        $this->assertSame([['{sessionKey}' => 'value']], $write->getData()['db.redis.parameters']);
     }
 
     #[TestWith([false])]
@@ -898,7 +961,7 @@ class CacheIntegrationTest extends TestCase
 
             $spans = $transaction->getSpanRecorder()->getSpans();
             $this->assertCount(2, $spans);
-            $this->assertSame('GET test-key', $spans[1]->getDescription());
+            $this->assertSame('GET', $spans[1]->getDescription());
             $this->assertArrayNotHasKey('db.redis.pool.name', $spans[1]->getData());
             $this->assertSame([], $manager->getPools());
             $this->assertSame($timerCount, Timer::stats()['num']);

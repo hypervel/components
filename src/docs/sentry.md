@@ -500,13 +500,15 @@ Command breadcrumbs omit command-line input unless `send_default_pii` is enabled
 
 Once the `data_collection` option is set, command breadcrumbs instead include the arguments and options that differ from their defaults, as separate `input.arguments` and `input.options` arrays. Values whose names suggest secrets, such as `password` or `token`, are replaced with `[Filtered]`.
 
-Redis command parameters are omitted unless `send_default_pii` is enabled. When they are included, the active session key is still redacted from Redis and cache telemetry.
+Cache spans and breadcrumbs omit keys and tags by default, so you can group spans by operation but not by key. You still see timings, failures and single-key hits and misses. Redis span descriptions always contain only the command name. Failed commands report the exception class by default.
+
+To see individual cache keys, tags, Redis arguments and Redis error messages, enable `send_default_pii` or, when using `data_collection`, explicitly set `'database_query_data' => true` in that array. The SDK's implicit default does not opt you in. These fields can contain user identifiers, scripts and application data. Hypervel masks exact matches for the current session ID in cache keys, tags and Redis arguments, including key lists and maps. Avoid embedding secrets in keys.
 
 Filesystem telemetry includes file paths, but never file contents or the options passed to filesystem methods, which may contain secrets such as S3 encryption keys.
 
 SQL bindings are controlled separately using `SENTRY_BREADCRUMBS_SQL_BINDINGS_ENABLED` and `SENTRY_TRACE_SQL_BINDINGS_ENABLED`. Review these settings carefully before enabling them in production.
 
-Once the `data_collection` option is set, its `database_query_data` setting controls both SQL bindings and Redis command parameters instead.
+When `data_collection` is set, the SDK's `database_query_data` setting controls SQL bindings. It defaults to true for SQL.
 
 <a name="spotlight"></a>
 ## Spotlight
