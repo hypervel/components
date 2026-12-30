@@ -27,6 +27,7 @@ use Hypervel\Sentry\Tracing\Middleware as TracingMiddleware;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Di\Fixtures\ProxySources;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -110,6 +111,19 @@ class ServiceProviderTest extends TestCase
         $this->assertEquals('https://sentry.dev', $options->getDsn()->getScheme() . '://' . $options->getDsn()->getHost());
         $this->assertEquals(123, $options->getDsn()->getProjectId());
         $this->assertEquals('publickey', $options->getDsn()->getPublicKey());
+    }
+
+    #[TestWith(['bad://private@invalid.example/1'])]
+    #[TestWith(['0'])]
+    public function testInvalidConfiguredDsnStopsBootInsteadOfUsingTheSdkDefault(string $dsn): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid [sentry.dsn]. Correct or remove the DSN in your configuration or environment (SENTRY_HYPERVEL_DSN or SENTRY_DSN).');
+
+        $this->withEnvironmentValue('SENTRY_DSN', null, function () use ($dsn): void {
+            $_SERVER['SENTRY_DSN'] = 'https://public@fallback.invalid/1';
+            $this->resetApplicationWithConfig(['sentry.dsn' => $dsn]);
+        });
     }
 
     public function testScopeConfiguredBeforeClientResolutionIsPreserved(): void
@@ -282,6 +296,7 @@ class ServiceProviderTest extends TestCase
         $this->assertFalse($inactive->canRecordSpansForTest());
         $this->assertFalse($inactive->canRecordBreadcrumbsForTest());
 
+        config()->set('sentry.dsn', '(FALSE)');
         config()->set('sentry.spotlight', '0');
 
         $this->assertFalse((new InspectableSentryFeature($this->app))->canRecordSpansForTest());

@@ -76,7 +76,9 @@ Sentry first reads the `SENTRY_HYPERVEL_DSN` environment variable. If it is not 
 SENTRY_HYPERVEL_DSN=https://examplePublicKey@o0.ingest.sentry.io/0
 ```
 
-You may leave the DSN unset to disable event delivery while keeping the package installed, unless Spotlight is enabled.
+Leave the DSN unset to disable event delivery while keeping the package installed. An explicit `null`, `false` or empty string in configuration also disables the DSN. Spotlight can still receive events.
+
+A malformed configured DSN stops application startup, including Artisan. Correct or remove it in the environment or configuration before running `sentry:publish`. If you deploy cached configuration, rebuild it from the corrected settings.
 
 The `breadcrumbs` and `tracing` groups may be replaced with partial arrays. Omitted built-in members retain the defaults shown in the published configuration file, while application-defined SDK options remain unchanged.
 
