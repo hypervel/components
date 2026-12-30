@@ -20,6 +20,7 @@ use JsonException;
 use function array_map;
 use function array_values;
 use function is_array;
+use function is_numeric;
 use function json_decode;
 use function json_encode;
 use function pack;
@@ -31,7 +32,7 @@ class AsVector implements Castable
     /**
      * Get the caster class to use when casting from / to this cast target.
      *
-     * @return CastsAttributes<array<int, float>, array<int, float>|Arrayable<array<int, float>>>
+     * @return CastsAttributes<array<int, float>, array<int, float|int|numeric-string>|Arrayable<array<int, float|int|numeric-string>>>
      */
     public static function castUsing(array $arguments): CastsAttributes
     {
@@ -95,7 +96,16 @@ class AsVector implements Castable
                     );
                 }
 
-                $vector = json_encode(array_values(array_map(floatval(...), $value)), JSON_THROW_ON_ERROR);
+                $coordinates = [];
+                foreach ($value as $coordinate) {
+                    if (! is_numeric($coordinate)) {
+                        throw new InvalidArgumentException("The [{$key}] attribute must contain only numeric coordinates.");
+                    }
+
+                    $coordinates[] = (float) $coordinate;
+                }
+
+                $vector = json_encode($coordinates, JSON_THROW_ON_ERROR);
 
                 // MariaDB requires vectors to be converted from JSON text server-side...
                 return [

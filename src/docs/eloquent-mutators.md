@@ -629,7 +629,7 @@ protected function casts(): array
 }
 ```
 
-When setting the attribute, the cast accepts a PHP array, an `Arrayable` instance such as a Hypervel collection, or `null`. When retrieving the attribute, the cast returns an array of floats, or `null` if the stored value is `null`.
+Assign an array or an `Arrayable` such as a collection. Each coordinate must be a number or a numeric string. The cast returns a list of floats in input order. Assign `null` to clear the entire vector.
 
 <a name="binary-casting"></a>
 ### Binary Casting
