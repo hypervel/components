@@ -8,6 +8,8 @@ use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Cookie\Middleware\EncryptCookies;
+use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
@@ -16,6 +18,8 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
 use Hypervel\Testing\Fluent\AssertableJson;
@@ -56,6 +60,10 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'hiderequestheaders' => [[Telescope::class], 'Use Telescope::hideHeaders().'],
+        'hiderequestparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
+        'hideresponseparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
+        'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Configure session.dont_flash in config/session.php.'],
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
@@ -76,6 +84,7 @@ class RemovedMethodRule implements Rule
         'wherealltype' => [[AssertableJson::class], 'Call whereType() for each property.'],
         'asserthasto' => [[Mailable::class], 'Use assertTo() for one recipient.'],
         'collect' => [[TestResponse::class], 'Read the value with json().'],
+        'decoderesponsejson' => [[TestResponse::class], 'Use json() or the JSON assertions on the response.'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],

@@ -33,20 +33,25 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
-    public function testSuggestsReplacementsForRemovedHttpAndMailMethods(): void
+    public function testSuggestsReplacementsForRemovedHttpMailAndPrivacyMethods(): void
     {
         $this->analyse([__DIR__ . '/data/response-assertions.php'], [
-            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 17],
-            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 18],
-            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 19],
-            ['collect() was removed. Read the value with json().', 20],
-            ['assertHasTo() was removed. Use assertTo() for one recipient.', 26],
-            ['disableCookieEncryption() was removed. Set plain values with withUnencryptedCookie() or withUnencryptedCookies().', 31],
-            ['followingRedirects() was removed. Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.', 32],
-            ['hasAll() was removed. Call has() for each property.', 37],
-            ['missingAll() was removed. Call missing() for each property.', 38],
-            ['whereAll() was removed. Call where() for each property.', 39],
-            ['whereAllType() was removed. Call whereType() for each property.', 40],
+            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 19],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 20],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 21],
+            ['collect() was removed. Read the value with json().', 22],
+            ['decodeResponseJson() was removed. Use json() or the JSON assertions on the response.', 24],
+            ['assertHasTo() was removed. Use assertTo() for one recipient.', 29],
+            ['disableCookieEncryption() was removed. Set plain values with withUnencryptedCookie() or withUnencryptedCookies().', 34],
+            ['followingRedirects() was removed. Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.', 35],
+            ['hasAll() was removed. Call has() for each property.', 40],
+            ['missingAll() was removed. Call missing() for each property.', 41],
+            ['whereAll() was removed. Call where() for each property.', 42],
+            ['whereAllType() was removed. Call whereType() for each property.', 43],
+            ['dontFlash() was removed. Configure session.dont_flash in config/session.php.', 48],
+            ['hideRequestHeaders() was removed. Use Telescope::hideHeaders().', 49],
+            ['hideRequestParameters() was removed. Use Telescope::hideFields().', 50],
+            ['hideResponseParameters() was removed. Use Telescope::hideFields().', 51],
         ]);
     }
 

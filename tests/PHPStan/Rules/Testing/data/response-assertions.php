@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\PHPStan\Rules\Testing\Data;
 
+use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Testing\TestCase;
 use Hypervel\Http\Client\Response;
 use Hypervel\Inertia\Testing\AssertableInertia;
 use Hypervel\Mail\Mailable;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Testing\TestView;
@@ -19,6 +21,7 @@ function checkResponse(TestResponse $response, TestView $view, Response $client)
     $view->assertViewHasAll(['user']);
     $response->collect('data');
     $client->collect('data');
+    $response->decodeResponseJson();
 }
 
 function checkMail(Mailable $mail): void
@@ -38,4 +41,12 @@ function checkFluent(AssertableJson $json, AssertableInertia $page): void
     $page->missingAll(['error']);
     $json->whereAll(['id' => 1]);
     $json->whereAllType(['id' => 'integer']);
+}
+
+function checkSensitiveFields(Exceptions $exceptions): void
+{
+    $exceptions->dontFlash(['token']);
+    Telescope::hideRequestHeaders(['X-Secret']);
+    Telescope::hideRequestParameters(['token']);
+    Telescope::hideResponseParameters(['token']);
 }
