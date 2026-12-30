@@ -370,6 +370,19 @@ class CacheSwooleStoreTest extends TestCase
         $this->assertSame((float) $expiration, $row['expiration']);
     }
 
+    public function testCounterGrowthCannotTruncateTheStoredValue(): void
+    {
+        $store = $this->createStore($this->createState(bytes: 8));
+        $store->increment('counter', 99999);
+
+        try {
+            $store->increment('counter');
+            $this->fail('Expected an oversized counter to be rejected.');
+        } catch (ValueTooLargeForColumnException) {
+            $this->assertSame(99999, $store->get('counter'));
+        }
+    }
+
     public function testIncrementCreatesPermanentMissingCounter(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');

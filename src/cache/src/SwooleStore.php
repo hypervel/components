@@ -200,12 +200,9 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
                 return false;
             }
 
-            $fields = ['value' => serialize($incremented)];
-            if ($this->evictionPolicy === static::EVICTION_POLICY_LRU) {
-                $fields['last_used_at'] = $now;
-            }
+            $row = $this->valueRow(serialize($incremented), $record['expiration'], $now);
 
-            return $this->table->update($tableKey, $fields) ? $incremented : false;
+            return $this->table->set($tableKey, $row) ? $incremented : false;
         });
 
         if ($wroteNewRecord) {

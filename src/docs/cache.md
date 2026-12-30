@@ -616,7 +616,7 @@ Memoized values are scoped to the current request, job, or coroutine context. Th
 > [!WARNING]
 > Cache tags are supported by the `redis`, `array`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition. See [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
 
-The `flush` method returns `true` only when every tag or taggable stack layer accepts the flush. The null cache driver rejects tag identifier writes, so tagged flushes on that driver return `false` even though tagged reads continue to behave as cache misses.
+Tagged `flush()` returns `void` and throws if a tag or stack layer rejects the flush. Flushing tags on the `null` store succeeds because it holds no values.
 
 <a name="redis-tag-modes"></a>
 ### Redis Tag Modes

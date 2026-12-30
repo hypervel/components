@@ -22,6 +22,8 @@ use function hash;
 use function implode;
 use function intval;
 use function is_null;
+use function posix_access;
+use function posix_get_last_error;
 use function serialize;
 use function sprintf;
 use function str_split;
@@ -276,31 +278,23 @@ class FileStore implements CanFlushLocks, LockProvider, Store
         return $remaining > 0 ? (float) $remaining : null;
     }
 
-    /**
-     * Increment the value of an item in the cache.
-     */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
-        $raw = $this->getPayload($key);
-        $expiresAt = $raw['expiresAt'] ?? null;
+        $payload = $this->getPayload($key);
+        $expiresAt = $payload['expiresAt'];
+        $result = $expiresAt === null ? $value : Counter::increment($payload['data'], $value);
 
-        return tap(((int) $raw['data']) + $value, function (int $newValue) use ($key, $raw, $expiresAt): void {
-            if ($expiresAt === null) {
-                $this->put($key, $newValue, $raw['time'] ?? 0);
-
-                return;
-            }
-
-            $this->putWithExpiresAt($key, $newValue, $expiresAt);
-        });
+        return $result !== false && $this->putWithExpiresAt($key, $result, $expiresAt ?? self::PERMANENT_TIMESTAMP)
+            ? $result
+            : false;
     }
 
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -352,7 +346,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     {
         $payload = $this->getPayload($this->getPrefix() . $key);
 
-        if (is_null($payload['data'])) {
+        if ($payload['expiresAt'] === null) {
             return false;
         }
 
@@ -366,7 +360,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     {
         $path = $this->path($key);
 
-        return $this->files->delete($path) || ! $this->files->exists($path);
+        return $this->files->delete($path) || (! posix_access($path) && posix_get_last_error() === SOCKET_ENOENT);
     }
 
     /**
@@ -533,7 +527,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     /**
      * Retrieve an item and expiry time from the cache by key.
      *
-     * @return array{data: mixed, time: ?int, expiresAt: ?int}
+     * @return array{data: mixed, expiresAt: ?int}
      */
     protected function getPayload(string $key): array
     {
@@ -579,10 +573,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
             return $this->emptyPayload();
         }
 
-        // Subclasses receive the remaining duration. Internal rewrites use the exact deadline.
-        $time = $expiresAt - $currentTime;
-
-        return ['data' => $data, 'time' => $time, 'expiresAt' => $expiresAt];
+        return ['data' => $data, 'expiresAt' => $expiresAt];
     }
 
     /**
@@ -604,11 +595,11 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     /**
      * Get a default empty payload for the cache.
      *
-     * @return array{data: mixed, time: ?int, expiresAt: ?int}
+     * @return array{data: mixed, expiresAt: ?int}
      */
     protected function emptyPayload(): array
     {
-        return ['data' => null, 'time' => null, 'expiresAt' => null];
+        return ['data' => null, 'expiresAt' => null];
     }
 
     /**

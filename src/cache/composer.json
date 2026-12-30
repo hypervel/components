@@ -26,6 +26,8 @@
     "require": {
         "php": "^8.5",
         "ext-filter": "*",
+        "ext-posix": "*",
+        "ext-sockets": "*",
         "ext-swoole": "^6.3.3-stable",
         "hypervel/attributes": "^0.4",
         "hypervel/collections": "^0.4",
