@@ -59,3 +59,4 @@ function (?stdClass $user): void {
 };
 
 assertType("'fallback'", enum_value(null, static fn () => 'fallback'));
+assertType('mixed', enum_value(0, 'fallback'));

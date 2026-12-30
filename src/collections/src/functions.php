@@ -126,7 +126,7 @@ function enum_from(string $enum, mixed $value): BackedEnum
 }
 
 /**
- * Return a scalar value for the given value that might be an enum.
+ * Resolve enum values and use the default only for null.
  *
  * @internal
  *
@@ -134,8 +134,8 @@ function enum_from(string $enum, mixed $value): BackedEnum
  * @template TDefault
  *
  * @param TValue $value
- * @param (callable(): TDefault)|TDefault $default
- * @return ($value is empty ? TDefault : mixed)
+ * @param (Closure(): TDefault)|TDefault $default
+ * @return ($value is null ? TDefault : mixed)
  */
 function enum_value(mixed $value, mixed $default = null): mixed
 {
