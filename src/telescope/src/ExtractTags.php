@@ -17,6 +17,9 @@ use ReflectionException;
 use stdClass;
 
 use function array_keys;
+use function array_unique;
+use function array_values;
+use function is_iterable;
 use function is_object;
 use function method_exists;
 
@@ -25,7 +28,7 @@ class ExtractTags
     /**
      * Get the tags for the given object.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
     public static function from(mixed $target): array
     {
@@ -39,7 +42,7 @@ class ExtractTags
     /**
      * Determine the tags for the given job.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
     public static function fromJob(mixed $job): array
     {
@@ -87,7 +90,7 @@ class ExtractTags
     /**
      * Extract tags from job object.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
     protected static function extractExplicitTags(mixed $job): array
     {
@@ -99,28 +102,41 @@ class ExtractTags
     /**
      * Determine tags for the given queued listener.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
     protected static function tagsForListener(mixed $job): array
     {
-        return Collection::make(
-            [static::extractListener($job), static::extractEvent($job)]
-        )->map(function ($job) {
-            return static::from($job);
-        })->collapse()->unique()->toArray();
+        return array_values(array_unique([
+            ...static::from(static::extractListener($job)),
+            ...static::from(static::extractEvent($job)),
+        ]));
     }
 
     /**
      * Determine tags for the given job.
      *
      * @param array<int, object> $targets
-     * @return array<array-key, string>
+     * @return list<string>
      */
     protected static function explicitTags(array $targets): array
     {
-        return Collection::make($targets)->map(function ($target) {
-            return method_exists($target, 'tags') ? $target->tags() : [];
-        })->collapse()->unique()->all();
+        $tags = [];
+        foreach ($targets as $target) {
+            if (! method_exists($target, 'tags')) {
+                continue;
+            }
+
+            $values = $target->tags();
+            if (! is_iterable($values)) {
+                continue;
+            }
+
+            foreach ($values as $tag) {
+                $tags[] = $tag;
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 
     /**

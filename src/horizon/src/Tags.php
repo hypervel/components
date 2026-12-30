@@ -20,7 +20,10 @@ use ReflectionProperty;
 use stdClass;
 
 use function array_keys;
+use function array_unique;
+use function array_values;
 use function get_class;
+use function is_iterable;
 use function is_object;
 use function method_exists;
 
@@ -31,7 +34,7 @@ class Tags
     /**
      * Determine the tags for the given job.
      *
-     * @return array<int, string>
+     * @return list<string>
      */
     public static function for(mixed $job): array
     {
@@ -51,7 +54,7 @@ class Tags
     /**
      * Extract tags from job object.
      *
-     * @return array<int, string>
+     * @return list<string>
      */
     public static function extractExplicitTags(mixed $job): array
     {
@@ -63,7 +66,7 @@ class Tags
     /**
      * Determine tags for the given queued listener.
      *
-     * @return array<int, string>
+     * @return list<string>
      */
     protected static function tagsForListener(CallQueuedListener $job): array
     {
@@ -72,11 +75,10 @@ class Tags
         static::setEvent($event);
 
         try {
-            return collect([static::extractListener($job), $event])
-                ->map(fn ($job) => static::for($job))
-                ->collapse()
-                ->unique()
-                ->toArray();
+            return array_values(array_unique([
+                ...static::for(static::extractListener($job)),
+                ...static::for($event),
+            ]));
         } finally {
             static::flushEventState();
         }
@@ -86,13 +88,27 @@ class Tags
      * Determine tags for the given job.
      *
      * @param array<int, object> $jobs
-     * @return array<int, string>
+     * @return list<string>
      */
     protected static function explicitTags(array $jobs): array
     {
-        return collect($jobs)->map(function ($job) {
-            return method_exists($job, 'tags') ? $job->tags(static::getEvent()) : [];
-        })->collapse()->unique()->all();
+        $tags = [];
+        foreach ($jobs as $job) {
+            if (! method_exists($job, 'tags')) {
+                continue;
+            }
+
+            $values = $job->tags(static::getEvent());
+            if (! is_iterable($values)) {
+                continue;
+            }
+
+            foreach ($values as $tag) {
+                $tags[] = $tag;
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 
     /**

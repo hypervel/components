@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Telescope;
 
+use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Events\CallQueuedListener;
 use Hypervel\Mail\Mailable;
 use Hypervel\Support\Collection;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
@@ -32,6 +34,33 @@ class ExtractTagTest extends FeatureTestCase
         $expected = [FormatModel::given($entry)];
         $this->assertSame($expected, ExtractTags::fromArray([$target->items]));
         $this->assertSame($expected, ExtractTags::fromJob($target));
+    }
+
+    public function testQueuedListenerMergesDistinctTagsInOrder(): void
+    {
+        $listener = new class {
+            public function tags(): array
+            {
+                return ['id' => '1', '1', '01'];
+            }
+        };
+        $event = new class {
+            public function tags(): array
+            {
+                return ['01', 'id' => '2'];
+            }
+        };
+
+        $this->assertSame(['1', '01'], ExtractTags::from($listener));
+        $this->assertSame(['1', '01', '2'], ExtractTags::fromJob(new CallQueuedListener($listener::class, 'handle', [$event])));
+
+        $model = new class extends EntryModel {
+            public function tags(): BelongsToMany
+            {
+                return $this->belongsToMany(EntryModel::class);
+            }
+        };
+        $this->assertSame(['1', '01'], ExtractTags::fromJob(new CallQueuedListener($listener::class, 'handle', [$model])));
     }
 
     public function testAutomaticTagsCompareFormattedKeysWithoutComparingRelations(): void

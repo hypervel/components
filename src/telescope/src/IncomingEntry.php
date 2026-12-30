@@ -12,6 +12,7 @@ use Hypervel\Telescope\Contracts\EntriesRepository;
 
 use function array_merge;
 use function array_unique;
+use function array_values;
 use function gethostname;
 
 class IncomingEntry
@@ -148,7 +149,11 @@ class IncomingEntry
      */
     public function tags(array $tags): static
     {
-        $this->tags = array_unique(array_merge($this->tags, $tags));
+        foreach ($tags as $tag) {
+            $this->tags[] = $tag;
+        }
+
+        $this->tags = array_values(array_unique($this->tags));
 
         return $this;
     }

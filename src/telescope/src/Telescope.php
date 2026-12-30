@@ -14,7 +14,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Log\Events\MessageLogged;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
@@ -28,7 +27,6 @@ use RuntimeException;
 use Throwable;
 
 use function array_all;
-use function array_map;
 use function array_merge;
 use function array_unique;
 use function array_values;
@@ -120,7 +118,7 @@ class Telescope
     /**
      * The callbacks that add tags to the record.
      *
-     * @var Closure[]
+     * @var list<Closure(IncomingEntry): iterable<string>>
      */
     public static array $tagUsing = [];
 
@@ -345,9 +343,17 @@ class Telescope
                 // Do nothing.
             }
 
-            $entry->type($type)->tags(static::$tagUsing === []
-                ? []
-                : Arr::collapse(array_map(static fn ($tagCallback) => $tagCallback($entry), static::$tagUsing)));
+            $entry->type($type);
+            if (static::$tagUsing !== []) {
+                $tags = [];
+                foreach (static::$tagUsing as $tagCallback) {
+                    foreach ($tagCallback($entry) as $tag) {
+                        $tags[] = $tag;
+                    }
+                }
+
+                $entry->tags($tags);
+            }
 
             if (static::$filterUsing === [] && static::$afterRecordingHook === null) {
                 $state->entries[] = $entry;
@@ -691,6 +697,8 @@ class Telescope
      *
      * The callback persists in a static property for the worker lifetime
      * and runs on every tag computation across all coroutines.
+     *
+     * @param Closure(IncomingEntry): iterable<string> $callback
      */
     #[BootOnly]
     public static function tag(Closure $callback): static
