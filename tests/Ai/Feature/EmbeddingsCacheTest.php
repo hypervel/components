@@ -220,7 +220,7 @@ class EmbeddingsCacheTest extends TestCase
     {
         Embeddings::for(['a', 'b'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
-        $response = Embeddings::for(['c', 'a', 'd'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
+        $response = Embeddings::for(['c', 'a', 'd', 'c', 'a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
         $this->assertCount(2, Http::recorded());
 
@@ -232,6 +232,8 @@ class EmbeddingsCacheTest extends TestCase
             fakeCohereEmbedding('c'),
             fakeCohereEmbedding('a'),
             fakeCohereEmbedding('d'),
+            fakeCohereEmbedding('c'),
+            fakeCohereEmbedding('a'),
         ], $response->embeddings);
     }
 
@@ -248,6 +250,8 @@ class EmbeddingsCacheTest extends TestCase
     {
         $response = Embeddings::for(['a', 'a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
+        $this->assertSame(['a'], Http::recorded()[0][0]->data()['texts']);
+        $this->assertSame(1, $response->usage->inputTokens);
         $this->assertEquals([fakeCohereEmbedding('a'), fakeCohereEmbedding('a')], $response->embeddings);
 
         Embeddings::for(['a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
