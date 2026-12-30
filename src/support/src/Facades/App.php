@@ -67,7 +67,7 @@ namespace Hypervel\Support\Facades;
  * @method static string getLocale()
  * @method static string getNamespace()
  * @method static ($provider is class-string<TProvider> ? null|TProvider : null|\Hypervel\Support\ServiceProvider) getProvider<TProvider of \Hypervel\Support\ServiceProvider>(class-string<TProvider>|\Hypervel\Support\ServiceProvider|string $provider)
- * @method static ($provider is class-string<TProvider> ? array<class-string<TProvider>, TProvider> : array<class-string<\Hypervel\Support\ServiceProvider>, \Hypervel\Support\ServiceProvider>) getProviders<TProvider of \Hypervel\Support\ServiceProvider>(class-string<TProvider>|\Hypervel\Support\ServiceProvider|string $provider)
+ * @method static ($provider is class-string<TProvider> ? array<class-string<\Hypervel\Support\ServiceProvider&TProvider>, \Hypervel\Support\ServiceProvider&TProvider> : array<class-string<\Hypervel\Support\ServiceProvider>, \Hypervel\Support\ServiceProvider>) getProviders<TProvider of object>(class-string<TProvider>|\Hypervel\Support\ServiceProvider|string $provider)
  * @method static int handleCommand(\Symfony\Component\Console\Input\InputInterface $input)
  * @method static bool has(string $id)
  * @method static bool hasBeenBootstrapped()
