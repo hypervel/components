@@ -16,7 +16,6 @@ use RedisException;
 use SensitiveParameter;
 use Throwable;
 
-use function is_array;
 use function is_string;
 use function strtoupper;
 use function swoole_clear_error;
@@ -233,11 +232,11 @@ class PhpRedisConnection extends RedisConnection
             $config['timeout'],
             null,
             0, // Hypervel applies the complete retry policy through setOptions().
-            $config['read_timeout'],
+            $config['options']['read_timeout'],
         ];
 
         if ($config['context'] !== []) {
-            $parameters[] = $this->normalizeContext($config['context']);
+            $parameters[] = ['stream' => $config['context']];
         }
 
         // The pool owns connection reuse, so use a nonpersistent connection.
@@ -247,27 +246,6 @@ class PhpRedisConnection extends RedisConnection
         }
 
         return $redis;
-    }
-
-    /**
-     * Normalize the SSL context for a standalone Redis connection.
-     *
-     * Redis::connect() expects the context as ['stream' => ['verify_peer' => false, ...]].
-     *
-     * @param array<string, mixed> $context
-     * @return array<string, mixed>
-     */
-    protected function normalizeContext(#[SensitiveParameter] array $context): array
-    {
-        if (isset($context['stream'])) {
-            return $context;
-        }
-
-        if (isset($context['ssl']) && is_array($context['ssl'])) {
-            return ['stream' => $context['ssl']];
-        }
-
-        return ['stream' => $context];
     }
 
     /**
@@ -287,7 +265,7 @@ class PhpRedisConnection extends RedisConnection
                 'host' => $host,
                 'port' => $port,
                 'timeout' => $this->config['timeout'],
-                'read_timeout' => $this->config['read_timeout'],
+                'options' => $this->config['options'],
                 'context' => $this->config['context'],
             ]);
         } catch (Throwable $exception) {

@@ -425,8 +425,7 @@ class InteractsWithRedisParallelTest extends TestCase
         $config->set('database.redis.default.username', 'test-user');
         $config->set('database.redis.default.scheme', 'tls');
         $config->set('database.redis.default.context', ['verify_peer' => false]);
-        $config->set('database.redis.default.max_retries', 7);
-        $config->set('database.redis.default.options', ['prefix' => 'inherited:']);
+        $config->set('database.redis.default.options', ['prefix' => 'inherited:', 'max_retries' => 7]);
         $harness = $this->harness();
 
         $harness->runSetUp();
@@ -436,9 +435,8 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->assertSame('test-user', $connection['username']);
         $this->assertSame('tls', $connection['scheme']);
         $this->assertSame(['verify_peer' => false], $connection['context']);
-        $this->assertSame(7, $connection['max_retries']);
         $this->assertSame(['enabled' => true, 'seeds' => ['redis-cluster-1:6379']], $connection['cluster']);
-        $this->assertSame(['prefix' => ''], $connection['options']);
+        $this->assertSame(['prefix' => '', 'max_retries' => 7], $connection['options']);
         $this->assertSame(3, $connection['pool']['max_connections']);
 
         foreach (['url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
@@ -447,7 +445,8 @@ class InteractsWithRedisParallelTest extends TestCase
 
         $effectiveConnection = $this->app->make(RedisConfig::class)->connectionConfig($connectionName);
         $this->assertSame('tls', $effectiveConnection['scheme']);
-        $this->assertSame(['prefix' => ''], $effectiveConnection['options']);
+        $this->assertSame('', $effectiveConnection['options']['prefix']);
+        $this->assertSame(7, $effectiveConnection['options']['max_retries']);
     }
 
     public function testSetupIgnoresMetadataAndNonConnectionConfiguration(): void

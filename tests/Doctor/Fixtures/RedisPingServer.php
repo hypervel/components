@@ -25,7 +25,7 @@ class RedisPingServer
         [$host, $port] = $server->hostAndPort();
         config(['database.redis' => [
             'options' => [],
-            $name => ['host' => $host, 'port' => $port, 'timeout' => 2.0, 'read_timeout' => 2.0],
+            $name => ['host' => $host, 'port' => $port, 'timeout' => 2.0, 'options' => ['read_timeout' => 2.0]],
         ]]);
         $server->start(static function ($client) use ($reply): void {
             stream_set_timeout($client, 2);

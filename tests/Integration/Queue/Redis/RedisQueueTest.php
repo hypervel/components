@@ -1071,7 +1071,7 @@ class RedisQueueTest extends TestCase
     {
         $connectionName = $this->createRedisConnectionWithOptions('queue-scan-prefix', [
             'prefix' => 'test_',
-            'scan' => PhpRedis::SCAN_PREFIX,
+            'scan_prefix' => true,
         ]);
         $this->setQueue('default', $connectionName);
         $redis = Redis::connection($connectionName);

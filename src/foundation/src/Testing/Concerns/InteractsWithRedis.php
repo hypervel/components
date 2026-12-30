@@ -248,7 +248,7 @@ trait InteractsWithRedis
         $connection = $config->array('database.redis.default');
         $pool = $config->array('database.redis.default.pool');
 
-        $connection['options'] = $options;
+        $connection['options'] = array_replace($connection['options'] ?? [], $options);
         $connection['pool'] = array_replace($pool, [
             'max_connections' => $maxConnections,
         ]);

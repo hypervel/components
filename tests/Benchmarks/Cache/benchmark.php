@@ -49,7 +49,7 @@ try {
     if ($socket = getenv('CACHE_BENCHMARK_REDIS_SOCKET')) {
         $prefix = 'bench:' . bin2hex(random_bytes(8)) . ':';
 
-        foreach (['redis' => Redis::SERIALIZER_NONE, 'native' => Redis::SERIALIZER_PHP] as $name => $serializer) {
+        foreach (['redis' => 'none', 'native' => 'php'] as $name => $serializer) {
             $config->set("database.redis.{$name}", [
                 'host' => $socket,
                 'port' => 0,

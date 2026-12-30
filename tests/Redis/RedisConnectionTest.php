@@ -17,13 +17,13 @@ use Hypervel\Contracts\Log\StdoutLoggerInterface;
 use Hypervel\Engine\Channel;
 use Hypervel\Engine\Coroutine;
 use Hypervel\Events\Dispatcher;
-use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
+use Hypervel\Redis\BackoffAlgorithm;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Redis\PhpRedisConnection;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisSentinelFactory;
-use Hypervel\Support\ClassInvoker;
+use Hypervel\Redis\RedisSerializer;
 use Hypervel\Tests\Redis\Fixtures\FakeRedisClient;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
@@ -48,6 +48,7 @@ use Throwable;
 use TypeError;
 
 use function array_replace;
+use function array_replace_recursive;
 use function array_shift;
 use function constant;
 use function count;
@@ -1154,9 +1155,8 @@ class RedisConnectionTest extends TestCase
         $container->allows('bound')->with('events')->returns(false);
         $container->allows('has')->returns(false);
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('setOption')->with(Redis::OPT_READ_TIMEOUT, 2.5)->returns(true);
         $this->expectDefaultConnectionOptions($redis);
-        $connection = new class($container->instance(), $this->getMockedPool(), $this->sentinelConfig(['timeout' => 1.5, 'read_timeout' => 2.5, 'context' => ['stream' => ['tcp_nodelay' => true]]]), $redis) extends PhpRedisConnection {
+        $connection = new class($container->instance(), $this->getMockedPool(), $this->sentinelConfig(['timeout' => 1.5, 'options' => ['read_timeout' => 2.5], 'context' => ['tcp_nodelay' => true]]), $redis) extends PhpRedisConnection {
             private array $createdConfig = [];
 
             public function __construct(
@@ -1182,9 +1182,9 @@ class RedisConnectionTest extends TestCase
         };
 
         $this->assertSame(1.5, $connection->getCreatedConfig()['timeout']);
-        $this->assertSame(2.5, $connection->getCreatedConfig()['read_timeout']);
+        $this->assertSame(2.5, $connection->getCreatedConfig()['options']['read_timeout']);
         $this->assertSame(
-            ['stream' => ['tcp_nodelay' => true]],
+            ['tcp_nodelay' => true],
             $connection->getCreatedConfig()['context'],
         );
     }
@@ -1271,67 +1271,6 @@ class RedisConnectionTest extends TestCase
         );
 
         $this->assertSame($config, $connection->getConfigForTest());
-    }
-
-    public function testNormalizeContextWrapsFlatArrayInStream(): void
-    {
-        $result = $this->callNormalizeContext([
-            'verify_peer' => false,
-            'verify_peer_name' => false,
-        ]);
-
-        $this->assertSame([
-            'stream' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-            ],
-        ], $result);
-    }
-
-    public function testNormalizeContextConvertsSslKeyToStream(): void
-    {
-        $result = $this->callNormalizeContext([
-            'ssl' => [
-                'verify_peer' => false,
-                'cafile' => '/path/to/ca.pem',
-            ],
-        ]);
-
-        $this->assertSame([
-            'stream' => [
-                'verify_peer' => false,
-                'cafile' => '/path/to/ca.pem',
-            ],
-        ], $result);
-    }
-
-    public function testNormalizeContextPassesThroughStreamKey(): void
-    {
-        $context = [
-            'stream' => [
-                'verify_peer' => false,
-            ],
-        ];
-
-        $result = $this->callNormalizeContext($context);
-
-        $this->assertSame($context, $result);
-    }
-
-    public function testNormalizeContextSslKeyTakesPrecedenceOverFlatKeys(): void
-    {
-        $result = $this->callNormalizeContext([
-            'verify_peer' => true,
-            'ssl' => [
-                'verify_peer' => false,
-            ],
-        ]);
-
-        $this->assertSame([
-            'stream' => [
-                'verify_peer' => false,
-            ],
-        ], $result);
     }
 
     public function testEmptyContextKeepsStandaloneConnectionPlaintext(): void
@@ -1842,7 +1781,7 @@ class RedisConnectionTest extends TestCase
             $connection = new PhpRedisConnection(
                 $this->getContainer(),
                 $this->getMockedPool(),
-                $this->standaloneConfig(['host' => $host, 'port' => $port, 'read_timeout' => 2.0]),
+                $this->standaloneConfig(['host' => $host, 'port' => $port, 'options' => ['read_timeout' => 2.0]]),
             );
             $connection->shouldTransform();
             $cursor = 42;
@@ -3501,11 +3440,11 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP);
+            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_PHP)->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['serializer' => Redis::SERIALIZER_PHP]]), $redis) extends PhpRedisConnection {
+        new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['serializer' => RedisSerializer::Php]]), $redis) extends PhpRedisConnection {
             public function __construct(
                 ContainerContract $container,
                 ConnectionPool $pool,
@@ -3527,7 +3466,7 @@ class RedisConnectionTest extends TestCase
         $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('setOption')
-            ->with(Redis::OPT_PREFIX, 'myapp:');
+            ->with(Redis::OPT_PREFIX, 'myapp:')->returns(true);
 
         $this->expectDefaultConnectionOptions($redis);
 
@@ -3575,28 +3514,30 @@ class RedisConnectionTest extends TestCase
         };
     }
 
-    public function testReconnectSetsConnectionLevelPhpRedisOptions(): void
+    public function testReconnectAppliesRetryAndScanOptionsWithoutOverwritingTheSocketTimeout(): void
     {
-        $pool = $this->getMockedPool();
         $redis = Double::for(Redis::class)->strict();
-        $redis->expects('setOption')
-            ->with(Redis::OPT_READ_TIMEOUT, 5.0);
-        $redis->expects('setOption')
-            ->with(Redis::OPT_MAX_RETRIES, 4);
-        $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT);
-        $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_BASE, 200);
-        $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_CAP, 2000);
+        $redis->expects('setOption')->with(Redis::OPT_MAX_RETRIES, 4)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_CONSTANT)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_BACKOFF_BASE, 200)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_BACKOFF_CAP, 2000)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_SCAN, Redis::SCAN_RETRY)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_SCAN, Redis::SCAN_PREFIX)->returns(true);
+        $redis->expects('setOption')->with(Redis::OPT_NULL_MULTIBULK_AS_NULL, true)->returns(true);
+        $config = $this->standaloneConfig(['options' => [
+            'read_timeout' => 5.0,
+            'max_retries' => 4,
+            'backoff_algorithm' => BackoffAlgorithm::Constant,
+            'backoff_base' => 200,
+            'backoff_cap' => 2000,
+            'scan_retry' => true,
+            'scan_prefix' => true,
+            'null_multibulk_as_null' => true,
+        ]]);
 
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['read_timeout' => 5.0, 'max_retries' => 4, 'backoff_algorithm' => 'constant', 'backoff_base' => 200, 'backoff_cap' => 2000]), $redis) extends PhpRedisConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
+        new class($this->getContainer(), $this->getMockedPool(), $config, $redis) extends PhpRedisConnection {
+            public function __construct(ContainerContract $container, ConnectionPool $pool, array $config, private Redis $fakeRedis)
+            {
                 parent::__construct($container, $pool, $config);
             }
 
@@ -3607,160 +3548,15 @@ class RedisConnectionTest extends TestCase
         };
     }
 
-    public function testReconnectDoesNotSetReadTimeoutOptionWhenEmpty(): void
+    public function testBackoffAlgorithmsMapToNativeValues(): void
     {
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-        $this->expectDefaultConnectionOptions($redis);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['read_timeout' => 0.0]), $redis) extends PhpRedisConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
-    }
-
-    public function testParseBackoffAlgorithmReturnsIntegerAsIs(): void
-    {
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-        $redis->expects('setOption')
-            ->with(Redis::OPT_BACKOFF_ALGORITHM, Redis::BACKOFF_ALGORITHM_DEFAULT);
-
-        $redis->allows('setOption')->with(Argument::not(Redis::OPT_BACKOFF_ALGORITHM), Argument::any())->returns(true);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['backoff_algorithm' => Redis::BACKOFF_ALGORITHM_DEFAULT]), $redis) extends PhpRedisConnection {
-            /**
-             * Create the connection with a fake Redis client.
-             */
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            /**
-             * Return the fake Redis client.
-             */
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
-    }
-
-    public function testParseBackoffAlgorithmParsesValidNames(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_DEFAULT, $connection->parseBackoffAlgorithm('default'));
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_DECORRELATED_JITTER, $connection->parseBackoffAlgorithm('decorrelated_jitter'));
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_EQUAL_JITTER, $connection->parseBackoffAlgorithm('equal_jitter'));
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_EXPONENTIAL, $connection->parseBackoffAlgorithm('exponential'));
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_UNIFORM, $connection->parseBackoffAlgorithm('uniform'));
-        $this->assertSame(Redis::BACKOFF_ALGORITHM_CONSTANT, $connection->parseBackoffAlgorithm('constant'));
-    }
-
-    public function testParseBackoffAlgorithmThrowsForInvalidName(): void
-    {
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-
-        $this->expectExceptionObject(new InvalidRedisOptionException('Algorithm [bogus] is not a valid PhpRedis backoff algorithm.'));
-
-        $redis->allows('setOption')->returns(true);
-        $redis->expects('close')->returns(true);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['backoff_algorithm' => 'bogus']), $redis) extends PhpRedisConnection {
-            /**
-             * Create the connection with a fake Redis client.
-             */
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            /**
-             * Return the fake Redis client.
-             */
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
-    }
-
-    public function testReconnectThrowsOnUnknownOption(): void
-    {
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-
-        $this->expectException(InvalidRedisOptionException::class);
-        $this->expectExceptionMessageIs('The redis option key `bogus` is invalid.');
-
-        $redis->allows('setOption')->returns(true);
-        $redis->expects('close')->returns(true);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => ['bogus' => 'value']]), $redis) extends PhpRedisConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
-    }
-
-    public function testReconnectSetsNumericOptions(): void
-    {
-        $pool = $this->getMockedPool();
-        $redis = Double::for(Redis::class)->strict();
-
-        // Numeric keys bypass the match statement and pass directly
-        $redis->expects('setOption')
-            ->with(Redis::OPT_SERIALIZER, Redis::SERIALIZER_JSON);
-
-        $this->expectDefaultConnectionOptions($redis);
-
-        new class($this->getContainer(), $pool, $this->standaloneConfig(['options' => [Redis::OPT_SERIALIZER => Redis::SERIALIZER_JSON]]), $redis) extends PhpRedisConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private Redis $fakeRedis,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            protected function createRedis(array $config): Redis
-            {
-                return $this->fakeRedis;
-            }
-        };
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_DEFAULT, BackoffAlgorithm::Default->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_DECORRELATED_JITTER, BackoffAlgorithm::DecorrelatedJitter->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_FULL_JITTER, BackoffAlgorithm::FullJitter->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_EQUAL_JITTER, BackoffAlgorithm::EqualJitter->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_EXPONENTIAL, BackoffAlgorithm::Exponential->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_UNIFORM, BackoffAlgorithm::Uniform->nativeValue());
+        $this->assertSame(Redis::BACKOFF_ALGORITHM_CONSTANT, BackoffAlgorithm::Constant->nativeValue());
     }
 
     public function testReconnectAuthenticatesWhenAuthConfigured(): void
@@ -3900,7 +3696,7 @@ class RedisConnectionTest extends TestCase
 
             try {
                 $this->createPhpRedisConnectionWithFactory(
-                    $this->standaloneConfig(['database' => 1, 'max_retries' => 0]),
+                    $this->standaloneConfig(['database' => 1, 'options' => ['max_retries' => 0]]),
                     static function () use ($client, &$connectAttempts): Redis {
                         ++$connectAttempts;
 
@@ -4141,7 +3937,7 @@ class RedisConnectionTest extends TestCase
      */
     protected function standaloneConfig(array $overrides = []): array
     {
-        return array_replace($this->baseConnectionConfig(), [
+        return array_replace_recursive($this->baseConnectionConfig(), [
             'url' => null,
             'host' => '127.0.0.1',
             'port' => 6379,
@@ -4155,7 +3951,7 @@ class RedisConnectionTest extends TestCase
      */
     protected function sentinelConfig(array $overrides = []): array
     {
-        return array_replace($this->baseConnectionConfig(), [
+        return array_replace_recursive($this->baseConnectionConfig(), [
             'database' => 0,
             'name' => null,
             'sentinel' => [
@@ -4195,16 +3991,16 @@ class RedisConnectionTest extends TestCase
             'username' => null,
             'password' => null,
             'timeout' => 1.0,
-            'read_timeout' => 0.0,
             'context' => [],
-            'options' => [],
-            'prefix' => null,
+            'options' => [
+                'read_timeout' => 0.0,
+                'max_retries' => 3,
+                'backoff_algorithm' => BackoffAlgorithm::DecorrelatedJitter,
+                'backoff_base' => 100,
+                'backoff_cap' => 1000,
+                'tcp_keepalive' => 0,
+            ],
             'events' => false,
-            'max_retries' => 3,
-            'backoff_algorithm' => 'decorrelated_jitter',
-            'backoff_base' => 100,
-            'backoff_cap' => 1000,
-            'tcp_keepalive' => 0,
             'pool' => [
                 'min_retained_connections' => 1,
                 'max_connections' => 10,
@@ -4324,13 +4120,5 @@ class RedisConnectionTest extends TestCase
                 return ($this->createRedis)($config);
             }
         };
-    }
-
-    /**
-     * Normalize an SSL context for a standalone connection.
-     */
-    protected function callNormalizeContext(array $context): array
-    {
-        return (new ClassInvoker(new PhpRedisConnectionStub))->normalizeContext($context);
     }
 }

@@ -12,11 +12,9 @@ use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Testbench\TestCase;
-use Redis as PhpRedis;
 
 use function array_filter;
 use function array_replace;
-use function constant;
 use function count;
 use function defined;
 use function filter_var;
@@ -39,8 +37,8 @@ class EloquentUserProviderRedisCacheTest extends TestCase
         $database = $this->getParallelRedisDb();
         $connection = $config->array('database.redis.default');
         $connections = [
-            'auth-none' => $this->redisConnection($connection, $database, PhpRedis::SERIALIZER_NONE),
-            'auth-php' => $this->redisConnection($connection, $database, PhpRedis::SERIALIZER_PHP),
+            'auth-none' => $this->redisConnection($connection, $database, 'none'),
+            'auth-php' => $this->redisConnection($connection, $database, 'php'),
         ];
         $stores = [
             'auth-redis-none' => $this->redisStore('auth-none', 'auth:none:'),
@@ -51,7 +49,7 @@ class EloquentUserProviderRedisCacheTest extends TestCase
             $connections['auth-igbinary'] = $this->redisConnection(
                 $connection,
                 $database,
-                (int) constant('Redis::SERIALIZER_IGBINARY'),
+                'igbinary',
             );
             $stores['auth-redis-igbinary'] = $this->redisStore(
                 'auth-igbinary',
@@ -63,7 +61,7 @@ class EloquentUserProviderRedisCacheTest extends TestCase
             $connections['auth-msgpack'] = $this->redisConnection(
                 $connection,
                 $database,
-                (int) constant('Redis::SERIALIZER_MSGPACK'),
+                'msgpack',
             );
             $stores['auth-redis-msgpack'] = $this->redisStore(
                 'auth-msgpack',
@@ -169,7 +167,7 @@ class EloquentUserProviderRedisCacheTest extends TestCase
     protected function redisConnection(
         array $connection,
         int $database,
-        int $serializer,
+        string $serializer,
     ): array {
         return array_replace($connection, [
             'database' => $database,

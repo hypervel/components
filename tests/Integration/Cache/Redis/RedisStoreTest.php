@@ -296,7 +296,7 @@ class RedisStoreTest extends TestCase
     public function testIncrementWithSerializationEnabled(): void
     {
         $connection = $this->createRedisConnectionWithOptions('cache_serialized', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
             'pack_ignore_numbers' => true,
         ]);
         config(['cache.stores.redis.connection' => $connection]);
@@ -427,7 +427,7 @@ class RedisStoreTest extends TestCase
     }
 
     #[WithConfig('database.redis.options.prefix', 'app_')]
-    #[WithConfig('database.redis.options.scan', Redis::SCAN_PREFIX)]
+    #[WithConfig('database.redis.options.scan_prefix', true)]
     public function testFlushStaleTagsDoesNotDoublePrefixTheMatchPatternWithScanPrefix(): void
     {
         $store = Cache::store('redis');

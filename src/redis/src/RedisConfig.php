@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use Hypervel\Config\Repository as OptionRepository;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Number;
 use InvalidArgumentException;
@@ -18,6 +20,9 @@ use function explode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
 use function is_string;
 use function sprintf;
 use function str_contains;
@@ -26,6 +31,17 @@ use function strtolower;
 
 class RedisConfig
 {
+    private const array ENUM_OPTIONS = [
+        'backoff_algorithm' => BackoffAlgorithm::class,
+        'serializer' => RedisSerializer::class,
+        'compression' => RedisCompression::class,
+        'failover' => ClusterFailover::class,
+    ];
+
+    private const array INTEGER_OPTIONS = ['max_retries', 'backoff_base', 'backoff_cap', 'tcp_keepalive'];
+
+    private const array BOOLEAN_OPTIONS = ['scan_retry', 'scan_prefix', 'reply_literal', 'pack_ignore_numbers', 'null_multibulk_as_null'];
+
     /**
      * The worker-wide event enablement override.
      */
@@ -41,7 +57,7 @@ class RedisConfig
     /**
      * Get a normalized Redis connection configuration.
      *
-     * @return array<string, mixed>
+     * @return array{options: array{serializer?: RedisSerializer, ...<string, mixed>}, ...<string, mixed>}
      */
     public function connectionConfig(string $name): array
     {
@@ -54,16 +70,9 @@ class RedisConfig
             'username' => null,
             'password' => null,
             'timeout' => null,
-            'read_timeout' => 0.0,
             'context' => [],
             'options' => [],
-            'prefix' => null,
             'events' => false,
-            'max_retries' => 3,
-            'backoff_algorithm' => 'decorrelated_jitter',
-            'backoff_base' => 100,
-            'backoff_cap' => 1000,
-            'tcp_keepalive' => 0,
             'pool' => [],
         ];
 
@@ -71,28 +80,90 @@ class RedisConfig
             ?? throw new InvalidArgumentException("The redis connection [{$name}] database must be a non-negative integer.");
 
         $this->normalizeConnectionConfig($name, $connectionConfig);
-
-        $sharedOptions = $redisConfig['options'];
-        if (! is_array($sharedOptions)) {
-            throw new InvalidArgumentException('The redis options config must be an array.');
-        }
-
-        $connectionOptions = $connectionConfig['options'];
-        if (! is_array($connectionOptions)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] options must be an array.', $name));
-        }
-
-        $connectionConfig['options'] = array_replace($sharedOptions, $connectionOptions);
-
-        if (isset($connectionConfig['prefix'])) {
-            $connectionConfig['options']['prefix'] = $connectionConfig['prefix'];
-        }
+        $connectionConfig['options'] = $this->resolveOptions($name, $connectionConfig);
 
         if ($this->eventsOverride !== null) {
             $connectionConfig['events'] = $this->eventsOverride;
         }
 
         return $connectionConfig;
+    }
+
+    private static function isOption(string $key): bool
+    {
+        return isset(self::ENUM_OPTIONS[$key])
+            || in_array($key, self::INTEGER_OPTIONS, true)
+            || in_array($key, self::BOOLEAN_OPTIONS, true)
+            || in_array($key, ['read_timeout', 'prefix', 'compression_level', 'scan'], true);
+    }
+
+    /**
+     * @param array<string, mixed> $connection
+     * @return array{serializer?: RedisSerializer, ...<string, mixed>}
+     */
+    private function resolveOptions(string $name, #[SensitiveParameter] array $connection): array
+    {
+        $configured = array_replace($this->config->array('database.redis.options'), $connection['options']);
+        $reader = new OptionRepository($configured);
+        $options = $configured + [
+            'read_timeout' => 0.0,
+            'tcp_keepalive' => 0,
+            'max_retries' => 3,
+            'backoff_algorithm' => BackoffAlgorithm::DecorrelatedJitter,
+            'backoff_base' => 100,
+            'backoff_cap' => 1000,
+        ];
+
+        foreach ($configured as $key => $value) {
+            if (! is_string($key)) {
+                throw new InvalidRedisOptionException("Use named Redis options on [{$name}] instead of PhpRedis integer constants.");
+            }
+
+            try {
+                $options[$key] = match (true) {
+                    isset(self::ENUM_OPTIONS[$key]) => $reader->enum($key, self::ENUM_OPTIONS[$key]),
+                    in_array($key, self::BOOLEAN_OPTIONS, true) => $reader->boolean($key),
+                    in_array($key, self::INTEGER_OPTIONS, true) => Number::tryParseNonNegativeInteger($value)
+                        ?? throw new InvalidArgumentException("Option [{$key}] must be a nonnegative integer."),
+                    $key === 'prefix' => $reader->string($key),
+                    $key === 'compression_level' => $reader->integer($key),
+                    $key === 'read_timeout' => (is_float($value) || is_int($value)) && is_finite($value) && $value >= 0
+                        ? (float) $value
+                        : throw new InvalidArgumentException('Option [read_timeout] must be a nonnegative number of seconds.'),
+                    strtolower($key) === 'scan' => throw new InvalidArgumentException('Replace scan with the scan_retry and scan_prefix boolean options.'),
+                    default => throw new InvalidArgumentException("Invalid Redis option [{$key}]. Use lower snake_case option names."),
+                };
+            } catch (InvalidArgumentException $exception) {
+                throw new InvalidRedisOptionException("Redis connection [{$name}]: " . $exception->getMessage(), previous: $exception);
+            }
+        }
+
+        $cluster = $connection['cluster']['enabled'] ?? false;
+        if ($options['tcp_keepalive'] !== 0) {
+            if ($cluster) {
+                throw new InvalidRedisOptionException("Redis Cluster connection [{$name}] does not support tcp_keepalive. Set it to 0.");
+            }
+            if (! ($connection['sentinel']['enabled'] ?? false) && $connection['port'] === 0) {
+                throw new InvalidRedisOptionException("Redis Unix socket [{$name}] does not support tcp_keepalive. Set it to 0.");
+            }
+        }
+        if (! $cluster && ($options['failover'] ?? ClusterFailover::None) !== ClusterFailover::None) {
+            throw new InvalidRedisOptionException("Redis option [failover] on [{$name}] requires a Cluster connection.");
+        }
+
+        return $options;
+    }
+
+    /** @internal */
+    public static function validateContext(#[SensitiveParameter] mixed $context, string $setting = 'Redis subscriber context'): void
+    {
+        if (! is_array($context)) {
+            throw new InvalidArgumentException("{$setting} must be an array.");
+        }
+
+        if (array_key_exists('ssl', $context) || array_key_exists('stream', $context)) {
+            throw new InvalidArgumentException("{$setting} requires flat TLS options. Remove the ssl or stream wrapper.");
+        }
     }
 
     /** @internal */
@@ -123,6 +194,25 @@ class RedisConfig
         }
 
         $connection = (new RedisUrlParser)->parseConfiguration($connection);
+        if (array_key_exists('options', $connection) && ! is_array($connection['options'])) {
+            throw new InvalidArgumentException(sprintf('The redis connection [%s] options must be an array.', $name));
+        }
+
+        if (array_key_exists('context', $connection)) {
+            self::validateContext($connection['context'], "The redis connection [{$name}] context");
+        }
+
+        foreach ($connection as $key => $_) {
+            if (! is_string($key)) {
+                throw new InvalidRedisOptionException("Use named settings on Redis connection [{$name}]. Put client settings under options.");
+            }
+            $option = strtolower($key);
+            if (self::isOption($option)) {
+                $replacement = $option === 'scan' ? 'options.scan_retry and options.scan_prefix' : "options.{$option}";
+                throw new InvalidRedisOptionException("Move [{$key}] on Redis connection [{$name}] to {$replacement}.");
+            }
+        }
+
         if (array_key_exists('driver', $connection)) {
             throw new InvalidArgumentException("Remove driver from Redis connection [{$name}]. Set the transport with scheme or the URL scheme.");
         }
@@ -140,6 +230,10 @@ class RedisConfig
             if (array_key_exists('enabled', $settings) && ! is_bool($settings['enabled'])) {
                 throw new InvalidArgumentException("Redis connection [{$name}] {$mode}.enabled must be a boolean.");
             }
+        }
+
+        if (array_key_exists('context', $connection['sentinel'] ?? [])) {
+            self::validateContext($connection['sentinel']['context'], "Redis connection [{$name}] sentinel.context");
         }
 
         if (($connection['cluster']['enabled'] ?? false) && ($connection['sentinel']['enabled'] ?? false)) {
@@ -207,10 +301,6 @@ class RedisConfig
                 'The redis connection [%s] scheme must be tcp or tls.',
                 $name,
             ));
-        }
-
-        if (! is_array($connectionConfig['context'])) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] context must be an array.', $name));
         }
 
         $clusterConfig = $connectionConfig['cluster'] ?? [];

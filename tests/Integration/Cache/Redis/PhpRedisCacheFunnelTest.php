@@ -26,7 +26,7 @@ class PhpRedisCacheFunnelTest extends TestCase
     public function testFunnelReleasesSlotWithoutSerializationAndCompression(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
+            'serializer' => 'none',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -35,7 +35,7 @@ class PhpRedisCacheFunnelTest extends TestCase
     public function testFunnelReleasesSlotWithPhpSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -44,7 +44,7 @@ class PhpRedisCacheFunnelTest extends TestCase
     public function testFunnelReleasesSlotWithJsonSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_JSON,
+            'serializer' => 'json',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -57,7 +57,7 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_IGBINARY,
+            'serializer' => 'igbinary',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -70,7 +70,7 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_MSGPACK,
+            'serializer' => 'msgpack',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -83,8 +83,8 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZF,
+            'serializer' => 'none',
+            'compression' => 'lzf',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
@@ -97,8 +97,8 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_ZSTD,
+            'serializer' => 'none',
+            'compression' => 'zstd',
             'compression_level' => Redis::COMPRESSION_ZSTD_DEFAULT,
         ]);
 
@@ -112,8 +112,8 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZ4,
+            'serializer' => 'none',
+            'compression' => 'lz4',
             'compression_level' => 1,
         ]);
 
@@ -127,8 +127,8 @@ class PhpRedisCacheFunnelTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_PHP,
-            'compression' => Redis::COMPRESSION_LZF,
+            'serializer' => 'php',
+            'compression' => 'lzf',
         ]);
 
         $this->assertFunnelAcquiresAndReleases();

@@ -588,11 +588,11 @@ class RedisSessionHandlerTest extends TestCase
         $physicalPrefix = $withCompression ? 'session-encoded-lzf:' : 'session-encoded-serializer:';
         $connectionOptions = [
             'prefix' => $physicalPrefix,
-            'serializer' => PhpRedis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ];
 
         if ($withCompression) {
-            $connectionOptions['compression'] = PhpRedis::COMPRESSION_LZF;
+            $connectionOptions['compression'] = 'lzf';
         }
 
         $connectionName = $this->createRedisConnectionWithOptions(

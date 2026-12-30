@@ -154,7 +154,7 @@ class RedisSentinelFactoryTest extends TestCase
     }
 
     #[DataProvider('sentinelContexts')]
-    public function testResolveMasterNormalizesSentinelContext(array $context, ?array $expected): void
+    public function testResolveMasterPassesSentinelContextToPhpRedis(array $context, ?array $expected): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')->returns(['10.0.0.1', 6380]);
@@ -178,8 +178,6 @@ class RedisSentinelFactoryTest extends TestCase
         return [
             'empty' => [[], null],
             'flat' => [$options, $options],
-            'ssl' => [['ssl' => $options], $options],
-            'stream' => [['stream' => $options], $options],
         ];
     }
 

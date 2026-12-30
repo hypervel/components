@@ -105,7 +105,7 @@ class HorizonConfigTest extends TestCase
         (new HorizonServiceProviderForTesting($app->instance()))->configureForTest();
 
         $this->assertSame('redis.internal', $config->get('database.redis.horizon.host'));
-        $this->assertSame('jobs:', $config->get('database.redis.horizon.prefix'));
+        $this->assertSame('jobs:', $config->get('database.redis.horizon.options.prefix'));
     }
 
     public function testDottedSourceUsesTheClusterModeFromItsUrl(): void

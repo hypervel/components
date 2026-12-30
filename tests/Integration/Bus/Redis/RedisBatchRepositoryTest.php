@@ -119,7 +119,7 @@ class RedisBatchRepositoryTest extends TestCase
     {
         config(['queue.batching.redis_connection' => $this->createRedisConnectionWithOptions('batch-results', [
             'prefix' => 'batch-test:',
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ])]);
         $repository = $this->app->make(BatchRepository::class);
         $batch = $repository->store(Bus::batch([])->allowFailures());

@@ -215,7 +215,7 @@ Sanctum supports Redis, database, file, and Swoole cache stores that provide ato
 
 Choose a cache store whose values and locks are shared by every process that authenticates tokens, revokes them, or changes their owners, including queue workers and console commands. Redis and database stores can be shared across servers. Use a file store only when those processes share its disk, and a Swoole store only when every reader and writer runs within the same server.
 
-For Redis, `SERIALIZER_NONE`, native PHP, and available igbinary serializers preserve model types. Msgpack is accepted only with `msgpack.php_only=1`. JSON, non-PHP msgpack, and unknown modes are rejected because they can return arrays instead of models. Native serializers bypass `cache.serializable_classes`; use `SERIALIZER_NONE` when class-policy enforcement is required.
+Use `options.serializer` set to `none` on the Redis connection to enforce `cache.serializable_classes`. See [model-safe serializers](/docs/{{version}}/cache#serializable-cached-objects) for supported native alternatives.
 
 Sanctum cache settings and `sanctum.last_used_at` are read during process startup and must not be changed while a worker is serving requests.
 

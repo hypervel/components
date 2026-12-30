@@ -39,9 +39,9 @@ class ClearCommandTest extends IntegrationTestCase
         $config = $app->make('config');
 
         $config->set('queue.connections.redis.queue', 'default');
-        $config->set('database.redis.secondary', array_replace($config->array('database.redis.default'), [
-            'prefix' => 'horizon_clear_secondary:',
-        ]));
+        $secondary = $config->array('database.redis.default');
+        $secondary['options']['prefix'] = 'horizon_clear_secondary:';
+        $config->set('database.redis.secondary', $secondary);
         $config->set('queue.connections.secondary', array_replace($config->array('queue.connections.redis'), [
             'connection' => 'secondary',
             'queue' => 'secondary-default',

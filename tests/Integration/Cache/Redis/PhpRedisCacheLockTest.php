@@ -30,7 +30,7 @@ class PhpRedisCacheLockTest extends TestCase
     public function testRedisLockCanBeAcquiredAndReleasedWithoutSerializationAndCompression(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
+            'serializer' => 'none',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -39,7 +39,7 @@ class PhpRedisCacheLockTest extends TestCase
     public function testRedisLockCanBeAcquiredAndReleasedWithPhpSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -48,7 +48,7 @@ class PhpRedisCacheLockTest extends TestCase
     public function testRedisLockCanBeAcquiredAndReleasedWithJsonSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_JSON,
+            'serializer' => 'json',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -57,7 +57,7 @@ class PhpRedisCacheLockTest extends TestCase
     public function testRedisLockCanBeRefreshedWithPhpSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ]);
 
         $this->assertLockCanBeRefreshedWithExplicitTtl();
@@ -66,7 +66,7 @@ class PhpRedisCacheLockTest extends TestCase
     public function testRedisLockCanBeRefreshedWithJsonSerialization(): void
     {
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_JSON,
+            'serializer' => 'json',
         ]);
 
         $this->assertLockCanBeRefreshedWithExplicitTtl();
@@ -79,7 +79,7 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_IGBINARY,
+            'serializer' => 'igbinary',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -92,7 +92,7 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_MSGPACK,
+            'serializer' => 'msgpack',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -105,8 +105,8 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZF,
+            'serializer' => 'none',
+            'compression' => 'lzf',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -121,8 +121,8 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_ZSTD,
+            'serializer' => 'none',
+            'compression' => 'zstd',
             'compression_level' => constant(Redis::class . '::' . $compressionLevel),
         ]);
 
@@ -139,8 +139,8 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZ4,
+            'serializer' => 'none',
+            'compression' => 'lz4',
             'compression_level' => $compressionLevel,
         ]);
 
@@ -154,8 +154,8 @@ class PhpRedisCacheLockTest extends TestCase
         }
 
         $this->createRedisConnectionWithOptions('lock-test', [
-            'serializer' => Redis::SERIALIZER_PHP,
-            'compression' => Redis::COMPRESSION_LZF,
+            'serializer' => 'php',
+            'compression' => 'lzf',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();

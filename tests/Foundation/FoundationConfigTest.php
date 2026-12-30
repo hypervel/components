@@ -15,6 +15,7 @@ use Hypervel\Config\Repository;
 use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
+use Hypervel\Redis\BackoffAlgorithm;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
@@ -181,20 +182,19 @@ class FoundationConfigTest extends TestCase
             'password',
             'port',
             'database',
+            'pool',
+        ];
+        $omittedMembers = [
             'max_retries',
             'backoff_algorithm',
             'backoff_base',
             'backoff_cap',
-            'pool',
-        ];
-        $omittedMembers = [
             'scheme',
             'name',
             'timeout',
             'retry_interval',
             'read_timeout',
             'context',
-            'options',
             'prefix',
             'events',
         ];
@@ -223,7 +223,7 @@ class FoundationConfigTest extends TestCase
 
             $this->assertNull($effectiveConnection['name']);
             $this->assertNull($effectiveConnection['timeout']);
-            $this->assertNull($effectiveConnection['prefix']);
+            $this->assertArrayNotHasKey('prefix', $effectiveConnection);
             $this->assertFalse($effectiveConnection['events']);
             $this->assertSame(
                 $sharedPrefix,
@@ -257,6 +257,27 @@ class FoundationConfigTest extends TestCase
         $redis->connectionConfig('default');
     }
 
+    public function testLocalRetriesPreserveZeroAndRejectInvalidOverrides(): void
+    {
+        $database = $this->withEnvironmentValues([
+            'REDIS_MAX_RETRIES' => '5',
+            'REDIS_CACHE_MAX_RETRIES' => '0',
+            'REDIS_SESSION_MAX_RETRIES' => 'invalid',
+            'REDIS_QUEUE_MAX_RETRIES' => null,
+            'REDIS_QUEUE_BACKOFF_ALGORITHM' => 'full_jitter',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+        $redis = new RedisConfig(new Repository(['database' => $database]));
+
+        $this->assertSame(0, $redis->connectionConfig('cache')['options']['max_retries']);
+        $queue = $redis->connectionConfig('queue')['options'];
+        $this->assertSame(5, $queue['max_retries']);
+        $this->assertSame(BackoffAlgorithm::FullJitter, $queue['backoff_algorithm']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('max_retries');
+        $redis->connectionConfig('session');
+    }
+
     public function testRedisOmissionDefaultsMatchShippedDefaults(): void
     {
         $databaseConfig = $this->withEnvironmentValues([
@@ -286,8 +307,10 @@ class FoundationConfigTest extends TestCase
             ],
         ])))->connectionConfig('custom');
 
-        foreach (['max_retries', 'backoff_algorithm', 'backoff_base', 'backoff_cap'] as $option) {
-            $this->assertSame($shippedConnection[$option], $effectiveConnection[$option]);
+        $shippedOptions = $databaseConfig['redis']['options'];
+        $this->assertSame($shippedOptions['backoff_algorithm'], $effectiveConnection['options']['backoff_algorithm']->value);
+        foreach (['max_retries', 'backoff_base', 'backoff_cap'] as $option) {
+            $this->assertSame($shippedOptions[$option], $effectiveConnection['options'][$option]);
         }
 
         $pool = PoolOptions::fromArray([]);

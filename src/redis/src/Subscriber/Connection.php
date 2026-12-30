@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis\Subscriber;
 
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisEndpoint;
+use Hypervel\Redis\RedisRequirements;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use SensitiveParameter;
@@ -52,11 +54,10 @@ class Connection
         #[SensitiveParameter]
         array $context = [],
     ) {
+        RedisRequirements::ensureClientSupported();
         $endpoint = $this->endpoint($host, $port, $scheme, $context);
-        $streamOptions = $context['stream'] ?? $context['ssl'] ?? $context;
-        $streamContext = stream_context_create(
-            $streamOptions === [] ? [] : ['ssl' => $streamOptions]
-        );
+        RedisConfig::validateContext($context);
+        $streamContext = stream_context_create($context === [] ? [] : ['ssl' => $context]);
         $errorCode = 0;
         $errorMessage = '';
         $stream = @stream_socket_client(

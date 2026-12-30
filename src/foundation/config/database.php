@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Arr;
 use Hypervel\Support\Number;
 use Pdo\Mysql;
 
@@ -223,6 +224,10 @@ return [
     'redis' => [
         'options' => [
             'prefix' => env('REDIS_PREFIX', app_id() . ':'),
+            'max_retries' => Number::tryParseNonNegativeInteger(env('REDIS_MAX_RETRIES', 3)),
+            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+            'backoff_base' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_BASE', 100)),
+            'backoff_cap' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_CAP', 1000)),
         ],
 
         'default' => [
@@ -232,10 +237,6 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => Number::tryParseNonNegativeInteger(env('REDIS_PORT', 6379)),
             'database' => Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
-            'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
-            'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
-            'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
-            'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
             'pool' => [
                 'min_retained_connections' => (int) env('REDIS_MIN_RETAINED_CONNECTIONS', 1),
                 'max_connections' => (int) env('REDIS_MAX_CONNECTIONS', 10),
@@ -256,10 +257,12 @@ return [
             'password' => env('REDIS_CACHE_PASSWORD', env('REDIS_PASSWORD')),
             'port' => Number::tryParseNonNegativeInteger(env('REDIS_CACHE_PORT', env('REDIS_PORT', 6379))),
             'database' => Number::tryParseNonNegativeInteger(env('REDIS_CACHE_DB', env('REDIS_DB', 0))),
-            'max_retries' => (int) env('REDIS_CACHE_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_CACHE_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_CACHE_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_CACHE_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_CACHE_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_CACHE_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_CACHE_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_CACHE_BACKOFF_CAP'),
+            ]),
             'pool' => [
                 'min_retained_connections' => (int) env('REDIS_CACHE_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
                 'max_connections' => (int) env('REDIS_CACHE_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
@@ -280,10 +283,12 @@ return [
             'password' => env('REDIS_SESSION_PASSWORD', env('REDIS_PASSWORD')),
             'port' => Number::tryParseNonNegativeInteger(env('REDIS_SESSION_PORT', env('REDIS_PORT', 6379))),
             'database' => Number::tryParseNonNegativeInteger(env('REDIS_SESSION_DB', env('REDIS_DB', 0))),
-            'max_retries' => (int) env('REDIS_SESSION_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_SESSION_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_SESSION_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_SESSION_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_SESSION_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_SESSION_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_SESSION_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_SESSION_BACKOFF_CAP'),
+            ]),
             'pool' => [
                 'min_retained_connections' => (int) env('REDIS_SESSION_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
                 'max_connections' => (int) env('REDIS_SESSION_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
@@ -304,10 +309,12 @@ return [
             'password' => env('REDIS_QUEUE_PASSWORD', env('REDIS_PASSWORD')),
             'port' => Number::tryParseNonNegativeInteger(env('REDIS_QUEUE_PORT', env('REDIS_PORT', 6379))),
             'database' => Number::tryParseNonNegativeInteger(env('REDIS_QUEUE_DB', env('REDIS_DB', 0))),
-            'max_retries' => (int) env('REDIS_QUEUE_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_QUEUE_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_QUEUE_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_QUEUE_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_QUEUE_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_QUEUE_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_QUEUE_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_QUEUE_BACKOFF_CAP'),
+            ]),
             'pool' => [
                 'min_retained_connections' => (int) env('REDIS_QUEUE_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
                 'max_connections' => (int) env('REDIS_QUEUE_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
@@ -328,10 +335,12 @@ return [
             'password' => env('REDIS_REVERB_PASSWORD', env('REDIS_PASSWORD')),
             'port' => Number::tryParseNonNegativeInteger(env('REDIS_REVERB_PORT', env('REDIS_PORT', 6379))),
             'database' => Number::tryParseNonNegativeInteger(env('REDIS_REVERB_DB', env('REDIS_DB', 0))),
-            'max_retries' => (int) env('REDIS_REVERB_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_REVERB_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_REVERB_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_REVERB_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_REVERB_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_REVERB_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_REVERB_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_REVERB_BACKOFF_CAP'),
+            ]),
             'pool' => [
                 'min_retained_connections' => (int) env('REDIS_REVERB_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
                 'max_connections' => (int) env('REDIS_REVERB_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),

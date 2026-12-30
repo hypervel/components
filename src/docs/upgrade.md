@@ -66,8 +66,10 @@ Redis Cluster, Sentinel, and command event settings have been standardized. Upda
 
 <div class="content-list" markdown="1">
 
-- Replace `cluster.enable` with `cluster.enabled`. Keep `seeds` in the `cluster` array, move `read_timeout` and `context` to the connection level, and remove the `name` and `persistent` options. If the old `enable` key remains on a connection with `host` and `port` values, Hypervel treats it as a standalone connection.
-- Replace `sentinel.enable` with `sentinel.enabled` and `sentinel.auth` with the nested `username` and `password` options. Configure the Sentinel discovery `timeout`, `read_timeout`, and `context` inside the `sentinel` array. Their connection-level counterparts configure the Redis master connection, and are not inherited by Sentinel discovery. Remove the Sentinel `persistent` option. If the old `enable` key remains on a connection with `host` and `port` values, Hypervel connects directly to that server instead of resolving the master through Sentinel.
+- Move `prefix`, `read_timeout`, `tcp_keepalive` and retry settings to [Redis options](/docs/{{version}}/redis#phpredis). Use lowercase named keys and enum cases or exact backing values for codecs, backoff and Cluster failover. Replace `scan` with the separate booleans `scan_retry` and `scan_prefix`. Keep `timeout` and `context` on the connection.
+- Put TLS options directly in `context` and `sentinel.context`. Remove the `ssl` and `stream` wrappers from Redis settings, including URLs and directly constructed subscribers.
+- Replace `cluster.enable` with `cluster.enabled`. Keep `seeds` in the `cluster` array and remove the `name` and `persistent` options. If the old `enable` key remains on a connection with `host` and `port` values, Hypervel treats it as a standalone connection.
+- Replace `sentinel.enable` with `sentinel.enabled` and `sentinel.auth` with the nested `username` and `password` options. Configure discovery `timeout`, `read_timeout` and `context` inside `sentinel`. These are independent of the master's `timeout`, `options.read_timeout` and `context`. Remove the Sentinel `persistent` option. If the old `enable` key remains on a connection with `host` and `port` values, Hypervel connects directly to that server instead of resolving the master through Sentinel.
 - Replace `event.enable` with the connection-level `events` boolean. The old key is ignored, which disables Redis command events without an error.
 
 </div>

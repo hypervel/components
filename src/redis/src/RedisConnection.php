@@ -35,7 +35,6 @@ use function array_is_list;
 use function array_map;
 use function array_merge;
 use function array_pop;
-use function array_replace;
 use function array_values;
 use function count;
 use function defined;
@@ -50,7 +49,6 @@ use function is_string;
 use function max;
 use function method_exists;
 use function sha1;
-use function sprintf;
 use function str_contains;
 use function str_starts_with;
 use function strlen;
@@ -335,18 +333,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         __call as macroCall;
     }
 
-    /**
-     * Top-level connection config keys that should be applied through setOption.
-     */
-    private const array CONNECTION_LEVEL_PHPREDIS_OPTIONS = [
-        'read_timeout',
-        'max_retries',
-        'backoff_algorithm',
-        'backoff_base',
-        'backoff_cap',
-        'tcp_keepalive',
-    ];
-
     private const int MAX_SCRIPT_DIGESTS = 256;
 
     private const int MAX_CACHED_SCRIPT_BYTES = 16_384;
@@ -622,101 +608,36 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected function setOptions(Redis|RedisCluster $redis): void
     {
-        foreach ($this->configuredPhpRedisOptions() as $name => $value) {
-            if (is_string($name)) {
-                $name = strtolower($name);
-
-                if ($name === 'backoff_algorithm') {
-                    $value = $this->parseBackoffAlgorithm($value);
-                }
-
-                $name = $this->phpRedisOption($name);
-            }
-
-            // PhpRedis does not apply TCP keepalive to Cluster node connections, so only a
-            // disabled value is accepted, and it is never passed to the native client.
-            if ($name === Redis::OPT_TCP_KEEPALIVE && $redis instanceof RedisCluster) {
-                if (empty($value)) {
-                    continue;
-                }
-
-                throw new InvalidRedisOptionException(
-                    'The redis option `tcp_keepalive` is not supported for Redis Cluster connections.'
-                );
-            }
-
-            $redis->setOption($name, $value);
-        }
-    }
-
-    /**
-     * Get the phpredis options configured on the connection.
-     *
-     * @return array<int|string, mixed>
-     */
-    protected function configuredPhpRedisOptions(): array
-    {
-        $connectionOptions = [];
-
-        foreach (self::CONNECTION_LEVEL_PHPREDIS_OPTIONS as $key) {
-            $value = $this->config[$key];
-
-            if (($key === 'read_timeout' || $key === 'tcp_keepalive') && empty($value)) {
+        foreach ($this->config['options'] as $name => $value) {
+            // The socket already opened with the effective read timeout.
+            if ($name === 'read_timeout' || ($name === 'tcp_keepalive' && $value === 0)
+                || ($name === 'failover' && $redis instanceof Redis)) {
                 continue;
             }
 
-            $connectionOptions[$key] = $value;
+            $applied = match ($name) {
+                'prefix' => $redis->setOption(Redis::OPT_PREFIX, $value),
+                'serializer' => $redis->setOption(Redis::OPT_SERIALIZER, $value->nativeValue()),
+                'compression' => $redis->setOption(Redis::OPT_COMPRESSION, $value->nativeValue()),
+                'compression_level' => $redis->setOption(Redis::OPT_COMPRESSION_LEVEL, $value),
+                'failover' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
+                'tcp_keepalive' => $redis->setOption(Redis::OPT_TCP_KEEPALIVE, $value),
+                'scan_retry' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_RETRY : Redis::SCAN_NORETRY),
+                'scan_prefix' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_PREFIX : Redis::SCAN_NOPREFIX),
+                'reply_literal' => $redis->setOption(Redis::OPT_REPLY_LITERAL, $value),
+                'null_multibulk_as_null' => $redis->setOption(Redis::OPT_NULL_MULTIBULK_AS_NULL, $value),
+                'pack_ignore_numbers' => $redis->setOption(Redis::OPT_PACK_IGNORE_NUMBERS, $value),
+                'max_retries' => $redis->setOption(Redis::OPT_MAX_RETRIES, $value),
+                'backoff_algorithm' => $redis->setOption(Redis::OPT_BACKOFF_ALGORITHM, $value->nativeValue()),
+                'backoff_base' => $redis->setOption(Redis::OPT_BACKOFF_BASE, $value),
+                'backoff_cap' => $redis->setOption(Redis::OPT_BACKOFF_CAP, $value),
+                default => false,
+            };
+
+            if (! $applied) {
+                throw new InvalidRedisOptionException("PhpRedis rejected the [{$name}] option.");
+            }
         }
-
-        return array_replace($connectionOptions, $this->config['options']);
-    }
-
-    /**
-     * Resolve a phpredis option name to its native option constant.
-     */
-    protected function phpRedisOption(string $name): int
-    {
-        return match ($name) {
-            'serializer' => Redis::OPT_SERIALIZER,
-            'prefix' => Redis::OPT_PREFIX,
-            'read_timeout' => Redis::OPT_READ_TIMEOUT,
-            'scan' => Redis::OPT_SCAN,
-            'failover' => RedisCluster::OPT_SLAVE_FAILOVER,
-            'tcp_keepalive' => Redis::OPT_TCP_KEEPALIVE,
-            'compression' => Redis::OPT_COMPRESSION,
-            'reply_literal' => Redis::OPT_REPLY_LITERAL,
-            'compression_level' => Redis::OPT_COMPRESSION_LEVEL,
-            'pack_ignore_numbers' => Redis::OPT_PACK_IGNORE_NUMBERS,
-            'max_retries' => Redis::OPT_MAX_RETRIES,
-            'backoff_algorithm' => Redis::OPT_BACKOFF_ALGORITHM,
-            'backoff_base' => Redis::OPT_BACKOFF_BASE,
-            'backoff_cap' => Redis::OPT_BACKOFF_CAP,
-            default => throw new InvalidRedisOptionException(sprintf('The redis option key `%s` is invalid.', $name)),
-        };
-    }
-
-    /**
-     * Parse a friendly phpredis backoff algorithm name.
-     *
-     * @throws InvalidRedisOptionException
-     */
-    protected function parseBackoffAlgorithm(mixed $algorithm): int
-    {
-        if (is_int($algorithm)) {
-            return $algorithm;
-        }
-
-        return match ($algorithm) {
-            'default' => Redis::BACKOFF_ALGORITHM_DEFAULT,
-            'decorrelated_jitter' => Redis::BACKOFF_ALGORITHM_DECORRELATED_JITTER,
-            'equal_jitter' => Redis::BACKOFF_ALGORITHM_EQUAL_JITTER,
-            'exponential' => Redis::BACKOFF_ALGORITHM_EXPONENTIAL,
-            'uniform' => Redis::BACKOFF_ALGORITHM_UNIFORM,
-            'constant' => Redis::BACKOFF_ALGORITHM_CONSTANT,
-            default => throw new InvalidRedisOptionException(
-                sprintf('Algorithm [%s] is not a valid PhpRedis backoff algorithm.', (string) $algorithm)
-            ),
-        };
     }
 
     /**

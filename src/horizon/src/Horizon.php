@@ -102,8 +102,6 @@ class Horizon
             $prefix = '{' . $prefix . '}';
         }
 
-        // RedisConfig gives the top-level connection prefix final precedence.
-        $config['prefix'] = $prefix;
         $config['options']['prefix'] = $prefix;
 
         config([

@@ -11,7 +11,6 @@ use SensitiveParameter;
 use Throwable;
 
 use function implode;
-use function is_array;
 use function is_string;
 use function shuffle;
 use function sprintf;
@@ -62,7 +61,7 @@ class RedisSentinelFactory
                 $password = $sentinel['password'];
 
                 if ($context !== []) {
-                    $options['ssl'] = $this->normalizeContext($context);
+                    $options['ssl'] = $context;
                 }
 
                 if ($password !== null && $password !== '') {
@@ -101,24 +100,5 @@ class RedisSentinelFactory
             $sentinel['master_name'],
             implode('; ', $failures),
         ));
-    }
-
-    /**
-     * Normalize the SSL context for a Sentinel connection.
-     *
-     * @param array<string, mixed> $context
-     * @return array<string, mixed>
-     */
-    private function normalizeContext(#[SensitiveParameter] array $context): array
-    {
-        if (isset($context['ssl']) && is_array($context['ssl'])) {
-            return $context['ssl'];
-        }
-
-        if (isset($context['stream']) && is_array($context['stream'])) {
-            return $context['stream'];
-        }
-
-        return $context;
     }
 }

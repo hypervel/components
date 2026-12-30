@@ -41,10 +41,7 @@
 
 Some of the data retrieval or processing tasks performed by your application could be CPU intensive or take several seconds to complete. When this is the case, it is common to cache the retrieved data for a time so it can be retrieved quickly on subsequent requests for the same data. The cached data is usually stored in a very fast data store such as [Redis](https://redis.io), a relational database, local files, or Swoole tables.
 
-Thankfully, Hypervel provides an expressive, unified API for various cache backends, allowing you to take advantage of their blazing fast data retrieval and speed up your web application.
-
-> [!NOTE]
-> Non-tagged Hypervel Redis cache keys and atomic lock keys can be shared with Laravel applications using the same Redis connection, cache prefix, and serialization settings. To share cached `false` values or arrays whose only key is `__hypervel_cache_native_value`, configure both applications with `Redis::SERIALIZER_NONE`. Tagged-cache storage is Hypervel-specific and is not interchangeable with Laravel's tagged caches because Hypervel uses separate `_all` and `_any` tag namespaces to support its Redis tag modes.
+Give each application a [distinct Redis prefix](/docs/{{version}}/redis#key-prefixes) to isolate cached data and locks. Use the same prefix and serialization settings on all workers that share those entries.
 
 <a name="configuration"></a>
 ## Configuration
@@ -119,7 +116,7 @@ public function boot(): void
 
 The resolver is evaluated after all providers have run their `boot` methods. Configure any values it reads, such as model classes, in `boot` as well. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
 
-The policy applies to serializing array and worker-array stores, database, file, storage, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
+The policy applies to serializing array and worker-array stores, database, file, storage, Redis with `options.serializer` set to `none`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
 
 When a denied root object is read, PHP returns an `__PHP_Incomplete_Class`. Nested denied objects follow normal PHP behavior: using the object directly raises an error containing `The script tried to` and names the denied class. Eloquent's `toArray` and `toJson` omit an incomplete relation instead of returning it as `null`. Add the named class to the configured array or a boot-time resolver. If the class was removed from the application, clear the stale cache entry instead.
 
@@ -133,7 +130,7 @@ Cache::handleUnserializableClassUsing(function (string $key, ?string $class) {
 });
 ```
 
-Native PhpRedis serializers restore values before Hypervel can apply the PHP class policy. Use `Redis::SERIALIZER_NONE` when policy enforcement is required. Native PHP and igbinary serializers preserve PHP object types while bypassing the policy. Msgpack also preserves classes and references when `msgpack.php_only=1`; without PHP-only mode, and with the JSON serializer, objects become arrays. Configure `msgpack.php_only` in `php.ini` before workers start rather than changing this process-wide setting while requests are running.
+Native [PhpRedis serializers](/docs/{{version}}/redis#phpredis-serialization) restore values before Hypervel can enforce the class policy. For model caches choose `none`, `php`, `igbinary` or `msgpack` with `msgpack.php_only=1`. Set that flag in `php.ini` before workers start. JSON and Msgpack without PHP-only mode can turn models into arrays.
 
 Igbinary maintains a table of repeated strings and class names, which can suit Eloquent graphs with repeated attribute keys. Msgpack provides a compact binary encoding but repeats string and class names. Benchmark your own values and access patterns before choosing a serializer.
 

@@ -56,7 +56,7 @@ class RedisProxyIntegrationTest extends TestCase
             name: 'test_serializer',
             options: [
                 'prefix' => '',
-                'serializer' => PhpRedis::SERIALIZER_PHP,
+                'serializer' => 'php',
             ],
         );
         $plainName = $this->createRedisConnectionWithOptions(
@@ -84,7 +84,7 @@ class RedisProxyIntegrationTest extends TestCase
             name: 'test_set_get_serializer',
             options: [
                 'prefix' => '',
-                'serializer' => PhpRedis::SERIALIZER_PHP,
+                'serializer' => 'php',
             ],
         ));
         $redis->flushdb();

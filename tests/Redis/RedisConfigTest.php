@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Redis;
 
 use Hypervel\Config\Repository;
+use Hypervel\Redis\BackoffAlgorithm;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConfig;
+use Hypervel\Redis\RedisSerializer;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -33,16 +36,17 @@ class RedisConfigTest extends TestCase
             'database' => 0,
             'name' => null,
             'timeout' => null,
-            'read_timeout' => 0.0,
             'context' => [],
-            'options' => ['prefix' => 'shared:'],
-            'prefix' => null,
+            'options' => [
+                'prefix' => 'shared:',
+                'read_timeout' => 0.0,
+                'tcp_keepalive' => 0,
+                'max_retries' => 3,
+                'backoff_algorithm' => BackoffAlgorithm::DecorrelatedJitter,
+                'backoff_base' => 100,
+                'backoff_cap' => 1000,
+            ],
             'events' => false,
-            'max_retries' => 3,
-            'backoff_algorithm' => 'decorrelated_jitter',
-            'backoff_base' => 100,
-            'backoff_cap' => 1000,
-            'tcp_keepalive' => 0,
             'pool' => [],
         ], [
             'scheme' => $connection['scheme'],
@@ -51,16 +55,9 @@ class RedisConfigTest extends TestCase
             'database' => $connection['database'],
             'name' => $connection['name'],
             'timeout' => $connection['timeout'],
-            'read_timeout' => $connection['read_timeout'],
             'context' => $connection['context'],
             'options' => $connection['options'],
-            'prefix' => $connection['prefix'],
             'events' => $connection['events'],
-            'max_retries' => $connection['max_retries'],
-            'backoff_algorithm' => $connection['backoff_algorithm'],
-            'backoff_base' => $connection['backoff_base'],
-            'backoff_cap' => $connection['backoff_cap'],
-            'tcp_keepalive' => $connection['tcp_keepalive'],
             'pool' => $connection['pool'],
         ]);
         $this->assertArrayNotHasKey('retry_interval', $connection);
@@ -146,6 +143,19 @@ class RedisConfigTest extends TestCase
         (new RedisConfig($config))->connectionConfig('default');
     }
 
+    #[TestWith([['context' => ['ssl' => null, 'stream' => []]], 'context'])]
+    #[TestWith([['context' => ['stream' => ['verify_peer' => true], 'verify_peer' => false]], 'context'])]
+    #[TestWith([['url' => 'rediss://localhost?context[ssl][verify_peer]=true'], 'context'])]
+    #[TestWith([['sentinel' => ['context' => ['ssl' => []]]], 'sentinel.context'])]
+    #[TestWith([['sentinel' => ['context' => false]], 'sentinel.context'])]
+    public function testOnlyFlatStreamOptionsAreAccepted(array $settings, string $setting): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($setting);
+
+        RedisConfig::parseConnection('default', ['default' => $settings]);
+    }
+
     public function testConnectionConfigRejectsInvalidContext(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -165,7 +175,7 @@ class RedisConfigTest extends TestCase
     public function testConnectionConfigMergesSharedAndConnectionOptions(): void
     {
         $redisConfig = [
-            'options' => ['prefix' => 'global:', 'serializer' => 1, 'tcp_keepalive' => 30],
+            'options' => ['prefix' => 'global:', 'serializer' => 'php', 'tcp_keepalive' => 30],
             'default' => [
                 'host' => '127.0.0.1',
                 'port' => 6379,
@@ -178,34 +188,38 @@ class RedisConfigTest extends TestCase
 
         $connectionConfig = (new RedisConfig($config))->connectionConfig('default');
 
-        $this->assertSame(
-            ['prefix' => 'default:', 'serializer' => 1, 'tcp_keepalive' => 0],
-            $connectionConfig['options'],
-        );
+        $this->assertSame('default:', $connectionConfig['options']['prefix']);
+        $this->assertSame(RedisSerializer::Php, $connectionConfig['options']['serializer']);
+        $this->assertSame(0, $connectionConfig['options']['tcp_keepalive']);
     }
 
-    public function testTopLevelConnectionPrefixOverridesSharedAndLocalOptions(): void
+    #[TestWith([['prefix' => 'top-level:'], 'options.prefix'])]
+    #[TestWith([['prefix' => null], 'options.prefix'])]
+    #[TestWith([['url' => 'redis://localhost?read_timeout=3'], 'options.read_timeout'])]
+    #[TestWith([['tcp_keepalive' => 1], 'options.tcp_keepalive'])]
+    #[TestWith([['host' => '/tmp/redis.sock', 'port' => 0, 'options' => ['tcp_keepalive' => 10]], 'Unix socket'])]
+    #[TestWith([['url' => 'redis://localhost?SCAN=1'], 'options.scan_retry and options.scan_prefix'])]
+    #[TestWith([['options' => ['scan' => 1]], 'scan_retry'])]
+    #[TestWith([['options' => ['bogus' => 'value']], 'bogus'])]
+    #[TestWith([['options' => ['backoff_algorithm' => 'bogus']], 'backoff_algorithm'])]
+    #[TestWith([['options' => ['backoff_algorithm' => 0]], 'backoff_algorithm'])]
+    #[TestWith([['options' => ['SeRiAlIzEr' => 'php']], 'snake_case'])]
+    #[TestWith([['options' => [1 => 'json']], 'named Redis options'])]
+    #[TestWith([['options' => ['failover' => 'distribute']], 'Cluster'])]
+    #[TestWith([['options' => ['read_timeout' => -0.1]], 'read_timeout'])]
+    #[TestWith([['url' => 'redis://localhost?options[read_timeout]=-0.0'], 'read_timeout'])]
+    #[TestWith([['options' => ['scan_retry' => 'false']], 'boolean'])]
+    #[TestWith([['url' => 'redis://localhost?options[max_retries]=-0'], 'max_retries'])]
+    public function testInvalidOptionsFailBeforeOpeningAClient(array $settings, string $message): void
     {
         $config = new Repository(['database' => ['redis' => [
-            'options' => ['prefix' => 'shared:', 'serializer' => 1],
-            'default' => [
-                'host' => '127.0.0.1',
-                'port' => 6379,
-                'prefix' => 'top-level:',
-                'options' => ['prefix' => 'local:', 'scan' => 1],
-            ],
+            'options' => ['prefix' => 'shared:'],
+            'default' => $settings + ['host' => '127.0.0.1', 'port' => 6379],
         ]]]);
 
-        $connection = (new RedisConfig($config))->connectionConfig('default');
-
-        $this->assertSame(
-            [
-                'prefix' => 'top-level:',
-                'serializer' => 1,
-                'scan' => 1,
-            ],
-            $connection['options'],
-        );
+        $this->expectException(InvalidRedisOptionException::class);
+        $this->expectExceptionMessage($message);
+        (new RedisConfig($config))->connectionConfig('default');
     }
 
     public function testEventOverridePreservesConfigUntilExplicitlyChanged(): void
@@ -275,21 +289,25 @@ class RedisConfigTest extends TestCase
         (new RedisConfig($config))->connectionConfig('default');
     }
 
-    public function testNullConnectionPrefixInheritsSharedPrefix(): void
+    public function testClusterCanDisableSharedKeepaliveWithoutLosingTheSharedPrefix(): void
     {
         $config = new Repository(['database' => ['redis' => [
-            'options' => ['prefix' => 'shared:'],
+            'options' => ['prefix' => 'shared:', 'tcp_keepalive' => 30],
             'default' => [
-                'host' => '127.0.0.1',
-                'port' => 6379,
-                'options' => ['scan' => 1],
-                'prefix' => null,
+                'cluster' => ['enabled' => true, 'seeds' => ['localhost:6379']],
+                'options' => ['tcp_keepalive' => 0, 'scan_retry' => true],
             ],
         ]]]);
 
-        $connection = (new RedisConfig($config))->connectionConfig('default');
+        $redis = new RedisConfig($config);
+        $connection = $redis->connectionConfig('default');
+        $this->assertSame('shared:', $connection['options']['prefix']);
+        $this->assertTrue($connection['options']['scan_retry']);
 
-        $this->assertSame(['prefix' => 'shared:', 'scan' => 1], $connection['options']);
+        $config->set('database.redis.default.options', []);
+        $this->expectException(InvalidRedisOptionException::class);
+        $this->expectExceptionMessage('tcp_keepalive');
+        $redis->connectionConfig('default');
     }
 
     public function testConnectionConfigAcceptsClusterConnectionWithoutHostAndPort(): void
@@ -399,7 +417,7 @@ class RedisConfigTest extends TestCase
 
     public function testNonEmptyClusterContextSelectsTlsTransport(): void
     {
-        $context = ['ssl' => ['verify_peer' => true]];
+        $context = ['verify_peer' => true];
         $config = new Repository(['database' => ['redis' => [
             'options' => [],
             'clustered' => [
@@ -445,7 +463,7 @@ class RedisConfigTest extends TestCase
                 ],
             ]],
             'stream context with tcp seed' => [[
-                'context' => ['ssl' => ['verify_peer' => true]],
+                'context' => ['verify_peer' => true],
                 'cluster' => [
                     'enabled' => true,
                     'seeds' => ['tcp://127.0.0.1:7000'],
@@ -453,7 +471,7 @@ class RedisConfigTest extends TestCase
             ]],
             'configured tcp with stream context' => [[
                 'scheme' => 'tcp',
-                'context' => ['ssl' => ['verify_peer' => true]],
+                'context' => ['verify_peer' => true],
                 'cluster' => [
                     'enabled' => true,
                     'seeds' => ['127.0.0.1:7000'],
@@ -623,6 +641,34 @@ class RedisConfigTest extends TestCase
         $this->assertSame(2, $connection['database']);
         $this->assertFalse($connection['events']);
         $this->assertSame('one%23', $connection['options']['prefix']);
+    }
+
+    public function testUrlReplacesRecordMembersWithoutDroppingUnrelatedSettings(): void
+    {
+        $connection = RedisConfig::parseConnection('jobs', ['jobs' => [
+            'url' => 'rediss://host?options[read_timeout]=2.5&pool[max_connections]=8&cluster[seeds][]=new:6379&context[verify_peer]=true',
+            'cluster' => ['enabled' => true, 'seeds' => ['old:6379', 'other:6379']],
+            'options' => ['prefix' => 'jobs:'],
+            'pool' => ['wait_timeout' => 3.0],
+            'context' => ['verify_peer' => false, 'cafile' => 'private.pem'],
+        ]]);
+
+        $this->assertSame(['prefix' => 'jobs:', 'read_timeout' => 2.5], $connection['options']);
+        $this->assertSame(['wait_timeout' => 3.0, 'max_connections' => 8], $connection['pool']);
+        $this->assertSame(['enabled' => true, 'seeds' => ['new:6379']], $connection['cluster']);
+        $this->assertSame(['verify_peer' => true, 'cafile' => 'private.pem'], $connection['context']);
+    }
+
+    #[TestWith(['0'])]
+    #[TestWith(['false'])]
+    #[TestWith(['null'])]
+    public function testUrlKeepsLiteralRedisPrefixes(string $prefix): void
+    {
+        $connection = RedisConfig::parseConnection('jobs', [
+            'jobs' => ['url' => "redis://host?options[prefix]={$prefix}"],
+        ]);
+
+        $this->assertSame($prefix, $connection['options']['prefix']);
     }
 
     public function testMalformedRedisUrlDoesNotExposeCredentials(): void

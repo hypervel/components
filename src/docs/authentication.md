@@ -258,7 +258,7 @@ The `swoole` and `file` stores are available only within their shared local scop
 
 Cache hits do not acquire a lock or query the database. On a miss, Hypervel coordinates the database read and cache write with the user's invalidation lock. Cache fills use the write database connection so a committed user change is not replaced by data read from a lagging replica.
 
-For Redis, `SERIALIZER_NONE`, native PHP, and available igbinary serializers preserve model types. Msgpack is accepted only with `msgpack.php_only=1`. JSON, non-PHP msgpack, and unknown modes are rejected because they can return arrays instead of models. Native serializers bypass `cache.serializable_classes`; use `SERIALIZER_NONE` when class-policy enforcement is required.
+Use `options.serializer` set to `none` on the Redis connection to enforce `cache.serializable_classes`. See [model-safe serializers](/docs/{{version}}/cache#serializable-cached-objects) for supported native alternatives.
 
 Auth cache configuration is read during process startup and must not be changed while a worker is serving requests.
 

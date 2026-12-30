@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Redis\RedisConnection;
 use PHPUnit\Framework\Attributes\TestWith;
-use Redis;
 
 use function array_diff;
 use function array_keys;
@@ -20,9 +19,9 @@ use function str_repeat;
 
 class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
 {
-    #[TestWith([Redis::SERIALIZER_PHP])]
-    #[TestWith([Redis::SERIALIZER_JSON])]
-    public function testNativeSerializationDistinguishesFalseAndLiteralArraysFromMisses(int $serializer): void
+    #[TestWith(['php'])]
+    #[TestWith(['json'])]
+    public function testNativeSerializationDistinguishesFalseAndLiteralArraysFromMisses(string $serializer): void
     {
         config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
             'serializer' => $serializer,
@@ -40,7 +39,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     public function testAnyTagItemsIncludeFalseWithNativeSerialization(): void
     {
         config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ])]);
         $this->setTagMode(TagMode::Any);
         $tagged = $this->cache()->tags(['flags']);
@@ -57,7 +56,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
             $this->configureCompression();
         } else {
             config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
-                'serializer' => Redis::SERIALIZER_JSON,
+                'serializer' => 'json',
             ])]);
         }
 
@@ -86,12 +85,10 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     public function testAnyModeRespectsExistingHashTagsWithNativeSerialization(string $prefix): void
     {
         $connection = $this->createRedisConnectionWithOptions('cache_serialized', [
-            'serializer' => Redis::SERIALIZER_PHP,
+            'serializer' => 'php',
+            'prefix' => $prefix,
         ], maxConnections: 1);
-        config([
-            "database.redis.{$connection}.prefix" => $prefix,
-            'cache.stores.redis.connection' => $connection,
-        ]);
+        config(['cache.stores.redis.connection' => $connection]);
         $this->setTagMode(TagMode::Any);
 
         $store = $this->store();
@@ -162,7 +159,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
             $this->configureCompression();
         } else {
             config(['cache.stores.redis.connection' => $this->createRedisConnectionWithOptions('cache_serialized', [
-                'serializer' => Redis::SERIALIZER_PHP,
+                'serializer' => 'php',
             ])]);
         }
 
@@ -199,7 +196,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     public function testConcurrentTagFlushesRemoveSharedCountersWithOneJsonConnection(): void
     {
         $connection = $this->createRedisConnectionWithOptions('counters', [
-            'serializer' => Redis::SERIALIZER_JSON,
+            'serializer' => 'json',
             'pack_ignore_numbers' => true,
         ], maxConnections: 1);
         config(['cache.stores.redis.connection' => $connection]);
@@ -246,8 +243,8 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         }
 
         $options = [
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZF,
+            'serializer' => 'none',
+            'compression' => 'lzf',
         ];
 
         if ($ignoreNumbers) {

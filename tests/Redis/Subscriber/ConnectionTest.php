@@ -11,7 +11,9 @@ use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 
 use function fread;
@@ -207,7 +209,9 @@ class ConnectionTest extends TestCase
         }
     }
 
-    public function testNonEmptyContextSelectsTlsForSchemelessEndpoint(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testFlatContextSecuresExplicitAndImplicitTlsEndpoints(bool $explicit): void
     {
         $clientOptions = [
             'verify_peer' => false,
@@ -225,11 +229,9 @@ class ConnectionTest extends TestCase
             fwrite($client, "+OK\r\n");
         });
         $endpoint = parse_url($server->endpoint());
-        $connection = new Connection(
-            $endpoint['host'],
-            $endpoint['port'],
-            context: $clientOptions,
-        );
+        $connection = $explicit
+            ? new Connection($server->endpoint(), context: $clientOptions)
+            : new Connection($endpoint['host'], $endpoint['port'], context: $clientOptions);
 
         try {
             $this->assertSame('OK', $connection->receive());
@@ -239,38 +241,12 @@ class ConnectionTest extends TestCase
         }
     }
 
-    public function testTlsContextShapes(): void
+    public function testRejectsWrappedContextBeforeOpeningSubscriberSocket(): void
     {
-        $clientOptions = [
-            'verify_peer' => false,
-            'verify_peer_name' => false,
-            'allow_self_signed' => true,
-        ];
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('flat TLS options');
 
-        foreach ([
-            'flat' => $clientOptions,
-            'ssl' => ['ssl' => $clientOptions],
-            'stream' => ['stream' => $clientOptions],
-        ] as $context) {
-            $server = new RespServer('tls://127.0.0.1:0', [
-                'ssl' => [
-                    'local_cert' => __DIR__ . '/../Fixtures/Tls/server.crt',
-                    'local_pk' => __DIR__ . '/../Fixtures/Tls/server.key',
-                    'allow_self_signed' => true,
-                ],
-            ]);
-            $server->start(static function ($client): void {
-                fwrite($client, "+OK\r\n");
-            });
-            $connection = new Connection($server->endpoint(), context: $context);
-
-            try {
-                $this->assertSame('OK', $connection->receive());
-                $server->wait();
-            } finally {
-                $connection->close();
-            }
-        }
+        new Connection('localhost', context: ['stream' => null]);
     }
 
     public function testCloseIsIdempotent(): void

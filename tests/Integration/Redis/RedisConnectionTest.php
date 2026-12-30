@@ -28,10 +28,10 @@ use function array_replace;
 use function array_reverse;
 use function array_unique;
 use function array_values;
-use function constant;
 use function defined;
 use function ksort;
 use function sort;
+use function strtoupper;
 use function uniqid;
 
 class RedisConnectionTest extends TestCase
@@ -822,14 +822,14 @@ class RedisConnectionTest extends TestCase
 
     public function testCompressedJsonRoundTrip(): void
     {
-        $algorithm = array_find(['COMPRESSION_LZF', 'COMPRESSION_ZSTD', 'COMPRESSION_LZ4'], static fn (string $name): bool => defined(PhpRedis::class . '::' . $name));
+        $algorithm = array_find(['lzf', 'zstd', 'lz4'], static fn (string $name): bool => defined(PhpRedis::class . '::COMPRESSION_' . strtoupper($name)));
         if ($algorithm === null) {
             $this->markTestSkipped('PhpRedis was built without compression.');
         }
 
         $connection = $this->createRedisConnectionWithOptions('compressed_json', [
-            'compression' => constant(PhpRedis::class . '::' . $algorithm),
-            PhpRedis::OPT_SERIALIZER => PhpRedis::SERIALIZER_JSON,
+            'compression' => $algorithm,
+            'serializer' => 'json',
         ]);
 
         $redis = $this->redisClient($connection);
@@ -1102,7 +1102,7 @@ class RedisConnectionTest extends TestCase
     {
         $configurations = [
             'phpredis' => ['options' => []],
-            'serializer_json' => ['options' => ['serializer' => PhpRedis::SERIALIZER_JSON]],
+            'serializer_json' => ['options' => ['serializer' => 'json']],
         ];
 
         if (! $this->usingRedisCluster()) {
@@ -1115,32 +1115,32 @@ class RedisConnectionTest extends TestCase
             ];
             // The connection pool owns persistence instead of native pconnect().
             $configurations['pooled'] = ['options' => []];
-            $configurations['scan_retry'] = ['options' => ['scan' => PhpRedis::SCAN_RETRY]];
+            $configurations['scan_retry'] = ['options' => ['scan_retry' => true]];
         }
 
         if (defined('Redis::COMPRESSION_LZF')) {
             $configurations['compression_lzf'] = [
                 'name' => 'compression_lzf',
-                'options' => ['compression' => PhpRedis::COMPRESSION_LZF],
+                'options' => ['compression' => 'lzf'],
             ];
         }
 
         if (defined('Redis::COMPRESSION_ZSTD')) {
             $configurations['compression_zstd'] = [
                 'name' => 'compression_zstd',
-                'options' => ['compression' => PhpRedis::COMPRESSION_ZSTD],
+                'options' => ['compression' => 'zstd'],
             ];
             $configurations['compression_zstd_default'] = [
                 'name' => 'compression_zstd_default',
                 'options' => [
-                    'compression' => PhpRedis::COMPRESSION_ZSTD,
+                    'compression' => 'zstd',
                     'compression_level' => PhpRedis::COMPRESSION_ZSTD_DEFAULT,
                 ],
             ];
             $configurations['compression_zstd_max'] = [
                 'name' => 'compression_zstd_max',
                 'options' => [
-                    'compression' => PhpRedis::COMPRESSION_ZSTD,
+                    'compression' => 'zstd',
                     'compression_level' => PhpRedis::COMPRESSION_ZSTD_MAX,
                 ],
             ];
@@ -1149,26 +1149,26 @@ class RedisConnectionTest extends TestCase
         if (defined('Redis::COMPRESSION_LZ4')) {
             $configurations['compression_lz4'] = [
                 'name' => 'compression_lz4',
-                'options' => ['compression' => PhpRedis::COMPRESSION_LZ4],
+                'options' => ['compression' => 'lz4'],
             ];
             $configurations['compression_lz4_default'] = [
                 'name' => 'compression_lz4_default',
                 'options' => [
-                    'compression' => PhpRedis::COMPRESSION_LZ4,
+                    'compression' => 'lz4',
                     'compression_level' => 0,
                 ],
             ];
             $configurations['compression_lz4_min'] = [
                 'name' => 'compression_lz4_min',
                 'options' => [
-                    'compression' => PhpRedis::COMPRESSION_LZ4,
+                    'compression' => 'lz4',
                     'compression_level' => 1,
                 ],
             ];
             $configurations['compression_lz4_max'] = [
                 'name' => 'compression_lz4_max',
                 'options' => [
-                    'compression' => PhpRedis::COMPRESSION_LZ4,
+                    'compression' => 'lz4',
                     'compression_level' => 12,
                 ],
             ];
@@ -1192,7 +1192,7 @@ class RedisConnectionTest extends TestCase
                 "database.redis.{$connectionName}" => array_replace(
                     config("database.redis.{$connectionName}"),
                     $configuration,
-                    ['prefix' => null, 'timeout' => 0.5],
+                    ['timeout' => 0.5],
                 ),
             ]);
 

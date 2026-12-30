@@ -114,7 +114,7 @@ class BroadcastBenchmark extends TestCase
     #[DataProvider('broadcastModes')]
     public function testBroadcasts(int $streams, string $mode, int $delay, bool $backlog = false, ?int $batchMilliseconds = null): void
     {
-        $connection = $this->createRedisConnectionWithOptions('broadcast_benchmark', ['prefix' => '', 'serializer' => 0], 40);
+        $connection = $this->createRedisConnectionWithOptions('broadcast_benchmark', ['prefix' => '', 'serializer' => 'none'], 40);
         config(['queue.connections.benchmark' => [
             'driver' => 'redis', 'connection' => $connection, 'queue' => 'ai-benchmark',
             'retry_after' => 60, 'block_for' => 1, 'after_commit' => false,
