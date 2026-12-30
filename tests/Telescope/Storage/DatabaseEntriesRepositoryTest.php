@@ -74,11 +74,13 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         $repository->store(collect([$entry]));
 
         $update = EntryUpdate::make($entry->uuid, EntryType::LOG, [])
-            ->addTags(['keep', 'new'])
-            ->removeTags(['first', 'second', 'third']);
+            ->addTags(['keep', 'id' => 'new'])
+            ->addTags(['keep', 'id' => 'other'])
+            ->removeTags(['id' => 'first', 'second'])
+            ->removeTags(['id' => 'third']);
         $repository->update(collect([$update]));
 
-        $this->assertSame(['keep', 'new'], DB::table('telescope_entries_tags')
+        $this->assertSame(['keep', 'new', 'other'], DB::table('telescope_entries_tags')
             ->where('entry_uuid', $entry->uuid)
             ->orderBy('tag')
             ->pluck('tag')->all());
