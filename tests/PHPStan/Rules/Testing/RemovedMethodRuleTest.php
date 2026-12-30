@@ -33,13 +33,20 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
-    public function testSuggestsReplacementsOnlyForRemovedResponseMethods(): void
+    public function testSuggestsReplacementsForRemovedHttpAndMailMethods(): void
     {
         $this->analyse([__DIR__ . '/data/response-assertions.php'], [
-            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 13],
-            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 14],
-            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 15],
-            ['collect() was removed. Read the value with json().', 16],
+            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 17],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 18],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 19],
+            ['collect() was removed. Read the value with json().', 20],
+            ['assertHasTo() was removed. Use assertTo() for one recipient.', 26],
+            ['disableCookieEncryption() was removed. Set plain values with withUnencryptedCookie() or withUnencryptedCookies().', 31],
+            ['followingRedirects() was removed. Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.', 32],
+            ['hasAll() was removed. Call has() for each property.', 37],
+            ['missingAll() was removed. Call missing() for each property.', 38],
+            ['whereAll() was removed. Call where() for each property.', 39],
+            ['whereAllType() was removed. Call whereType() for each property.', 40],
         ]);
     }
 
