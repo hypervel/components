@@ -113,6 +113,12 @@ class SupervisorProcess extends WorkerProcess
         );
     }
 
+    #[Override]
+    public function terminate(bool $wait = false): void
+    {
+        $this->sendSignal($wait ? SIGQUIT : SIGTERM);
+    }
+
     /**
      * Terminate the supervisor with the given status.
      */

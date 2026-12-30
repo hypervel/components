@@ -20,7 +20,7 @@ class TerminateCommand extends Command
      * The name and signature of the console command.
      */
     protected ?string $signature = 'horizon:terminate
-                            {--wait : Wait for all workers to terminate}';
+                            {--wait : Keep supervisors running until their workers finish even with fast termination enabled}';
 
     /**
      * The console command description.
@@ -32,15 +32,7 @@ class TerminateCommand extends Command
      */
     public function handle(CacheFactory $cache, MasterSupervisorRepository $masters): int
     {
-        if (config()->boolean('horizon.fast_termination')) {
-            $cache->store()->put(
-                'horizon:terminate:wait',
-                $this->option('wait'),
-                ttl: null,
-            );
-        }
-
-        $status = $this->signalMasters($masters, SIGTERM, 'terminate');
+        $status = $this->signalMasters($masters, $this->option('wait') ? SIGQUIT : SIGTERM, 'terminate');
 
         $cache->store()->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
 

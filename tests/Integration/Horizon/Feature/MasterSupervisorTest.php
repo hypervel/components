@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Exception;
-use Hypervel\Cache\Events\ForgettingKey;
+use Hypervel\Coroutine\SignalRegistry;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Events\MasterSupervisorLooped;
@@ -16,7 +16,6 @@ use Hypervel\Horizon\SupervisorOptions;
 use Hypervel\Horizon\SupervisorProcess;
 use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Commands\FakeMasterCommand;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\EternalSupervisor;
@@ -24,6 +23,7 @@ use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\SupervisorProcessWithFak
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Process\Process;
@@ -279,25 +279,29 @@ class MasterSupervisorTest extends IntegrationTestCase
         $this->assertNull(resolve(MasterSupervisorRepository::class)->find($master->name));
     }
 
-    public function testFailedWaitFlagCleanupDoesNotBlockFastTermination(): void
+    public function testMasterForwardsWaitEvenWhenOtherTerminationRequestsArePending(): void
     {
-        config(['horizon.fast_termination' => true]);
         $master = new class extends MasterSupervisor {
-            public ?int $exitStatus = null;
-        };
-        $exceptions = Exceptions::fake();
-        $failure = new Exception('Cannot delete the wait flag.');
-        Event::listen(ForgettingKey::class, static function (ForgettingKey $event) use ($failure): void {
-            if ($event->key === 'horizon:terminate:wait') {
-                throw $failure;
+            public function listen(): void
+            {
+                $this->listenForSignals();
             }
-        });
+        };
+        $signals = Double::for(SignalRegistry::class)->strict();
+        $signals->expects('register')->with($master, Argument::any(), Argument::capture($handle));
+        $this->app->instance(SignalRegistry::class, $signals);
 
+        $process = Double::for(Process::class)->strict();
+        $process->allows('stop')->with(0.0);
+        $process->expects('signal')->with(SIGQUIT);
+        $process->allows('isRunning')->returns(false);
+        $master->supervisors[] = new SupervisorProcess($this->supervisorOptions(), $process);
+
+        $master->listen();
+        $handle(SIGTERM);
+        $handle(SIGQUIT);
         $master->requestTermination();
         $master->loop();
-
-        $exceptions->assertReported(fn (Exception $reported) => $reported === $failure);
-        $this->assertSame(0, $master->exitStatus);
     }
 
     public function testSupervisorContinuesTerminationIfSupervisorsTakeTooLong(): void

@@ -6,7 +6,6 @@ namespace Hypervel\Horizon;
 
 use Closure;
 use Exception;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
@@ -186,7 +185,7 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
         $longest = app(SupervisorRepository::class)
             ->longestActiveTimeout();
 
-        $this->supervisors->each->terminate();
+        $this->supervisors->each->terminate($this->waitForWorkers);
 
         // A replacement master can start while the children finish.
         app(MasterSupervisorRepository::class)->forget($this->name);
@@ -208,10 +207,6 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
 
         $this->pendingSignals = [];
         $this->exitStatus = $status;
-
-        if (config()->boolean('horizon.fast_termination')) {
-            app(CacheFactory::class)->store()->forget('horizon:terminate:wait');
-        }
     }
 
     /**
