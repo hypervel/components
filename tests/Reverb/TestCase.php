@@ -85,6 +85,7 @@ abstract class TestCase extends BaseTestCase
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $config = $app->make('config');
+        $config->set('queue.default', 'database');
         $application = $config->array('reverb.apps.apps.0');
 
         $config->set('reverb.apps.apps', [

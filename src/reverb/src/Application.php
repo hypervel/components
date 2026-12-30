@@ -4,7 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb;
 
+use Hypervel\Support\Number;
+use InvalidArgumentException;
 use SensitiveParameter;
+
+use function array_key_exists;
+use function filter_var;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_string;
 
 class Application
 {
@@ -56,10 +65,10 @@ class Application
                 'terminate_on_limit' => false,
             ];
 
-            $this->rateLimiting['enabled'] = (bool) $this->rateLimiting['enabled'];
-            $this->rateLimiting['max_attempts'] = (int) $this->rateLimiting['max_attempts'];
-            $this->rateLimiting['decay_seconds'] = (int) $this->rateLimiting['decay_seconds'];
-            $this->rateLimiting['terminate_on_limit'] = (bool) $this->rateLimiting['terminate_on_limit'];
+            $this->rateLimiting['enabled'] = self::flag($this->rateLimiting['enabled'], 'rate_limiting.enabled');
+            $this->rateLimiting['max_attempts'] = self::integer($this->rateLimiting['max_attempts'], 'rate_limiting.max_attempts', 1);
+            $this->rateLimiting['decay_seconds'] = self::integer($this->rateLimiting['decay_seconds'], 'rate_limiting.decay_seconds', 1);
+            $this->rateLimiting['terminate_on_limit'] = self::flag($this->rateLimiting['terminate_on_limit'], 'rate_limiting.terminate_on_limit');
         }
 
         if ($this->webhooks !== []) {
@@ -79,23 +88,55 @@ class Application
                 'channel_name_starts_with' => null,
                 'channel_name_ends_with' => null,
             ];
+            $this->webhooks['batching']['enabled'] = self::batchingEnabled($this->webhooks['batching']);
             $this->webhooks['batching'] += [
-                'enabled' => false,
                 'max_events' => 50,
                 'max_delay_ms' => 250,
                 'max_payload_bytes' => 262_144,
             ];
 
-            $this->webhooks['subscription_count'] = (bool) $this->webhooks['subscription_count'];
-            $this->webhooks['disconnect_smoothing_ms'] = (int) $this->webhooks['disconnect_smoothing_ms'];
-            $this->webhooks['timeout'] = (int) $this->webhooks['timeout'];
-            $this->webhooks['retries'] = (int) $this->webhooks['retries'];
-            $this->webhooks['retry_delay'] = (int) $this->webhooks['retry_delay'];
-            $this->webhooks['batching']['enabled'] = (bool) $this->webhooks['batching']['enabled'];
-            $this->webhooks['batching']['max_events'] = (int) $this->webhooks['batching']['max_events'];
-            $this->webhooks['batching']['max_delay_ms'] = (int) $this->webhooks['batching']['max_delay_ms'];
-            $this->webhooks['batching']['max_payload_bytes'] = (int) $this->webhooks['batching']['max_payload_bytes'];
+            $this->webhooks['subscription_count'] = self::flag($this->webhooks['subscription_count'], 'webhooks.subscription_count');
+            $this->webhooks['disconnect_smoothing_ms'] = self::integer($this->webhooks['disconnect_smoothing_ms'], 'webhooks.disconnect_smoothing_ms', 0);
+            $this->webhooks['retry_delay'] = self::integer($this->webhooks['retry_delay'], 'webhooks.retry_delay', 0);
+            $this->webhooks['retries'] = self::integer($this->webhooks['retries'], 'webhooks.retries', 0);
+            $this->webhooks['timeout'] = self::integer($this->webhooks['timeout'], 'webhooks.timeout', 1);
+            $this->webhooks['batching']['max_events'] = self::integer($this->webhooks['batching']['max_events'], 'webhooks.batching.max_events', 1);
+            $this->webhooks['batching']['max_delay_ms'] = self::integer($this->webhooks['batching']['max_delay_ms'], 'webhooks.batching.max_delay_ms', 0);
+            $this->webhooks['batching']['max_payload_bytes'] = self::integer($this->webhooks['batching']['max_payload_bytes'], 'webhooks.batching.max_payload_bytes', 1);
         }
+    }
+
+    /** @internal */
+    public static function batchingEnabled(mixed $batching): bool
+    {
+        if (! is_array($batching)) {
+            throw new InvalidArgumentException('Reverb webhooks.batching must be an array.');
+        }
+
+        return array_key_exists('enabled', $batching) && self::flag($batching['enabled'], 'webhooks.batching.enabled');
+    }
+
+    private static function flag(mixed $value, string $key): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        $flag = is_string($value) || is_int($value)
+            ? filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            : null;
+
+        return $flag ?? throw new InvalidArgumentException("Reverb {$key} must be a boolean.");
+    }
+
+    private static function integer(mixed $value, string $key, int $minimum): int
+    {
+        $number = is_int($value) ? $value : Number::tryParseNonNegativeInteger($value);
+        if ($number === null || $number < $minimum) {
+            throw new InvalidArgumentException("Reverb {$key} must be an integer of at least {$minimum}.");
+        }
+
+        return $number;
     }
 
     /**

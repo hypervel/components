@@ -11,11 +11,16 @@ use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Queue;
+use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use RuntimeException;
 
+use function compact;
+
+#[WithEnv('REVERB_WEBHOOK_URL', 'https://example.com/webhook')]
+#[WithEnv('REVERB_WEBHOOK_BATCHING_ENABLED', 'true')]
 class FlushWebhookBatchJobTest extends TestCase
 {
     /**
@@ -35,8 +40,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->expects('claim')->ordered()->returns(null);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
     }
 
     public function testDeliversTheClaimedBatchAndAcknowledgesItsClaim(): void
@@ -49,8 +53,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->allows('hasRemaining')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) use ($batch) {
             return $job->payload === $batch['payload'];
@@ -60,7 +63,7 @@ class FlushWebhookBatchJobTest extends TestCase
     public function testHandsTheClaimedBatchToTheBoundSender(): void
     {
         $batch = $this->claimedBatch();
-        $config = $this->defaultWebhookConfig();
+        $config = $this->webhookConfig();
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($batch);
@@ -73,8 +76,7 @@ class FlushWebhookBatchJobTest extends TestCase
             Argument::same($batch['payload']),
         );
 
-        $job = new FlushWebhookBatchJob('123456', $config);
-        $job->handle($buffer, $sender);
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle'], compact('buffer', 'sender'));
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
     }
@@ -90,10 +92,8 @@ class FlushWebhookBatchJobTest extends TestCase
         $sender = Double::for(WebhookSender::class)->strict();
         $sender->expects('send')->throws($failure);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-
         try {
-            $job->handle($buffer, $sender);
+            $this->app->call([new FlushWebhookBatchJob('123456'), 'handle'], compact('buffer', 'sender'));
             $this->fail('Expected the sender failure to propagate.');
         } catch (RuntimeException $exception) {
             $this->assertSame($failure, $exception);
@@ -110,14 +110,14 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->expects('acknowledge')->never();
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
     }
 
-    public function testReschedulesWhenItemsRemain(): void
+    public function testPendingFlushKeepsDrainingAfterBatchingIsDisabled(): void
     {
+        config(['reverb.apps.apps.0.webhooks.batching.enabled' => false]);
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
@@ -125,10 +125,10 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->allows('hasRemaining')->returns(true);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
-        Queue::assertPushed(FlushWebhookBatchJob::class);
+        Queue::assertPushed(WebhookDeliveryJob::class);
+        Queue::assertPushedOn('reverb-webhook-flush', FlushWebhookBatchJob::class);
     }
 
     public function testDoesNotRescheduleWhenBufferEmpty(): void
@@ -140,8 +140,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->allows('hasRemaining')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
         Queue::assertNotPushed(FlushWebhookBatchJob::class);
     }
@@ -155,8 +154,7 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->allows('hasRemaining')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
             return $job->appKey === 'reverb-key'
@@ -166,6 +164,7 @@ class FlushWebhookBatchJobTest extends TestCase
 
     public function testPassesCustomHeadersToDeliveryJob(): void
     {
+        config(['reverb.apps.apps.0.webhooks.headers' => ['Authorization' => 'Bearer token']]);
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->allows('clearFlushLock');
         $buffer->allows('claim')->returns($this->claimedBatch());
@@ -173,22 +172,22 @@ class FlushWebhookBatchJobTest extends TestCase
         $buffer->allows('hasRemaining')->returns(false);
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
 
-        $config = $this->defaultWebhookConfig();
-        $config['headers'] = ['Authorization' => 'Bearer token'];
-
-        $job = new FlushWebhookBatchJob('123456', $config);
-        $job->handle($buffer, $this->app->make(WebhookSender::class));
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
             return $job->headers === ['Authorization' => 'Bearer token'];
         });
     }
 
-    public function testUsesFlushQueueNotDeliveryQueue(): void
+    public function testDisabledWebhooksDoNotClaimBufferedEvents(): void
     {
-        $job = new FlushWebhookBatchJob('123456', $this->defaultWebhookConfig());
+        config(['reverb.apps.apps.0.webhooks.url' => null]);
+        $buffer = Double::for(WebhookBatchBuffer::class)->strict();
+        $buffer->expects('clearFlushLock')->with('123456');
+        $buffer->expects('claim')->never();
 
-        $this->assertSame('reverb-webhook-flush', $job->queue);
+        $this->app->call([new FlushWebhookBatchJob('123456'), 'handle'], compact('buffer'));
+        Queue::assertNothingPushed();
     }
 
     /**
@@ -209,18 +208,5 @@ class FlushWebhookBatchJobTest extends TestCase
                 ],
             ),
         ];
-    }
-
-    /**
-     * Default webhook config for tests.
-     */
-    protected function defaultWebhookConfig(): array
-    {
-        $config = $this->webhookConfig();
-        $config['url'] = 'https://example.com/webhook';
-        $config['events'] = ['channel_occupied', 'channel_vacated'];
-        $config['batching']['enabled'] = true;
-
-        return $config;
     }
 }

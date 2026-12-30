@@ -255,7 +255,8 @@ class WebhookDeliveryJobTest extends TestCase
     {
         $application = new Application('app-id', 'app-key', 'app-secret-value', 60, 30, ['*'], 10_000);
 
-        $this->assertTraceArgumentsHide('secret-value', fn () => (new QueuedWebhookSender)->send(
+        $sender = $this->app->make(QueuedWebhookSender::class);
+        $this->assertTraceArgumentsHide('secret-value', fn () => $sender->send(
             $application,
             [
                 'url' => 'https://example.com',

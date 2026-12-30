@@ -6,11 +6,34 @@ namespace Hypervel\Tests\Reverb;
 
 use Hypervel\Reverb\Application;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 
 use function dirname;
 
 class ConfigFileTest extends TestCase
 {
+    public function testOldRedisSelectionCannotSilentlyPickAnotherServer(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('REVERB_REDIS_CONNECTION');
+        $this->withEnvironmentValue('REVERB_SCALING_CONNECTION', 'dedicated', static fn () => require dirname(__DIR__, 2) . '/src/reverb/config/reverb.php');
+    }
+
+    public function testOffDisablesRedisFeatures(): void
+    {
+        $this->withEnvironmentValues([
+            'REVERB_ENABLED' => 'off',
+            'REVERB_SCALING_ENABLED' => 'off',
+            'REVERB_WEBHOOK_BATCHING_ENABLED' => 'off',
+        ], function (): void {
+            $config = require dirname(__DIR__, 2) . '/src/reverb/config/reverb.php';
+
+            $this->assertFalse($config['enabled']);
+            $this->assertFalse($config['servers']['reverb']['scaling']['enabled']);
+            $this->assertFalse($config['apps']['apps'][0]['webhooks']['batching']['enabled']);
+        });
+    }
+
     public function testEnvironmentScalarValuesAreNormalizedAndDefaultsRemainAligned(): void
     {
         $environment = [

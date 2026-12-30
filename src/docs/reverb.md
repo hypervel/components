@@ -149,10 +149,10 @@ return [
                 'max_channels_per_connection' => (int) env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION', 1000),
                 'accept_client_events_from' => env('REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM', 'members'),
                 'rate_limiting' => [
-                    'enabled' => (bool) env('REVERB_APP_RATE_LIMITING_ENABLED', false),
-                    'max_attempts' => (int) env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
-                    'decay_seconds' => (int) env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
-                    'terminate_on_limit' => (bool) env('REVERB_APP_RATE_LIMIT_TERMINATE', false),
+                    'enabled' => true,
+                    'max_attempts' => 60,
+                    'decay_seconds' => 60,
+                    'terminate_on_limit' => false,
                 ],
             ],
         ],
@@ -352,18 +352,8 @@ To enable webhooks, configure a webhook URL and the events you would like to rec
         'channel_name_ends_with' => env('REVERB_WEBHOOK_CHANNEL_SUFFIX'),
     ],
 
-    'subscription_count' => (bool) env('REVERB_WEBHOOK_SUBSCRIPTION_COUNT', false),
-    'disconnect_smoothing_ms' => (int) env('REVERB_WEBHOOK_DISCONNECT_SMOOTHING_MS', 3000),
-    'timeout' => (int) env('REVERB_WEBHOOK_TIMEOUT', 5),
-    'retries' => (int) env('REVERB_WEBHOOK_RETRIES', 3),
-    'retry_delay' => (int) env('REVERB_WEBHOOK_RETRY_DELAY', 1),
-
-    'batching' => [
-        'enabled' => (bool) env('REVERB_WEBHOOK_BATCHING_ENABLED', false),
-        'max_events' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_EVENTS', 50),
-        'max_delay_ms' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_DELAY_MS', 250),
-        'max_payload_bytes' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_PAYLOAD_BYTES', 262144),
-    ],
+    'subscription_count' => false,
+    'disconnect_smoothing_ms' => 3000,
 ],
 ```
 
@@ -374,7 +364,21 @@ A null, empty, or omitted `url` disables webhooks. Omitted `events` and `headers
 <a name="delivery-and-signing"></a>
 ### Delivery and Signing
 
-Webhook deliveries are queued on the `reverb-webhooks` Redis queue. Each webhook request contains a JSON body with a `webhook_id`, `time_ms`, and an `events` array.
+Run a worker for `reverb-webhooks` on the default queue connection. When batching, also run a worker for `reverb-webhook-flush`. To route them independently, use [queue forwarding](/docs/{{version}}/queues#queue-routing) in a service provider's `boot()` method.
+
+```php
+use Hypervel\Support\Facades\Queue;
+
+public function boot(): void
+{
+    Queue::forward('reverb-webhooks', connection: 'sqs');
+    Queue::forward('reverb-webhook-flush', connection: 'database');
+}
+```
+
+Use database, Redis, Beanstalkd or SQS for every destination, including each failover member. The shipped failover example includes `deferred`, which cannot retry delivery after a worker exits. Reverb checks configured routes at server startup and dynamic routes on first use. In Testbench, set a durable connection before resolving the sender, even with `Queue::fake()`.
+
+The built-in sender [encrypts the delivery job](/docs/{{version}}/queues#encrypted-jobs). Workers need the same encryption key. Retries use the original destination and credentials. Each webhook request contains a JSON body with a `webhook_id`, `time_ms`, and an `events` array.
 
 Reverb signs each webhook body using HMAC-SHA256 and your application's Reverb secret. The request includes the following headers:
 
@@ -382,7 +386,7 @@ Reverb signs each webhook body using HMAC-SHA256 and your application's Reverb s
 - `X-Pusher-Signature`
 - `Content-Type: application/json`
 
-Custom headers may be configured, but `X-Pusher-Key`, `X-Pusher-Signature`, and `Content-Type` cannot be overridden.
+Custom headers cannot override `X-Pusher-Key`, `X-Pusher-Signature` or `Content-Type`. If a custom header carries credentials, [hide it from Telescope’s HTTP client watcher](/docs/{{version}}/telescope#http-client-watcher). Job encryption covers the queue payload only.
 
 A webhook is only considered delivered when your endpoint returns a `2xx` response. Reverb does not follow redirects, so a `3xx` response is treated as a failed delivery and retried like a server error. Make sure the configured URL is the final address of your webhook endpoint.
 
@@ -393,16 +397,20 @@ For production workloads, you may enable webhook batching to combine many events
 
 ```php
 'batching' => [
-    'enabled' => (bool) env('REVERB_WEBHOOK_BATCHING_ENABLED', false),
-    'max_events' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_EVENTS', 50),
-    'max_delay_ms' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_DELAY_MS', 250),
-    'max_payload_bytes' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_PAYLOAD_BYTES', 262144),
+    'enabled' => true,
+    'max_events' => 50,
+    'max_delay_ms' => 250,
+    'max_payload_bytes' => 262144,
 ],
 ```
 
-When batching is enabled, Reverb buffers events in Redis and schedules flush jobs on the `reverb-webhook-flush` queue. Each batch contains events in the order they were buffered.
+Reverb buffers events in order on [the configured Redis connection](#multi-instance-redis-scaling), even with a custom sender. A flush job reads the application's current settings before claiming a batch. Set positive event and byte limits. A single oversized event can exceed the byte limit so the buffer keeps moving.
 
-Every minute, Reverb also schedules a flush for buffered events that are still waiting for one and for batches whose flush job did not finish. A batch that is sent again keeps its original `webhook_id` and `time_ms`, so if the first attempt was also delivered, your endpoint may ignore the duplicate by its `webhook_id`.
+Use a queue that supports per-message delays for flushes. SQS FIFO supports delivery retries but cannot delay a flush. Set `max_delay_ms` to zero for immediate dispatch. Positive delays depend on worker availability and whole-second queue clocks. Redis and database round deadlines up. SQS and Beanstalkd can send subsecond delays immediately.
+
+While batching is enabled, Reverb checks every minute for buffered events and abandoned batches. A retried batch keeps its original `webhook_id` and `time_ms`. Use the ID to ignore duplicates.
+
+Drain the buffer before disabling batching so recovery can still pick up abandoned work. Queued flushes keep draining after you disable batching while the webhook URL remains configured. Keep the flush worker and Redis connection available until they finish.
 
 <a name="failure-handling"></a>
 ### Failure Handling
@@ -410,12 +418,12 @@ Every minute, Reverb also schedules a flush for buffered events that are still w
 You may configure webhook delivery timeouts and retry behavior using the following members within the application's existing `webhooks` array:
 
 ```php
-'timeout' => (int) env('REVERB_WEBHOOK_TIMEOUT', 5),
-'retries' => (int) env('REVERB_WEBHOOK_RETRIES', 3),
-'retry_delay' => (int) env('REVERB_WEBHOOK_RETRY_DELAY', 1),
+'timeout' => 5,
+'retries' => 3,
+'retry_delay' => 1,
 ```
 
-The `retries` option is the number of retries after the first attempt and must not be negative. A value of `0` sends each webhook once. If a webhook delivery exhausts all retry attempts, Reverb dispatches the `Hypervel\Reverb\Webhooks\Events\WebhookFailed` event.
+Set a positive timeout in seconds. Both the retry count and retry delay in seconds must be nonnegative. Zero retries sends each webhook once. If delivery exhausts all attempts, Reverb dispatches the `Hypervel\Reverb\Webhooks\Events\WebhookFailed` event.
 
 If Reverb cannot hand a webhook off, for example because Redis is unavailable, the failure is reported without interrupting the WebSocket operation that triggered it. An immediate webhook whose handoff fails is not retried; events already buffered for a batch remain available for recovery.
 
@@ -600,11 +608,11 @@ If you need to run multiple Reverb instances behind a load balancer, you may ena
 
 ```env
 REVERB_SCALING_ENABLED=true
-REVERB_SCALING_CONNECTION=reverb
+REVERB_REDIS_CONNECTION=reverb
 REVERB_SCALING_CHANNEL=reverb
 ```
 
-The `REVERB_SCALING_CONNECTION` option selects a named Redis connection from your application's `config/database.php` configuration file. Hypervel's default configuration includes a dedicated `reverb` Redis connection that may be configured with the `REDIS_REVERB_*` environment variables.
+Set `REVERB_REDIS_CONNECTION` (`reverb.redis_connection`) to the named Redis connection used for scaling, shared-state cleanup and webhook buffering. Configure the default `reverb` connection with `REDIS_REVERB_*` in `config/database.php`. Queue routing is independent.
 
 The scaling connection may use a standalone Redis server or Redis Sentinel. Redis Cluster is not supported for Reverb pub / sub scaling because it cannot provide the exact subscriber count required to gather complete presence and channel information. Redis Cluster remains supported for webhook batching when Reverb scaling is disabled. Because Redis state survives application restarts, an unclean shutdown may require stale Reverb state to be cleared operationally.
 

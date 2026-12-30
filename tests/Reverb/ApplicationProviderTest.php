@@ -10,6 +10,8 @@ use Hypervel\Reverb\ConfigApplicationProvider;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\Reverb\Fixtures\FakeApplicationProvider;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_replace;
 
@@ -109,6 +111,23 @@ class ApplicationProviderTest extends TestCase
             'max_delay_ms' => 500,
             'max_payload_bytes' => 524288,
         ], $app->webhooks()['batching']);
+    }
+
+    #[TestWith(['webhooks.batching', false])]
+    #[TestWith(['webhooks.batching.max_events', 'bad'])]
+    #[TestWith(['webhooks.batching.max_payload_bytes', 0])]
+    #[TestWith(['webhooks.batching.enabled', 'typo'])]
+    #[TestWith(['webhooks.timeout', 0])]
+    #[TestWith(['webhooks.retry_delay', -1])]
+    #[TestWith(['rate_limiting.max_attempts', false])]
+    public function testRejectsInvalidApplicationSettings(string $setting, mixed $value): void
+    {
+        config(["reverb.apps.apps.0.{$setting}" => $value]);
+        $provider = $this->app->make(ApplicationProvider::class);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($setting);
+        $provider->findById('123456');
     }
 
     public function testOptionalApplicationMembersUseTheirDefaultsWhenOmitted(): void

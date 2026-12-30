@@ -229,26 +229,34 @@ class GracefulShutdownTest extends TestCase
         Queue::assertPushed(FlushWebhookBatchJob::class);
     }
 
-    public function testScheduleWebhookFlushesContinuesAfterOneApplicationsBufferFails(): void
+    public function testRecoveryReleasesOnlyAcquiredLocksOnFailureAndContinuesWithOtherApps(): void
     {
-        Queue::fake([FlushWebhookBatchJob::class]);
+        $rejection = new RuntimeException('Queue rejected the flush.');
+        Queue::fake([FlushWebhookBatchJob::class])->beforePushing(static function (FlushWebhookBatchJob $job) use ($rejection): void {
+            if ($job->appId === 'rejected') {
+                throw $rejection;
+            }
+        });
 
         $configuration = config()->array('reverb.apps.apps.0');
         $configuration['webhooks']['url'] = 'https://example.com/webhook';
         $configuration['webhooks']['batching']['enabled'] = true;
         config()->set('reverb.apps.apps', [
             array_replace($configuration, ['app_id' => 'unavailable']),
+            array_replace($configuration, ['app_id' => 'rejected']),
             array_replace($configuration, ['app_id' => 'healthy']),
         ]);
 
         $failure = new RuntimeException('Redis Cluster slot unavailable.');
         $buffer = Double::for(WebhookBatchBuffer::class)->strict();
         $buffer->expects('shouldScheduleFlush')->with('unavailable')->throws($failure);
+        $buffer->expects('shouldScheduleFlush')->with('rejected')->returns(true);
         $buffer->expects('shouldScheduleFlush')->with('healthy')->returns(true);
-        $buffer->expects('clearFlushLock')->never();
+        $buffer->expects('clearFlushLock')->with('rejected');
         $this->app->instance(WebhookBatchBuffer::class, $buffer);
         $exceptionHandler = Double::for(ExceptionHandler::class)->strict();
         $exceptionHandler->expects('report')->with(Argument::same($failure));
+        $exceptionHandler->expects('report')->with(Argument::same($rejection));
         $this->app->instance(ExceptionHandler::class, $exceptionHandler);
 
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
@@ -262,12 +270,13 @@ class GracefulShutdownTest extends TestCase
     {
         Queue::fake([FlushWebhookBatchJob::class]);
 
-        config(['reverb.servers.reverb.scaling.connection' => 'unconfigured']);
+        config(['reverb.redis_connection' => 'unconfigured', 'reverb.apps.apps.0.webhooks.url' => 'https://example.org/hook']);
         $provider = $this->app->getProvider(ReverbServiceProvider::class);
         $method = new ReflectionMethod($provider, 'scheduleWebhookFlushes');
         $method->invoke($provider);
 
         Queue::assertNotPushed(FlushWebhookBatchJob::class);
+        $this->assertFalse($this->app->resolved(WebhookBatchBuffer::class));
     }
 
     public function testScheduleWebhookFlushesSkipsWhenTheBufferRefuses(): void

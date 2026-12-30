@@ -34,7 +34,7 @@ class ClearStateCommand extends Command
      */
     public function handle(ConfigRepository $config, RedisFactory $redis): int
     {
-        $connectionName = $config->string('reverb.servers.reverb.scaling.connection');
+        $connectionName = $config->string('reverb.redis_connection');
         $connection = $redis->connection($connectionName);
 
         if ($this->option('dry-run') === true) {

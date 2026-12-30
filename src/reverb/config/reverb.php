@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Number;
+
+if (env('REVERB_SCALING_CONNECTION') !== null) {
+    throw new InvalidArgumentException('Replace REVERB_SCALING_CONNECTION with REVERB_REDIS_CONNECTION.');
+}
+
 $maxConnections = env('REVERB_APP_MAX_CONNECTIONS');
 
 return [
@@ -17,7 +23,11 @@ return [
     |
     */
 
-    'enabled' => (bool) env('REVERB_ENABLED', true),
+    'enabled' => filter_var(env('REVERB_ENABLED', true), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        ?? throw new InvalidArgumentException('REVERB_ENABLED must be a boolean.'),
+
+    // Scaling, shared-state cleanup and webhook batching use this database.redis connection.
+    'redis_connection' => env('REVERB_REDIS_CONNECTION', 'reverb'),
 
     /*
     |--------------------------------------------------------------------------
@@ -67,18 +77,15 @@ return [
             | coordinates broadcasts across instances, replacing the
             | shared-memory coordination used in single-instance mode.
             |
-            | Shared memory is significantly faster than Redis, so
-            | scaling a single instance by increasing the worker count
-            | will often outperform adding more instances. Use the
-            | 'reverb' connection in database.redis to configure
-            | which Redis server to use.
+            | Scaling requires standalone Redis or Sentinel for exact
+            | subscriber counts. Webhook batching also supports Cluster.
             |
             */
 
             'scaling' => [
-                'enabled' => (bool) env('REVERB_SCALING_ENABLED', false),
+                'enabled' => filter_var(env('REVERB_SCALING_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                    ?? throw new InvalidArgumentException('REVERB_SCALING_ENABLED must be a boolean.'),
                 'channel' => env('REVERB_SCALING_CHANNEL', 'reverb'),
-                'connection' => env('REVERB_SCALING_CONNECTION', 'reverb'),
             ],
             /*
             |--------------------------------------------------------------
@@ -149,10 +156,12 @@ return [
                 'max_channels_per_connection' => (int) env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION', 1000),
                 'accept_client_events_from' => env('REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM', 'members'),
                 'rate_limiting' => [
-                    'enabled' => (bool) env('REVERB_APP_RATE_LIMITING_ENABLED', false),
-                    'max_attempts' => (int) env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
-                    'decay_seconds' => (int) env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
-                    'terminate_on_limit' => (bool) env('REVERB_APP_RATE_LIMIT_TERMINATE', false),
+                    'enabled' => filter_var(env('REVERB_APP_RATE_LIMITING_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                        ?? throw new InvalidArgumentException('REVERB_APP_RATE_LIMITING_ENABLED must be a boolean.'),
+                    'max_attempts' => Number::tryParseNonNegativeInteger(env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60)),
+                    'decay_seconds' => Number::tryParseNonNegativeInteger(env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60)),
+                    'terminate_on_limit' => filter_var(env('REVERB_APP_RATE_LIMIT_TERMINATE', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                        ?? throw new InvalidArgumentException('REVERB_APP_RATE_LIMIT_TERMINATE must be a boolean.'),
                 ],
                 /*
                 |--------------------------------------------------------------
@@ -164,7 +173,9 @@ return [
                 | the events array empty to receive all supported webhook
                 | events except subscription_count, or list only the events
                 | you want to receive. Webhooks are delivered via queued jobs
-                | on the "reverb-webhooks" Redis queue. Payloads are signed
+                | on the "reverb-webhooks" queue. Use a durable asynchronous
+                | connection for delivery and one supporting delayed dispatch
+                | for "reverb-webhook-flush" when batching. Payloads are signed
                 | with HMAC-SHA256 using the app secret and include an
                 | X-Pusher-Key header for app identification.
                 | A null or empty URL disables webhooks. A null prefix filter
@@ -202,24 +213,26 @@ return [
                     // subscribe/unsubscribe for non-presence channels. Throttled
                     // to once per 5 seconds for channels with over 100 subscribers.
                     // Controlled separately from the events list above.
-                    'subscription_count' => (bool) env('REVERB_WEBHOOK_SUBSCRIPTION_COUNT', false),
+                    'subscription_count' => filter_var(env('REVERB_WEBHOOK_SUBSCRIPTION_COUNT', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                        ?? throw new InvalidArgumentException('REVERB_WEBHOOK_SUBSCRIPTION_COUNT must be a boolean.'),
 
                     // Delay in milliseconds before firing channel_vacated and
                     // member_removed webhooks after a client disconnects. If the
                     // client reconnects within this window, both the removal and
                     // the subsequent re-addition webhooks are suppressed. Set to
                     // 0 to disable and fire immediately on disconnect.
-                    'disconnect_smoothing_ms' => (int) env('REVERB_WEBHOOK_DISCONNECT_SMOOTHING_MS', 3000),
+                    'disconnect_smoothing_ms' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_DISCONNECT_SMOOTHING_MS', 3000)),
 
-                    'timeout' => (int) env('REVERB_WEBHOOK_TIMEOUT', 5),
-                    'retries' => (int) env('REVERB_WEBHOOK_RETRIES', 3),
-                    'retry_delay' => (int) env('REVERB_WEBHOOK_RETRY_DELAY', 1),
+                    'timeout' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_TIMEOUT', 5)),
+                    'retries' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_RETRIES', 3)),
+                    'retry_delay' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_RETRY_DELAY', 1)),
 
                     'batching' => [
-                        'enabled' => (bool) env('REVERB_WEBHOOK_BATCHING_ENABLED', false),
-                        'max_events' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_EVENTS', 50),
-                        'max_delay_ms' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_DELAY_MS', 250),
-                        'max_payload_bytes' => (int) env('REVERB_WEBHOOK_BATCHING_MAX_PAYLOAD_BYTES', 262144),
+                        'enabled' => filter_var(env('REVERB_WEBHOOK_BATCHING_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                            ?? throw new InvalidArgumentException('REVERB_WEBHOOK_BATCHING_ENABLED must be a boolean.'),
+                        'max_events' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_BATCHING_MAX_EVENTS', 50)),
+                        'max_delay_ms' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_BATCHING_MAX_DELAY_MS', 250)),
+                        'max_payload_bytes' => Number::tryParseNonNegativeInteger(env('REVERB_WEBHOOK_BATCHING_MAX_PAYLOAD_BYTES', 262144)),
                     ],
                 ],
             ],

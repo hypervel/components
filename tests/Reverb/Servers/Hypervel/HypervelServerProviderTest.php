@@ -56,7 +56,7 @@ class HypervelServerProviderTest extends TestCase
     }
 
     #[WithEnv('REVERB_SCALING_ENABLED', 'true')]
-    #[WithEnv('REVERB_SCALING_CONNECTION', 'queue')]
+    #[WithEnv('REVERB_REDIS_CONNECTION', 'queue')]
     public function testScalingSharedStateUsesConfiguredRedisConnection(): void
     {
         $sharedState = $this->app->make(SharedState::class);
@@ -106,7 +106,6 @@ class HypervelServerProviderTest extends TestCase
                 'scaling' => [
                     'enabled' => true,
                     'channel' => 'reverb',
-                    'connection' => 'reverb',
                 ],
             ],
         );
@@ -130,7 +129,6 @@ class HypervelServerProviderTest extends TestCase
                 'scaling' => [
                     'enabled' => false,
                     'channel' => 'reverb',
-                    'connection' => 'reverb',
                 ],
                 'swoole_shared_state' => [
                     'rows' => 16,

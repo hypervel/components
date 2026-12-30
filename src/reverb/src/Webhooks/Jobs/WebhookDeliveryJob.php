@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Webhooks\Jobs;
 
 use Hypervel\Bus\Queueable;
+use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Telescope\TelescopeTag;
-use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Reverb\Webhooks\Events\WebhookFailed;
@@ -23,9 +23,8 @@ use function hash_hmac;
 use function in_array;
 use function strtolower;
 
-class WebhookDeliveryJob implements ShouldQueue
+class WebhookDeliveryJob implements ShouldQueue, ShouldBeEncrypted
 {
-    use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
 
@@ -65,8 +64,6 @@ class WebhookDeliveryJob implements ShouldQueue
             throw new InvalidArgumentException('The retry count must not be negative.');
         }
 
-        $this->connection = 'redis';
-        $this->queue = 'reverb-webhooks';
         // The queue treats zero tries as unlimited, and the first attempt is not a retry.
         $this->tries = $retries + 1;
         $this->backoff = $retryDelay;
