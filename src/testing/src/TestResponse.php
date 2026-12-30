@@ -210,10 +210,17 @@ class TestResponse implements ArrayAccess
         return "Expected response status code [{$expected}] but received {$actual}.";
     }
 
-    /** Returns null for a non-redirect status or a missing, blank or repeated Location. */
-    public function redirectTarget(): ?string
+    /** Assert a redirect and return its original Location header. */
+    public function redirectTarget(): string
     {
-        return in_array($this->getStatusCode(), [301, 302, 303, 307, 308], true) ? $this->location() : null;
+        $status = $this->getStatusCode();
+        $target = in_array($status, [301, 302, 303, 307, 308], true) ? $this->location() : null;
+        $this->assertPresent(
+            $target,
+            "Expected a redirect with one nonblank Location header. Received status {$status}."
+        );
+
+        return $target;
     }
 
     private function location(): ?string
@@ -223,17 +230,6 @@ class TestResponse implements ArrayAccess
         return count($lines) === 1 && trim($lines[0]) !== '' ? $lines[0] : null;
     }
 
-    private function assertRedirectTarget(): string
-    {
-        $target = $this->redirectTarget();
-        $this->assertPresent(
-            $target,
-            "Expected a redirect with one nonblank Location header. Received status {$this->getStatusCode()}."
-        );
-
-        return $target;
-    }
-
     /**
      * Assert whether the response is redirecting to a given URI.
      *
@@ -241,7 +237,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirect(Uri|string|null $uri = null): static
     {
-        $location = $this->assertRedirectTarget();
+        $location = $this->redirectTarget();
 
         if ($uri !== null) {
             $this->assertLocationMatches($uri, $location);
@@ -259,7 +255,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectContains(Uri|string $uri): static
     {
-        $location = $this->assertRedirectTarget();
+        $location = $this->redirectTarget();
 
         PHPUnit::withResponse($this)->assertTrue(
             Str::contains($location, (string) $uri),
@@ -276,7 +272,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectBack(): static
     {
-        $location = $this->assertRedirectTarget();
+        $location = $this->redirectTarget();
         $previous = app('url')->previous();
 
         // back() rebuilds a same-origin URL, which encodes characters such as the brackets in "filter[status]".
@@ -332,9 +328,9 @@ class TestResponse implements ArrayAccess
      *
      * @return $this
      */
-    public function assertRedirectToSignedRoute(BackedEnum|string|null $name = null, mixed $parameters = [], bool $absolute = true): static
+    public function assertRedirectToSignedRoute(BackedEnum|string $name, mixed $parameters = [], bool $absolute = true): static
     {
-        $target = $this->assertRedirectTarget();
+        $target = $this->redirectTarget();
         $url = app('url');
         $request = Request::create($url->to($target));
 
@@ -343,21 +339,19 @@ class TestResponse implements ArrayAccess
             'The response is not a redirect to a signed route.'
         );
 
-        if ($name !== null) {
-            $parameters = Arr::wrap($parameters);
-            ksort($parameters);
+        $parameters = Arr::wrap($parameters);
+        ksort($parameters);
 
-            // Keep signedRoute's query order and literal keys. Parsing changes dots to underscores.
-            $query = array_filter(
-                explode('&', $request->server->getString('QUERY_STRING')),
-                static fn (string $pair): bool => ! in_array(Str::before($pair, '='), ['signature', 'expires'], true)
-            );
+        // Keep signedRoute's query order and literal keys. Parsing changes dots to underscores.
+        $query = array_filter(
+            explode('&', $request->server->getString('QUERY_STRING')),
+            static fn (string $pair): bool => ! in_array(Str::before($pair, '='), ['signature', 'expires'], true)
+        );
 
-            PHPUnit::withResponse($this)->assertSame(
-                $url->route($name, $parameters),
-                $request->url() . ($query === [] ? '' : '?' . implode('&', $query))
-            );
-        }
+        PHPUnit::withResponse($this)->assertSame(
+            $url->route($name, $parameters),
+            $request->url() . ($query === [] ? '' : '?' . implode('&', $query))
+        );
 
         return $this;
     }

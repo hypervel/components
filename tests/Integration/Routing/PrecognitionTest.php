@@ -549,8 +549,6 @@ class PrecognitionTest extends TestCase
 
         $response->assertUnprocessable();
         $response->assertHeaderMissing('Precognition-Success');
-        $response->assertJsonMissing(['errors' => ['email' => []]]);
-        $response->assertJsonMissing(['errors' => ['name' => []]]);
         $response->assertJsonPath('errors', [
             'user.name' => ['The user.name field must be a string.'],
         ]);
@@ -611,7 +609,6 @@ class PrecognitionTest extends TestCase
         ]);
 
         $response->assertUnprocessable();
-        $response->assertJsonMissing(['errors' => ['users.0.email' => []]]);
         $response->assertJsonPath('errors', [
             'users.1.email' => ['The users.1.email field must be a valid email address.'],
         ]);

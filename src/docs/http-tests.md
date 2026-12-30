@@ -116,7 +116,7 @@ class ExampleTest extends TestCase
 }
 ```
 
-The `withHeader` method may be used to add a single header, while the `withoutHeader`, `withoutHeaders`, and `flushHeaders` methods may be used to remove previously configured headers:
+Header names are case-insensitive. Headers passed directly to a request override configured defaults for that request. Use `withoutHeader()`, `withoutHeaders()` or `flushHeaders()` to remove defaults.
 
 ```php
 $response = $this->withHeader('X-Header', 'Value')->post('/user');
@@ -178,11 +178,7 @@ If you need to send an unencrypted cookie value, you may use the `withUnencrypte
 $response = $this->withUnencryptedCookie('color', 'blue')->get('/');
 ```
 
-The `disableCookieEncryption` method may be used to disable cookie encryption for the request:
-
-```php
-$response = $this->disableCookieEncryption()->get('/');
-```
+The last value set for a cookie name wins, even when switching between encrypted and plain cookies.
 
 <a name="additional-request-customization"></a>
 ### Additional Request Customization
@@ -195,11 +191,14 @@ $response = $this->from('/dashboard')->post('/user');
 $response = $this->fromRoute('dashboard')->post('/user');
 ```
 
-Call `followingRedirects()` before the request to follow [redirects](#assert-redirect). The client stops at a missing, blank or repeated `Location` and returns that response for inspection.
+Check the [redirect destination](#assert-redirect) before making the next request. A successful final page alone can hide a failed login. Session data and authentication carry over between requests that use the session.
 
 ```php
-$response = $this->followingRedirects()->post('/login');
+$this->post('/login', $credentials)->assertRedirect('/dashboard');
+$this->get('/dashboard')->assertOk();
 ```
+
+If the test needs the same session ID, pass the raw session cookie from `getCookie($name, decrypt: false)->getValue()` to `withUnencryptedCookie($name, $value)` before the next request.
 
 If you would like to disable middleware for a test, you may invoke the `withoutMiddleware` method before making your request. You may also restore middleware by invoking the `withMiddleware` method:
 
@@ -577,28 +576,21 @@ $response->assertJson(fn (AssertableJson $json) =>
 );
 ```
 
-In addition, the `hasAll` and `missingAll` methods allow asserting the presence or absence of multiple attributes simultaneously:
-
-```php
-$response->assertJson(fn (AssertableJson $json) =>
-    $json->hasAll(['status', 'data'])
-        ->missingAll(['message', 'code'])
-);
-```
-
-You may use the `hasAny` method to determine if at least one of a given list of attributes is present:
+Use `has('data', 3)` to check the size of a property. A literal key such as `user.name` takes precedence over a nested path. To require at least one of several properties, pass a nonempty list of names to `hasAny()`.
 
 ```php
 $response->assertJson(fn (AssertableJson $json) =>
     $json->has('status')
-        ->hasAny('data', 'message', 'code')
+        ->hasAny(['data', 'message', 'code'])
 );
 ```
 
 <a name="asserting-against-json-collections"></a>
 #### Asserting Against JSON Collections
 
-Often, your route will return a JSON response that contains multiple items, such as multiple users:
+Use `whereContains('roles', 'editor')` to match a value strictly in an array. Each call checks one element. Pass an array to match one nested list or object. Object key order is ignored. List order and value types must match. Chain calls to require several values, or pass a closure to test each element until one matches. On a list of records, `whereContains('id', 5)` searches only records with an `id` field. For a scalar property, use `where()` or `whereNull()`.
+
+A route can return a list of users.
 
 ```php
 Route::get('/users', function () {
@@ -606,12 +598,12 @@ Route::get('/users', function () {
 });
 ```
 
-In these situations, we may use the fluent JSON object's `has` method to make assertions against the users included in the response. For example, let's assert that the JSON response contains three users. Next, we'll make some assertions about the first user in the collection using the `first` method. The `first` method accepts a closure which receives another assertable JSON string that we can use to make assertions about the first object in the JSON collection:
+Use `count()` for the current scope and `first()` to check the first item. Pass a string index such as `has('0')` to check a specific item.
 
 ```php
 $response
     ->assertJson(fn (AssertableJson $json) =>
-        $json->has(3)
+        $json->count(3)
             ->first(fn (AssertableJson $json) =>
                 $json->where('id', 1)
                     ->where('name', 'Victoria Faith')
@@ -627,7 +619,7 @@ If you would like to make the same assertions against every item in a JSON colle
 ```php
 $response
   ->assertJson(fn (AssertableJson $json) =>
-      $json->has(3)
+      $json->count(3)
           ->each(fn (AssertableJson $json) =>
               $json->whereType('id', 'integer')
                   ->whereType('name', 'string')
@@ -669,34 +661,16 @@ $response
     );
 ```
 
-However, instead of making two separate calls to the `has` method to assert against the `users` collection, you may make a single call which provides a closure as its third parameter. When doing so, the closure will automatically be invoked and scoped to the first item in the collection:
-
-```php
-$response
-    ->assertJson(fn (AssertableJson $json) =>
-        $json->has('meta')
-            ->has('users', 3, fn (AssertableJson $json) =>
-                $json->where('id', 1)
-                    ->where('name', 'Victoria Faith')
-                    ->where('email', fn (string $email) => str($email)->is('victoria@gmail.com'))
-                    ->missing('password')
-                    ->etc()
-            )
-    );
-```
-
 <a name="asserting-json-types"></a>
 #### Asserting JSON Types
 
-You may only want to assert that the properties in the JSON response are of a certain type. The `Hypervel\Testing\Fluent\AssertableJson` class provides the `whereType` and `whereAllType` methods for doing just that:
+Use `whereType()` for each property.
 
 ```php
 $response->assertJson(fn (AssertableJson $json) =>
     $json->whereType('id', 'integer')
-        ->whereAllType([
-            'users.0.name' => 'string',
-            'meta' => 'array'
-        ])
+        ->whereType('users.0.name', 'string')
+        ->whereType('meta', 'array')
 );
 ```
 
@@ -709,7 +683,7 @@ $response->assertJson(fn (AssertableJson $json) =>
 );
 ```
 
-The `whereType` and `whereAllType` methods recognize the following types: `string`, `integer`, `double`, `boolean`, `array`, and `null`.
+`whereType()` recognizes `string`, `integer`, `double`, `boolean`, `array`, and `null`.
 
 <a name="testing-file-uploads"></a>
 ## Testing File Uploads
@@ -1650,7 +1624,7 @@ $response->assertPlainCookie('language', 'en');
 <a name="assert-redirect"></a>
 #### assertRedirect
 
-Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. Omit it for any redirect. Explicit `null` fails. To inspect it without asserting, `redirectTarget()` returns the header value or `null` if either check fails. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
+Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. Omit it for any redirect. Explicit `null` fails. For a dynamic destination, `redirectTarget()` checks the status and header and returns the original header string. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
 
 ```php
 $response->assertRedirect('/dashboard');
@@ -1715,7 +1689,7 @@ $response->assertRedirectToRoute($name, $parameters = []);
 <a name="assert-redirect-to-signed-route"></a>
 #### assertRedirectToSignedRoute
 
-Check a [signed redirect](/docs/{{version}}/urls#signed-urls) and its expiration. Supply the route name and parameters to check the destination too. Match the `absolute` option used to sign the URL.
+Pass the route name and any parameters to check the destination, signature and expiration of a [signed redirect](/docs/{{version}}/urls#signed-urls). Match the `absolute` option used to sign the URL.
 
 ```php
 $response->assertRedirectToSignedRoute('invitation', ['id' => 42], absolute: false);

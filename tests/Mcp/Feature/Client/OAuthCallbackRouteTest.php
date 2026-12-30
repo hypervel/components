@@ -473,7 +473,7 @@ class OAuthCallbackRouteTest extends TestCase
 
         $response = $this->withSession([])->get(URL::signedRoute('mcp.oauth.github.connect', ['resource_metadata' => 'https://metadata.test/resource']));
         $response->assertRedirectContains('https://auth.test/authorize');
-        parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
+        parse_str((string) parse_url($response->redirectTarget(), PHP_URL_QUERY), $query);
 
         $this->get('/mcp/oauth/github/callback?' . http_build_query(['code' => 'auth-code', 'state' => $query['state']]))
             ->assertRedirect('/connected/access-token');

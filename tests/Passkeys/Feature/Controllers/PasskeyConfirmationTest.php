@@ -183,7 +183,7 @@ class PasskeyConfirmationTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonStructure(['redirect'])
-            ->assertJsonMissing(['confirmed']);
+            ->assertJsonMissingPath('confirmed');
 
         $this->assertNotNull(session('auth.password_confirmed_at_web'));
     }

@@ -151,11 +151,11 @@ class HistoryTest extends TestCase
             return Inertia::render('User/Edit');
         });
 
-        $this->followingRedirects();
-
-        $response = $this->withoutExceptionHandling()->get('/', [
+        $this->withoutExceptionHandling()->get('/', [
             'X-Inertia' => 'true',
-        ]);
+        ])->assertRedirect('/users');
+
+        $response = $this->get('/users');
 
         $response->assertSuccessful();
         $response->assertContent('<script data-page="app" type="application/json">{"component":"User\/Edit","props":{"errors":{}},"url":"\/users","version":"","sharedProps":["errors"],"clearHistory":true}</script><div id="app"></div>');

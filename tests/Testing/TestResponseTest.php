@@ -1499,6 +1499,15 @@ EOT,
         });
     }
 
+    public function testFluentJsonRequiresAnObjectOrList(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('true'));
+
+        $this->expectException(AssertionFailedError::class);
+
+        $response->assertJson(fn (AssertableJson $json) => $json->etc());
+    }
+
     public function testAssertJsonWithFluentFailsWhenNotInteractingWithAllProps(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
@@ -1528,7 +1537,7 @@ EOT,
         $this->expectExceptionObject(new AssertionFailedError('None of properties [data, errors, meta] exist.'));
 
         $response->assertJson(function (AssertableJson $json) {
-            $json->hasAny('data', 'errors', 'meta');
+            $json->hasAny(['data', 'errors', 'meta']);
         });
     }
 
@@ -1539,7 +1548,7 @@ EOT,
         ]));
 
         $response->assertJson(function (AssertableJson $json) {
-            $json->hasAny('data', 'errors', 'meta');
+            $json->hasAny(['data', 'errors', 'meta']);
         });
     }
 
@@ -3027,6 +3036,16 @@ EOT,
 
         $this->expectException(ExpectationFailedException::class);
         $response->assertRedirect();
+    }
+
+    public function testRedirectTargetReturnsTheOriginalLocationAndRejectsRepeatedLines(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 301, ['Location' => '/foo']));
+        $this->assertSame('/foo', $response->redirectTarget());
+
+        $response->headers->set('Location', ['/foo', '/bar']);
+        $this->expectException(ExpectationFailedException::class);
+        $response->redirectTarget();
     }
 
     public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void

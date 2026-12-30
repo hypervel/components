@@ -120,7 +120,7 @@ class RefreshTokenGrantTest extends PassportTestCase
             'client_id' => $client->getKey(), 'response_type' => 'code',
         ]))->assertOk()->json('authToken');
         $location = $this->post('/oauth/authorize/consent', ['auth_token' => $decision])
-            ->assertRedirect()->headers->get('Location');
+            ->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
 
         $this->post('/oauth/token', [
@@ -345,7 +345,7 @@ class RefreshTokenGrantTest extends PassportTestCase
             'scope' => 'create read delete',
         ]))->assertOk()->json('authToken');
 
-        $redirectUrl = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect()->headers->get('Location');
+        $redirectUrl = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->redirectTarget();
         parse_str(parse_url($redirectUrl, PHP_URL_QUERY), $params);
 
         return $this->post('/oauth/token', [

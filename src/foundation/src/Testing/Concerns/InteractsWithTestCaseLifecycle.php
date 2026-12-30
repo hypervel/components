@@ -87,6 +87,11 @@ trait InteractsWithTestCaseLifecycle
      */
     protected function setUpTheTestEnvironment(): void
     {
+        if ($this->defaultHeaders !== []) {
+            $headers = $this->defaultHeaders;
+            $this->flushHeaders()->withHeaders($headers);
+        }
+
         Facade::clearResolvedInstances();
 
         if (! isset($this->app)) {
@@ -197,6 +202,8 @@ trait InteractsWithTestCaseLifecycle
         $this->originalDeprecationHandler = null;
         $this->serverVariables = [];
         $this->defaultHeaders = [];
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
         $this->afterApplicationCreatedCallbacks = [];
         $this->beforeApplicationDestroyedCallbacks = [];
         $this->callbackException = null;

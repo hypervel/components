@@ -45,9 +45,9 @@ class TokenFlowTest extends FeatureTestCase
         $this->assertCount(1, $client->redirect_uris);
         $response = $this->get('/oauth/authorize?' . http_build_query($parameters + [
             'client_id' => $client->id, 'response_type' => 'code', 'scope' => 'openid', 'state' => 'original-state',
-        ]))->assertRedirect();
+        ]));
 
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         $this->assertStringStartsWith($client->redirect_uris[0] . '?', $location);
         parse_str(parse_url($location, PHP_URL_QUERY), $error);
         $this->assertSame('invalid_request', $error['error']);
@@ -189,8 +189,8 @@ class TokenFlowTest extends FeatureTestCase
         $authorization = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'redirect_uri' => $client->redirect_uris[0],
             'response_type' => 'code', 'scope' => 'openid profile offline_access',
-        ]))->assertRedirect();
-        parse_str(parse_url($authorization->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        ]));
+        parse_str(parse_url($authorization->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
             'redirect_uri' => $client->redirect_uris[0], 'code' => $parameters['code'],
@@ -237,14 +237,14 @@ class TokenFlowTest extends FeatureTestCase
             'response_type' => 'code', 'scope' => 'openid profile',
             'claims' => '{"userinfo":{"name":null}}', 'resource' => ['https://api.example'],
         ];
-        $rejected = $this->get('https://issuer.example/oauth/authorize?' . RequestParameters::toQuery($parameters))->assertRedirect();
-        parse_str(parse_url($rejected->headers->get('Location'), PHP_URL_QUERY), $error);
+        $rejected = $this->get('https://issuer.example/oauth/authorize?' . RequestParameters::toQuery($parameters));
+        parse_str(parse_url($rejected->redirectTarget(), PHP_URL_QUERY), $error);
         $this->assertSame('invalid_target', $error['error']);
 
         $parameters['resource'][] = 'https://issuer.example/oidc/userinfo';
         $authToken = $this->get('https://issuer.example/oauth/authorize?' . RequestParameters::toQuery($parameters))->assertOk()->json('authToken');
-        $approval = $this->post('https://issuer.example/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $approved);
+        $approval = $this->post('https://issuer.example/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $approved);
         $token = $this->call('POST', 'https://issuer.example/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
             'redirect_uri' => $client->redirect_uris[0], 'code' => $approved['code'],
@@ -267,8 +267,8 @@ class TokenFlowTest extends FeatureTestCase
         $parameters['resource'] = ['https://api.example'];
         $parameters['prompt'] = 'consent';
         $authToken = $this->get('https://issuer.example/oauth/authorize?' . RequestParameters::toQuery($parameters))->assertOk()->json('authToken');
-        $approval = $this->post('https://issuer.example/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $approved);
+        $approval = $this->post('https://issuer.example/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $approved);
         $apiToken = $this->post('https://issuer.example/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
             'redirect_uri' => $client->redirect_uris[0], 'code' => $approved['code'],
@@ -316,8 +316,8 @@ class TokenFlowTest extends FeatureTestCase
             'response_type' => 'code', 'scope' => 'openid profile offline_access', 'nonce' => 'exact nonce ',
             'claims' => '{"id_token":{"name":null}}',
         ]))->assertOk()->json('authToken');
-        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return [...$credentials, 'grant_type' => 'authorization_code', 'redirect_uri' => $client->redirect_uris[0], 'code' => $parameters['code'], 'code_verifier' => $verifier];
     }

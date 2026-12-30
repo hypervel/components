@@ -33,14 +33,17 @@ use function base64_encode;
 use function call_user_func;
 use function json_decode;
 use function spl_object_id;
+use function strlen;
 
 class MakesHttpRequestsTest extends TestCase
 {
+    protected array $defaultHeaders = ['X-Header' => 'declared'];
+
     public function testFromSetsHeaderAndSession(): void
     {
         $this->from('previous/url');
 
-        $this->assertSame('previous/url', $this->defaultHeaders['referer']);
+        $this->assertSame('previous/url', $this->defaultHeaders['HTTP_REFERER']);
         $this->assertSame('previous/url', $this->app->make('session')->previousUrl());
     }
 
@@ -52,7 +55,7 @@ class MakesHttpRequestsTest extends TestCase
 
         $this->fromRoute('previous-url');
 
-        $this->assertSame('http://localhost/previous/url', $this->defaultHeaders['referer']);
+        $this->assertSame('http://localhost/previous/url', $this->defaultHeaders['HTTP_REFERER']);
         $this->assertSame('http://localhost/previous/url', $this->app->make('session')->previousUrl());
     }
 
@@ -60,11 +63,11 @@ class MakesHttpRequestsTest extends TestCase
     {
         $this->withHeader('name', 'Milwad')->from('previous/url');
 
-        $this->assertSame('Milwad', $this->defaultHeaders['name']);
+        $this->assertSame('Milwad', $this->defaultHeaders['HTTP_NAME']);
 
-        $this->withoutHeader('name')->from('previous/url');
+        $this->withoutHeader('Name')->from('previous/url');
 
-        $this->assertArrayNotHasKey('name', $this->defaultHeaders);
+        $this->assertArrayNotHasKey('HTTP_NAME', $this->defaultHeaders);
     }
 
     public function testFromRemoveHeaders(): void
@@ -74,22 +77,22 @@ class MakesHttpRequestsTest extends TestCase
             'foo' => 'bar',
         ])->from('previous/url');
 
-        $this->assertSame('Milwad', $this->defaultHeaders['name']);
-        $this->assertSame('bar', $this->defaultHeaders['foo']);
+        $this->assertSame('Milwad', $this->defaultHeaders['HTTP_NAME']);
+        $this->assertSame('bar', $this->defaultHeaders['HTTP_FOO']);
 
         $this->withoutHeaders(['name', 'foo'])->from('previous/url');
 
-        $this->assertArrayNotHasKey('name', $this->defaultHeaders);
-        $this->assertArrayNotHasKey('foo', $this->defaultHeaders);
+        $this->assertArrayNotHasKey('HTTP_NAME', $this->defaultHeaders);
+        $this->assertArrayNotHasKey('HTTP_FOO', $this->defaultHeaders);
     }
 
     public function testWithTokenSetsAuthorizationHeader(): void
     {
         $this->withToken('foobar');
-        $this->assertSame('Bearer foobar', $this->defaultHeaders['Authorization']);
+        $this->assertSame('Bearer foobar', $this->defaultHeaders['HTTP_AUTHORIZATION']);
 
         $this->withToken('foobar', 'Basic');
-        $this->assertSame('Basic foobar', $this->defaultHeaders['Authorization']);
+        $this->assertSame('Basic foobar', $this->defaultHeaders['HTTP_AUTHORIZATION']);
     }
 
     public function testWithBasicAuthSetsAuthorizationHeader(): void
@@ -102,12 +105,12 @@ class MakesHttpRequestsTest extends TestCase
         $password = 'bar';
 
         $this->withBasicAuth($username, $password);
-        $this->assertSame('Basic ' . $callback($username, $password), $this->defaultHeaders['Authorization']);
+        $this->assertSame('Basic ' . $callback($username, $password), $this->defaultHeaders['HTTP_AUTHORIZATION']);
 
         $password = 'buzz';
 
         $this->withBasicAuth($username, $password);
-        $this->assertSame('Basic ' . $callback($username, $password), $this->defaultHeaders['Authorization']);
+        $this->assertSame('Basic ' . $callback($username, $password), $this->defaultHeaders['HTTP_AUTHORIZATION']);
     }
 
     public function testAuthenticationCredentialsAreSensitiveParameters(): void
@@ -122,10 +125,10 @@ class MakesHttpRequestsTest extends TestCase
     public function testWithoutTokenRemovesAuthorizationHeader(): void
     {
         $this->withToken('foobar');
-        $this->assertSame('Bearer foobar', $this->defaultHeaders['Authorization']);
+        $this->assertSame('Bearer foobar', $this->defaultHeaders['HTTP_AUTHORIZATION']);
 
         $this->withoutToken();
-        $this->assertArrayNotHasKey('Authorization', $this->defaultHeaders);
+        $this->assertArrayNotHasKey('HTTP_AUTHORIZATION', $this->defaultHeaders);
     }
 
     public function testWithoutAndWithMiddleware(): void
@@ -246,10 +249,15 @@ class MakesHttpRequestsTest extends TestCase
             ->assertExactJson([42 => 'encrypted', 73 => 'plain']);
 
         $this->withoutMiddleware(EncryptCookies::class)
-            ->disableCookieEncryption()
-            ->withCookie('42', 'raw')
+            ->withUnencryptedCookie('42', 'raw')
+            ->withUnencryptedCookies(['nested' => ['key' => 'plain']])
             ->postJson('/cookies')
-            ->assertExactJson([42 => 'raw', 73 => 'plain']);
+            ->assertExactJson([42 => 'raw', 73 => 'plain', 'nested' => ['key' => 'plain']]);
+
+        $this->withMiddleware(EncryptCookies::class)
+            ->withCookies([42 => 'encrypted again'])
+            ->postJson('/cookies')
+            ->assertJsonPath('42', 'encrypted again');
     }
 
     public function testCookieHelperRespectsConfiguredSecureDefault(): void
@@ -259,39 +267,6 @@ class MakesHttpRequestsTest extends TestCase
         $cookie = cookie('foo', 'bar');
 
         $this->assertTrue($cookie->isSecure());
-    }
-
-    public function testFollowingRedirects(): void
-    {
-        $router = $this->app->make(Router::class);
-        $router->get('/foo', fn () => 'foo');
-
-        $response = new Response('', 301, ['Location' => '/foo']);
-
-        $this->followRedirects(TestResponse::fromBaseResponse($response))
-            ->assertSuccessful()
-            ->assertSee('foo');
-    }
-
-    public function testFollowingRedirectsStopsAtACreatedResponseWithoutALocation(): void
-    {
-        $router = $this->app->make(Router::class);
-        $router->post('/items', fn () => new Response('created', 201));
-
-        $this->followingRedirects()
-            ->post('/items')
-            ->assertCreated()
-            ->assertSee('created');
-    }
-
-    public function testFollowingRedirectsLeavesCreatedAndAmbiguousResponsesIntact(): void
-    {
-        $router = $this->app->make(Router::class);
-        $router->post('/items', fn () => new Response('', 201, ['Location' => '/items/1']));
-        $router->get('/choose', fn () => new Response('', 302, ['Location' => ['/one', '/two']]));
-
-        $this->followingRedirects()->post('/items')->assertCreated()->assertLocation('/items/1');
-        $this->followingRedirects()->get('/choose')->assertStatus(302);
     }
 
     public function testGetNotFound(): void
@@ -355,11 +330,13 @@ class MakesHttpRequestsTest extends TestCase
         $this->get('/foo/')
             ->assertSuccessful()
             ->assertSee('foo');
+
+        $this->assertSame('/home/', $this->get('/foo?next=/home/')->baseRequest->query('next'));
     }
 
     public function testWithHeaders(): void
     {
-        $this->app->make(Router::class)->get('/headers', function (\Hypervel\Http\Request $request) {
+        $this->app->make(Router::class)->get('/headers', function (Request $request) {
             return new Response(
                 'hello',
                 200,
@@ -367,11 +344,40 @@ class MakesHttpRequestsTest extends TestCase
             );
         });
 
+        $this->get('/headers')->assertHeader('X-Header', 'declared');
+
         $this->withHeaders([
-            'X-Header' => 'Value',
+            'x-header' => 'Value',
         ])->get('/headers')
             ->assertSuccessful()
             ->assertHeader('X-Header', 'Value');
+
+        $request = $this->withHeader('x-header', 'second')
+            ->withHeader('authorization', 'secret')->withoutToken()
+            ->from('/before')->withoutHeader('Referer')
+            ->get('/headers', ['X-Header' => 'explicit', 'REMOTE_ADDR' => '192.0.2.1'])
+            ->assertHeader('X-Header', 'explicit')->baseRequest;
+
+        $this->assertFalse($request->headers->has('Authorization'));
+        $this->assertFalse($request->headers->has('Referer'));
+        $this->assertSame('192.0.2.1', $request->ip());
+    }
+
+    public function testJsonRequestsExposeTheSameContentHeadersToMiddlewareAndServerReads(): void
+    {
+        $this->app->make(Router::class)->post('/body', fn () => 'ok');
+
+        $request = $this->postJson('/body', ['name' => 'José'], [
+            'HTTP_CONTENT_TYPE' => 'application/vnd.api+json',
+        ], JSON_UNESCAPED_UNICODE)->assertOk()->baseRequest;
+
+        $length = (string) strlen($request->getContent());
+        $this->assertSame($length, $request->header('Content-Length'));
+        $this->assertSame($length, $request->server('CONTENT_LENGTH'));
+        $this->assertSame($length, $request->server('HTTP_CONTENT_LENGTH'));
+        $this->assertSame('application/vnd.api+json', $request->header('Content-Type'));
+        $this->assertSame('application/vnd.api+json', $request->server('CONTENT_TYPE'));
+        $this->assertSame('application/vnd.api+json', $request->server('HTTP_CONTENT_TYPE'));
     }
 
     public function testCallPropagatesFinishedRequestToParentCoroutine(): void
@@ -625,7 +631,7 @@ class MakesHttpRequestsTest extends TestCase
         });
     }
 
-    public function testFollowingRedirectsTerminatesInExpectedOrder(): void
+    public function testRequestsTerminateInOrderAcrossARedirect(): void
     {
         $router = $this->app->make(Registrar::class);
 
@@ -642,19 +648,20 @@ class MakesHttpRequestsTest extends TestCase
             return 'OK';
         })->middleware(TerminatingMiddleware::class);
 
-        $this->followingRedirects()->get('from');
+        $this->get('from')->assertRedirect('/to');
+        $this->get('/to')->assertOk();
 
         $this->assertEquals(['from', 'to'], $callOrder);
     }
 
-    public function testFollowingRedirectsSyncsTheFinalSessionToParentCoroutine(): void
+    public function testTheNextRequestConsumesFlashDataAndSyncsTheSessionToTheTest(): void
     {
         $router = $this->app->make(Router::class);
         $router->post('/save', fn (): RedirectResponse => redirect('/saved')->with('status', 'saved'))->middleware('web');
         $router->get('/saved', fn (): string => session('status', 'absent'))->middleware('web');
 
-        $this->followingRedirects()
-            ->post('/save')
+        $this->post('/save')->assertRedirect('/saved');
+        $this->get('/saved')
             ->assertContent('saved')
             ->assertSessionMissing('status');
     }
@@ -706,7 +713,7 @@ class MakesHttpRequestsTest extends TestCase
     public function testWithPrecognition(): void
     {
         $this->withPrecognition();
-        $this->assertSame('true', $this->defaultHeaders['Precognition']);
+        $this->assertSame('true', $this->defaultHeaders['HTTP_PRECOGNITION']);
 
         $this->app->make(Registrar::class)
             ->get('test-route', fn () => 'ok')->middleware(HandlePrecognitiveRequests::class);
