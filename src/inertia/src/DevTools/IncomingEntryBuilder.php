@@ -9,11 +9,11 @@ use Hypervel\Http\UploadedFile;
 use Hypervel\Inertia\DevTools\Data\IncomingEntry;
 use Hypervel\Inertia\DevTools\Data\RequestType;
 use Hypervel\Inertia\Support\Header;
+use Hypervel\Support\Arr;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 use function array_intersect;
 use function array_key_exists;
-use function array_keys;
 use function explode;
 use function hrtime;
 use function in_array;
@@ -51,25 +51,31 @@ class IncomingEntryBuilder
      */
     public function build(Request $request, SymfonyResponse $response, string $id, ?string $batchId, bool $isPrefetch): IncomingEntry
     {
+        $keys = $this->normalizeSensitiveKeys(config()->array('inertia.devtools.redact.keys', DevTools::DEFAULT_REDACT_KEYS));
+        $headers = $this->normalizeSensitiveKeys(config()->array('inertia.devtools.redact.headers', DevTools::DEFAULT_REDACT_HEADERS));
+
         $entry = new IncomingEntry($id);
         $entry->tabUuid = DevToolsHeader::read($request, DevToolsHeader::DEVTOOLS_TAB);
         $entry->batchId = $batchId;
         $entry->visitId = DevToolsHeader::read($request, DevToolsHeader::DEVTOOLS_VISIT);
         $entry->method = $request->getMethod();
-        $entry->url = $request->fullUrl();
+        $entry->url = in_array('url', $keys, true) ? self::REDACTED : $this->redactUrl($request->fullUrl(), $keys);
         $entry->status = $response->getStatusCode();
         $entry->requestType = $this->resolveRequestType($request, $response, $isPrefetch);
-        $entry->redirectLocation = $this->resolveRedirectLocation($response);
+        $location = $this->resolveRedirectLocation($response);
+        if ($location !== null) {
+            $entry->redirectLocation = in_array('redirectlocation', $keys, true) ? self::REDACTED : $this->redactUrl($location, $keys);
+        }
         $entry->serverTimingMs = $this->elapsedMs($request);
 
-        $entry->http = [
-            'requestHeaders' => $this->redactHeaders($request->headers->all()),
-            'responseHeaders' => $this->redactHeaders($response->headers->all()),
-            'requestBody' => $this->captureRequestBody($request),
-            'responseBody' => $this->captureResponseBody($request, $response),
-        ];
-
         $this->mergeCollectorPayload($entry, $request);
+
+        $entry->http = [
+            'requestHeaders' => $this->redactHeaders($request->headers->all(), $keys, $headers),
+            'responseHeaders' => $this->redactHeaders($response->headers->all(), $keys, $headers),
+            'requestBody' => $this->captureRequestBody($request, $keys),
+            'responseBody' => $this->captureResponseBody($entry, $request, $response, $keys),
+        ];
 
         if ($this->routeIsEmpty($entry->route)) {
             $entry->route = $this->routeFromRequest($request) ?? $entry->route;
@@ -97,37 +103,31 @@ class IncomingEntryBuilder
         $entry->props = $this->arrayValue($payload, 'props') ?? $entry->props;
         $entry->componentPath = $this->stringValue($payload, 'componentPath') ?? $entry->componentPath;
 
-        $propValues = $this->arrayValue($payload, 'propValues');
-
-        if ($propValues !== null) {
-            $entry->propValues = $this->sanitizeForJson($this->redactPropValues($propValues));
-        }
-
         $entry->route = $this->routePayload($payload) ?? $entry->route;
         $entry->renderSource = $this->renderSourcePayload($payload) ?? $entry->renderSource;
     }
 
     /**
-     * Redact the recorded prop values.
+     * Read from the masked page so nested props and their HTTP preview share one snapshot.
      *
-     * Nested props are recorded under their dotted path, so a value is redacted when any
-     * segment of its path is a sensitive key.
-     *
-     * @param array<array-key, mixed> $propValues
+     * @param array<array-key, mixed> $original
+     * @param array<array-key, mixed> $masked
+     * @param array<array-key, mixed> $metadata
+     * @param array<int, string> $keys
      * @return array<array-key, mixed>
      */
-    protected function redactPropValues(array $propValues): array
+    private function extractPropValues(array $original, array $masked, array $metadata, array $keys): array
     {
-        $keys = $this->normalizeSensitiveKeys($this->redactKeys());
-        $redacted = $this->redact($propValues, $keys);
-
-        foreach (array_keys($redacted) as $path) {
-            if (array_intersect(explode('.', strtolower((string) $path)), $keys) !== []) {
-                $redacted[$path] = self::REDACTED;
+        $values = [];
+        foreach ($metadata as $path => $_) {
+            if (Arr::has($original, $path)) {
+                $values[$path] = array_intersect(explode('.', strtolower((string) $path)), $keys) !== []
+                    ? self::REDACTED
+                    : Arr::get($masked, $path);
             }
         }
 
-        return $redacted;
+        return $values;
     }
 
     /**
@@ -273,17 +273,16 @@ class IncomingEntryBuilder
     /**
      * Capture the request body.
      *
+     * @param list<string> $keys
      * @return array{status: string, value?: mixed, reason?: string}
      */
-    protected function captureRequestBody(Request $request): array
+    protected function captureRequestBody(Request $request, array $keys): array
     {
         $writeMethod = in_array($request->getMethod(), ['POST', 'PUT', 'PATCH', 'DELETE'], true);
 
         if ($writeMethod && ! $request->header(Header::INERTIA)) {
             return ['status' => 'omitted', 'reason' => 'non-inertia-request'];
         }
-
-        $redactKeys = $this->redactKeys();
 
         $json = $request->isJson();
         $input = $json ? $request->json()->all() : $request->all();
@@ -295,80 +294,49 @@ class IncomingEntryBuilder
             $input['code'] = self::REDACTED;
         }
 
-        return $this->captureBodyValue($this->redact($json ? $input : $this->summarizeUploads($input), $redactKeys));
+        return $this->captureBodyValue($this->redact($json ? $input : $this->summarizeUploads($input), $keys));
     }
 
     /**
      * Capture the response body.
      *
+     * @param list<string> $keys
      * @return array{status: string, value?: mixed, reason?: string}
      */
-    protected function captureResponseBody(Request $request, SymfonyResponse $response): array
+    protected function captureResponseBody(IncomingEntry $entry, Request $request, SymfonyResponse $response, array $keys): array
     {
+        if ($response->headers->hasCacheControlDirective('no-store')) {
+            return ['status' => 'omitted', 'reason' => 'no-store'];
+        }
+
         $payload = $request->attributes->get(RequestAttribute::PAYLOAD);
-
-        if (is_array($payload) && array_key_exists('responseBody', $payload)) {
-            return $this->captureInertiaResponseBody($payload['responseBody']);
+        if (! is_array($payload) || ! array_key_exists('responseBody', $payload)) {
+            return $this->captureRawResponseBody($response, $keys);
         }
 
-        return $this->captureRawResponseBody($response);
-    }
-
-    /**
-     * Capture the page object of an Inertia response.
-     *
-     * @return array{status: string, value?: mixed, reason?: string}
-     */
-    protected function captureInertiaResponseBody(mixed $responseBody): array
-    {
-        if (is_string($responseBody)) {
-            return $this->captureBodyString($responseBody);
+        $encoded = json_encode($payload['responseBody']);
+        $page = $encoded === false ? null : json_decode($encoded, true);
+        if (! is_array($page)) {
+            return ['status' => 'omitted', 'reason' => 'unserializable'];
         }
 
-        if (is_array($responseBody)) {
-            return $this->captureBodyValue($this->redact($this->normalizeResponseBody($responseBody), $this->redactKeys()));
+        $masked = $this->redact($page, $keys);
+        if (is_array($masked['props'] ?? null)) {
+            $entry->propValues = $this->extractPropValues($page['props'], $masked['props'], $entry->props, $keys);
         }
 
-        if ($responseBody === null) {
-            return ['status' => 'empty'];
-        }
-
-        return $this->captureBodyValue($responseBody);
-    }
-
-    /**
-     * Cast the page object to the JSON the client received. Resolved props still hold live
-     * values here (a model, a date, the always-shared `errors` object), and the storage
-     * pass would replace those object leaves with a marker.
-     *
-     * @param array<array-key, mixed> $responseBody
-     * @return array<array-key, mixed>
-     */
-    protected function normalizeResponseBody(array $responseBody): array
-    {
-        $encoded = json_encode($responseBody);
-
-        if (! is_string($encoded)) {
-            return $responseBody;
-        }
-
-        $decoded = json_decode($encoded, true);
-
-        return is_array($decoded) ? $decoded : $responseBody;
+        return ['status' => 'present', 'value' => $masked];
     }
 
     /**
      * Capture the body of a non-Inertia response (plain JSON/text endpoints the app
      * serves alongside Inertia). Binary, streamed, and oversized bodies are omitted.
      *
+     * @param list<string> $keys
      * @return array{status: string, value?: mixed, reason?: string}
      */
-    protected function captureRawResponseBody(SymfonyResponse $response): array
+    protected function captureRawResponseBody(SymfonyResponse $response, array $keys): array
     {
-        if ($response->headers->hasCacheControlDirective('no-store')) {
-            return ['status' => 'omitted', 'reason' => 'no-store'];
-        }
-
         $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
 
         if (! $this->isTextualContentType($contentType)) {
@@ -393,7 +361,7 @@ class IncomingEntryBuilder
             $decoded = json_decode($content, true);
 
             if (is_array($decoded)) {
-                return $this->captureBodyValue($this->redact($decoded, $this->redactKeys()));
+                return $this->captureBodyValue($this->redact($decoded, $keys));
             }
         }
 
@@ -435,27 +403,6 @@ class IncomingEntryBuilder
     protected function isEncodable(mixed $value): bool
     {
         return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !== false;
-    }
-
-    /**
-     * Replace individual leaf values that cannot be JSON encoded with a marker, keeping
-     * the surrounding structure intact. Prop values are shared verbatim by the app, so a
-     * single non-UTF-8 attribute must not fail the whole entry at save.
-     *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
-     */
-    protected function sanitizeForJson(array $data): array
-    {
-        return collect($data)
-            ->map(function (mixed $value): mixed {
-                if (is_array($value)) {
-                    return $this->sanitizeForJson($value);
-                }
-
-                return $this->isEncodable($value) ? $value : '[UNSERIALIZABLE]';
-            })
-            ->all();
     }
 
     /**
@@ -584,15 +531,5 @@ class IncomingEntryBuilder
         }
 
         return (hrtime(true) - $start) / 1_000_000;
-    }
-
-    /**
-     * Get the keys whose values are redacted.
-     *
-     * @return array<int|string, mixed>
-     */
-    protected function redactKeys(): array
-    {
-        return config()->array('inertia.devtools.redact.keys', DevTools::DEFAULT_REDACT_KEYS);
     }
 }

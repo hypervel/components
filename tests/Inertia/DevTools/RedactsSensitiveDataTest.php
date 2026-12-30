@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Inertia\DevTools;
 
-use Hypervel\Http\UploadedFile;
+use Hypervel\Http\Request;
+use Hypervel\Inertia\DevTools\IncomingEntryBuilder;
 use Hypervel\Inertia\DevTools\RedactsSensitiveData;
+use Hypervel\Inertia\DevTools\RequestAttribute;
+use Hypervel\Inertia\DevTools\SourceLocator;
 use Hypervel\Tests\Inertia\TestCase;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 use function array_map;
 use function range;
@@ -44,7 +49,7 @@ class RedactsSensitiveDataTest extends TestCase
 
     public function testQueryStringSecretsAreRedactedCaseInsensitively(): void
     {
-        $redacted = $this->redactor->exposeRedactUrls([
+        $redacted = $this->redactor->exposeRedact([
             '__meta' => [
                 'url' => 'https://app.test/users?Token=abc&safe=1&filter[CLIENT_SECRET]=xyz#section',
                 'redirectLocation' => '/next#access_token=secret&api_key=key-1',
@@ -60,14 +65,14 @@ class RedactsSensitiveDataTest extends TestCase
 
     public function testRelativeAndMalformedUrlsAreRedacted(): void
     {
-        $redacted = $this->redactor->exposeRedactUrls([
+        $redacted = $this->redactor->exposeRedact([
             '__meta' => [
                 'url' => '/search?password=secret&q=hi',
                 'redirectLocation' => 'http://[invalid/?token=abc',
             ],
         ], ['password', 'token']);
 
-        $links = $this->redactor->exposeRedactUrls([
+        $links = $this->redactor->exposeRedact([
             'url' => '//user:pass@host/path@name',
             'redirectLocation' => '/callback?code=secret&address[code]=1',
         ], []);
@@ -80,7 +85,7 @@ class RedactsSensitiveDataTest extends TestCase
 
     public function testUrlRedactionKeepsEveryOtherParameterAsRecorded(): void
     {
-        $redacted = $this->redactor->exposeRedactUrls([
+        $redacted = $this->redactor->exposeRedact([
             'unchanged' => ['url' => '/search?q=a+b&filter.name=x&tags[]=1&tags[]=2&encoded=%ZZ&flag'],
             'redacted' => ['url' => '/search?q=a+b&token=abc&filter.name=x&token=def&tags[]=1#results?token=kept'],
             'fragment' => ['url' => '/page#section?token=kept'],
@@ -98,25 +103,18 @@ class RedactsSensitiveDataTest extends TestCase
     {
         config()->set('inertia.devtools.redact.headers', ['authorization', 'cookie', 'set-cookie']);
 
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload([
-            'http' => [
-                'requestHeaders' => [
-                    'Authorization' => ['Bearer secret'],
-                    'Cookie' => ['session=abc'],
-                    'Accept' => ['application/json'],
-                ],
-                'responseHeaders' => [
-                    'Set-Cookie' => ['session=abc'],
-                    'Content-Type' => ['application/json'],
-                ],
-            ],
-        ]);
+        $request = Request::create('/');
+        $request->headers->set('Authorization', 'Bearer secret');
+        $request->headers->set('Cookie', 'session=abc');
+        $request->headers->set('Accept', 'application/json');
+        $response = new Response('', 200, ['Set-Cookie' => 'session=abc', 'Content-Type' => 'application/json']);
+        $http = $this->capture($request, $response)['http'];
 
-        $this->assertSame('[REDACTED]', $redacted['http']['requestHeaders']['Authorization']);
-        $this->assertSame('[REDACTED]', $redacted['http']['requestHeaders']['Cookie']);
-        $this->assertSame('application/json', $redacted['http']['requestHeaders']['Accept']);
-        $this->assertSame('[REDACTED]', $redacted['http']['responseHeaders']['Set-Cookie']);
-        $this->assertSame('application/json', $redacted['http']['responseHeaders']['Content-Type']);
+        $this->assertSame('[REDACTED]', $http['requestHeaders']['authorization']);
+        $this->assertSame('[REDACTED]', $http['requestHeaders']['cookie']);
+        $this->assertSame('application/json', $http['requestHeaders']['accept']);
+        $this->assertSame('[REDACTED]', $http['responseHeaders']['set-cookie']);
+        $this->assertSame('application/json', $http['responseHeaders']['content-type']);
     }
 
     public function testUrlHeadersRedactSensitiveQueryParameters(): void
@@ -124,136 +122,100 @@ class RedactsSensitiveDataTest extends TestCase
         config()->set('inertia.devtools.redact.keys', ['token']);
         config()->set('inertia.devtools.redact.headers', ['x-inertia-location']);
 
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload([
-            'http' => [
-                'requestHeaders' => [
-                    'referer' => ['https://app.test/reset?token=abc&step=2'],
-                ],
-                'responseHeaders' => [
-                    'location' => ['/reset?token=abc'],
-                    'x-inertia-redirect' => ['/reset?token=abc'],
-                    'x-inertia-location' => ['/elsewhere'],
-                    'content-location' => ['/reset?token=abc'],
-                ],
-            ],
+        $request = Request::create('/');
+        $request->headers->set('Referer', 'https://app.test/reset?token=abc&step=2');
+        $response = new Response('', 302, [
+            'Location' => '/reset?token=abc',
+            'X-Inertia-Redirect' => '/reset?token=abc',
+            'X-Inertia-Location' => '/elsewhere',
+            'Content-Location' => '/reset?token=abc',
         ]);
+        $http = $this->capture($request, $response)['http'];
 
-        $this->assertSame('https://app.test/reset?token=%5BREDACTED%5D&step=2', $redacted['http']['requestHeaders']['referer']);
-        $this->assertSame('/reset?token=%5BREDACTED%5D', $redacted['http']['responseHeaders']['location']);
-        $this->assertSame('/reset?token=%5BREDACTED%5D', $redacted['http']['responseHeaders']['x-inertia-redirect']);
-        // A header configured as sensitive is redacted whole.
-        $this->assertSame('[REDACTED]', $redacted['http']['responseHeaders']['x-inertia-location']);
-        $this->assertSame('/reset?token=abc', $redacted['http']['responseHeaders']['content-location']);
+        $this->assertSame('https://app.test/reset?token=%5BREDACTED%5D&step=2', $http['requestHeaders']['referer']);
+        $this->assertSame('/reset?token=%5BREDACTED%5D', $http['responseHeaders']['location']);
+        $this->assertSame('/reset?token=%5BREDACTED%5D', $http['responseHeaders']['x-inertia-redirect']);
+        $this->assertSame('[REDACTED]', $http['responseHeaders']['x-inertia-location']);
+        $this->assertSame('/reset?token=abc', $http['responseHeaders']['content-location']);
     }
 
-    public function testStoragePayloadLeavesPropMetadataAndValuesNamedLikeHeaderBagsIntact(): void
+    public function testPropMetadataAndValuesNamedLikeHeaderBagsStayIntact(): void
     {
         config()->set('inertia.devtools.redact.keys', ['token']);
-
         $props = [
             'token' => ['shared' => false, 'inertiaType' => null],
             'requestHeaders' => ['shared' => false, 'inertiaType' => null],
         ];
-
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload([
+        $request = Request::create('/');
+        $request->attributes->set(RequestAttribute::PAYLOAD, [
             'props' => $props,
-            'propValues' => [
+            'responseBody' => ['props' => [
                 'token' => 'secret',
                 'requestHeaders' => ['enabled' => false, 'limit' => 5],
-            ],
+            ]],
         ]);
+        $entry = $this->capture($request, new Response);
 
-        $this->assertSame($props, $redacted['props']);
-        $this->assertSame('[REDACTED]', $redacted['propValues']['token']);
-        $this->assertSame(['enabled' => false, 'limit' => 5], $redacted['propValues']['requestHeaders']);
+        $this->assertSame($props, $entry['props']);
+        $this->assertSame('[REDACTED]', $entry['propValues']['token']);
+        $this->assertSame(['enabled' => false, 'limit' => 5], $entry['propValues']['requestHeaders']);
     }
 
-    public function testStoragePayloadRedactsEntryUrlsWholeUnderAConfiguredKey(): void
+    public function testEntryUrlsAreRedactedWholeUnderAConfiguredKey(): void
     {
         config()->set('inertia.devtools.redact.keys', ['url', 'token']);
+        $request = Request::create('/reset-password/secret-token');
+        $entry = $this->capture($request, new Response('', 302, ['Location' => '/login?token=abc']));
 
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload([
-            '__meta' => [
-                'url' => '/reset-password/secret-token',
-                'redirectLocation' => '/login?token=abc',
-            ],
-        ]);
-
-        $this->assertSame('[REDACTED]', $redacted['__meta']['url']);
-        $this->assertSame('/login?token=%5BREDACTED%5D', $redacted['__meta']['redirectLocation']);
+        $this->assertSame('[REDACTED]', $entry['__meta']['url']);
+        $this->assertSame('/login?token=%5BREDACTED%5D', $entry['__meta']['redirectLocation']);
     }
 
-    public function testStoragePayloadRedactsResponseBodiesCustomKeysUploadsInvalidUtf8AndLargeArrays(): void
+    public function testCustomKeysAreMaskedInLargeResponseBodies(): void
     {
         config()->set('inertia.devtools.redact.keys', ['password', 'token', 'client_secret', 'internal_flag']);
-        config()->set('inertia.devtools.redact.headers', ['authorization', 'cookie']);
 
         $items = array_map(fn (int $i): array => [
             'name' => 'John ' . $i,
             'Internal_Flag' => 'flag-' . $i,
         ], range(1, 1200));
 
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload([
-            '__meta' => [
-                'url' => 'https://app.test/users?token=abc&name=Jane',
-            ],
-            'http' => [
-                'requestHeaders' => [
-                    'Authorization' => ['Bearer secret'],
-                    'Cookie' => ['session=abc'],
-                ],
-                'requestBody' => [
-                    'status' => 'present',
-                    'value' => [
-                        'Password' => 'secret',
-                        'avatar' => UploadedFile::fake()->create('avatar.pdf', 10),
-                        'invalid' => "\xB1\x31",
-                    ],
-                ],
-                'responseBody' => [
-                    'status' => 'present',
-                    'value' => [
-                        'CLIENT_SECRET' => 'response-secret',
-                        'items' => $items,
-                    ],
-                ],
-            ],
-        ]);
+        $request = Request::create('https://app.test/users?name=Jane&token=abc', 'POST', ['Password' => 'secret']);
+        $request->headers->set('X-Inertia', 'true');
+        $entry = $this->capture($request, new JsonResponse(['CLIENT_SECRET' => 'secret', 'items' => $items]));
 
-        $this->assertSame('https://app.test/users?token=%5BREDACTED%5D&name=Jane', $redacted['__meta']['url']);
-        $this->assertSame('[REDACTED]', $redacted['http']['requestHeaders']['Authorization']);
-        $this->assertSame('[REDACTED]', $redacted['http']['requestHeaders']['Cookie']);
-        $this->assertSame('[REDACTED]', $redacted['http']['requestBody']['value']['Password']);
-        $this->assertSame('[UNSERIALIZABLE]', $redacted['http']['requestBody']['value']['avatar']);
-        $this->assertSame('[UNSERIALIZABLE]', $redacted['http']['requestBody']['value']['invalid']);
-        $this->assertSame('[REDACTED]', $redacted['http']['responseBody']['value']['CLIENT_SECRET']);
-        $this->assertCount(1200, $redacted['http']['responseBody']['value']['items']);
-        $this->assertSame('John 1', $redacted['http']['responseBody']['value']['items'][0]['name']);
-        $this->assertSame('[REDACTED]', $redacted['http']['responseBody']['value']['items'][1199]['Internal_Flag']);
+        $this->assertSame('https://app.test/users?name=Jane&token=%5BREDACTED%5D', $entry['__meta']['url']);
+        $this->assertSame('[REDACTED]', $entry['http']['requestBody']['value']['Password']);
+        $body = $entry['http']['responseBody']['value'];
+        $this->assertSame('[REDACTED]', $body['CLIENT_SECRET']);
+        $this->assertCount(1200, $body['items']);
+        $this->assertSame('John 1', $body['items'][0]['name']);
+        $this->assertSame('[REDACTED]', $body['items'][1199]['Internal_Flag']);
     }
 
     public function testOmittedRedactListsUseTheDefaultsAndEmptyListsDisableRedaction(): void
     {
         config()->set('inertia.devtools', ['enabled' => true]);
 
-        $payload = [
-            'http' => [
-                'requestHeaders' => ['Authorization' => ['Bearer secret']],
-                'requestBody' => ['status' => 'present', 'value' => ['password' => 'secret']],
-            ],
-        ];
+        $request = Request::create('/', 'POST', ['password' => 'secret']);
+        $request->headers->set('Authorization', 'Bearer secret');
+        $request->headers->set('X-Inertia', 'true');
+        $redacted = $this->capture($request, new Response)['http'];
 
-        $redacted = $this->redactor->exposeRedactSensitiveStoragePayload($payload);
-
-        $this->assertSame('[REDACTED]', $redacted['http']['requestHeaders']['Authorization']);
-        $this->assertSame('[REDACTED]', $redacted['http']['requestBody']['value']['password']);
+        $this->assertSame('[REDACTED]', $redacted['requestHeaders']['authorization']);
+        $this->assertSame('[REDACTED]', $redacted['requestBody']['value']['password']);
 
         config()->set('inertia.devtools.redact', ['keys' => [], 'headers' => []]);
+        $unredacted = $this->capture($request, new Response)['http'];
 
-        $unredacted = $this->redactor->exposeRedactSensitiveStoragePayload($payload);
+        $this->assertSame('Bearer secret', $unredacted['requestHeaders']['authorization']);
+        $this->assertSame('secret', $unredacted['requestBody']['value']['password']);
+    }
 
-        $this->assertSame('Bearer secret', $unredacted['http']['requestHeaders']['Authorization']);
-        $this->assertSame('secret', $unredacted['http']['requestBody']['value']['password']);
+    /** @return array<string, mixed> */
+    private function capture(Request $request, Response $response): array
+    {
+        return (new IncomingEntryBuilder(new SourceLocator))->build($request, $response, 'id', null, false)->toArray();
     }
 }
 
@@ -271,28 +233,5 @@ class ExposedRedactsSensitiveData
     public function exposeRedact(array $data, array $keys): array
     {
         return $this->redact($data, $keys);
-    }
-
-    /**
-     * Redact sensitive query parameters from the URLs in the data.
-     *
-     * @param array<array-key, mixed> $data
-     * @param array<int, string> $keys
-     * @return array<array-key, mixed>
-     */
-    public function exposeRedactUrls(array $data, array $keys): array
-    {
-        return $this->redactUrls($data, $keys);
-    }
-
-    /**
-     * Apply the final storage redaction pass to the payload.
-     *
-     * @param array<string, mixed> $payload
-     * @return array<string, mixed>
-     */
-    public function exposeRedactSensitiveStoragePayload(array $payload): array
-    {
-        return $this->redactSensitiveStoragePayload($payload);
     }
 }

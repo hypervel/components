@@ -162,7 +162,11 @@ class CollectorIntegrationTest extends TestCase
     public function testNestedPropValuesAreRedactedByTheirPath(): void
     {
         Route::middleware(Middleware::class)->get('/nested-redact-route', fn (): Response => Inertia::render('Users/Index', [
-            'auth' => ['token' => Inertia::always('nested-secret'), 'name' => Inertia::always('John')],
+            'auth' => [
+                'token' => Inertia::always('nested-secret'),
+                'name' => Inertia::always('John'),
+                'url' => Inertia::always('/reset?token=private'),
+            ],
             'secret' => ['hint' => Inertia::always('ancestor-secret')],
         ]));
 
@@ -174,6 +178,7 @@ class CollectorIntegrationTest extends TestCase
 
         $this->assertSame('[REDACTED]', $propValues['auth.token']);
         $this->assertSame('John', $propValues['auth.name']);
+        $this->assertSame('/reset?token=%5BREDACTED%5D', $propValues['auth.url']);
         $this->assertSame('[REDACTED]', $propValues['secret.hint']);
         $this->assertSame('[REDACTED]', $propValues['secret']);
     }

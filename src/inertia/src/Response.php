@@ -224,7 +224,7 @@ class Response implements Responsable
 
         // Recorded once the response exists, so a page whose root view or JSON encoding fails
         // is not recorded as the error response that replaces it.
-        DevTools::recorder($request)?->pageRendered($request, $page, $resolvedProps);
+        DevTools::recorder($request)?->pageRendered($request, $page);
 
         return $response;
     }

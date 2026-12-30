@@ -18,8 +18,7 @@ class RequestAttribute
     public const string START = 'inertia_devtools_start';
 
     /**
-     * The collector payload (component, props, propValues, route, sources) captured
-     * during rendering and merged into the entry.
+     * The page and collector metadata captured during rendering for the entry builder.
      */
     public const string PAYLOAD = 'inertia_devtools_payload';
 }

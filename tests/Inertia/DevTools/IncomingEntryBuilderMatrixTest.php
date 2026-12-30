@@ -16,7 +16,9 @@ use Hypervel\Inertia\DevTools\RequestRecorder;
 use Hypervel\Inertia\DevTools\SourceLocator;
 use Hypervel\Inertia\Support\Header;
 use Hypervel\Tests\Inertia\TestCase;
+use JsonSerializable;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -217,23 +219,43 @@ class IncomingEntryBuilderMatrixTest extends TestCase
         $this->assertSame(['status' => 'omitted', 'reason' => 'binary'], $this->build($this->request(), $response)->http['responseBody']);
     }
 
-    public function testInertiaResponseBodyVariantsAreCapturedFromThePayload(): void
+    public function testNoStoreSkipsPageValuesAndKeepsPropMetadata(): void
     {
-        $string = $this->request(payload: ['responseBody' => 'rendered html']);
-        $this->assertSame(['status' => 'present', 'value' => 'rendered html'], $this->build($string, new Response)->http['responseBody']);
+        $profile = new class implements JsonSerializable {
+            public int $reads = 0;
 
+            public function jsonSerialize(): array
+            {
+                ++$this->reads;
+
+                return ['name' => 'Alex', 'password' => 'private'];
+            }
+        };
+        $request = $this->request(payload: [
+            'props' => ['profile' => ['shared' => false], 'token' => ['inertiaType' => 'defer']],
+            'responseBody' => ['props' => ['profile' => $profile]],
+        ]);
+        $entry = $this->build($request, new Response('', 200, ['Cache-Control' => 'no-store']));
+
+        $this->assertSame(['status' => 'omitted', 'reason' => 'no-store'], $entry->http['responseBody']);
+        $this->assertSame([], $entry->propValues);
+        $this->assertArrayHasKey('profile', $entry->props);
+        $this->assertSame(0, $profile->reads);
+
+        $entry = $this->build($request, new Response);
+        $this->assertSame(1, $profile->reads);
+        $this->assertSame(['name' => 'Alex', 'password' => '[REDACTED]'], $entry->propValues['profile']);
+        $this->assertSame($entry->propValues, $entry->http['responseBody']['value']['props']);
+    }
+
+    public function testInertiaPageBodyRedactsConfiguredKeys(): void
+    {
         config()->set('inertia.devtools.redact.keys', ['token']);
         $array = $this->request(payload: ['responseBody' => ['props' => ['token' => 'secret', 'name' => 'John']]]);
         $this->assertSame([
             'status' => 'present',
             'value' => ['props' => ['token' => '[REDACTED]', 'name' => 'John']],
         ], $this->build($array, new Response)->http['responseBody']);
-
-        $null = $this->request(payload: ['responseBody' => null]);
-        $this->assertSame(['status' => 'empty'], $this->build($null, new Response)->http['responseBody']);
-
-        $scalar = $this->request(payload: ['responseBody' => 42]);
-        $this->assertSame(['status' => 'present', 'value' => 42], $this->build($scalar, new Response)->http['responseBody']);
     }
 
     public function testNonInertiaWriteRequestBodiesAreRecordedAsMetadataOnly(): void
@@ -300,39 +322,33 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
         $request = $this->request(headers: [
             'Authorization' => 'Bearer secret',
+            'Token' => 'secret',
             'Accept' => 'application/json',
         ]);
         $request->headers->set('X-Multi', ['a', 'b']);
 
-        $response = new Response('', 200, ['X-Response-Multi' => ['x', 'y']]);
+        $response = new Response('', 200, ['Secret' => 'private', 'X-Response-Multi' => ['x', 'y']]);
 
         $entry = $this->build($request, $response);
 
         $this->assertSame('[REDACTED]', $entry->http['requestHeaders']['authorization']);
+        $this->assertSame('[REDACTED]', $entry->http['requestHeaders']['token']);
+        $this->assertSame('[REDACTED]', $entry->http['responseHeaders']['secret']);
         $this->assertSame('application/json', $entry->http['requestHeaders']['accept']);
         $this->assertSame('a, b', $entry->http['requestHeaders']['x-multi']);
         $this->assertSame('x, y', $entry->http['responseHeaders']['x-response-multi']);
     }
 
-    public function testPropValuesAreSanitizedAndHugeValuesArePreserved(): void
+    public function testLargePropValuesArePreserved(): void
     {
-        $huge = array_map(fn (int $i): array => ['id' => $i, 'name' => 'User ' . $i], range(1, 5000));
-
+        $users = array_map(fn (int $id): array => ['id' => $id, 'name' => 'User ' . $id], range(1, 5000));
         $request = $this->request(payload: [
             'component' => 'Users/Index',
-            'propValues' => [
-                'users' => $huge,
-                'blob' => "\xB1\x31",
-                'nested' => ['ok' => 'value', 'bad' => "\xB1\x31"],
-            ],
+            'props' => ['users' => []],
+            'responseBody' => ['props' => ['users' => $users]],
         ]);
 
-        $entry = $this->build($request, new Response);
-
-        $this->assertCount(5000, $entry->propValues['users']);
-        $this->assertSame('[UNSERIALIZABLE]', $entry->propValues['blob']);
-        $this->assertSame('value', $entry->propValues['nested']['ok']);
-        $this->assertSame('[UNSERIALIZABLE]', $entry->propValues['nested']['bad']);
+        $this->assertSame($users, $this->build($request, new Response)->propValues['users']);
     }
 
     public function testRouteAndRenderSourceFallBackWhenAbsentFromPayload(): void
@@ -355,6 +371,21 @@ class IncomingEntryBuilderMatrixTest extends TestCase
         $this->assertSame('real response body', $response->getContent());
         $this->assertSame(200, $response->getStatusCode());
         $this->assertNotNull($response->headers->get(DevToolsHeader::DEVTOOLS_ID));
+    }
+
+    public function testCanceledPageSerializationStopsRecording(): void
+    {
+        $prop = new class implements JsonSerializable {
+            public function jsonSerialize(): never
+            {
+                throw new RuntimeException('Cleanup failed', previous: new CanceledException);
+            }
+        };
+        $request = $this->request(payload: ['responseBody' => ['props' => ['user' => $prop]]]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Cleanup failed');
+        app(RequestRecorder::class)->respondedWith($request, new Response);
     }
 
     public function testBuildDoesNotThrowOnAPathologicalResponse(): void

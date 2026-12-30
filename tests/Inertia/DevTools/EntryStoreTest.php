@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Inertia\DevTools;
 
+use Hypervel\Http\UploadedFile;
 use Hypervel\Inertia\DevTools\Data\IncomingEntry;
 use Hypervel\Inertia\DevTools\EntriesRepository;
 use Hypervel\Inertia\DevTools\EntryStore;
@@ -32,6 +33,28 @@ class EntryStoreTest extends TestCase
         $this->assertCount(1, $repo->saved);
         $this->assertSame($entry->id, array_key_first($repo->saved));
         $this->assertSame('Users/Index', $repo->saved[$entry->id]['__meta']['component']);
+    }
+
+    public function testFlushReplacesUnserializableLeavesAndKeepsSiblings(): void
+    {
+        $entry = new IncomingEntry;
+        $entry->propValues = [
+            'name' => 'John',
+            'user' => ['email' => 'john@example.com', 'avatar' => "\xB1\x31"],
+            'items' => [1, 2, 3],
+            'upload' => UploadedFile::fake()->create('avatar.pdf', 10),
+        ];
+        $store = new EntryStore;
+        $repo = new RecorderSpyRepo;
+        $store->record($entry);
+        $store->flush($repo);
+
+        $this->assertSame([
+            'name' => 'John',
+            'user' => ['email' => 'john@example.com', 'avatar' => '[UNSERIALIZABLE]'],
+            'items' => [1, 2, 3],
+            'upload' => '[UNSERIALIZABLE]',
+        ], $repo->saved[$entry->id]['propValues']);
     }
 
     public function testFlushPrunesAfterPersistingTheEntry(): void

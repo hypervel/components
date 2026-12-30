@@ -13107,7 +13107,7 @@ The recorder is configured under the `devtools` key in your `config/inertia.php`
 
 #### Redaction
 
-Configure sensitive names under `devtools.redact`. DevTools masks matching fields in props, request data, JSON bodies, URL queries and fragment parameters. It also masks configured headers and omits raw response bodies marked `Cache-Control: no-store`. Exclude paths that can return secrets in HTML or plain text. DevTools stores those bodies without field redaction.
+Configure sensitive names under `devtools.redact`. DevTools masks matching fields in props, request data, JSON bodies, URL queries and fragment parameters. It also masks configured headers and skips response bodies and prop values for `Cache-Control: no-store`. Prop names and source locations remain available. Exclude paths that can return secrets in HTML or plain text. DevTools stores those bodies without field redaction.
 
 Certain paths are excluded from recording entirely, including the DevTools endpoints themselves and common tooling routes such as Telescope and Horizon. You may adjust the `devtools.except` array to record or ignore additional paths.
 

@@ -34,21 +34,6 @@ class IncomingEntryBuilderTest extends TestCase
         $this->assertSame('unserializable', $result['reason']);
         $this->assertArrayNotHasKey('value', $result);
     }
-
-    public function testSanitizeForJsonMarksUnserializableLeavesAndKeepsSiblings(): void
-    {
-        $sanitized = $this->makeBuilder()->exposeSanitizeForJson([
-            'name' => 'John',
-            'user' => ['email' => 'john@example.com', 'avatar' => "\xB1\x31"],
-            'items' => [1, 2, 3],
-        ]);
-
-        $this->assertSame([
-            'name' => 'John',
-            'user' => ['email' => 'john@example.com', 'avatar' => '[UNSERIALIZABLE]'],
-            'items' => [1, 2, 3],
-        ], $sanitized);
-    }
 }
 
 class ExposedIncomingEntryBuilder extends IncomingEntryBuilder
@@ -61,16 +46,5 @@ class ExposedIncomingEntryBuilder extends IncomingEntryBuilder
     public function exposeCaptureBodyValue(mixed $value): array
     {
         return $this->captureBodyValue($value);
-    }
-
-    /**
-     * Replace the leaf values that cannot be JSON encoded with a marker.
-     *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
-     */
-    public function exposeSanitizeForJson(array $data): array
-    {
-        return $this->sanitizeForJson($data);
     }
 }
