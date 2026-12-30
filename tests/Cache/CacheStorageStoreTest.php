@@ -70,6 +70,8 @@ class CacheStorageStoreTest extends TestCase
         $disk = new ArrayFilesystem;
         $store = new StorageStore($disk, 'cache');
         $store->put('foo', new CanceledDeserialization($wrapped), 60);
+        $this->assertFalse($store->add('foo', 1, 60));
+        $this->assertFalse($store->increment('foo'));
         $caught = null;
 
         try {
@@ -175,6 +177,37 @@ class CacheStorageStoreTest extends TestCase
         $this->assertTrue($store->add('foo', 'bar', 60));
         $this->assertFalse($store->add('foo', 'baz', 60));
         $this->assertSame('bar', $store->get('foo'));
+
+        $store->put('null', null, 60);
+        $this->assertFalse($store->add('null', 'baz', 60));
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testFailedReadsCannotResetAStoredCounter(bool $throw): void
+    {
+        $disk = new class extends ArrayFilesystem {
+            public bool $readable = true;
+
+            public bool $throw = false;
+
+            public function get(string $path): ?string
+            {
+                if ($this->readable) {
+                    return parent::get($path);
+                }
+
+                return $this->throw ? throw new RuntimeException('Read failed.') : null;
+            }
+        };
+        $store = new StorageStore($disk);
+        $this->assertSame(42, $store->increment('count', 42));
+        $disk->readable = false;
+        $disk->throw = $throw;
+        $this->assertFalse($store->increment('count'));
+        $this->assertFalse($store->add('count', 0, 60));
+        $disk->readable = true;
+        $this->assertSame(42, $store->get('count'));
     }
 
     public function testIncrementAndDecrementRetainExpiration(): void
@@ -225,54 +258,36 @@ class CacheStorageStoreTest extends TestCase
         $this->assertSame(2, $store->get('counter'));
     }
 
-    public function testIncrementSupportsLaravelShapedPayloadOverrides(): void
+    public function testExpiredEntriesAreReplacedWithoutDeletingOrProbing(): void
     {
-        $store = new class(new ArrayFilesystem, 'cache') extends StorageStore {
-            public ?int $writtenDuration = null;
-
-            public ?int $writtenExpiresAt = null;
-
-            public function put(string $key, mixed $value, int $seconds): bool
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now()->startOfSecond());
+        $store = new StorageStore(new class extends ArrayFilesystem {
+            public function fileExists(string $path): bool
             {
-                $this->writtenDuration = $seconds;
-
-                return true;
+                throw new RuntimeException('Unexpected existence check.');
             }
 
-            protected function getPayload(string $key): array
+            public function delete(array|string $paths): bool
             {
-                return ['data' => 1, 'time' => 30];
+                throw new RuntimeException('Unexpected delete.');
             }
+        });
+        $store->put('counter', 42, 1);
+        $store->put('item', 'old', 1);
+        CarbonImmutable::setTestNow($now->addSecond());
 
-            protected function putWithExpiresAt(string $key, mixed $value, int $expiresAt): bool
-            {
-                $this->writtenExpiresAt = $expiresAt;
-
-                return true;
-            }
-        };
-
-        $this->assertSame(2, $store->increment('counter'));
-        $this->assertSame(30, $store->writtenDuration);
-        $this->assertNull($store->writtenExpiresAt);
+        $this->assertSame(1, $store->increment('counter'));
+        $this->assertTrue($store->add('item', 'new', 60));
+        $this->assertSame('new', $store->get('item'));
     }
 
-    public function testPayloadRetainsLaravelRemainingTimeAlongsideAbsoluteExpiry(): void
+    public function testFailedCounterWriteIsReported(): void
     {
-        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(1000));
-        $store = new class(new ArrayFilesystem, 'cache') extends StorageStore {
-            public function payload(string $key): array
-            {
-                return $this->getPayload($key);
-            }
-        };
-
-        $this->assertTrue($store->put('key', 'value', 30));
-        $this->assertSame([
-            'data' => 'value',
-            'time' => 30,
-            'expiresAt' => 1030,
-        ], $store->payload('key'));
+        $store = new StorageStore($disk = new ArrayFilesystem, 'cache');
+        $store->put('counter', 1, 60);
+        $disk->putResult = false;
+        $this->assertFalse($store->increment('counter'));
+        $this->assertSame(1, $store->get('counter'));
     }
 
     public function testTouchUpdatesExpiration(): void
@@ -282,14 +297,29 @@ class CacheStorageStoreTest extends TestCase
 
         $store = new StorageStore(new ArrayFilesystem, 'cache');
         $store->put('foo', 'bar', 2);
+        $store->put('null', null, 2);
 
         CarbonImmutable::setTestNow($now = $now->addSecond());
 
         $this->assertTrue($store->touch('foo', 60));
+        $this->assertTrue($store->touch('null', 60));
 
         CarbonImmutable::setTestNow($now->addSecond());
 
         $this->assertSame('bar', $store->get('foo'));
+        $this->assertFalse($store->increment('null'));
+    }
+
+    public function testTouchReturnsFalseWhenTheDiskThrowsForAMissingFile(): void
+    {
+        $store = new StorageStore(new class extends ArrayFilesystem {
+            public function get(string $path): ?string
+            {
+                throw new RuntimeException('File not found.');
+            }
+        });
+
+        $this->assertFalse($store->touch('missing', 60));
     }
 
     public function testForgetReportsDeletionFailureAndLeavesOtherFilesAlone(): void

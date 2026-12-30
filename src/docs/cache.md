@@ -199,6 +199,10 @@ The `storage` cache driver allows you to store cached values on any of your appl
 
 Reserve the directory named by the prefix’s `xxh128` hash under `path`. Each prefix, including the empty string, has its own directory. Clearing the store deletes only that directory, even when `path` is the disk root.
 
+Disk writes are separate from reads. Use Redis for atomic adds and counters. When a read returns no data, timed `add()` and counters check that the file is absent before creating it. This costs one extra request on S3 and prevents overwriting an unreadable file.
+
+On general purpose S3 buckets, this check needs [`s3:ListBucket`](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html). Without it, S3 returns 403 for a missing file and the operation throws.
+
 <a name="swoole-table-cache"></a>
 ### Swoole Table Cache
 

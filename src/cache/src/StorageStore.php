@@ -12,7 +12,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\InteractsWithTime;
 
 use function hash;
-use function is_null;
 use function ltrim;
 use function serialize;
 use function sprintf;
@@ -83,7 +82,28 @@ class StorageStore implements Store
      */
     public function get(string $key): mixed
     {
-        return $this->getPayload($key)['data'] ?? null;
+        $payload = $this->readPayload($this->path($key));
+        if ($payload === null) {
+            return null;
+        }
+
+        if ($payload['expiresAt'] <= $this->currentTime()) {
+            $this->forget($key);
+
+            return null;
+        }
+
+        try {
+            return $this->unserialize(substr($payload['contents'], 10));
+        } catch (Exception $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            $this->forget($key);
+
+            return null;
+        }
     }
 
     /**
@@ -99,38 +119,46 @@ class StorageStore implements Store
      */
     public function add(string $key, mixed $value, int $seconds): bool
     {
-        if (! is_null($this->get($key))) {
-            return false;
-        }
+        $path = $this->path($key);
+        $payload = $this->readPayload($path);
+        $available = $payload === null
+            ? ! $this->disk->fileExists($path)
+            : $payload['expiresAt'] <= $this->currentTime();
 
-        return $this->put($key, $value, $seconds);
+        return $available && $this->put($key, $value, $seconds);
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
-        $raw = $this->getPayload($key);
-        $expiresAt = $raw['expiresAt'] ?? null;
+        $path = $this->path($key);
+        $payload = $this->readPayload($path);
+        if ($payload === null && $this->disk->fileExists($path)) {
+            return false;
+        }
 
-        return tap(((int) $raw['data']) + $value, function (int $newValue) use ($key, $raw, $expiresAt): void {
-            if ($expiresAt === null) {
-                $this->put($key, $newValue, $raw['time'] ?? 0);
+        if ($payload === null || $payload['expiresAt'] <= $this->currentTime()) {
+            return $this->forever($key, $value) ? $value : false;
+        }
 
-                return;
-            }
+        $current = unserialize(substr($payload['contents'], 10), ['allowed_classes' => false]);
+        $newValue = Counter::increment($current, $value);
 
-            $this->putWithExpiresAt($key, $newValue, $expiresAt);
-        });
+        if ($newValue === false) {
+            return false;
+        }
+
+        return $this->putWithExpiresAt($key, $newValue, $payload['expiresAt']) ? $newValue : false;
     }
 
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -146,13 +174,15 @@ class StorageStore implements Store
      */
     public function touch(string $key, int $seconds): bool
     {
-        $payload = $this->getPayload($key);
-
-        if (is_null($payload['data'])) {
+        $path = $this->path($key);
+        $payload = $this->readPayload($path);
+        if ($payload === null || $payload['expiresAt'] <= $this->currentTime()) {
             return false;
         }
 
-        return $this->put($key, $payload['data'], $seconds);
+        $header = $this->expiresAtHeader($this->expiration($seconds));
+
+        return $this->disk->put($path, $header . substr($payload['contents'], 10)) !== false;
     }
 
     /**
@@ -183,51 +213,26 @@ class StorageStore implements Store
     }
 
     /**
-     * Retrieve an item and expiry time from the cache by key.
+     * A failed read looks like a miss. Check fileExists() before creating a new entry.
      *
-     * @return array{data: mixed, time: ?int, expiresAt: ?int}
+     * @return null|array{expiresAt: int, contents: string}
      */
-    protected function getPayload(string $key): array
+    private function readPayload(string $path): ?array
     {
-        $path = $this->path($key);
-
         try {
-            if (is_null($contents = $this->disk->get($path))) {
-                return $this->emptyPayload();
-            }
-
-            $expiresAt = (int) substr($contents, 0, 10);
+            $contents = $this->disk->get($path);
         } catch (Exception $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
-            return $this->emptyPayload();
-        }
-        $currentTime = $this->currentTime();
-
-        if ($currentTime >= $expiresAt) {
-            $this->forget($key);
-
-            return $this->emptyPayload();
+            return null;
         }
 
-        try {
-            $data = $this->unserialize(substr($contents, 10));
-        } catch (Exception $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            $this->forget($key);
-
-            return $this->emptyPayload();
-        }
-
-        // Subclasses receive the remaining duration. Internal rewrites use the exact deadline.
-        $time = $expiresAt - $currentTime;
-
-        return ['data' => $data, 'time' => $time, 'expiresAt' => $expiresAt];
+        return $contents === null ? null : [
+            'expiresAt' => (int) substr($contents, 0, 10),
+            'contents' => $contents,
+        ];
     }
 
     /**
@@ -244,16 +249,6 @@ class StorageStore implements Store
         }
 
         return unserialize($value);
-    }
-
-    /**
-     * Get a default empty payload for the cache.
-     *
-     * @return array{data: mixed, time: ?int, expiresAt: ?int}
-     */
-    protected function emptyPayload(): array
-    {
-        return ['data' => null, 'time' => null, 'expiresAt' => null];
     }
 
     /**
