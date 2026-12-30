@@ -8,6 +8,8 @@ use Hypervel\Ai\Ai;
 use Hypervel\Ai\Events\EmbeddingsFailed;
 use Hypervel\Ai\Events\EmbeddingsGenerated;
 use Hypervel\Ai\Events\GeneratingEmbeddings;
+use Hypervel\Ai\Exceptions\AiException;
+use Hypervel\Ai\Exceptions\EmbeddingsCountMismatchException;
 use Hypervel\Ai\Files\Audio;
 use Hypervel\Ai\Files\Document;
 use Hypervel\Ai\Files\Image;
@@ -18,6 +20,11 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
+use function array_is_list;
+use function count;
+use function is_array;
+use function is_float;
+use function is_int;
 use function is_string;
 
 trait GeneratesEmbeddings
@@ -40,7 +47,8 @@ trait GeneratesEmbeddings
         $invocationId = (string) Str::uuid7();
         $prompt = new EmbeddingsPrompt($inputs, $dimensions, $this, $model, $timeout, $providerOptions);
 
-        if (Ai::embeddingsAreFaked()) {
+        $faked = Ai::embeddingsAreFaked();
+        if ($faked) {
             Ai::recordEmbeddingsGeneration($prompt);
         } else {
             $this->validateEmbeddingInputs($inputs, $model);
@@ -55,27 +63,51 @@ trait GeneratesEmbeddings
             ));
         }
 
-        return tap($this->dispatchingFailure(
-            fn () => $this->embeddingGateway()->generateEmbeddings(
-                $this,
-                $model,
-                $inputs,
-                $dimensions,
-                $timeout,
-                $providerOptions,
-            ),
-            fn (Throwable $exception) => new EmbeddingsFailed($invocationId, $this, $model, $prompt, $exception),
-        ), function (EmbeddingsResponse $response) use ($invocationId, $model, $prompt): void {
-            if ($this->events->hasListeners(EmbeddingsGenerated::class)) {
-                $this->events->dispatch(new EmbeddingsGenerated(
-                    $invocationId,
+        $response = $this->dispatchingFailure(
+            function () use ($prompt, $faked): EmbeddingsResponse {
+                $response = $this->embeddingGateway()->generateEmbeddings(
                     $this,
-                    $model,
-                    $prompt,
-                    $response,
-                ));
+                    $prompt->model,
+                    $prompt->inputs,
+                    $prompt->dimensions,
+                    $prompt->timeout,
+                    $prompt->providerOptions,
+                );
+
+                if (! $faked) {
+                    $this->validateEmbeddingVectors($response->embeddings, count($prompt->inputs));
+                }
+
+                return $response;
+            },
+            fn (Throwable $exception) => new EmbeddingsFailed($invocationId, $this, $model, $prompt, $exception),
+        );
+
+        if ($this->events->hasListeners(EmbeddingsGenerated::class)) {
+            $this->events->dispatch(new EmbeddingsGenerated($invocationId, $this, $model, $prompt, $response));
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param array<array-key, mixed> $vectors
+     */
+    private function validateEmbeddingVectors(array $vectors, int $expected): void
+    {
+        if (count($vectors) !== $expected) {
+            throw new EmbeddingsCountMismatchException($expected, count($vectors));
+        }
+
+        if (! array_is_list($vectors)) {
+            throw new AiException('The provider must return embeddings in input order.');
+        }
+
+        foreach ($vectors as $vector) {
+            if (! is_array($vector) || ! array_is_list($vector) || $vector === [] || (! is_float($vector[0]) && ! is_int($vector[0]))) {
+                throw new AiException('Invalid embedding. Request one non-empty numeric vector per input.');
             }
-        });
+        }
     }
 
     /**

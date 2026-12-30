@@ -122,13 +122,13 @@ class EmbeddingsTest extends TestCase
 
         Ai::instance('openrouter')->embeddings(
             inputs: ['Hello'],
-            providerOptions: ['encoding_format' => 'base64'],
+            providerOptions: ['encoding_format' => 'float'],
         );
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
 
-            return $body['encoding_format'] === 'base64'
+            return $body['encoding_format'] === 'float'
                 && $body['input'] === ['Hello'];
         });
     }

@@ -108,11 +108,23 @@ class EmbeddingsCacheTest extends TestCase
     public function testConfiguredLifetimeIsCheckedBeforeServingACacheHit(): void
     {
         config(['ai.caching.embeddings.cache' => true, 'ai.caching.embeddings.seconds' => 0]);
-        Embeddings::for(['Hello'])->cache(60)->generate();
+        Embeddings::for(['Hello'])->cache(60)->cache(individually: true)->generate();
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('ai.caching.embeddings.seconds');
         Embeddings::for(['Hello'])->generate();
+    }
+
+    public function testCacheModeAndLifetimeCanBeSetIndependentlyAndReset(): void
+    {
+        config(['ai.caching.embeddings.individually' => true, 'ai.caching.embeddings.seconds' => 10]);
+        $request = Embeddings::for(['a', 'a'])->cache(individually: false)->cache(60);
+        $this->assertSame(2, $request->generate()->usage->inputTokens);
+
+        $request->cache(0)->cache();
+        $this->assertSame(1, $request->generate()->usage->inputTokens);
+        $this->travel(11)->seconds();
+        $this->assertSame(1, $request->generate()->usage->inputTokens);
     }
 
     public function testZeroCacheSecondsBypassesAnExistingCachedEntry(): void

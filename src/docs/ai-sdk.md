@@ -3197,6 +3197,8 @@ $response = Embeddings::for([
 $response->embeddings; // [[0.123, 0.456, ...], [0.789, 0.012, ...]]
 ```
 
+Request one numeric vector per input. The SDK rejects missing vectors, base64 strings and multi-format maps before caching the response.
+
 Pass a positive size to `dimensions()` or `toEmbeddings(dimensions: ...)`. Omit it to use the provider default. Ollama and OpenAI-compatible endpoints use the model's native size when no default is configured.
 
 ```php
@@ -3340,7 +3342,7 @@ Embedding generation can be cached to avoid redundant API calls for identical in
 ],
 ```
 
-The default lifetime is 30 days. Set `ai.caching.embeddings.seconds` to a positive number of seconds. Use `cache(0)` to bypass reads and writes for a request. Keys include the provider's name, credentials, configuration, model, dimensions, provider options and input content. Different accounts and endpoints have separate entries.
+The default lifetime is 30 days. Set `ai.caching.embeddings.seconds` to a positive number of seconds. Repeated `cache()` calls preserve omitted settings. Use `cache(0)` to disable caching and reset both lifetime and mode for the request. Keys include the provider's name, credentials, configuration, model, dimensions, provider options and input content. Different accounts and endpoints have separate entries.
 
 Headers in the provider's configuration are included in the cache key. Headers passed to `withHeaders` apply only to the request and do not change the key. If a header selects an account, include it in the provider's configuration, including when using on-demand providers or a provider configuration resolver. Alternatively, use an application cache scope that separates those accounts.
 

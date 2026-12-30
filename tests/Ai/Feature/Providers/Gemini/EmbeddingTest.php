@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Ai\Feature\Providers\Gemini;
 
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Ai\Embeddings;
+use Hypervel\Ai\Exceptions\EmbeddingsCountMismatchException;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
 use Hypervel\Ai\Files\Audio;
@@ -202,7 +203,7 @@ class EmbeddingTest extends TestCase
     public function testTextMixedWithMediaInputsIsSentInASingleBatchRequest(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse([[0.1], [0.2]]),
         ]);
 
         Embeddings::for([
@@ -326,7 +327,7 @@ class EmbeddingTest extends TestCase
             && data_get($request->data(), 'requests.0.content.parts.0.fileData.fileUri') === 'https://www.youtube.com/watch?v=demo');
     }
 
-    public function testMissingEmbeddingsKeyInResponseReturnsEmptyArray(): void
+    public function testMissingEmbeddingsKeyFailsGeneration(): void
     {
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::response([
@@ -334,9 +335,8 @@ class EmbeddingTest extends TestCase
             ]),
         ]);
 
-        $response = Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
-
-        $this->assertSame([], $response->embeddings);
+        $this->expectException(EmbeddingsCountMismatchException::class);
+        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testMissingUsageMetadataInResponseReturnsZeroTokens(): void
@@ -402,7 +402,7 @@ class EmbeddingTest extends TestCase
     public function testEmbeddingsRequestMergesProviderOptionsIntoEachPerInputRequest(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse([[0.1], [0.2]]),
         ]);
 
         Embeddings::for(['Hello', 'World'])

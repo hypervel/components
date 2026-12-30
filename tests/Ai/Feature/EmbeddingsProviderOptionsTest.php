@@ -125,7 +125,7 @@ class EmbeddingsProviderOptionsTest extends TestCase
 
                 return $provider->driver() === 'cohere'
                     ? ['input_type' => 'search_query']
-                    : ['encoding_format' => 'base64'];
+                    : ['encoding_format' => 'float'];
             })
             ->generate(provider: 'cohere', model: 'embed-v4.0');
 

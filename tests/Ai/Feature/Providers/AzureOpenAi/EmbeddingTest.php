@@ -179,13 +179,13 @@ class EmbeddingTest extends TestCase
         Http::fake(['*' => $this->fakeAzureEmbeddingsResponse()]);
 
         Embeddings::for(['Hello'])
-            ->withProviderOptions(['encoding_format' => 'base64', 'user' => 'tester'])
+            ->withProviderOptions(['encoding_format' => 'float', 'user' => 'tester'])
             ->generate(provider: 'azure', model: 'text-embedding-3-small');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
 
-            return $body['encoding_format'] === 'base64'
+            return $body['encoding_format'] === 'float'
                 && $body['user'] === 'tester'
                 && $body['model'] === 'text-embedding-3-small';
         });

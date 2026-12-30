@@ -134,7 +134,7 @@ class PendingEmbeddingsGeneration
         }
 
         $this->shouldCache = true;
-        $this->cacheSeconds = $seconds;
+        $this->cacheSeconds = $seconds ?? $this->cacheSeconds;
         $this->cacheIndividually = $individually ?? $this->cacheIndividually;
 
         return $this;

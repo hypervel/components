@@ -6,12 +6,16 @@ namespace Hypervel\Tests\Ai\Feature\Providers\OpenAi;
 
 use GuzzleHttp\Promise\PromiseInterface;
 use Hypervel\Ai\Embeddings;
+use Hypervel\Ai\Events\EmbeddingsFailed;
+use Hypervel\Ai\Events\EmbeddingsGenerated;
+use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Ai\Exceptions\ProviderOverloadedException;
 use Hypervel\Ai\Exceptions\RateLimitedException;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
+use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
@@ -54,6 +58,27 @@ class EmbeddingTest extends TestCase
         $this->assertSame(10, $response->usage->inputTokens);
         $this->assertSame('openai', $response->meta->provider);
         $this->assertSame('text-embedding-3-small', $response->meta->model);
+    }
+
+    public function testEncodedVectorFailsBeforeSuccessEventAndCacheWrite(): void
+    {
+        config(['ai.caching.embeddings.store' => 'array']);
+        Event::fake([EmbeddingsFailed::class, EmbeddingsGenerated::class]);
+        Http::fakeSequence()
+            ->push(['data' => [['embedding' => 'AACAPw==']]])
+            ->push(['data' => [['embedding' => [1.0]]]]);
+
+        $request = Embeddings::for(['Hello'])->cache();
+        try {
+            $request->generate('openai');
+            $this->fail('An encoded string cannot be used as an embedding vector.');
+        } catch (AiException $exception) {
+            $this->assertStringContainsString('numeric', $exception->getMessage());
+        }
+
+        Event::assertDispatchedTimes(EmbeddingsFailed::class, 1);
+        Event::assertNotDispatched(EmbeddingsGenerated::class);
+        $this->assertEquals([1.0], $request->generate('openai')->first());
     }
 
     public function testEmbeddingsExposeTheRawHttpResponse(): void
@@ -136,13 +161,13 @@ class EmbeddingTest extends TestCase
         Http::fake(['*' => $this->fakeOpenAiEmbeddingResponse()]);
 
         Embeddings::for(['Hello'])
-            ->withProviderOptions(['encoding_format' => 'base64', 'user' => 'tester'])
+            ->withProviderOptions(['encoding_format' => 'float', 'user' => 'tester'])
             ->generate(provider: 'openai', model: 'text-embedding-3-small');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
 
-            return $body['encoding_format'] === 'base64'
+            return $body['encoding_format'] === 'float'
                 && $body['user'] === 'tester'
                 && $body['model'] === 'text-embedding-3-small';
         });

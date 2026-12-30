@@ -35,10 +35,12 @@ use Hypervel\Support\Arr;
 use InvalidArgumentException;
 
 use function array_filter;
+use function array_is_list;
 use function array_map;
 use function array_merge;
 use function count;
 use function is_array;
+use function is_numeric;
 
 class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, TranscriptionGateway
 {
@@ -109,11 +111,20 @@ class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, Tran
     protected function parseEmbeddings(array $data, int $expectedCount): array
     {
         return array_map(static function (mixed $embedding): array {
-            if (! is_array($embedding) || $embedding === [] || array_filter($embedding, 'is_numeric') !== $embedding) {
+            if (! is_array($embedding) || ! array_is_list($embedding) || $embedding === []) {
                 throw new AiException('OpenAI-compatible Error: [invalid_response] The response contained an invalid embedding vector.');
             }
 
-            return array_map(floatval(...), $embedding);
+            $values = [];
+            foreach ($embedding as $value) {
+                if (! is_numeric($value)) {
+                    throw new AiException('OpenAI-compatible Error: [invalid_response] The response contained an invalid embedding vector.');
+                }
+
+                $values[] = (float) $value;
+            }
+
+            return $values;
         }, $this->parseIndexedEmbeddings($data['data'] ?? [], $expectedCount, 'OpenAI-compatible'));
     }
 
