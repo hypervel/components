@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Constraints;
 
 use PHPUnit\Framework\Constraint\Constraint;
-use ReflectionClass;
 
-use function html_entity_decode;
-use function mb_strlen;
-use function mb_strpos;
 use function sprintf;
+use function strlen;
+use function strpos;
 
 class SeeInOrder extends Constraint
 {
@@ -34,31 +32,22 @@ class SeeInOrder extends Constraint
      *
      * @param array<int, string> $values
      */
-    public function matches($values): bool
+    public function matches(mixed $values): bool
     {
-        $decodedContent = html_entity_decode($this->content, ENT_QUOTES, 'UTF-8');
-
         $position = 0;
 
         foreach ($values as $value) {
-            if ($value === '') {
-                continue;
-            }
-
-            $decodedValue = html_entity_decode($value, ENT_QUOTES, 'UTF-8');
-
-            $valuePosition = mb_strpos($decodedContent, $decodedValue, $position);
-
-            if ($valuePosition === false || $valuePosition < $position) {
+            $valuePosition = strpos($this->content, $value, $position);
+            if ($value === '' || $valuePosition === false) {
                 $this->failedValue = $value;
 
                 return false;
             }
 
-            $position = $valuePosition + mb_strlen($decodedValue);
+            $position = $valuePosition + strlen($value);
         }
 
-        return true;
+        return $values !== [];
     }
 
     /**
@@ -66,8 +55,12 @@ class SeeInOrder extends Constraint
      *
      * @param array<int, string> $values
      */
-    public function failureDescription($values): string
+    public function failureDescription(mixed $values): string
     {
+        if ($values === [] || $this->failedValue === '') {
+            return 'the expected sequence contains at least one substring and no empty strings';
+        }
+
         return sprintf(
             '\'%s\' contains "%s" in specified order',
             $this->content,
@@ -80,6 +73,6 @@ class SeeInOrder extends Constraint
      */
     public function toString(): string
     {
-        return (new ReflectionClass($this))->name;
+        return static::class;
     }
 }

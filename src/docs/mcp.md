@@ -2770,7 +2770,7 @@ $response
     ]);
 ```
 
-Paths support "dot" notation. The `assertStructuredContentPath` method also accepts a closure to determine if the value passes a given truth test:
+Use dot notation for nested paths. A literal key matching the rest of the path takes precedence at each level. Missing paths fail even when you expect `null`. A wildcard selects values for path checks. Array and object checks require at least one match and check the original JSON type on every branch.
 
 ```php
 $response->assertStructuredContentPath('data.0.temperature', fn (int $temperature): bool => $temperature > 70);
@@ -2783,16 +2783,16 @@ The following structured content assertions are available:
 | Method | Description |
 | --- | --- |
 | `assertExactStructuredContent($data)` | Assert that the structured content matches the given array exactly. |
-| `assertSimilarStructuredContent($data)` | Assert that the structured content matches the given array, ignoring order. |
+| `assertSimilarStructuredContent($data)` | Match the whole document, ignoring list order at every depth and preserving duplicates. |
 | `assertStructuredContentCount($count, $key = null)` | Assert the number of items, optionally at a given key. |
 | `assertStructuredContentPath($path, $expect)` | Assert the value at a given path. |
 | `assertStructuredContentPaths($paths)` | Assert multiple path / value pairs. |
-| `assertStructuredContentPathCanonicalizing($path, $expect)` | Assert the values at a given path, ignoring order. |
+| `assertStructuredContentPathCanonicalizing($path, $expect)` | Ignore order only in the selected list. |
 | `assertStructuredContentPathsCanonicalizing($paths)` | Assert multiple path / value pairs, ignoring order. |
-| `assertStructuredContentFragment($data)` | Assert that each key/value pair appears somewhere in the structured content. |
+| `assertStructuredContentFragment($data)` | Require all fields on one object. Nested values must match exactly. |
 | `assertStructuredContentFragments($data)` | Assert that each given fragment appears in the structured content. |
-| `assertStructuredContentMissing($data)` | Assert that a fragment does not appear in the structured content. |
-| `assertStructuredContentMissingExact($data)` | Assert that an exact fragment does not appear in the structured content. |
+| `assertStructuredContentMissing($data)` | Reject each field and value pair independently. |
+| `assertStructuredContentMissingExact($data)` | Reject an object containing all the given pairs together. |
 | `assertStructuredContentMissingPath($path)` | Assert that a path does not exist. |
 | `assertStructuredContentMissingPaths($paths)` | Assert that multiple paths do not exist. |
 | `assertStructuredContentStructure($structure)` | Assert that the given keys exist, allowing additional keys. |

@@ -26,8 +26,7 @@ class HistoryTest extends TestCase
         ]);
 
         $response->assertSuccessful();
-        $response->assertJsonMissing(['encryptHistory' => true]);
-        $response->assertJsonMissing(['clearHistory' => true]);
+        $response->assertJsonMissingPaths(['encryptHistory', 'clearHistory']);
     }
 
     public function testTheHistoryCanBeEncrypted(): void
@@ -117,7 +116,7 @@ class HistoryTest extends TestCase
         ]);
 
         $response->assertSuccessful();
-        $response->assertJsonMissing(['encryptHistory' => true]);
+        $response->assertJsonMissingPath('encryptHistory');
     }
 
     public function testTheHistoryCanBeCleared(): void
@@ -172,9 +171,7 @@ class HistoryTest extends TestCase
         ]);
 
         $response->assertSuccessful();
-        $response->assertJsonMissing([
-            'preserveFragment' => true,
-        ]);
+        $response->assertJsonMissingPath('preserveFragment');
     }
 
     public function testTheFragmentCanBePreservedViaInertiaFacade(): void

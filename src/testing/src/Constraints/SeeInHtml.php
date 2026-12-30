@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Hypervel\Testing\Constraints;
 
 use PHPUnit\Framework\Constraint\Constraint;
-use ReflectionClass;
 
 use function html_entity_decode;
-use function mb_strlen;
-use function mb_strpos;
 use function preg_replace;
 use function sprintf;
 use function strip_tags;
+use function strlen;
+use function strpos;
 use function trim;
 
 class SeeInHtml extends Constraint
@@ -37,17 +36,17 @@ class SeeInHtml extends Constraint
      *
      * @param array<int, string> $values
      */
-    public function matches($values): bool
+    public function matches(mixed $values): bool
     {
+        if ($values === []) {
+            return false;
+        }
+
         $normalizedContent = $this->normalize($this->content);
 
         $position = 0;
 
         foreach ($values as $value) {
-            if ($value === '') {
-                continue;
-            }
-
             $normalizedValue = $this->normalize($value);
 
             if ($normalizedValue === '') {
@@ -56,7 +55,7 @@ class SeeInHtml extends Constraint
                 return false;
             }
 
-            $valuePosition = mb_strpos($normalizedContent, $normalizedValue, $position);
+            $valuePosition = strpos($normalizedContent, $normalizedValue, $position);
 
             if ($this->negate) {
                 if ($valuePosition !== false) {
@@ -68,14 +67,14 @@ class SeeInHtml extends Constraint
                 continue;
             }
 
-            if ($valuePosition === false || $valuePosition < $position) {
+            if ($valuePosition === false) {
                 $this->failedValue = $value;
 
                 return false;
             }
 
             if ($this->ordered) {
-                $position = $valuePosition + mb_strlen($normalizedValue);
+                $position = $valuePosition + strlen($normalizedValue);
             }
         }
 
@@ -87,8 +86,12 @@ class SeeInHtml extends Constraint
      *
      * @param array<int, string> $values
      */
-    public function failureDescription($values): string
+    public function failureDescription(mixed $values): string
     {
+        if ($values === []) {
+            return 'at least one text expectation was supplied';
+        }
+
         if ($this->normalize((string) $this->failedValue) === '') {
             return sprintf(
                 'the expected value "%s" contains visible text',
@@ -135,6 +138,6 @@ class SeeInHtml extends Constraint
      */
     public function toString(): string
     {
-        return (new ReflectionClass($this))->name;
+        return static::class;
     }
 }

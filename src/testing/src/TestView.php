@@ -83,13 +83,7 @@ class TestView implements Stringable
      */
     public function assertSee(array|string $value, bool $escape = true): static
     {
-        $value = Arr::wrap($value);
-
-        $values = $escape ? array_map(e(...), $value) : $value;
-
-        foreach ($values as $value) {
-            PHPUnit::assertStringContainsString((string) $value, $this->rendered);
-        }
+        PHPUnit::assertSubstrings($this->rendered, $value, $escape);
 
         return $this;
     }
@@ -171,13 +165,7 @@ class TestView implements Stringable
      */
     public function assertDontSee(array|string $value, bool $escape = true): static
     {
-        $value = Arr::wrap($value);
-
-        $values = $escape ? array_map(e(...), $value) : $value;
-
-        foreach ($values as $value) {
-            PHPUnit::assertStringNotContainsString((string) $value, $this->rendered);
-        }
+        PHPUnit::assertSubstrings($this->rendered, $value, $escape, negate: true);
 
         return $this;
     }

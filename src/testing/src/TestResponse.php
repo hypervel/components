@@ -41,8 +41,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 use function array_any;
+use function array_diff_key;
 use function array_filter;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function count;
 use function date_default_timezone_get;
@@ -51,7 +53,6 @@ use function func_num_args;
 use function implode;
 use function in_array;
 use function is_array;
-use function is_bool;
 use function is_int;
 use function is_null;
 use function is_object;
@@ -61,7 +62,9 @@ use function ksort;
 use function ob_end_clean;
 use function ob_get_level;
 use function ob_start;
+use function preg_match;
 use function rawurldecode;
+use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -287,10 +290,10 @@ class TestResponse implements ArrayAccess
     /**
      * Assert whether the response is redirecting back to the previous location with the given errors in the session.
      *
-     * @param array<array-key, mixed>|string $keys
+     * @param array<array-key, string>|string $keys
      * @return $this
      */
-    public function assertRedirectBackWithErrors(array|string $keys = [], mixed $format = null, string $errorBag = 'default'): static
+    public function assertRedirectBackWithErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
     {
         $this->assertRedirectBack();
 
@@ -712,13 +715,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertSee(array|string $value, bool $escape = true): static
     {
-        $value = Arr::wrap($value);
-
-        $values = $escape ? array_map(e(...), $value) : $value;
-
-        foreach ($values as $value) {
-            PHPUnit::withResponse($this)->assertStringContainsString((string) $value, $this->getContent());
-        }
+        PHPUnit::withResponse($this)->assertSubstrings($this->getContent(), $value, $escape);
 
         return $this;
     }
@@ -800,13 +797,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertDontSee(array|string $value, bool $escape = true): static
     {
-        $value = Arr::wrap($value);
-
-        $values = $escape ? array_map(e(...), $value) : $value;
-
-        foreach ($values as $value) {
-            PHPUnit::withResponse($this)->assertStringNotContainsString((string) $value, $this->getContent());
-        }
+        PHPUnit::withResponse($this)->assertSubstrings($this->getContent(), $value, $escape, negate: true);
 
         return $this;
     }
@@ -845,12 +836,16 @@ class TestResponse implements ArrayAccess
      * @param array<array-key, mixed>|callable $value
      * @return $this
      */
-    public function assertJson(array|callable $value, bool $strict = false): static
+    public function assertJson(array|callable $value): static
     {
-        $json = $this->decodeResponseJson();
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('assertJson() always compares values strictly.');
+        }
+
+        $json = $this->assertableJson();
 
         if (is_array($value)) {
-            $json->assertSubset($value, $strict);
+            $json->assertSubset($value);
         } else {
             $assert = AssertableJson::fromAssertableJsonString($json);
 
@@ -871,7 +866,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonPath(string $path, mixed $expect): static
     {
-        $this->decodeResponseJson()->assertPath($path, $expect);
+        $this->assertableJson()->assertPath($path, $expect);
 
         return $this;
     }
@@ -884,6 +879,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonPaths(array $paths): static
     {
+        PHPUnit::assertNotEmpty($paths, 'Provide at least one JSON path.');
+
         foreach ($paths as $path => $expected) {
             $this->assertJsonPath($path, $expected);
         }
@@ -899,6 +896,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonPathsCanonicalizing(array $paths): static
     {
+        PHPUnit::assertNotEmpty($paths, 'Provide at least one JSON path.');
+
         foreach ($paths as $path => $expected) {
             $this->assertJsonPathCanonicalizing($path, $expected);
         }
@@ -914,7 +913,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonPathCanonicalizing(string $path, array $expect): static
     {
-        $this->decodeResponseJson()->assertPathCanonicalizing($path, $expect);
+        $this->assertableJson()->assertPathCanonicalizing($path, $expect);
 
         return $this;
     }
@@ -927,7 +926,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertExactJson(array $data): static
     {
-        $this->decodeResponseJson()->assertExact($data);
+        $this->assertableJson()->assertExact($data);
 
         return $this;
     }
@@ -940,7 +939,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertSimilarJson(array $data): static
     {
-        $this->decodeResponseJson()->assertSimilar($data);
+        $this->assertableJson()->assertSimilar($data);
 
         return $this;
     }
@@ -953,6 +952,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonFragments(array $data): static
     {
+        PHPUnit::assertNotEmpty($data, 'Provide at least one JSON fragment.');
+
         foreach ($data as $fragment) {
             $this->assertJsonFragment($fragment);
         }
@@ -968,7 +969,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonFragment(array $data): static
     {
-        $this->decodeResponseJson()->assertFragment($data);
+        $this->assertableJson()->assertFragment($data);
 
         return $this;
     }
@@ -979,9 +980,13 @@ class TestResponse implements ArrayAccess
      * @param array<array-key, mixed> $data
      * @return $this
      */
-    public function assertJsonMissing(array $data, bool $exact = false): static
+    public function assertJsonMissing(array $data): static
     {
-        $this->decodeResponseJson()->assertMissing($data, $exact);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Use assertJsonMissingExact() to reject a complete fragment.');
+        }
+
+        $this->assertableJson()->assertMissing($data);
 
         return $this;
     }
@@ -994,7 +999,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonMissingExact(array $data): static
     {
-        $this->decodeResponseJson()->assertMissingExact($data);
+        $this->assertableJson()->assertMissingExact($data);
 
         return $this;
     }
@@ -1006,7 +1011,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonMissingPath(string $path): static
     {
-        $this->decodeResponseJson()->assertMissingPath($path);
+        $this->assertableJson()->assertMissingPath($path);
 
         return $this;
     }
@@ -1019,6 +1024,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonMissingPaths(array $paths): static
     {
+        PHPUnit::assertNotEmpty($paths, 'Provide at least one JSON path.');
+
         foreach ($paths as $path) {
             $this->assertJsonMissingPath($path);
         }
@@ -1027,29 +1034,31 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert that the response has a given JSON structure.
-     *
-     * @param null|array<array-key, mixed> $structure
-     * @param null|array<array-key, mixed> $responseData
+     * @param array<array-key, mixed> $structure
      * @return $this
      */
-    public function assertJsonStructure(?array $structure = null, ?array $responseData = null): static
+    public function assertJsonStructure(array $structure): static
     {
-        $this->decodeResponseJson()->assertStructure($structure, $responseData);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError("Nest child keys in the structure, for example ['data' => ['id']].");
+        }
+
+        $this->assertableJson()->assertStructure($structure);
 
         return $this;
     }
 
     /**
-     * Assert that the response has the exact JSON structure.
-     *
-     * @param null|array<array-key, mixed> $structure
-     * @param null|array<array-key, mixed> $responseData
+     * @param array<array-key, mixed> $structure
      * @return $this
      */
-    public function assertExactJsonStructure(?array $structure = null, ?array $responseData = null): static
+    public function assertExactJsonStructure(array $structure): static
     {
-        $this->decodeResponseJson()->assertStructure($structure, $responseData, true);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError("Nest child keys in the structure, for example ['data' => ['id']].");
+        }
+
+        $this->assertableJson()->assertStructure($structure, exact: true);
 
         return $this;
     }
@@ -1061,7 +1070,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonCount(int $count, ?string $key = null): static
     {
-        $this->decodeResponseJson()->assertCount($count, $key);
+        $this->assertableJson()->assertCount($count, $key);
 
         return $this;
     }
@@ -1069,77 +1078,23 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given JSON validation errors.
      *
-     * @param null|array<array-key, mixed>|string $errors
+     * @param array<array-key, mixed>|string $errors
      * @return $this
      */
-    public function assertJsonValidationErrors(array|string|null $errors, string $responseKey = 'errors'): static
+    public function assertJsonValidationErrors(array|string $errors, string $responseKey = 'errors'): static
     {
-        $errors = Arr::wrap($errors);
-
-        PHPUnit::withResponse($this)->assertNotEmpty($errors, 'No validation errors were provided.');
-
-        $jsonErrors = Arr::get($this->json(), $responseKey) ?? [];
-
-        $errorMessage = $jsonErrors
-            ? 'Response has the following JSON validation errors:'
-                    . PHP_EOL . PHP_EOL . json_encode($jsonErrors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL
-            : 'Response does not have JSON validation errors.';
-
-        foreach ($errors as $key => $value) {
-            if (is_int($key)) {
-                $this->assertJsonValidationErrorFor($value, $responseKey);
-
-                continue;
-            }
-
-            $this->assertJsonValidationErrorFor($key, $responseKey);
-
-            foreach (Arr::wrap($value) as $expectedMessage) {
-                $errorMissing = true;
-
-                foreach (Arr::wrap($jsonErrors[$key]) as $jsonErrorMessage) {
-                    if (Str::contains($jsonErrorMessage, $expectedMessage)) {
-                        $errorMissing = false;
-
-                        break;
-                    }
-                }
-
-                if ($errorMissing) {
-                    PHPUnit::withResponse($this)->fail(
-                        "Failed to find a validation error in the response for key and message: '{$key}' => '{$expectedMessage}'" . PHP_EOL . PHP_EOL . $errorMessage
-                    );
-                }
-            }
-        }
-
-        return $this;
+        return $this->assertValidationErrors($this->jsonErrors($responseKey), Arr::wrap($errors), 'in the response');
     }
 
     /**
      * Assert that the response has the given JSON validation errors but does not have any other JSON validation errors.
      *
-     * @param null|array<array-key, mixed>|string $errors
+     * @param array<array-key, mixed>|string $errors
      * @return $this
      */
-    public function assertOnlyJsonValidationErrors(array|string|null $errors, string $responseKey = 'errors'): static
+    public function assertOnlyJsonValidationErrors(array|string $errors, string $responseKey = 'errors'): static
     {
-        $this->assertJsonValidationErrors($errors, $responseKey);
-
-        $jsonErrors = Arr::get($this->json(), $responseKey) ?? [];
-
-        $expectedErrorKeys = (new Collection($errors))
-            ->map(fn ($value, $key) => is_int($key) ? $value : $key)
-            ->all();
-
-        $unexpectedErrorKeys = Arr::except($jsonErrors, $expectedErrorKeys);
-
-        PHPUnit::withResponse($this)->assertTrue(
-            count($unexpectedErrorKeys) === 0,
-            'Response has unexpected validation errors: ' . (new Collection($unexpectedErrorKeys))->keys()->map(fn ($key) => "'{$key}'")->join(', ')
-        );
-
-        return $this;
+        return $this->assertValidationErrors($this->jsonErrors($responseKey), Arr::wrap($errors), 'in the response', only: true);
     }
 
     /**
@@ -1149,20 +1104,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonValidationErrorFor(string $key, string $responseKey = 'errors'): static
     {
-        $jsonErrors = Arr::get($this->json(), $responseKey) ?? [];
-
-        $errorMessage = $jsonErrors
-            ? 'Response has the following JSON validation errors:'
-            . PHP_EOL . PHP_EOL . json_encode($jsonErrors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL
-            : 'Response does not have JSON validation errors.';
-
-        PHPUnit::withResponse($this)->assertArrayHasKey(
-            $key,
-            $jsonErrors,
-            "Failed to find a validation error in the response for key: '{$key}'" . PHP_EOL . PHP_EOL . $errorMessage
-        );
-
-        return $this;
+        return $this->assertJsonValidationErrors([$key], $responseKey);
     }
 
     /**
@@ -1173,37 +1115,20 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonMissingValidationErrors(array|string|null $keys = null, string $responseKey = 'errors'): static
     {
-        if ($this->getContent() === '') {
-            PHPUnit::withResponse($this)->assertTrue(true);
+        $errors = $this->getContent() === '' ? [] : $this->jsonErrors($responseKey);
 
-            return $this;
+        return $this->assertNoValidationErrors($errors, Arr::wrap($keys));
+    }
+
+    /** @return array<array-key, mixed> */
+    private function jsonErrors(string $responseKey): array
+    {
+        $errors = Arr::get($this->json(), $responseKey, []);
+        if (! is_array($errors)) {
+            PHPUnit::withResponse($this)->fail("Expected a validation error map at [{$responseKey}].");
         }
 
-        $json = $this->json();
-
-        if (! Arr::has($json, $responseKey)) {
-            PHPUnit::withResponse($this)->assertTrue(true);
-
-            return $this;
-        }
-
-        $errors = Arr::get($json, $responseKey, []);
-
-        if (is_null($keys) && count($errors) > 0) {
-            PHPUnit::withResponse($this)->fail(
-                'Response has unexpected validation errors: ' . PHP_EOL . PHP_EOL
-                . json_encode($errors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            );
-        }
-
-        foreach (Arr::wrap($keys) as $key) {
-            PHPUnit::withResponse($this)->assertFalse(
-                isset($errors[$key]),
-                "Found unexpected validation error for key: '{$key}'"
-            );
-        }
-
-        return $this;
+        return $errors;
     }
 
     /**
@@ -1213,10 +1138,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonIsArray(?string $key = null): static
     {
-        // Associative decoding turns {} and {"0": ...} into PHP lists, so check the JSON's own types.
-        $data = $this->decodeResponseJson()->object($key);
-
-        PHPUnit::withResponse($this)->assertTrue(is_array($data));
+        $this->assertableJson()->assertIsArray($key);
 
         return $this;
     }
@@ -1228,10 +1150,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertJsonIsObject(?string $key = null): static
     {
-        // Associative decoding turns {} and {"0": ...} into PHP lists, so check the JSON's own types.
-        $data = $this->decodeResponseJson()->object($key);
-
-        PHPUnit::withResponse($this)->assertTrue($data instanceof stdClass);
+        $this->assertableJson()->assertIsObject($key);
 
         return $this;
     }
@@ -1241,26 +1160,23 @@ class TestResponse implements ArrayAccess
      *
      * @throws Throwable
      */
-    public function decodeResponseJson(): AssertableJsonString
+    protected function assertableJson(): AssertableJsonString
     {
         if ($this->decodedResponseJson !== null) {
             return $this->decodedResponseJson;
         }
 
         $content = $this->getContent();
-        $testJson = new AssertableJsonString($content);
-        $decodedResponse = $testJson->json();
 
-        // JSON permits only space, tab, line feed, and carriage return around a value.
-        if ($decodedResponse === null && trim($content, " \t\n\r") !== 'null') {
+        try {
+            return $this->decodedResponseJson = new AssertableJsonString($content);
+        } catch (JsonException) {
             if ($exception = $this->exception ?? null) {
                 throw $exception;
             }
 
             PHPUnit::withResponse($this)->fail('Invalid JSON was returned from the route.');
         }
-
-        return $this->decodedResponseJson = $testJson;
     }
 
     /**
@@ -1268,7 +1184,7 @@ class TestResponse implements ArrayAccess
      */
     public function json(?string $key = null): mixed
     {
-        return $this->decodeResponseJson()->json($key);
+        return $this->assertableJson()->json($key);
     }
 
     /**
@@ -1370,29 +1286,11 @@ class TestResponse implements ArrayAccess
             return $this->assertJsonMissingValidationErrors($keys, $responseKey);
         }
 
-        $errors = $this->sessionErrorBag($errorBag)->getMessages();
-
-        if (empty($errors)) {
-            PHPUnit::withResponse($this)->assertTrue(true);
-
-            return $this;
+        if ($keys === null || $keys === []) {
+            return $this->assertSessionDoesntHaveErrors(errorBag: $errorBag);
         }
 
-        if (is_null($keys) && count($errors) > 0) {
-            PHPUnit::withResponse($this)->fail(
-                'Response has unexpected validation errors: ' . PHP_EOL . PHP_EOL
-                . json_encode($errors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            );
-        }
-
-        foreach (Arr::wrap($keys) as $key) {
-            PHPUnit::withResponse($this)->assertFalse(
-                isset($errors[$key]),
-                "Found unexpected validation error for key: '{$key}'"
-            );
-        }
-
-        return $this;
+        return $this->assertNoValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($keys));
     }
 
     /**
@@ -1404,45 +1302,14 @@ class TestResponse implements ArrayAccess
     public function assertInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
         if ($this->hasJsonContentType()) {
-            return $this->assertJsonValidationErrors($errors, $responseKey);
+            return $this->assertJsonValidationErrors($errors ?? [], $responseKey);
         }
 
-        $sessionErrors = $this->sessionErrorBag($errorBag, required: $errors === null || $errors === [])->getMessages();
-
-        $errorMessage = $sessionErrors
-            ? 'Response has the following validation errors in the session:'
-                    . PHP_EOL . PHP_EOL . json_encode($sessionErrors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL
-            : 'Response does not have validation errors in the session.';
-
-        foreach (Arr::wrap($errors) as $key => $value) {
-            PHPUnit::withResponse($this)->assertArrayHasKey(
-                $resolvedKey = (is_int($key)) ? $value : $key,
-                $sessionErrors,
-                "Failed to find a validation error in session for key: '{$resolvedKey}'" . PHP_EOL . PHP_EOL . $errorMessage
-            );
-
-            foreach (Arr::wrap($value) as $message) {
-                if (! is_int($key)) {
-                    $hasError = false;
-
-                    foreach (Arr::wrap($sessionErrors[$key]) as $sessionErrorMessage) {
-                        if (Str::contains($sessionErrorMessage, $message)) {
-                            $hasError = true;
-
-                            break;
-                        }
-                    }
-
-                    if (! $hasError) {
-                        PHPUnit::withResponse($this)->fail(
-                            "Failed to find a validation error for key and message: '{$key}' => '{$message}'" . PHP_EOL . PHP_EOL . $errorMessage
-                        );
-                    }
-                }
-            }
+        if ($errors === null || $errors === []) {
+            return $this->assertSessionHasErrors(errorBag: $errorBag);
         }
 
-        return $this;
+        return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session');
     }
 
     /**
@@ -1454,21 +1321,83 @@ class TestResponse implements ArrayAccess
     public function assertOnlyInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
         if ($this->hasJsonContentType()) {
-            return $this->assertOnlyJsonValidationErrors($errors, $responseKey);
+            return $this->assertOnlyJsonValidationErrors($errors ?? [], $responseKey);
         }
 
-        $sessionErrors = $this->sessionErrorBag($errorBag, required: true)->getMessages();
+        return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session', only: true);
+    }
 
-        $expectedErrorKeys = (new Collection($errors))
-            ->map(fn ($value, $key) => is_int($key) ? $value : $key)
-            ->all();
+    /**
+     * @param array<array-key, mixed> $actual
+     * @param array<array-key, mixed> $expected
+     * @return $this
+     */
+    private function assertValidationErrors(array $actual, array $expected, string $location, bool $only = false): static
+    {
+        $assert = PHPUnit::withResponse($this);
+        $assert->assertNotEmpty($expected, 'No validation errors were provided.');
 
-        $unexpectedErrorKeys = Arr::except($sessionErrors, $expectedErrorKeys);
+        $fields = [];
+        foreach ($expected as $key => $value) {
+            $field = is_int($key) ? $value : $key;
+            if (! is_string($field)) {
+                $assert->fail('List field names or provide message fragments keyed by field name.');
+            }
 
-        PHPUnit::withResponse($this)->assertTrue(
-            count($unexpectedErrorKeys) === 0,
-            'Response has unexpected validation errors: ' . (new Collection($unexpectedErrorKeys))->keys()->map(fn ($key) => "'{$key}'")->join(', ')
-        );
+            $assert->assertArrayHasKey($field, $actual, "Failed to find a validation error {$location} for key: '{$field}'");
+            if ($only) {
+                $fields[$field] = true;
+            }
+            if (is_int($key)) {
+                continue;
+            }
+
+            $messages = Arr::wrap($actual[$field]);
+            foreach ($messages as $message) {
+                if (! is_string($message)) {
+                    $assert->fail("Expected a string validation error for [{$field}].");
+                }
+            }
+
+            $fragments = Arr::wrap($value);
+            $assert->assertNotEmpty($fragments, "Provide validation message fragments for [{$field}].");
+            foreach ($fragments as $fragment) {
+                if (! is_string($fragment) || $fragment === '') {
+                    $assert->fail("Provide nonempty validation message fragments for [{$field}].");
+                }
+
+                $assert->assertTrue(
+                    array_any($messages, static fn (string $message): bool => str_contains($message, $fragment)),
+                    "Failed to find a validation error for key and message: '{$field}' => '{$fragment}'"
+                );
+            }
+        }
+
+        if ($only) {
+            $unexpected = array_diff_key($actual, $fields);
+            $assert->assertSame([], $unexpected, "Response has unexpected validation errors: '" . implode("', '", array_keys($unexpected)) . "'");
+        }
+
+        return $this;
+    }
+
+    /**
+     * @param array<array-key, mixed> $errors
+     * @param array<int, string> $keys
+     * @return $this
+     */
+    private function assertNoValidationErrors(array $errors, array $keys): static
+    {
+        $assert = PHPUnit::withResponse($this);
+        if ($keys === []) {
+            $assert->assertSame([], $errors, 'Response has unexpected validation errors.');
+
+            return $this;
+        }
+
+        foreach ($keys as $key) {
+            $assert->assertArrayNotHasKey($key, $errors, "Found unexpected validation error for key: '{$key}'");
+        }
 
         return $this;
     }
@@ -1566,10 +1495,10 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has the given errors.
      *
-     * @param array<array-key, mixed>|string $keys
+     * @param array<array-key, string>|string $keys
      * @return $this
      */
-    public function assertSessionHasErrors(array|string $keys = [], mixed $format = null, string $errorBag = 'default'): static
+    public function assertSessionHasErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
     {
         $keys = (array) $keys;
         $errors = $this->sessionErrorBag($errorBag, required: true);
@@ -1578,7 +1507,7 @@ class TestResponse implements ArrayAccess
             if (is_int($key)) {
                 PHPUnit::withResponse($this)->assertTrue($errors->has($value), "Session missing error: {$value}");
             } else {
-                PHPUnit::withResponse($this)->assertContains(is_bool($value) ? (string) $value : $value, $errors->get($key, $format));
+                PHPUnit::withResponse($this)->assertContains($value, $errors->get($key, $format));
             }
         }
 
@@ -1588,20 +1517,19 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session is missing the given errors.
      *
-     * @param array<array-key, mixed>|string $keys
+     * @param array<array-key, string>|string $keys
      * @return $this
      */
     public function assertSessionDoesntHaveErrors(array|string $keys = [], ?string $format = null, string $errorBag = 'default'): static
     {
-        $keys = (array) $keys;
+        $errors = $this->sessionErrorBag($errorBag);
+        if ($keys === []) {
+            PHPUnit::withResponse($this)->assertFalse($errors->any(), "Session bag [{$errorBag}] has unexpected errors.");
 
-        if (empty($keys)) {
-            return $this->assertSessionHasNoErrors();
+            return $this;
         }
 
-        $errors = $this->sessionErrorBag($errorBag);
-
-        foreach ($keys as $key => $value) {
+        foreach ((array) $keys as $key => $value) {
             if (is_int($key)) {
                 PHPUnit::withResponse($this)->assertFalse($errors->has($value), "Session has unexpected error: {$value}");
             } else {
@@ -1616,32 +1544,24 @@ class TestResponse implements ArrayAccess
      * Assert that the session has no errors.
      *
      * @return $this
-     *
-     * @throws JsonException
      */
     public function assertSessionHasNoErrors(): static
     {
-        $hasErrors = $this->session()->has('errors');
+        $errors = $this->session()->get('errors');
+        if (! $errors instanceof ViewErrorBag) {
+            PHPUnit::withResponse($this)->assertTrue($errors === null || $errors === [] || $errors === '', 'Session has unexpected errors.');
 
-        PHPUnit::withResponse($this)->assertFalse(
-            $hasErrors,
-            'Session has unexpected errors: ' . PHP_EOL . PHP_EOL
-            . json_encode((function () use ($hasErrors) {
-                $errors = [];
+            return $this;
+        }
 
-                $sessionErrors = $this->session()->get('errors');
+        $messages = [];
+        foreach ($errors->getBags() as $name => $bag) {
+            if ($bag->any()) {
+                $messages[$name] = $bag->all();
+            }
+        }
 
-                if ($hasErrors && $sessionErrors instanceof ViewErrorBag) {
-                    foreach ($sessionErrors->getBags() as $bag => $messages) {
-                        if ($messages instanceof MessageBag) {
-                            $errors[$bag] = $messages->all();
-                        }
-                    }
-                }
-
-                return $errors;
-            })(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-        );
+        PHPUnit::withResponse($this)->assertSame([], $messages, $messages === [] ? '' : 'Session has unexpected errors: ' . Json::encode($messages, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
 
         return $this;
     }
@@ -1649,10 +1569,10 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the session has the given errors.
      *
-     * @param array<array-key, mixed>|string $keys
+     * @param array<array-key, string>|string $keys
      * @return $this
      */
-    public function assertSessionHasErrorsIn(string $errorBag, array|string $keys = [], mixed $format = null): static
+    public function assertSessionHasErrorsIn(string $errorBag, array|string $keys = [], ?string $format = null): static
     {
         return $this->assertSessionHasErrors($keys, $format, $errorBag);
     }
@@ -1725,9 +1645,11 @@ class TestResponse implements ArrayAccess
     /**
      * Determine if the response has a JSON content type.
      */
-    protected function hasJsonContentType(): bool
+    public function hasJsonContentType(): bool
     {
-        return strtolower(trim(Str::before((string) $this->baseResponse->headers->get('Content-Type'), ';'))) === 'application/json';
+        $type = trim(Str::before((string) $this->baseResponse->headers->get('Content-Type'), ';'));
+
+        return preg_match('~^[^/\s]+/(?:[^/\s]+\+)?json$~iD', $type) === 1;
     }
 
     /**

@@ -8,14 +8,14 @@ use Closure;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Testing\Fluent\JsonType;
 use PHPUnit\Framework\Assert as PHPUnit;
 use UnitEnum;
 
 use function array_any;
+use function array_column;
 use function array_is_list;
-use function explode;
 use function get_debug_type;
-use function gettype;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
@@ -23,7 +23,6 @@ use function is_array;
 use function is_scalar;
 use function ksort;
 use function sprintf;
-use function strtolower;
 use function var_export;
 
 trait Matching
@@ -150,25 +149,19 @@ trait Matching
     }
 
     /**
-     * Assert that the property is of the expected type.
-     *
-     * @param array<int, string>|string $expected
      * @return $this
      */
-    public function whereType(string $key, array|string $expected): static
+    public function whereType(string $key, JsonType $expected, JsonType ...$alternatives): static
     {
         $this->has($key);
 
-        $actual = $this->prop($key);
-
-        if (! is_array($expected)) {
-            $expected = explode('|', $expected);
-        }
+        $actual = get_debug_type($this->prop($key));
+        $types = array_column([$expected, ...$alternatives], 'value');
 
         PHPUnit::assertContains(
-            strtolower(gettype($actual)),
-            $expected,
-            sprintf('Property [%s] is not of expected type [%s].', $this->dotPath($key), implode('|', $expected))
+            $actual,
+            $types,
+            sprintf('Property [%s] has type [%s], expected [%s].', $this->dotPath($key), $actual, implode('|', $types))
         );
 
         return $this;

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testing\Fluent;
 
 use ArgumentCountError;
+use Hypervel\Http\JsonResponse;
 use Hypervel\Support\Collection;
 use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\Fluent\JsonType;
+use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\TestCase;
 use Hypervel\Tests\Testing\Fixtures\ArrayableStubObject;
 use Hypervel\Tests\Testing\Fixtures\BackedEnum;
@@ -1039,7 +1042,7 @@ class AssertTest extends TestCase
         ]);
 
         $assert->each(function (AssertableJson $item) {
-            $item->whereType('key', 'string');
+            $item->whereType('key', JsonType::String);
         });
     }
 
@@ -1161,7 +1164,7 @@ class AssertTest extends TestCase
             'foo' => 'bar',
         ]);
 
-        $assert->whereType('foo', 'string');
+        $assert->whereType('foo', JsonType::String);
     }
 
     public function testAssertWhereTypeInteger(): void
@@ -1170,7 +1173,7 @@ class AssertTest extends TestCase
             'foo' => 123,
         ]);
 
-        $assert->whereType('foo', 'integer');
+        $assert->whereType('foo', JsonType::Int);
     }
 
     public function testAssertWhereTypeBoolean(): void
@@ -1179,27 +1182,24 @@ class AssertTest extends TestCase
             'foo' => true,
         ]);
 
-        $assert->whereType('foo', 'boolean');
+        $assert->whereType('foo', JsonType::Bool);
     }
 
-    public function testAssertWhereTypeDouble(): void
+    public function testAssertWhereTypeFloat(): void
     {
         $assert = AssertableJson::fromArray([
             'foo' => 12.3,
         ]);
 
-        $assert->whereType('foo', 'double');
+        $assert->whereType('foo', JsonType::Float);
     }
 
-    public function testAssertWhereTypeArray(): void
+    public function testContainerTypesUseTheOriginalJson(): void
     {
-        $assert = AssertableJson::fromArray([
+        TestResponse::fromBaseResponse(new JsonResponse([
             'foo' => ['bar', 'baz'],
             'bar' => ['foo' => 'baz'],
-        ]);
-
-        $assert->whereType('foo', 'array');
-        $assert->whereType('bar', 'array');
+        ]))->assertJsonIsArray('foo')->assertJsonIsObject('bar');
     }
 
     public function testAssertWhereTypeNull(): void
@@ -1208,7 +1208,7 @@ class AssertTest extends TestCase
             'foo' => null,
         ]);
 
-        $assert->whereType('foo', 'null');
+        $assert->whereType('foo', JsonType::Null);
     }
 
     public function testAssertWhereTypeWhenWrongTypeIsGiven(): void
@@ -1217,9 +1217,9 @@ class AssertTest extends TestCase
             'foo' => 'bar',
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [integer].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] has type [string], expected [int].'));
 
-        $assert->whereType('foo', 'integer');
+        $assert->whereType('foo', JsonType::Int);
     }
 
     public function testAssertWhereTypeWithUnionTypes(): void
@@ -1232,8 +1232,8 @@ class AssertTest extends TestCase
             'foo' => null,
         ]);
 
-        $firstAssert->whereType('foo', ['string', 'null']);
-        $secondAssert->whereType('foo', ['string', 'null']);
+        $firstAssert->whereType('foo', JsonType::String, JsonType::Null);
+        $secondAssert->whereType('foo', JsonType::String, JsonType::Null);
     }
 
     public function testAssertWhereTypeWhenWrongUnionTypeIsGiven(): void
@@ -1242,29 +1242,9 @@ class AssertTest extends TestCase
             'foo' => 123,
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [string|null].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] has type [int], expected [string|null].'));
 
-        $assert->whereType('foo', ['string', 'null']);
-    }
-
-    public function testAssertWhereTypeWithPipeInUnionType(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => 'bar',
-        ]);
-
-        $assert->whereType('foo', 'string|null');
-    }
-
-    public function testAssertWhereTypeWithPipeInWrongUnionType(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => 'bar',
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [integer|null].'));
-
-        $assert->whereType('foo', 'integer|null');
+        $assert->whereType('foo', JsonType::String, JsonType::Null);
     }
 
     public function testHasAnyTracksAllMatchesAndRequiresOne(): void

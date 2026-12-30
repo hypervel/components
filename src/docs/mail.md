@@ -1399,6 +1399,8 @@ public function test_mailable_content(): void
 }
 ```
 
+Pass nonempty substrings to mail content assertions. HTML checks escape the expected text by default. Use `escape: false` for raw markup. Ordered checks compare the same bytes as single checks. Plain-text checks take HTML entities literally.
+
 As you might expect, the "HTML" assertions assert that the HTML version of your mailable contains a given string, while the "text" assertions assert that the plain-text version of your mailable contains a given string.
 
 Use `$mailable->assertHasNoAttachments()` when a message should not contain any attachments.

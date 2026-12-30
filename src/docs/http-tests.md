@@ -614,16 +614,19 @@ $response
     );
 ```
 
-If you would like to make the same assertions against every item in a JSON collection, you may use the `each` method:
+Use `each()` to check every item in a list.
 
 ```php
+use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\Fluent\JsonType;
+
 $response
   ->assertJson(fn (AssertableJson $json) =>
       $json->count(3)
           ->each(fn (AssertableJson $json) =>
-              $json->whereType('id', 'integer')
-                  ->whereType('name', 'string')
-                  ->whereType('email', 'string')
+              $json->whereType('id', JsonType::Int)
+                  ->whereType('name', JsonType::String)
+                  ->whereType('email', JsonType::String)
                   ->missing('password')
                   ->etc()
           )
@@ -664,26 +667,22 @@ $response
 <a name="asserting-json-types"></a>
 #### Asserting JSON Types
 
-Use `whereType()` for each property.
+Pass one or more `JsonType` cases to `whereType()`. The property must exist and match one of `String`, `Int`, `Float`, `Bool` or `Null`. Include `JsonType::Null` for a nullable value.
 
 ```php
+use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\Fluent\JsonType;
+
 $response->assertJson(fn (AssertableJson $json) =>
-    $json->whereType('id', 'integer')
-        ->whereType('users.0.name', 'string')
-        ->whereType('meta', 'array')
+    $json->whereType('id', JsonType::Int)
+        ->whereType('name', JsonType::String, JsonType::Null)
+        ->etc()
 );
+
+$response->assertJsonIsArray('users')->assertJsonIsObject('meta');
 ```
 
-You may specify multiple types using the `|` character, or passing an array of types as the second parameter to the `whereType` method. The assertion will be successful if the response value is any of the listed types:
-
-```php
-$response->assertJson(fn (AssertableJson $json) =>
-    $json->whereType('name', 'string|null')
-        ->whereType('id', ['string', 'integer'])
-);
-```
-
-`whereType()` recognizes `string`, `integer`, `double`, `boolean`, `array`, and `null`.
+Check arrays and objects on the response. These assertions read the original JSON, so they distinguish `[]` from `{}` even when both decode to the same PHP array.
 
 <a name="testing-file-uploads"></a>
 ## Testing File Uploads
@@ -966,6 +965,7 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertUnsupportedMediaType](#assert-unsupported-media-type)
 [assertValid](#assert-valid)
 [assertInvalid](#assert-invalid)
+[assertOnlyInvalid](#assert-only-invalid)
 [assertViewHas](#assert-view-has)
 [assertViewIs](#assert-view-is)
 [assertViewMissing](#assert-view-missing)
@@ -1093,22 +1093,20 @@ $response->assertDownload('résumé 100%.txt');
 <a name="assert-exact-json"></a>
 #### assertExactJson
 
-Assert that the response contains an exact match of the given JSON data:
+Compare the entire document. Object key order is irrelevant. Lists must match in order, including duplicates. Value types and literal dots in field names matter.
 
 ```php
-$response->assertExactJson(array $data);
+$response->assertExactJson($data);
 ```
 
 <a name="assert-exact-json-structure"></a>
 #### assertExactJsonStructure
 
-Assert that the response contains an exact match of the given JSON structure:
+Check the keys at every specified level. Extra keys fail the assertion. Use [assertJsonStructure](#assert-json-structure) to allow extra keys.
 
 ```php
-$response->assertExactJsonStructure(?array $structure = null, ?array $responseData = null);
+$response->assertExactJsonStructure(['data' => ['id', 'name']]);
 ```
-
-This method is a more strict variant of [assertJsonStructure](#assert-json-structure). In contrast with `assertJsonStructure`, this method will fail if the response contains any keys that aren't explicitly included in the expected JSON structure.
 
 <a name="assert-failed-dependency"></a>
 #### assertFailedDependency
@@ -1185,18 +1183,16 @@ $response->assertInternalServerError();
 <a name="assert-json"></a>
 #### assertJson
 
-Assert that the response contains the given JSON data:
+Match a subset at the root. Supply literal field names. Other fields may be present. List items match by position, values match strictly, and an empty list requires an empty list.
 
 ```php
-$response->assertJson(array $data, $strict = false);
+$response->assertJson(['users' => [['id' => 42]]]);
 ```
-
-The `assertJson` method converts the response to an array to verify that the given array exists within the JSON response returned by the application. So, if there are other properties in the JSON response, this test will still pass as long as the given fragment is present.
 
 <a name="assert-json-count"></a>
 #### assertJsonCount
 
-Assert that the response JSON has an array with the expected number of items at the given key:
+Count items in a JSON array or fields in an object. A missing path, scalar or null fails the assertion.
 
 ```php
 $response->assertJsonCount($count, $key = null);
@@ -1205,7 +1201,7 @@ $response->assertJsonCount($count, $key = null);
 <a name="assert-json-fragment"></a>
 #### assertJsonFragment
 
-Assert that the response contains the given JSON data anywhere in the response:
+Find one object anywhere in the document that contains every supplied field. Supply a nonempty map. Nested values must match in full.
 
 ```php
 Route::get('/users', function () {
@@ -1224,7 +1220,7 @@ $response->assertJsonFragment(['name' => 'John Doe']);
 <a name="assert-json-fragments"></a>
 #### assertJsonFragments
 
-Assert that the response contains all of the given JSON fragments anywhere in the response:
+Check one or more fragments independently. Different objects may satisfy different fragments.
 
 ```php
 $response->assertJsonFragments([
@@ -1236,7 +1232,7 @@ $response->assertJsonFragments([
 <a name="assert-json-is-array"></a>
 #### assertJsonIsArray
 
-Assert that the response JSON is an array:
+Check the original JSON type. With a wildcard such as `users.*.roles`, every branch must exist, and each match must be an array. An empty selection fails.
 
 ```php
 $response->assertJsonIsArray($key = null);
@@ -1245,7 +1241,7 @@ $response->assertJsonIsArray($key = null);
 <a name="assert-json-is-object"></a>
 #### assertJsonIsObject
 
-Assert that the response JSON is an object:
+Check for a JSON object, including `{}` and objects with numeric keys. The same wildcard rules apply as for [assertJsonIsArray](#assert-json-is-array).
 
 ```php
 $response->assertJsonIsObject($key = null);
@@ -1254,37 +1250,34 @@ $response->assertJsonIsObject($key = null);
 <a name="assert-json-missing"></a>
 #### assertJsonMissing
 
-Assert that the response does not contain the given JSON data:
+Forbid each field and value pair anywhere in the document. Use [assertJsonMissingPath](#assert-json-missing-path) when a field must be absent regardless of its value.
 
 ```php
-$response->assertJsonMissing(array $data, $exact = false);
+$response->assertJsonMissing(['active' => false, 'role' => 'admin']);
 ```
 
 <a name="assert-json-missing-exact"></a>
 #### assertJsonMissingExact
 
-Assert that the response does not contain the exact JSON data:
+Fail only if one object contains the complete [fragment](#assert-json-fragment). A field may still occur on its own.
 
 ```php
-$response->assertJsonMissingExact(array $data);
+$response->assertJsonMissingExact(['active' => false, 'role' => 'admin']);
 ```
 
 <a name="assert-json-missing-validation-errors"></a>
 #### assertJsonMissingValidationErrors
 
-Assert that the response has no JSON validation errors for the given keys:
+Check literal field names in the JSON error map. Omit keys or pass `[]` to require no errors.
 
 ```php
-$response->assertJsonMissingValidationErrors($keys);
+$response->assertJsonMissingValidationErrors(['users.0.email']);
 ```
-
-> [!NOTE]
-> The more generic [assertValid](#assert-valid) method may be used to assert that a response does not have validation errors that were returned as JSON **and** that no errors were flashed to session storage.
 
 <a name="assert-json-path"></a>
 #### assertJsonPath
 
-Assert that the response contains the given data at the specified path:
+Require a present value, even if you expect `null`. At each level, the remaining path can match a literal field name, such as `users.0.email` inside `errors`. That match takes precedence over nested fields. A wildcard such as `users.*.id` selects a list of values. An empty selection or missing field fails before a predicate runs.
 
 ```php
 $response->assertJsonPath($path, $expectedValue);
@@ -1309,10 +1302,10 @@ $response->assertJsonPath('user.name', 'John Doe');
 <a name="assert-json-paths"></a>
 #### assertJsonPaths
 
-Assert that the response contains the given data at the specified paths:
+Supply at least one path and its expected value or predicate.
 
 ```php
-$response->assertJsonPaths(array $paths);
+$response->assertJsonPaths($paths);
 ```
 
 For example, you may assert multiple values within the response at once:
@@ -1327,10 +1320,10 @@ $response->assertJsonPaths([
 <a name="assert-json-path-canonicalizing"></a>
 #### assertJsonPathCanonicalizing
 
-Assert that the given path in the response contains all of the expected values without looking at their order:
+Ignore order only in the selected list. Nested list order, duplicate counts and value types still matter.
 
 ```php
-$response->assertJsonPathCanonicalizing($path, array $expectedValue);
+$response->assertJsonPathCanonicalizing($path, $expectedValue);
 ```
 
 <a name="assert-json-paths-canonicalizing"></a>
@@ -1388,10 +1381,10 @@ $response->assertJsonMissingPaths($paths);
 <a name="assert-json-structure"></a>
 #### assertJsonStructure
 
-Assert that the response has a given JSON structure:
+List the required keys. Nest child keys under their parent and use `*` to require at least one item and check every item. Each specified container must be an array or object, even with an empty list of required keys.
 
 ```php
-$response->assertJsonStructure(?array $structure = null, ?array $responseData = null);
+$response->assertJsonStructure(['users' => ['*' => ['id']]]);
 ```
 
 For example, if the JSON response returned by your application contains the following data:
@@ -1707,10 +1700,10 @@ $response->assertRequestTimeout();
 <a name="assert-see"></a>
 #### assertSee
 
-Assert that the given string is contained within the response. This assertion will automatically escape the given string unless you pass a second argument of `false`:
+Pass a nonempty string or a nonempty list of strings. Response, view and component checks reject empty substrings, including in ordered checks. By default, `assertSee()` escapes the expected value before looking for it in the output.
 
 ```php
-$response->assertSee($value, $escape = true);
+$response->assertSee($user->name);
 ```
 
 <a name="assert-see-html"></a>
@@ -1728,16 +1721,16 @@ $response->assertSeeHtml($value);
 Assert that the given HTML strings are contained in order within the response. This assertion is an alias to `assertSeeInOrder` with its escape argument set to `false`:
 
 ```php
-$response->assertSeeHtmlInOrder(array $values);
+$response->assertSeeHtmlInOrder(['<article>', '</article>']);
 ```
 
 <a name="assert-see-in-order"></a>
 #### assertSeeInOrder
 
-Assert that the given strings are contained in order within the response. This assertion will automatically escape the given strings unless you pass a second argument of `false`:
+Match the escaped strings in order, byte for byte. Use `assertSeeHtmlInOrder()` for raw markup or `assertSeeTextInOrder()` for visible text.
 
 ```php
-$response->assertSeeInOrder(array $values, $escape = true);
+$response->assertSeeInOrder(['Author', $user->name]);
 ```
 
 <a name="assert-see-text"></a>
@@ -1755,7 +1748,7 @@ $response->assertSeeText($value, $escape = true);
 Assert that the given strings are contained in order within the response's visible text. This assertion will automatically escape the given strings unless you pass a second argument of `false`. HTML tags are removed, entities are decoded, and consecutive whitespace is treated as a single space before the assertion is made:
 
 ```php
-$response->assertSeeTextInOrder(array $values, $escape = true);
+$response->assertSeeTextInOrder(['Author', $user->name]);
 ```
 
 <a name="assert-server-error"></a>
@@ -1779,10 +1772,10 @@ $response->assertServiceUnavailable();
 <a name="assert-similar-json"></a>
 #### assertSimilarJson
 
-Assert that the response has similar JSON as the given data:
+Compare the whole document, ignoring list order at every depth. Keys, value types and duplicate counts must match.
 
 ```php
-$response->assertSimilarJson(array $data);
+$response->assertSimilarJson($data);
 ```
 
 <a name="assert-session-has"></a>
@@ -1856,7 +1849,7 @@ $response->assertSessionHasErrorsIn($errorBag, $keys = [], $format = null);
 <a name="assert-session-has-no-errors"></a>
 #### assertSessionHasNoErrors
 
-Assert that the session has no validation errors:
+Require every session error bag to be empty.
 
 ```php
 $response->assertSessionHasNoErrors();
@@ -1865,14 +1858,11 @@ $response->assertSessionHasNoErrors();
 <a name="assert-session-doesnt-have-errors"></a>
 #### assertSessionDoesntHaveErrors
 
-Assert that the session has no validation errors for the given keys:
+Check the selected session bag only. Omit keys or pass `[]` to require no errors in that bag.
 
 ```php
 $response->assertSessionDoesntHaveErrors($keys = [], $format = null, $errorBag = 'default');
 ```
-
-> [!NOTE]
-> The more generic [assertValid](#assert-valid) method may be used to assert that a response does not have validation errors that were returned as JSON **and** that no errors were flashed to session storage.
 
 <a name="assert-session-missing"></a>
 #### assertSessionMissing
@@ -1961,43 +1951,6 @@ Assert that the response has an unsupported media type (415) HTTP status code:
 $response->assertUnsupportedMediaType();
 ```
 
-<a name="assert-valid"></a>
-#### assertValid
-
-Assert that the response has no validation errors for the given keys. This method may be used for asserting against responses where the validation errors are returned as a JSON structure or where the validation errors have been flashed to the session:
-
-```php
-// Assert that no validation errors are present...
-$response->assertValid();
-
-// Assert that the given keys do not have validation errors...
-$response->assertValid(['name', 'email']);
-```
-
-<a name="assert-invalid"></a>
-#### assertInvalid
-
-Assert that the response has validation errors for the given keys. This method may be used for asserting against responses where the validation errors are returned as a JSON structure or where the validation errors have been flashed to the session:
-
-```php
-$response->assertInvalid(['name', 'email']);
-```
-
-You may also assert that a given key has a particular validation error message. When doing so, you may provide the entire message or only a small portion of the message:
-
-```php
-$response->assertInvalid([
-    'name' => 'The name field is required.',
-    'email' => 'valid email address',
-]);
-```
-
-If you would like to assert that the given fields are the only fields with validation errors, you may use the `assertOnlyInvalid` method:
-
-```php
-$response->assertOnlyInvalid(['name', 'email']);
-```
-
 <a name="assert-view-has"></a>
 #### assertViewHas
 
@@ -2080,35 +2033,34 @@ $this->assertInvalidCredentials(array $credentials, $guard = null);
 <a name="validation-assertions"></a>
 ## Validation Assertions
 
-Hypervel provides two primary validation related assertions that you may use to ensure the data provided in your request was either valid or invalid.
+Use `assertValid()`, `assertInvalid()` and `assertOnlyInvalid()` for both JSON responses and session errors. Media types ending in `/json` or `+json` select JSON, including `application/problem+json`. Set `responseKey` for a nested error map or `errorBag` for a named session bag.
 
+<a name="assert-valid"></a>
 <a name="validation-assert-valid"></a>
 #### assertValid
 
-Assert that the response has no validation errors for the given keys. This method may be used for asserting against responses where the validation errors are returned as a JSON structure or where the validation errors have been flashed to the session:
+Omit the keys or pass `[]` to require no errors. Pass a list to check only those fields.
 
 ```php
-// Assert that no validation errors are present...
-$response->assertValid();
-
-// Assert that the given keys do not have validation errors...
-$response->assertValid(['name', 'email']);
+$response->assertValid(errorBag: 'profile');
+$response->assertValid(['email']);
 ```
 
+<a name="assert-invalid"></a>
 <a name="validation-assert-invalid"></a>
 #### assertInvalid
 
-Assert that the response has validation errors for the given keys. This method may be used for asserting against responses where the validation errors are returned as a JSON structure or where the validation errors have been flashed to the session:
+List field names or pair them with message fragments. Dots in field names are literal. JSON checks require at least one field. For a session response, `assertInvalid()` alone requires at least one error in the selected bag.
 
 ```php
-$response->assertInvalid(['name', 'email']);
+$response->assertInvalid(['users.0.email' => 'required'], responseKey: 'data.errors');
 ```
 
-You may also assert that a given key has a particular validation error message. When doing so, you may provide the entire message or only a small portion of the message:
+<a name="assert-only-invalid"></a>
+#### assertOnlyInvalid
+
+Require all listed fields and message fragments and reject any extra fields. Supply at least one field.
 
 ```php
-$response->assertInvalid([
-    'name' => 'The name field is required.',
-    'email' => 'valid email address',
-]);
+$response->assertOnlyInvalid(['name', 'email' => 'valid email address']);
 ```

@@ -727,13 +727,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -763,13 +757,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -794,13 +782,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -825,13 +807,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');

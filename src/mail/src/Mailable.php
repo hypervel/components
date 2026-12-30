@@ -1359,6 +1359,10 @@ class Mailable implements MailableContract, Renderable
      */
     public function assertSeeInHtml(string $string, bool $escape = true): static
     {
+        if ($string === '') {
+            PHPUnit::fail('Provide a nonempty HTML substring.');
+        }
+
         $string = $escape ? EncodedHtmlString::convert($string, withQuote: true) : $string;
 
         [$html] = $this->renderForAssertions();
@@ -1400,9 +1404,7 @@ class Mailable implements MailableContract, Renderable
      */
     public function assertSeeInOrderInHtml(array $strings, bool $escape = true): static
     {
-        $strings = $escape ? array_map(function ($string) {
-            return EncodedHtmlString::convert($string, withQuote: true);
-        }, $strings) : $strings;
+        $strings = $escape ? array_map(EncodedHtmlString::convert(...), $strings) : $strings;
 
         [$html] = $this->renderForAssertions();
 
@@ -1418,6 +1420,10 @@ class Mailable implements MailableContract, Renderable
      */
     public function assertSeeInText(string $string): static
     {
+        if ($string === '') {
+            PHPUnit::fail('Provide a nonempty text substring.');
+        }
+
         [, $text] = $this->renderForAssertions();
 
         PHPUnit::assertStringContainsString(

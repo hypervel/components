@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Mcp\Server\Testing;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
@@ -32,7 +33,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_key_first;
 use function count;
-use function Hypervel\Support\enum_value;
+use function func_num_args;
 use function is_array;
 use function is_iterable;
 use function is_null;
@@ -291,10 +292,7 @@ class TestResponse
     public function assertStructuredContent(Closure|array $structuredContent): static
     {
         if ($structuredContent instanceof Closure) {
-            $actual = $this->structuredContent();
-            Assert::assertNotNull($actual, 'The response does not contain any structured content.');
-
-            $assertableJson = AssertableJson::fromArray($actual);
+            $assertableJson = AssertableJson::fromAssertableJsonString($this->assertableStructuredContent());
 
             $structuredContent($assertableJson);
 
@@ -317,39 +315,14 @@ class TestResponse
      */
     public function assertStructuredContentCount(int $count, ?string $key = null): static
     {
-        $actual = $this->structuredContent();
-
-        Assert::assertNotNull($actual, 'The response does not contain any structured content.');
-
-        Assert::assertCount($count, data_get($actual, $key), "The expected structured content count [{$count}] does not match the actual count.");
+        $this->assertableStructuredContent()->assertCount($count, $key);
 
         return $this;
     }
 
-    /**
-     * Assert that the expected value and type exists at the given path in the structured content.
-     *
-     * @param (Closure(mixed): bool)|mixed $expect
-     */
     public function assertStructuredContentPath(string $path, mixed $expect): static
     {
-        $actual = $this->structuredContent();
-
-        Assert::assertNotNull($actual, 'The response does not contain any structured content.');
-
-        $value = data_get($actual, $path);
-
-        if ($expect instanceof Closure) {
-            Assert::assertTrue($expect($value), "The structured content at [{$path}] does not pass the given truth test.");
-
-            return $this;
-        }
-
-        Assert::assertSame(
-            enum_value($expect),
-            $value,
-            "The expected structured content at [{$path}] does not match the actual value."
-        );
+        $this->assertableStructuredContent()->assertPath($path, $expect);
 
         return $this;
     }
@@ -363,8 +336,9 @@ class TestResponse
     {
         Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
 
+        $content = $this->assertableStructuredContent();
         foreach ($paths as $path => $expected) {
-            $this->assertStructuredContentPath($path, $expected);
+            $content->assertPath($path, $expected);
         }
 
         return $this;
@@ -391,8 +365,9 @@ class TestResponse
     {
         Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
 
+        $content = $this->assertableStructuredContent();
         foreach ($paths as $path => $expected) {
-            $this->assertStructuredContentPathCanonicalizing($path, $expected);
+            $content->assertPathCanonicalizing($path, $expected);
         }
 
         return $this;
@@ -443,8 +418,9 @@ class TestResponse
     {
         Assert::assertNotEmpty($data, 'Provide at least one structured content fragment.');
 
+        $content = $this->assertableStructuredContent();
         foreach ($data as $fragment) {
-            $this->assertStructuredContentFragment($fragment);
+            $content->assertFragment($fragment);
         }
 
         return $this;
@@ -455,9 +431,13 @@ class TestResponse
      *
      * @param array<array-key, mixed> $data
      */
-    public function assertStructuredContentMissing(array $data, bool $exact = false): static
+    public function assertStructuredContentMissing(array $data): static
     {
-        $this->assertableStructuredContent()->assertMissing($data, $exact);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Use assertStructuredContentMissingExact() to reject a complete fragment.');
+        }
+
+        $this->assertableStructuredContent()->assertMissing($data);
 
         return $this;
     }
@@ -493,35 +473,40 @@ class TestResponse
     {
         Assert::assertNotEmpty($paths, 'Provide at least one structured content path.');
 
+        $content = $this->assertableStructuredContent();
         foreach ($paths as $path) {
-            $this->assertStructuredContentMissingPath($path);
+            $content->assertMissingPath($path);
         }
 
         return $this;
     }
 
     /**
-     * Assert that the structured content has a given JSON structure.
-     *
-     * @param null|array<array-key, mixed> $structure
-     * @param null|array<array-key, mixed> $responseData
+     * @param array<array-key, mixed> $structure
+     * @return $this
      */
-    public function assertStructuredContentStructure(?array $structure = null, ?array $responseData = null): static
+    public function assertStructuredContentStructure(array $structure): static
     {
-        $this->assertableStructuredContent()->assertStructure($structure, $responseData);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError("Nest child keys in the structure, for example ['data' => ['id']].");
+        }
+
+        $this->assertableStructuredContent()->assertStructure($structure);
 
         return $this;
     }
 
     /**
-     * Assert that the structured content has the exact JSON structure.
-     *
-     * @param null|array<array-key, mixed> $structure
-     * @param null|array<array-key, mixed> $responseData
+     * @param array<array-key, mixed> $structure
+     * @return $this
      */
-    public function assertExactStructuredContentStructure(?array $structure = null, ?array $responseData = null): static
+    public function assertExactStructuredContentStructure(array $structure): static
     {
-        $this->assertableStructuredContent()->assertStructure($structure, $responseData, true);
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError("Nest child keys in the structure, for example ['data' => ['id']].");
+        }
+
+        $this->assertableStructuredContent()->assertStructure($structure, exact: true);
 
         return $this;
     }
@@ -531,10 +516,7 @@ class TestResponse
      */
     public function assertStructuredContentIsArray(?string $key = null): static
     {
-        // Associative decoding turns {} and {"0": ...} into PHP lists, so check the JSON's own types.
-        $data = $this->assertableStructuredContent()->object($key);
-
-        Assert::assertTrue(is_array($data), 'The structured content is not an array.');
+        $this->assertableStructuredContent()->assertIsArray($key);
 
         return $this;
     }
@@ -544,10 +526,7 @@ class TestResponse
      */
     public function assertStructuredContentIsObject(?string $key = null): static
     {
-        // Associative decoding turns {} and {"0": ...} into PHP lists, so check the JSON's own types.
-        $data = $this->assertableStructuredContent()->object($key);
-
-        Assert::assertTrue($data instanceof stdClass, 'The structured content is not an object.');
+        $this->assertableStructuredContent()->assertIsObject($key);
 
         return $this;
     }
@@ -618,11 +597,7 @@ class TestResponse
      */
     public function assertName(string $name): static
     {
-        Assert::assertEquals(
-            $name,
-            $this->primitive->name(),
-            "The expected name [{$name}] does not match the actual name [{$this->primitive->name()}].",
-        );
+        Assert::assertSame($name, $this->primitive->name(), 'The primitive name does not match.');
 
         return $this;
     }
@@ -632,11 +607,7 @@ class TestResponse
      */
     public function assertTitle(string $title): static
     {
-        Assert::assertEquals(
-            $title,
-            $this->primitive->title(),
-            "The expected title [{$title}] does not match the actual title [{$this->primitive->title()}].",
-        );
+        Assert::assertSame($title, $this->primitive->title(), 'The primitive title does not match.');
 
         return $this;
     }
@@ -646,11 +617,7 @@ class TestResponse
      */
     public function assertDescription(string $description): static
     {
-        Assert::assertEquals(
-            $description,
-            $this->primitive->description(),
-            "The expected description [{$description}] does not match the actual description [{$this->primitive->description()}].",
-        );
+        Assert::assertSame($description, $this->primitive->description(), 'The primitive description does not match.');
 
         return $this;
     }
@@ -800,13 +767,13 @@ class TestResponse
     }
 
     /**
-     * Assert the complete set of completion values.
+     * Assert the completion values in order.
      *
-     * @param array<int, string> $values
+     * @param list<string> $values
      */
     public function assertCompletionValues(array $values): static
     {
-        Assert::assertEquals(
+        Assert::assertSame(
             $values,
             $this->completionValues(),
             'Completion values do not match expected values.'
@@ -911,25 +878,6 @@ class TestResponse
         );
 
         return $response['result']['completion']['values'] ?? [];
-    }
-
-    /**
-     * Get the response's structured content.
-     *
-     * @return null|array<string, mixed>
-     */
-    protected function structuredContent(): ?array
-    {
-        $structuredContent = $this->result()['structuredContent'] ?? null;
-
-        if (! is_array($structuredContent) && ! $structuredContent instanceof stdClass) {
-            return null;
-        }
-
-        /** @var array<string, mixed> $decoded */
-        $decoded = Json::decode(Json::encode($structuredContent));
-
-        return $decoded;
     }
 
     /**

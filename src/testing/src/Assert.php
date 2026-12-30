@@ -23,6 +23,27 @@ use function is_string;
  */
 abstract class Assert extends PHPUnit
 {
+    /** @param list<string>|string $expected */
+    public static function assertSubstrings(string $content, array|string $expected, bool $escape, bool $negate = false): void
+    {
+        if ($expected === []) {
+            self::fail('Provide at least one substring.');
+        }
+
+        foreach ((array) $expected as $value) {
+            $substring = $escape ? e($value) : $value;
+            if ($substring === '') {
+                self::fail('Provide a nonempty substring.');
+            }
+
+            if ($negate) {
+                self::assertStringNotContainsString($substring, $content);
+            } else {
+                self::assertStringContainsString($substring, $content);
+            }
+        }
+    }
+
     /**
      * @param array<array-key, mixed> $data
      * @param array<array-key, mixed>|string $key

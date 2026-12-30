@@ -5,19 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Testing;
 
 use Hypervel\Http\RedirectResponse;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Str;
+use Hypervel\Support\Json;
 use Hypervel\Support\ViewErrorBag;
+use JsonException;
 use PHPUnit\Framework\ExpectationFailedException;
 use ReflectionProperty;
 use Throwable;
 
 use function implode;
+use function is_array;
 use function is_string;
 use function json_encode;
 use function str_contains;
-use function strtolower;
-use function trim;
 
 /**
  * @mixin Assert
@@ -85,18 +84,25 @@ class TestResponseAssert
         if ($this->response->baseResponse instanceof RedirectResponse) {
             $errors = $this->response->baseResponse->getSession()?->get('errors');
             if ($errors instanceof ViewErrorBag) {
-                return $this->appendErrorsToException($errors->all(), $exception);
+                return $this->appendErrorsToException(implode(PHP_EOL, $errors->all()), $exception);
             }
         }
 
-        if (strtolower(trim(Str::before((string) $this->response->baseResponse->headers->get('Content-Type'), ';'))) === 'application/json') {
+        if ($this->response->hasJsonContentType()) {
             $content = $this->response->baseResponse->getContent();
 
             if (is_string($content)) {
-                $testJson = new AssertableJsonString($content);
+                try {
+                    $decoded = Json::decode($content);
+                } catch (JsonException) {
+                    return $exception;
+                }
 
-                if (isset($testJson['errors'])) {
-                    return $this->appendErrorsToException($testJson->json(), $exception, true);
+                if (is_array($decoded) && isset($decoded['errors'])) {
+                    return $this->appendErrorsToException(
+                        json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                        $exception
+                    );
                 }
             }
         }
@@ -128,18 +134,8 @@ class TestResponseAssert
         return $this->appendMessageToException($message, $exception);
     }
 
-    /**
-     * Append errors to an exception message.
-     *
-     * @param array<array-key, mixed> $errors
-     */
-    protected function appendErrorsToException(array $errors, ExpectationFailedException $exception, bool $json = false): ExpectationFailedException
+    protected function appendErrorsToException(string|false $errors, ExpectationFailedException $exception): ExpectationFailedException
     {
-        $errors = $json
-            ? json_encode($errors, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            : implode(PHP_EOL, Arr::flatten($errors));
-
-        // JSON error messages may already contain the errors, so we shouldn't duplicate them...
         if ($errors === false || str_contains($exception->getMessage(), $errors)) {
             return $exception;
         }
