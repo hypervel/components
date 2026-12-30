@@ -602,7 +602,6 @@ class ValidationEmailRuleTest extends TestCase
     #[TestWith(['with\escape@example.com'])] // Backslash in local part
     #[TestWith(['@example.com'])] // Missing local part
     #[TestWith(['some)@example.com'])] // Unmatched parenthesis in local part
-    #[TestWith([' space@domain.com'])] // Leading space in local part
     #[TestWith(['user@domain:port.com'])] // Colon in domain (mimics a port)
     #[TestWith(['username@domain-with-hyphen-.com'])] // Trailing hyphen in domain
     public function testEmailsThatFailWithNativeValidationAndRfcCompliant($email)
@@ -704,6 +703,7 @@ class ValidationEmailRuleTest extends TestCase
     #[TestWith(['some((double))comment@example.com'])] // Nested comment in local part
     #[TestWith(['"test\\\"quote"@example.com'])] // Escaped quote in quoted local part
     #[TestWith(['" leading.space"@example.com'])] // Leading space in quoted local part
+    #[TestWith([' space@domain.com'])] // Leading space in local part
     public function testEmailsThatFailBothNativeValidationAndRfcCompliantStrict($email)
     {
         $this->fails(
