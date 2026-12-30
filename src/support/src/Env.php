@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Closure;
-use Dotenv\Parser\Entry;
-use Dotenv\Parser\EntryParser;
-use Dotenv\Parser\Lines;
 use Dotenv\Repository\Adapter\AdapterInterface;
 use Dotenv\Repository\Adapter\PutenvAdapter;
 use Dotenv\Repository\RepositoryBuilder;
@@ -21,25 +18,16 @@ use PhpOption\None;
 use PhpOption\Option;
 use PhpOption\Some;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_filter;
 use function array_map;
-use function array_merge;
-use function array_slice;
-use function array_splice;
 use function array_values;
-use function clearstatcache;
-use function count;
 use function explode;
-use function implode;
-use function is_bool;
 use function is_null;
 use function is_string;
 use function preg_match;
-use function realpath;
-use function str_contains;
 use function str_replace;
-use function str_starts_with;
 use function strtolower;
 
 class Env
@@ -67,7 +55,7 @@ class Env
     /**
      * The list of custom adapters for loading environment variables.
      *
-     * @var array<Closure>
+     * @var array<Closure(): (AdapterInterface|class-string<AdapterInterface>)>
      */
     protected static array $customAdapters = [];
 
@@ -146,6 +134,8 @@ class Env
      *
      * Custom adapters persist in a static property for the worker lifetime
      * and affect every subsequent env repository build.
+     *
+     * @param Closure(): (AdapterInterface|class-string<AdapterInterface>) $callback
      */
     #[BootOnly]
     public static function extend(Closure $callback, ?string $name = null): void
@@ -272,7 +262,7 @@ class Env
      * @throws RuntimeException
      * @throws FileNotFoundException
      */
-    public static function writeVariables(array $variables, string $pathToFile, bool $overwrite = false): void
+    public static function writeVariables(#[SensitiveParameter] array $variables, string $pathToFile, bool $overwrite = false): void
     {
         $filesystem = new Filesystem;
 
@@ -280,14 +270,7 @@ class Env
             throw new RuntimeException("The file [{$pathToFile}] does not exist.");
         }
 
-        $pathToFile = realpath($pathToFile) ?: $pathToFile;
-        $lines = explode(PHP_EOL, $filesystem->get($pathToFile));
-
-        foreach ($variables as $key => $value) {
-            $lines = self::addVariableToEnvContents((string) $key, $value, $lines, $overwrite);
-        }
-
-        $filesystem->replace($pathToFile, implode(PHP_EOL, $lines), self::fileMode($pathToFile));
+        (new EnvFile($filesystem, $pathToFile))->write($variables, $overwrite);
     }
 
     /**
@@ -296,7 +279,7 @@ class Env
      * @throws RuntimeException
      * @throws FileNotFoundException
      */
-    public static function writeVariable(string $key, bool|float|int|string|EnvTemplate $value, string $pathToFile, bool $overwrite = false): void
+    public static function writeVariable(string $key, #[SensitiveParameter] bool|float|int|string|EnvTemplate $value, string $pathToFile, bool $overwrite = false): void
     {
         self::writeVariables([$key => $value], $pathToFile, $overwrite);
     }
@@ -306,131 +289,13 @@ class Env
      *
      * @internal
      */
-    public static function quoteValue(string|EnvTemplate $value): string
+    public static function quoteValue(#[SensitiveParameter] string|EnvTemplate $value): string
     {
         return '"' . str_replace(
             ['\\', '"', '$', "\n", "\r", "\f", "\t", "\v"],
             ['\\\\', '\"', $value instanceof EnvTemplate ? '$' : '\$', '\n', '\r', '\f', '\t', '\v'],
             $value instanceof EnvTemplate ? $value->text : $value,
         ) . '"';
-    }
-
-    /**
-     * Add a variable to the environment file contents.
-     *
-     * @param array<int, string> $envLines
-     * @return array<int, string>
-     */
-    protected static function addVariableToEnvContents(string $key, bool|float|int|string|EnvTemplate $value, array $envLines, bool $overwrite): array
-    {
-        $prefix = explode('_', $key)[0] . '_';
-        $lastPrefixIndex = -1;
-        $lastReferenceIndex = -1;
-        $assignment = null;
-
-        $stringValue = match (true) {
-            $value instanceof EnvTemplate => $value->text,
-            is_bool($value) => $value ? 'true' : 'false',
-            default => (string) $value,
-        };
-
-        $lineToAdd = $key . '=' . ($value instanceof EnvTemplate || (is_string($value) && preg_match('/[^a-zA-Z0-9]/', $value) === 1)
-            ? self::quoteValue($value)
-            : $stringValue);
-
-        foreach (self::parseEnvEntries($envLines) as $entry) {
-            $name = $entry['entry']->getName();
-
-            if (str_starts_with($name, $prefix)) {
-                $lastPrefixIndex = $entry['end'];
-            }
-
-            if ($value instanceof EnvTemplate && str_contains($value->text, '${' . $name . '}')) {
-                $lastReferenceIndex = $entry['end'];
-            }
-
-            // The loader uses the last assignment, so later duplicates replace earlier matches.
-            if ($name === $key) {
-                $assignment = $entry;
-            }
-        }
-
-        if ($assignment !== null) {
-            $currentValue = $assignment['entry']->getValue()->getOrElse(null);
-
-            if (! $value instanceof EnvTemplate && $currentValue !== null && $currentValue->getVars() === [] && $currentValue->getChars() === $stringValue) {
-                return $envLines;
-            }
-
-            if ($currentValue !== null && $currentValue->getChars() !== '' && ! $overwrite) {
-                return $envLines;
-            }
-
-            $export = preg_match('/^\s*export\s/', $envLines[$assignment['start']]) === 1 ? 'export ' : '';
-            $lineToAdd = $export . $lineToAdd;
-            $span = $assignment['end'] - $assignment['start'] + 1;
-
-            if ($lastReferenceIndex > $assignment['end']) {
-                // Dotenv resolves ${VAR} top-to-bottom, so move rewritten assignments past later definitions they reference.
-                array_splice($envLines, $lastReferenceIndex + 1, 0, [$lineToAdd]);
-                array_splice($envLines, $assignment['start'], $span);
-
-                return $envLines;
-            }
-
-            array_splice($envLines, $assignment['start'], $span, [$lineToAdd]);
-
-            return $envLines;
-        }
-
-        if ($lastPrefixIndex === -1 || $lastPrefixIndex < $lastReferenceIndex) {
-            if (count($envLines) && $envLines[count($envLines) - 1] !== '') {
-                $envLines[] = '';
-            }
-
-            return array_merge($envLines, [$lineToAdd]);
-        }
-
-        return array_merge(
-            array_slice($envLines, 0, $lastPrefixIndex + 1),
-            [$lineToAdd],
-            array_slice($envLines, $lastPrefixIndex + 1)
-        );
-    }
-
-    /**
-     * Parse the environment file lines into entries with the line span of each entry.
-     *
-     * Multiline values are grouped by the dotenv parser, so text inside a value is
-     * never mistaken for an assignment. Entries the parser rejects are skipped.
-     *
-     * @param array<int, string> $envLines
-     * @return list<array{start: int, end: int, entry: Entry}>
-     */
-    protected static function parseEnvEntries(array $envLines): array
-    {
-        $entries = [];
-        $index = 0;
-
-        foreach (Lines::process($envLines) as $rawEntry) {
-            $rawLines = explode("\n", $rawEntry);
-
-            // Only comments and blank lines are skipped, and an entry never starts with one.
-            while ($envLines[$index] !== $rawLines[0]) {
-                ++$index;
-            }
-
-            $end = $index + count($rawLines) - 1;
-            $entry = EntryParser::parse($rawEntry)->success();
-
-            if ($entry->isDefined()) {
-                $entries[] = ['start' => $index, 'end' => $end, 'entry' => $entry->get()];
-            }
-
-            $index = $end + 1;
-        }
-
-        return $entries;
     }
 
     /**
@@ -453,22 +318,6 @@ class Env
             'null', '(null)' => null,
             default => preg_match('/\A([\'"])(.*)\1\z/', $value, $matches) ? $matches[2] : $value,
         });
-    }
-
-    /**
-     * Get the basic permission bits for an environment file.
-     */
-    protected static function fileMode(string $path): int
-    {
-        clearstatcache(true, $path);
-
-        $mode = @fileperms($path);
-
-        if ($mode === false) {
-            throw new RuntimeException("Unable to read permissions for environment file [{$path}].");
-        }
-
-        return $mode & 0777;
     }
 
     /**

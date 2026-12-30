@@ -157,7 +157,9 @@ Env::writeVariables([
 ], $app->environmentFilePath());
 ```
 
-For one value, use `Env::writeVariable('APP_DEBUG', false, $path, overwrite: true)`. Both methods fill missing or empty entries. Pass `overwrite: true` to replace a nonempty value. Only the last assignment of a repeated name is updated.
+For one value, use `Env::writeVariable('APP_DEBUG', false, $path, overwrite: true)`. Both methods fill missing or empty entries. Pass `overwrite: true` to replace a nonempty value. Only the last assignment of a repeated name is updated. The writer preserves indentation, `export`, trailing comments and line endings. If Dotenv rejects an entry, the writer reports its line number and leaves the file unchanged.
+
+Pass plain variable names such as `APP_NAME`. Dotenv must accept the name unchanged. A bad name anywhere in a batch prevents the entire write.
 
 Writing changes the file only. The [reserved values](#environment-variable-types) still apply when reading with `env()`. Rebuild cached configuration and restart long-running processes to pick up changes.
 

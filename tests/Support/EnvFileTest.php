@@ -7,10 +7,13 @@ namespace Hypervel\Tests\Support;
 use Dotenv\Dotenv;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvFile;
 use Hypervel\Support\EnvTemplate;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function file_get_contents;
 use function file_put_contents;
@@ -40,6 +43,41 @@ class EnvFileTest extends TestCase
         (new Filesystem)->deleteDirectory($this->tempDirectory);
 
         parent::tearDown();
+    }
+
+    public function testNamesAreLiteralAndReferencesCountAsValues(): void
+    {
+        file_put_contents($this->envPath, "SENTRYAKEY=true\nCOPY=\"\${OTHER}\"\n");
+        $file = new EnvFile(new Filesystem, $this->envPath);
+        $this->assertFalse($file->hasValue('SENTRY.KEY'));
+        $this->assertTrue($file->hasValue('COPY'));
+
+        file_put_contents($this->envPath, "SENTRY.KEY=true\n");
+        $this->assertTrue((new EnvFile(new Filesystem, $this->envPath))->hasValue('SENTRY.KEY'));
+    }
+
+    #[TestWith(["\n"])]
+    #[TestWith(["\r\n"])]
+    public function testNewGroupsKeepBlankSeparatorsAndTheFinalNewline(string $newline): void
+    {
+        file_put_contents($this->envPath, 'APP_NAME=demo' . $newline);
+        Env::writeVariables(['DB_HOST' => 'local', 'LOG_LEVEL' => 'info'], $this->envPath);
+
+        $this->assertSame(implode($newline, ['APP_NAME=demo', '', 'DB_HOST=local', '', 'LOG_LEVEL=info', '']), file_get_contents($this->envPath));
+    }
+
+    #[TestWith(['APP-NAME'])]
+    #[TestWith(['export APP_KEY'])]
+    public function testInvalidNameLeavesTheWholeFileUntouched(string $key): void
+    {
+        try {
+            Env::writeVariables(['APP_NAME' => 'changed', $key => 'secret'], $this->envPath, overwrite: true);
+            $this->fail('Expected the invalid variable name to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Invalid environment variable name', $exception->getMessage());
+        }
+
+        $this->assertSame('APP_NAME=old', file_get_contents($this->envPath));
     }
 
     public function testWriteVariableReplacesTheFileAndPreservesItsMode(): void
