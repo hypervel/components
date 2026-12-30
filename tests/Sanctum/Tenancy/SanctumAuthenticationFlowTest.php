@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Sanctum\Tenancy;
 use Hypervel\Auth\Authenticatable;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Auth\Authenticatable as AuthenticatableContract;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Concerns\HasUuids;
@@ -98,7 +97,7 @@ class SanctumAuthenticationFlowTest extends TestCase
             'cache.default' => 'file',
             'cache.stores.file' => [
                 'driver' => 'file',
-                'path' => $app->storagePath('framework/cache/data'),
+                'path' => $app->storagePath('framework/cache/data/sanctum-authentication'),
             ],
             'sanctum.cache.enabled' => true,
             'sanctum.cache.store' => 'file',
@@ -183,7 +182,7 @@ class SanctumAuthenticationFlowTest extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
-        $this->app->make(CacheFactory::class)->store('file')->flush();
+        $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum-authentication'));
     }
 
     /**

@@ -38,11 +38,9 @@ use Hypervel\Support\Traits\Conditionable;
 use InvalidArgumentException;
 
 use function array_combine;
-use function array_diff_key;
 use function array_is_list;
 use function array_keys;
 use function array_map;
-use function array_unique;
 use function array_values;
 use function count;
 use function get_debug_type;
@@ -113,6 +111,10 @@ class PendingEmbeddingsGeneration
      */
     public function dimensions(int $dimensions): self
     {
+        if ($dimensions <= 0) {
+            throw new InvalidArgumentException('Embedding dimensions must be positive. Omit dimensions to use the provider default.');
+        }
+
         $this->dimensions = $dimensions;
 
         return $this;
@@ -132,7 +134,7 @@ class PendingEmbeddingsGeneration
         }
 
         $this->shouldCache = true;
-        $this->cacheSeconds = $seconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS);
+        $this->cacheSeconds = $seconds ?? $this->cacheSeconds;
         $this->cacheIndividually = $individually ?? $this->cacheIndividually;
 
         return $this;
@@ -173,6 +175,7 @@ class PendingEmbeddingsGeneration
             $model
         ));
 
+        $seconds = $this->cacheLifetime();
         $lastException = null;
 
         foreach ($providers as [$provider, $model]) {
@@ -180,29 +183,29 @@ class PendingEmbeddingsGeneration
 
             $model ??= $provider->defaultEmbeddingsModel();
 
-            $dimensions = $this->dimensions ?: $provider->defaultEmbeddingsDimensions();
+            $dimensions = $seconds === null ? $this->dimensions : $provider->resolveEmbeddingDimensions($model, $this->dimensions);
 
             [$providerOptions, $headers] = $this->resolveProviderOptionsAndHeaders($provider);
 
-            // Capture the configured account once; per-request headers remain outside cache identity.
-            $identity = $this->shouldCache()
-                ? $this->cacheIdentity($provider, $model, $dimensions, $providerOptions)
-                : null;
-
+            // Per-request headers stay outside the configured account identity.
+            $identity = $seconds === null ? null : $this->cacheIdentity($provider, $model, $dimensions, $providerOptions);
             $provider = $provider->withHeaders($headers);
 
             try {
-                return $identity !== null && $this->shouldCacheIndividually()
-                    ? $this->generateWithIndividualCaching($provider, $model, $dimensions, $providerOptions, $identity)
-                    : $this->generateWithSharedCaching($provider, $model, $dimensions, $providerOptions, $identity);
+                if ($seconds === null) {
+                    return $provider->embeddings($this->inputs, $dimensions, $model, $this->timeout, $providerOptions);
+                }
+
+                // Late chunking embeds the entire document, including repeated chunks.
+                return ! ($providerOptions['late_chunking'] ?? false) && $this->shouldCacheIndividually()
+                    ? $this->generateWithIndividualCaching($provider, $model, $dimensions, $providerOptions, $identity, $seconds)
+                    : $this->generateWithSharedCaching($provider, $model, $dimensions, $providerOptions, $identity, $seconds);
             } catch (FailoverableException $e) {
                 $lastException = $e;
 
                 if (Event::hasListeners(ProviderFailedOver::class)) {
                     Event::dispatch(new ProviderFailedOver($provider, $model, $e));
                 }
-
-                continue;
             }
         }
 
@@ -213,24 +216,27 @@ class PendingEmbeddingsGeneration
      * Generate the embeddings, caching the entire response under a single shared key.
      *
      * @param array<string, mixed> $providerOptions
-     * @param null|array{prefix: string, fingerprint: string} $identity null when caching is disabled
+     * @param array{prefix: string, fingerprint: string} $identity
      */
-    protected function generateWithSharedCaching(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions, ?array $identity): EmbeddingsResponse
+    protected function generateWithSharedCaching(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
     {
-        if ($identity === null) {
-            return $provider->embeddings($this->inputs, $dimensions, $model, $this->timeout, $providerOptions);
-        }
-
         $key = $this->cacheKey($identity);
+        $cache = $this->cacheStore();
+        $cached = $cache->get($key);
 
-        if (($cached = $this->generateFromCache($key)) instanceof EmbeddingsResponse) {
-            return $cached;
+        if ($cached !== null) {
+            $response = json_decode((string) $cached, true);
+
+            return new EmbeddingsResponse($response['embeddings'], new Usage, new Meta(
+                provider: $response['meta']['provider'],
+                model: $response['meta']['model'],
+            ));
         }
 
-        return tap(
-            $provider->embeddings($this->inputs, $dimensions, $model, $this->timeout, $providerOptions),
-            fn (EmbeddingsResponse $response) => $this->cacheEmbeddings($key, $response)
-        );
+        $response = $this->generateForCache($provider, $this->inputs, $model, $dimensions, $providerOptions);
+        $cache->tryPut($key, json_encode($response, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), $seconds);
+
+        return $response;
     }
 
     /**
@@ -241,112 +247,64 @@ class PendingEmbeddingsGeneration
      *
      * @throws EmbeddingsCountMismatchException if the provider returns an embedding count that does not match the input count
      */
-    protected function generateWithIndividualCaching(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions, array $identity): EmbeddingsResponse
+    protected function generateWithIndividualCaching(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
     {
-        $keys = array_map(fn (mixed $input): string => $this->individualCacheKey($identity, $input), $this->inputs);
-        $cached = $this->cachedIndividualEmbeddings($keys);
-
-        if (count($this->inputs) === count($cached)) {
-            return new EmbeddingsResponse(array_values($cached), new Usage, new Meta(
-                provider: $provider->name(),
-                model: $model,
-            ));
+        $keys = [];
+        $missing = [];
+        foreach ($this->inputs as $input) {
+            $key = $this->individualCacheKey($identity, $input);
+            $keys[] = $key;
+            $missing[$key] = $input;
         }
 
-        $uncachedInputs = array_diff_key($this->inputs, $cached);
-
-        $response = $provider->embeddings(array_values($uncachedInputs), $dimensions, $model, $this->timeout, $providerOptions);
-
-        if (count($response->embeddings) !== count($uncachedInputs)) {
-            throw new EmbeddingsCountMismatchException(count($uncachedInputs), count($response->embeddings));
-        }
-
-        $generated = array_combine(array_keys($uncachedInputs), $response->embeddings);
-
-        $this->cacheIndividualEmbeddings($keys, $generated);
-
-        $embeddings = $cached + $generated;
-
-        ksort($embeddings);
-
-        return (new EmbeddingsResponse(array_values($embeddings), $response->usage, $response->meta))
-            ->withRawResponse($response->raw);
-    }
-
-    /**
-     * Generate the embeddings from a cached response if possible.
-     */
-    protected function generateFromCache(string $key): ?EmbeddingsResponse
-    {
-        $response = $this->cacheStore()->get($key);
-
-        if (! is_null($response)) {
-            $response = json_decode((string) $response, true);
-
-            return new EmbeddingsResponse($response['embeddings'], new Usage, new Meta(
-                provider: $response['meta']['provider'],
-                model: $response['meta']['model'],
-            ));
-        }
-
-        return null;
-    }
-
-    /**
-     * Cache the given embeddings response under a single shared key.
-     */
-    protected function cacheEmbeddings(string $key, EmbeddingsResponse $response): void
-    {
-        $this->cacheStore()->put(
-            $key,
-            json_encode($response),
-            $this->cacheSeconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS)
-        );
-    }
-
-    /**
-     * Get the individually cached embeddings for the inputs, keyed by input index.
-     *
-     * @param array<int, string> $keys
-     * @return array<int, array<float>>
-     */
-    protected function cachedIndividualEmbeddings(array $keys): array
-    {
-        $values = [];
-
-        foreach ($this->cacheStore()->getMultiple(array_unique($keys)) as $key => $value) {
-            $values[$key] = $value;
-        }
-
+        $cache = $this->cacheStore();
         $embeddings = [];
-
-        foreach ($keys as $index => $key) {
-            if (! is_null($values[$key] ?? null)) {
-                $embeddings[$index] = json_decode((string) $values[$key], true);
+        foreach ($cache->getMany(array_keys($missing)) as $key => $value) {
+            if ($value !== null) {
+                $embeddings[$key] = json_decode((string) $value, true);
+                unset($missing[$key]);
             }
         }
 
-        return $embeddings;
+        $response = null;
+        if ($missing !== []) {
+            $response = $this->generateForCache($provider, array_values($missing), $model, $dimensions, $providerOptions);
+
+            $values = [];
+            foreach (array_combine(array_keys($missing), $response->embeddings) as $key => $embedding) {
+                $embeddings[$key] = $embedding;
+                $values[$key] = json_encode($embedding, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+            }
+
+            $cache->tryPutMany($values, $seconds);
+        }
+
+        $ordered = [];
+        foreach ($keys as $key) {
+            $ordered[] = $embeddings[$key];
+        }
+
+        return (new EmbeddingsResponse(
+            $ordered,
+            $response->usage ?? new Usage,
+            $response->meta ?? new Meta(provider: $provider->name(), model: $model),
+        ))->withRawResponse($response?->raw);
     }
 
     /**
-     * Cache the given embeddings individually, keyed by input index.
-     *
-     * @param array<int, string> $keys
-     * @param array<int, array<float>> $embeddings
+     * @param array<int, Audio|Document|Image|string|Video> $inputs
+     * @param array<string, mixed> $providerOptions
+     * @throws EmbeddingsCountMismatchException
      */
-    protected function cacheIndividualEmbeddings(array $keys, array $embeddings): void
+    private function generateForCache(EmbeddingProvider $provider, array $inputs, string $model, ?int $dimensions, array $providerOptions): EmbeddingsResponse
     {
-        $values = [];
+        $response = $provider->embeddings($inputs, $dimensions, $model, $this->timeout, $providerOptions);
 
-        foreach ($embeddings as $index => $embedding) {
-            $values[$keys[$index]] = json_encode($embedding);
+        if (count($response->embeddings) !== count($inputs)) {
+            throw new EmbeddingsCountMismatchException(count($inputs), count($response->embeddings));
         }
 
-        $this->cacheStore()->setMultiple(
-            $values,
-            $this->cacheSeconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS)
-        );
+        return $response;
     }
 
     /**
@@ -355,7 +313,7 @@ class PendingEmbeddingsGeneration
      * @param array<string, mixed> $providerOptions
      * @return array{prefix: string, fingerprint: string}
      */
-    protected function cacheIdentity(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions): array
+    protected function cacheIdentity(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions): array
     {
         $manager = Container::getInstance()->make(AiManager::class);
         $scope = $manager->embeddingsCacheScope();
@@ -524,16 +482,19 @@ class PendingEmbeddingsGeneration
         return Cache::store(config()->nullableString('ai.caching.embeddings.store', null));
     }
 
-    /**
-     * Determine if embeddings should be cached.
-     */
-    protected function shouldCache(): bool
+    private function cacheLifetime(): ?int
     {
-        if (! is_null($this->shouldCache)) {
-            return $this->shouldCache;
+        if (! ($this->shouldCache ?? Config::boolean('ai.caching.embeddings.cache', false))) {
+            return null;
         }
 
-        return Config::boolean('ai.caching.embeddings.cache', false);
+        $seconds = $this->cacheSeconds ?? Config::integer('ai.caching.embeddings.seconds', self::DEFAULT_CACHE_SECONDS);
+
+        if ($seconds <= 0) {
+            throw new InvalidArgumentException('ai.caching.embeddings.seconds must be positive.');
+        }
+
+        return $seconds;
     }
 
     /**
@@ -541,10 +502,6 @@ class PendingEmbeddingsGeneration
      */
     protected function shouldCacheIndividually(): bool
     {
-        if (! $this->shouldCache()) {
-            return false;
-        }
-
         return $this->cacheIndividually
             ?? Config::boolean('ai.caching.embeddings.individually', true);
     }

@@ -465,8 +465,7 @@ class TenantPermissionMigrationDatabaseTest extends TestCase
                 }
 
                 $this->assertInstanceOf(RuntimeException::class, $caught);
-                $this->assertStringContainsString('Unable to evict permission cache key', $caught->getMessage());
-                $this->assertStringContainsString('[recoverable-permission-migration]', $caught->getMessage());
+                $this->assertSame('Cache store [recoverable-permission-migration] rejected forgetMany().', $caught->getMessage());
 
                 foreach (self::defaultLayout()[0] as $tableName) {
                     $this->assertFalse(Schema::hasTable($tableName), "Expected pre-DDL eviction failure to leave [{$tableName}] uncreated.");

@@ -9,6 +9,7 @@ use Hypervel\Ai\Contracts\Gateway\RerankingGateway;
 use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
 use Hypervel\Ai\Contracts\Providers\RerankingProvider;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Hypervel\Ai\Gateway\Concerns\ParsesIndexedEmbeddings;
 use Hypervel\Ai\Gateway\VoyageAi\Concerns\CreatesVoyageAiClient;
 use Hypervel\Ai\Gateway\VoyageAi\Concerns\MapsEmbeddingInputs;
 use Hypervel\Ai\Providers\Provider;
@@ -19,15 +20,16 @@ use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
 use Hypervel\Ai\Responses\RerankingResponse;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 
 use function array_merge;
+use function count;
 
 class VoyageAiGateway implements EmbeddingGateway, RerankingGateway
 {
     use CreatesVoyageAiClient;
     use MapsEmbeddingInputs;
     use HandlesFailoverErrors;
+    use ParsesIndexedEmbeddings;
 
     /**
      * Generate embeddings for the given inputs.
@@ -57,7 +59,7 @@ class VoyageAiGateway implements EmbeddingGateway, RerankingGateway
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            (new Collection($data['data']))->pluck('embedding')->all(),
+            $this->parseIndexedEmbeddings($data['data'] ?? [], count($inputs), $provider->name()),
             new Usage($data['usage']['total_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

@@ -82,7 +82,7 @@ class ModelWatcherTest extends FeatureTestCase
         $this->createUser();
         $this->createUser();
 
-        Telescope::startRecording();
+        Telescope::startRecording($this->app->make('cache'));
         UserEloquent::all();
         Telescope::stopRecording();
 
@@ -131,7 +131,7 @@ class ModelWatcherTest extends FeatureTestCase
         Telescope::stopRecording();
         $watcher->recordHydrations(new UserEloquent);
         $this->assertSame([], $watcher->getHydrations());
-        Telescope::startRecording();
+        Telescope::startRecording($this->app->make('cache'));
 
         Telescope::tag(static function (IncomingEntry $entry) use ($watcher): array {
             $watcher->recordHydrations(new UserEloquent);

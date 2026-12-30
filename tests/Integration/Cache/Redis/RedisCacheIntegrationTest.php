@@ -23,7 +23,7 @@ class RedisCacheIntegrationTest extends RedisCacheIntegrationTestCase
     public function testRedisCacheAddFalse(): void
     {
         $cache = $this->cache();
-        $cache->forever('k', false);
+        $cache->put('k', false, ttl: null);
         $this->assertFalse($cache->add('k', 'v', 60));
         $this->assertEquals(-1, $this->store()->connection()->ttl($this->store()->getPrefix() . 'k'));
     }
@@ -34,7 +34,7 @@ class RedisCacheIntegrationTest extends RedisCacheIntegrationTestCase
     public function testRedisCacheAddNull(): void
     {
         $cache = $this->cache();
-        $cache->forever('k', null);
+        $cache->put('k', null, ttl: null);
         $this->assertFalse($cache->add('k', 'v', 60));
     }
 }

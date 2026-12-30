@@ -9,7 +9,6 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StorageStore;
 use Hypervel\Console\CacheCommandMutex;
 use Hypervel\Console\Command;
 use Hypervel\Console\Scheduling\CacheEventMutex;
@@ -17,8 +16,8 @@ use Hypervel\Console\Scheduling\CacheSchedulingMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
+use Hypervel\Contracts\Cache\Store;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Tests\Cache\Fixtures\ArrayFilesystem;
 use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -48,7 +47,7 @@ class CacheEventMutexTest extends TestCase
 
     public function testRejectsAStoreWithoutLocks(): void
     {
-        $this->cacheFactory->repository = new Repository(new StorageStore(new ArrayFilesystem));
+        $this->cacheFactory->repository = new Repository(Double::for(Store::class)->strict());
 
         $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessage('does not support locks');
@@ -111,7 +110,7 @@ class CacheEventMutexTest extends TestCase
 
     public function testRejectsACompositeStoreWithoutLocks(): void
     {
-        $this->cacheFactory->repository = new Repository(new StackStore([new StorageStore(new ArrayFilesystem)]));
+        $this->cacheFactory->repository = new Repository(new StackStore([Double::for(Store::class)->strict()]));
 
         $this->expectException(NotSupportedException::class);
         $this->expectExceptionMessage('does not support locks');

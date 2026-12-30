@@ -77,7 +77,7 @@ class PutManyTest extends RedisCacheTestCase
         $client->expects('hsetex')->with('prefix:_any:tag:users:entries', [12 => '1'], ['EX' => 60])->returns(1);
         $client->expects('zadd')->returns(0);
 
-        $this->assertFalse($store->tags(['users'])->putMany(['bad' => 'first', 12 => 'second'], 60));
+        $this->assertFalse($store->tags(['users'])->tryPutMany(['bad' => 'first', 12 => 'second'], 60));
     }
 
     public function testPutManyNormalizesExpiringMetadata(): void
@@ -102,6 +102,6 @@ class PutManyTest extends RedisCacheTestCase
         $client->expects('smembers')->with('prefix:bad:_any:tags')->returns(false);
         $client->expects('setex')->never();
 
-        $this->assertFalse($store->tags(['users'])->putMany(['12' => 'first', 'bad' => 'second'], 60));
+        $this->assertFalse($store->tags(['users'])->tryPutMany(['12' => 'first', 'bad' => 'second'], 60));
     }
 }

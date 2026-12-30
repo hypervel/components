@@ -220,7 +220,7 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
             $this->assertTrue($lease->refresh());
             $this->assertNull($lease->getRemainingLifetime());
 
-            $this->redis()->del('{lease-permanent}1');
+            $this->redis()->del('_funnel:t:{lease-permanent}:1');
 
             $this->assertFalse($lease->refresh());
         } finally {
@@ -238,7 +238,7 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
 
         $redis = Redis::connection($connectionName);
 
-        $redis->del('{lease-permanent-serializer}1');
+        $redis->del('_funnel:t:{lease-permanent-serializer}:1');
 
         $lease = (new ConcurrencyLimiter($redis, '{lease-permanent-serializer}', 1, 0))->acquire(0);
 
@@ -246,7 +246,7 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
             $this->assertTrue($lease->refresh());
         } finally {
             $lease->release();
-            $redis->del('{lease-permanent-serializer}1');
+            $redis->del('_funnel:t:{lease-permanent-serializer}:1');
         }
     }
 
@@ -280,7 +280,7 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
         $this->deleteSlots('{lease-owner}', 1);
 
         $lease = (new ConcurrencyLimiter($this->redis(), '{lease-owner}', 1, 5))->acquire(0);
-        $wrongOwner = new ConcurrencyLease($this->redis(), '{lease-owner}1', 'wrong-owner', 5);
+        $wrongOwner = new ConcurrencyLease($this->redis(), '_funnel:t:{lease-owner}:1', 'wrong-owner', 5);
 
         try {
             $this->assertFalse($wrongOwner->release());
@@ -306,18 +306,20 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
             ['prefix' => ''],
         ));
 
-        $plain->del('concurrency-limiter:{selected-connection}1', '{selected-connection}1');
+        $slot = '_funnel:t:{selected-connection}:1';
+        $prefixedSlot = 'concurrency-limiter:' . $slot;
+        $plain->del($prefixedSlot, $slot);
 
         $lease = (new ConcurrencyLimiter($prefixed, '{selected-connection}', 1, 60))->acquire(0);
 
         try {
-            $this->assertSame(1, $plain->exists('concurrency-limiter:{selected-connection}1'));
-            $this->assertSame(0, $plain->exists('{selected-connection}1'));
+            $this->assertSame(1, $plain->exists($prefixedSlot));
+            $this->assertSame(0, $plain->exists($slot));
             $this->assertTrue($lease->release());
-            $this->assertSame(0, $plain->exists('concurrency-limiter:{selected-connection}1'));
+            $this->assertSame(0, $plain->exists($prefixedSlot));
         } finally {
             $lease->release();
-            $plain->del('concurrency-limiter:{selected-connection}1', '{selected-connection}1');
+            $plain->del($prefixedSlot, $slot);
         }
     }
 
@@ -334,8 +336,9 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
      */
     private function deleteSlots(string $name, int $slots): void
     {
+        $prefix = ConcurrencyLimiter::slotPrefix($name);
         foreach (range(1, $slots) as $slot) {
-            $this->redis()->del($name . $slot);
+            $this->redis()->del($prefix . $slot);
         }
     }
 }

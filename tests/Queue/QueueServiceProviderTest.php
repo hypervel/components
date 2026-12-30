@@ -156,7 +156,7 @@ class QueueServiceProviderTest extends TestCase
     public function testSqsCredentialCachingAllowsCachedCredentialsToBeUnserialized(): void
     {
         $store = $this->app->make('cache')->store('serialized');
-        $store->forever('credentials', new Credentials('key', 'secret', 'token', 1893456000));
+        $store->put('credentials', new Credentials('key', 'secret', 'token', 1893456000), ttl: null);
 
         $credentials = $store->get('credentials');
 
@@ -171,7 +171,7 @@ class QueueServiceProviderTest extends TestCase
     public function testSqsCredentialsAreNotUnserializedWithoutCredentialCaching(): void
     {
         $store = $this->app->make('cache')->store('serialized');
-        $store->forever('credentials', new Credentials('key', 'secret'));
+        $store->put('credentials', new Credentials('key', 'secret'), ttl: null);
 
         $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('credentials'));
     }

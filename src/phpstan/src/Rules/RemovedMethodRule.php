@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -18,7 +24,10 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Session\SessionManager;
+use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
+use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
@@ -46,11 +55,14 @@ class RemovedMethodRule implements Rule
 {
     private const string ARTISAN = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
 
+    private const array CACHE = [Repository::class, CacheManager::class, Cache::class];
+
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
     private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
 
     private const array FUNCTIONS = [
+        'cache' => 'Inject the cache repository or use store() on the cache factory.',
         'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
@@ -64,9 +76,33 @@ class RemovedMethodRule implements Rule
         'hiderequestparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
         'hideresponseparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
         'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Configure session.dont_flash in config/session.php.'],
+        'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
+        'clear' => [self::CACHE, 'Use flush().'],
+        'delete' => [self::CACHE, 'Use forget().'],
+        'deletemultiple' => [self::CACHE, 'Use forgetMany().'],
+        'driver' => [[CacheFactory::class, Cache::class], 'Use store().'],
+        'forever' => [self::CACHE, 'Use put() with ttl: null.'],
+        'getdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'getmultiple' => [self::CACHE, 'Use getMany().'],
+        'getprefix' => [self::CACHE, 'Use getStore()->getPrefix().'],
+        'offsetexists' => [self::CACHE, 'Use has().'],
+        'offsetget' => [self::CACHE, 'Use get().'],
+        'offsetset' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'offsetunset' => [self::CACHE, 'Use forget().'],
+        'rememberforever' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'rememberforevernullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'sear' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'searnullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'set' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'setdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'setmultiple' => [self::CACHE, 'Use putMany() with an array and an explicit lifetime.'],
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
+        'flexible' => [self::CACHE, 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
+        'flexiblenullable' => [self::CACHE, 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
+        'flushproxies' => [[ClearCommand::class], 'Keep AOP proxies with the release. Bootstrap regenerates changed proxies.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
+        'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
         'serialized' => [[EncryptCookies::class, PreventRequestForgery::class, TokenGuard::class], 'Cookies always contain strings.'],

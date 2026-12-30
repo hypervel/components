@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache;
 
+use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Lock;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Support\CarbonImmutable;
@@ -23,148 +23,112 @@ class RepositoryTest extends TestCase
     public function testStaleWhileRevalidate(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $count = 0;
 
-        // Cache is empty. The value should be populated...
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
+        $load = function () use (&$count): int {
             return ++$count;
-        });
+        };
+        $read = fn () => $cache->staleWhileRevalidate('foo', 10, 20, 5, $load);
 
-        $this->assertSame(1, $value);
+        $this->assertSame(1, $read());
+        $this->assertSame(1, $read());
         $this->assertCount(0, defer());
         $this->assertSame(1, $cache->get('foo'));
-        $this->assertSame(946684800, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
 
-        // Cache is fresh. The value should be retrieved from the cache and used...
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(1, $value);
-        $this->assertCount(0, defer());
-        $this->assertSame(1, $cache->get('foo'));
-        $this->assertSame(946684800, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
-
-        CarbonImmutable::setTestNow(now()->addSeconds(11));
-
-        // Cache is now "stale". The stored value should be used and a deferred
-        // callback should be registered to refresh the cache.
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(1, $value);
+        $this->travel(10)->seconds();
+        $this->assertSame(1, $read());
+        $this->assertSame(1, $read());
         $this->assertCount(1, defer());
         $this->assertSame(1, $cache->get('foo'));
-        $this->assertSame(946684800, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
 
-        // We will hit it again within the same request. This should not queue
-        // up an additional deferred callback as only one can be registered at
-        // a time for each key.
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(1, $value);
-        $this->assertCount(1, defer());
-        $this->assertSame(1, $cache->get('foo'));
-        $this->assertSame(946684800, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
-
-        // We will now simulate the end of the request lifecycle by executing the
-        // deferred callback. This should refresh the cache.
         defer()->invoke();
-        $this->assertCount(0, defer());
-        $this->assertSame(2, $cache->get('foo')); // this has been updated!
-        $this->assertSame(946684811, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo')); // this has been updated!
-
-        // Now the cache is fresh again...
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(2, $value);
         $this->assertCount(0, defer());
         $this->assertSame(2, $cache->get('foo'));
-        $this->assertSame(946684811, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
+        $this->assertSame(2, $read());
+        $this->assertCount(0, defer());
 
-        // Let's now progress time beyond the stale TTL...
-        CarbonImmutable::setTestNow(now()->addSeconds(21));
-
-        // Now the values should have left the cache. We should refresh.
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(3, $value);
+        $this->travel(20)->seconds();
+        $this->assertSame(3, $read());
         $this->assertCount(0, defer());
         $this->assertSame(3, $cache->get('foo'));
-        $this->assertSame(946684832, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
 
-        // Now lets see what happens when another request, job, or command is
-        // also trying to refresh the same key at the same time. Will push past
-        // the "fresh" TTL and register a deferred callback.
-        CarbonImmutable::setTestNow(now()->addSeconds(11));
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(3, $value);
+        $this->travel(11)->seconds();
+        $this->assertSame(3, $read());
         $this->assertCount(1, defer());
-        $this->assertSame(3, $cache->get('foo'));
-        $this->assertSame(946684832, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
-
-        // Now we will execute the deferred callback but we will first acquire
-        // our own lock. This means that the value should not be refreshed by
-        // deferred callback.
-        /** @var Lock */
-        $lock = $cache->lock('hypervel:cache:flexible:lock:foo');
-
+        $lock = $cache->lock('hypervel:cache:swr:lock:foo', 5);
         $this->assertTrue($lock->acquire());
         defer()->first()();
-        $this->assertSame(3, $value);
-        $this->assertCount(1, defer());
         $this->assertSame(3, $cache->get('foo'));
-        $this->assertSame(946684832, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
-        $this->assertTrue($lock->release());
+        $this->assertCount(1, defer());
 
-        // Now we have cleared the lock we will, one last time, confirm that
-        // the deferred callback does refresh the value when the lock is not active.
+        $this->travel(6)->seconds();
         defer()->invoke();
         $this->assertCount(0, defer());
         $this->assertSame(4, $cache->get('foo'));
-        $this->assertSame(946684843, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
 
-        // The last thing is to check that we don't refresh the cache in the
-        // deferred callback if another thread has already done the work for us.
-        // We will make the cache stale...
-        CarbonImmutable::setTestNow(now()->addSeconds(11));
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(4, $value);
+        $this->travel(11)->seconds();
+        $this->assertSame(4, $read());
         $this->assertCount(1, defer());
-        $this->assertSame(4, $cache->get('foo'));
-        $this->assertSame(946684843, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
-
-        // There is now a deferred callback ready to refresh the cache. We will
-        // simulate another thread updating the value.
-        $cache->putMany([
-            'foo' => 99,
-            Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo' => 946684863,
-        ]);
-
-        // then we will run the refresh callback
+        $cache->forget('foo');
+        $cache->staleWhileRevalidate('foo', 10, 20, 5, fn () => 99);
         defer()->invoke();
-        $value = $cache->flexible('foo', [10, 20], function () use (&$count): int {
-            return ++$count;
-        });
-        $this->assertSame(99, $value);
+
+        $this->assertSame(99, $read());
         $this->assertCount(0, defer());
         $this->assertSame(99, $cache->get('foo'));
-        $this->assertSame(946684863, $cache->get(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'foo'));
+        $this->assertSame(4, $count);
     }
 
-    public function testItHandlesStrayTtlKeyAfterMainKeyIsForgotten(): void
+    public function testRefreshSkipsForgottenExpiredAndReplacedEntriesEvenInTheSameSecond(): void
     {
-        $cache = Cache::driver('array');
+        $this->freezeTime();
+        $cache = Cache::store('array');
+        $calls = 0;
+
+        foreach (['forgotten', 'expired', 'plain', 'refilled'] as $key) {
+            $cache->staleWhileRevalidate($key, 0, $key === 'expired' ? 1 : 10, 5, fn () => 'old');
+            $cache->staleWhileRevalidate($key, 0, 10, 5, function () use (&$calls) {
+                return ++$calls;
+            });
+        }
+
+        $cache->forget('forgotten');
+        $cache->put('plain', 'new', 10);
+        $cache->forget('refilled');
+        $cache->staleWhileRevalidate('refilled', 0, 10, 5, fn () => 'fresh');
+        $this->travel(2)->seconds();
+        defer()->invoke();
+
+        $this->assertSame(0, $calls);
+        $this->assertSame([
+            'forgotten' => null,
+            'expired' => null,
+            'plain' => 'new',
+            'refilled' => 'fresh',
+        ], $cache->many(['forgotten', 'expired', 'plain', 'refilled']));
+    }
+
+    public function testSameKeyOnIndependentStoresRefreshesBothValues(): void
+    {
+        $stores = [new Repository(new ArrayStore), new Repository(new ArrayStore)];
+        foreach ($stores as $index => $cache) {
+            $cache->staleWhileRevalidate('key', 0, 20, 5, fn () => 'old');
+            $cache->staleWhileRevalidate('key', 0, 20, 5, fn () => $index);
+        }
+
+        defer()->invoke();
+
+        $this->assertSame(0, $stores[0]->get('key'));
+        $this->assertSame(1, $stores[1]->get('key'));
+    }
+
+    public function testForgettingAnEntryAllowsImmediateRefill(): void
+    {
+        $cache = Cache::store('array');
         $count = 0;
 
-        $value = $cache->flexible('count', [5, 10], function () use (&$count): int {
+        $value = $cache->staleWhileRevalidate('count', 5, 10, 5, function () use (&$count): int {
             $count = 1;
 
             return $count;
@@ -175,7 +139,7 @@ class RepositoryTest extends TestCase
 
         $cache->forget('count');
 
-        $value = $cache->flexible('count', [5, 10], function () use (&$count): int {
+        $value = $cache->staleWhileRevalidate('count', 5, 10, 5, function () use (&$count): int {
             $count = 2;
 
             return $count;
@@ -184,83 +148,73 @@ class RepositoryTest extends TestCase
         $this->assertSame(2, $count);
     }
 
-    public function testItImplicitlyClearsTtlKeysFromDatabaseCache(): void
+    public function testForgetAndExpiryClearRefreshableEntriesFromDatabaseCache(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('database');
+        $cache = Cache::store('database');
 
-        $cache->flexible('count', [5, 10], fn (): int => 1);
+        $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
         $this->assertTrue($cache->has('count'));
-        $this->assertTrue($cache->has(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
+        $this->assertSame(1, $cache->getStore()->getConnection()->table('cache')->count());
 
         $cache->forget('count');
 
-        $this->assertEmpty($cache->getConnection()->table('cache')->get());
+        $this->assertEmpty($cache->getStore()->getConnection()->table('cache')->get());
         $this->assertTrue($cache->missing('count'));
-        $this->assertTrue($cache->missing(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
 
-        $cache->flexible('count', [5, 10], fn (): int => 1);
+        $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
         $this->assertTrue($cache->has('count'));
-        $this->assertTrue($cache->has(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
 
         $this->travel(20)->seconds();
-        $cache->forgetIfExpired('count');
+        $cache->getStore()->forgetIfExpired('count');
 
-        $this->assertEmpty($cache->getConnection()->table('cache')->get());
+        $this->assertEmpty($cache->getStore()->getConnection()->table('cache')->get());
         $this->assertTrue($cache->missing('count'));
-        $this->assertTrue($cache->missing(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
     }
 
-    public function testItImplicitlyClearsTtlKeysFromFileDriver(): void
+    public function testForgetAndExpiryClearRefreshableEntriesFromFileDriver(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('file');
+        $cache = Cache::store('file');
 
-        $cache->flexible('count', [5, 10], fn (): int => 1);
+        $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
         $this->assertTrue($cache->has('count'));
-        $this->assertTrue($cache->has(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
 
         $cache->forget('count');
 
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path('count')));
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count')));
+        $this->assertFalse($cache->getStore()->getFilesystem()->exists($cache->getStore()->path('count')));
         $this->assertTrue($cache->missing('count'));
-        $this->assertTrue($cache->missing(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
 
-        $cache->flexible('count', [5, 10], fn (): int => 1);
+        $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
         $this->assertTrue($cache->has('count'));
-        $this->assertTrue($cache->has(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
 
         $this->travel(20)->seconds();
 
         $this->assertTrue($cache->missing('count'));
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path('count')));
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count')));
-        $this->assertTrue($cache->missing(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'count'));
+        $this->assertFalse($cache->getStore()->getFilesystem()->exists($cache->getStore()->path('count')));
     }
 
     public function testItCanAlwaysDefer(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $count = 0;
 
         // Cache is empty. The value should be populated...
-        $cache->flexible('foo', [10, 20], function () use (&$count): int {
+        $cache->staleWhileRevalidate('foo', 10, 20, 5, function () use (&$count): int {
             return ++$count;
         }, alwaysDefer: true);
 
-        // First call to flexible() should not defer
         $this->assertCount(0, defer());
 
         CarbonImmutable::setTestNow(now()->addSeconds(11));
 
         // Second callback should defer with always now true
-        $cache->flexible('foo', [10, 20], function () use (&$count): int {
+        $cache->staleWhileRevalidate('foo', 10, 20, 5, function () use (&$count): int {
             return ++$count;
         }, alwaysDefer: true);
 
@@ -271,13 +225,13 @@ class RepositoryTest extends TestCase
     public function testItRoundsDateTimeValuesToAccountForTimePassedDuringScriptExecution(): void
     {
         // do not freeze time as this test depends on time progressing duration execution.
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $events = [];
         Event::listen(function (KeyWritten $event) use (&$events): void {
             $events[] = $event;
         });
 
-        $result = $cache->put('foo', 'bar', now()->addSecond());
+        $result = $cache->tryPut('foo', 'bar', now()->addSecond());
 
         $this->assertTrue($result);
         $this->assertCount(1, $events);
@@ -289,7 +243,7 @@ class RepositoryTest extends TestCase
     {
         Event::fake([KeyWritten::class]);
 
-        Cache::driver('array')->put('foo', 'bar', 60);
+        Cache::store('array')->put('foo', 'bar', 60);
 
         Event::assertDispatched(KeyWritten::class, function (KeyWritten $event): bool {
             return $event->key === 'foo'
@@ -300,71 +254,62 @@ class RepositoryTest extends TestCase
 
     public function testWorksWithEnumKey(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
-        // put / get / has / missing
-        $cache->put(TestCacheKey::Foo, 'value');
+        $cache->put(TestCacheKey::Foo, 'value', ttl: null);
         $this->assertSame('value', $cache->get(TestCacheKey::Foo));
         $this->assertSame(['foo' => 'value', 'bar' => null], $cache->get([TestCacheKey::Foo, TestCacheKey::Bar]));
         $this->assertTrue($cache->has(TestCacheKey::Foo));
         $this->assertFalse($cache->missing(TestCacheKey::Foo));
 
-        // pull
         $this->assertSame('value', $cache->pull(TestCacheKey::Foo));
         $this->assertNull($cache->get(TestCacheKey::Foo));
 
-        // add
         $this->assertTrue($cache->add(TestCacheKey::Foo, 'added', 3600));
         $this->assertFalse($cache->add(TestCacheKey::Foo, 'duplicate', 3600));
         $this->assertSame('added', $cache->get(TestCacheKey::Foo));
 
-        // forever
-        $cache->forever(TestCacheKey::Bar, 'forever');
+        $cache->put(TestCacheKey::Bar, 'forever', ttl: null);
         $this->assertSame('forever', $cache->get(TestCacheKey::Bar));
 
-        // remember / rememberForever / sear
         $this->assertSame('remember', $cache->remember(TestCacheKey::Baz, 3600, fn (): string => 'remember'));
-        $this->assertSame('forever', $cache->rememberForever(TestCacheKey::Qux, fn (): string => 'forever'));
-        $this->assertSame('forever', $cache->sear(TestCacheKey::Qux, fn (): string => 'ignored'));
+        $this->assertSame('forever', $cache->remember(TestCacheKey::Qux, null, fn (): string => 'forever'));
+        $this->assertSame('forever', $cache->remember(TestCacheKey::Qux, null, fn (): string => 'ignored'));
 
-        // increment / decrement
-        $cache->put(TestCacheKey::Foo, 5);
+        $cache->put(TestCacheKey::Foo, 5, ttl: null);
         $this->assertSame(6, $cache->increment(TestCacheKey::Foo));
         $this->assertSame(5, $cache->decrement(TestCacheKey::Foo));
 
-        // forget
-        $cache->put(TestCacheKey::Foo, 'x');
-        $this->assertTrue($cache->forget(TestCacheKey::Foo));
+        $cache->put(TestCacheKey::Foo, 'x', ttl: null);
+        $cache->forget(TestCacheKey::Foo);
         $this->assertNull($cache->get(TestCacheKey::Foo));
 
-        // flexible / withoutOverlapping
-        $this->assertSame('flexible', $cache->flexible(TestCacheKey::Foo, [5, 10], fn (): string => 'flexible'));
-        $this->assertSame('overlapping', $cache->withoutOverlapping(TestCacheKey::Foo, fn (): string => 'overlapping'));
+        $this->assertSame('fresh', $cache->staleWhileRevalidate(TestCacheKey::Foo, 5, 10, 5, fn (): string => 'fresh'));
+        $this->assertSame('overlapping', $cache->withoutOverlapping(TestCacheKey::Foo, fn (): string => 'overlapping', lockFor: 5));
 
-        // many / getMultiple
-        $cache->clear();
+        $cache->flush();
         $this->assertSame(['foo' => null, 'bar' => null, 'baz' => null], $cache->many([TestCacheKey::Foo, TestCacheKey::Bar, TestCacheKey::Baz]));
-        $this->assertSame(['foo' => 'default', 'qux' => 'default'], $cache->getMultiple([TestCacheKey::Foo, TestCacheKey::Qux], 'default'));
+        $this->assertSame(['foo' => 'default', 'qux' => 'default'], $cache->getMany([TestCacheKey::Foo, TestCacheKey::Qux], 'default'));
     }
 
-    public function testFlexibleDeferLabelIsScopedToTagGroup(): void
+    public function testStaleWhileRevalidateDeferLabelIsScopedToTagGroup(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
 
-        $users = Cache::driver('array')->tags(['users']);
-        $posts = Cache::driver('array')->tags(['posts']);
+        $users = Cache::store('array')->tags(['users']);
+        $posts = Cache::store('array')->tags(['posts']);
 
         // Populate both tagged caches with the same raw key.
-        $users->flexible('profile', [10, 20], fn (): string => 'users');
-        $posts->flexible('profile', [10, 20], fn (): string => 'posts');
+        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users');
+        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts');
 
         $this->assertCount(0, defer());
 
         // Advance past the "fresh" TTL — both entries are now stale.
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(11));
 
-        $users->flexible('profile', [10, 20], fn (): string => 'users-refreshed');
-        $posts->flexible('profile', [10, 20], fn (): string => 'posts-refreshed');
+        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users-refreshed');
+        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts-refreshed');
 
         // Each tagged cache must register its own deferred callback. Before the
         // fix, both calls produced the same defer label so one would be silently
@@ -378,28 +323,28 @@ class RepositoryTest extends TestCase
         $this->assertSame('posts-refreshed', $posts->get('profile'));
     }
 
-    public function testFlexibleLockIsScopedToTagGroup(): void
+    public function testStaleWhileRevalidateLockIsScopedToTagGroup(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
 
-        $store = Cache::driver('array');
+        $store = Cache::store('array');
         $users = $store->tags(['users']);
         $posts = $store->tags(['posts']);
 
         // Populate both tagged caches with the same raw key.
-        $users->flexible('profile', [10, 20], fn (): string => 'users');
-        $posts->flexible('profile', [10, 20], fn (): string => 'posts');
+        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users');
+        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts');
 
         // Make both stale.
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(11));
 
-        $users->flexible('profile', [10, 20], fn (): string => 'users-refreshed');
-        $posts->flexible('profile', [10, 20], fn (): string => 'posts-refreshed');
+        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users-refreshed');
+        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts-refreshed');
 
         $this->assertCount(2, defer());
 
         // Hold the users-tag lock so only the posts refresh can run.
-        $usersLockKey = 'hypervel:cache:flexible:lock:' . $users->taggedItemKey('profile');
+        $usersLockKey = 'hypervel:cache:swr:lock:' . $users->taggedItemKey('profile');
         $usersLock = $store->lock($usersLockKey);
         $this->assertTrue($usersLock->acquire());
 
@@ -416,7 +361,7 @@ class RepositoryTest extends TestCase
 
     public function testRememberNullableRoundTripsThroughDefaultStore(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $count = 0;
         $result1 = $cache->rememberNullable('k', 60, function () use (&$count): null {
@@ -435,7 +380,7 @@ class RepositoryTest extends TestCase
 
     public function testHasReturnsFalseForCachedNullSentinelViaRealStore(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
 
@@ -445,7 +390,7 @@ class RepositoryTest extends TestCase
 
     public function testPutOverwritesCachedNullSentinelEndToEnd(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
         $cache->put('k', 'real', 60);
@@ -457,7 +402,7 @@ class RepositoryTest extends TestCase
     public function testTtlExpiryOnSentinelStoredKeyReRunsCallback(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
 
@@ -473,26 +418,23 @@ class RepositoryTest extends TestCase
         $this->assertTrue($invoked);
     }
 
-    public function testFlexibleNullableStaleHitUnwrapsAndTriggersRefresh(): void
+    public function testStaleWhileRevalidateNullableStaleHitUnwrapsAndTriggersRefresh(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $count = 0;
 
-        // First call: miss, callback returns null → sentinel stored via flexible's putMany.
-        $value = $cache->flexibleNullable('foo', [10, 20], function () use (&$count): null {
+        $value = $cache->staleWhileRevalidateNullable('foo', 10, 20, 5, function () use (&$count): null {
             ++$count;
             return null;
         });
         $this->assertNull($value);
         $this->assertSame(1, $count);
-        $this->assertSame(NullSentinel::VALUE, $cache->getStore()->get('foo'));
+        $this->assertSame([null, true], $cache->rememberWithWarmth('foo', 10, fn () => $this->fail()));
 
-        // Advance past the fresh TTL. Next call returns the stale sentinel (unwrapped)
-        // and registers a deferred refresh.
         CarbonImmutable::setTestNow(now()->addSeconds(11));
-        $value = $cache->flexibleNullable('foo', [10, 20], function () use (&$count): null {
+        $value = $cache->staleWhileRevalidateNullable('foo', 10, 20, 5, function () use (&$count): null {
             ++$count;
             return null;
         });
@@ -500,10 +442,9 @@ class RepositoryTest extends TestCase
         $this->assertSame(1, $count, 'Callback must not run inline on stale hit — refresh is deferred');
         $this->assertCount(1, defer());
 
-        // Invoke the deferred refresh. Callback runs; sentinel stays stored.
         defer()->invoke();
         $this->assertSame(2, $count);
-        $this->assertSame(NullSentinel::VALUE, $cache->getStore()->get('foo'));
+        $this->assertSame([null, true], $cache->rememberWithWarmth('foo', 10, fn () => $this->fail()));
     }
 }
 

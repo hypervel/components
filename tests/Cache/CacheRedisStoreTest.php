@@ -14,11 +14,11 @@ class CacheRedisStoreTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testSupportsFlushingLocksRequiresSeparateLockConnection(): void
+    public function testSupportsFlushingLocksOnSharedAndSeparateConnections(): void
     {
         $store = $this->getRedis();
 
-        $this->assertFalse($store->supportsFlushingLocks());
+        $this->assertTrue($store->supportsFlushingLocks());
 
         $store->setLockConnection('locks');
 

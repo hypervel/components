@@ -17,6 +17,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_fill;
 use function array_key_exists;
 use function base64_encode;
 use function json_decode;
@@ -49,9 +50,9 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsResponseIsCorrectlyParsed(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(vector: [0.1, 0.2, 0.3])]);
 
-        $response = Embeddings::for(['Hello world'])->generate(provider: 'voyageai', model: 'voyage-4');
+        $response = Embeddings::for(['Hello world'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         $this->assertCount(1, $response->embeddings);
         $this->assertSame([0.1, 0.2, 0.3], $response->embeddings[0]);
@@ -81,10 +82,22 @@ class EmbeddingTest extends TestCase
             'usage' => ['total_tokens' => 20],
         ])]);
 
-        $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'voyageai', model: 'voyage-4');
+        $response = Embeddings::for(['Hello', 'World'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         $this->assertCount(2, $response->embeddings);
         $this->assertSame([0.4, 0.5, 0.6], $response->embeddings[1]);
+    }
+
+    public function testPackedBinaryEmbeddingsUseOneBytePerEightDimensions(): void
+    {
+        $packed = array_fill(0, 128, 12);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(vector: $packed)]);
+
+        $response = Embeddings::for(['Hello'])
+            ->withProviderOptions(['output_dtype' => 'ubinary'])
+            ->generate(provider: 'voyageai');
+
+        $this->assertSame($packed, $response->first());
     }
 
     public function testEmbeddingsDefaultTo1024DimensionsWhenNoneSpecified(): void
@@ -142,7 +155,7 @@ class EmbeddingTest extends TestCase
 
     public function testMultimodalEmbeddingsSendOutputDimensionForModelsThatSupportIt(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(vector: array_fill(0, 512, 0.1))]);
 
         Embeddings::for([
             Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
@@ -184,7 +197,7 @@ class EmbeddingTest extends TestCase
         $this->expectExceptionMessage('voyage-multimodal-3.5');
         Embeddings::for([
             Video::fromBase64(base64_encode('video-bytes'), 'video/mp4'),
-        ])->generate(provider: 'voyageai', model: 'voyage-multimodal-3');
+        ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3');
     }
 
     public function testBase64VideoEmbeddingsUseTheMultimodalEndpoint(): void
@@ -237,7 +250,7 @@ class EmbeddingTest extends TestCase
 
     public function testMultimodalEmbeddingsAllowMixedMediaTypesWithTheSameSourceType(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(2)]);
 
         Embeddings::for([
             Image::fromUrl('https://example.com/avatar.png'),
@@ -254,7 +267,7 @@ class EmbeddingTest extends TestCase
 
     public function testMultimodalEmbeddingsAllowTextMixedWithMediaInputs(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(3)]);
 
         $response = Embeddings::for([
             'Hello world',
@@ -272,7 +285,7 @@ class EmbeddingTest extends TestCase
                 && data_get($body, 'inputs.2.content.0.type') === 'video_url';
         });
 
-        $this->assertCount(1, $response->embeddings);
+        $this->assertCount(3, $response->embeddings);
     }
 
     public function testEmbeddingsRateLimitResponseThrowsRateLimitedException(): void
@@ -325,13 +338,17 @@ class EmbeddingTest extends TestCase
 /**
  * Create a VoyageAI embedding response.
  */
-function fakeVoyageEmbeddingsResponse(): PromiseInterface
+function fakeVoyageEmbeddingsResponse(int $count = 1, ?array $vector = null): PromiseInterface
 {
+    $vector ??= array_fill(0, 1024, 0.1);
+    $data = [];
+    for ($index = 0; $index < $count; ++$index) {
+        $data[] = ['object' => 'embedding', 'index' => $index, 'embedding' => $vector];
+    }
+
     return Http::response([
         'object' => 'list',
-        'data' => [
-            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
-        ],
+        'data' => $data,
         'model' => 'voyage-4',
         'usage' => ['total_tokens' => 10],
     ]);

@@ -102,6 +102,20 @@ final class FailureReporter
     }
 
     /**
+     * Keep trying independent operations after a failure, but stop on cancellation.
+     *
+     * @internal
+     */
+    public static function captureOrThrowCancellation(?Throwable &$failure, Throwable $next): void
+    {
+        $cancellation = self::capture($failure, $next);
+
+        if ($cancellation !== null) {
+            throw self::preferCancellation($failure, $cancellation);
+        }
+    }
+
+    /**
      * Select the kept failure like Coroutine::preferCancellation() and report the one it displaces.
      */
     public static function preferCancellation(?Throwable $kept, Throwable $next): Throwable

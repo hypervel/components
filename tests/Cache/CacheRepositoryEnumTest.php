@@ -108,15 +108,18 @@ class CacheRepositoryEnumTest extends TestCase
             fn () => 'remembered'
         ));
 
-        $this->assertSame('flexible', $repo->flexible(
+        $this->assertSame('fresh', $repo->staleWhileRevalidate(
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
-            [60, 120],
-            fn () => 'flexible'
+            60,
+            120,
+            5,
+            fn () => 'fresh'
         ));
 
         $this->assertSame('locked', $repo->withoutOverlapping(
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
-            fn () => 'locked'
+            fn () => 'locked',
+            lockFor: 5,
         ));
     }
 
@@ -131,16 +134,19 @@ class CacheRepositoryEnumTest extends TestCase
         $repo->string(CacheRepositoryEnumTestKeyIntBackedEnum::Counter);
     }
 
-    public function testGetMultiplePreservesNumericEnumIdentifiersAndDefaults(): void
+    public function testGetManyPreservesStringAndNumericEnumIdentifiersAndDefaults(): void
     {
         $repo = new Repository(new ArrayStore);
         $repo->put('1', 'stored', 60);
+        $repo->put('user-profile', 'profile', 60);
 
         $this->assertSame([
             1 => 'stored',
+            'user-profile' => 'profile',
             0 => 'fallback',
-        ], $repo->getMultiple([
+        ], $repo->getMany([
             CacheRepositoryEnumTestKeyIntBackedEnum::Counter,
+            CacheRepositoryEnumTestKeyBackedEnum::UserProfile,
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
         ], 'fallback'));
     }
@@ -193,7 +199,7 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('put')->with('user-profile', 'value', 60)->returns(true);
 
-        $this->assertTrue($repo->put(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'value', 60));
+        $this->assertTrue($repo->tryPut(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'value', 60));
     }
 
     public function testPutWithUnitEnum(): void
@@ -201,15 +207,15 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('put')->with('Dashboard', 'data', 120)->returns(true);
 
-        $this->assertTrue($repo->put(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 'data', 120));
+        $this->assertTrue($repo->tryPut(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 'data', 120));
     }
 
-    public function testSetWithBackedEnum(): void
+    public function testRequiredPutWithBackedEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('put')->with('settings', 'config', 300)->returns(true);
 
-        $this->assertTrue($repo->set(CacheRepositoryEnumTestKeyBackedEnum::Settings, 'config', 300));
+        $repo->put(CacheRepositoryEnumTestKeyBackedEnum::Settings, 'config', 300);
     }
 
     public function testAddWithBackedEnum(): void
@@ -262,20 +268,20 @@ class CacheRepositoryEnumTest extends TestCase
         $this->assertSame(7, $repo->decrement(CacheRepositoryEnumTestKeyUnitEnum::Analytics, 3));
     }
 
-    public function testForeverWithBackedEnum(): void
+    public function testPermanentPutWithBackedEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('forever')->with('user-profile', 'permanent')->returns(true);
 
-        $this->assertTrue($repo->forever(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'permanent'));
+        $this->assertTrue($repo->tryPut(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'permanent', ttl: null));
     }
 
-    public function testForeverWithUnitEnum(): void
+    public function testPermanentPutWithUnitEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('forever')->with('Dashboard', 'forever-data')->returns(true);
 
-        $this->assertTrue($repo->forever(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 'forever-data'));
+        $this->assertTrue($repo->tryPut(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 'forever-data', ttl: null));
     }
 
     public function testRememberWithBackedEnum(): void
@@ -300,26 +306,26 @@ class CacheRepositoryEnumTest extends TestCase
         $this->assertSame('analytics-data', $result);
     }
 
-    public function testRememberForeverWithBackedEnum(): void
+    public function testRememberWithNullLifetimeAndBackedEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->with('user-profile')->returns(null);
         $repo->getStore()->expects('forever')->with('user-profile', 'forever-value')->returns(true);
 
-        $result = $repo->rememberForever(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, fn () => 'forever-value');
+        $result = $repo->remember(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, null, fn () => 'forever-value');
 
         $this->assertSame('forever-value', $result);
     }
 
-    public function testSearWithUnitEnum(): void
+    public function testRememberWithNullLifetimeAndUnitEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->with('Dashboard')->returns(null);
-        $repo->getStore()->expects('forever')->with('Dashboard', 'seared')->returns(true);
+        $repo->getStore()->expects('forever')->with('Dashboard', 'stored')->returns(true);
 
-        $result = $repo->sear(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, fn () => 'seared');
+        $result = $repo->remember(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, null, fn () => 'stored');
 
-        $this->assertSame('seared', $result);
+        $this->assertSame('stored', $result);
     }
 
     public function testForgetWithBackedEnum(): void
@@ -327,7 +333,7 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('forget')->with('user-profile')->returns(true);
 
-        $this->assertTrue($repo->forget(CacheRepositoryEnumTestKeyBackedEnum::UserProfile));
+        $repo->forget(CacheRepositoryEnumTestKeyBackedEnum::UserProfile);
     }
 
     public function testForgetWithUnitEnum(): void
@@ -335,15 +341,15 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('forget')->with('Dashboard')->returns(true);
 
-        $this->assertTrue($repo->forget(CacheRepositoryEnumTestKeyUnitEnum::Dashboard));
+        $repo->forget(CacheRepositoryEnumTestKeyUnitEnum::Dashboard);
     }
 
-    public function testDeleteWithBackedEnum(): void
+    public function testForgetManyWithBackedEnum(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('forget')->with('settings')->returns(true);
 
-        $this->assertTrue($repo->delete(CacheRepositoryEnumTestKeyBackedEnum::Settings));
+        $repo->forgetMany([CacheRepositoryEnumTestKeyBackedEnum::Settings]);
     }
 
     public function testPullWithBackedEnum(): void
@@ -446,7 +452,6 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = new Repository($store);
 
         $taggedCache = Double::for(TaggedCache::class)->strict();
-        $taggedCache->allows('setDefaultCacheTime');
         $store->expects('tags')->with(['users', 'posts'])->returns($taggedCache);
 
         $repo->tags(CacheRepositoryEnumTestTagBackedEnum::Users, CacheRepositoryEnumTestTagBackedEnum::Posts);
@@ -458,7 +463,6 @@ class CacheRepositoryEnumTest extends TestCase
         $repo = new Repository($store);
 
         $taggedCache = Double::for(TaggedCache::class)->strict();
-        $taggedCache->allows('setDefaultCacheTime');
         $store->expects('tags')->with(['Reports', 'Exports'])->returns($taggedCache);
 
         $repo->tags(CacheRepositoryEnumTestTagUnitEnum::Reports, CacheRepositoryEnumTestTagUnitEnum::Exports);
@@ -480,32 +484,28 @@ class CacheRepositoryEnumTest extends TestCase
         $this->assertSame('tagged-value', $tagged->get('user-profile'));
     }
 
-    public function testOffsetAccessWithBackedEnum(): void
+    public function testNamedOperationsWithBackedEnum(): void
     {
         $repo = new Repository(new ArrayStore);
 
-        // offsetSet with enum
-        $repo[CacheRepositoryEnumTestKeyBackedEnum::UserProfile] = 'offset-value';
+        $repo->put(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'offset-value', ttl: null);
 
-        // offsetGet with enum
-        $this->assertSame('offset-value', $repo[CacheRepositoryEnumTestKeyBackedEnum::UserProfile]);
+        $this->assertSame('offset-value', $repo->get(CacheRepositoryEnumTestKeyBackedEnum::UserProfile));
 
-        // offsetExists with enum
-        $this->assertTrue(isset($repo[CacheRepositoryEnumTestKeyBackedEnum::UserProfile]));
+        $this->assertTrue($repo->has(CacheRepositoryEnumTestKeyBackedEnum::UserProfile));
 
-        // offsetUnset with enum
-        unset($repo[CacheRepositoryEnumTestKeyBackedEnum::UserProfile]);
-        $this->assertFalse(isset($repo[CacheRepositoryEnumTestKeyBackedEnum::UserProfile]));
+        $repo->forget(CacheRepositoryEnumTestKeyBackedEnum::UserProfile);
+        $this->assertFalse($repo->has(CacheRepositoryEnumTestKeyBackedEnum::UserProfile));
     }
 
-    public function testOffsetAccessWithUnitEnum(): void
+    public function testNamedOperationsWithUnitEnum(): void
     {
         $repo = new Repository(new ArrayStore);
 
-        $repo[CacheRepositoryEnumTestKeyUnitEnum::Dashboard] = 'dashboard-data';
+        $repo->put(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 'dashboard-data', ttl: null);
 
-        $this->assertSame('dashboard-data', $repo[CacheRepositoryEnumTestKeyUnitEnum::Dashboard]);
-        $this->assertTrue(isset($repo[CacheRepositoryEnumTestKeyUnitEnum::Dashboard]));
+        $this->assertSame('dashboard-data', $repo->get(CacheRepositoryEnumTestKeyUnitEnum::Dashboard));
+        $this->assertTrue($repo->has(CacheRepositoryEnumTestKeyUnitEnum::Dashboard));
     }
 
     protected function getRepository(): Repository

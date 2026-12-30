@@ -20,7 +20,7 @@ class EternalSupervisor extends SupervisorProcess
         );
     }
 
-    public function terminate(): void
+    public function terminate(bool $wait = false): void
     {
     }
 

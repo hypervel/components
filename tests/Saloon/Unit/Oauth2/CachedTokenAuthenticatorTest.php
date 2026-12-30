@@ -53,7 +53,7 @@ class CachedTokenAuthenticatorTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('oauth-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/oauth-tokens'));
         } finally {
             parent::tearDown();
         }
@@ -70,6 +70,13 @@ class CachedTokenAuthenticatorTest extends TestCase
 
         $second = new CachedTokenAuthenticator('serialized', fn (): never => $this->fail('The stored token must be reused.'), 'oauth-file');
         $this->assertSame('Bearer custom:access', $this->authorization($second));
+    }
+
+    public function testRefusedCacheWritePreservesTheAcquiredToken(): void
+    {
+        $authenticator = new CachedTokenAuthenticator('grant', fn () => new AccessTokenAuthenticator('issued'), 'null');
+
+        $this->assertSame('Bearer issued', $this->authorization($authenticator));
     }
 
     public function testSeparateInstancesShareAnAcquisitionAndCompletedToken(): void

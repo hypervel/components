@@ -30,7 +30,7 @@ class SchedulePauseCommand extends Command
             return self::FAILURE;
         }
 
-        $cache->forever('hypervel:schedule:paused', true);
+        $cache->put('hypervel:schedule:paused', true, ttl: null);
 
         if ($dispatcher->hasListeners(SchedulePaused::class)) {
             $dispatcher->dispatch(new SchedulePaused);

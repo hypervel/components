@@ -212,7 +212,7 @@ The `store` option determines which cache store is used. When this value is `nul
 
 The `last_used_at_update_interval` value must be a non-negative integer. Set this option to `0` to update the timestamp after every successful token authentication.
 
-Sanctum supports Redis, database, file, and Swoole cache stores that provide atomic locks. Storage, array, worker-array, null, session, failover, and stack stores are not supported. A cache stack may retain a token or user in an upper layer on another worker or node after the entry has been invalidated.
+Sanctum supports Redis, database, file, and Swoole cache stores that provide atomic locks. Hypervel rejects stacks because they may retain a token or user in an upper layer on another worker or node after the entry has been invalidated.
 
 Choose a cache store whose values and locks are shared by every process that authenticates tokens, revokes them, or changes their owners, including queue workers and console commands. Redis and database stores can be shared across servers. Use a file store only when those processes share its disk, and a Swoole store only when every reader and writer runs within the same server.
 

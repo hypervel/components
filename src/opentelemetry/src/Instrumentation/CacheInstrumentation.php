@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Instrumentation;
 
-use Hypervel\Cache\Events\CacheFailedOver;
 use Hypervel\Cache\Events\CacheFlushed;
 use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\Events\CacheHit;
@@ -127,15 +126,6 @@ class CacheInstrumentation extends AbstractInstrumentation
         $this->events->listen(CacheLocksFlushFailed::class, function (CacheLocksFlushFailed $event): void {
             $this->record('lock_flush', 'failure', $event->storeName, exception: $event->exception);
         });
-        $this->events->listen(CacheFailedOver::class, function (CacheFailedOver $event): void {
-            $this->record(
-                'failover',
-                'failure',
-                $event->failoverStoreName,
-                exception: $event->exception,
-                failedStore: $event->storeName,
-            );
-        });
     }
 
     /**
@@ -149,7 +139,6 @@ class CacheInstrumentation extends AbstractInstrumentation
         ?Throwable $exception = null,
         ?string $key = null,
         ?int $timeToLive = null,
-        ?string $failedStore = null,
     ): void {
         $span = $this->recordingSpan();
 
@@ -167,10 +156,6 @@ class CacheInstrumentation extends AbstractInstrumentation
 
         if ($exception !== null) {
             $attributes[ErrorAttributes::ERROR_TYPE] = $exception::class;
-        }
-
-        if ($failedStore !== null) {
-            $attributes['hypervel.cache.failed_store'] = $failedStore;
         }
 
         // Counted first: the application key resolver may be canceled.

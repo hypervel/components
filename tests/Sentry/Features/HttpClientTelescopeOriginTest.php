@@ -70,7 +70,7 @@ class HttpClientTelescopeOriginTest extends TestCase
      */
     protected function setUpInCoroutine(): void
     {
-        Telescope::startRecording();
+        Telescope::startRecording($this->app->make('cache'));
     }
 
     /**

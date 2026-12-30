@@ -47,6 +47,7 @@ use Throwable;
 use function array_filter;
 use function array_pop;
 use function count;
+use function is_string;
 use function str_repeat;
 
 class CacheIntegrationTest extends TestCase
@@ -78,7 +79,7 @@ class CacheIntegrationTest extends TestCase
 
     public function testCacheBreadcrumbForWriteAndHitIsRecorded(): void
     {
-        Cache::put($key = 'foo', 'bar');
+        Cache::put($key = 'foo', 'bar', ttl: null);
 
         $this->assertEquals("Written: {$key}", $this->getLastSentryBreadcrumb()->getMessage());
 
@@ -89,7 +90,7 @@ class CacheIntegrationTest extends TestCase
 
     public function testCacheBreadcrumbForWriteAndForgetIsRecorded(): void
     {
-        Cache::put($key = 'foo', 'bar');
+        Cache::put($key = 'foo', 'bar', ttl: null);
 
         $this->assertEquals("Written: {$key}", $this->getLastSentryBreadcrumb()->getMessage());
 
@@ -126,7 +127,7 @@ class CacheIntegrationTest extends TestCase
 
         $transaction = $this->startTransaction();
 
-        Cache::put('foo', 'bar');
+        Cache::put('foo', 'bar', ttl: null);
 
         $this->assertFalse(config()->boolean('cache.stores.array.events'));
         $this->assertNull(Cache::store('array')->getEventDispatcher());
@@ -139,7 +140,7 @@ class CacheIntegrationTest extends TestCase
         $this->startSession();
         $sessionId = $this->app->make('session')->getId();
 
-        Cache::put($sessionId, 'session-data');
+        Cache::put($sessionId, 'session-data', ttl: null);
 
         $breadcrumb = $this->getLastSentryBreadcrumb();
         $this->assertEquals('Written: {sessionKey}', $breadcrumb->getMessage());
@@ -152,7 +153,7 @@ class CacheIntegrationTest extends TestCase
 
     public function testCacheBreadcrumbDoesNotReplaceNonSessionKeys(): void
     {
-        Cache::put('regular-key', 'value');
+        Cache::put('regular-key', 'value', ttl: null);
 
         $breadcrumb = $this->getLastSentryBreadcrumb();
         $this->assertEquals('Written: regular-key', $breadcrumb->getMessage());
@@ -203,7 +204,7 @@ class CacheIntegrationTest extends TestCase
     public function testCacheGetSpanIsRecordedForMultipleOperation(): void
     {
         $span = $this->executeAndReturnMostRecentSpan(function (): void {
-            Cache::getMultiple(['foo', 'bar']);
+            Cache::getMany(['foo', 'bar']);
         });
 
         $this->assertEquals('cache.get', $span->getOp());
@@ -214,7 +215,7 @@ class CacheIntegrationTest extends TestCase
     public function testCacheGetSpanIsRecordedWithCorrectHitData(): void
     {
         $span = $this->executeAndReturnMostRecentSpan(function (): void {
-            Cache::put('foo', 'bar');
+            Cache::put('foo', 'bar', ttl: null);
             Cache::get('foo');
         });
 
@@ -251,7 +252,7 @@ class CacheIntegrationTest extends TestCase
     public function testCachePutSpanOmitsTtlWhenEntryNeverExpires(): void
     {
         $span = $this->executeAndReturnMostRecentSpan(function (): void {
-            Cache::forever('foo', 'bar');
+            Cache::put('foo', 'bar', ttl: null);
         });
 
         $this->assertEquals('cache.put', $span->getOp());
@@ -263,13 +264,8 @@ class CacheIntegrationTest extends TestCase
     #[TestWith([true])]
     public function testNestedBulkOperationsFinishOnlyAfterTheirLastResult(bool $writing): void
     {
-        $this->resetApplicationWithConfig([
-            'cache.stores.traced-failover' => [
-                'driver' => 'failover',
-                'stores' => ['array'],
-                'events' => true,
-            ],
-        ]);
+        $cache = Cache::memo('array');
+        $cache->setEventDispatcher($this->app->make('events'));
         Cache::store('array')->put('foo', 'value', 60);
         $transaction = $this->startTransaction();
         $openSpanCounts = [];
@@ -284,11 +280,11 @@ class CacheIntegrationTest extends TestCase
         );
 
         if ($writing) {
-            $this->assertTrue(Cache::store('traced-failover')->putMany(['foo' => 'one', 'bar' => 'two'], 60));
+            $this->assertTrue($cache->tryPutMany(['foo' => 'one', 'bar' => 'two'], 60));
         } else {
             $this->assertSame(
                 ['foo' => 'value', 'bar' => null],
-                Cache::store('traced-failover')->many(['foo', 'foo', 'bar']),
+                $cache->many(['foo', 'foo', 'bar']),
             );
         }
 
@@ -346,7 +342,7 @@ class CacheIntegrationTest extends TestCase
         $store->expects('put')->with('foo', 'bar', 60)->throws($exception);
 
         $span = $this->executeFailureAndReturnMostRecentSpan(
-            fn (): bool => $this->repository($store)->put('foo', 'bar', 60),
+            fn () => $this->repository($store)->put('foo', 'bar', 60),
             $exception,
         );
 
@@ -361,7 +357,7 @@ class CacheIntegrationTest extends TestCase
         $store->expects('putMany')->with(['foo' => 'bar', 'baz' => 'qux'], 60)->throws($exception);
 
         $span = $this->executeFailureAndReturnMostRecentSpan(
-            fn (): bool => $this->repository($store)->putMany(['foo' => 'bar', 'baz' => 'qux'], 60),
+            fn () => $this->repository($store)->putMany(['foo' => 'bar', 'baz' => 'qux'], 60),
             $exception,
         );
 
@@ -376,23 +372,24 @@ class CacheIntegrationTest extends TestCase
         $store->expects('forget')->with('foo')->throws($exception);
 
         $span = $this->executeFailureAndReturnMostRecentSpan(
-            fn (): bool => $this->repository($store)->forget('foo'),
+            fn () => $this->repository($store)->forget('foo'),
             $exception,
         );
 
         $this->assertSame(SpanStatus::internalError(), $span->getStatus());
     }
 
-    public function testCacheForgetFalseResultFinishesItsSpanWithoutErrorStatus(): void
+    public function testCacheForgetFalseResultFinishesItsSpanWithErrorStatus(): void
     {
         $store = Double::for(Store::class)->strict();
         $store->expects('forget')->with('foo')->returns(false);
 
-        $span = $this->executeAndReturnMostRecentSpan(
-            fn (): bool => $this->repository($store)->forget('foo'),
+        $span = $this->executeFailureAndReturnMostRecentSpan(
+            fn () => $this->repository($store)->forget('foo'),
+            'Cache store [test] rejected forget().',
         );
 
-        $this->assertNull($span->getStatus());
+        $this->assertEquals(SpanStatus::internalError(), $span->getStatus());
     }
 
     public function testCacheSpanReplacesSessionKeyWithPlaceholder(): void
@@ -912,15 +909,15 @@ class CacheIntegrationTest extends TestCase
     /**
      * Run the failing callback within a transaction and return the most recent span.
      */
-    private function executeFailureAndReturnMostRecentSpan(callable $callable, RuntimeException $exception): Span
+    private function executeFailureAndReturnMostRecentSpan(callable $callable, RuntimeException|string $exception): Span
     {
         $transaction = $this->startTransaction();
 
         try {
             $callable();
-            $this->fail('Expected the cache exception to be rethrown.');
+            $this->fail('Expected the cache operation to throw.');
         } catch (RuntimeException $caught) {
-            $this->assertSame($exception, $caught);
+            $this->assertSame($exception, is_string($exception) ? $caught->getMessage() : $caught);
         }
 
         $spans = $transaction->getSpanRecorder()->getSpans();

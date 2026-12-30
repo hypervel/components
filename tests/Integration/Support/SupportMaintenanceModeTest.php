@@ -31,7 +31,7 @@ class SupportMaintenanceModeTest extends TestCase
             'cache.stores.array' => ['driver' => 'array'],
         ]);
 
-        $this->app->make('cache')->store('0')->put('hypervel:foundation:down', ['store' => 'zero']);
+        $this->app->make('cache')->store('0')->put('hypervel:foundation:down', ['store' => 'zero'], ttl: null);
         config(['app.maintenance.store' => '0']);
 
         $this->assertSame(
@@ -39,7 +39,7 @@ class SupportMaintenanceModeTest extends TestCase
             (new MaintenanceModeManager($this->app))->driver()->data(),
         );
 
-        $this->app->make('cache')->store('array')->put('hypervel:foundation:down', ['store' => 'default']);
+        $this->app->make('cache')->store('array')->put('hypervel:foundation:down', ['store' => 'default'], ttl: null);
         config(['app.maintenance.store' => '']);
 
         $this->assertSame(

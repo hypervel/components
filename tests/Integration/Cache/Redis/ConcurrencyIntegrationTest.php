@@ -218,7 +218,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
     private function assertRaceBetweenPutAndFlush(): void
     {
         $cache = Cache::tags(['race-flush']);
-        $cache->forever('early', 'early-value');
+        $cache->put('early', 'early-value', ttl: null);
         $context = $this->store()->getContext();
 
         if ($this->getTagMode()->isAnyMode()) {
@@ -226,7 +226,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
             $reader->expects('execute')->with('race-flush')->resolves(function () use ($cache): Generator {
                 yield 'early';
                 // Publish after the scan snapshot, before its deletion chunk.
-                $cache->forever('late', 'late-value');
+                $cache->put('late', 'late-value', ttl: null);
             });
             (new AnyTagFlush($context, $reader, new RemoveEmptyTags($context)))->execute(['race-flush']);
             $this->assertTrue($this->anyModeRegistryHasTag('race-flush'));
@@ -236,7 +236,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
             $reader->expects('execute')->with([$context->tagId('race-flush')])
                 ->returns(new LazyCollection(function () use ($members, $cache): Generator {
                     yield from $members;
-                    $cache->forever('late', 'late-value');
+                    $cache->put('late', 'late-value', ttl: null);
                 }));
             (new AllTagFlush($context, $reader))->execute([$context->tagId('race-flush')]);
         }
@@ -255,7 +255,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
         $cache = Cache::tags(['interrupted', 'other']);
 
         for ($index = 0; $index < 1001; ++$index) {
-            $cache->forever('key-' . $index, 'value');
+            $cache->put('key-' . $index, 'value', ttl: null);
         }
 
         $exception = new CanceledException('Flush canceled between chunks');
@@ -292,7 +292,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
         $cache = Cache::tags(['people', 'artist']);
-        $cache->forever('person', 'Sally');
+        $cache->put('person', 'Sally', ttl: null);
 
         $context = $this->store()->getContext();
         $scanner = new GetTaggedKeys($context);
@@ -300,7 +300,7 @@ class ConcurrencyIntegrationTest extends RedisCacheIntegrationTestCase
         $reader->expects('execute')->with('people')->resolves(fn (): Generator => $scanner->execute('people'));
         $reader->expects('execute')->with('artist')->resolves(function () use ($cache, $scanner): Generator {
             // Rewrite the shared key after the first tag's pass, before the second tag is scanned.
-            $cache->forever('person', 'John');
+            $cache->put('person', 'John', ttl: null);
 
             yield from $scanner->execute('artist');
         });

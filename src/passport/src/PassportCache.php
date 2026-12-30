@@ -10,10 +10,10 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Support\FailureReporter;
 use stdClass;
 use Throwable;
 
@@ -216,11 +216,7 @@ class PassportCache
                 try {
                     $this->coordinator->invalidate($cache, $this->getCacheKey($type, (string) $id));
                 } catch (Throwable $throwable) {
-                    if (Coroutine::causedByCancellation($throwable)) {
-                        throw $throwable;
-                    }
-
-                    $exception ??= $throwable;
+                    FailureReporter::captureOrThrowCancellation($exception, $throwable);
                 }
             }
 

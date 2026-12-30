@@ -71,7 +71,7 @@ class SigningKeyConcurrencyTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('passport-key-locks')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-key-locks'));
         } finally {
             parent::tearDown();
         }

@@ -65,7 +65,7 @@ class TenantCacheTest extends TestCase
     public function testEmptyTenantStoreWriteIsANoOpWithoutContext(): void
     {
         $this->assertTrue(
-            $this->cache()->store('tenant')->putMany([], 60),
+            $this->cache()->store('tenant')->tryPutMany([], 60),
         );
     }
 
@@ -136,15 +136,22 @@ class TenantCacheTest extends TestCase
 
         $tenancy->setTenant($first);
         $cache->putMany(['one' => 1, 'two' => 2], 60);
+        $this->assertTrue($cache->lock('work')->get());
 
         $tenancy->setTenant($second);
         $cache->putMany(['one' => 10, 'two' => 20], 60);
+        $this->assertTrue($cache->lock('work')->get());
 
         $tenancy->setTenant($first);
 
         $backing = $this->cache()->store('tenant-backing');
         $backing->put('123', 'central', 60);
-        $this->assertTrue($cache->flush());
+        $this->assertTrue($backing->lock('123')->get());
+        $cache->flush();
+        $this->assertFalse($cache->lock('work')->get());
+        $cache->flushLocks();
+        $this->assertTrue($cache->lock('work')->get());
+        $this->assertFalse($backing->lock('123')->get());
         $this->assertSame('central', $backing->get('123'));
         $this->assertSame(
             ['one' => null, 'two' => null],
@@ -153,6 +160,7 @@ class TenantCacheTest extends TestCase
 
         $tenancy->setTenant($second);
 
+        $this->assertFalse($cache->lock('work')->get());
         $this->assertSame(
             ['one' => 10, 'two' => 20],
             $cache->many(['one', 'two']),

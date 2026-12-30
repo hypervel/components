@@ -14,6 +14,7 @@ use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\FailureReporter;
 use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
@@ -26,7 +27,6 @@ use function array_map;
 use function array_reduce;
 use function array_reverse;
 use function array_slice;
-use function array_unique;
 use function array_values;
 use function compact;
 use function count;
@@ -83,6 +83,13 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     public function getAuthoritativeRaw(UnitEnum|string $key): mixed
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
+
+        return $this->bottomRecord($key)['value'] ?? null;
+    }
+
+    /** @return null|array<array-key, mixed> */
+    private function bottomRecord(string $key): ?array
+    {
         $store = $this->bottomStore();
 
         $record = match (true) {
@@ -91,7 +98,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
             default => $store->get($key),
         };
 
-        return ((array) $record)['value'] ?? null;
+        return is_array($record) && array_key_exists('value', $record) ? $record : null;
     }
 
     /**
@@ -101,7 +108,8 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     {
         $records = [];
         $layers = [];
-        $missing = array_values(array_unique($keys));
+        $requested = array_combine($keys, $keys);
+        $missing = array_values($requested);
 
         foreach ($this->stores as $index => $store) {
             if ($missing === []) {
@@ -127,11 +135,15 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         $this->restoreRecords($records, $layers);
 
-        return array_map(static fn ($key) => $records[$key]['value'] ?? null, array_combine($keys, $keys));
+        return array_map(static fn ($key) => $records[$key]['value'] ?? null, $requested);
     }
 
     public function put(string $key, mixed $value, int $seconds): bool
     {
+        if ($seconds <= 0) {
+            return $this->forget($key);
+        }
+
         $record = [
             'value' => $value,
             'ttl' => $seconds,
@@ -180,26 +192,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
-     * Store multiple items across every layer and every failover backend without rolling back healthy layers.
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, int $seconds): bool
-    {
-        if ($values === []) {
-            return true;
-        }
-
-        $records = $this->wrapManyValues($values, $seconds);
-
-        return $this->callAllStores(
-            static fn (StackStoreProxy $store): bool => $store->putManyAcrossBackends($records, $seconds),
-        );
-    }
-
-    /**
      * Wrap a batch of values in stack records with a shared expiration timestamp.
      *
      * @param array<array-key, mixed> $values
@@ -217,25 +209,12 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
     public function increment(string $key, int $value = 1): bool|int
     {
-        $record = $this->getOrRestoreRecord($key);
-
-        if (is_null($record)) {
-            return tap($value, fn ($value) => $this->forever($key, $value));
-        }
-
-        $newValue = $record['value'] + $value;
-        $newRecord = ['value' => $newValue] + $record;
-
-        if ($this->putRecord($key, $newRecord)) {
-            return $newValue;
-        }
-
-        return false;
+        return $this->incrementRecord($key, $value, null);
     }
 
     public function decrement(string $key, int $value = 1): bool|int
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     public function forever(string $key, mixed $value): bool
@@ -253,16 +232,17 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      */
     public function touch(string $key, int $seconds): bool
     {
-        $record = $this->getOrRestoreRecord($key);
+        if ($seconds <= 0) {
+            return $this->forget($key);
+        }
 
-        if (is_null($record)) {
+        $record = $this->bottomRecord($key);
+
+        if ($record === null || (isset($record['expiration']) && $record['expiration'] <= CarbonImmutable::now()->getTimestamp())) {
             return false;
         }
 
-        $record['ttl'] = $seconds;
-        unset($record['expiration']);
-
-        return $this->putRecord($key, $record);
+        return $this->put($key, $record['value'], $seconds);
     }
 
     public function forget(string $key): bool
@@ -313,29 +293,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         return $bottom instanceof self
             ? $bottom->supportsCoordinatedFills()
-            : ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
-    }
-
-    /**
-     * Determine whether any layer in this stack contains a failover store.
-     *
-     * @internal
-     */
-    public function containsFailoverStore(): bool
-    {
-        foreach ($this->stores as $layer) {
-            $store = $layer->getStore();
-
-            while ($store instanceof MemoizedStore) {
-                $store = $store->getInnerStore();
-            }
-
-            if ($store instanceof FailoverStore || ($store instanceof self && $store->containsFailoverStore())) {
-                return true;
-            }
-        }
-
-        return false;
+            : ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
     }
 
     /**
@@ -390,16 +348,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         }
 
         return $store->flushLocks();
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        $store = $this->bottomStore();
-
-        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
     }
 
     /**
@@ -579,7 +527,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         return match (true) {
             is_null($ttl) => $store->forever($key, $record),
             $ttl > 0 => $store->put($key, $record, $ttl),
-            default => $store->forget($key),
+            default => false,
         };
     }
 
@@ -632,18 +580,16 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         $proxyTtl = $proxy->getTtl();
 
         if (is_null($ttl)) {
-            return is_null($proxyTtl)
-                ? $store->tags($tags)->forever($key, $record)
-                : $store->tags($tags)->put($key, $record, $proxyTtl);
+            return $store->tags($tags)->tryPut($key, $record, $proxyTtl);
         }
 
         if ($ttl <= 0) {
-            return $store->forget($key);
+            return false;
         }
 
         $effectiveTtl = is_null($proxyTtl) || $ttl < $proxyTtl ? $ttl : $proxyTtl;
 
-        return $store->tags($tags)->put($key, $record, $effectiveTtl);
+        return $store->tags($tags)->tryPut($key, $record, $effectiveTtl);
     }
 
     /**
@@ -653,20 +599,23 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
      */
     public function incrementTagged(array $tags, string $key, int $value = 1): bool|int
     {
-        $record = $this->getOrRestoreRecord($key);
+        return $this->incrementRecord($key, $value, $tags);
+    }
 
-        if (is_null($record)) {
-            return tap($value, fn ($value) => $this->putRecordTagged($tags, $key, ['value' => $value]));
+    /** @param null|array<string> $tags */
+    private function incrementRecord(string $key, int $amount, ?array $tags): int|false
+    {
+        $record = $this->bottomRecord($key) ?? ['value' => 0];
+        $value = Counter::increment($record['value'], $amount);
+
+        if ($value === false) {
+            return false;
         }
 
-        $newValue = $record['value'] + $value;
-        $newRecord = ['value' => $newValue] + $record;
+        $record['value'] = $value;
+        $stored = $tags === null ? $this->putRecord($key, $record) : $this->putRecordTagged($tags, $key, $record);
 
-        if ($this->putRecordTagged($tags, $key, $newRecord)) {
-            return $newValue;
-        }
-
-        return false;
+        return $stored ? $value : false;
     }
 
     /**
@@ -846,11 +795,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
                     $result = false;
                 }
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
+                FailureReporter::captureOrThrowCancellation($exception, $throwable);
             }
         }
 

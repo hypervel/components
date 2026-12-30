@@ -255,6 +255,16 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
         return $this->config['models']['embeddings']['dimensions'] ?? 3072;
     }
 
+    protected function isDefaultEmbeddingModel(string $model): bool
+    {
+        return $this->normalizeEmbeddingModel($model) === $this->normalizeEmbeddingModel($this->defaultEmbeddingsModel());
+    }
+
+    private function normalizeEmbeddingModel(string $model): string
+    {
+        return str_starts_with($model, 'models/') ? substr($model, 7) : $model;
+    }
+
     /**
      * Validate embeddings inputs against Gemini's supported media types.
      *
@@ -262,7 +272,7 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
      */
     protected function validateEmbeddingInputs(array $inputs, string $model): void
     {
-        $model = str_starts_with($model, 'models/') ? substr($model, 7) : $model;
+        $model = $this->normalizeEmbeddingModel($model);
 
         foreach ($inputs as $input) {
             if (is_string($input)) {

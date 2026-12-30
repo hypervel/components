@@ -156,9 +156,8 @@ class JwtGuardCoroutineManager implements ManagerContract
         return $token;
     }
 
-    public function invalidate(string $token, bool $forceForever = false): bool
+    public function invalidate(string $token, bool $forceForever = false): void
     {
-        return true;
     }
 
     public function hasBlacklistEnabled(): bool

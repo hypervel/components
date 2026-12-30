@@ -93,7 +93,7 @@ class LaravelInteropTest extends TestCase
         $this->assertTrue(Cache::get('illuminate:queue:paused:redis:orders'));
         $this->assertSame(['orders'], $manager->getPausedQueues(['emails', 'orders'], 'redis'));
 
-        Cache::forever('illuminate:queues:paused', true);
+        Cache::put('illuminate:queues:paused', true, ttl: null);
         $this->assertTrue($manager->isPaused('emails', 'redis'));
         $manager->resumeAll();
         $this->assertFalse($manager->isPaused('emails', 'redis'));

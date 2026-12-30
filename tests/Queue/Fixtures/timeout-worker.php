@@ -277,6 +277,11 @@ $exceptions->allows('report')->resolves(static function (Throwable $exception) u
         return;
     }
 
+    if ($mode === 'failed-blocks' && $exception instanceof RuntimeException && $exception->getMessage() === 'Job failed before its timeout.') {
+        echo "reported-failure\n";
+        return;
+    }
+
     fwrite(STDERR, (string) $exception);
 });
 $worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);

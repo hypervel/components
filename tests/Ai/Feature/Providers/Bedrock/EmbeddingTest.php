@@ -8,6 +8,7 @@ use Hypervel\Ai\Exceptions\AiException;
 use Hypervel\Tests\Ai\Fixtures\BedrockHelpers;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function json_decode;
 
@@ -143,6 +144,22 @@ class EmbeddingTest extends TestCase
 
         $this->assertArrayHasKey('texts', json_decode($mock->getLastCommand()['body'], true));
         $this->assertSame([0.1, 0.2, 0.3], $response->first());
+    }
+
+    #[TestWith(['amazon.titan-embed-text-v1'])]
+    #[TestWith(['amazon.titan-embed-g1-text-02'])]
+    public function testTitanG1OnlyAcceptsInputText(string $model): void
+    {
+        $mock = $this->bedrockInvokeMock(['embedding' => [0.1, 0.2, 0.3]]);
+
+        $this->gatewayWithClient($this->bedrockClient($mock))->generateEmbeddings(
+            $this->bedrockProvider(),
+            $model,
+            ['Hello'],
+            1536,
+        );
+
+        $this->assertSame(['inputText' => 'Hello'], json_decode($mock->getLastCommand()['body'], true));
     }
 
     public function testTitanRequestsTheGivenDimensions(): void

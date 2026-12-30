@@ -7,19 +7,16 @@ namespace Hypervel\Cache;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\InteractsWithTime;
 
-use function array_key_exists;
-use function is_null;
+use function array_fill;
+use function array_fill_keys;
+use function array_keys;
+use function count;
+use function microtime;
+use function round;
 
 class SessionStore implements Store
 {
-    use InteractsWithTime;
-    use RetrievesMultipleKeys;
-
-    /**
-     * Create a new session cache store.
-     */
     public function __construct(
         public Session $session,
         public string $key = '_cache',
@@ -29,42 +26,61 @@ class SessionStore implements Store
     /**
      * Get all of the cached values and their expiration times.
      *
-     * @return array<string, array{value: mixed, expiresAt: float}>
+     * @return array<array-key, array{value: mixed, expiresAt: float|int}>
      */
     public function all(): array
     {
         return $this->session->get($this->key, []);
     }
 
-    /**
-     * Retrieve an item from the cache by key.
-     */
     public function get(string $key): mixed
     {
         $items = $this->all();
 
-        if (! array_key_exists($key, $items)) {
+        if (! isset($items[$key])) {
             return null;
         }
 
-        $item = $items[$key];
-        $expiresAt = $item['expiresAt'];
-
-        if ($this->isExpired($expiresAt)) {
-            $this->forget($key);
+        if ($this->isExpired($items[$key]['expiresAt'])) {
+            unset($items[$key]);
+            $this->saveAfterRemoval($items);
 
             return null;
         }
 
-        return $item['value'];
+        return $items[$key]['value'];
     }
 
-    /**
-     * Determine if the given expiration time is expired.
-     */
+    public function many(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $items = $this->all();
+        $count = count($items);
+        $results = [];
+        $now = null;
+
+        foreach ($keys as $key) {
+            $expiresAt = $items[$key]['expiresAt'] ?? 0;
+            if ($expiresAt > 0 && ($now ??= $this->currentTimestamp()) >= $expiresAt) {
+                unset($items[$key]);
+            }
+
+            $results[$key] = $items[$key]['value'] ?? null;
+        }
+
+        if (count($items) !== $count) {
+            $this->saveAfterRemoval($items);
+        }
+
+        return $results;
+    }
+
     protected function isExpired(int|float $expiresAt): bool
     {
-        return $expiresAt > 0 && (CarbonImmutable::now()->getPreciseTimestamp(3) / 1000) >= $expiresAt;
+        return $expiresAt > 0 && $this->currentTimestamp() >= $expiresAt;
     }
 
     /**
@@ -83,29 +99,54 @@ class SessionStore implements Store
         return true;
     }
 
-    /**
-     * Get the UNIX timestamp, with milliseconds, for the given number of seconds in the future.
-     */
+    public function putMany(array $values, int $seconds): bool
+    {
+        if ($values === []) {
+            return true;
+        }
+
+        $items = $this->all();
+        $expiresAt = $this->toTimestamp($seconds);
+
+        foreach ($values as $key => $value) {
+            $items[$key] = ['value' => $value, 'expiresAt' => $expiresAt];
+        }
+
+        $this->session->put($this->key, $items);
+
+        return true;
+    }
+
+    private function currentTimestamp(): float
+    {
+        return CarbonImmutable::hasTestNow()
+            ? CarbonImmutable::now()->getPreciseTimestamp(3) / 1000
+            : round(microtime(true), 3);
+    }
+
     protected function toTimestamp(int $seconds): float
     {
-        return $seconds > 0 ? (CarbonImmutable::now()->getPreciseTimestamp(3) / 1000) + $seconds : 0.0;
+        return $seconds > 0 ? $this->currentTimestamp() + $seconds : 0.0;
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
-        if (! is_null($existing = $this->get($key))) {
-            $incremented = ((int) $existing) + $value;
-            $items = $this->all();
-            $items[$key]['value'] = $incremented;
-            $this->session->put($this->key, $items);
+        $items = $this->all();
+        if (! isset($items[$key]) || $this->isExpired($items[$key]['expiresAt'])) {
+            $items[$key] = ['value' => $value, 'expiresAt' => 0.0];
+        } else {
+            $value = Counter::increment($items[$key]['value'], $value);
+            if ($value === false) {
+                return false;
+            }
 
-            return $incremented;
+            $items[$key]['value'] = $value;
         }
 
-        $this->forever($key, $value);
+        $this->session->put($this->key, $items);
 
         return $value;
     }
@@ -113,9 +154,9 @@ class SessionStore implements Store
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -127,17 +168,25 @@ class SessionStore implements Store
     }
 
     /**
-     * Adjust the expiration time of a cached item.
+     * @internal
+     *
+     * @param array<array-key, mixed> $values
+     * @return array<array-key, bool>
      */
+    public function foreverMany(array $values): array
+    {
+        return array_fill_keys(array_keys($values), $this->putMany($values, 0));
+    }
+
     public function touch(string $key, int $seconds): bool
     {
-        $value = $this->get($key);
-
-        if (is_null($value)) {
+        $items = $this->all();
+        if (! isset($items[$key]) || $this->isExpired($items[$key]['expiresAt'])) {
             return false;
         }
 
-        $this->put($key, $value, $seconds);
+        $items[$key]['expiresAt'] = $this->toTimestamp($seconds);
+        $this->session->put($this->key, $items);
 
         return true;
     }
@@ -149,33 +198,60 @@ class SessionStore implements Store
     {
         $items = $this->all();
 
-        if (! array_key_exists($key, $items)) {
-            return false;
+        if (! isset($items[$key])) {
+            return true;
         }
 
         unset($items[$key]);
 
-        $this->session->put($this->key, $items);
+        $this->saveAfterRemoval($items);
 
         return true;
     }
 
     /**
-     * Remove all items from the cache.
+     * @internal
+     *
+     * @param list<string> $keys
+     * @return list<bool>
      */
+    public function forgetManyKeys(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $items = $this->all();
+        $count = count($items);
+
+        foreach ($keys as $key) {
+            unset($items[$key]);
+        }
+
+        if (count($items) !== $count) {
+            $this->saveAfterRemoval($items);
+        }
+
+        return array_fill(0, count($keys), true);
+    }
+
+    /**
+     * @param array<array-key, array{value: mixed, expiresAt: float|int}> $items
+     */
+    private function saveAfterRemoval(array $items): void
+    {
+        if ($items === []) {
+            $this->session->forget($this->key);
+        } else {
+            $this->session->put($this->key, $items);
+        }
+    }
+
     public function flush(): bool
     {
-        $this->session->put($this->key, []);
+        $this->session->forget($this->key);
 
         return true;
-    }
-
-    /**
-     * Get the item key for the given key.
-     */
-    public function itemKey(string $key): string
-    {
-        return "{$this->key}.{$key}";
     }
 
     /**

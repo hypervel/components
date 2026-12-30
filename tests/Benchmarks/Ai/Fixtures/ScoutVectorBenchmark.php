@@ -175,7 +175,7 @@ class ScoutVectorBenchmark extends TestCase
 
         for ($sample = $probe ? 0 : -1; $sample < ($smoke || $probe ? 1 : 3); ++$sample) {
             $this->prepare($vectors, $targets);
-            Cache::store('array')->clear();
+            Cache::store('array')->flush();
             $gateway->calls = 0;
             $engine->peak = 0;
             $beforeDatabase = $this->databaseState();

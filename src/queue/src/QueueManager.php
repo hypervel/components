@@ -263,7 +263,7 @@ class QueueManager implements FactoryContract, MonitorContract
 
         $this->app->make('cache')
             ->store()
-            ->forever(Queue::protocol()->pausePrefixFor($connection) . $queue, true);
+            ->put(Queue::protocol()->pausePrefixFor($connection) . $queue, true, ttl: null);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -300,7 +300,7 @@ class QueueManager implements FactoryContract, MonitorContract
     {
         $this->app->make('cache')
             ->store()
-            ->forever(Queue::protocol()->allQueuesPausedKey, true);
+            ->put(Queue::protocol()->allQueuesPausedKey, true, ttl: null);
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');

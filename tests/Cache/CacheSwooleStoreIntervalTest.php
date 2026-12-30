@@ -831,7 +831,7 @@ class ReportIntervalExceptionProbeStore extends SwooleStore
 Container::setInstance(new Container);
 
 $state = (new SwooleTableManager(new Container))->createState(8, 1024, 0.2, 12345);
-$store = new ReportIntervalExceptionProbeStore($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+$store = new ReportIntervalExceptionProbeStore($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
 $store->report(new RuntimeException('refresh failed'));
 PHP);
 
@@ -889,7 +889,7 @@ PHP);
 
     private function createStore(
         ?SwooleTableState $state = null,
-        string $policy = SwooleStore::EVICTION_POLICY_TTL,
+        string $policy = SwooleStore::EVICTION_POLICY_LRU,
         float $memoryLimitBuffer = 0.05,
         float $evictionProportion = 0.05,
         SerializableClassPolicy $serializableClassPolicy = new SerializableClassPolicy,
@@ -998,7 +998,7 @@ class FailingIntervalValueSwooleStore extends SwooleStore
 {
     public function __construct(SwooleTableState $state)
     {
-        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
     }
 
     public function forever(string $key, mixed $value): bool
@@ -1058,7 +1058,7 @@ class InstrumentedIntervalSwooleStore extends SwooleStore
 {
     public function __construct(SwooleTableState $state)
     {
-        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
     }
 
     protected function getIntervalMetadataByInternalKey(string $metadataKey): ?array

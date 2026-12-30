@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
-use Closure;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
-use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\Query\Builder;
-use Hypervel\Database\SQLiteConnection;
+use Hypervel\Database\Query\Grammars\Grammar;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\Grammars\PostgresGrammar;
+use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\BinaryCodec;
 use Hypervel\Support\InteractsWithTime;
-use Hypervel\Support\Str;
+use InvalidArgumentException;
 use ReflectionMethod;
 use RuntimeException;
 
@@ -29,11 +31,15 @@ use function array_unique;
 use function array_values;
 use function base64_decode;
 use function base64_encode;
+use function chr;
 use function count;
 use function is_null;
-use function is_numeric;
+use function ord;
 use function serialize;
 use function str_contains;
+use function strlen;
+use function strtr;
+use function substr;
 use function unserialize;
 
 class DatabaseStore implements CanFlushLocks, LockProvider, Store
@@ -41,6 +47,10 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     use InteractsWithTime;
 
     public const string DEFAULT_LOCK_TABLE = 'cache_locks';
+
+    public const int MYSQL_IDENTIFIER_BYTES = 1020;
+
+    private const int MYSQL_VALUE_BYTES = 16_777_215;
 
     private const int FOREVER_SECONDS = 315360000;
 
@@ -207,20 +217,17 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
             return true;
         }
 
+        $query = $this->table();
+        $grammar = $query->getGrammar();
+        $expiration = $this->availableAt($seconds);
         $serializedValues = [];
 
-        $expiration = $this->availableAt($seconds);
-
         foreach ($values as $key => $value) {
-            $serializedValues[] = [
-                'key' => $this->prefix . $key,
-                'value' => $this->serialize($value),
-                'expiration' => $expiration,
-            ];
+            $serializedValues[] = $this->cacheRow($grammar, $this->prefix . $key, $value, $expiration);
         }
 
-        // Identical-value upserts can report zero affected rows; failures surface as database exceptions.
-        $this->table()->upsert($serializedValues, 'key');
+        // Identical-value upserts can report zero affected rows.
+        $query->upsert($serializedValues, 'key');
 
         return true;
     }
@@ -238,62 +245,62 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     protected function insertIfMissing(string $key, mixed $value, int $seconds): bool
     {
-        $key = $this->prefix . $key;
-        $value = $this->serialize($value);
-        $expiration = $this->availableAt($seconds);
+        $query = $this->table();
+        $row = $this->cacheRow($query->getGrammar(), $this->prefix . $key, $value, $this->availableAt($seconds));
 
-        return $this->table()->insertOrIgnore(['key' => $key, 'value' => $value, 'expiration' => $expiration]) > 0;
+        return $query->insertOrIgnore($row) > 0;
+    }
+
+    /** @return array{key: string, value: string, expiration: int} */
+    private function cacheRow(Grammar $grammar, string $key, mixed $value, int $expiration): array
+    {
+        $serialized = $this->serialize($value);
+
+        if ($grammar instanceof MySqlGrammar) {
+            // INSERT IGNORE and non-strict writes can silently truncate either column.
+            if (strlen($key) > self::MYSQL_IDENTIFIER_BYTES) {
+                throw new InvalidArgumentException('Prefixed cache key is ' . strlen($key) . ' bytes. Maximum is ' . self::MYSQL_IDENTIFIER_BYTES . '.');
+            }
+
+            if (strlen($serialized) > self::MYSQL_VALUE_BYTES) {
+                throw new InvalidArgumentException('Serialized cache value is ' . strlen($serialized) . ' bytes. Maximum is ' . self::MYSQL_VALUE_BYTES . '.');
+            }
+        } elseif (($grammar instanceof PostgresGrammar || $grammar instanceof SQLiteGrammar) && BinaryCodec::isBinary($serialized)) {
+            $serialized = base64_encode($serialized);
+        }
+
+        return ['key' => $key, 'value' => $serialized, 'expiration' => $expiration];
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): bool|int
-    {
-        return $this->incrementOrDecrement($key, $value, function ($current, $value) {
-            return $current + $value;
-        });
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): bool|int
-    {
-        return $this->incrementOrDecrement($key, $value, function ($current, $value) {
-            return $current - $value;
-        });
-    }
-
-    /**
-     * Increment or decrement an item in the cache.
-     */
-    protected function incrementOrDecrement(string $key, int $value, Closure $callback): bool|int
+    public function increment(string $key, int $value = 1): int|false
     {
         for ($attempt = 1; $attempt <= 2; ++$attempt) {
-            $new = $this->incrementOrDecrementExisting($key, $value, $callback);
+            $new = $this->incrementExisting($key, $value);
 
             if (! is_null($new)) {
                 return $new;
             }
 
-            $new = $callback(0, $value);
-
             // The locked read found no row, so skip the read that add() does first.
-            if ($this->insertIfMissing($key, $new, self::FOREVER_SECONDS)) {
-                return $new;
+            if ($this->insertIfMissing($key, $value, self::FOREVER_SECONDS)) {
+                return $value;
             }
         }
 
         return false;
     }
 
-    /**
-     * Increment or decrement an item that exists in the cache.
-     */
-    protected function incrementOrDecrementExisting(string $key, int $value, Closure $callback): bool|int|null
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->connection()->transaction(function ($connection) use ($key, $value, $callback) {
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
+    }
+
+    private function incrementExisting(string $key, int $value): int|false|null
+    {
+        return $this->connection()->transaction(function ($connection) use ($key, $value) {
             $prefixed = $this->prefix . $key;
 
             $cache = $connection->table($this->table)
@@ -307,26 +314,20 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
             }
 
             if ($cache->expiration <= $this->getTime()) {
-                $new = $callback(0, $value);
-
                 $connection->table($this->table)->where('key', $prefixed)->update([
-                    'value' => $this->serialize($new),
+                    'value' => $this->serialize($value),
                     'expiration' => $this->availableAt(self::FOREVER_SECONDS),
                 ]);
 
-                return $new;
+                return $value;
             }
 
-            $current = $this->unserialize($cache->value);
-
-            if (! is_numeric($current)) {
+            // Avoid running application wakeup hooks while holding the row lock.
+            $current = $this->unserialize($cache->value, allowClasses: false);
+            $new = Counter::increment($current, $value);
+            if ($new === false) {
                 return false;
             }
-
-            // Here we'll call this callback function that was given to the function which
-            // is used to either increment or decrement the function. We use a callback
-            // so we do not have to recreate all this logic in each of the functions.
-            $new = $callback((int) $current, $value);
 
             // Changing the value must not extend the item's lifetime.
             $connection->table($this->table)->where('key', $prefixed)->update([
@@ -417,10 +418,18 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     {
         $now = $this->getTime();
 
-        return (bool) $this->table()
+        $expiration = $this->availableAt($seconds);
+        $query = $this->table()
             ->where('key', '=', $this->getPrefix() . $key)
-            ->where('expiration', '>', $now)
-            ->update(['expiration' => $this->availableAt($seconds)]);
+            ->where('expiration', '>', $now);
+
+        if ($query->update(['expiration' => $expiration]) > 0) {
+            return true;
+        }
+
+        // MySQL counts changed rows. An unchanged live deadline also succeeds.
+        return $query->getGrammar() instanceof MySqlGrammar
+            && $query->where('expiration', $expiration)->sharedLock()->exists();
     }
 
     /**
@@ -496,21 +505,16 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Include the creation marker for each flexible cache entry.
-     *
      * @param array<int, string> $keys
-     * @return list<string>
+     * @return array<int, string>
      */
     private function keysForDeletion(array $keys, bool $prefixed = false): array
     {
-        $items = [];
-
-        foreach ($keys as $key) {
-            $items[] = $prefixed ? $key : $this->prefix . $key;
-            $items[] = $this->prefix . Repository::FLEXIBLE_CREATED_KEY_PREFIX . ($prefixed ? Str::chopStart($key, $this->prefix) : $key);
+        if ($prefixed || $this->prefix === '') {
+            return $keys;
         }
 
-        return $items;
+        return array_map(fn (string $key): string => $this->prefix . $key, $keys);
     }
 
     /**
@@ -518,9 +522,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function flush(): bool
     {
-        $this->table()->delete();
-
-        return true;
+        return $this->flushTable($this->table());
     }
 
     /**
@@ -528,7 +530,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function supportsFlushingLocks(): bool
     {
-        return $this->hasSeparateLockStore();
+        return $this->lockTable !== $this->table;
     }
 
     /**
@@ -538,11 +540,38 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function flushLocks(): bool
     {
-        if (! $this->hasSeparateLockStore()) {
+        if (! $this->supportsFlushingLocks()) {
             throw new RuntimeException('Flushing locks is only supported when the lock store is separate from the cache store.');
         }
 
-        $this->lockTable()->delete();
+        return $this->flushTable($this->lockTable());
+    }
+
+    private function flushTable(Builder $query): bool
+    {
+        if ($this->prefix !== '') {
+            $grammar = $query->getGrammar();
+            $key = $grammar->wrap('key');
+
+            if ($grammar instanceof MySqlGrammar) {
+                $pattern = strtr($this->prefix, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                $query->whereRaw("{$key} like cast(? as binary) escape '!'", [$pattern]);
+            } elseif ($grammar instanceof PostgresGrammar) {
+                $query->whereRaw("starts_with({$key}, ?)", [$this->prefix]);
+            } elseif ($grammar instanceof SQLiteGrammar) {
+                // UTF-16le can interleave unrelated keys inside the index range.
+                $query->where('key', '>=', $this->prefix)->whereRaw("instr({$key}, ?) = 1", [$this->prefix]);
+
+                $lastByte = ord($this->prefix[-1]);
+                if ($lastByte < 0x7F) {
+                    $query->where('key', '<', substr($this->prefix, 0, -1) . chr($lastByte + 1));
+                }
+            } else {
+                throw new RuntimeException('This database grammar cannot clear a cache prefix. Use dedicated tables with an empty prefix.');
+            }
+        }
+
+        $query->delete();
 
         return true;
     }
@@ -648,37 +677,20 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         $this->prefix = $prefix;
     }
 
-    /**
-     * Determine whether binary payloads need encoding for the cache table.
-     */
-    private function requiresBase64Encoding(): bool
-    {
-        $connection = $this->connection();
-
-        return $connection instanceof PostgresConnection || $connection instanceof SQLiteConnection;
-    }
-
-    /**
-     * Serialize the given value.
-     */
     protected function serialize(mixed $value): string
     {
-        $result = serialize($value);
-
-        if (str_contains($result, "\0") && $this->requiresBase64Encoding()) {
-            $result = base64_encode($result);
-        }
-
-        return $result;
+        return serialize($value);
     }
 
-    /**
-     * Unserialize the given value.
-     */
-    protected function unserialize(string $value): mixed
+    protected function unserialize(string $value, bool $allowClasses = true): mixed
     {
-        if (! str_contains($value, ':') && ! str_contains($value, ';') && $this->requiresBase64Encoding()) {
+        // Every serialized PHP value contains ':' or ';'. Base64 contains neither.
+        if (! str_contains($value, ':') && ! str_contains($value, ';')) {
             $value = base64_decode($value);
+        }
+
+        if (! $allowClasses) {
+            return unserialize($value, ['allowed_classes' => false]);
         }
 
         if ($this->serializableClassPolicy !== null) {
@@ -690,13 +702,5 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         }
 
         return unserialize($value);
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        return $this->lockTable !== $this->table;
     }
 }

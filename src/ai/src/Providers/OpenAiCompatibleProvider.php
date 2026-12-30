@@ -114,7 +114,7 @@ class OpenAiCompatibleProvider extends Provider implements ClassificationProvide
     public function defaultEmbeddingsModel(): string
     {
         return $this->config['models']['embeddings']['default'] ?? throw new InvalidArgumentException(
-            "The [{$this->name()}] openai-compatible provider requires a default embeddings model. Set [models.embeddings.default] in its configuration or pass a model explicitly."
+            "The [{$this->name()}] openai-compatible provider requires a default embeddings model. Set [models.embeddings.default] or pass a model explicitly and omit [models.embeddings.dimensions]."
         );
     }
 
@@ -157,9 +157,9 @@ class OpenAiCompatibleProvider extends Provider implements ClassificationProvide
     /**
      * Get the default dimensions of the default embeddings model.
      */
-    public function defaultEmbeddingsDimensions(): int
+    public function defaultEmbeddingsDimensions(): ?int
     {
-        return $this->config['models']['embeddings']['dimensions'] ?? 0;
+        return $this->config['models']['embeddings']['dimensions'] ?? null;
     }
 
     /**

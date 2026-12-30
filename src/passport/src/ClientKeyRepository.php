@@ -82,7 +82,7 @@ class ClientKeyRepository
 
             $document = $this->documents->fetch($jwksUri);
             $this->validate($document, $algorithm);
-            $cache->put($cacheKey, $document, $this->config->integer('passport.client_keys.ttl'));
+            $cache->tryPut($cacheKey, $document, $this->config->integer('passport.client_keys.ttl'));
 
             return $document;
         });

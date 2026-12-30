@@ -32,8 +32,8 @@ class MaintenanceScheduleTest extends TestCase
     public function testPackagesScheduleBackgroundCommandsForTheSelectedStores(): void
     {
         config([
-            'cache.default' => 'failover',
-            'cache.stores.failover.stores' => ['database', 'stack'],
+            'cache.default' => 'nested',
+            'cache.stores.nested' => ['driver' => 'stack', 'stores' => ['database', 'stack']],
             'cache.stores.stack.stores' => ['redis' => ['ttl' => 3], 'database', 'other'],
             'cache.stores.other.driver' => 'redis',
             'rate-limiter.default' => 'database',

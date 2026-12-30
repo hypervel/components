@@ -18,7 +18,7 @@
     <link href="https://fonts.bunny.net/css?family=figtree:300,400,500,600" rel="stylesheet" />
 
     {{ Hypervel\Telescope\Telescope::css() }}
-    {{ Hypervel\Telescope\Telescope::js() }}
+    {{ Hypervel\Telescope\Telescope::js($cache) }}
 </head>
 <body>
 <div id="telescope" v-cloak>

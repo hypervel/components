@@ -24,6 +24,7 @@ use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function str_repeat;
 use function ucfirst;
@@ -180,8 +181,17 @@ class TenantRedisTest extends TestCase
     /**
      * Assert purge removes only the target tenant's Redis state.
      */
-    public function testPurgeRemovesOnlyTheTargetTenantRedisNamespaces(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testPurgeRemovesOnlyTheTargetTenantRedisNamespaces(bool $separateLocks): void
     {
+        if ($separateLocks) {
+            config(['cache.stores.tenant-redis-backing.lock_connection' => $this->createRedisConnectionWithOptions(
+                'tenant_locks',
+                ['prefix' => 'locks*:'],
+            )]);
+        }
+
         $first = $this->tenant('first');
         $second = $this->tenant('second');
         $tenancy = $this->app->make(TenancyManager::class);
@@ -189,18 +199,26 @@ class TenantRedisTest extends TestCase
             ->store('tenant-redis');
 
         $tenancy->setTenant($first);
-        $cache->forever('settings', 'first-cache');
+        $this->assertTrue($cache->lock('work')->get());
+        $cache->flush();
+        $this->assertFalse($cache->lock('work')->get());
+        $cache->put('settings', 'first-cache', ttl: null);
         Redis::set(tenant_scoped_key('raw'), 'first-raw');
         $firstRawKey = tenant_scoped_key('raw');
+        $generated = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();
+        $explicit = Redis::funnel(tenant_scoped_key('{exports}'))->limit(1)->releaseAfter(0)->acquire();
+        Redis::set('unrelated:' . $firstRawKey, 'keep');
         $otherCacheKey = 'cache1:' . tenant_scoped_key('settings');
         $otherRawKey = "tenant1:{$first->id}:raw";
         Redis::set($otherCacheKey, 'other-cache');
         Redis::set($otherRawKey, 'other-raw');
 
         $tenancy->setTenant($second);
-        $cache->forever('settings', 'second-cache');
+        $this->assertTrue($cache->lock('work')->get());
+        $cache->put('settings', 'second-cache', ttl: null);
         Redis::set(tenant_scoped_key('raw'), 'second-raw');
         $secondRawKey = tenant_scoped_key('raw');
+        $otherLease = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();
 
         $this->app->make(TenantExternalStatePurger::class)
             ->deleteExternalState($first);
@@ -208,10 +226,16 @@ class TenantRedisTest extends TestCase
         $this->assertSame($second->id, $tenancy->tenantKey());
 
         $tenancy->setTenant($first);
+        $this->assertTrue($cache->lock('work')->get());
         $this->assertNull($cache->get('settings'));
         $this->assertNull(Redis::get($firstRawKey));
+        $this->assertFalse($generated->release());
+        $this->assertFalse($explicit->release());
+        $this->assertTrue($otherLease->release());
+        $this->assertSame('keep', Redis::get('unrelated:' . $firstRawKey));
 
         $tenancy->setTenant($second);
+        $this->assertFalse($cache->lock('work')->get());
         $this->assertSame('second-cache', $cache->get('settings'));
         $this->assertSame('second-raw', Redis::get($secondRawKey));
         $this->assertSame('other-cache', Redis::get($otherCacheKey));

@@ -11,6 +11,7 @@ use DateTimeInterface;
 use ErrorException;
 use Exception;
 use Hypervel\Cache\Events\ForgettingKey;
+use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository as ConfigRepository;
@@ -367,7 +368,8 @@ class QueueWorkerTest extends TestCase
         } else {
             $this->assertInstanceOf(CanceledException::class, $caught);
         }
-        $this->exceptionHandler->assertNothingReported();
+        $this->exceptionHandler->assertReportedCount(1);
+        $this->exceptionHandler->assertReported(static fn (RuntimeException $reported): bool => $reported === $jobFailure);
         $this->events->received('dispatch')->with(Argument::type(JobReleasedAfterException::class))->never();
         $this->events->received('dispatch')->with(Argument::satisfies(
             static fn (object $event): bool => $event instanceof JobAttempted && $event->canceled && $event->exception === $jobFailure,
@@ -2183,15 +2185,18 @@ class QueueWorkerTest extends TestCase
         $this->events->assertNotDispatched(JobReleasedAfterException::class);
     }
 
-    public function testExceptionFakeKeepsTheHandlersRetryPolicy(): void
+    public function testExceptionFakeKeepsTheHandlersRetryPolicyWhenACounterWriteIsRefused(): void
     {
+        Worker::$pausable = false;
         $exception = new RuntimeException;
         $job = new WorkerFakeJob(static function () use ($exception): never {
             throw $exception;
         });
+        $job->maxExceptions = 2;
         $this->exceptionHandler = new ExceptionHandlerFake(new ShouldntRetryExceptionHandler);
 
         $worker = $this->getWorker('default', ['queue' => [$job]]);
+        $worker->setCache(new Repository(new NullStore));
         $worker->runNextJob('default', 'queue', $this->workerOptions(['backoff' => 10]));
 
         $this->assertNull($job->releaseAfter);
@@ -2230,6 +2235,71 @@ class QueueWorkerTest extends TestCase
         } finally {
             Worker::reportUsing(null);
         }
+    }
+
+    public function testCanceledCrashCountDoesNotReportAnUnconfirmedFailure(): void
+    {
+        $job = new WorkerFakeJob;
+        $job->payload = ['countCrashesAsExceptions' => true];
+        $job->maxExceptions = 2;
+        $cancellation = new CanceledException;
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->allows('add')->returns(false);
+        $cache->expects('increment')->throws($cancellation);
+
+        try {
+            $this->getWorker()->setCache($cache)->process('default', $job, $this->workerOptions());
+            $this->fail('Expected counter cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+
+        $this->exceptionHandler->assertNothingReported();
+    }
+
+    public function testFailedReleaseReportsTheJobAndReleaseErrorsOnce(): void
+    {
+        $failure = new RuntimeException('job');
+        $release = new RuntimeException('release');
+        $job = new WorkerFakeJob(static fn () => throw $failure);
+        $job->beforeReleasing(static fn () => throw $release);
+        $reported = [];
+        Worker::reportUsing(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        });
+
+        $this->getWorker('default', ['queue' => [$job]])->runNextJob('default', 'queue', $this->workerOptions());
+
+        $this->assertSame([$failure, $release], $reported);
+    }
+
+    public function testCancellationWhileReportingCounterFailurePreservesTheJobError(): void
+    {
+        $failure = new RuntimeException('job');
+        $job = new WorkerFakeJob(static fn () => throw $failure);
+        $job->maxExceptions = 2;
+        $cancellation = new CanceledException;
+        $cache = Double::for(CacheContract::class)->strict();
+        $this->exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
+
+        $this->captureErrorLog();
+        $counterFailure = new RuntimeException('Counter write failed.');
+        $cache->expects('add')->throws($counterFailure);
+        $this->exceptionHandler->expects('report')->with(Argument::same($counterFailure))->throws($cancellation);
+
+        $reported = [];
+        Worker::reportUsing(static function (Throwable $exception, Job $job) use (&$reported): void {
+            $reported[] = [$exception, $job];
+        });
+
+        try {
+            $this->getWorker()->setCache($cache)->process('default', $job, $this->workerOptions());
+            $this->fail('Expected counter cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+
+        $this->assertSame([[$failure, $job]], $reported);
     }
 
     public function testFailedCustomReporterDoesNotReportAnInvalidPayloadTwice(): void
@@ -2334,7 +2404,7 @@ class QueueWorkerTest extends TestCase
         $job->uuid = 'uuid';
         $job->maxExceptions = 1;
 
-        $cache->put('job-processing:uuid', true);
+        $cache->put('job-processing:uuid', true, ttl: null);
         $worker->process('default', $job, $this->workerOptions());
 
         $this->assertTrue($job->fired);
@@ -2354,14 +2424,14 @@ class QueueWorkerTest extends TestCase
         $first->payload = $second->payload = ['countCrashesAsExceptions' => true];
 
         // Simulate the worker dying during the previous attempt by leaving its marker behind...
-        $cache->put('job-processing:uuid', true);
+        $cache->put('job-processing:uuid', true, ttl: null);
         $worker->process('default', $first, $this->workerOptions());
 
         $this->assertTrue($first->fired);
         $this->assertFalse($first->hasFailed());
         $this->assertSame(1, $cache->get('job-exceptions:uuid'));
 
-        $cache->put('job-processing:uuid', true);
+        $cache->put('job-processing:uuid', true, ttl: null);
 
         try {
             $worker->process('default', $second, $this->workerOptions());
@@ -2781,14 +2851,36 @@ class QueueWorkerTest extends TestCase
         $job = new WorkerFakeJob;
         $job->maxExceptions = 3;
         $cache = Double::for(CacheContract::class)->strict();
-        $cache->expects('get')->with('job-exceptions:' . $job->uuid)->returns(true);
+        $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
         $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->returns(3);
-        $cache->expects('forget')->with('job-exceptions:' . $job->uuid)->returns(true);
+        $cache->expects('forget')->with('job-exceptions:' . $job->uuid);
         $worker = $this->getWorker()->setCache($cache);
 
         $worker->markJobAsFailedIfWillExceedMaxExceptionsForTest($job, $exception);
 
         $this->assertSame($exception, $job->failedWith);
+    }
+
+    public function testRefusedCounterDeletionStillFailsTheJobAtItsFirstException(): void
+    {
+        Worker::$pausable = false;
+        $failure = new RuntimeException('job');
+        $job = new WorkerFakeJob(static fn () => throw $failure);
+        $job->maxExceptions = 1;
+        $worker = $this->getWorker('default', ['queue' => [$job]]);
+        $worker->setCache(new Repository(new class extends WorkerArrayStore {
+            public function forget(string $key): bool
+            {
+                return false;
+            }
+        }, ['store' => 'blocked']));
+
+        $worker->runNextJob('default', 'queue', $this->workerOptions());
+
+        $this->assertSame($failure, $job->failedWith);
+        $this->exceptionHandler->assertReported(fn (RuntimeException $error): bool => $error === $failure);
+        $this->exceptionHandler->assertReported(fn (RuntimeException $error): bool => $error->getMessage() === 'Cache store [blocked] rejected forget().');
+        $this->events->assertDispatchedOnce(JobExceptionOccurred::class);
     }
 
     public function testBooleanMaxExceptionsCounterResultsDoNotFailTheJob(): void
@@ -2798,7 +2890,7 @@ class QueueWorkerTest extends TestCase
             $job = new WorkerFakeJob;
             $job->maxExceptions = 0;
             $cache = Double::for(CacheContract::class)->strict();
-            $cache->expects('get')->with('job-exceptions:' . $job->uuid)->returns(true);
+            $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
             $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->returns($counterResult);
             $cache->expects('forget')->never();
             $worker = $this->getWorker()->setCache($cache);

@@ -6,7 +6,7 @@ namespace Hypervel\Cache;
 
 use Closure;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Coroutine\Coroutine;
+use Hypervel\Support\FailureReporter;
 use Throwable;
 
 abstract class TagSet
@@ -74,11 +74,7 @@ abstract class TagSet
                     $result = false;
                 }
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
+                FailureReporter::captureOrThrowCancellation($exception, $throwable);
             }
         }
 

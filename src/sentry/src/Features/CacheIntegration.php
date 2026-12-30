@@ -363,11 +363,7 @@ class CacheIntegration extends Feature
 
         // End of span for ForgettingKey event
         if ($event instanceof KeyForgotten || $event instanceof KeyForgetFailed) {
-            $this->finishCacheSpan(
-                $event instanceof KeyForgotten
-                    ? SpanStatus::ok()
-                    : ($event->exception === null ? null : SpanStatus::internalError())
-            );
+            $this->finishCacheSpan($event instanceof KeyForgotten ? SpanStatus::ok() : SpanStatus::internalError());
 
             return true;
         }

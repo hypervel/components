@@ -192,13 +192,13 @@ class JwtManager extends Manager implements ManagerContract
     /**
      * Invalidate a token.
      */
-    public function invalidate(#[SensitiveParameter] string $token, bool $forceForever = false): bool
+    public function invalidate(#[SensitiveParameter] string $token, bool $forceForever = false): void
     {
         if (! $this->blacklistEnabled) {
             throw new JwtException('You must have the blacklist enabled to invalidate a token.');
         }
 
-        return $this->invalidatePayload($this->decode($token, false, false), $forceForever);
+        $this->invalidatePayload($this->decode($token, false, false), $forceForever);
     }
 
     /**
@@ -206,7 +206,7 @@ class JwtManager extends Manager implements ManagerContract
      *
      * @param array<string, mixed> $payload
      */
-    protected function invalidatePayload(array $payload, bool $forceForever = false): bool
+    protected function invalidatePayload(array $payload, bool $forceForever = false): void
     {
         $persisted = $forceForever
             ? $this->blacklist()->addForever($payload)
@@ -215,8 +215,6 @@ class JwtManager extends Manager implements ManagerContract
         if (! $persisted) {
             throw new JwtException('Unable to invalidate token because the blacklist write failed.');
         }
-
-        return true;
     }
 
     /**

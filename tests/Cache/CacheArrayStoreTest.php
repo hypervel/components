@@ -180,13 +180,19 @@ class CacheArrayStoreTest extends TestCase
         $this->assertEquals(0, $store->get('bar'));
     }
 
-    public function testIncrementNonNumericValues(): void
+    public function testCountersRejectInvalidValuesAndOverflowWithoutWriting(): void
     {
         $store = new ArrayStore;
-        $store->put('foo', 'I am string', 10);
-        $result = $store->increment('foo');
-        $this->assertEquals(1, $result);
-        $this->assertEquals(1, $store->get('foo'));
+        foreach (['I am string', '01', '-0', '+1', '1.0', '1e2', ' 1', '9223372036854775808', PHP_INT_MAX, null, true, 1.5, ['value' => 1]] as $value) {
+            $store->put('foo', $value, 10);
+            $this->assertFalse($store->increment('foo'));
+            $this->assertSame($value, $store->get('foo'));
+        }
+
+        $store->put('bar', (string) PHP_INT_MIN, 10);
+        $this->assertFalse($store->decrement('bar'));
+        $this->assertFalse($store->decrement('bar', PHP_INT_MIN));
+        $this->assertSame(PHP_INT_MIN + 1, $store->increment('bar'));
     }
 
     public function testNonExistingKeysCanBeIncremented(): void
@@ -235,7 +241,7 @@ class CacheArrayStoreTest extends TestCase
         $store->put('foo', 'bar', 10);
         $this->assertTrue($store->forget('foo'));
         $this->assertNull($store->get('foo'));
-        $this->assertFalse($store->forget('foo'));
+        $this->assertTrue($store->forget('foo'));
     }
 
     public function testItemsCanBeFlushed(): void

@@ -37,7 +37,6 @@ class PackageMetadataTest extends TestCase
             'psr/container',
             'psr/http-message',
             'psr/log',
-            'psr/simple-cache',
             'symfony/http-kernel',
         ] as $dependency) {
             $this->assertArrayHasKey($dependency, $rootComposer['require']);

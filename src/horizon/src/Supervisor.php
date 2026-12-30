@@ -6,7 +6,6 @@ namespace Hypervel\Horizon;
 
 use Closure;
 use Exception;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
@@ -216,8 +215,7 @@ class Supervisor implements Pausable, Restartable, Terminable
      */
     protected function shouldWait(): bool
     {
-        return ! config()->boolean('horizon.fast_termination')
-            || app(CacheFactory::class)->store()->get('horizon:terminate:wait');
+        return $this->waitForWorkers || ! config()->boolean('horizon.fast_termination');
     }
 
     /**

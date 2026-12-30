@@ -23,8 +23,10 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_diff_key;
@@ -51,6 +53,7 @@ class EmbeddingsCacheTest extends TestCase
     {
         $app->make('config')->set([
             'ai.providers.cohere' => ['driver' => 'cohere', 'key' => 'test-key'],
+            'ai.providers.cohere.models.embeddings.dimensions' => 2,
             'ai.providers.cache-test' => ['driver' => 'cache-test', 'key' => 'test-key'],
             'ai.default_for_embeddings' => 'cohere',
             'ai.caching.embeddings.store' => 'array',
@@ -101,6 +104,38 @@ class EmbeddingsCacheTest extends TestCase
         Embeddings::for(['Hello'])->generate(provider: 'cohere', model: 'embed-v4.0');
 
         $this->assertCount(1, Http::recorded());
+    }
+
+    public function testAnotherModelCannotReuseACachedVectorByInheritingTheDefaultWidth(): void
+    {
+        Embeddings::for(['Hello'])->dimensions(2)->cache()->generate('cohere', 'embed-english-v3.0');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('dimensions()');
+
+        Embeddings::for(['Hello'])->cache()->generate('cohere', 'embed-english-v3.0');
+    }
+
+    public function testConfiguredLifetimeIsCheckedBeforeServingACacheHit(): void
+    {
+        config(['ai.caching.embeddings.cache' => true, 'ai.caching.embeddings.seconds' => 0]);
+        Embeddings::for(['Hello'])->cache(60)->cache(individually: true)->generate();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ai.caching.embeddings.seconds');
+        Embeddings::for(['Hello'])->generate();
+    }
+
+    public function testCacheModeAndLifetimeCanBeSetIndependentlyAndReset(): void
+    {
+        config(['ai.caching.embeddings.individually' => true, 'ai.caching.embeddings.seconds' => 10]);
+        $request = Embeddings::for(['a', 'a'])->cache(individually: false)->cache(60);
+        $this->assertSame(2, $request->generate()->usage->inputTokens);
+
+        $request->cache(0)->cache();
+        $this->assertSame(1, $request->generate()->usage->inputTokens);
+        $this->travel(11)->seconds();
+        $this->assertSame(1, $request->generate()->usage->inputTokens);
     }
 
     public function testZeroCacheSecondsBypassesAnExistingCachedEntry(): void
@@ -220,7 +255,7 @@ class EmbeddingsCacheTest extends TestCase
     {
         Embeddings::for(['a', 'b'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
-        $response = Embeddings::for(['c', 'a', 'd'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
+        $response = Embeddings::for(['c', 'a', 'd', 'c', 'a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
         $this->assertCount(2, Http::recorded());
 
@@ -232,6 +267,8 @@ class EmbeddingsCacheTest extends TestCase
             fakeCohereEmbedding('c'),
             fakeCohereEmbedding('a'),
             fakeCohereEmbedding('d'),
+            fakeCohereEmbedding('c'),
+            fakeCohereEmbedding('a'),
         ], $response->embeddings);
     }
 
@@ -248,6 +285,8 @@ class EmbeddingsCacheTest extends TestCase
     {
         $response = Embeddings::for(['a', 'a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
 
+        $this->assertSame(['a'], Http::recorded()[0][0]->data()['texts']);
+        $this->assertSame(1, $response->usage->inputTokens);
         $this->assertEquals([fakeCohereEmbedding('a'), fakeCohereEmbedding('a')], $response->embeddings);
 
         Embeddings::for(['a'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
@@ -255,7 +294,8 @@ class EmbeddingsCacheTest extends TestCase
         $this->assertCount(1, Http::recorded());
     }
 
-    public function testIndividualCachingThrowsWhenTheProviderReturnsAMismatchedEmbeddingCount(): void
+    #[DataProvider('cacheModes')]
+    public function testCachingThrowsWhenTheProviderReturnsAMismatchedEmbeddingCount(bool $individually): void
     {
         Embeddings::fake([
             [[0.1, 0.2, 0.3]],
@@ -263,7 +303,16 @@ class EmbeddingsCacheTest extends TestCase
 
         $this->expectException(EmbeddingsCountMismatchException::class);
         $this->expectExceptionMessage('Provider returned 1 embeddings for 2 inputs.');
-        Embeddings::for(['a', 'b'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
+        Embeddings::for(['a', 'b'])->cache(3600, individually: $individually)->generate(provider: 'cohere', model: 'embed-v4.0');
+    }
+
+    #[DataProvider('cacheModes')]
+    public function testCachingRejectsUnencodableVectors(bool $individually): void
+    {
+        $this->useCustomProvider(static fn () => new EmbeddingsResponse([[INF]], new Usage, new Meta));
+
+        $this->expectException(JsonException::class);
+        Embeddings::for(['a'])->cache(individually: $individually)->generate('cache-test');
     }
 
     public function testIndividuallyCachedInputsDoNotShareEntriesWithBatchCachedInputs(): void
@@ -287,7 +336,7 @@ class EmbeddingsCacheTest extends TestCase
     #[DataProvider('cacheModes')]
     public function testCustomProviderCacheRestoresVectorsAndMetadata(bool $individually): void
     {
-        $vector = [0.5, -0.25, 3];
+        $vector = [0.5, -0.25, 3, 1.0];
         $calls = 0;
         $this->useCustomProvider(function (array $inputs) use ($vector, &$calls): EmbeddingsResponse {
             ++$calls;
@@ -392,7 +441,7 @@ class EmbeddingsCacheTest extends TestCase
             $provider->allows('providerCredentials')->returns(['key' => $config['key']]);
             $provider->allows('additionalConfiguration')->returns(array_diff_key($config, array_flip(['name', 'driver', 'key'])));
             $provider->allows('defaultEmbeddingsModel')->returns('embedding-model');
-            $provider->allows('defaultEmbeddingsDimensions')->returns(1);
+            $provider->allows('resolveEmbeddingDimensions')->returns(1);
             $provider->allows('withHeaders');
             $provider->allows('embeddings')->resolves($generate);
 

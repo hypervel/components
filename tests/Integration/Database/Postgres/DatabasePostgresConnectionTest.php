@@ -9,6 +9,7 @@ use Hypervel\Database\QueryException;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Support\Stringable;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,12 +34,23 @@ class DatabasePostgresConnectionTest extends PostgresTestCase
 
     public function testBoundStringsContainingNullBytesAreRejected(): void
     {
-        // @TODO Remove this skip once PDO_PGSQL rejects NUL-containing strings instead of silently truncating them upstream.
-        $this->markTestSkipped('PDO_PGSQL silently truncates bound strings containing NUL bytes.');
-
         $this->expectException(QueryException::class);
 
         DB::table('json_table')->insert(['label' => "hello\0world"]);
+    }
+
+    public function testStringableWithNullByteCannotDeleteAPrefixMatch(): void
+    {
+        DB::table('json_table')->insert(['label' => 'hello']);
+
+        try {
+            DB::table('json_table')->where('label', new Stringable("hello\0world"))->delete();
+            $this->fail('A text binding containing NUL was accepted.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('BinaryParameter', $exception->getMessage());
+        }
+
+        $this->assertSame('hello', DB::table('json_table')->value('label'));
     }
 
     #[DataProvider('jsonWhereNullDataProvider')]

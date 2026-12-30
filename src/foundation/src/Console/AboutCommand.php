@@ -192,21 +192,7 @@ class AboutCommand extends Command
 
         static::addToSection('Drivers', fn () => array_filter([
             'Broadcasting' => config()->string('broadcasting.default'),
-            'Cache' => function ($json) {
-                $cacheStore = config()->string('cache.default');
-
-                if (config()->string('cache.stores.' . $cacheStore . '.driver') === 'failover') {
-                    $secondary = config()->collection('cache.stores.' . $cacheStore . '.stores');
-
-                    return value(static::format(
-                        value: $cacheStore,
-                        console: fn ($value) => '<fg=yellow;options=bold>' . $value . '</> <fg=gray;options=bold>/</> ' . $secondary->implode(', '),
-                        json: fn () => $secondary->all(),
-                    ), $json);
-                }
-
-                return $cacheStore;
-            },
+            'Cache' => config()->string('cache.default'),
             'Database' => config()->string('database.default'),
             'Logs' => function ($json) {
                 $logChannel = config()->nullableString('logging.default');

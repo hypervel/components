@@ -42,15 +42,22 @@ trait InteractsWithTime
             return $expiry;
         }
 
-        $now = Date::now();
-        $deadline = $expiry instanceof DateInterval ? $now->add($expiry) : $expiry;
-        $seconds = (int) ceil($now->diffInSeconds($deadline, false));
+        $seconds = $this->secondsUntilDeadline($expiry);
 
         if ($seconds < 1) {
             throw new InvalidArgumentException('The expiry must be in the future.');
         }
 
         return $seconds;
+    }
+
+    private function secondsUntilDeadline(DateInterval|DateTimeInterface $expiry): int
+    {
+        $now = Date::now();
+        $deadline = $expiry instanceof DateInterval ? $now->add($expiry) : $expiry;
+
+        return $deadline->getTimestamp() - $now->getTimestamp()
+            + (int) ($deadline->getMicrosecond() > $now->getMicrosecond());
     }
 
     /**

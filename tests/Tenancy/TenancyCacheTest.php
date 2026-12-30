@@ -13,6 +13,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Tenancy\Cache\TenancyCache;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Tests\Cache\Fixtures\ExpectsReportedFailure;
 use Hypervel\Tests\Cache\Fixtures\FailingWriteCoordinatorArrayStore;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -20,6 +21,7 @@ use RuntimeException;
 
 class TenancyCacheTest extends TestCase
 {
+    use ExpectsReportedFailure;
     use VerifiesDoubles;
 
     public function testSourceFailureIsNeverRetriedAsACacheOutage(): void
@@ -59,7 +61,7 @@ class TenancyCacheTest extends TestCase
 
         $this->assertSame(1, $cache->remember('tenant', $source, $read));
         $this->assertSame(2, $cache->remember('tenant', $source, $read));
-        $message = 'Unable to write model cache key [tenant] to store [rejecting].';
+        $message = 'Cache store [rejecting] rejected put().';
         $this->assertSame([$message, $message], $messages);
     }
 
@@ -69,7 +71,7 @@ class TenancyCacheTest extends TestCase
         $coordinator = Double::for(ModelCacheCoordinator::class)->strict();
         $store = $this->app->make(CacheFactory::class)->store('array');
         $coordinator->expects('invalidate')->with($store, 'first')->throws($failure);
-        $coordinator->expects('invalidate')->with($store, 'second')->returns(false);
+        $coordinator->expects('invalidate')->with($store, 'second')->throws($this->expectReportedFailure('Another failed deletion.'));
         $cache = new TenancyCache(
             $this->app->make(CacheFactory::class),
             $this->app->make(Repository::class),

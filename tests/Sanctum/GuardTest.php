@@ -55,7 +55,7 @@ class GuardTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('sanctum-guard-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum-guard'));
         } finally {
             parent::tearDown();
         }

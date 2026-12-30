@@ -988,7 +988,7 @@ class AiTenancyIntegrationTest extends TestCase
             $provider->allows('providerCredentials')->returns(['key' => $config['key']]);
             $provider->allows('additionalConfiguration')->returns(array_diff_key($config, array_flip(['name', 'driver', 'key'])));
             $provider->allows('defaultEmbeddingsModel')->returns('embed-model');
-            $provider->allows('defaultEmbeddingsDimensions')->returns(2);
+            $provider->allows('resolveEmbeddingDimensions')->returns(2);
             $provider->allows('withHeaders');
             $provider->allows('embeddings')->resolves($generate);
 

@@ -56,3 +56,30 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 $lock = new WithoutOverlapping('orders', lockSeconds: 180);
 $lock->expireAfter(180);
 new WithoutOverlapping('orders', 30, 180);
+
+namespace CacheConsumer;
+
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Cache\RedisStore;
+use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\Cache;
+
+function flushable(RedisStore $store): bool
+{
+    return $store->hasSeparateLockStore();
+}
+
+function proxies(ClearCommand $command): void
+{
+    $command->flushProxies();
+    Collection::flushProxies();
+}
+
+function refresh(Repository $repository, CacheManager $manager): void
+{
+    $repository->flexible('key', [5, 10], fn () => 1);
+    $manager->flexibleNullable('key', [5, 10], fn () => null);
+    Cache::flexible('key', [5, 10], fn () => 1);
+}

@@ -14,6 +14,7 @@ use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
@@ -22,6 +23,7 @@ use function array_keys;
 use function count;
 use function in_array;
 use function serialize;
+use function str_repeat;
 use function time;
 
 #[WithMigration('cache')]
@@ -64,6 +66,34 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $this->assertSame('bar', $store->get('foo'));
     }
 
+    public function testLongKeysAndLockOwnersPreserveTrailingSpaces(): void
+    {
+        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), lockTable: $this->getLocksTableName());
+        $key = str_repeat('a', 255);
+        $longer = $key . ' ';
+
+        $store->put($key, 'first', 60);
+        $store->put($longer, 'second', 60);
+        $this->assertSame([$key => 'first', $longer => 'second'], $store->many([$key, $longer]));
+
+        $lock = $store->lock($longer, 60, $longer);
+        $this->assertTrue($lock->get());
+        $this->assertFalse($store->restoreLock($longer, $key)->release());
+        $this->assertTrue($lock->release());
+    }
+
+    public function testSerializedValuesPreserveBinaryBytes(): void
+    {
+        $store = $this->getStore();
+
+        foreach (["a\xffb", "a\0b"] as $index => $value) {
+            $this->assertTrue($store->tryPut("put-{$index}", $value, 60));
+            $this->assertSame($value, $store->get("put-{$index}"));
+            $this->assertTrue($store->add("add-{$index}", $value, 60));
+            $this->assertSame($value, $store->get("add-{$index}"));
+        }
+    }
+
     public function testPutOperationShouldNotStoreExpired(): void
     {
         $store = $this->getStore();
@@ -104,6 +134,36 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $this->assertFalse($result);
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('foo')]);
+    }
+
+    #[RequiresDatabase(['mysql', 'mariadb'])]
+    public function testOverlongKeysCannotCreateTruncatedEntries(): void
+    {
+        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), 'p');
+        $key = str_repeat('a', 1020);
+
+        foreach ([
+            fn () => $store->add($key, 'value', 60),
+            fn () => $store->putMany(['valid' => 'first', $key => 'second'], 60),
+        ] as $write) {
+            try {
+                $write();
+                $this->fail('The overlong cache key was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('1021 bytes. Maximum is 1020.', $exception->getMessage());
+            }
+        }
+
+        $this->assertSame(0, DB::table($this->getCacheTableName())->count());
+    }
+
+    #[RequiresDatabase(['mysql', 'mariadb'])]
+    public function testSerializedValueCannotExceedMediumBlobCapacity(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Serialized cache value is 16777216 bytes. Maximum is 16777215.');
+
+        $this->getStore()->put('large', str_repeat('x', 16_777_202), 60);
     }
 
     public function testAddOperationCanStoreNewCache(): void
@@ -266,6 +326,20 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         ]);
     }
 
+    public function testTouchDistinguishesUnchangedExpiryFromMissingAndExpiredRows(): void
+    {
+        $this->freezeSecond();
+        $store = $this->getStore();
+        $store->put('live', null, 30);
+        $this->insertToCacheTable('expired', 1, 0);
+        $queries = in_array($this->driver, ['mysql', 'mariadb'], true) ? 2 : 1;
+
+        $this->assertSame(1, $this->countQueries(fn () => $this->assertTrue($store->touch('live', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertTrue($store->touch('live', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertFalse($store->touch('expired', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertFalse($store->touch('missing', 60))));
+    }
+
     public function testGetOperationReturnNullIfExpired(): void
     {
         $store = $this->getStore();
@@ -294,7 +368,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $this->insertToCacheTable('foo', 'bar', 0);
 
-        $store->forgetIfExpired('foo');
+        $store->getStore()->forgetIfExpired('foo');
 
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('foo')]);
     }
@@ -305,7 +379,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $store->put('foo', 'bar', 60);
 
-        $store->forgetIfExpired('foo');
+        $store->getStore()->forgetIfExpired('foo');
 
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('foo')]);
     }
@@ -398,7 +472,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = $this->getStore();
 
-        $queries = $this->countQueries(fn () => $this->assertTrue($store->putMany(['first' => 'a', 'second' => 'b', 'third' => 'c'])));
+        $queries = $this->countQueries(fn () => $this->assertTrue($store->tryPutMany(['first' => 'a', 'second' => 'b', 'third' => 'c'], ttl: null)));
 
         $this->assertSame(1, $queries);
         $this->assertSame(['first' => 'a', 'second' => 'b', 'third' => 'c'], $store->many(['first', 'second', 'third']));
@@ -408,19 +482,17 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         );
     }
 
-    public function testDeleteMultipleRemovesAllKeysInOneQuery(): void
+    public function testForgetManyRemovesAllKeysInOneQuery(): void
     {
         $store = $this->getStore();
         $this->insertToCacheTable('first', 'a');
         $this->insertToCacheTable('second', 'b');
         $this->insertToCacheTable('third', 'c');
-        $this->insertToCacheTable(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'first', 123);
 
-        $queries = $this->countQueries(fn () => $this->assertTrue($store->deleteMultiple(['first', 'second', 'first'])));
+        $queries = $this->countQueries(fn () => $store->forgetMany(['first', 'second', 'first']));
 
         $this->assertSame(1, $queries);
         $this->assertSame(['first' => null, 'second' => null, 'third' => 'c'], $store->many(['first', 'second', 'third']));
-        $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix(Repository::FLEXIBLE_CREATED_KEY_PREFIX . 'first')]);
     }
 
     public function testManyValuesAreWrittenAndDeletedInChunks(): void
@@ -432,10 +504,10 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             $values["key-{$i}"] = "value-{$i}";
         }
 
-        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->putMany($values))));
+        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->tryPutMany($values, ttl: null))));
         $this->assertSame(600, DB::table($this->getCacheTableName())->count());
 
-        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->deleteMultiple(array_keys($values)))));
+        $this->assertSame(3, $this->countQueries(fn () => $store->forgetMany(array_keys($values))));
         $this->assertSame(0, DB::table($this->getCacheTableName())->count());
     }
 
@@ -445,11 +517,16 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $repository = new Repository(new $storeClass(app('db'), null, $this->getCacheTableName(), $this->withCachePrefix('')));
 
-        $this->assertFalse($repository->putMany(['reserved' => 'a', 'ordinary' => 'b']));
+        $this->assertFalse($repository->tryPutMany(['reserved' => 'a', 'ordinary' => 'b'], ttl: null));
         $this->assertSame(['reserved' => null, 'ordinary' => 'b'], $repository->many(['reserved', 'ordinary']));
 
         $this->insertToCacheTable('reserved', 'original');
-        $this->assertFalse($repository->deleteMultiple(['reserved', 'ordinary']));
+        try {
+            $repository->forgetMany(['reserved', 'ordinary']);
+            $this->fail('Expected the store to reject forgetMany().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected forgetMany()', $exception->getMessage());
+        }
         $this->assertSame(['reserved' => 'original', 'ordinary' => null], $repository->many(['reserved', 'ordinary']));
     }
 
@@ -461,9 +538,36 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         app('config')->set('database.connections.sqlite.database', __DIR__ . '/non-existing-file');
 
         $store = $this->getStore();
-        $this->assertInstanceOf(SQLiteConnection::class, $store->getConnection());
+        $this->assertInstanceOf(SQLiteConnection::class, $store->getStore()->getConnection());
 
         app('config')->set('database', $originalConfiguration);
+    }
+
+    public function testFlushOnlyDeletesValuesAndLocksWithTheLiteralPrefix(): void
+    {
+        $store = new DatabaseStore(app('db'), null, $this->getCacheTableName(), 'App!%_😀', $this->getLocksTableName(), lockLottery: []);
+        $other = new DatabaseStore(app('db'), null, $this->getCacheTableName(), '', $this->getLocksTableName(), lockLottery: []);
+        $unrelated = ['app!%_😀k', 'Ápp!%_😀k', 'App!xy😀k', 'App!%_😁k'];
+        foreach ($unrelated as $key) {
+            $other->put($key, 'kept', 60);
+            $this->assertTrue($other->lock($key, 60)->get());
+        }
+
+        $store->put('k ', 'space', 60);
+        $store->put('k', 'clear', 60);
+        $this->assertSame('space', $store->get('k '));
+        $this->assertTrue($store->lock('k', 60)->get());
+        $this->assertSame('clear', $store->get('k'));
+        $this->assertSame(1, $this->countQueries($store->flush(...)));
+        $this->assertNull($store->get('k'));
+        $this->assertFalse($store->lock('k', 60)->get());
+        $this->assertSame(1, $this->countQueries($store->flushLocks(...)));
+        $this->assertTrue($store->lock('k', 60)->get());
+
+        foreach ($unrelated as $key) {
+            $this->assertSame('kept', $other->get($key));
+            $this->assertFalse($other->lock($key, 60)->get());
+        }
     }
 
     public function testLocksCanBeFlushed(): void
@@ -474,7 +578,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $store->lock('lock-2', 60)->acquire();
         $store->lock('lock-3', 60)->acquire();
 
-        $this->assertTrue($store->flushLocks());
+        $store->flushLocks();
 
         $this->assertTrue($store->lock('lock-1', 60)->acquire());
         $this->assertTrue($store->lock('lock-2', 60)->acquire());
@@ -507,7 +611,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $this->assertDatabaseMissing($this->getLocksTableName(), ['key' => $this->withCachePrefix('stale-lock')]);
     }
 
-    public function testHasSeparateLockStoreReturnsTrueWhenTablesAreDifferent(): void
+    public function testSupportsFlushingLocksReturnsTrueWhenTablesAreDifferent(): void
     {
         $store = new DatabaseStore(
             resolver: app('db'),
@@ -516,10 +620,10 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             lockTable: $this->getLocksTableName(),
         );
 
-        $this->assertTrue($store->hasSeparateLockStore());
+        $this->assertTrue($store->supportsFlushingLocks());
     }
 
-    public function testHasSeparateLockStoreReturnsFalseWhenTablesAreTheSame(): void
+    public function testSupportsFlushingLocksReturnsFalseWhenTablesAreTheSame(): void
     {
         $store = new DatabaseStore(
             resolver: app('db'),
@@ -528,7 +632,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             lockTable: $this->getCacheTableName(),
         );
 
-        $this->assertFalse($store->hasSeparateLockStore());
+        $this->assertFalse($store->supportsFlushingLocks());
     }
 
     public function testFlushLocksThrowsExceptionWhenTablesAreTheSame(): void

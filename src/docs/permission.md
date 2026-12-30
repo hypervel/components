@@ -1901,7 +1901,7 @@ Then change the `id` columns of the `roles` and `permissions` tables to `$table-
 
 The package caches the role and permission catalog and each model's assignments, so permission checks usually run no queries. Within a request or job, repeated checks also reuse the values already read from the cache store.
 
-The cache store must keep values and refreshable atomic locks on the same backend, such as the `redis`, `database`, `file`, `swoole`, or `array` stores. Stack and failover stores are not supported, since their values and locks may use different backends. The store is checked the first time the cache is filled.
+The cache store must keep values and refreshable atomic locks on the same backend, such as the `redis`, `database`, `file`, `swoole`, or `array` stores. Hypervel rejects stacks because their values and locks can use different backends. The store is checked the first time the cache is filled.
 
 To use a dedicated store, set `cache.store` in the permission configuration file to one of your cache stores. The `array` store keeps values only for the current request or job, which effectively disables caching between requests.
 

@@ -637,14 +637,17 @@ class IntegrationTest extends PHPStanTestCase
             ],
         ];
 
-        // Repository stubs preserve the declared offset types.
+        // Config preserves its offset types. Cache writes require an explicit lifetime.
         yield [
             __DIR__ . '/data/repository-offsets.php',
             [
                 14 => ['Parameter #1 $offset of method Hypervel\Config\Repository::offsetGet() expects int|string, stdClass given.'],
                 15 => ['Parameter #1 $offset of method Hypervel\Config\Repository::offsetSet() expects int|string, stdClass given.'],
-                18 => ['Parameter #1 $offset of method Hypervel\Cache\Repository::offsetGet() expects string|UnitEnum, stdClass given.'],
-                19 => ['Parameter #1 $offset of method Hypervel\Cache\Repository::offsetExists() expects string|UnitEnum, int given.'],
+                17 => [
+                    'Call to an undefined method Hypervel\Cache\Repository::offsetGet().',
+                    'offsetGet() was removed. Use get().',
+                ],
+                18 => ["Cannot access offset 'key' on Hypervel\\Cache\\Repository."],
             ],
         ];
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Contracts\Session;
 
 use Closure;
-use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Uri;
@@ -166,11 +165,6 @@ interface Session
      * @param null|array<int, string|UnitEnum>|string|UnitEnum $keys
      */
     public function keep(array|UnitEnum|string|null $keys = null): void;
-
-    /**
-     * Get the session cache instance.
-     */
-    public function cache(): CacheRepository;
 
     /**
      * Get a subset of the session data.

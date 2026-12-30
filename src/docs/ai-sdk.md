@@ -229,7 +229,7 @@ For endpoints that require usage to be requested explicitly when streaming, add 
 <a name="openai-compatible-embeddings"></a>
 #### OpenAI-Compatible Embeddings
 
-Since arbitrary endpoints have no known models, you must configure a default embeddings model to use `embeddings()` with an OpenAI-compatible provider. You may also configure a fixed dimensions value; if omitted, the request is sent without a `dimensions` parameter and the model's native dimensions are used.
+For an OpenAI-compatible endpoint, set `models.embeddings.default` or pass the model explicitly. Set `models.embeddings.dimensions` only with a default model. That size applies to the default model even when you name it explicitly. Other models use their native size unless you pass `dimensions()`.
 
 ```php
 'local' => [
@@ -2534,7 +2534,7 @@ use Hypervel\Ai\Embeddings;
 
 $embeddings = Embeddings::for($chunks)
     ->withHeaders(['cf-aig-metadata' => json_encode(['team' => $team->id])])
-    ->withProviderOptions(['dimensions' => 1024])
+    ->dimensions(1024)
     ->generate();
 ```
 
@@ -3197,7 +3197,11 @@ $response = Embeddings::for([
 $response->embeddings; // [[0.123, 0.456, ...], [0.789, 0.012, ...]]
 ```
 
-You may specify the dimensions and provider for the embeddings:
+Request one numeric vector per input. The SDK rejects missing vectors, base64 strings and multi-format maps before caching the response.
+
+Pass a positive size to `dimensions()` or `toEmbeddings(dimensions: ...)`. The provider's configured size belongs to its default model, even when you name it explicitly. When you select a different model, specify its size. Ollama and OpenAI-compatible endpoints can instead use that model's native size.
+
+For fixed-size models, pass the width the model returns. The SDK checks each vector against the resolved width before caching it. Packed binary vectors can contain one integer per eight dimensions. When the endpoint chooses the native width, the SDK checks the coordinates only.
 
 ```php
 $response = Embeddings::for(['Napa Valley has great wine.'])
@@ -3340,11 +3344,13 @@ Embedding generation can be cached to avoid redundant API calls for identical in
 ],
 ```
 
-When caching is enabled, embeddings are cached for 30 days by default. Set `ai.caching.embeddings.seconds` to change the default duration. The cache key includes the provider's name, credentials, configuration, model, dimensions, provider options, and input content. Providers using different accounts or endpoints do not share cached embeddings.
+The default lifetime is 30 days. Set `ai.caching.embeddings.seconds` to a positive number of seconds. Repeated `cache()` calls preserve omitted settings. Use `cache(0)` to disable caching and reset both lifetime and mode for the request. Keys include the provider's name, credentials, configuration, model, dimensions, provider options and input content. Different accounts and endpoints have separate entries.
 
 Headers in the provider's configuration are included in the cache key. Headers passed to `withHeaders` apply only to the request and do not change the key. If a header selects an account, include it in the provider's configuration, including when using on-demand providers or a provider configuration resolver. Alternatively, use an application cache scope that separates those accounts.
 
-By default, each input's embedding is cached under its own key, so a later request may hit the cache for inputs it has seen before even when the set of inputs or their order has changed. To instead cache the entire set of inputs under a single key, set the `ai.caching.embeddings.individually` configuration option to `false`.
+By default, the provider receives each distinct uncached input once. The response preserves order and duplicates. Usage reflects only the work billed by the provider.
+
+When a vector depends on neighboring inputs, use `cache(individually: false)` or set `ai.caching.embeddings.individually` to `false`. When caching and the `late_chunking` provider option are both enabled, the entire ordered batch shares one entry. A change to any chunk requires embedding the whole document again.
 
 You may also enable caching for a specific request using the `cache` method, even when global caching is disabled:
 

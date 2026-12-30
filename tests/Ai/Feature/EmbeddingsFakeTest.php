@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Ai\Feature;
 
+use Hypervel\Ai\Ai;
 use Hypervel\Ai\Embeddings;
 use Hypervel\Ai\Enums\Lab;
 use Hypervel\Ai\Events\EmbeddingsGenerated;
@@ -22,7 +23,7 @@ use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_fill;
@@ -291,24 +292,42 @@ class EmbeddingsFakeTest extends TestCase
         $this->assertEqualsWithDelta(1.0, $magnitude, 0.0001);
     }
 
-    #[DataProvider('invalidFakeDimensions')]
-    public function testCustomFakeCannotGenerateNonPositiveDimensions(int $dimensions): void
+    public function testNegativeDimensionsFailBeforeDispatch(): void
     {
-        config(['ai.providers.jina.models.embeddings.dimensions' => $dimensions]);
-        Embeddings::fake(fn (EmbeddingsPrompt $prompt): array => [Embeddings::fakeEmbedding($prompt->dimensions)]);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unable to generate fake embeddings without positive dimensions.');
-
-        Embeddings::for(['Document'])->generate(provider: Lab::Jina);
+        $this->expectException(InvalidArgumentException::class);
+        Embeddings::for(['Document'])->dimensions(-1);
     }
 
-    /**
-     * Provide invalid fake dimensions.
-     */
-    public static function invalidFakeDimensions(): array
+    public function testStringableRejectsExplicitZeroDimensions(): void
     {
-        return [[0], [-1]];
+        Embeddings::fake();
+
+        $this->expectException(InvalidArgumentException::class);
+        str('Document')->toEmbeddings(provider: Lab::Jina, dimensions: 0);
+    }
+
+    #[TestWith(['jina', 0])]
+    #[TestWith(['jina', -1])]
+    #[TestWith(['ollama', 0])]
+    #[TestWith(['openai-compatible', 0])]
+    public function testProviderRejectsNonPositiveConfiguredDimensions(string $provider, int $dimensions): void
+    {
+        config(["ai.providers.{$provider}.models.embeddings" => ['default' => 'test-model', 'dimensions' => $dimensions]]);
+        Embeddings::fake();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Provide positive embedding dimensions');
+
+        Embeddings::for(['Document'])->generate(provider: $provider);
+    }
+
+    public function testNativeProviderRejectsExplicitZeroDimensions(): void
+    {
+        Embeddings::fake();
+        $provider = Ai::embeddingProvider('ollama');
+
+        $this->expectException(InvalidArgumentException::class);
+        $provider->embeddings(['Hello'], dimensions: 0);
     }
 
     public function testCanPreventStrayEmbeddingsGenerations(): void

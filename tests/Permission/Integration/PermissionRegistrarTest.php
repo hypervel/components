@@ -21,7 +21,6 @@ use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Permission\Fixtures\Models\Permission as TestPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role as TestRole;
@@ -111,12 +110,6 @@ class PermissionRegistrarTest extends TestCase
 
     public function testItPicksUpAReboundCacheManagerWhenInitializeCacheRunsAfterTheContainerCacheBindingIsReplaced(): void
     {
-        // Neither the array nor the file store apply cache.prefix (only
-        // database/redis/storage do), so this needs a store that
-        // actually honours the prefix to observe the staleness.
-        if (! Schema::hasTable('cache')) {
-            $this->createCacheTable();
-        }
         config()->set('cache.default', 'database');
 
         // This mirrors what spatie/laravel-multitenancy's PrefixCacheTask does on every

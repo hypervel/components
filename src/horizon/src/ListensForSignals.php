@@ -10,6 +10,7 @@ use Hypervel\Horizon\Contracts\Restartable;
 use Hypervel\Horizon\Contracts\Terminable;
 
 use function array_first;
+use function array_keys;
 
 /**
  * @phpstan-require-implements Pausable
@@ -18,11 +19,12 @@ use function array_first;
  */
 trait ListensForSignals
 {
-    protected const array HANDLED_SIGNALS = [
-        SIGTERM,
-        SIGUSR1,
-        SIGUSR2,
-        SIGCONT,
+    private const array SIGNAL_ACTIONS = [
+        SIGTERM => 'terminate',
+        SIGQUIT => 'terminate',
+        SIGUSR1 => 'restart',
+        SIGUSR2 => 'pause',
+        SIGCONT => 'continue',
     ];
 
     /**
@@ -32,19 +34,19 @@ trait ListensForSignals
      */
     protected array $pendingSignals = [];
 
+    private bool $waitForWorkers = false;
+
     /**
      * Listen for incoming process signals.
      */
     protected function listenForSignals(): void
     {
-        app(SignalRegistry::class)->register($this, self::HANDLED_SIGNALS, function (int $signal): void {
-            $action = [
-                SIGTERM => 'terminate',
-                SIGUSR1 => 'restart',
-                SIGUSR2 => 'pause',
-                SIGCONT => 'continue',
-            ][$signal];
+        app(SignalRegistry::class)->register($this, array_keys(self::SIGNAL_ACTIONS), function (int $signal): void {
+            if ($signal === SIGQUIT) {
+                $this->waitForWorkers = true;
+            }
 
+            $action = self::SIGNAL_ACTIONS[$signal];
             $this->pendingSignals[$action] = $action;
         });
     }

@@ -15,6 +15,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_fill;
 use function json_decode;
 
 class EmbeddingTest extends TestCase
@@ -25,6 +26,7 @@ class EmbeddingTest extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         $app->make('config')->set('ai.providers.mistral.key', 'test-key');
+        $app->make('config')->set('ai.providers.mistral.models.embeddings', ['default' => 'mistral-embed', 'dimensions' => 3]);
     }
 
     public function testEmbeddingsRequestIncludesModelAndInput(): void
@@ -57,10 +59,10 @@ class EmbeddingTest extends TestCase
     #[DataProvider('dimensionModels')]
     public function testRequestedDimensionsAreSentOnlyForCapableModels(string $model, ?int $expected): void
     {
-        config(['ai.providers.mistral.models.embeddings.dimensions' => 512]);
-        Http::fake(['*' => $this->fakeEmbeddingsResponse()]);
+        $dimensions = $expected ?? 1024;
+        Http::fake(['*' => $this->fakeEmbeddingsResponse($dimensions)]);
 
-        Embeddings::for(['Hello'])->dimensions(512)->generate(provider: 'mistral', model: $model);
+        Embeddings::for(['Hello'])->dimensions($dimensions)->generate(provider: 'mistral', model: $model);
 
         Http::assertSent(fn (Request $request): bool => ($request['output_dimension'] ?? null) === $expected);
     }
@@ -165,14 +167,14 @@ class EmbeddingTest extends TestCase
     /**
      * Create an embeddings response.
      */
-    protected function fakeEmbeddingsResponse(): PromiseInterface
+    protected function fakeEmbeddingsResponse(int $dimensions = 3): PromiseInterface
     {
         return Http::response([
             'id' => 'embd-123',
             'object' => 'list',
             'model' => 'mistral-embed',
             'data' => [
-                ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
+                ['object' => 'embedding', 'index' => 0, 'embedding' => array_fill(0, $dimensions, 0.1)],
             ],
             'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 0, 'total_tokens' => 10],
         ]);

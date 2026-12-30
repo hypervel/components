@@ -148,7 +148,7 @@ class OAuthAccountTest extends TestCase
                 $this->app->make('files')->delete($this->migration);
             }
 
-            $this->app->make('cache')->store('oauth-accounts')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/oauth-accounts'));
         } finally {
             parent::tearDown();
         }

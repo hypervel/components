@@ -6,7 +6,6 @@ namespace Hypervel\Horizon;
 
 use Closure;
 use Exception;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
@@ -183,25 +182,16 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     {
         $this->working = false;
 
-        // First we will terminate all child supervisors so they will gracefully scale
-        // down to zero. We'll also grab the longest expiration times of any of the
-        // active supervisors so we know the maximum amount of time to wait here.
         $longest = app(SupervisorRepository::class)
             ->longestActiveTimeout();
 
-        $this->supervisors->each->terminate();
+        $this->supervisors->each->terminate($this->waitForWorkers);
 
-        // We will go ahead and remove this master supervisor's record from storage so
-        // another master supervisor could get started in its place without waiting
-        // for it to really finish terminating all of its underlying supervisors.
-        app(MasterSupervisorRepository::class)
-            ->forget($this->name);
+        // A replacement master can start while the children finish.
+        app(MasterSupervisorRepository::class)->forget($this->name);
 
         $startedTerminating = CarbonImmutable::now();
 
-        // Here we will wait until all of the child supervisors finish terminating and
-        // then exit the process. We will keep track of a timeout value so that the
-        // process does not get stuck in an infinite loop here waiting for these.
         while (($runningSupervisors = $this->supervisors->filter(
             fn (SupervisorProcess $supervisor): bool => $supervisor->isRunning()
         ))->isNotEmpty()) {
@@ -213,10 +203,6 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
 
             // @phpstan-ignore hypervel.rawSleep (waits in real time for supervisor processes to exit)
             sleep(1);
-        }
-
-        if (config()->boolean('horizon.fast_termination')) {
-            app(CacheFactory::class)->store()->forget('horizon:terminate:wait');
         }
 
         $this->pendingSignals = [];

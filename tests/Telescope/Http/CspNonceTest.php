@@ -67,13 +67,13 @@ class CspNonceTest extends FeatureTestCase
                 Telescope::cspNonce('first-nonce');
                 usleep(5000);
 
-                return [(string) Telescope::css(), (string) Telescope::js()];
+                return [(string) Telescope::css(), (string) Telescope::js($this->app->make('cache'))];
             },
             function (): array {
                 Telescope::cspNonce('second-nonce');
                 usleep(5000);
 
-                return [(string) Telescope::css(), (string) Telescope::js()];
+                return [(string) Telescope::css(), (string) Telescope::js($this->app->make('cache'))];
             },
         ]);
 

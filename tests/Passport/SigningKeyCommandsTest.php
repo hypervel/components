@@ -70,7 +70,7 @@ class SigningKeyCommandsTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('passport-command-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-commands'));
         } finally {
             parent::tearDown();
         }

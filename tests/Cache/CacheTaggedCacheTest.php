@@ -13,6 +13,7 @@ use Hypervel\Cache\Repository;
 use Hypervel\Cache\TaggedCache;
 use Hypervel\Cache\VersionedTagSet;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Tests\Cache\Fixtures\ExpectsReportedFailure;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -43,6 +44,7 @@ enum TaggedCacheTestKeyUnitEnum
 
 class CacheTaggedCacheTest extends TestCase
 {
+    use ExpectsReportedFailure;
     use VerifiesDoubles;
 
     public function testCacheCanBeSavedWithMultipleTags(): void
@@ -89,11 +91,11 @@ class CacheTaggedCacheTest extends TestCase
         $this->assertSame('qux', $store->tags(['bop', 'zap'])->get('baz'));
     }
 
-    public function testPutManyReturnsTrueForEmptyInput(): void
+    public function testTryPutManyReturnsTrueForEmptyInput(): void
     {
         $store = new ArrayStore;
 
-        $this->assertTrue($store->tags(['bop', 'zap'])->putMany([], 60));
+        $this->assertTrue($store->tags(['bop', 'zap'])->tryPutMany([], 60));
     }
 
     public function testCacheSavedWithMultipleTagsCanBeFlushed(): void
@@ -181,7 +183,7 @@ class CacheTaggedCacheTest extends TestCase
             ->throws($firstException);
         $store->expects('forever')
             ->with('tag:posts:key', Argument::type('string'))
-            ->throws(new RuntimeException('posts failed'));
+            ->throws($this->expectReportedFailure('posts failed'));
         $store->expects('forever')
             ->with('tag:comments:key', Argument::type('string'))
             ->returns(true);
@@ -201,7 +203,7 @@ class CacheTaggedCacheTest extends TestCase
         $store->expects('forget')->with('tag:users:key')->throws($firstException);
         $store->expects('forget')
             ->with('tag:posts:key')
-            ->throws(new RuntimeException('posts failed'));
+            ->throws($this->expectReportedFailure('posts failed'));
         $store->expects('forget')->with('tag:comments:key')->returns(true);
 
         try {
@@ -243,7 +245,7 @@ class CacheTaggedCacheTest extends TestCase
             $cancellation = new RuntimeException('Cleanup failed.', previous: $cancellation);
         }
         $store = Double::for(Store::class)->strict();
-        $store->expects('forget')->with('tag:earlier:key')->throws(new RuntimeException('Earlier tag failed.'));
+        $store->expects('forget')->with('tag:earlier:key')->throws($this->expectReportedFailure('Earlier tag failed.'));
         $store->expects('forget')->with('tag:users:key')->throws($cancellation);
         $store->expects('forget')->never()->with('tag:posts:key');
 
@@ -262,7 +264,7 @@ class CacheTaggedCacheTest extends TestCase
         $this->assertNotSame('', $identifier);
     }
 
-    public function testClearFlushesOnlyTaggedNamespace(): void
+    public function testFlushClearsOnlyTaggedNamespace(): void
     {
         $store = new ArrayStore;
 
@@ -272,7 +274,7 @@ class CacheTaggedCacheTest extends TestCase
         $tagged = $store->tags(['bop']);
 
         $this->assertInstanceOf(TaggedCache::class, $tagged);
-        $this->assertTrue($tagged->clear());
+        $tagged->flush();
         $this->assertSame('plain', $store->get('foo'));
         $this->assertNull($store->tags(['bop'])->get('foo'));
     }
@@ -432,11 +434,11 @@ class CacheTaggedCacheTest extends TestCase
         ], $values);
     }
 
-    public function testGetMultiple(): void
+    public function testGetMany(): void
     {
         $store = $this->getTestCacheStoreWithTagValues();
 
-        $values = $store->tags(['fruit'])->getMultiple(['a', 'e', 'b', 'd', 'c']);
+        $values = $store->tags(['fruit'])->getMany(['a', 'e', 'b', 'd', 'c']);
         $this->assertSame([
             'a' => 'apple',
             'e' => null,
@@ -445,7 +447,7 @@ class CacheTaggedCacheTest extends TestCase
             'c' => 'orange',
         ], $values);
 
-        $values = $store->tags(['fruit', 'color'])->getMultiple(['a', 'e', 'b', 'd', 'c']);
+        $values = $store->tags(['fruit', 'color'])->getMany(['a', 'e', 'b', 'd', 'c']);
         $this->assertSame([
             'a' => 'red',
             'e' => 'blue',
@@ -455,11 +457,11 @@ class CacheTaggedCacheTest extends TestCase
         ], $values);
     }
 
-    public function testGetMultipleWithDefaultValue(): void
+    public function testGetManyWithDefaultValue(): void
     {
         $store = $this->getTestCacheStoreWithTagValues();
 
-        $values = $store->tags(['fruit', 'color'])->getMultiple(['a', 'e', 'b', 'd', 'c'], 547);
+        $values = $store->tags(['fruit', 'color'])->getMany(['a', 'e', 'b', 'd', 'c'], 547);
         $this->assertSame([
             'a' => 'red',
             'e' => 'blue',
@@ -491,7 +493,7 @@ class CacheTaggedCacheTest extends TestCase
     {
         $store = new ArrayStore;
         $tags = ['bop', 'zap'];
-        $store->tags($tags)->forever('foo', 'bar');
+        $store->tags($tags)->put('foo', 'bar', ttl: null);
         $this->assertSame('bar', $store->tags($tags)->get('foo'));
     }
 

@@ -12,6 +12,7 @@ use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Support\FailureReporter;
 use Throwable;
 
 use function array_unique;
@@ -96,10 +97,7 @@ class TenancyCache
             try {
                 $this->coordinator->invalidate($this->store(), $key);
             } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-                $failure ??= $exception;
+                FailureReporter::captureOrThrowCancellation($failure, $exception);
             }
         }
 
