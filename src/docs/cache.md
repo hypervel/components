@@ -517,7 +517,7 @@ $cache->put('import:cursor', $cursor, ttl: null);
 <a name="store-if-not-present"></a>
 #### Store if Not Present
 
-The `add` method will only add the item to the cache if it does not already exist in the cache store. The method will return `true` if the item is actually added to the cache. Otherwise, the method will return `false`. The `add` method is an atomic operation on stores that provide native support for it:
+`add()` returns `true` if it stored the item and `false` otherwise. For atomic creation of an untagged item, pass a positive lifetime and use Redis, database, file or Swoole. With `ttl: null`, the repository reads before writing, so concurrent callers can both succeed.
 
 ```php
 Cache::add('key', 'value', $seconds);

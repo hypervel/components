@@ -222,7 +222,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @throws InvalidArgumentException
      */
-    public function string(UnitEnum|string $key, callable|string|null $default = null): string
+    public function string(UnitEnum|string $key, Closure|string|null $default = null): string
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $value = $this->get($key, $default);
@@ -243,7 +243,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @throws InvalidArgumentException
      */
-    public function integer(UnitEnum|string $key, callable|int|null $default = null): int
+    public function integer(UnitEnum|string $key, Closure|int|null $default = null): int
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $value = $this->get($key, $default);
@@ -274,7 +274,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @throws InvalidArgumentException
      */
-    public function float(UnitEnum|string $key, callable|float|null $default = null): float
+    public function float(UnitEnum|string $key, Closure|float|null $default = null): float
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $value = $this->get($key, $default);
@@ -299,7 +299,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @throws InvalidArgumentException
      */
-    public function boolean(UnitEnum|string $key, callable|bool|null $default = null): bool
+    public function boolean(UnitEnum|string $key, Closure|bool|null $default = null): bool
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $value = $this->get($key, $default);
@@ -322,7 +322,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @throws InvalidArgumentException
      */
-    public function array(UnitEnum|string $key, callable|array|null $default = null): array
+    public function array(UnitEnum|string $key, Closure|array|null $default = null): array
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $value = $this->get($key, $default);

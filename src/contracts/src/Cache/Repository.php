@@ -30,7 +30,7 @@ interface Repository extends LockProvider
      *
      * @throws InvalidArgumentException
      */
-    public function string(UnitEnum|string $key, callable|string|null $default = null): string;
+    public function string(UnitEnum|string $key, Closure|string|null $default = null): string;
 
     /**
      * Retrieve an integer item from the cache.
@@ -39,7 +39,7 @@ interface Repository extends LockProvider
      *
      * @throws InvalidArgumentException
      */
-    public function integer(UnitEnum|string $key, callable|int|null $default = null): int;
+    public function integer(UnitEnum|string $key, Closure|int|null $default = null): int;
 
     /**
      * Retrieve a float item from the cache.
@@ -48,7 +48,7 @@ interface Repository extends LockProvider
      *
      * @throws InvalidArgumentException
      */
-    public function float(UnitEnum|string $key, callable|float|null $default = null): float;
+    public function float(UnitEnum|string $key, Closure|float|null $default = null): float;
 
     /**
      * Retrieve a boolean item from the cache.
@@ -57,7 +57,7 @@ interface Repository extends LockProvider
      *
      * @throws InvalidArgumentException
      */
-    public function boolean(UnitEnum|string $key, callable|bool|null $default = null): bool;
+    public function boolean(UnitEnum|string $key, Closure|bool|null $default = null): bool;
 
     /**
      * Retrieve an array item from the cache.
@@ -68,7 +68,7 @@ interface Repository extends LockProvider
      *
      * @throws InvalidArgumentException
      */
-    public function array(UnitEnum|string $key, callable|array|null $default = null): array;
+    public function array(UnitEnum|string $key, Closure|array|null $default = null): array;
 
     /**
      * Retrieve multiple items from the cache by key.
