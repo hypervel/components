@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Permission\Integration;
 
 use Closure;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
@@ -19,9 +20,7 @@ use Hypervel\Permission\Models\Role as HypervelRole;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\Config;
 use Hypervel\Support\Facades\Auth;
-use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Stringable;
 use Hypervel\Tests\Permission\Fixtures\Models\Permission as TestPermission;
 use Hypervel\Tests\Permission\Fixtures\Models\Role as TestRole;
@@ -109,34 +108,17 @@ class PermissionRegistrarTest extends TestCase
         $this->assertSame($tenantBId, $loaded->getKey());
     }
 
-    public function testItPicksUpAReboundCacheManagerWhenInitializeCacheRunsAfterTheContainerCacheBindingIsReplaced(): void
+    public function testReinitializationUsesTheReplacementCacheManager(): void
     {
-        // Neither the array nor the file store apply cache.prefix (only
-        // database/redis/storage do), so this needs a store that
-        // actually honours the prefix to observe the staleness.
-        if (! Schema::hasTable('cache')) {
-            $this->createCacheTable();
-        }
-        config()->set('cache.default', 'database');
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $original = $registrar->getCacheStore();
+        $replacement = new CacheManager($this->app);
+        $this->app->instance('cache', $replacement);
 
-        // This mirrors what spatie/laravel-multitenancy's PrefixCacheTask does on every
-        // tenant switch: change cache.prefix, then forget the container's cache
-        // singletons so they get rebuilt against the new prefix.
-        $switchPrefix = function (string $prefix): void {
-            config()->set('cache.prefix', $prefix);
-            app('cache')->forgetDriver(config('cache.default'));
-            app()->forgetInstance('cache');
-            app()->forgetInstance('cache.store');
-            Cache::clearResolvedInstances();
-        };
+        $registrar->initializeCache();
 
-        $switchPrefix('tenant_a_');
-        app(PermissionRegistrar::class)->initializeCache();
-        $this->assertSame('tenant_a_', app(PermissionRegistrar::class)->getCacheStore()->getPrefix());
-
-        $switchPrefix('tenant_b_');
-        app(PermissionRegistrar::class)->initializeCache();
-        $this->assertSame('tenant_b_', app(PermissionRegistrar::class)->getCacheStore()->getPrefix());
+        $this->assertNotSame($original, $registrar->getCacheStore());
+        $this->assertSame($replacement->store()->getStore(), $registrar->getCacheStore());
     }
 
     public function testItCanCheckUids(): void

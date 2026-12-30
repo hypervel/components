@@ -51,7 +51,9 @@ Thankfully, Hypervel provides an expressive, unified API for various cache backe
 
 Your application's cache configuration file is located at `config/cache.php`. In this file, you may specify which cache store you would like to be used by default throughout your application. Hypervel supports Redis, relational databases, local files, filesystem disks, Swoole tables, session storage, cache stacks, failover stores, and the `array`, `worker-array`, and `null` stores that are convenient for automated tests and in-memory cache data.
 
-The cache configuration file also contains a variety of other options that you may review. By default, Hypervel is configured to use the `database` cache driver, which stores serialized cache values in your application's database.
+Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. The strings `'0'` and `'default'` select stores with those names.
+
+Set `cache.default` and configure named stores during boot before first use. Workers reuse each named repository. Use `Cache::store($name)` to select one for an operation or `Cache::build($config)` to build a separate repository. Repositories that point to the same backend and prefix can still share data.
 
 <a name="array-cache-stores"></a>
 ### Array Cache Stores

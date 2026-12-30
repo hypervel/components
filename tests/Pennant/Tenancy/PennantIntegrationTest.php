@@ -56,6 +56,7 @@ use function json_encode;
 use function str_repeat;
 
 #[WithConfig('database.default', 'testing')]
+#[WithConfig('cache.stores.pennant-primary', ['driver' => 'array'])]
 class PennantIntegrationTest extends TestCase
 {
     use RefreshDatabase;
@@ -68,23 +69,27 @@ class PennantIntegrationTest extends TestCase
      */
     protected function getPackageProviders(Application $app): array
     {
-        $pennantFirst = (bool) ($this->providedData()[0] ?? true);
+        $pennantFirst = $this->providedData()['pennantFirst'] ?? null;
 
-        return $pennantFirst
+        $providers = $pennantFirst !== false
             ? [
                 DomainParserServiceProvider::class,
                 PennantServiceProvider::class,
                 IntermediatePennantGuardProvider::class,
                 TenancyServiceProvider::class,
-                LateRegisterPennantConsumerProvider::class,
             ]
             : [
                 DomainParserServiceProvider::class,
                 TenancyServiceProvider::class,
                 PennantServiceProvider::class,
                 IntermediatePennantGuardProvider::class,
-                LateRegisterPennantConsumerProvider::class,
             ];
+
+        if ($pennantFirst !== null) {
+            $providers[] = LateRegisterPennantConsumerProvider::class;
+        }
+
+        return $providers;
     }
 
     /**
@@ -97,7 +102,6 @@ class PennantIntegrationTest extends TestCase
         $app->make('config')->set([
             'app.force_https' => true,
             'cache.default' => 'array',
-            'cache.stores.pennant-primary' => ['driver' => 'array'],
             'cache.stores.pennant-alias' => ['driver' => 'array'],
             'database.connections.other_sqlite' => [
                 'driver' => 'sqlite',
@@ -257,12 +261,12 @@ class PennantIntegrationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{bool}>
+     * @return iterable<string, array{pennantFirst: bool}>
      */
     public static function providerOrderProvider(): iterable
     {
-        yield 'pennant before intermediate guard and tenancy' => [true];
-        yield 'tenancy before pennant and intermediate guard' => [false];
+        yield 'pennant before intermediate guard and tenancy' => ['pennantFirst' => true];
+        yield 'tenancy before pennant and intermediate guard' => ['pennantFirst' => false];
     }
 
     public function testComposedWriteGuardsIndependentlyBlockWritesIncludingFirstTimeResolution(): void
@@ -906,19 +910,16 @@ class PennantIntegrationTest extends TestCase
         $this->assertSame(0, DB::table('global_features')->count());
     }
 
+    #[WithConfig('cache.stores.pennant-primary.driver', 'flaky-pennant')]
     public function testPurgeAndImportInvalidatePennantCachesWithRetryWithoutResolvingUnusedStores(): void
     {
-        $first = $this->tenant('first');
-        $second = $this->tenant('second');
-        $tenancy = $this->app->make(TenancyManager::class);
-
-        // Wire one shared cache store (with toggleable failure) before warming any Pennant cache entries.
         $flakyStore = new FlakyPennantCacheStore;
         $cacheManager = $this->app->make('cache');
         $cacheManager->extend('flaky-pennant', static fn (): CacheRepository => new CacheRepository($flakyStore));
-        config(['cache.stores.pennant-primary' => ['driver' => 'flaky-pennant']]);
-        $cacheManager->purge('pennant-primary');
-        $this->app->make(FeatureManager::class)->forgetDrivers();
+
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
 
         // Register an unused custom store whose creator throws if ever resolved.
         $this->app->make(FeatureManager::class)->extend('never-resolve', function (): Driver {

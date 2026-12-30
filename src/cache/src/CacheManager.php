@@ -423,22 +423,23 @@ class CacheManager implements FactoryContract
     /**
      * Create an instance of the Stack cache driver.
      *
-     * @param array<string, mixed> $config
+     * @param array{stores: array<array-key, null|array{ttl?: null|int}|string|UnitEnum>, ...<string, mixed>} $config
      */
     protected function createStackDriver(array $config): Repository
     {
         $this->ensureStoresAreAcyclic($config);
 
-        $stores = collect($config['stores'])->map(function ($config, $name) {
-            if (! is_array($config)) {
-                $name = $config;
-                $config = [];
+        $stores = [];
+        foreach ($config['stores'] as $name => $options) {
+            if (is_array($options)) {
+                $name = (string) $name;
+            } else {
+                $name = $options;
+                $options = [];
             }
 
-            $store = $this->store($name)->getStore();
-
-            return new StackStoreProxy($store, $config['ttl'] ?? null);
-        })->all();
+            $stores[] = new StackStoreProxy($this->store($name)->getStore(), $options['ttl'] ?? null);
+        }
 
         return $this->repository(new StackStore($stores), $config);
     }
@@ -498,7 +499,7 @@ class CacheManager implements FactoryContract
         $names = [];
 
         foreach ($config['stores'] as $name => $options) {
-            $name = $driver === 'stack' && is_array($options) ? $name : $options;
+            $name = $driver === 'stack' && is_array($options) ? (string) $name : $options;
             $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
             $name ??= $this->getDefaultDriver();
 
@@ -638,6 +639,10 @@ class CacheManager implements FactoryContract
      */
     protected function getConfig(string $name): ?array
     {
+        if ($name === '') {
+            throw new InvalidArgumentException('Cache store names cannot be empty. Omit the name to use the default store.');
+        }
+
         if ($name !== 'null') {
             return $this->app->make('config')->nullableArray("cache.stores.{$name}", null);
         }
@@ -650,71 +655,12 @@ class CacheManager implements FactoryContract
      */
     public function getDefaultDriver(): string
     {
-        return $this->app->make('config')->string('cache.default');
-    }
-
-    /**
-     * Set the default cache driver name.
-     *
-     * Mutates process-global config; per-request use races across coroutines.
-     */
-    #[BootOnly]
-    public function setDefaultDriver(UnitEnum|string $name): void
-    {
-        if ($name instanceof UnitEnum) {
-            $name = (string) enum_value($name);
+        $name = $this->app->make('config')->string('cache.default');
+        if ($name === '') {
+            throw new InvalidArgumentException('cache.default cannot be empty. Set it to a configured cache store name.');
         }
 
-        $this->app->make('config')->set('cache.default', $name);
-    }
-
-    /**
-     * Unset the given driver instances.
-     *
-     * Mutates the singleton's store cache; concurrent coroutines may already
-     * hold a reference to the store and next resolution will rebuild with
-     * fresh connections.
-     *
-     * @param null|array<int, int|string|UnitEnum>|string|UnitEnum $name
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function forgetDriver(array|UnitEnum|string|null $name = null): static
-    {
-        $name ??= $this->getDefaultDriver();
-
-        foreach (is_array($name) ? $name : [$name] as $cacheName) {
-            // Numeric store names reach here as integers when taken from the
-            // configured store keys.
-            $cacheName = $cacheName instanceof UnitEnum ? (string) enum_value($cacheName) : (string) $cacheName;
-
-            if (isset($this->stores[$cacheName])) {
-                unset($this->stores[$cacheName]);
-            }
-
-            CoroutineContext::forget($this->memoizedContextKey($cacheName));
-        }
-
-        return $this;
-    }
-
-    /**
-     * Disconnect the given driver and remove from local cache.
-     *
-     * Mutates the singleton's store cache; concurrent coroutines may already
-     * hold a reference to the store and next resolution will rebuild with
-     * fresh connections.
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function purge(UnitEnum|string|null $name = null): void
-    {
-        if ($name instanceof UnitEnum) {
-            $name = (string) enum_value($name);
-        }
-
-        $name ??= $this->getDefaultDriver();
-
-        unset($this->stores[$name]);
+        return $name;
     }
 
     /**

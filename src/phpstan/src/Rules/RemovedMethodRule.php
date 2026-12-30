@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
@@ -17,6 +18,7 @@ use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
 use PhpParser\Node;
@@ -42,6 +44,10 @@ class RemovedMethodRule implements Rule
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
+    private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
+
+    private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
+
     private const array FUNCTIONS = [
         'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
@@ -57,6 +63,9 @@ class RemovedMethodRule implements Rule
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
         'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
+        'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
         'selectors' => [[RedisConnections::class], 'Use RedisConnections::usage() to collect Redis dependencies from registered providers and active drivers.'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],

@@ -9,6 +9,7 @@ use UnitEnum;
 
 use function array_keys;
 use function array_map;
+use function array_push;
 use function array_search;
 use function array_slice;
 use function array_unique;
@@ -48,17 +49,21 @@ final class ActiveDrivers
         $active = [];
 
         foreach (config()->array("cache.stores.{$store}.stores") as $name => $configuration) {
-            $nested = $driver === 'stack' && is_array($configuration) ? $name : $configuration;
-
-            if ($driver === 'stack') {
-                $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
-                $nested ??= config()->string('cache.default');
-            }
-
-            $active = [...$active, ...self::cacheStores($nested, [...$seen, $store])];
+            $nested = $driver === 'stack' ? self::stackStoreName($name, $configuration) : $configuration;
+            array_push($active, ...self::cacheStores($nested, [...$seen, $store]));
         }
 
         return array_values(array_unique($active));
+    }
+
+    /** @param null|array<string, mixed>|string|UnitEnum $layer */
+    public static function stackStoreName(int|string $key, array|UnitEnum|string|null $layer): string
+    {
+        if (is_array($layer)) {
+            return (string) $key;
+        }
+
+        return $layer instanceof UnitEnum ? (string) enum_value($layer) : ($layer ?? config()->string('cache.default'));
     }
 
     /**

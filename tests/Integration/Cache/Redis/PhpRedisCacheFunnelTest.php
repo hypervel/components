@@ -7,32 +7,25 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Contracts\Limiters\RefreshableLease;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Redis;
 
-use function array_merge;
 use function defined;
 
 /**
- * Tests that Cache::funnel() works correctly under various phpredis serializer
- * and compression configurations.
- *
- * Validates the pack() + withConnection() fix on RedisConcurrencyLimiter::acquire():
- * Lua ARGV must be pre-packed when a serializer is configured, because phpredis
- * does NOT auto-serialize eval() ARGV. Without packing, the funnel slot's stored
- * owner (raw) does not match what RedisLock::release() compares against (packed),
- * causing release to silently fail and the slot to leak until releaseAfter.
- *
- * Mirrors PhpRedisCacheLockTest in structure — funnel reuses the lock_connection
- * path, so the same serializer/compression matrix applies.
+ * PhpRedis does not serialize Lua arguments. Funnel acquisition must pack
+ * the owner with the same options used to compare it on release.
  */
+#[WithConfig('cache.stores.redis.connection', 'default')]
+#[WithConfig('cache.stores.redis.lock_connection', 'lock-test')]
 class PhpRedisCacheFunnelTest extends TestCase
 {
     use InteractsWithRedis;
 
     public function testFunnelReleasesSlotWithoutSerializationAndCompression(): void
     {
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_NONE,
         ]);
 
@@ -41,7 +34,7 @@ class PhpRedisCacheFunnelTest extends TestCase
 
     public function testFunnelReleasesSlotWithPhpSerialization(): void
     {
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_PHP,
         ]);
 
@@ -50,7 +43,7 @@ class PhpRedisCacheFunnelTest extends TestCase
 
     public function testFunnelReleasesSlotWithJsonSerialization(): void
     {
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_JSON,
         ]);
 
@@ -63,7 +56,7 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the igbinary serializer.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_IGBINARY,
         ]);
 
@@ -76,7 +69,7 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the msgpack serializer.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_MSGPACK,
         ]);
 
@@ -89,7 +82,7 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lzf compression.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_NONE,
             'compression' => Redis::COMPRESSION_LZF,
         ]);
@@ -103,7 +96,7 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the zstd compression.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_NONE,
             'compression' => Redis::COMPRESSION_ZSTD,
             'compression_level' => Redis::COMPRESSION_ZSTD_DEFAULT,
@@ -118,7 +111,7 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lz4 compression.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_NONE,
             'compression' => Redis::COMPRESSION_LZ4,
             'compression_level' => 1,
@@ -133,35 +126,12 @@ class PhpRedisCacheFunnelTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lzf compression.');
         }
 
-        $this->configureLockConnection([
+        $this->createRedisConnectionWithOptions('lock-test', [
             'serializer' => Redis::SERIALIZER_PHP,
             'compression' => Redis::COMPRESSION_LZF,
         ]);
 
         $this->assertFunnelAcquiresAndReleases();
-    }
-
-    /**
-     * Configure a dedicated Redis connection for funnel testing with the given options.
-     *
-     * Creates a 'lock-test' Redis connection with the specified serializer/compression
-     * options, points the cache store's lock_connection to it, and purges the cache
-     * store so it picks up the new configuration. Identical to PhpRedisCacheLockTest's
-     * helper since the funnel uses the same lock_connection path.
-     */
-    protected function configureLockConnection(array $options): void
-    {
-        $config = $this->app->make('config');
-        $baseConfig = $config->array('database.redis.default');
-
-        $config->set('database.redis.lock-test', array_merge($baseConfig, [
-            'options' => $options,
-        ]));
-
-        $config->set('cache.stores.redis.connection', 'default');
-        $config->set('cache.stores.redis.lock_connection', 'lock-test');
-
-        Cache::forgetDriver('redis');
     }
 
     /**

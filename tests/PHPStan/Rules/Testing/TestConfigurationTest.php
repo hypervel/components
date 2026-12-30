@@ -10,7 +10,6 @@ use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Testing\PHPStanTestCase;
 
 use function array_map;
-use function array_pop;
 use function dirname;
 
 class TestConfigurationTest extends PHPStanTestCase
@@ -55,7 +54,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 76, 77, 78, 79, 80, 81], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -67,7 +66,11 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('hashFieldExpiration: true', $errors[12]->getMessage());
         $this->assertStringContainsString('RedisConnections::usage()', $errors[13]->getMessage());
         $this->assertStringContainsString('Pass lockSeconds', $errors[14]->getMessage());
-        $this->assertSame('hypervel.extraArguments', array_pop($errors)->getIdentifier());
+        $this->assertSame('hypervel.extraArguments', $errors[15]->getIdentifier());
+        unset($errors[15]);
+        $this->assertStringContainsString('build()', $errors[16]->getMessage());
+        $this->assertStringContainsString('build()', $errors[18]->getMessage());
+        $this->assertStringContainsString('cache.default', $errors[20]->getMessage());
 
         foreach ($errors as $error) {
             $this->assertSame('hypervel.removedMethod', $error->getIdentifier());

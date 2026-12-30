@@ -14,6 +14,7 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Support\Env;
@@ -24,15 +25,12 @@ use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
-use UnitEnum;
 
 use function array_push;
 use function array_unique;
 use function array_values;
-use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
-use function is_array;
 use function is_file;
 use function is_writable;
 use function sprintf;
@@ -362,12 +360,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         $alternatives = [];
 
         foreach ($stores as $name => $options) {
-            $nested = $driver === 'stack' && is_array($options) ? $name : $options;
-
-            if ($driver === 'stack') {
-                $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
-                $nested ??= config()->string('cache.default');
-            }
+            $nested = $driver === 'stack' ? ActiveDrivers::stackStoreName($name, $options) : $options;
 
             if ($nested === 'null' || Configured::string("cache.stores.{$nested}.driver") === 'null') {
                 continue;

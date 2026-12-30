@@ -26,6 +26,7 @@ use Hypervel\Cache\Redis\Support\StoreContext;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Redis\Factory as Redis;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Attributes\BootOnly;
 use ReflectionMethod;
@@ -466,7 +467,9 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     #[BootOnly(whenShared: true)]
     public function setConnection(?string $connection): void
     {
-        $this->connection = $connection ?? 'default';
+        $connection ??= 'default';
+        RedisConfig::validateConnectionName($connection);
+        $this->connection = $connection;
         $this->clearCachedInstances();
     }
 
@@ -481,6 +484,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     #[BootOnly(whenShared: true)]
     public function setLockConnection(string $connection): static
     {
+        RedisConfig::validateConnectionName($connection);
         $this->lockConnection = $connection;
 
         return $this;

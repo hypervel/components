@@ -12,7 +12,6 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use InvalidArgumentException;
 use Throwable;
 
-use function array_keys;
 use function count;
 
 class RegisterSwooleMaintenanceTimers extends BaseListener
@@ -37,7 +36,6 @@ class RegisterSwooleMaintenanceTimers extends BaseListener
         $storeIntervals = [];
 
         foreach ($this->swooleStores()->keys() as $name) {
-            $name = (string) $name;
             $storeIntervals[$name] = [
                 'eviction' => $this->intervalInSeconds("cache.stores.{$name}.eviction_interval"),
                 'refresh' => $this->intervalInSeconds("cache.stores.{$name}.interval_refresh_interval"),
@@ -46,8 +44,8 @@ class RegisterSwooleMaintenanceTimers extends BaseListener
 
         $stores = [];
 
-        foreach (array_keys($storeIntervals) as $name) {
-            $stores[$name] = $this->store($name);
+        foreach ($storeIntervals as $name => $intervals) {
+            $stores[$name] = $this->store((string) $name);
         }
 
         $timerIds = [];

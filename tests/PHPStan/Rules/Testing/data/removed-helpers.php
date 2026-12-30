@@ -65,3 +65,18 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 $lock = new WithoutOverlapping('orders', lockSeconds: 180);
 $lock->expireAfter(180);
 new WithoutOverlapping('orders', 30, 180);
+
+namespace CacheConsumer;
+
+use Hypervel\Cache\CacheManager;
+use Hypervel\Support\Facades\Cache;
+
+function resetStore(CacheManager $cache): void
+{
+    $cache->purge('array');
+    Cache::purge('array');
+    $cache->forgetDriver();
+    Cache::forgetDriver('array');
+    $cache->setDefaultDriver('array');
+    Cache::setDefaultDriver('array');
+}
