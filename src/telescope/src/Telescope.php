@@ -262,12 +262,11 @@ class Telescope
             return;
         }
 
-        $store = $cache->store();
         $recordingPaused = false;
 
         try {
             $recordingPaused = static::withoutRecording(
-                static fn () => $store->get('telescope:pause-recording', false)
+                static fn () => $cache->store()->get('telescope:pause-recording', false)
             );
         } catch (Exception $exception) {
             if (Coroutine::causedByCancellation($exception)) {

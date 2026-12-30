@@ -370,6 +370,17 @@ class TelescopeTest extends FeatureTestCase
         $this->assertTrue(Telescope::shouldListen());
     }
 
+    public function testRecordingContinuesWhenThePauseStoreCannotBeBuilt(): void
+    {
+        Telescope::stopRecording();
+        $cache = Double::for(new CacheManager($this->app))->passthru();
+        $cache->expects('store')->throws(new RuntimeException('Cache unavailable.'));
+
+        Telescope::startRecording($cache);
+
+        $this->assertTrue(Telescope::isRecording());
+    }
+
     public function testStartingRecordingPreservesCacheCancellation(): void
     {
         Telescope::stopRecording();
