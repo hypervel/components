@@ -4019,8 +4019,10 @@ The `toDate` method returns the underlying string value as an instance of the co
 ```php
 use Hypervel\Support\Str;
 
-$date = Str::of('2026-06-17')->toDate();
+$date = Str::of('2026-06-17')->toDate('!Y-m-d');
 ```
+
+With an explicit format, parsing errors and warnings throw `Carbon\Exceptions\InvalidFormatException` even when Carbon's strict mode is off.
 
 <a name="method-fluent-str-to-float"></a>
 #### `toFloat` {.collection-method}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Hypervel\Container\Container;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Support\CarbonImmutable;
@@ -1707,16 +1708,17 @@ class SupportStringableTest extends TestCase
         $this->assertSame(BaseCarbonImmutable::class, $this->stringable('2020-01-01')->toDate('Y-m-d')::class);
     }
 
-    public function testToDateReturnsNullWhenFormattedCreationFailsInNonStrictMode(): void
+    public function testToDateRejectsMalformedInputEvenInNonStrictMode(): void
     {
         Date::useStrictMode(false);
 
-        $this->assertNull($this->stringable('not a date')->toDate('Y-m-d'));
+        $this->expectException(InvalidFormatException::class);
+        $this->stringable('not a date')->toDate('Y-m-d');
     }
 
     public function testToDateThrowsException(): void
     {
-        $this->expectException(\Carbon\Exceptions\InvalidFormatException::class);
+        $this->expectException(InvalidFormatException::class);
 
         $this->stringable('not a date')->toDate();
     }
