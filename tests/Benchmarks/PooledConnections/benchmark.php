@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Ably\AblyRest;
 use Ably\Channel;
 use Ably\Channels;
-use Algolia\AlgoliaSearch\Algolia;
-use Algolia\AlgoliaSearch\Http\GuzzleHttpClient;
 use Aws\S3\S3Client;
 use GuzzleHttp\Client;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -90,7 +88,7 @@ use function Hypervel\Coroutine\run;
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
 $options = getopt('', ['case:', 'requests:', 'concurrency:', 'pool:', 'samples:', 'after-query', 'transaction', 'endpoint:', 'ca:', 'grpc:', 'redis-port:', 'smtp-port:', 'help']);
-$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'saloon-delay', 'saloon-retry', 'saloon-rate-limit', 'concurrency', 'saloon-pool', 'saloon-generator', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'grpc', 'grpc-retry', 'scout-algolia', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
+$cases = ['cache-lock', 'cache-funnel', 'database-lock', 'redis-funnel', 'redis-throttle', 'http-retry', 'saloon-delay', 'saloon-retry', 'saloon-rate-limit', 'concurrency', 'saloon-pool', 'saloon-generator', 'process-run', 'process-wait', 'process-stop', 'mail', 'filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'grpc', 'grpc-retry', 'scout-meilisearch', 'scout-typesense', 'pusher-release', 'ably-release', 'mercure-release', 'scout-join'];
 
 if (isset($options['help'])) {
     echo "Usage: php benchmark.php --case=CASE [--requests=16 --concurrency=8 --pool=2 --samples=2 --after-query --transaction]\n"
@@ -243,7 +241,6 @@ function createOperation(string $case, ApplicationContract $app, array $settings
     $certificate = $options['ca'] ?? '';
 
     switch ($case) {
-        case 'scout-algolia':
         case 'scout-meilisearch':
         case 'scout-typesense':
             if ($case === 'scout-typesense') {
@@ -252,7 +249,6 @@ function createOperation(string $case, ApplicationContract $app, array $settings
                 ]);
             }
             $scoutClient = match ($case) {
-                'scout-algolia' => (new ReflectionProperty(GuzzleHttpClient::class, 'client'))->getValue(Algolia::getHttpClient()),
                 'scout-meilisearch' => (new ClassInvoker((new ClassInvoker($app->make(MeilisearchClient::class)))->http))->http,
                 'scout-typesense' => (new ReflectionProperty(TypesenseClient::class, 'config'))->getValue($app->make(TypesenseClient::class))->getClient(),
             };
@@ -631,7 +627,7 @@ if (! in_array($case, $cases, true)) {
 }
 $endpoint = $options['endpoint'] ?? '';
 $certificate = $options['ca'] ?? '';
-$https = in_array($case, ['filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'scout-algolia', 'scout-meilisearch', 'scout-typesense'], true);
+$https = in_array($case, ['filesystem-client', 'filesystem-driver', 'socialite', 'slack', 'sqs', 'scout-meilisearch', 'scout-typesense'], true);
 if ($https && (! str_starts_with($endpoint, 'https://127.0.0.1:') || ! is_file($certificate))) {
     throw new InvalidArgumentException('Supply the local HTTPS fixture endpoint and its certificate.');
 }
@@ -756,7 +752,7 @@ try {
                         'request_ms' => percentiles($latencies), 'checkout_ms' => percentiles($pool->acquisitions),
                         'hold_ms_per_operation' => array_sum($pool->holds) / $count,
                         'checkouts_per_operation' => count($pool->acquisitions) / $count,
-                        'new_connections' => in_array($case, ['scout-algolia', 'scout-meilisearch', 'scout-typesense', 'socialite', 'slack'], true) ? count($seenConnections) - $connectionsBefore : null,
+                        'new_connections' => in_array($case, ['scout-meilisearch', 'scout-typesense', 'socialite', 'slack'], true) ? count($seenConnections) - $connectionsBefore : null,
                         'smtp' => $smtp,
                         'heap_peak' => memory_get_peak_usage(), 'completed' => $completed,
                     ];

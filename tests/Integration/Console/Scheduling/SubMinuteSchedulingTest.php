@@ -74,7 +74,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::fake();
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('No scheduled commands are ready to run.');
+            ->assertOutputContains('No scheduled commands are ready to run.');
 
         Sleep::assertNeverSlept();
     }
@@ -89,7 +89,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::fake();
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertNeverSlept();
     }
@@ -107,7 +107,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::whenFakingSleep(fn ($duration) => CarbonImmutable::setTestNow(now()->add($duration)));
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals($expectedRuns, $runs);
@@ -146,7 +146,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::whenFakingSleep(fn ($duration) => CarbonImmutable::setTestNow(now()->add($duration)));
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(60, $everySecondRuns);
@@ -168,12 +168,12 @@ class SubMinuteSchedulingTest extends TestCase
 
             if ($startedAt->diffInSeconds() >= 30) {
                 $this->artisan('schedule:interrupt')
-                    ->expectsOutputToContain('Broadcasting schedule interrupt signal.');
+                    ->assertOutputContains('Broadcasting schedule interrupt signal.');
             }
         });
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(300);
         $this->assertEquals(30, $runs);
@@ -196,16 +196,16 @@ class SubMinuteSchedulingTest extends TestCase
             CarbonImmutable::setTestNow(now()->add($duration));
 
             if ($startedAt->diffInSeconds() >= 30 && ! $this->app->isDownForMaintenance()) {
-                $this->artisan('down');
+                $this->artisan('down')->assertSuccessful();
             }
 
             if ($startedAt->diffInSeconds() >= 40 && $this->app->isDownForMaintenance()) {
-                $this->artisan('up');
+                $this->artisan('up')->assertSuccessful();
             }
         });
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(30, $runs);
@@ -227,12 +227,12 @@ class SubMinuteSchedulingTest extends TestCase
             CarbonImmutable::setTestNow(now()->add($duration));
 
             if ($startedAt->diffInSeconds() >= 30 && ! $this->app->isDownForMaintenance()) {
-                $this->artisan('down');
+                $this->artisan('down')->assertSuccessful();
             }
         });
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(60, $runs);
@@ -255,12 +255,12 @@ class SubMinuteSchedulingTest extends TestCase
 
             if ($startedAt->diffInSeconds() >= 30 && ! $cache->get('hypervel:schedule:paused', false)) {
                 $this->artisan('schedule:pause')
-                    ->expectsOutputToContain('Scheduled task processing has been paused.');
+                    ->assertOutputContains('Scheduled task processing has been paused.');
             }
         });
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(60, $runs);
@@ -287,7 +287,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::whenFakingSleep(fn ($duration) => CarbonImmutable::setTestNow(now()->add($duration)));
 
         $this->artisan('schedule:pause')
-            ->expectsOutputToContain('Scheduled task processing has been paused.');
+            ->assertOutputContains('Scheduled task processing has been paused.');
 
         $this->artisan('schedule:run', ['--once' => true])
             ->assertSuccessful();
@@ -321,12 +321,12 @@ class SubMinuteSchedulingTest extends TestCase
 
             if ($startedAt->diffInSeconds() >= 30 && ! $cache->get('hypervel:schedule:paused', false)) {
                 $this->artisan('schedule:pause')
-                    ->expectsOutputToContain('Scheduled task processing has been paused.');
+                    ->assertOutputContains('Scheduled task processing has been paused.');
             }
         });
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(30, $runs);
@@ -345,7 +345,7 @@ class SubMinuteSchedulingTest extends TestCase
         Sleep::whenFakingSleep(fn ($duration) => CarbonImmutable::setTestNow(now()->add($duration)));
 
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [Callback]');
+            ->assertOutputContains('Running [Callback]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(30, $runs);
@@ -365,7 +365,7 @@ class SubMinuteSchedulingTest extends TestCase
 
         $this->app->instance(Schedule::class, clone $this->schedule);
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Running [test]');
+            ->assertOutputContains('Running [test]');
 
         Sleep::assertSleptTimes(600);
         $this->assertEquals(60, $runs);
@@ -375,7 +375,7 @@ class SubMinuteSchedulingTest extends TestCase
 
         $this->app->instance(Schedule::class, clone $this->schedule);
         $this->artisan('schedule:run', ['--once' => true])
-            ->expectsOutputToContain('Skipping [test]');
+            ->assertOutputContains('Skipping [test]');
 
         Sleep::assertSleptTimes(1200);
         $this->assertEquals(60, $runs);

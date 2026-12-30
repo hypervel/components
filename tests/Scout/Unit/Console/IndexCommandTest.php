@@ -34,9 +34,21 @@ class IndexCommandTest extends TestCase
         $config = new Repository(['scout' => ['prefix' => 'prod_']]);
 
         $command = $this->command('posts', '0');
-        $command->expects('info')->with('Synchronized index ["prod_posts"] successfully.');
+        $command->expects('info')->with('Requested index [prod_posts].');
 
         $this->assertSame(0, $command->handle($manager, $config));
+    }
+
+    public function testImplicitCreationWithNoSettingsReportsNoWork(): void
+    {
+        $engine = Double::for(Engine::class)->strict();
+        $engine->expects('createIndex')->throws(new NotSupportedException);
+        $manager = Double::for(EngineManager::class)->strict();
+        $manager->expects('engine')->returns($engine);
+        $command = $this->command('posts');
+        $command->expects('info')->with('Index [posts] is created automatically. No settings to apply.');
+
+        $this->assertSame(0, $command->handle($manager, new Repository(['scout' => ['prefix' => '']])));
     }
 
     public function testUnsupportedCreationStillAppliesLogicalIndexSettings(): void
@@ -60,7 +72,7 @@ class IndexCommandTest extends TestCase
         ]]);
 
         $command = $this->command('posts');
-        $command->expects('info')->with('Synchronized index ["prod_posts"] successfully.');
+        $command->expects('info')->with('Submitted settings for index [prod_posts].');
 
         $this->assertSame(0, $command->handle($manager, $config));
     }
@@ -84,7 +96,7 @@ class IndexCommandTest extends TestCase
         ]]);
 
         $command = $this->command('posts');
-        $command->expects('info')->with('Synchronized index ["prod_posts"] successfully.');
+        $command->expects('info')->with('Submitted settings for index [prod_posts].');
 
         $this->assertSame(0, $command->handle($manager, $config));
     }

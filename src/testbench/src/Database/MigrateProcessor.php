@@ -11,8 +11,6 @@ use Hypervel\Testbench\Contracts\TestCase;
 use RuntimeException;
 use Throwable;
 
-use function Hypervel\Testbench\artisan;
-
 /**
  * @internal
  */
@@ -120,6 +118,6 @@ class MigrateProcessor
      */
     protected function dispatch(string $command, ?array $options = null): int
     {
-        return artisan($this->testbench, $command, $options ?? $this->options);
+        return $this->testbench->artisan($command, $options ?? $this->options)->exitCode();
     }
 }

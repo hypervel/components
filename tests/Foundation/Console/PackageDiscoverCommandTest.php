@@ -61,11 +61,11 @@ class PackageDiscoverCommandTest extends TestCase
         $this->app->instance(ModuleRegistry::class, new ModuleRegistry([], $manifest->vendorPath, ['blog', 'ghost']));
 
         $this->artisan('package:discover')
-            ->expectsOutputToContain('Module [modules/blog] is out of date.')
-            ->expectsOutputToContain('Module [modules/cart] is not installed.')
-            ->expectsOutputToContain('php artisan module:sync')
-            ->expectsOutputToContain('Disabled modules not installed: ghost.')
-            ->doesntExpectOutputToContain('Disabled modules not installed: blog')
+            ->assertOutputContains('Module [modules/blog] is out of date.')
+            ->assertOutputContains('Module [modules/cart] is not installed.')
+            ->assertOutputContains('php artisan module:sync')
+            ->assertOutputContains('Disabled modules not installed: ghost.')
+            ->assertOutputMissing('Disabled modules not installed: blog')
             ->assertExitCode(0);
     }
 
@@ -91,8 +91,8 @@ class PackageDiscoverCommandTest extends TestCase
         $this->app->instance(PackageManifest::class, $manifest);
 
         $this->artisan('package:discover')
-            ->doesntExpectOutputToContain('module:sync')
-            ->doesntExpectOutputToContain('Disabled modules not installed')
+            ->assertOutputMissing('module:sync')
+            ->assertOutputMissing('Disabled modules not installed')
             ->assertExitCode(0);
     }
 }

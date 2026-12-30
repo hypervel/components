@@ -12,7 +12,6 @@ use Hypervel\Foundation\Console\RouteListCommand;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithDeprecationHandling;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Routing\Controller;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 
@@ -39,8 +38,6 @@ class RouteListCommandTest extends TestCase
 
     public function testDisplayRoutesForCli(): void
     {
-        $this->withoutMockingConsoleOutput();
-
         RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 200);
 
         $closureLine = __LINE__ + 1;
@@ -61,8 +58,7 @@ class RouteListCommandTest extends TestCase
             })->name('user.show')->middleware('web');
         });
 
-        $this->artisan(RouteListCommand::class);
-        $output = Artisan::output();
+        $output = $this->artisan(RouteListCommand::class)->assertSuccessful()->output();
 
         $this->assertStringContainsString('GET|HEAD', $output);
         $this->assertStringContainsString('closure', $output);
@@ -74,8 +70,6 @@ class RouteListCommandTest extends TestCase
 
     public function testDisplayRoutesForCliInVerboseMode(): void
     {
-        $this->withoutMockingConsoleOutput();
-
         RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 200);
 
         $closureLine = __LINE__ + 1;
@@ -90,8 +84,7 @@ class RouteListCommandTest extends TestCase
             })->name('user.show')->middleware('web');
         });
 
-        $this->artisan(RouteListCommand::class, ['-v' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(RouteListCommand::class, ['-v' => true])->assertSuccessful()->output();
 
         $this->assertStringContainsString('closure', $output);
         $this->assertStringContainsString('RouteListCommandTest.php:' . $closureLine, $output);
@@ -105,8 +98,6 @@ class RouteListCommandTest extends TestCase
     public function testRouteCanBeFilteredByName(): void
     {
         $this->withoutDeprecationHandling();
-        $this->withoutMockingConsoleOutput();
-
         RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 200);
 
         $this->router->get('/', function () {
@@ -115,8 +106,7 @@ class RouteListCommandTest extends TestCase
         $this->router->get('/foo', function () {
         })->name('foo.show');
 
-        $this->artisan(RouteListCommand::class, ['--name' => 'foo']);
-        $output = Artisan::output();
+        $output = $this->artisan(RouteListCommand::class, ['--name' => 'foo'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('foo', $output);
         $this->assertStringContainsString('foo.show', $output);
@@ -138,14 +128,13 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['--action' => 'RouteListFooController'])
             ->assertSuccessful()
-            ->expectsOutput('')
-            ->expectsOutput(
-                '  GET|HEAD       foo/{user} Hypervel\Tests\Testing\Console\RouteListFooControll…'
-            )->expectsOutput('')
-            ->expectsOutput(
-                '                                                              Showing [1] routes'
-            )
-            ->expectsOutput('');
+            ->assertLinesInOrder([
+                '',
+                '  GET|HEAD       foo/{user} Hypervel\Tests\Testing\Console\RouteListFooControll…',
+                '',
+                '                                                              Showing [1] routes',
+                '',
+            ]);
     }
 
     public function testDisplayRoutesExceptVendor(): void
@@ -156,13 +145,15 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['-v' => true, '--except-vendor' => true])
             ->assertSuccessful()
-            ->expectsOutput('')
-            ->expectsOutput('  GET|HEAD       foo/{user} Hypervel\Tests\Testing\Console\RouteListFooController@show')
-            ->expectsOutput('  ANY            redirect ...... Hypervel\Routing\RedirectController')
-            ->expectsOutput('  GET|HEAD       view .............................................. ')
-            ->expectsOutput('')
-            ->expectsOutput('                                                  Showing [3] routes')
-            ->expectsOutput('');
+            ->assertLinesInOrder([
+                '',
+                '  GET|HEAD       foo/{user} Hypervel\Tests\Testing\Console\RouteListFooController@show',
+                '  ANY            redirect ...... Hypervel\Routing\RedirectController',
+                '  GET|HEAD       view .............................................. ',
+                '',
+                '                                                  Showing [3] routes',
+                '',
+            ]);
     }
 
     public function testClosurePathIsDisplayedInVerboseMode(): void
@@ -175,7 +166,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['-v' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('tests/Testing/Console/RouteListCommandTest.php:' . $closureLine);
+            ->assertOutputContains('tests/Testing/Console/RouteListCommandTest.php:' . $closureLine);
     }
 
     public function testClosurePathIsDisplayedInNonVerboseMode(): void
@@ -188,7 +179,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('tests/Testing/Console/RouteListCommandTest.php:' . $closureLine);
+            ->assertOutputContains('tests/Testing/Console/RouteListCommandTest.php:' . $closureLine);
     }
 
     public function testClosurePathIsIncludedInJsonOutput(): void
@@ -201,7 +192,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['--json' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('tests\/Testing\/Console\/RouteListCommandTest.php:' . $closureLine);
+            ->assertOutputContains('tests\/Testing\/Console\/RouteListCommandTest.php:' . $closureLine);
     }
 
     public function testControllerRouteHasNullPathInJsonOutput(): void
@@ -210,7 +201,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['--json' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('"path":null');
+            ->assertOutputContains('"path":null');
     }
 
     public function testInternalClosureRouteHasNullPath(): void
@@ -219,7 +210,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['--json' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('"path":null');
+            ->assertOutputContains('"path":null');
     }
 
     public function testInternalControllerClassDoesNotFailCliFormatting(): void
@@ -228,13 +219,11 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('DateTime@createFromFormat');
+            ->assertOutputContains('DateTime@createFromFormat');
     }
 
     public function testDisplayRoutesWithBindingFields(): void
     {
-        $this->withoutMockingConsoleOutput();
-
         RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 200);
 
         $this->router->get('users/{user:name}', [RouteListFooController::class, 'show']);
@@ -242,8 +231,7 @@ class RouteListCommandTest extends TestCase
         $this->router->get('users/{user:name}/posts/{post:slug}', function () {
         });
 
-        $this->artisan(RouteListCommand::class, ['-v' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(RouteListCommand::class, ['-v' => true])->assertSuccessful()->output();
 
         $this->assertStringContainsString('users/{user:name}', $output);
         $this->assertStringContainsString('RouteListFooController@show', $output);
@@ -259,7 +247,7 @@ class RouteListCommandTest extends TestCase
 
         $this->artisan(RouteListCommand::class, ['--json' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('users\/{user:name}\/posts\/{post:slug}');
+            ->assertOutputContains('users\/{user:name}\/posts\/{post:slug}');
     }
 }
 

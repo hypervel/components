@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Console;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -311,7 +312,7 @@ ENV;
         $this->seedFiles(null, 'existing');
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $this->key])
-            ->expectsOutputToContain('Environment file not found.')
+            ->assertOutputContains('Environment file not found.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -322,7 +323,7 @@ ENV;
         $this->seedFiles('DB_PASSWORD=1', 'existing');
 
         $this->artisan('env:encrypt', ['--readable' => true, '--no-interaction' => true])
-            ->expectsOutputToContain('The existing encryption key is required')
+            ->assertOutputContains('The existing encryption key is required')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -333,8 +334,7 @@ ENV;
         $encrypter = new Encrypter($this->key, 'AES-256-CBC');
         $this->seedFiles('DB_PASSWORD=1', 'DB_PASSWORD=' . $encrypter->encryptString('1') . "\n");
 
-        $this->artisan('env:encrypt', ['--readable' => true])
-            ->expectsQuestion('What is the encryption key?', $this->key)
+        $this->artisan('env:encrypt', ['--readable' => true], input: (new ConsoleInput)->answer('What is the encryption key?', $this->key))
             ->assertExitCode(0);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -347,7 +347,7 @@ ENV;
         $this->filesystem->failWrites = true;
 
         $this->artisan('env:encrypt', ['--readable' => $readable, '--force' => $force, '--key' => $this->key, '--prune' => true])
-            ->expectsOutputToContain('Unable to write the complete replacement contents for')
+            ->assertOutputContains('Unable to write the complete replacement contents for')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->deletes);
@@ -443,7 +443,7 @@ ENV;
         $this->seedFiles('FIRST=1', str_replace("\n", "\r\n", $encryptedContent));
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $this->key, '--prune' => true])
-            ->expectsOutputToContain('Unable to decrypt the encrypted environment entry on line 3.')
+            ->assertOutputContains('Unable to decrypt the encrypted environment entry on line 3.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -486,9 +486,8 @@ ENV;
     {
         $this->seedFiles('FIRST=1', 'existing');
 
-        $this->artisan('env:encrypt', ['--readable' => true])
-            ->expectsQuestion('What is the encryption key?', '')
-            ->expectsOutputToContain('The existing encryption key is required to update the encrypted environment file.')
+        $this->artisan('env:encrypt', ['--readable' => true], input: (new ConsoleInput)->answer('What is the encryption key?', ''))
+            ->assertOutputContains('The existing encryption key is required to update the encrypted environment file.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -499,7 +498,7 @@ ENV;
         $this->seedFiles('FIRST=1', 'existing');
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => '', '--no-interaction' => true])
-            ->expectsOutputToContain('The existing encryption key is required to update the encrypted environment file.')
+            ->assertOutputContains('The existing encryption key is required to update the encrypted environment file.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -510,7 +509,7 @@ ENV;
         $this->seedFiles(null, 'existing');
 
         $this->artisan('env:encrypt', ['--readable' => true])
-            ->expectsOutputToContain('Environment file not found.')
+            ->assertOutputContains('Environment file not found.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);

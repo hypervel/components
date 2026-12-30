@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing;
 
+use ArgumentCountError;
 use ArrayAccess;
 use BackedEnum;
 use Closure;
@@ -11,8 +12,6 @@ use Hypervel\Contracts\Session\Session as SessionContract;
 use Hypervel\Contracts\Support\MessageBag;
 use Hypervel\Contracts\View\View;
 use Hypervel\Cookie\CookieValuePrefix;
-use Hypervel\Database\Eloquent\Collection as EloquentCollection;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\Support\Arr;
@@ -36,23 +35,32 @@ use LogicException;
 use stdClass;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
+use function array_any;
+use function array_filter;
 use function array_map;
 use function count;
 use function date_default_timezone_get;
 use function explode;
+use function func_num_args;
+use function implode;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function is_int;
 use function is_null;
+use function is_object;
+use function is_string;
 use function json_encode;
+use function ksort;
 use function ob_end_clean;
 use function ob_get_level;
 use function ob_start;
-use function rtrim;
+use function rawurldecode;
 use function strtolower;
 use function trim;
 
@@ -146,20 +154,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertSuccessfulPrecognition(): static
     {
-        $this->assertNoContent();
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->headers->has('Precognition-Success'),
-            'Header [Precognition-Success] not present on response.'
-        );
-
-        PHPUnit::withResponse($this)->assertSame(
-            'true',
-            $this->headers->get('Precognition-Success'),
-            'The Precognition-Success header was found, but the value is not `true`.'
-        );
-
-        return $this;
+        return $this->assertNoContent()->assertHeader('Precognition-Success', 'true');
     }
 
     /**
@@ -214,6 +209,30 @@ class TestResponse implements ArrayAccess
         return "Expected response status code [{$expected}] but received {$actual}.";
     }
 
+    /** Returns null for a non-redirect status or a missing, blank or repeated Location. */
+    public function redirectTarget(): ?string
+    {
+        return in_array($this->getStatusCode(), [301, 302, 303, 307, 308], true) ? $this->location() : null;
+    }
+
+    private function location(): ?string
+    {
+        $lines = $this->headerValues('Location');
+
+        return count($lines) === 1 && trim($lines[0]) !== '' ? $lines[0] : null;
+    }
+
+    private function assertRedirectTarget(): string
+    {
+        $target = $this->redirectTarget();
+        $this->assertPresent(
+            $target,
+            "Expected a redirect with one nonblank Location header. Received status {$this->getStatusCode()}."
+        );
+
+        return $target;
+    }
+
     /**
      * Assert whether the response is redirecting to a given URI.
      *
@@ -221,13 +240,10 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirect(Uri|string|null $uri = null): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+        $location = $this->assertRedirectTarget();
 
-        if (! is_null($uri)) {
-            $this->assertLocation($uri);
+        if ($uri !== null) {
+            $this->assertLocationMatches($uri, $location);
         }
 
         return $this;
@@ -240,14 +256,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectContains(Uri|string $uri): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+        $location = $this->assertRedirectTarget();
 
         PHPUnit::withResponse($this)->assertTrue(
-            Str::contains($this->headers->get('Location') ?? '', (string) $uri),
-            'Redirect location [' . $this->headers->get('Location') . '] does not contain [' . $uri . '].'
+            Str::contains($location, (string) $uri),
+            "Redirect location [{$location}] does not contain [{$uri}]."
         );
 
         return $this;
@@ -260,17 +273,13 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectBack(): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
+        $location = $this->assertRedirectTarget();
         $previous = app('url')->previous();
-        $location = $this->headers->get('Location');
 
         // back() rebuilds a same-origin URL, which encodes characters such as the brackets in "filter[status]".
-        $this->assertLocation(
-            $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous
+        $this->assertLocationMatches(
+            $location !== $previous && $location === (string) Uri::of($previous) ? $location : $previous,
+            $location
         );
 
         return $this;
@@ -312,16 +321,7 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToRoute(BackedEnum|string $name, mixed $parameters = []): static
     {
-        $uri = route($name, $parameters);
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
-        $this->assertLocation($uri);
-
-        return $this;
+        return $this->assertRedirect(route($name, $parameters));
     }
 
     /**
@@ -331,31 +331,28 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToSignedRoute(BackedEnum|string|null $name = null, mixed $parameters = [], bool $absolute = true): static
     {
-        if (! is_null($name)) {
-            $uri = route($name, $parameters);
-        }
+        $target = $this->assertRedirectTarget();
+        $url = app('url');
+        $request = Request::create($url->to($target));
 
         PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
-
-        $request = Request::create($this->headers->get('Location') ?? '');
-
-        PHPUnit::withResponse($this)->assertTrue(
-            $request->hasValidSignature($absolute),
+            $url->hasValidSignature($request, $absolute),
             'The response is not a redirect to a signed route.'
         );
 
-        if (! is_null($name)) {
-            $expectedUri = rtrim($request->fullUrlWithQuery([
-                'signature' => null,
-                'expires' => null,
-            ]), '?');
+        if ($name !== null) {
+            $parameters = Arr::wrap($parameters);
+            ksort($parameters);
 
-            PHPUnit::withResponse($this)->assertEquals(
-                app('url')->to($uri),
-                $expectedUri
+            // Keep signedRoute's query order and literal keys. Parsing changes dots to underscores.
+            $query = array_filter(
+                explode('&', $request->server->getString('QUERY_STRING')),
+                static fn (string $pair): bool => ! in_array(Str::before($pair, '='), ['signature', 'expires'], true)
+            );
+
+            PHPUnit::withResponse($this)->assertSame(
+                $url->route($name, $parameters),
+                $request->url() . ($query === [] ? '' : '?' . implode('&', $query))
             );
         }
 
@@ -371,16 +368,26 @@ class TestResponse implements ArrayAccess
      */
     public function assertRedirectToAction(array|string $name, array $parameters = []): static
     {
-        $uri = action($name, $parameters);
+        return $this->assertRedirect(action($name, $parameters));
+    }
 
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->isRedirect(),
-            $this->statusMessageWithDetails('201, 301, 302, 303, 307, 308', $this->getStatusCode()),
-        );
+    /** @phpstan-assert !null $value */
+    private function assertPresent(mixed $value, string $message): void
+    {
+        PHPUnit::withResponse($this)->assertNotNull($value, $message);
+    }
 
-        $this->assertLocation($uri);
+    /** @return list<string> */
+    private function headerValues(string $name): array
+    {
+        $lines = [];
+        foreach ($this->headers->all($name) as $line) {
+            if ($line !== null) {
+                $lines[] = $line;
+            }
+        }
 
-        return $this;
+        return $lines;
     }
 
     /**
@@ -388,20 +395,20 @@ class TestResponse implements ArrayAccess
      *
      * @return $this
      */
-    public function assertHeader(string $headerName, mixed $value = null): static
+    public function assertHeader(string $headerName, ?string $value = null): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->headers->has($headerName),
-            "Header [{$headerName}] not present on response."
-        );
+        $assert = PHPUnit::withResponse($this);
+        if (func_num_args() > 1 && $value === null) {
+            $assert->fail('Use assertHeaderMissing() to check for an omitted header.');
+        }
 
-        $actual = $this->headers->get($headerName);
-
-        if (! is_null($value)) {
-            PHPUnit::withResponse($this)->assertEqualsIgnoringCase(
-                $value,
-                $this->headers->get($headerName),
-                "Header [{$headerName}] was found, but value [{$actual}] does not match [{$value}]."
+        $lines = $this->headerValues($headerName);
+        $assert->assertNotEmpty($lines, "Header [{$headerName}] not present on response.");
+        if ($value !== null) {
+            $assert->assertSame(
+                [$value],
+                $lines,
+                "Expected one matching [{$headerName}] header. Use headers->all() for multiple values."
             );
         }
 
@@ -415,16 +422,13 @@ class TestResponse implements ArrayAccess
      */
     public function assertHeaderContains(string $headerName, string $value): static
     {
-        PHPUnit::withResponse($this)->assertTrue(
-            $this->headers->has($headerName),
-            "Header [{$headerName}] not present on response."
-        );
+        $assert = PHPUnit::withResponse($this);
+        $lines = $this->headerValues($headerName);
+        $assert->assertNotEmpty($lines, "Header [{$headerName}] not present on response.");
 
-        $actual = $this->headers->get($headerName) ?? '';
-
-        PHPUnit::withResponse($this)->assertTrue(
-            Str::contains($actual, $value),
-            "Header [{$headerName}] was found, but [{$actual}] does not contain [{$value}]."
+        $assert->assertTrue(
+            array_any($lines, static fn (string $line): bool => Str::contains($line, $value)),
+            "Header [{$headerName}] was found, but [" . implode('], [', $lines) . "] does not contain [{$value}]."
         );
 
         return $this;
@@ -437,8 +441,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertHeaderMissing(string $headerName): static
     {
-        PHPUnit::withResponse($this)->assertFalse(
-            $this->headers->has($headerName),
+        PHPUnit::withResponse($this)->assertEmpty(
+            $this->headerValues($headerName),
             "Unexpected header [{$headerName}] is present on response."
         );
 
@@ -452,12 +456,20 @@ class TestResponse implements ArrayAccess
      */
     public function assertLocation(Uri|string $uri): static
     {
-        PHPUnit::withResponse($this)->assertEquals(
-            app('url')->to((string) $uri),
-            app('url')->to($this->headers->get('Location') ?? '')
-        );
+        $location = $this->location();
+        $this->assertPresent($location, 'Expected one nonblank Location header.');
+        $this->assertLocationMatches($uri, $location);
 
         return $this;
+    }
+
+    private function assertLocationMatches(Uri|string $uri, string $location): void
+    {
+        $url = app('url');
+        PHPUnit::withResponse($this)->assertSame(
+            $url->to((string) $uri),
+            $url->to($location)
+        );
     }
 
     /**
@@ -467,81 +479,62 @@ class TestResponse implements ArrayAccess
      */
     public function assertDownload(?string $filename = null): static
     {
-        $contentDisposition = explode(';', $this->headers->get('content-disposition') ?? '');
+        $assert = PHPUnit::withResponse($this);
+        $lines = $this->headerValues('Content-Disposition');
+        $assert->assertCount(1, $lines, 'Expected one Content-Disposition header.');
+        $parts = explode(';', $lines[0], 2);
+        $assert->assertSame('attachment', strtolower(trim($parts[0])), 'Response does not offer a file download.');
 
-        if (trim($contentDisposition[0]) !== 'attachment') {
-            PHPUnit::withResponse($this)->fail(
-                'Response does not offer a file download.' . PHP_EOL
-                . 'Disposition [' . trim($contentDisposition[0]) . '] found in header, [attachment] expected.'
-            );
-        }
-
-        if (! is_null($filename)) {
-            if (isset($contentDisposition[1])
-                && trim(explode('=', $contentDisposition[1])[0]) !== 'filename') {
-                PHPUnit::withResponse($this)->fail(
-                    'Unsupported Content-Disposition header provided.' . PHP_EOL
-                    . 'Disposition [' . trim(explode('=', $contentDisposition[1])[0]) . '] found in header, [filename] expected.'
-                );
-            }
-
-            $message = "Expected file [{$filename}] is not present in Content-Disposition header.";
-
-            if (! isset($contentDisposition[1])) {
-                PHPUnit::withResponse($this)->fail($message);
-            } else {
-                PHPUnit::withResponse($this)->assertSame(
-                    $filename,
-                    isset(explode('=', $contentDisposition[1])[1])
-                        ? trim(explode('=', $contentDisposition[1])[1], " \"'")
-                        : '',
-                    $message
-                );
-
-                return $this;
-            }
-        } else {
-            PHPUnit::withResponse($this)->assertTrue(true);
-
+        if ($filename === null) {
             return $this;
         }
-    }
 
-    /**
-     * Asserts that the response contains the given cookie and equals the optional value.
-     *
-     * @return $this
-     */
-    public function assertPlainCookie(string $cookieName, mixed $value = null): static
-    {
-        $this->assertCookie($cookieName, $value, false);
+        $parameters = HeaderUtils::combine(HeaderUtils::split($parts[1] ?? '', ';='));
+        $actual = $parameters['filename'] ?? null;
+
+        if (isset($parameters['filename*'])) {
+            $extended = $parameters['filename*'];
+            $segments = is_string($extended) ? explode("'", $extended, 3) : [];
+            $assert->assertCount(3, $segments, 'Invalid extended download filename.');
+            $assert->assertSame('utf-8', strtolower($segments[0]), 'Unsupported download filename charset.');
+            $actual = rawurldecode($segments[2]);
+        }
+
+        $assert->assertSame($filename, $actual, 'Download filename does not match Content-Disposition.');
 
         return $this;
     }
 
     /**
-     * Asserts that the response contains the given cookie and equals the optional value.
-     *
      * @return $this
      */
-    public function assertCookie(string $cookieName, mixed $value = null, bool $encrypted = true, bool $unserialize = false): static
+    public function assertPlainCookie(string $cookieName, ?string $value = null): static
     {
-        PHPUnit::withResponse($this)->assertNotNull(
-            $cookie = $this->getCookie($cookieName, $encrypted && ! is_null($value), $unserialize),
-            "Cookie [{$cookieName}] not present on response."
-        );
+        return $this->assertCookieValue($cookieName, $value, func_num_args() > 1, decrypt: false);
+    }
 
-        if (! $cookie || is_null($value)) {
-            return $this;
+    /**
+     * @return $this
+     */
+    public function assertCookie(string $cookieName, ?string $value = null): static
+    {
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Use assertPlainCookie() for plain cookies.');
         }
 
-        $cookieValue = $cookie->getValue();
+        return $this->assertCookieValue($cookieName, $value, func_num_args() > 1, decrypt: $value !== null);
+    }
 
-        PHPUnit::withResponse($this)->assertEquals(
-            $value,
-            $cookieValue,
-            "Cookie [{$cookieName}] was found, but value [{$cookieValue}] does not match [{$value}]."
-        );
+    /** @return $this */
+    private function assertCookieValue(string $name, ?string $value, bool $compare, bool $decrypt): static
+    {
+        $cookie = $this->getCookie($name, $decrypt);
+        $assert = PHPUnit::withResponse($this);
+        if (! $compare || $cookie === null) {
+            $assert->assertNotNull($cookie, "Cookie [{$name}] not present on response.");
+        } else {
+            $assert->assertSame($value, $cookie->getValue(), "Cookie [{$name}] has an unexpected value.");
+        }
 
         return $this;
     }
@@ -553,12 +546,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertCookieExpired(string $cookieName): static
     {
-        PHPUnit::withResponse($this)->assertNotNull(
+        $this->assertPresent(
             $cookie = $this->getCookie($cookieName, false),
             "Cookie [{$cookieName}] not present on response."
         );
 
-        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -577,12 +569,11 @@ class TestResponse implements ArrayAccess
      */
     public function assertCookieNotExpired(string $cookieName): static
     {
-        PHPUnit::withResponse($this)->assertNotNull(
+        $this->assertPresent(
             $cookie = $this->getCookie($cookieName, false),
             "Cookie [{$cookieName}] not present on response."
         );
 
-        // @phpstan-ignore method.nonObject (the cookie was asserted present above)
         $expiresTime = $cookie->getExpiresTime();
         $expiresAt = CarbonImmutable::createFromTimestamp($expiresTime, date_default_timezone_get());
 
@@ -609,35 +600,29 @@ class TestResponse implements ArrayAccess
         return $this;
     }
 
-    /**
-     * Get the given cookie from the response.
-     */
-    public function getCookie(string $cookieName, bool $decrypt = true, bool $unserialize = false): ?Cookie
+    public function getCookie(string $cookieName, bool $decrypt = true): ?Cookie
     {
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Cookies contain strings. Use getCookie($name, decrypt: false) for the raw value.');
+        }
+
         foreach ($this->headers->getCookies() as $cookie) {
-            if ($cookie->getName() === $cookieName) {
-                if (! $decrypt) {
-                    return $cookie;
-                }
-
-                $decryptedValue = CookieValuePrefix::remove(
-                    // @phpstan-ignore argument.type (a cookie being decrypted has a value)
-                    app('encrypter')->decrypt($cookie->getValue(), $unserialize)
-                );
-
-                return new Cookie(
-                    $cookie->getName(),
-                    $decryptedValue,
-                    $cookie->getExpiresTime(),
-                    $cookie->getPath(),
-                    $cookie->getDomain(),
-                    $cookie->isSecure(),
-                    $cookie->isHttpOnly(),
-                    $cookie->isRaw(),
-                    $cookie->getSameSite(),
-                    $cookie->isPartitioned()
-                );
+            if ($cookie->getName() !== $cookieName) {
+                continue;
             }
+
+            $value = $cookie->getValue();
+            if (! $decrypt || $value === null) {
+                return $cookie;
+            }
+
+            $encrypter = app('encrypter');
+            $decrypted = CookieValuePrefix::validate($cookieName, $encrypter->decryptString($value), $encrypter->getAllKeys());
+            if ($decrypted === null) {
+                PHPUnit::withResponse($this)->fail("Cookie [{$cookieName}] was not encrypted for this name. Use decrypt: false for the raw value.");
+            }
+
+            return $cookie->withValue($decrypted);
         }
 
         return null;
@@ -1296,7 +1281,7 @@ class TestResponse implements ArrayAccess
     {
         $this->ensureResponseHasView();
 
-        PHPUnit::withResponse($this)->assertEquals($value, $this->original->name());
+        PHPUnit::withResponse($this)->assertSame($value, $this->original->name());
 
         return $this;
     }
@@ -1309,59 +1294,19 @@ class TestResponse implements ArrayAccess
      */
     public function assertViewHas(array|string $key, mixed $value = null): static
     {
-        if (is_array($key)) {
-            return $this->assertViewHasAll($key);
-        }
-
         $this->ensureResponseHasView();
-
-        $actual = Arr::get($this->original->gatherData(), $key);
-
-        if (is_null($value)) {
-            PHPUnit::withResponse($this)->assertTrue(Arr::has($this->original->gatherData(), $key), "Failed asserting that the data contains the key [{$key}].");
-        } elseif ($value instanceof Closure) {
-            PHPUnit::withResponse($this)->assertTrue($value($actual), "Failed asserting that the value at [{$key}] fulfills the expectations defined by the closure.");
-        } elseif ($value instanceof Model) {
-            PHPUnit::withResponse($this)->assertTrue(
-                $actual instanceof Model && ($value === $actual || $value->is($actual)),
-                "Failed asserting that the model at [{$key}] matches the given model."
-            );
-        } elseif ($value instanceof EloquentCollection) {
-            PHPUnit::withResponse($this)->assertInstanceOf(EloquentCollection::class, $actual);
-            PHPUnit::withResponse($this)->assertSameSize($value, $actual);
-
-            $value->each(function ($item, $index) use ($actual, $key): void {
-                $actualItem = $actual->get($index);
-
-                PHPUnit::withResponse($this)->assertTrue(
-                    $actualItem instanceof Model && ($item === $actualItem || $item->is($actualItem)),
-                    "Failed asserting that the collection at [{$key}.{$index}] matches the given collection."
-                );
-            });
-        } else {
-            PHPUnit::withResponse($this)->assertEquals($value, $actual, "Failed asserting that [{$key}] matches the expected value.");
-        }
+        PHPUnit::withResponse($this)->assertViewBindings($this->original->gatherData(), $key, $value, func_num_args() > 1);
 
         return $this;
     }
 
     /**
-     * Assert that the response view has a given list of bound data.
-     *
      * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertViewHasAll(array $bindings): static
     {
-        foreach ($bindings as $key => $value) {
-            if (is_int($key)) {
-                $this->assertViewHas($value);
-            } else {
-                $this->assertViewHas($key, $value);
-            }
-        }
-
-        return $this;
+        return $this->assertViewHas($bindings);
     }
 
     /**
@@ -1397,6 +1342,7 @@ class TestResponse implements ArrayAccess
     /**
      * Ensure that the response has a view as its original content.
      *
+     * @phpstan-assert View $this->original
      * @return $this
      */
     protected function ensureResponseHasView(): static
@@ -1410,6 +1356,8 @@ class TestResponse implements ArrayAccess
 
     /**
      * Determine if the original response is a view.
+     *
+     * @phpstan-assert-if-true View $this->original
      */
     protected function responseHasView(): bool
     {
@@ -1428,11 +1376,7 @@ class TestResponse implements ArrayAccess
             return $this->assertJsonMissingValidationErrors($keys, $responseKey);
         }
 
-        if ($this->session()->get('errors')) {
-            $errors = $this->session()->get('errors')->getBag($errorBag)->getMessages();
-        } else {
-            $errors = [];
-        }
+        $errors = $this->sessionErrorBag($errorBag)->getMessages();
 
         if (empty($errors)) {
             PHPUnit::withResponse($this)->assertTrue(true);
@@ -1469,9 +1413,7 @@ class TestResponse implements ArrayAccess
             return $this->assertJsonValidationErrors($errors, $responseKey);
         }
 
-        $this->assertSessionHas('errors');
-
-        $sessionErrors = $this->session()->get('errors')->getBag($errorBag)->getMessages();
+        $sessionErrors = $this->sessionErrorBag($errorBag, required: $errors === null || $errors === [])->getMessages();
 
         $errorMessage = $sessionErrors
             ? 'Response has the following validation errors in the session:'
@@ -1521,11 +1463,7 @@ class TestResponse implements ArrayAccess
             return $this->assertOnlyJsonValidationErrors($errors, $responseKey);
         }
 
-        $this->assertSessionHas('errors');
-
-        $sessionErrors = $this->session()->get('errors')
-            ->getBag($errorBag)
-            ->getMessages();
+        $sessionErrors = $this->sessionErrorBag($errorBag, required: true)->getMessages();
 
         $expectedErrorKeys = (new Collection($errors))
             ->map(fn ($value, $key) => is_int($key) ? $value : $key)
@@ -1549,110 +1487,88 @@ class TestResponse implements ArrayAccess
      */
     public function assertSessionHas(array|string $key, mixed $value = null): static
     {
-        if (is_array($key)) {
-            return $this->assertSessionHasAll($key);
-        }
-
-        if (is_null($value)) {
-            PHPUnit::withResponse($this)->assertTrue(
-                $this->session()->has($key),
-                "Session is missing expected key [{$key}]."
-            );
-        } elseif ($value instanceof Closure) {
-            PHPUnit::withResponse($this)->assertTrue($value($this->session()->get($key)));
-        } else {
-            PHPUnit::withResponse($this)->assertEquals($value, $this->session()->get($key));
-        }
-
-        return $this;
+        return $this->assertSessionValues($this->session()->get(...), $key, $value, func_num_args() > 1);
     }
 
     /**
-     * Assert that the session has a given list of values.
-     *
      * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertSessionHasAll(array $bindings): static
     {
-        $actual = [];
-        $expected = [];
-
-        foreach ($bindings as $key => $value) {
-            if (is_int($key)) {
-                $this->assertSessionHas($value);
-            } elseif ($value instanceof Closure || $value === null) {
-                // A null expectation asserts that the session key is present and not null.
-                $this->assertSessionHas($key, $value);
-            } else {
-                $expected[$key] = $value;
-                $actual[$key] = $this->session()->get($key);
-            }
-        }
-
-        if ($expected !== []) {
-            PHPUnit::withResponse($this)->assertEquals($expected, $actual);
-        }
-
-        return $this;
+        return $this->assertSessionHas($bindings);
     }
 
     /**
-     * Assert that the session has a given value in the flashed input array.
-     *
      * @param array<array-key, mixed>|string $key
      * @return $this
      */
     public function assertSessionHasInput(array|string $key, mixed $value = null): static
     {
-        if (is_array($key)) {
-            foreach ($key as $k => $v) {
-                if (is_int($k)) {
-                    $this->assertSessionHasInput($v);
-                } else {
-                    $this->assertSessionHasInput($k, $v);
+        return $this->assertSessionValues($this->session()->getOldInput(...), $key, $value, func_num_args() > 1);
+    }
+
+    /**
+     * @param Closure(string, mixed): mixed $read
+     * @param array<array-key, mixed>|string $key
+     * @return $this
+     */
+    private function assertSessionValues(Closure $read, array|string $key, mixed $value, bool $compare): static
+    {
+        $assert = PHPUnit::withResponse($this);
+        $missing = new stdClass;
+        $expectedScalars = $actualScalars = [];
+        $expectedStructures = $actualStructures = [];
+
+        foreach ((array) $key as $name => $expectation) {
+            if (is_int($name)) {
+                if (! is_string($expectation)) {
+                    $assert->fail('List session keys as strings or use key => value for comparisons.');
                 }
+
+                $name = $expectation;
+                $expectation = $value;
+                $checkValue = $compare;
+            } else {
+                $checkValue = true;
             }
 
-            return $this;
+            $stored = $read($name, $missing);
+            $assert->assertNotSame($missing, $stored, "Session is missing expected key [{$name}].");
+
+            if (! $checkValue) {
+                continue;
+            }
+
+            if ($expectation instanceof Closure) {
+                $assert->assertTrue($expectation($stored), "Session value at [{$name}] failed the given predicate.");
+            } elseif (is_array($expectation) || is_object($expectation)) {
+                $expectedStructures[$name] = $expectation;
+                $actualStructures[$name] = $stored;
+            } else {
+                $expectedScalars[$name] = $expectation;
+                $actualScalars[$name] = $stored;
+            }
         }
 
-        if (is_null($value)) {
-            PHPUnit::withResponse($this)->assertTrue(
-                $this->session()->hasOldInput($key),
-                "Session is missing expected key [{$key}]."
-            );
-        } elseif ($value instanceof Closure) {
-            PHPUnit::withResponse($this)->assertTrue($value($this->session()->getOldInput($key)));
-        } else {
-            PHPUnit::withResponse($this)->assertEquals($value, $this->session()->getOldInput($key));
+        if ($expectedScalars !== []) {
+            $assert->assertSame($expectedScalars, $actualScalars);
+        }
+
+        if ($expectedStructures !== []) {
+            $assert->assertEquals($expectedStructures, $actualStructures);
         }
 
         return $this;
     }
 
     /**
-     * Assert that the session is missing a given key in the flashed input array.
-     *
      * @param list<string>|string $key
      * @return $this
      */
     public function assertSessionMissingInput(array|string $key): static
     {
-        if (is_array($key)) {
-            foreach ($key as $item) {
-                $this->assertSessionMissingInput($item);
-            }
-
-            return $this;
-        }
-
-        PHPUnit::withResponse($this)->assertFalse(
-            $this->session()->hasOldInput($key),
-            "Session has unexpected key [{$key}]."
-        );
-
-        return $this;
+        return $this->assertMissingSessionValues($this->session()->getOldInput(...), $key);
     }
 
     /**
@@ -1663,11 +1579,8 @@ class TestResponse implements ArrayAccess
      */
     public function assertSessionHasErrors(array|string $keys = [], mixed $format = null, string $errorBag = 'default'): static
     {
-        $this->assertSessionHas('errors');
-
         $keys = (array) $keys;
-
-        $errors = $this->session()->get('errors')->getBag($errorBag);
+        $errors = $this->sessionErrorBag($errorBag, required: true);
 
         foreach ($keys as $key => $value) {
             if (is_int($key)) {
@@ -1694,13 +1607,7 @@ class TestResponse implements ArrayAccess
             return $this->assertSessionHasNoErrors();
         }
 
-        if (is_null($this->session()->get('errors'))) {
-            PHPUnit::withResponse($this)->assertTrue(true);
-
-            return $this;
-        }
-
-        $errors = $this->session()->get('errors')->getBag($errorBag);
+        $errors = $this->sessionErrorBag($errorBag);
 
         foreach ($keys as $key => $value) {
             if (is_int($key)) {
@@ -1759,33 +1666,57 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert that the session does not have a given key.
-     *
      * @param array<int, string>|string $key
      * @return $this
      */
     public function assertSessionMissing(array|string $key, mixed $value = null): static
     {
-        if (is_array($key)) {
-            foreach ($key as $value) {
-                $this->assertSessionMissing($value);
+        return $this->assertMissingSessionValues($this->session()->get(...), $key, $value, func_num_args() > 1);
+    }
+
+    /**
+     * @param Closure(string, mixed): mixed $read
+     * @param array<int, string>|string $key
+     * @return $this
+     */
+    private function assertMissingSessionValues(Closure $read, array|string $key, mixed $value = null, bool $compare = false): static
+    {
+        $missing = new stdClass;
+        $assert = PHPUnit::withResponse($this);
+
+        foreach ((array) $key as $index => $name) {
+            if (! is_int($index) || ! is_string($name)) {
+                $assert->fail('Pass a list of string keys. For session value checks, use assertSessionMissing($key, $value).');
             }
 
-            return $this;
-        }
-
-        if (is_null($value)) {
-            PHPUnit::withResponse($this)->assertFalse(
-                $this->session()->has($key),
-                "Session has unexpected key [{$key}]."
-            );
-        } elseif ($value instanceof Closure) {
-            PHPUnit::withResponse($this)->assertFalse($value($this->session()->get($key)));
-        } else {
-            PHPUnit::withResponse($this)->assertNotEquals($value, $this->session()->get($key));
+            $actual = $read($name, $missing);
+            if (! $compare || $actual === $missing) {
+                $assert->assertSame($missing, $actual, "Session has unexpected key [{$name}].");
+            } elseif ($value instanceof Closure) {
+                $assert->assertFalse($value($actual), "Session value at [{$name}] matched the given predicate.");
+            } elseif (is_array($value) || is_object($value)) {
+                $assert->assertNotEquals($value, $actual, "Unexpected session value at [{$name}].");
+            } else {
+                $assert->assertNotSame($value, $actual, "Unexpected session value at [{$name}].");
+            }
         }
 
         return $this;
+    }
+
+    private function sessionErrorBag(string $name, bool $required = false): MessageBag
+    {
+        $errors = $this->session()->get('errors') ?? new ViewErrorBag;
+        if (! $errors instanceof ViewErrorBag) {
+            PHPUnit::withResponse($this)->fail('Expected a ViewErrorBag in the session.');
+        }
+
+        $bag = $errors->getBag($name);
+        if ($required) {
+            PHPUnit::withResponse($this)->assertTrue($bag->any(), "Expected validation errors in session bag [{$name}].");
+        }
+
+        return $bag;
     }
 
     /**

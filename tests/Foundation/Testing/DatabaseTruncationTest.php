@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing;
 
 use Hypervel\Config\Repository;
+use Hypervel\Console\OutputStyle;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
@@ -490,7 +491,7 @@ class DatabaseTruncationTest extends TestCase
             '--drop-views' => false,
             '--drop-types' => false,
             '--seed' => false,
-        ])->returns(0);
+        ], Argument::type(OutputStyle::class))->returns(0);
         $kernel->expects('setArtisan')->with(null);
         $this->app->instance(KernelContract::class, $kernel);
         $this->app->instance('db', $database);
@@ -502,7 +503,6 @@ class DatabaseTruncationTest extends TestCase
         ]));
         RefreshDatabaseState::$migrated = true;
         RefreshDatabaseState::$inMemoryConnections = [];
-        $this->withoutMockingConsoleOutput();
 
         $this->truncateDatabaseTables();
 
@@ -566,24 +566,22 @@ class DatabaseTruncationTest extends TestCase
         $this->assertSame(['default' => $pdo], RefreshDatabaseState::$inMemoryConnections);
     }
 
-    public function testTruncateDatabaseTablesRunsUnmockedWhenMockConsoleOutputIsEnabled(): void
+    public function testTruncationMigratesOnceAndRunsSelectedSeeders(): void
     {
-        $this->mockConsoleOutput = true;
-
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
             ->with('migrate:fresh', [
                 '--drop-views' => false,
                 '--drop-types' => false,
                 '--seed' => false,
-            ])
+            ], Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
         $kernel->expects('call')
-            ->with('db:seed', [])
+            ->with('db:seed', [], Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('call')
-            ->with('db:seed', ['--class' => 'CustomSeeder'])
+            ->with('db:seed', ['--class' => 'CustomSeeder'], Argument::type(OutputStyle::class))
             ->returns(0);
 
         $schema = Double::for(Builder::class)->strict();

@@ -227,13 +227,7 @@ trait PerformsDatabaseVectorSearch
      */
     protected function minimumSimilarity(Builder $builder): float
     {
-        $similarity = $builder->minimumSimilarity ?? 0.6;
-
-        if ($similarity < 0 || $similarity > 1) {
-            throw new ScoutException('The minimum similarity must be between 0 and 1.');
-        }
-
-        return $similarity;
+        return $builder->minimumSimilarity ?? 0.6;
     }
 
     /**

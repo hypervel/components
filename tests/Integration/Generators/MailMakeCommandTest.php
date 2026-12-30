@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\MailMakeCommand;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -75,7 +76,7 @@ class MailMakeCommandTest extends TestCase
                 '<x-mail::message>My existing markdown</x-mail::message>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--markdown' => 'existing-markdown'])
-            ->expectsOutputToContain('already exists.')
+            ->assertOutputContains('already exists.')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -117,7 +118,7 @@ class MailMakeCommandTest extends TestCase
                 '<div>My existing template</div>'
             );
         $this->artisan('make:mail', ['name' => 'FooMail', '--view' => 'existing-template'])
-            ->expectsOutputToContain('already exists.')
+            ->assertOutputContains('already exists.')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -166,9 +167,11 @@ class MailMakeCommandTest extends TestCase
 
     public function testItCanGenerateMailWithNoInitialInput(): void
     {
-        $this->artisan('make:mail')
-            ->expectsQuestion('What should the mailable be named?', 'FooMail')
-            ->expectsQuestion('Would you like to create a view?', 'none')
+        $input = (new ConsoleInput)
+            ->answer('What should the mailable be named?', 'FooMail')
+            ->answer('Would you like to create a view?', 'none');
+
+        $this->artisan('make:mail', input: $input)
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Mail/FooMail.php');
@@ -177,9 +180,11 @@ class MailMakeCommandTest extends TestCase
 
     public function testItCanGenerateMailWithViewWithNoInitialInput(): void
     {
-        $this->artisan('make:mail')
-            ->expectsQuestion('What should the mailable be named?', 'MyFooMail')
-            ->expectsQuestion('Would you like to create a view?', 'view')
+        $input = (new ConsoleInput)
+            ->answer('What should the mailable be named?', 'MyFooMail')
+            ->answer('Would you like to create a view?', 'view');
+
+        $this->artisan('make:mail', input: $input)
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Mail/MyFooMail.php');
@@ -188,9 +193,11 @@ class MailMakeCommandTest extends TestCase
 
     public function testItCanGenerateMailWithMarkdownViewWithNoInitialInput(): void
     {
-        $this->artisan('make:mail')
-            ->expectsQuestion('What should the mailable be named?', 'FooMail')
-            ->expectsQuestion('Would you like to create a view?', 'markdown')
+        $input = (new ConsoleInput)
+            ->answer('What should the mailable be named?', 'FooMail')
+            ->answer('Would you like to create a view?', 'markdown');
+
+        $this->artisan('make:mail', input: $input)
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Mail/FooMail.php');

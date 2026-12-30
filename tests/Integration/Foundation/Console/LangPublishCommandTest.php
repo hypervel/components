@@ -45,7 +45,7 @@ class LangPublishCommandTest extends TestCase
     public function testItPublishesLanguageFiles(): void
     {
         $this->artisan('lang:publish')
-            ->expectsOutputToContain('Language files published successfully.')
+            ->assertOutputContains('Language files published successfully.')
             ->assertSuccessful();
 
         foreach (['auth.php', 'pagination.php', 'passwords.php', 'validation.php'] as $file) {
@@ -84,7 +84,7 @@ class LangPublishCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to create directory [{$this->langPath}].");
 
-        $this->artisan('lang:publish');
+        (void) $this->artisan('lang:publish');
     }
 
     public function testSourceReadFailurePreservesExistingDestinationAndReportsNoSuccess(): void

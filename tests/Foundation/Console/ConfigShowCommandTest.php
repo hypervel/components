@@ -13,7 +13,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 
 use function getenv;
-use function json_decode;
 use function putenv;
 
 class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
@@ -58,17 +57,19 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(ConfigShowCommand::class, ['config' => 'test'])
             ->assertSuccessful()
-            ->expectsOutput('  test .......................................................  ')
-            ->expectsOutput('  string ................................................ Test  ')
-            ->expectsOutput('  int ...................................................... 1  ')
-            ->expectsOutput('  float .................................................. 1.2  ')
-            ->expectsOutput('  boolean ............................................... true  ')
-            ->expectsOutput('  null .................................................. null  ')
-            ->expectsOutput('  array ⇁ 0 .... Hypervel\Foundation\Console\ConfigShowCommand  ')
-            ->expectsOutput('  empty_array ............................................. []  ')
-            ->expectsOutput('  assoc_array ⇁ foo ...................................... bar  ')
-            ->expectsOutput('  class ............................................. stdClass  ')
-            ->expectsOutputToContain(TestEnum::class . '::A');
+            ->assertLinesInOrder([
+                '  test .......................................................  ',
+                '  string ................................................ Test  ',
+                '  int ...................................................... 1  ',
+                '  float .................................................. 1.2  ',
+                '  boolean ............................................... true  ',
+                '  null .................................................. null  ',
+                '  array ⇁ 0 .... Hypervel\Foundation\Console\ConfigShowCommand  ',
+                '  empty_array ............................................. []  ',
+                '  assoc_array ⇁ foo ...................................... bar  ',
+                '  class ............................................. stdClass  ',
+            ])
+            ->assertOutputContains(TestEnum::class . '::A');
     }
 
     public function testDisplayNestedConfigItems(): void
@@ -81,8 +82,10 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(ConfigShowCommand::class, ['config' => 'test.nested'])
             ->assertSuccessful()
-            ->expectsOutput('  test.nested ................................................  ')
-            ->expectsOutput('  foo .................................................... bar  ');
+            ->assertLinesInOrder([
+                '  test.nested ................................................  ',
+                '  foo .................................................... bar  ',
+            ]);
     }
 
     public function testDisplaySingleValue(): void
@@ -91,7 +94,7 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(ConfigShowCommand::class, ['config' => 'foo'])
             ->assertSuccessful()
-            ->expectsOutput('  foo .................................................... bar  ');
+            ->assertLine('  foo .................................................... bar  ');
     }
 
     public function testDisplayErrorIfConfigDoesNotExist(): void
@@ -105,11 +108,11 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
     {
         config()->set('test.selected', $value);
 
-        $this->assertSame(0, Artisan::call(ConfigShowCommand::class, [
+        $result = $this->artisan(ConfigShowCommand::class, [
             'config' => 'test.selected',
             '--json' => true,
-        ]));
-        $this->assertSame($value, json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR));
+        ])->assertSuccessful();
+        $this->assertSame($value, $result->json());
     }
 
     /**
@@ -130,8 +133,8 @@ class ConfigShowCommandTest extends \Hypervel\Testbench\TestCase
     {
         config(['app.modes' => ['nested' => [TestEnum::A, TestIntegerBackedEnum::Zero]]]);
 
-        $this->assertSame(0, Artisan::call('config:show', ['config' => 'app.modes', '--json' => true]));
-        $this->assertSame(['nested' => ['A', 0]], json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR));
+        $result = $this->artisan('config:show', ['config' => 'app.modes', '--json' => true])->assertSuccessful();
+        $this->assertSame(['nested' => ['A', 0]], $result->json());
     }
 
     public function testJsonFailsForMissingConfiguration(): void

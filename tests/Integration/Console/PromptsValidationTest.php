@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Console\PromptsValidationTest;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 
 use function Hypervel\Prompts\text;
 
@@ -27,33 +28,29 @@ class PromptsValidationTest extends TestCase
     public function testValidationForPrompts(): void
     {
         $this
-            ->artisan(ClosureValidationCommand::class)
-            ->expectsQuestion('What is your name?', '')
-            ->expectsOutputToContain('Required!');
+            ->artisan(ClosureValidationCommand::class, input: (new ConsoleInput)->answer('What is your name?', ''))
+            ->assertOutputContains('Required!');
     }
 
     public function testValidationWithLaravelRulesAndNoCustomization(): void
     {
         $this
-            ->artisan(LaravelRulesCommand::class)
-            ->expectsQuestion('What is your name?', '')
-            ->expectsOutputToContain('The answer field is required.');
+            ->artisan(LaravelRulesCommand::class, input: (new ConsoleInput)->answer('What is your name?', ''))
+            ->assertOutputContains('The answer field is required.');
     }
 
     public function testValidationWithLaravelRulesInlineMessagesAndAttributes(): void
     {
         $this
-            ->artisan(InlineMessagesCommand::class)
-            ->expectsQuestion('What is your name?', '')
-            ->expectsOutputToContain('Your full name is mandatory.');
+            ->artisan(InlineMessagesCommand::class, input: (new ConsoleInput)->answer('What is your name?', ''))
+            ->assertOutputContains('Your full name is mandatory.');
     }
 
     public function testValidationWithLaravelRulesMessagesAndAttributes(): void
     {
         $this
-            ->artisan(MethodMessagesCommand::class)
-            ->expectsQuestion('What is your name?', '')
-            ->expectsOutputToContain('Your full name is mandatory.');
+            ->artisan(MethodMessagesCommand::class, input: (new ConsoleInput)->answer('What is your name?', ''))
+            ->assertOutputContains('Your full name is mandatory.');
     }
 }
 

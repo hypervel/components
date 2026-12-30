@@ -67,7 +67,7 @@ class ConfigCacheCommandTest extends TestCase
 
         $this->artisan('config:cache')
             ->assertSuccessful()
-            ->expectsOutputToContain('Configuration cached successfully');
+            ->assertOutputContains('Configuration cached successfully');
 
         $this->assertFileExists($this->app->getCachedConfigPath());
     }
@@ -104,7 +104,7 @@ class ConfigCacheCommandTest extends TestCase
 
         $this->expectExceptionObject(new LogicException('Your configuration files could not be serialized because the value at "testconfig.closure" is non-serializable.'));
 
-        $this->artisan('config:cache');
+        (void) $this->artisan('config:cache');
     }
 
     public function testConfigurationCacheFailsWithNestedNonSerializableValue(): void
@@ -129,7 +129,7 @@ class ConfigCacheCommandTest extends TestCase
 
         $this->expectExceptionObject(new LogicException('Your configuration files could not be serialized because the value at "testconfig.nested.deep.closure" is non-serializable.'));
 
-        $this->artisan('config:cache');
+        (void) $this->artisan('config:cache');
     }
 
     public function testExistingConfigurationCacheSurvivesSerializationFailure(): void
@@ -152,7 +152,7 @@ class ConfigCacheCommandTest extends TestCase
         );
 
         try {
-            $this->artisan('config:cache');
+            (void) $this->artisan('config:cache');
             $this->fail('should have thrown an exception');
         } catch (LogicException) {
         }
@@ -271,7 +271,7 @@ class ConfigCacheCommandTest extends TestCase
         );
 
         try {
-            $this->artisan('config:cache');
+            (void) $this->artisan('config:cache');
             $this->fail('The subprocess should have failed.');
         } catch (ProcessFailedException) {
         }
@@ -316,7 +316,7 @@ class ConfigCacheCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $mock);
 
         try {
-            $this->artisan('config:cache');
+            (void) $this->artisan('config:cache');
             $this->fail('Publication should have failed.');
         } catch (RuntimeException $exception) {
             $this->assertSame($publicationException, $exception);

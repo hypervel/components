@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Sentry\Console;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Sentry\Console\PublishCommand;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Sentry\TestCase;
 use Override;
@@ -111,14 +112,13 @@ class PublishCommandTest extends TestCase
             '',
         ]));
 
-        $this->artisan('sentry:publish')
-            ->expectsConfirmation(
-                "Do you want to include information such as request headers, IP address and the authenticated user to events collected by the SDK?\n You can read more about this on https://docs.sentry.io/platforms/php/guides/laravel/data-management/data-collected/",
-                'no'
-            )
-            ->expectsConfirmation('Enable Performance Monitoring?', 'no')
-            ->expectsConfirmation('Do you want to send a test event to Sentry?', 'no')
-            ->doesntExpectOutputToContain('Sending test event')
+        $input = (new ConsoleInput)
+            ->confirm("Do you want to include information such as request headers, IP address and the authenticated user to events collected by the SDK?\n You can read more about this on https://docs.sentry.io/platforms/php/guides/laravel/data-management/data-collected/", false)
+            ->confirm('Enable Performance Monitoring?', false)
+            ->confirm('Do you want to send a test event to Sentry?', false);
+
+        $this->artisan('sentry:publish', input: $input)
+            ->assertOutputMissing('Sending test event')
             ->assertSuccessful();
 
         $this->assertSame(implode("\n", [
@@ -137,7 +137,7 @@ class PublishCommandTest extends TestCase
         $this->filesystem->put($environmentFile, $contents);
 
         $this->artisan('sentry:publish', ['--no-interaction' => true])
-            ->expectsOutputToContain('Please provide a valid DSN')
+            ->assertOutputContains('Please provide a valid DSN')
             ->assertExitCode(1);
 
         $this->assertSame($contents, $this->filesystem->get($environmentFile));
@@ -159,7 +159,7 @@ class PublishCommandTest extends TestCase
     public function testDsnIsRequiredWhenTheEnvironmentFileIsUnreadable(): void
     {
         $this->artisan('sentry:publish', ['--no-interaction' => true])
-            ->expectsOutputToContain('Please provide a valid DSN')
+            ->assertOutputContains('Please provide a valid DSN')
             ->assertExitCode(1);
 
         $this->assertFileDoesNotExist($this->app->environmentFilePath());

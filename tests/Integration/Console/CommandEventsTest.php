@@ -61,11 +61,11 @@ class CommandEventsTest extends TestCase
                 'firstname' => 'taylor',
                 'lastname' => 'otwell',
                 '--occupation' => 'coding',
-            ]);
+            ])->assertSuccessful();
         }];
 
         yield 'Foreground with string' => [function ($testCase) {
-            $testCase->artisan('command-events-test-command taylor otwell --occupation=coding');
+            $testCase->artisan('command-events-test-command taylor otwell --occupation=coding')->assertSuccessful();
         }];
     }
 

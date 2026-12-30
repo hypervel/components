@@ -4,5 +4,6 @@ parameters:
     - app
     - config
     - modules
+    - tests
   moduleAllowedAppClasses:
     - App\Models\User

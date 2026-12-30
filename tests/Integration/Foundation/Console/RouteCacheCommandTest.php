@@ -99,7 +99,7 @@ class RouteCacheCommandTest extends TestCase
 
         $this->artisan('route:cache')
             ->assertSuccessful()
-            ->expectsOutputToContain('Routes cached successfully');
+            ->assertOutputContains('Routes cached successfully');
 
         $this->assertFileExists($this->app->getCachedRoutesPath());
 
@@ -134,7 +134,7 @@ class RouteCacheCommandTest extends TestCase
             $this->files->put($cachePath, $previousContents);
 
             $this->artisan('route:cache')
-                ->expectsOutputToContain("doesn't have any routes")
+                ->assertOutputContains("doesn't have any routes")
                 ->assertExitCode(1);
 
             $this->assertSame($previousContents, $this->files->get($cachePath));
@@ -352,7 +352,7 @@ class RouteCacheCommandTest extends TestCase
         $this->defineTestbenchRoutes("throw new RuntimeException('bootstrap failed');");
 
         try {
-            $this->artisan('route:cache');
+            (void) $this->artisan('route:cache');
             $this->fail('The subprocess should have failed.');
         } catch (ProcessFailedException) {
         }
@@ -396,7 +396,7 @@ class RouteCacheCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $mock);
 
         try {
-            $this->artisan('route:cache');
+            (void) $this->artisan('route:cache');
             $this->fail('Publication should have failed.');
         } catch (RuntimeException $exception) {
             $this->assertSame($publicationException, $exception);

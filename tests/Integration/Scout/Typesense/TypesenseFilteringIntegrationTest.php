@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Scout\Typesense;
 
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Tests\Integration\Scout\Typesense\Fixtures\Models\TypesenseSearchableModel;
-use InvalidArgumentException;
 use Typesense\Exceptions\ObjectNotFound;
 
 /**
@@ -81,12 +80,13 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
 
     public function testFiltersMatchValuesContainingSpecialCharacters(): void
     {
-        foreach (['Laravel Framework', 'Rock || Roll', 'Acme (UK)', 'Acme, Inc', 'Acme', 'A`B`C', 'ABC'] as $title) {
+        foreach (['Laravel Framework', 'Rock || Roll', 'Acme (UK)', 'Acme, Inc', 'Acme', '[10..100]', 'ABC'] as $title) {
             TypesenseSearchableModel::create(['title' => $title, 'body' => $title]);
         }
 
-        TypesenseSearchableModel::query()->get()->each(fn ($m) => $this->engine->update(new EloquentCollection([$m])));
+        $this->engine->update(TypesenseSearchableModel::query()->get());
 
+        $this->assertSame(['[10..100]'], TypesenseSearchableModel::search('')->where('title', '[10..100]')->get()->pluck('title')->all());
         $this->assertSame(['Rock || Roll'], TypesenseSearchableModel::search('')->where('title', 'Rock || Roll')->get()->pluck('title')->all());
         $this->assertSame(['Acme (UK)'], TypesenseSearchableModel::search('')->where('title', 'Acme (UK)')->get()->pluck('title')->all());
         $this->assertEqualsCanonicalizing(
@@ -107,10 +107,6 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
 
         $this->assertNotContains('Acme (UK)', $titles);
         $this->assertCount(6, $titles);
-
-        // Typesense can't quote a literal backtick, but the value without its backticks is a different record there.
-        $this->assertNotContains('ABC', TypesenseSearchableModel::search('')->where('body', 'A`B`C')->get()->pluck('title')->all());
-        $this->assertContains('ABC', TypesenseSearchableModel::search('')->where('body', '!=', 'A`B`C')->get()->pluck('title')->all());
     }
 
     public function testMultipleWhereClausesAreCombinedWithAnd(): void
@@ -166,7 +162,7 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
         $this->assertSame([30], TypesenseSearchableModel::search('')->where('ranking', '!=', 35)->get()->pluck('id')->all());
         $this->assertSame([35], TypesenseSearchableModel::search('')->where('ranking', '!=', 30)->get()->pluck('id')->all());
 
-        $this->assertSame([35], TypesenseSearchableModel::search('')->where('ranking', '>', 30)->where('ranking', '<', 40)->get()->pluck('id')->all());
+        $this->assertSame([35], TypesenseSearchableModel::search('')->where('ranking', '>', '30')->where('ranking', '<', 40)->get()->pluck('id')->all());
         $this->assertSame([30], TypesenseSearchableModel::search('')->where('ranking', '>', 25)->where('ranking', '<', 35)->get()->pluck('id')->all());
     }
 
@@ -196,18 +192,13 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
         });
         $this->engine->update(TypesenseSearchableModel::query()->get());
 
-        $results = TypesenseSearchableModel::search('')
-            ->options(['filter_by' => 'title:=Target || title:=Other'])
-            ->where('ranking', 701)
-            ->get();
+        $builder = TypesenseSearchableModel::search('')
+            ->options(['filter_by' => 'title:=Other || title:=Target'])
+            ->where('ranking', 701);
 
-        $this->assertSame([701], $results->pluck('id')->all());
+        $this->assertSame([701], $builder->get()->pluck('id')->all());
 
-        $this->engine->deleteByFilter(
-            TypesenseSearchableModel::search('')
-                ->options(['filter_by' => 'title:=Target || title:=Other'])
-                ->where('ranking', 701)
-        );
+        $this->engine->deleteByFilter($builder);
 
         $this->assertSame(
             [702, 703],
@@ -228,14 +219,6 @@ class TypesenseFilteringIntegrationTest extends TypesenseScoutIntegrationTestCas
         $this->expectException(ObjectNotFound::class);
 
         $this->typesense->getCollections()[$collectionName]->retrieve();
-    }
-
-    public function testUnsupportedComparisonOperatorIsRejected(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Unsupported Typesense filter operator [<>].');
-
-        TypesenseSearchableModel::search('')->where('ranking', '<>', 1)->get();
     }
 }
 

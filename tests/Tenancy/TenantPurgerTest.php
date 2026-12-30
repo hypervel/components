@@ -18,8 +18,8 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Pool\PoolManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
 use Hypervel\Scout\Integrations\Tenancy\TenantScoutIndexPurger;
 use Hypervel\Scout\ScoutServiceProvider;
@@ -298,7 +298,7 @@ class TenantPurgerTest extends TestCase
     public function testCleanerOrderAndDuplicateDeliveriesSkipCompletedCleaners(bool $scoutFirst): void
     {
         $tenant = $this->createTenant(TenantStatus::Provisioning);
-        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('deleteByFilter')->times(1);
         PurgerTestScoutModel::$engine = $engine;
         config()->set('scout.prefix', '');
@@ -383,7 +383,7 @@ class TenantPurgerTest extends TestCase
 
         $tenant = $this->createTenant(TenantStatus::Provisioning);
         $tenancy = $this->app->make(TenancyManager::class);
-        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('runUpdate')->times(1);
         $engine->expects('deleteByFilter')->times(1);
         PurgerTestScoutModel::$engine = $engine;

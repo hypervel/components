@@ -201,8 +201,8 @@ class RedisStoreTest extends TestCase
         $second = $limiter->consume($policy);
         $redis = $this->redisClient();
 
-        // RedisCluster::time() needs a node, so read the clock of the node that holds the window's key.
-        $redisTime = $this->usingRedisCluster() ? $redis->time($this->physicalKey($policy)) : $redis->time();
+        // Route the clock read to the node that owns the window.
+        $redisTime = $redis->eval("return redis.call('TIME')", 1, $this->physicalKey($policy));
         $redisSeconds = (int) $redisTime[0];
 
         $this->assertTrue($first->allowed());

@@ -70,7 +70,7 @@ class PruneExpiredTest extends TestCase
         ]);
 
         $this->artisan('sanctum:prune-expired --hours=2')
-            ->expectsOutputToContain('Tokens expired for more than [2 hours] pruned successfully.');
+            ->assertOutputContains('Tokens expired for more than [2 hours] pruned successfully.');
 
         $this->assertDatabaseMissing('personal_access_tokens', ['name' => 'Test_1']);
         $this->assertDatabaseHas('personal_access_tokens', ['name' => 'Test_2']);
@@ -91,7 +91,7 @@ class PruneExpiredTest extends TestCase
         ]);
 
         $this->artisan('sanctum:prune-expired --hours=2')
-            ->expectsOutputToContain('Expiration value not specified in configuration file.');
+            ->assertOutputContains('Expiration value not specified in configuration file.');
 
         $this->assertDatabaseHas('personal_access_tokens', ['name' => 'Test']);
     }
@@ -108,7 +108,7 @@ class PruneExpiredTest extends TestCase
         );
 
         try {
-            $this->artisan('sanctum:prune-expired --hours=2');
+            (void) $this->artisan('sanctum:prune-expired --hours=2');
         } finally {
             $this->assertSame([], DB::getQueryLog());
         }
@@ -158,8 +158,8 @@ class PruneExpiredTest extends TestCase
         }
 
         $this->artisan('sanctum:prune-expired --hours=2')
-            ->expectsOutputToContain('Pruned 1001 expired tokens.')
-            ->expectsOutputToContain('Tokens expired for more than [2 hours] pruned successfully.');
+            ->assertOutputContains('Pruned 1001 expired tokens.')
+            ->assertOutputContains('Tokens expired for more than [2 hours] pruned successfully.');
 
         $this->assertDatabaseMissing('personal_access_tokens', ['name' => 'Test_1']);
         $this->assertDatabaseHas('personal_access_tokens', ['name' => 'Test_2']);
@@ -173,7 +173,7 @@ class PruneExpiredTest extends TestCase
         DB::enableQueryLog();
 
         $this->artisan("sanctum:prune-expired --hours={$hours}")
-            ->expectsOutput('The --hours option must be a non-negative integer.')
+            ->assertLine('The --hours option must be a non-negative integer.')
             ->assertExitCode(Command::FAILURE);
 
         $this->assertSame([], DB::getQueryLog());

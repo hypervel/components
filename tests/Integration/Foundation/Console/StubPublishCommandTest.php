@@ -51,7 +51,7 @@ class StubPublishCommandTest extends TestCase
     public function testItPublishesStubs(): void
     {
         $this->artisan('stub:publish')
-            ->expectsOutputToContain('Stubs published successfully.')
+            ->assertOutputContains('Stubs published successfully.')
             ->assertSuccessful();
 
         $this->assertSame(
@@ -123,7 +123,7 @@ class StubPublishCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to create directory [{$this->stubsPath}].");
 
-        $this->artisan('stub:publish');
+        (void) $this->artisan('stub:publish');
     }
 
     public function testSourceReadFailurePreservesExistingDestinationAndReportsNoSuccess(): void

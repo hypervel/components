@@ -27,14 +27,14 @@ class PruneCommandTest extends TestCase
         $this->artisan('rate-limiter:prune', [
             'store' => 'prunable',
             '--chunk' => 17,
-        ])->expectsOutputToContain('Pruned 7 expired rate limiter entries.')
+        ])->assertOutputContains('Pruned 7 expired rate limiter entries.')
             ->assertSuccessful();
 
         $this->assertSame(17, $store->chunkSize);
 
         config(['rate-limiter.stores.second' => ['driver' => 'prunable']]);
         $this->artisan('rate-limiter:prune prunable second prunable --chunk=9')
-            ->expectsOutputToContain('Pruned 14 expired rate limiter entries.')->assertSuccessful();
+            ->assertOutputContains('Pruned 14 expired rate limiter entries.')->assertSuccessful();
 
         $this->artisan('rate-limiter:prune prunable worker-array --chunk=20')->assertFailed();
         $this->assertSame(9, $store->chunkSize);
@@ -43,7 +43,7 @@ class PruneCommandTest extends TestCase
     public function testRejectsAStoreThatDoesNotSupportPruning(): void
     {
         $this->artisan('rate-limiter:prune', ['store' => 'worker-array'])
-            ->expectsOutputToContain('Rate limiter store [worker-array] does not support pruning.')
+            ->assertOutputContains('Rate limiter store [worker-array] does not support pruning.')
             ->assertExitCode(1);
     }
 }

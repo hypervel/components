@@ -1,9 +1,7 @@
-name: hypervel-clickhouse-tests
-
 # Select either --profile single or --profile cluster. Use down --volumes after
 # the suite; these services and their data belong only to integration tests.
 x-clickhouse: &clickhouse
-  image: clickhouse/clickhouse-server:26.11.17.11-alpine
+  image: &server-image clickhouse/clickhouse-server:26.11.17.11-alpine
   cpus: 2
   mem_limit: 2g
   environment: &clickhouse-environment
@@ -11,7 +9,7 @@ x-clickhouse: &clickhouse
     CLICKHOUSE_PASSWORD: password
     CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
   healthcheck:
-    test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8123/ping"]
+    test: ["CMD", "wget", "--quiet", "-O", "/dev/null", "http://127.0.0.1:8123/ping"]
     interval: 5s
     timeout: 5s
     retries: 20
@@ -21,13 +19,72 @@ x-clickhouse: &clickhouse
       max-size: "10m"
       max-file: "2"
 
+x-tests: &tests
+  profiles: [tests]
+  working_dir: /app
+  volumes:
+    - ../../../../src:/app/src:ro
+    - ../../../../tests:/app/tests:ro
+    - ../../../../composer.json:/app/composer.json:ro
+    - ../../../../phpunit.xml.dist:/app/phpunit.xml.dist:ro
+  environment: &test-environment
+    COMPOSER_ALLOW_SUPERUSER: 1
+    COMPOSER_MEMORY_LIMIT: -1
+    CLICKHOUSE_USERNAME: hypervel
+    CLICKHOUSE_PASSWORD: password
+  entrypoint:
+    - bash
+    - -ec
+    - |
+      if [[ ! -x vendor/bin/paratest ]]; then
+        composer install --prefer-dist --no-interaction --optimize-autoloader
+      fi
+      suite=$$1
+      shift
+      if [[ $$suite == cluster ]]; then
+        exec vendor/bin/paratest "$$@" --group clickhouse-cluster --processes=1 --fail-on-skipped tests/Integration/ClickHouse
+      fi
+      vendor/bin/paratest --processes=4 --exclude-group clickhouse-cluster "$$@" tests/Integration/ClickHouse
+      if (( $$# == 0 )); then
+        vendor/bin/phpunit --fail-on-skipped tests/Integration/ClickHouse/DatabaseCliTest.php
+      fi
+    - clickhouse-tests
+
 services:
+  tests-single:
+    <<: *tests
+    build:
+      context: .
+      args:
+        SERVER_IMAGE: *server-image
+      dockerfile_inline: |
+        ARG SERVER_IMAGE
+        FROM $${SERVER_IMAGE} AS server
+        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.5}-${SWOOLE_IMAGE_TAG:-swoole6.3.3}
+        COPY --from=server /usr/bin/clickhouse /usr/local/bin/clickhouse-client
+    environment:
+      <<: *test-environment
+      CLICKHOUSE_HOSTS: clickhouse
+      CLICKHOUSE_TEST_CLI_HOST: clickhouse
+      CLICKHOUSE_TEST_CLI_PORT: 9000
+
+  tests-cluster:
+    <<: *tests
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.5}-${SWOOLE_IMAGE_TAG:-swoole6.3.3}
+        RUN apt-get update && apt-get install -y --no-install-recommends docker-cli docker-compose && rm -rf /var/lib/apt/lists/*
+    environment:
+      <<: *test-environment
+      CLICKHOUSE_HOSTS: clickhouse-1
+      CLICKHOUSE_TEST_CLUSTER_SECONDARY_HOST: clickhouse-2
+      CLICKHOUSE_TEST_CLUSTER_SECONDARY_PORT: 8123
+      CLICKHOUSE_TEST_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+
   clickhouse:
     <<: *clickhouse
     profiles: [single]
-    ports:
-      - "127.0.0.1:${CLICKHOUSE_TEST_HTTP_PORT:-18123}:8123"
-      - "127.0.0.1:${CLICKHOUSE_TEST_NATIVE_PORT:-19000}:9000"
     volumes:
       - single-data:/var/lib/clickhouse
       - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
@@ -40,9 +97,6 @@ services:
     environment:
       <<: *clickhouse-environment
       CLICKHOUSE_TEST_REPLICA: replica-1
-    ports:
-      - "127.0.0.1:${CLICKHOUSE_TEST_HTTP_PORT:-18123}:8123"
-      - "127.0.0.1:${CLICKHOUSE_TEST_NATIVE_PORT:-19000}:9000"
     volumes:
       - replica-1-data:/var/lib/clickhouse
       - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
@@ -59,8 +113,6 @@ services:
     environment:
       <<: *clickhouse-environment
       CLICKHOUSE_TEST_REPLICA: replica-2
-    ports:
-      - "127.0.0.1:${CLICKHOUSE_TEST_SECONDARY_HTTP_PORT:-28123}:8123"
     volumes:
       - replica-2-data:/var/lib/clickhouse
       - ./server.xml:/etc/clickhouse-server/config.d/tests.xml:ro
@@ -71,7 +123,7 @@ services:
         condition: service_healthy
 
   keeper:
-    image: clickhouse/clickhouse-server:26.11.17.11-alpine
+    image: *server-image
     profiles: [cluster]
     entrypoint: ["clickhouse", "keeper", "--config-file=/etc/clickhouse-keeper/keeper.xml"]
     cpus: 1

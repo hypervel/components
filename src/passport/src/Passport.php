@@ -108,8 +108,6 @@ class Passport
     /** @var class-string<SigningKey> */
     protected const string DEFAULT_SIGNING_KEY_MODEL = SigningKey::class;
 
-    protected const bool DEFAULT_UNSERIALIZES_COOKIES = false;
-
     protected const bool DEFAULT_DECRYPTS_COOKIES = true;
 
     protected const bool DEFAULT_WITH_INHERITED_SCOPES = false;
@@ -271,11 +269,6 @@ class Passport
      * @var class-string<SigningKey>
      */
     public static string $signingKeyModel = self::DEFAULT_SIGNING_KEY_MODEL;
-
-    /**
-     * Indicate if Passport should unserialize cookies.
-     */
-    public static bool $unserializesCookies = self::DEFAULT_UNSERIALIZES_COOKIES;
 
     /**
      * Indicates if Passport should decrypt cookies.
@@ -1419,28 +1412,6 @@ class Passport
     }
 
     /**
-     * Instruct Passport to enable cookie serialization.
-     *
-     * The policy persists in a static property and affects every request on the worker.
-     */
-    #[BootOnly]
-    public static function withCookieSerialization(): void
-    {
-        static::$unserializesCookies = true;
-    }
-
-    /**
-     * Instruct Passport to disable cookie serialization.
-     *
-     * The policy persists in a static property and affects every request on the worker.
-     */
-    #[BootOnly]
-    public static function withoutCookieSerialization(): void
-    {
-        static::$unserializesCookies = false;
-    }
-
-    /**
      * Instruct Passport to enable cookie encryption.
      *
      * The policy persists in a static property and affects every request on the worker.
@@ -1493,7 +1464,6 @@ class Passport
         static::$refreshTokenModel = self::DEFAULT_REFRESH_TOKEN_MODEL;
         static::$refreshTokenFamilyModel = self::DEFAULT_REFRESH_TOKEN_FAMILY_MODEL;
         static::$signingKeyModel = self::DEFAULT_SIGNING_KEY_MODEL;
-        static::$unserializesCookies = self::DEFAULT_UNSERIALIZES_COOKIES;
         static::$decryptsCookies = self::DEFAULT_DECRYPTS_COOKIES;
         static::$tokenEncryptionKeyCallback = null;
         static::$clientResolver = null;

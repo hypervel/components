@@ -24,7 +24,7 @@ class OptimizeClearCommandTest extends TestCase
 
         $this->artisan('optimize:clear')
             ->assertSuccessful()
-            ->expectsOutputToContain('ServiceProviderWithOptimizeClear');
+            ->assertOutputContains('ServiceProviderWithOptimizeClear');
 
         $this->assertSame(42, $cache->get('report'));
     }
@@ -33,14 +33,14 @@ class OptimizeClearCommandTest extends TestCase
     {
         $this->artisan('optimize:clear', ['--except' => 'my package'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my package');
+            ->assertOutputMissing('my package');
     }
 
     public function testCanExcludeCommandsByCommand(): void
     {
         $this->artisan('optimize:clear', ['--except' => 'my_package:clear'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my_package:clear');
+            ->assertOutputMissing('my_package:clear');
     }
 }
 

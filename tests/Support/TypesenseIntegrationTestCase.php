@@ -6,70 +6,31 @@ namespace Hypervel\Tests\Support;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithTypesense;
+use Hypervel\Foundation\Testing\SearchTestPrefix;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Testbench\TestCase;
 
-/**
- * Base test case for Typesense integration tests.
- *
- * Uses InteractsWithTypesense trait for:
- * - Opt-in skip: Skips unless TYPESENSE_HOST is set
- * - Parallel-safe: Uses TEST_TOKEN for unique collection prefixes
- * - Auto-cleanup: Removes test collections in teardown
- */
 abstract class TypesenseIntegrationTestCase extends TestCase
 {
     use InteractsWithTypesense;
 
-    /**
-     * Base collection prefix for integration tests.
-     */
     protected string $basePrefix = 'int_test';
 
-    /**
-     * Computed prefix (includes TEST_TOKEN if running in parallel).
-     */
     protected string $testPrefix;
-
-    protected function setUp(): void
-    {
-        $this->computeTestPrefix();
-        $this->typesenseTestPrefix = $this->testPrefix; // Sync trait's prefix
-
-        parent::setUp();
-    }
 
     protected function getPackageProviders(ApplicationContract $app): array
     {
-        return [
-            ScoutServiceProvider::class,
-        ];
+        return [ScoutServiceProvider::class];
+    }
+
+    protected function computeTypesenseTestPrefix(): void
+    {
+        $this->typesenseTestPrefix = $this->testPrefix;
     }
 
     protected function defineEnvironment(ApplicationContract $app): void
     {
-        $this->configureTypesense($app);
-    }
-
-    /**
-     * Compute parallel-safe prefix based on TEST_TOKEN from paratest.
-     */
-    protected function computeTestPrefix(): void
-    {
-        $testToken = env('TEST_TOKEN', '');
-
-        if ($testToken !== '') {
-            $this->testPrefix = "{$this->basePrefix}_{$testToken}_";
-        } else {
-            $this->testPrefix = "{$this->basePrefix}_";
-        }
-    }
-
-    /**
-     * Configure Typesense from environment variables.
-     */
-    protected function configureTypesense(ApplicationContract $app): void
-    {
+        $this->testPrefix ??= SearchTestPrefix::generate($this->basePrefix);
         $config = $app->make('config');
 
         $host = env('TYPESENSE_HOST', '127.0.0.1');

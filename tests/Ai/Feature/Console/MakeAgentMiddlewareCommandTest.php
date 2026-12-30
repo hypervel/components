@@ -25,7 +25,7 @@ class MakeAgentMiddlewareCommandTest extends TestCase
             'name' => 'TestMiddleware',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Ai/Middleware/TestMiddleware.php'));
         $this->assertStringContainsString('handle(PendingStep $step, Closure $next)', file_get_contents(app_path('Ai/Middleware/TestMiddleware.php')));

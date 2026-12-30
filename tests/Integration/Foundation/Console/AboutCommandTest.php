@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Foundation\Console;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\AboutCommand;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\TestCase;
@@ -89,11 +88,7 @@ class AboutCommandTest extends TestCase
             'Status' => Str::of('<fg=green;options=bold>ENABLED</>'),
             '9200' => 'Active',
         ]);
-        $this->withoutMockingConsoleOutput();
-
-        $this->artisan(AboutCommand::class, ['--json' => null]);
-
-        $output = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $output = $this->artisan(AboutCommand::class, ['--json' => null])->assertSuccessful()->json();
 
         $this->assertSame('', $output['environment']['url']);
         $this->assertSame('>=8.5 <9.0', $output['my_package']['requires_php']);
@@ -112,10 +107,7 @@ class AboutCommandTest extends TestCase
             $files->put($this->app->bootstrapPath('cache/aop/Example.proxy.php'), '<?php');
         }
 
-        $this->withoutMockingConsoleOutput();
-        $this->artisan(AboutCommand::class, ['--json' => null]);
-
-        $output = json_decode(Artisan::output(), true);
+        $output = $this->artisan(AboutCommand::class, ['--json' => null])->assertSuccessful()->json();
 
         $this->assertSame($cached, $output['cache']['aop_proxies']);
     }

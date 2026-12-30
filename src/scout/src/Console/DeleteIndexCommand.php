@@ -34,7 +34,7 @@ class DeleteIndexCommand extends Command
 
         $manager->engine()->deleteIndex($name);
 
-        $this->info("Index \"{$name}\" deleted.");
+        $this->info("Requested deletion of index [{$name}].");
 
         return self::SUCCESS;
     }

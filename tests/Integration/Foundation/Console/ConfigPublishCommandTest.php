@@ -69,7 +69,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan('config:publish', ['name' => 'cache', '--force' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain("Published 'cache' configuration file.");
+            ->assertOutputContains("Published 'cache' configuration file.");
 
         $this->assertFilenameExists('config/cache.php');
     }
@@ -125,7 +125,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
         }
 
         $this->artisan('config:publish', ['name' => $name])
-            ->expectsOutputToContain("The '{$name}' configuration file already exists.");
+            ->assertOutputContains("The '{$name}' configuration file already exists.");
     }
 
     public function testItOverwritesExistingConfigWithForce(): void
@@ -141,7 +141,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan('config:publish', ['name' => $name, '--force' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain("Published '{$name}' configuration file.");
+            ->assertOutputContains("Published '{$name}' configuration file.");
 
         $this->assertSame(
             file_get_contents(dirname($this->baseConfigPath) . "/config-stubs/{$name}.php"),
@@ -160,7 +160,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
     public function testItFailsWithUnrecognizedConfigFile(): void
     {
         $this->artisan('config:publish', ['name' => 'nonexistent-config-file'])
-            ->expectsOutputToContain('Unrecognized configuration file.')
+            ->assertOutputContains('Unrecognized configuration file.')
             ->assertExitCode(1);
     }
 
@@ -239,7 +239,7 @@ class ConfigPublishCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->beforeApplicationDestroyed(fn () => (new Filesystem)->deleteDirectory($configPath));
 
-        $this->artisan('config:publish', ['name' => 'queue'])->assertOk();
+        $this->artisan('config:publish', ['name' => 'queue'])->assertSuccessful();
 
         $this->assertFileExists($configPath . '/queue.php');
     }

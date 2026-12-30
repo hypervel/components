@@ -20,7 +20,6 @@ use Hypervel\Permission\Models\Role;
 use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Permission\Traits\HasRoles;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Facades\Route;
@@ -166,8 +165,8 @@ class PermissionIntegrationProviderOrderTest extends TestCase
         $this->assertSame('allowed', $earlyKernel->handle(Request::create('https://alpha.example.test/early-kernel-check'))->getContent());
         $this->assertSame('denied', $earlyKernel->handle(Request::create('https://beta.example.test/early-kernel-check'))->getContent());
 
-        Artisan::call('about');
-        $output = str_replace("\r\n", "\n", Artisan::output());
+        $result = $this->artisan('about')->assertSuccessful();
+        $output = str_replace("\r\n", "\n", $result->output());
         $this->assertStringContainsString('Row Partitioning', $output);
     }
 

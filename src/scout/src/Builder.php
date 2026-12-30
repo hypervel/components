@@ -25,12 +25,14 @@ use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Traits\Conditionable;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\Tappable;
+use InvalidArgumentException;
 
 use function call_user_func;
-use function count;
 use function func_num_args;
+use function in_array;
+use function is_array;
+use function is_finite;
 use function max;
-use function min;
 use function strtolower;
 use function trim;
 
@@ -87,14 +89,14 @@ class Builder
     /**
      * The "where in" constraints added to the query.
      *
-     * @var array<string, array<mixed>>
+     * @var list<array{field: string, values: array<mixed>}>
      */
     public array $whereIns = [];
 
     /**
      * The "where not in" constraints added to the query.
      *
-     * @var array<string, array<mixed>>
+     * @var list<array{field: string, values: array<mixed>}>
      */
     public array $whereNotIns = [];
 
@@ -185,13 +187,23 @@ class Builder
      */
     public function where(string $field, mixed $operator, mixed $value = null): static
     {
-        /** @var string $selectedOperator */
-        $selectedOperator = func_num_args() === 2 ? '=' : $operator;
+        if (func_num_args() === 2) {
+            $value = $operator;
+            $operator = '=';
+        } elseif (! in_array($operator, ['=', '!=', '<', '<=', '>', '>='], true)) {
+            throw new InvalidArgumentException('Scout filter operator must be =, !=, <, <=, > or >=.');
+        } elseif ($value === null && $operator !== '=' && $operator !== '!=') {
+            throw new InvalidArgumentException('Only = and != can compare a Scout field with null.');
+        }
+
+        if (is_array($value)) {
+            throw new InvalidArgumentException('Use whereIn() for a list of values or options() for an engine expression.');
+        }
 
         $this->wheres[] = [
             'field' => $field,
-            'operator' => $selectedOperator,
-            'value' => func_num_args() === 2 ? $operator : $value,
+            'operator' => $operator,
+            'value' => $value,
         ];
 
         return $this;
@@ -205,11 +217,7 @@ class Builder
      */
     public function whereIn(string $field, array|Arrayable $values): static
     {
-        if ($values instanceof Arrayable) {
-            $values = $values->toArray();
-        }
-
-        $this->whereIns[$field] = $values;
+        $this->whereIns[] = ['field' => $field, 'values' => $this->normalizeFilterValues($values)];
 
         return $this;
     }
@@ -222,13 +230,26 @@ class Builder
      */
     public function whereNotIn(string $field, array|Arrayable $values): static
     {
+        $this->whereNotIns[] = ['field' => $field, 'values' => $this->normalizeFilterValues($values)];
+
+        return $this;
+    }
+
+    /**
+     * @param array<mixed>|Arrayable $values
+     * @return array<mixed>
+     */
+    private function normalizeFilterValues(array|Arrayable $values): array
+    {
         if ($values instanceof Arrayable) {
             $values = $values->toArray();
         }
 
-        $this->whereNotIns[$field] = $values;
+        if (in_array(null, $values, true)) {
+            throw new InvalidArgumentException('Scout whereIn() and whereNotIn() lists cannot contain null.');
+        }
 
-        return $this;
+        return $values;
     }
 
     /**
@@ -269,6 +290,10 @@ class Builder
      */
     public function take(int $limit): static
     {
+        if ($limit < 0) {
+            throw new InvalidArgumentException('Scout search limits must be zero or greater.');
+        }
+
         $this->limit = $limit;
 
         return $this;
@@ -281,9 +306,15 @@ class Builder
      */
     public function orderBy(string $column, string $direction = 'asc'): static
     {
+        $direction = strtolower($direction);
+
+        if ($direction !== 'asc' && $direction !== 'desc') {
+            throw new InvalidArgumentException('Order direction must be "asc" or "desc".');
+        }
+
         $this->orders[] = [
             'column' => $column,
-            'direction' => strtolower($direction) === 'asc' ? 'asc' : 'desc',
+            'direction' => $direction,
         ];
 
         return $this;
@@ -334,6 +365,8 @@ class Builder
             throw new ScoutException('Semantic searches require a non-empty query.');
         }
 
+        $this->validateMinimumSimilarity($minSimilarity);
+
         $this->semanticSearch = true;
         $this->minimumSimilarity = $minSimilarity;
         $this->hybridSearch = null;
@@ -355,9 +388,11 @@ class Builder
             throw new ScoutException('Hybrid searches require a non-empty query.');
         }
 
-        if ($textWeight <= 0 || $semanticWeight <= 0) {
-            throw new ScoutException('Hybrid search weights must be positive numbers.');
+        if (! is_finite($textWeight) || ! is_finite($semanticWeight) || $textWeight <= 0 || $semanticWeight <= 0) {
+            throw new ScoutException('Hybrid search weights must be finite positive numbers.');
         }
+
+        $this->validateMinimumSimilarity($minSimilarity);
 
         $this->semanticSearch = false;
         $this->minimumSimilarity = $minSimilarity;
@@ -368,6 +403,13 @@ class Builder
         ];
 
         return $this;
+    }
+
+    private function validateMinimumSimilarity(float|int|null $similarity): void
+    {
+        if ($similarity !== null && (! is_finite($similarity) || $similarity < 0 || $similarity > 1)) {
+            throw new ScoutException('The minimum similarity must be between 0 and 1.');
+        }
     }
 
     /**
@@ -466,10 +508,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): PaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -506,7 +547,7 @@ class Builder
                 'pageName' => $pageName,
             ],
         ])->hasMorePagesWhen(
-            ($perPage * $page) < $this->getTotalCount($rawResults)
+            ($perPage * $page) < $engine->getTotalCount($rawResults)
         )->appends('query', $this->query);
     }
 
@@ -520,10 +561,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): LengthAwarePaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -553,7 +593,7 @@ class Builder
 
         return Container::getInstance()->makeWith(LengthAwarePaginator::class, [
             'items' => $results,
-            'total' => $this->getTotalCount($rawResults),
+            'total' => $engine->getTotalCount($rawResults),
             'perPage' => $perPage,
             'currentPage' => $page,
             'options' => [
@@ -573,10 +613,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): LengthAwarePaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -600,7 +639,7 @@ class Builder
 
         return Container::getInstance()->makeWith(LengthAwarePaginator::class, [
             'items' => $results,
-            'total' => $this->getTotalCount($results),
+            'total' => $engine->getTotalCount($results),
             'perPage' => $perPage,
             'currentPage' => $page,
             'options' => [
@@ -620,10 +659,9 @@ class Builder
         string $pageName = 'page',
         ?int $page = null
     ): PaginatorContract {
+        $perPage = $this->resolvePerPage($perPage);
         $engine = $this->preparedEngine();
-
         $page = max(1, $page ?? Paginator::resolveCurrentPage($pageName));
-        $perPage = $perPage ?: $this->model->getPerPage();
 
         if ($engine instanceof PaginatesEloquentModels) {
             return $engine->runOperation(
@@ -654,38 +692,19 @@ class Builder
                 'pageName' => $pageName,
             ],
         ])->hasMorePagesWhen(
-            ($perPage * $page) < $this->getTotalCount($results)
+            ($perPage * $page) < $engine->getTotalCount($results)
         )->appends('query', $this->query);
     }
 
-    /**
-     * Get the total number of results from the Scout engine,
-     * or fallback to query builder.
-     */
-    protected function getTotalCount(mixed $results): int
+    private function resolvePerPage(?int $perPage): int
     {
-        $engine = $this->engine();
-        $totalCount = $engine->getTotalCount($results);
+        $perPage = $perPage ?: $this->model->getPerPage();
 
-        if ($this->queryCallback === null) {
-            return $totalCount;
+        if ($perPage < 1) {
+            throw new InvalidArgumentException('Scout pagination requires a positive page size.');
         }
 
-        $ids = $engine->mapIdsFrom($results, $this->model->getScoutKeyName())->all();
-
-        if (count($ids) < $totalCount) {
-            $ids = $engine->keys(
-                tap(clone $this, function ($builder) use ($totalCount) {
-                    $builder->take(
-                        $this->limit === null ? $totalCount : min($this->limit, $totalCount)
-                    );
-                })
-            )->all();
-        }
-
-        return $this->model->queryScoutModelsByIds($this, $ids)
-            ->toBase()
-            ->getCountForPagination();
+        return $perPage;
     }
 
     /**

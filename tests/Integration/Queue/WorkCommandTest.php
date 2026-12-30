@@ -13,7 +13,6 @@ use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Queue;
@@ -158,7 +157,7 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--once' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('2023-01-18 10:10:11')
+        ])->assertOutputContains('2023-01-18 10:10:11')
             ->assertExitCode(0);
     }
 
@@ -172,7 +171,7 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--once' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('2023-01-18 12:10:11')
+        ])->assertOutputContains('2023-01-18 12:10:11')
             ->assertExitCode(0);
     }
 
@@ -186,7 +185,7 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--once' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('2023-01-18 10:10:11')
+        ])->assertOutputContains('2023-01-18 10:10:11')
             ->assertExitCode(0);
     }
 
@@ -211,14 +210,14 @@ class WorkCommandTest extends QueueTestCase
 
         Queue::push(new FirstJob);
 
-        $this->assertSame(0, $this->withoutMockingConsoleOutput()->artisan('queue:work', [
+        $result = $this->artisan('queue:work', [
             '--stop-when-empty' => true,
             '--max-jobs' => 1,
             '--memory' => 1024,
             '--sleep' => 0,
-        ]));
+        ])->assertSuccessful();
 
-        $this->assertStringContainsString(FirstJob::class, Artisan::output());
+        $this->assertStringContainsString(FirstJob::class, $result->output());
     }
 
     public function testMemoryExceeded(): void
@@ -360,12 +359,12 @@ class WorkCommandTest extends QueueTestCase
         Exceptions::fake();
 
         Queue::push(new FirstJob);
-        $this->withoutMockingConsoleOutput()->artisan('queue:work', ['--once' => true, '--sleep' => 0]);
+        $this->artisan('queue:work', ['--once' => true, '--sleep' => 0])->assertSuccessful();
 
         Queue::push(new JobWillFail);
-        $this->withoutMockingConsoleOutput()->artisan('queue:work', ['--once' => true]);
+        $result = $this->artisan('queue:work', ['--once' => true])->assertSuccessful();
         Exceptions::assertNotReported(UniqueConstraintViolationException::class);
-        $this->assertSame(2, substr_count(Artisan::output(), JobWillFail::class));
+        $this->assertSame(2, substr_count($result->output(), JobWillFail::class));
     }
 
     public function testReleasedJobIsWrittenAsReleased(): void
@@ -377,8 +376,8 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--once' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('RELEASED')
-            ->doesntExpectOutputToContain('DONE')
+        ])->assertOutputContains('RELEASED')
+            ->assertOutputMissing('DONE')
             ->assertExitCode(0);
     }
 
@@ -391,8 +390,8 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--once' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('FAIL')
-            ->doesntExpectOutputToContain('DONE')
+        ])->assertOutputContains('FAIL')
+            ->assertOutputMissing('DONE')
             ->assertExitCode(0);
     }
 
@@ -404,7 +403,7 @@ class WorkCommandTest extends QueueTestCase
         $this->artisan('queue:work', [
             '--stop-when-empty' => true,
             '--memory' => 1024,
-        ])->expectsOutputToContain('Queue empty')
+        ])->assertOutputContains('Queue empty')
             ->assertExitCode(0);
     }
 
@@ -420,7 +419,7 @@ class WorkCommandTest extends QueueTestCase
             '--memory' => 1,
             '--queue' => 'high,default',
             '--json' => true,
-        ])->expectsOutputToContain('"connection":"' . $connection . '","queue":"high,default","status":"stopped","reason":"memory","exit_code":12')
+        ])->assertOutputContains('"connection":"' . $connection . '","queue":"high,default","status":"stopped","reason":"memory","exit_code":12')
             ->assertExitCode(12);
     }
 
@@ -438,7 +437,7 @@ class WorkCommandTest extends QueueTestCase
             '--memory' => 1024,
             '--queue' => 'high,default',
             '--json' => true,
-        ])->expectsOutputToContain('"connection":"' . $connection . '","queue":"high","status":"paused"')
+        ])->assertOutputContains('"connection":"' . $connection . '","queue":"high","status":"paused"')
             ->assertExitCode(0);
 
         $this->assertTrue(FirstJob::$ran);
@@ -449,11 +448,11 @@ class WorkCommandTest extends QueueTestCase
         Exceptions::fake();
 
         Queue::push(new JobFailsWithMessage);
-        $this->withoutMockingConsoleOutput()->artisan('queue:work', ['--once' => true, '--json' => true]);
+        $result = $this->artisan('queue:work', ['--once' => true, '--json' => true])->assertSuccessful();
 
         $logs = array_map(
             static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
-            array_filter(explode("\n", Artisan::output()))
+            array_filter(explode("\n", $result->output()))
         );
         $failed = array_values(array_filter($logs, static fn (array $log): bool => $log['status'] === 'failed'));
 

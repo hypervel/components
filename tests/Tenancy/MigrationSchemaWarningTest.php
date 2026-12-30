@@ -9,7 +9,6 @@ use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
@@ -70,13 +69,11 @@ class MigrationSchemaWarningTest extends TestCase
         ]);
 
         try {
-            $exitCode = Artisan::call('migrate', [
+            $output = $this->artisan('migrate', [
                 '--path' => $path,
                 '--realpath' => true,
-            ]);
-            $output = Artisan::output();
+            ])->assertSuccessful()->output();
 
-            $this->assertSame(0, $exitCode);
             $this->assertStringContainsString('WARN', $output);
             $this->assertStringContainsString('migration_warn_widgets', $output);
             $this->assertStringContainsString('$table->tenantUuid()', $output);
@@ -116,13 +113,11 @@ class MigrationSchemaWarningTest extends TestCase
         ]);
 
         try {
-            $exitCode = Artisan::call('migrate', [
+            $output = $this->artisan('migrate', [
                 '--path' => $path,
                 '--realpath' => true,
-            ]);
-            $output = Artisan::output();
+            ])->assertSuccessful()->output();
 
-            $this->assertSame(0, $exitCode);
             $this->assertStringNotContainsString('Unclassified tables found', $output);
         } finally {
             Schema::dropIfExists('migration_owned_widgets');
@@ -187,45 +182,45 @@ class MigrationSchemaWarningTest extends TestCase
 
             // 1. Pretend run
             $queries = [];
-            Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--path' => $unclassifiedPath,
                 '--realpath' => true,
                 '--pretend' => true,
-            ]);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            ])->assertSuccessful();
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
             $this->assertFalse($this->hasCatalogScan($queries));
 
             // 2. All-skipped batch (shouldRun() === false)
             $queries = [];
-            Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--path' => $skippedPath,
                 '--realpath' => true,
-            ]);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            ])->assertSuccessful();
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
             $this->assertFalse($this->hasCatalogScan($queries));
 
             // 3. Apply upward, then verify no-pending and rollback skip catalog scans
-            Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--path' => $unclassifiedPath,
                 '--realpath' => true,
-            ]);
-            $this->assertStringContainsString('migration_pretend_audit', Artisan::output());
+            ])->assertSuccessful();
+            $this->assertStringContainsString('migration_pretend_audit', $result->output());
 
             $queries = [];
-            Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--path' => $unclassifiedPath,
                 '--realpath' => true,
-            ]);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            ])->assertSuccessful();
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
             $this->assertFalse($this->hasCatalogScan($queries));
 
             $queries = [];
-            Artisan::call('migrate:rollback', [
+            $result = $this->artisan('migrate:rollback', [
                 '--path' => $unclassifiedPath,
                 '--realpath' => true,
                 '--step' => 1,
-            ]);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            ])->assertSuccessful();
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
             $this->assertFalse($this->hasCatalogScan($queries));
         } finally {
             Schema::dropIfExists('migration_pretend_audit');
@@ -276,14 +271,14 @@ class MigrationSchemaWarningTest extends TestCase
                 }
             });
 
-            $exitCode = Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--database' => 'unrelated_migrate_db',
                 '--path' => $path,
                 '--realpath' => true,
             ]);
 
-            $this->assertSame(0, $exitCode);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            $this->assertSame(0, $result->exitCode());
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
             $this->assertSame([], $tenantQueries);
         } finally {
             Schema::dropIfExists('tenant_db_unclassified_probe');
@@ -326,13 +321,13 @@ class MigrationSchemaWarningTest extends TestCase
         ]);
 
         try {
-            $exitCode = Artisan::call('migrate', [
+            $result = $this->artisan('migrate', [
                 '--path' => $path,
                 '--realpath' => true,
             ]);
 
-            $this->assertSame(0, $exitCode);
-            $this->assertStringNotContainsString('Unclassified tables found', Artisan::output());
+            $this->assertSame(0, $result->exitCode());
+            $this->assertStringNotContainsString('Unclassified tables found', $result->output());
         } finally {
             config()->set('database.default', $defaultConnection);
             $database->purge('pre_root_migrate_db');
@@ -406,10 +401,7 @@ class MigrationSchemaWarningTest extends TestCase
         }
 
         try {
-            $exitCode = Artisan::call('migrate', $arguments);
-            $output = Artisan::output();
-
-            $this->assertSame(0, $exitCode);
+            $output = $this->artisan('migrate', $arguments)->assertSuccessful()->output();
 
             if ($expectsWarning) {
                 $this->assertStringContainsString('routed_unclassified', $output);

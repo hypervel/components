@@ -446,7 +446,7 @@ Hypervel automatically returns the current execution's idle database sessions to
 - Before outgoing [HTTP client](/docs/{{version}}/http-client) requests, including retries and redirects, after request callbacks, and whenever reading a streamed response waits for more data.
 - Before sending [mail](/docs/{{version}}/mail), after the message is built and `MessageSending` listeners have run.
 - Before Pusher, Ably and Mercure [broadcasts](/docs/{{version}}/broadcasting).
-- Before requests from [Scout's](/docs/{{version}}/scout) default Algolia, Meilisearch and Typesense HTTP clients. This automatic release is not added to a custom Typesense `client` supplied in `client-settings`.
+- Before requests from [Scout's](/docs/{{version}}/scout) default Meilisearch and Typesense HTTP clients. This automatic release is not added to a custom Typesense `client` supplied in `client-settings`.
 - During `scout:import`, after each chunk finishes and before the command waits for the remaining chunks.
 - Before sleeping while waiting for a cache lock, a cache or Redis funnel, or a Redis throttle.
 - Before a Redis [`subscribe` or `psubscribe`](/docs/{{version}}/redis#pubsub) call connects, and each time it waits for its next message.

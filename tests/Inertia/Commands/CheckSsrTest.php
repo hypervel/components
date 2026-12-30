@@ -21,7 +21,7 @@ class CheckSsrTest extends TestCase
         $this->app->instance(Gateway::class, $mock);
 
         $this->artisan('inertia:check-ssr')
-            ->expectsOutput('Inertia SSR server is running.')
+            ->assertLine('Inertia SSR server is running.')
             ->assertExitCode(0);
     }
 
@@ -32,7 +32,7 @@ class CheckSsrTest extends TestCase
         $this->app->instance(Gateway::class, $mock);
 
         $this->artisan('inertia:check-ssr')
-            ->expectsOutput('Inertia SSR server is not running.')
+            ->assertLine('Inertia SSR server is not running.')
             ->assertExitCode(1);
     }
 
@@ -41,7 +41,7 @@ class CheckSsrTest extends TestCase
         $this->mock(Gateway::class);
 
         $this->artisan('inertia:check-ssr')
-            ->expectsOutput('The SSR gateway does not support health checks.')
+            ->assertLine('The SSR gateway does not support health checks.')
             ->assertExitCode(1);
     }
 }

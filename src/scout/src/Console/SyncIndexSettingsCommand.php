@@ -83,7 +83,7 @@ class SyncIndexSettingsCommand extends Command
             $settings = Scout::prepareIndexSettingsForOwner($settings, $model, $owner, $engine, $indexName);
             $engine->updateIndexSettings($indexName, $settings);
 
-            $this->info("Settings for the [{$indexName}] index synced successfully.");
+            $this->info("Submitted settings for index [{$indexName}].");
         }
 
         return self::SUCCESS;

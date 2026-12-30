@@ -14,7 +14,7 @@ class MakeResourceCommandTest extends TestCase
             'name' => 'TestResource',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Mcp/Resources/TestResource.php'));
     }
@@ -24,7 +24,7 @@ class MakeResourceCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--tag' => 'mcp-stubs',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-resource.stub'));
     }

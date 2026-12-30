@@ -15,7 +15,7 @@ class PruneCommandTest extends FeatureTestCase
 
         $old = EntryModelFactory::new()->create(['created_at' => now()->subDays(2)]);
 
-        $this->artisan('telescope:prune')->expectsOutput('1 entries pruned.');
+        $this->artisan('telescope:prune')->assertLine('1 entries pruned.');
 
         $this->assertDatabaseHas('telescope_entries', ['uuid' => $recent->uuid]);
 
@@ -33,9 +33,9 @@ class PruneCommandTest extends FeatureTestCase
     {
         $recent = EntryModelFactory::new()->create(['created_at' => now()->subHours(5)]);
 
-        $this->artisan('telescope:prune')->expectsOutput('0 entries pruned.');
+        $this->artisan('telescope:prune')->assertLine('0 entries pruned.');
 
-        $this->artisan('telescope:prune', ['--hours' => 4])->expectsOutput('1 entries pruned.');
+        $this->artisan('telescope:prune', ['--hours' => 4])->assertLine('1 entries pruned.');
 
         $this->assertDatabaseMissing('telescope_entries', ['uuid' => $recent->uuid]);
     }

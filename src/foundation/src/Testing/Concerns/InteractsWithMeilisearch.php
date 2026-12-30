@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing\Concerns;
 
+use Hypervel\Foundation\Testing\SearchTestPrefix;
 use Hypervel\Support\Env;
 use Meilisearch\Client as MeilisearchClient;
+use Meilisearch\Contracts\IndexesQuery;
+use Meilisearch\Contracts\TasksQuery;
 use RuntimeException;
 
-use function in_array;
+use function count;
 use function is_string;
 use function str_starts_with;
 
@@ -16,8 +19,7 @@ use function str_starts_with;
  * Add Meilisearch support to an integration test.
  *
  * Use this trait on a test case and set MEILISEARCH_HOST. MEILISEARCH_PORT
- * and MEILISEARCH_KEY may also be configured. Test indexes are isolated and
- * cleaned up using a TEST_TOKEN-based prefix.
+ * and MEILISEARCH_KEY may also be configured.
  */
 trait InteractsWithMeilisearch
 {
@@ -46,15 +48,17 @@ trait InteractsWithMeilisearch
             );
         }
 
-        if ($this->meilisearchTestPrefix === '') {
+        $explicitPrefix = $this->meilisearchTestPrefix !== '';
+        if (! $explicitPrefix) {
             $this->computeMeilisearchTestPrefix();
         }
 
         $this->initializeMeilisearchClient();
-        $this->meilisearch->health();
-        // getIndexes() requires auth - use it to verify credentials
-        $this->meilisearch->getIndexes();
-        $this->cleanupMeilisearchIndexes();
+        if ($explicitPrefix) {
+            $this->cleanupMeilisearchIndexes();
+        } else {
+            $this->meilisearch->getIndexes((new IndexesQuery)->setLimit(1));
+        }
     }
 
     /**
@@ -92,11 +96,7 @@ trait InteractsWithMeilisearch
      */
     protected function computeMeilisearchTestPrefix(): void
     {
-        $base = 'test_';
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the parallel test runner sets each process's token in its environment)
-        $token = Env::get('TEST_TOKEN', '');
-
-        $this->meilisearchTestPrefix = $token !== '' ? "{$base}{$token}_" : $base;
+        $this->meilisearchTestPrefix = SearchTestPrefix::generate();
     }
 
     /**
@@ -124,18 +124,11 @@ trait InteractsWithMeilisearch
         }
 
         $taskUids = [];
-        $indexes = $this->meilisearch->getIndexes();
-
-        foreach ($indexes->getResults() as $index) {
-            // @phpstan-ignore argument.type (an index returned by the server has a UID)
-            if (str_starts_with($index->getUid(), $this->meilisearchTestPrefix)) {
-                // @phpstan-ignore argument.type (an index returned by the server has a UID)
-                $task = $this->meilisearch->deleteIndex($index->getUid());
-
-                /** @var int $taskUid */
-                $taskUid = $task['taskUid'];
-                $taskUids[] = $taskUid;
-            }
+        foreach ($this->meilisearchIndexNames() as $name) {
+            $task = $this->meilisearch->deleteIndex($name);
+            /** @var int $taskUid */
+            $taskUid = $task['taskUid'];
+            $taskUids[] = $taskUid;
         }
 
         foreach ($taskUids as $taskUid) {
@@ -143,29 +136,46 @@ trait InteractsWithMeilisearch
         }
     }
 
-    /**
-     * Wait for all pending Meilisearch tasks to complete.
-     */
+    /** @return list<string> */
+    protected function meilisearchIndexNames(): array
+    {
+        // Deleting between pages would shift the remaining offsets.
+        $names = [];
+        $offset = 0;
+        do {
+            $page = $this->meilisearch->getIndexes((new IndexesQuery)->setOffset($offset)->setLimit(1000));
+            foreach ($page->getResults() as $index) {
+                $name = $index->getUid();
+                if ($name !== null && str_starts_with($name, $this->meilisearchTestPrefix)) {
+                    $names[] = $name;
+                }
+            }
+            $offset += count($page->getResults());
+        } while ($offset < $page->getTotal());
+
+        return $names;
+    }
+
     protected function waitForMeilisearchTasks(int $timeoutMs = 5000): void
     {
         if ($this->meilisearch === null) {
             return;
         }
 
-        $tasks = $this->meilisearch->getTasks();
-
-        foreach ($tasks->getResults() as $task) {
-            if (! is_string($task['indexUid'] ?? null)
-                || ! str_starts_with($task['indexUid'], $this->meilisearchTestPrefix)) {
-                continue;
+        // The SDK maps both a missing cursor and task zero to 0. Start at the oldest.
+        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing'])->setReverse(true);
+        do {
+            $page = $this->meilisearch->getTasks($query);
+            foreach ($page->getResults() as $task) {
+                if (is_string($task['indexUid'] ?? null)
+                    && str_starts_with($task['indexUid'], $this->meilisearchTestPrefix)) {
+                    /** @var int $taskUid */
+                    $taskUid = $task['uid'];
+                    $this->waitForMeilisearchTask($taskUid, $timeoutMs);
+                }
             }
-
-            if (in_array($task['status'], ['enqueued', 'processing'], true)) {
-                /** @var int $taskUid */
-                $taskUid = $task['uid'];
-                $this->waitForMeilisearchTask($taskUid, $timeoutMs);
-            }
-        }
+            $query->setFrom($page->getNext());
+        } while ($page->getNext() !== 0);
     }
 
     /**

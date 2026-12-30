@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Hypervel\Scout\Engines\MeilisearchRetryPolicy;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
 class MeilisearchRetryPolicyTest extends TestCase
@@ -37,57 +38,36 @@ class MeilisearchRetryPolicyTest extends TestCase
 
     public function testShouldRetryOnConnectException(): void
     {
-        $exception = new ConnectException('Connection refused', new Request('POST', 'http://localhost'));
+        $request = new Request('GET', '/health');
+        $exception = new ConnectException('Connection refused', $request);
 
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(null, $exception));
+        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry($request, null, $exception));
     }
 
-    public function testShouldRetryOn5xxResponses(): void
+    #[DataProvider('responseStatuses')]
+    public function testOnlyTransientStatusesRetry(int $status, bool $retry): void
     {
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(new Response(500), null));
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(new Response(502), null));
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(new Response(503), null));
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(new Response(504), null));
+        $this->assertSame($retry, MeilisearchRetryPolicy::shouldRetry(new Request('GET', '/health'), new Response($status), null));
     }
 
-    public function testShouldRetryOn429Response(): void
+    public static function responseStatuses(): iterable
     {
-        $this->assertTrue(MeilisearchRetryPolicy::shouldRetry(new Response(429), null));
-    }
+        foreach ([429, 500, 502, 503, 504] as $status) {
+            yield [$status, true];
+        }
 
-    public function testShouldNotRetryOnSuccessfulResponses(): void
-    {
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(200), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(201), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(202), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(204), null));
-    }
-
-    public function testShouldNotRetryOnRedirectResponses(): void
-    {
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(301), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(302), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(304), null));
-    }
-
-    public function testShouldNotRetryOnClientErrors(): void
-    {
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(400), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(401), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(403), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(404), null));
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Response(422), null));
+        foreach ([200, 201, 202, 204, 301, 302, 304, 400, 401, 403, 404, 422] as $status) {
+            yield [$status, false];
+        }
     }
 
     public function testShouldNotRetryOnUnrelatedException(): void
     {
-        $exception = new RuntimeException('Something else went wrong');
-
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(null, $exception));
+        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Request('GET', '/health'), null, new RuntimeException));
     }
 
     public function testShouldNotRetryWhenBothResponseAndExceptionAreNull(): void
     {
-        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(null, null));
+        $this->assertFalse(MeilisearchRetryPolicy::shouldRetry(new Request('GET', '/health'), null, null));
     }
 }

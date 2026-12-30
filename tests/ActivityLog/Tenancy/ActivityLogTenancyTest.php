@@ -785,7 +785,7 @@ class ActivityLogTenancyTest extends TestCase
         }
 
         $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-            ->expectsOutputToContain('Deleted 2 record(s)')
+            ->assertOutputContains('Deleted 2 record(s)')
             ->assertSuccessful();
 
         $remaining = DB::connection('activity_wal')->table('activity_log')
@@ -884,14 +884,14 @@ class ActivityLogTenancyTest extends TestCase
         $emptyArchived = $this->tenant('empty-archived', TenantStatus::Archived);
         $tenancy->setTenant($emptyArchived);
         $this->assertThrows(
-            fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->run(),
+            fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->exitCode(),
             TenantArchivedException::class,
         );
 
         $emptyImport = $this->tenant('empty-import', importShell: true);
         $tenancy->setTenant($emptyImport);
         $this->assertThrows(
-            fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->run(),
+            fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->exitCode(),
             TenantLifecycleException::class,
         );
 
@@ -899,7 +899,7 @@ class ActivityLogTenancyTest extends TestCase
         $tenancy->setTenant($tenantA);
         $tenancy->withoutTenantScope(function (): void {
             $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-                ->expectsOutputToContain('Deleted 1 record(s)')
+                ->assertOutputContains('Deleted 1 record(s)')
                 ->assertSuccessful();
         });
         $tenancy->forgetTenant();
@@ -911,7 +911,7 @@ class ActivityLogTenancyTest extends TestCase
 
         // Central activity-log:clean cleans writable owners (active B + landlord) while preserving frozen owners.
         $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-            ->expectsOutputToContain('Deleted 2 record(s)')
+            ->assertOutputContains('Deleted 2 record(s)')
             ->assertSuccessful();
 
         $this->assertNull($tenancy->tenant());
@@ -933,7 +933,7 @@ class ActivityLogTenancyTest extends TestCase
 
         try {
             $this->assertThrows(
-                fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->run(),
+                fn () => $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])->exitCode(),
                 TenantArchivedException::class,
             );
         } finally {
@@ -963,7 +963,7 @@ class ActivityLogTenancyTest extends TestCase
         });
 
         $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-            ->expectsOutputToContain('Deleted 1 record(s)')
+            ->assertOutputContains('Deleted 1 record(s)')
             ->assertSuccessful();
 
         $this->assertTrue($frozeBetweenSelectAndLock);

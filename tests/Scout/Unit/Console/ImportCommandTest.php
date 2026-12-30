@@ -33,7 +33,14 @@ class ImportCommandTest extends TestCase
         $this->expectException(ScoutException::class);
         $this->expectExceptionMessageIs('Model [NonExistentModel] not found.');
 
-        $this->artisan('scout:import', ['model' => 'NonExistentModel'])->run();
+        (void) $this->artisan('scout:import', ['model' => 'NonExistentModel']);
+    }
+
+    public function testImportReportsAnEmptyScan(): void
+    {
+        $this->artisan('scout:import', ['model' => SearchableModel::class])
+            ->assertOutputContains('No records found')
+            ->assertSuccessful();
     }
 
     public function testScoutImportIgnoresQueueEnabledConfigAndRunsSync(): void
@@ -47,11 +54,22 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
         Bus::assertNotDispatched(RemoveFromSearch::class);
+    }
+
+    public function testInvalidChunkSizeStopsFreshImportBeforeFlushing(): void
+    {
+        Scout::guardModelFlushUsing(fn () => $this->fail('Invalid chunk size reached the flush.'));
+        $parameters = ['model' => SearchableModel::class, '--fresh' => true];
+
+        $this->artisan('scout:import', $parameters + ['--chunk' => '2abc'])->assertFailed();
+
+        config(['scout.chunk.searchable' => 0]);
+        $this->artisan('scout:import', $parameters)->assertFailed();
     }
 
     public function testScoutImportFreshIgnoresQueueEnabledConfig(): void
@@ -71,7 +89,7 @@ class ImportCommandTest extends TestCase
         Bus::fake([MakeSearchable::class, RemoveFromSearch::class]);
 
         $this->artisan('scout:import', ['model' => SearchableModel::class, '--fresh' => true])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeSearchable::class);
@@ -92,7 +110,7 @@ class ImportCommandTest extends TestCase
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
+            ->assertOutputContains('Records scanned: 3.')
             ->assertSuccessful();
 
         $countAfterImport = $eventCount;
@@ -134,7 +152,7 @@ class ImportCommandTest extends TestCase
             $this->assertSame($failure, $exception);
         }
 
-        $this->assertStringNotContainsString('records have been imported', $tester->getDisplay());
+        $this->assertStringNotContainsString('Finished processing', $tester->getDisplay());
         $this->assertFalse(CoroutineContext::has(SearchableModel::SCOUT_RUNNER_CONTEXT_KEY));
 
         $failingEngine->received('importConcurrency')->times(1);
@@ -154,7 +172,7 @@ class ImportCommandTest extends TestCase
 
         $this->assertSame(0, $status, $tester->getDisplay());
         $successfulEngine->received('importConcurrency')->times(1);
-        $this->assertStringContainsString('records have been imported', $tester->getDisplay());
+        $this->assertStringContainsString('Finished processing', $tester->getDisplay());
         $this->assertFalse(CoroutineContext::has(SearchableModel::SCOUT_RUNNER_CONTEXT_KEY));
     }
 }

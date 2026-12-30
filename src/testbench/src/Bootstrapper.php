@@ -31,11 +31,13 @@ use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function is_array;
 use function is_dir;
+use function is_int;
 use function is_readable;
 use function is_string;
 use function json_decode;
 use function json_encode;
 use function posix_getpid;
+use function posix_getppid;
 use function posix_getuid;
 use function preg_match;
 use function preg_split;
@@ -307,6 +309,7 @@ class Bootstrapper
     {
         $token = ParallelTesting::processToken() ?? 'default';
         $pid = posix_getpid();
+        $parentPid = posix_getppid();
         // Normalize the temp dir so that BASE_PATH matches paths derived via
         // realpath(). On macOS, sys_get_temp_dir() returns /var/folders/...
         // but glob() resolves symlinks to /private/var/folders/..., causing
@@ -347,6 +350,7 @@ class Bootstrapper
                     join_paths($runtimePath, static::RUNTIME_PROCESS_MARKER),
                     json_encode([
                         'pid' => $pid,
+                        'parent_pid' => $parentPid,
                         'started_at' => $startIdentity,
                     ], JSON_THROW_ON_ERROR),
                     0600,
@@ -568,8 +572,8 @@ class Bootstrapper
     /**
      * Determine if the given PID is an orphaned serve process.
      *
-     * A process is considered an orphaned serve process only when its parent
-     * is init and its PID file and process incarnation match the runtime.
+     * A container launcher can itself be PID 1. Only reap a server that
+     * moved to PID 1 after bootstrap and still matches the runtime.
      */
     protected static function isOrphanedServeProcess(int $pid, string $runtimeDir): bool
     {
@@ -632,8 +636,10 @@ class Bootstrapper
         }
 
         if (! is_array($identity)
-            || count($identity) !== 2
+            || count($identity) !== 3
             || ($identity['pid'] ?? null) !== $pid
+            || ! is_int($identity['parent_pid'] ?? null)
+            || $identity['parent_pid'] <= 1
             || ! is_string($startedAt = $identity['started_at'] ?? null)
             || $startedAt === ''
         ) {

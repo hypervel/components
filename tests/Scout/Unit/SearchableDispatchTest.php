@@ -14,7 +14,9 @@ use Hypervel\Tests\Scout\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 
 use function is_int;
 
@@ -148,6 +150,37 @@ class SearchableDispatchTest extends TestCase
 
         Coroutine::join([$coroutineId], 1);
         $this->assertSame(['continued'], $events);
+    }
+
+    #[TestWith([false], 'direct cancellation')]
+    #[TestWith([true], 'cleanup failed during cancellation')]
+    public function testCancellationStopsRemainingDeferredJobs(bool $wrapped): void
+    {
+        $cancellation = new CanceledException;
+        $failure = $wrapped ? new RuntimeException('cleanup failed', previous: $cancellation) : $cancellation;
+        $handler = Double::for(ExceptionHandler::class)->strict();
+        if ($wrapped) {
+            $handler->expects('report')->with(Argument::same($failure));
+        } else {
+            $handler->expects('report')->never();
+        }
+        $this->app->instance(ExceptionHandler::class, $handler);
+        $events = [];
+
+        $coroutineId = Coroutine::create(static function () use ($failure, &$events): void {
+            RequestContext::set(Request::create('/'));
+
+            SearchableDispatchFixture::dispatch(static function () use ($failure, &$events): void {
+                $events[] = 'first';
+                throw $failure;
+            });
+            SearchableDispatchFixture::dispatch(static function () use (&$events): void {
+                $events[] = 'second';
+            });
+        });
+
+        Coroutine::join([$coroutineId], 1);
+        $this->assertSame(['first'], $events);
     }
 
     public function testAUserDeferCanCreateANewOwnerAfterTheFirstOwnerDrains(): void

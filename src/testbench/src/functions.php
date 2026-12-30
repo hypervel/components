@@ -8,7 +8,6 @@ use Closure;
 use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Foundation\Application;
@@ -18,14 +17,12 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\ProcessUtils;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
-use Hypervel\Testbench\Contracts\TestCase as TestCaseContract;
 use Hypervel\Testbench\Exceptions\ApplicationNotAvailableException;
 use Hypervel\Testbench\Foundation\Config;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\Foundation\Process\ProcessDecorator;
 use Hypervel\Testbench\Foundation\Process\RemoteCommand;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Testing\PendingCommand;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
@@ -109,26 +106,6 @@ function container(
     }
 
     return Foundation\Application::make($basePath, $resolvingCallback, $options);
-}
-
-/**
- * Run artisan command.
- *
- * @api
- *
- * @param array<string, mixed> $parameters
- */
-function artisan(TestCaseContract|ApplicationContract $context, string $command, array $parameters = []): int
-{
-    if ($context instanceof ApplicationContract) {
-        return $context->make(ConsoleKernel::class)->call($command, $parameters);
-    }
-
-    $pendingCommand = $context->artisan($command, $parameters);
-
-    return $pendingCommand instanceof PendingCommand
-        ? $pendingCommand->run()
-        : $pendingCommand;
 }
 
 /**

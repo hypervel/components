@@ -35,7 +35,7 @@ class EventCacheCommandTest extends TestCase
         $this->app->instance('files', $files);
 
         $this->artisan('event:cache')
-            ->expectsOutputToContain('Events cached successfully.')
+            ->assertOutputContains('Events cached successfully.')
             ->assertSuccessful();
 
         $this->assertFileExists($this->app->getCachedEventsPath());
@@ -80,7 +80,7 @@ class EventCacheCommandTest extends TestCase
         $this->app->register(new FailingEventDiscoveryProvider($this->app));
 
         try {
-            $this->artisan('event:cache');
+            (void) $this->artisan('event:cache');
             $this->fail('Event discovery should have failed.');
         } catch (RuntimeException $exception) {
             $this->assertSame('discovery failed', $exception->getMessage());
@@ -115,7 +115,7 @@ class EventCacheCommandTest extends TestCase
         $this->app->instance('files', $files);
 
         try {
-            $this->artisan('event:cache');
+            (void) $this->artisan('event:cache');
             $this->fail('Publication should have failed.');
         } catch (RuntimeException $exception) {
             $this->assertSame($publicationException, $exception);

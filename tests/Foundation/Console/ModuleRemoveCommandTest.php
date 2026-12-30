@@ -12,6 +12,7 @@ use Hypervel\Support\Modules\Module;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use JMac\Testing\Double;
@@ -33,7 +34,7 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:remove', ['name' => 'missing', '--force' => true])
-            ->expectsOutputToContain('Module [missing] is not installed.')
+            ->assertOutputContains('Module [missing] is not installed.')
             ->assertExitCode(1);
 
         $composer->unused();
@@ -46,7 +47,7 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:remove', ['name' => 'blog', '--force' => true])
-            ->expectsOutputToContain('composer remove')
+            ->assertOutputContains('composer remove')
             ->assertExitCode(1);
 
         $composer->unused();
@@ -84,8 +85,8 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:remove', ['name' => 'linked', '--force' => true])
-            ->expectsOutputToContain('is outside the application')
-            ->expectsOutputToContain('composer remove modules/linked')
+            ->assertOutputContains('is outside the application')
+            ->assertOutputContains('composer remove modules/linked')
             ->assertExitCode(1);
 
         $this->assertDirectoryExists($externalDirectory);
@@ -148,7 +149,7 @@ class ModuleRemoveCommandTest extends TestCase
         ], "{$basePath}/vendor"));
 
         $this->artisan('module:remove', ['name' => 'remove-dep-shop', '--force' => true])
-            ->expectsOutputToContain('remove-dep-billing')
+            ->assertOutputContains('remove-dep-billing')
             ->assertExitCode(1);
 
         // Required via require-dev
@@ -158,7 +159,7 @@ class ModuleRemoveCommandTest extends TestCase
         ], "{$basePath}/vendor"));
 
         $this->artisan('module:remove', ['name' => 'remove-dep-shop', '--force' => true])
-            ->expectsOutputToContain('remove-dep-consumer')
+            ->assertOutputContains('remove-dep-consumer')
             ->assertExitCode(1);
 
         $composer->unused();
@@ -170,12 +171,10 @@ class ModuleRemoveCommandTest extends TestCase
         $composer = Double::for(Composer::class)->strict();
         $this->app->instance('composer', $composer);
 
-        $this->artisan('module:remove', ['name' => $module->name])
-            ->expectsConfirmation(
-                "Remove module [{$module->name}]? This will delete [{$module->path()}] and leave its database tables untouched.",
-                'no',
-            )
-            ->expectsOutputToContain('Command cancelled.')
+        $input = (new ConsoleInput)->confirm("Remove module [{$module->name}]? This will delete [{$module->path()}] and leave its database tables untouched.", false);
+
+        $this->artisan('module:remove', ['name' => $module->name], input: $input)
+            ->assertOutputContains('Command cancelled.')
             ->assertExitCode(1);
 
         $this->assertDirectoryExists($module->path());
@@ -199,8 +198,8 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:remove', ['name' => $module->name, '--force' => true])
-            ->doesntExpectOutputToContain('Hidden composer warning during package:discover')
-            ->expectsOutputToContain("Module [{$module->name}] removed successfully.")
+            ->assertOutputMissing('Hidden composer warning during package:discover')
+            ->assertOutputContains("Module [{$module->name}] removed successfully.")
             ->assertExitCode(0);
 
         $this->assertTrue($directoryExistedDuringComposer);
@@ -222,8 +221,8 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:remove', ['name' => $module->name, '--force' => true])
-            ->expectsOutputToContain('Composer remove failure detail')
-            ->expectsOutputToContain("Failed to remove [{$module->package}] with Composer.")
+            ->assertOutputContains('Composer remove failure detail')
+            ->assertOutputContains("Failed to remove [{$module->package}] with Composer.")
             ->assertExitCode(1);
 
         $this->assertDirectoryExists($module->path());
@@ -244,7 +243,7 @@ class ModuleRemoveCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('module:remove', ['name' => $module->name, '--force' => true])
-            ->expectsOutputToContain('could not be deleted')
+            ->assertOutputContains('could not be deleted')
             ->assertExitCode(1);
     }
 

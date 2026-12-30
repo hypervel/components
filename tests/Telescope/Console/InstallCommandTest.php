@@ -112,7 +112,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, FailingTelescopeInstallCommand::class);
 
         $this->artisan('telescope:install')
-            ->expectsOutputToContain('Unable to publish Telescope Service Provider.')
+            ->assertOutputContains('Unable to publish Telescope Service Provider.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 
@@ -121,7 +121,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, MissingProviderTelescopeInstallCommand::class);
 
         $this->artisan('telescope:install')
-            ->expectsOutputToContain('TelescopeServiceProvider file was not published.')
+            ->assertOutputContains('TelescopeServiceProvider file was not published.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();
@@ -134,7 +134,7 @@ class InstallCommandTest extends TestCase
         unlink($this->app->getBootstrapProvidersPath());
 
         $this->artisan('telescope:install')
-            ->expectsOutputToContain('Unable to register TelescopeServiceProvider in bootstrap/providers.php.')
+            ->assertOutputContains('Unable to register TelescopeServiceProvider in bootstrap/providers.php.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 
@@ -174,7 +174,7 @@ class InstallCommandTest extends TestCase
             }
 
             $this->artisan('telescope:install')
-                ->expectsOutputToContain('Unable to read the TelescopeServiceProvider file.')
+                ->assertOutputContains('Unable to read the TelescopeServiceProvider file.')
                 ->assertExitCode(HypervelCommand::FAILURE);
 
             $providers = require $this->app->getBootstrapProvidersPath();
@@ -197,7 +197,7 @@ class InstallCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('telescope:install')
-            ->expectsOutputToContain('Unable to update the TelescopeServiceProvider namespace.')
+            ->assertOutputContains('Unable to update the TelescopeServiceProvider namespace.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();

@@ -64,7 +64,7 @@ class CallbackSchedulingTest extends TestCase
             ->after($this->logger('after 2'))
             ->before($this->logger('before 2'));
 
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->assertLogged('before 1', 'before 2', 'call', 'after 1', 'after 2');
     }
@@ -109,7 +109,7 @@ class CallbackSchedulingTest extends TestCase
                 }
             });
 
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         // Hooks and execution should happen in correct order
         $this->assertLogged('before', 'call', 'after');

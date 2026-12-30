@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Tenancy;
 
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Scout\Builder;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
 use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
 use Hypervel\Scout\Integrations\Tenancy\TenantModelObserver;
@@ -27,6 +26,7 @@ use Hypervel\Tenancy\TenancyServiceProvider;
 use Hypervel\Testbench\TestCase as TestbenchTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use Meilisearch\Client as MeilisearchClient;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_map;
@@ -66,7 +66,7 @@ class ScoutOptionalIntegrationTest extends TestbenchTestCase
         parent::defineEnvironment($app);
 
         if ($this->name() === 'testInitializesBeforeEarlyConsumerInEitherProviderOrder') {
-            ScoutOrderTestModel::$engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
+            ScoutOrderTestModel::$engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
             EarlyScoutConsumerProvider::$observedObserverClass = null;
             EarlyScoutConsumerProvider::$cleanerClasses = [];
             EarlyScoutConsumerProvider::$builderRejectedMissingTenant = false;
@@ -106,7 +106,7 @@ class ScoutOptionalIntegrationTest extends TestbenchTestCase
             config()->integer('scout.tenancy.credentials.ttl_seconds'),
         );
 
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
         $builder = new Builder(new ScoutOrderTestModel, 'release');
 
         Scout::prepareBuilder($builder, $engine);

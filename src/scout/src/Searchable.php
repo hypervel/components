@@ -25,6 +25,7 @@ use Hypervel\Scout\Events\ModelsImported;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use LogicException;
 use Throwable;
@@ -802,7 +803,7 @@ trait Searchable
                         try {
                             $jobs->dequeue()();
                         } catch (Throwable $exception) {
-                            report($exception);
+                            FailureReporter::reportUnlessCanceled($exception);
                         }
                     }
                 } finally {

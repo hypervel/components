@@ -41,7 +41,7 @@ class QueueBatchesTableCommandTest extends TestCase
             $this->findFirstPublishedMigrationFile('create_import_results_table.php'),
             $this->findFirstPublishedMigrationFile('create_imports_table.php'),
         );
-        $this->artisan('queue:batches-table')->expectsOutputToContain('Migrations already exist.')->assertExitCode(1);
+        $this->artisan('queue:batches-table')->assertOutputContains('Migrations already exist.')->assertExitCode(1);
     }
 
     public function testOnlyMissingBatchMigrationsAreCreated(): void
@@ -49,7 +49,7 @@ class QueueBatchesTableCommandTest extends TestCase
         $this->app->make('files')->put(database_path('migrations/0001_01_01_000005_create_job_batches_table.php'), '<?php');
 
         $this->artisan(BatchesTableCommand::class)
-            ->expectsOutputToContain('Migration for [job_batches] table already exists.')
+            ->assertOutputContains('Migration for [job_batches] table already exists.')
             ->assertSuccessful();
 
         $this->assertMigrationFileExists('create_job_batch_results_table.php');

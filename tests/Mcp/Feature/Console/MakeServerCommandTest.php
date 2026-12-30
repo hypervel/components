@@ -14,7 +14,7 @@ class MakeServerCommandTest extends TestCase
             'name' => 'TestServer',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Mcp/Servers/TestServer.php'));
     }
@@ -24,7 +24,7 @@ class MakeServerCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--tag' => 'mcp-stubs',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-server.stub'));
     }

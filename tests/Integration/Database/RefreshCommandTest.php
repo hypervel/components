@@ -34,18 +34,18 @@ class RefreshCommandTest extends DatabaseTestCase
     private function migrateRefreshWith(array $options): void
     {
         if ($this->app->make('config')->get('database.default') !== 'testing') {
-            $this->artisan('db:wipe', ['--drop-views' => true]);
+            $this->artisan('db:wipe', ['--drop-views' => true])->assertSuccessful();
         }
 
         $this->beforeApplicationDestroyed(function () use ($options) {
-            $this->artisan('migrate:rollback', $options);
+            $this->artisan('migrate:rollback', $options)->assertSuccessful();
         });
 
-        $this->artisan('migrate:refresh', $options);
+        $this->artisan('migrate:refresh', $options)->assertSuccessful();
         DB::table('members')->insert(['name' => 'foo', 'email' => 'foo@bar', 'password' => 'secret']);
         $this->assertSame(1, DB::table('members')->count());
 
-        $this->artisan('migrate:refresh', $options);
+        $this->artisan('migrate:refresh', $options)->assertSuccessful();
         $this->assertSame(0, DB::table('members')->count());
     }
 }

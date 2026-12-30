@@ -579,8 +579,7 @@ class PermissionIntegrationTest extends TestCase
                 'userModelNamespace' => PermissionTenantUser::class,
                 '--team-id' => '1',
             ]));
-            $this->assertSame(0, Artisan::call('permission:show'));
-            $output = Artisan::output();
+            $output = $this->artisan('permission:show')->assertSuccessful()->output();
             $this->assertStringContainsString('publisher', $output);
             $this->assertStringNotContainsString('second-only', $output);
 

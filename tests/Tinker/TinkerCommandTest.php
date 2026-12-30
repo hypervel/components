@@ -107,7 +107,7 @@ class TinkerCommandTest extends TestCase
     public function testExecuteReturnsRequestedExitCodeWithoutRenderingAnError(): void
     {
         $this->artisan('tinker', ['--execute' => 'exit(3);'])
-            ->doesntExpectOutput()
+            ->assertNoOutput()
             ->assertExitCode(3);
     }
 
@@ -182,9 +182,7 @@ class TinkerCommandTest extends TestCase
         set_error_handler($handler);
 
         try {
-            $this->withoutMockingConsoleOutput();
-
-            $exitCode = $this->artisan('tinker', [
+            $command = $this->artisan('tinker', [
                 'include' => [$invalidInclude, $validInclude],
                 '--execute' => sprintf(
                     "file_put_contents('%s', \$includedValue);",
@@ -204,10 +202,7 @@ class TinkerCommandTest extends TestCase
             restore_error_handler();
         }
 
-        $output = $this->app->make(KernelContract::class)->output();
-
-        $this->assertSame(0, $exitCode);
-        $this->assertStringContainsString('ParseError', $output);
+        $command->assertSuccessful()->assertOutputContains('ParseError');
         $this->assertSame('included', file_get_contents($result));
         $this->assertSame($handler, $observedHandler);
     }

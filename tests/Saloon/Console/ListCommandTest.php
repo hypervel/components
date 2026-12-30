@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Console;
 
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\TestCase;
 
@@ -39,7 +38,7 @@ class ListCommandTest extends TestCase
         config()->set('saloon.integrations_path', $this->integrationsPath);
 
         $this->artisan('saloon:list')
-            ->expectsOutputToContain('Integrations: 0')
+            ->assertOutputContains('Integrations: 0')
             ->assertSuccessful();
     }
 
@@ -119,9 +118,7 @@ class GetListItems
 PHP);
         $files->put($this->integrationsPath . '/GitHub/Responses/GitHubResponse.php', '<?php class GitHubResponse {}');
 
-        $this->assertSame(0, Artisan::call('saloon:list'));
-
-        $output = Artisan::output();
+        $output = $this->artisan('saloon:list')->assertSuccessful()->output();
 
         $this->assertStringContainsString('Integrations: 1', $output);
         $this->assertStringContainsString('GitHub', $output);

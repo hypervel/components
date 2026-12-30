@@ -1,5 +1,3 @@
-name: hypervel-ssh
-
 x-sshd: &sshd
   image: ${COMPOSE_PROJECT_NAME}-server
   pull_policy: never
@@ -42,8 +40,10 @@ services:
         RUN apt-get update && apt-get install -y --no-install-recommends openssh-client rsync && rm -rf /var/lib/apt/lists/*
     working_dir: /app
     volumes:
-      - ../../../..:/app
-      - /app/vendor
+      - ../../../../src:/app/src:ro
+      - ../../../../tests:/app/tests:ro
+      - ../../../../composer.json:/app/composer.json:ro
+      - ../../../../phpunit.xml.dist:/app/phpunit.xml.dist:ro
     environment:
       COMPOSER_ALLOW_SUPERUSER: 1
       COMPOSER_MEMORY_LIMIT: -1
@@ -52,10 +52,12 @@ services:
       REDIS_TEST_DB_MIN: 1
       REDIS_TEST_DB_MAX: 14
       SSH_TEST_HOST: ssh-server-a
-    command:
+    entrypoint:
       - bash
       - -ec
       - |
-        composer install --prefer-dist --no-interaction --optimize-autoloader
-        # Compose provides the test environment. Skip loading the host checkout's .env.
-        exec vendor/bin/paratest --bootstrap tests/Ssh/Fixtures/FilesystemFunctions.php --processes=4 --fail-on-skipped tests/Integration/Ssh
+        if [[ ! -x vendor/bin/paratest ]]; then
+          composer install --prefer-dist --no-interaction --optimize-autoloader
+        fi
+        exec vendor/bin/paratest --processes=4 --fail-on-skipped "$$@" tests/Integration/Ssh
+      - ssh-tests

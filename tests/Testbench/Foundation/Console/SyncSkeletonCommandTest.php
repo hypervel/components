@@ -103,7 +103,7 @@ class SyncSkeletonCommandTest extends TestCase
         $runtimePath->setValue(null, null);
 
         try {
-            $this->artisan('package:sync-skeleton')->assertOk();
+            $this->artisan('package:sync-skeleton')->assertSuccessful();
         } finally {
             $runtimePath->setValue(null, $ownedRuntimePath);
         }
@@ -148,7 +148,7 @@ class SyncSkeletonCommandTest extends TestCase
         $this->assertTrue(Bootstrapper::ownsRuntimePath($this->app->basePath()));
 
         $this->artisan('package:sync-skeleton')
-            ->expectsOutputToContain('The serve command creates the configured links while it runs.')
+            ->assertOutputContains('The serve command creates the configured links while it runs.')
             ->assertFailed();
 
         $this->assertFileDoesNotExist($testbenchCacheFile);
@@ -167,7 +167,7 @@ class SyncSkeletonCommandTest extends TestCase
 
         $this->asRemoteChild(borrowsRuntimeCopy: true, callback: function (): void {
             $this->artisan('package:sync-skeleton')
-                ->expectsOutputToContain('The serve command creates the configured links while it runs.')
+                ->assertOutputContains('The serve command creates the configured links while it runs.')
                 ->assertFailed();
         });
 
@@ -181,7 +181,7 @@ class SyncSkeletonCommandTest extends TestCase
         $this->deletePath($testbenchCacheFile);
 
         $this->asRemoteChild(borrowsRuntimeCopy: false, callback: function (): void {
-            $this->artisan('package:sync-skeleton')->assertOk();
+            $this->artisan('package:sync-skeleton')->assertSuccessful();
         });
 
         $this->assertFileExists($testbenchCacheFile);

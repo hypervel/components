@@ -68,7 +68,7 @@ class SupervisorCommandTest extends IntegrationTestCase
     public function testSupervisorCommandCanStartPausedSupervisors(): void
     {
         $this->app->instance(SupervisorFactory::class, $factory = new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', ['--paused' => true] + static::OPTIONS);
+        $this->artisan('horizon:supervisor', ['--paused' => true] + static::OPTIONS)->assertSuccessful();
 
         $this->assertFalse($factory->supervisor->working);
     }
@@ -78,7 +78,7 @@ class SupervisorCommandTest extends IntegrationTestCase
     {
         $initialPriority = pcntl_getpriority();
         $this->app->instance(SupervisorFactory::class, new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', ['--nice' => 10] + static::OPTIONS);
+        $this->artisan('horizon:supervisor', ['--nice' => 10] + static::OPTIONS)->assertSuccessful();
 
         $this->assertSame($initialPriority + 10, pcntl_getpriority());
     }
@@ -86,7 +86,7 @@ class SupervisorCommandTest extends IntegrationTestCase
     public function testSupervisorCommandPreservesZeroQueue(): void
     {
         $this->app->instance(SupervisorFactory::class, $factory = new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', ['--queue' => '0'] + static::OPTIONS);
+        $this->artisan('horizon:supervisor', ['--queue' => '0'] + static::OPTIONS)->assertSuccessful();
 
         $this->assertSame('0', $factory->supervisor->options->queue);
     }
@@ -94,7 +94,7 @@ class SupervisorCommandTest extends IntegrationTestCase
     public function testSupervisorCommandKeepsFractionalSleepAndRestSeconds(): void
     {
         $this->app->instance(SupervisorFactory::class, $factory = new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', ['--sleep' => '0.5', '--rest' => '0.25'] + static::OPTIONS);
+        $this->artisan('horizon:supervisor', ['--sleep' => '0.5', '--rest' => '0.25'] + static::OPTIONS)->assertSuccessful();
 
         $this->assertSame(0.5, $factory->supervisor->options->sleep);
         $this->assertSame(0.25, $factory->supervisor->options->rest);
@@ -103,7 +103,7 @@ class SupervisorCommandTest extends IntegrationTestCase
     public function testSupervisorCommandDefaultsEmptyQueue(): void
     {
         $this->app->instance(SupervisorFactory::class, $factory = new FakeSupervisorFactory);
-        $this->artisan('horizon:supervisor', ['--queue' => ''] + static::OPTIONS);
+        $this->artisan('horizon:supervisor', ['--queue' => ''] + static::OPTIONS)->assertSuccessful();
 
         $this->assertSame('default', $factory->supervisor->options->queue);
     }
@@ -114,7 +114,7 @@ class SupervisorCommandTest extends IntegrationTestCase
         $options = static::OPTIONS;
         unset($options['--balance']);
 
-        $this->artisan('horizon:supervisor', $options);
+        $this->artisan('horizon:supervisor', $options)->assertSuccessful();
 
         $this->assertSame('off', $factory->supervisor->options->balance);
     }

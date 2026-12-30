@@ -78,7 +78,7 @@ class PackageMetadataTest extends TestCase
         $this->assertArrayNotHasKey('mockery/mockery', $composer['require']);
         $this->assertSame([
             'brianium/paratest' => "Required to run tests in parallel ({$devRequirements['brianium/paratest']}).",
-            'mockery/mockery' => "Required to use mocking and mocked console output in tests ({$devRequirements['mockery/mockery']}).",
+            'mockery/mockery' => "Required to use Mockery test helpers ({$devRequirements['mockery/mockery']}).",
             'phpunit/phpunit' => "Required to use Hypervel's testing assertions and PHPUnit integration ({$devRequirements['phpunit/phpunit']}).",
         ], $composer['suggest']);
 

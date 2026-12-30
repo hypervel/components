@@ -117,9 +117,9 @@ class SyncIndexSettingsCommandTest extends TestCase
             ->with('driver')
             ->returns(null);
         $command->expects('info')
-            ->with('Settings for the [test_posts] index synced successfully.');
+            ->with('Submitted settings for index [test_posts].');
         $command->expects('info')
-            ->with('Settings for the [42] index synced successfully.');
+            ->with('Submitted settings for index [42].');
 
         $result = $command->handle($manager, $config);
 

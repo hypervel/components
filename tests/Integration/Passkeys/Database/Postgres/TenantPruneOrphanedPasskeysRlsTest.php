@@ -99,15 +99,15 @@ class TenantPruneOrphanedPasskeysRlsTest extends TestCase
 
                 // Dry-run counts only the orphan and leaves all passkeys intact.
                 $this->artisan('passkeys:prune-orphans', ['--dry-run' => true])
-                    ->expectsOutputToContain(RlsPasskeyUser::class . ': 1')
-                    ->expectsOutputToContain('Found 1 orphaned passkeys.')
+                    ->assertOutputContains(RlsPasskeyUser::class . ': 1')
+                    ->assertOutputContains('Found 1 orphaned passkeys.')
                     ->assertExitCode(0);
                 $this->assertSame(3, Passkey::query()->count());
 
                 // Real prune removes only the orphan and preserves both live tenants' credentials.
                 $this->artisan('passkeys:prune-orphans')
-                    ->expectsOutputToContain(RlsPasskeyUser::class . ': 1')
-                    ->expectsOutputToContain('Pruned 1 orphaned passkeys.')
+                    ->assertOutputContains(RlsPasskeyUser::class . ': 1')
+                    ->assertOutputContains('Pruned 1 orphaned passkeys.')
                     ->assertExitCode(0);
                 $this->assertFalse($tenancy->isBypassed());
 

@@ -26,10 +26,10 @@ class MigrateWithRealpathTest extends TestCase
             '--realpath' => true,
         ];
 
-        $this->artisan('migrate', $options);
+        $this->artisan('migrate', $options)->assertSuccessful();
 
         $this->beforeApplicationDestroyed(function () use ($options): void {
-            $this->artisan('migrate:rollback', $options);
+            $this->artisan('migrate:rollback', $options)->assertSuccessful();
         });
     }
 

@@ -67,7 +67,7 @@ class TenantModelPruningTest extends TestCase
 
         $this->expectException(TenantContextMissingException::class);
 
-        $this->artisan('model:prune', $parameters);
+        (void) $this->artisan('model:prune', $parameters);
     }
 
     /**
@@ -173,7 +173,7 @@ class TenantModelPruningTest extends TestCase
         if ($model === TenantMassPrunableRecord::class) {
             try {
                 $tenancy->forTenant($archived, function () use ($model): void {
-                    $this->artisan('model:prune', ['--model' => [$model]]);
+                    $this->artisan('model:prune', ['--model' => [$model]])->assertSuccessful();
                 });
                 $this->fail('Archived tenant allowed mass model pruning.');
             } catch (TenantArchivedException) {
@@ -191,7 +191,7 @@ class TenantModelPruningTest extends TestCase
 
             $tenancy->forTenant($archived, function () use ($model): void {
                 $this->artisan('model:prune', ['--model' => [$model]])
-                    ->expectsOutputToContain('No prunable')
+                    ->assertOutputContains('No prunable')
                     ->assertSuccessful();
             });
 

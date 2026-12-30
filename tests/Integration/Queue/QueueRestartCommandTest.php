@@ -13,7 +13,7 @@ class QueueRestartCommandTest extends TestCase
     public function testBroadcastsRestartSignal(): void
     {
         $this->artisan('queue:restart')
-            ->expectsOutputToContain('Broadcasting queue restart signal.')
+            ->assertOutputContains('Broadcasting queue restart signal.')
             ->assertSuccessful();
 
         $this->assertNotNull(Cache::get('hypervel:queue:restart'));
@@ -24,7 +24,7 @@ class QueueRestartCommandTest extends TestCase
         Worker::$restartable = false;
 
         $this->artisan('queue:restart')
-            ->expectsOutputToContain('Queue restarting is currently disabled.')
+            ->assertOutputContains('Queue restarting is currently disabled.')
             ->assertFailed();
 
         $this->assertNull(Cache::get('hypervel:queue:restart'));

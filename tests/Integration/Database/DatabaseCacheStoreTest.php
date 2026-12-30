@@ -39,7 +39,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
 
         $this->artisan('cache:prune-db-expired database secondary')
-            ->expectsOutputToContain('Successfully pruned 1 expired cache entries.')->assertSuccessful();
+            ->assertOutputContains('Successfully pruned 1 expired cache entries.')->assertSuccessful();
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('live')]);
     }

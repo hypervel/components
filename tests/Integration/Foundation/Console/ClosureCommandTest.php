@@ -24,7 +24,7 @@ class ClosureCommandTest extends TestCase
 
     public function testItCanRunClosureCommand(): void
     {
-        $this->artisan('inspire')->expectsOutput('We must ship. - Taylor Otwell');
+        $this->artisan('inspire')->assertLine('We must ship. - Taylor Otwell');
     }
 
     public function testStaticCommandReceivesArguments(): void
@@ -63,6 +63,6 @@ class ClosureCommandTest extends TestCase
 
     public function testClosureCommandReceivesArguments(): void
     {
-        $this->artisan('greet', ['name' => 'Taylor'])->expectsOutput('Hello, Taylor!');
+        $this->artisan('greet', ['name' => 'Taylor'])->assertLine('Hello, Taylor!');
     }
 }

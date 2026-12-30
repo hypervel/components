@@ -101,7 +101,7 @@ return response($content)
     ]);
 ```
 
-You can remove specific headers from an outgoing response using the `withoutHeader` method:
+Use `withoutHeader()` to remove a header. Null lines and empty lists send no value for that header, but the name can remain in the response’s header bag. An empty string sends a header with an empty value.
 
 ```php
 return response($content)->withoutHeader('X-Debug');

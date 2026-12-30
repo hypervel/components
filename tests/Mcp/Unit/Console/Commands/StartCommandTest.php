@@ -47,7 +47,7 @@ class StartCommandTest extends TestCase
         $this->registrar->expects('getLocalServer')->with('invalid')->returns(null);
 
         $this->artisan('mcp:start', ['handle' => 'invalid'])
-            ->expectsOutputToContain('MCP Server with name [invalid] not found. Did you register it using [Mcp::local()]?')
+            ->assertOutputContains('MCP Server with name [invalid] not found. Did you register it using [Mcp::local()]?')
             ->assertExitCode(1);
     }
 
@@ -55,7 +55,7 @@ class StartCommandTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Not enough arguments (missing: "handle")');
-        $this->artisan('mcp:start')->run();
+        (void) $this->artisan('mcp:start');
     }
 
     public function testAcceptsAStringHandle(): void

@@ -10,7 +10,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
 use Hypervel\Scout\EngineManager;
-use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Scout;
 
@@ -58,7 +57,12 @@ class IndexCommand extends Command
 
         $owner = Scout::guardIndexCreation($model, $engine, $name);
 
-        $this->createIndex($engine, $name, $options);
+        try {
+            $engine->createIndex($name, $options);
+            $message = "Requested index [{$name}].";
+        } catch (NotSupportedException) {
+            $message = "Index [{$name}] is created automatically. No settings to apply.";
+        }
 
         if ($engine instanceof UpdatesIndexSettings) {
             $driver = $config->string('scout.driver');
@@ -77,26 +81,13 @@ class IndexCommand extends Command
 
             if ($settings) {
                 $engine->updateIndexSettings($name, $settings);
+                $message = "Submitted settings for index [{$name}].";
             }
         }
 
-        $this->info("Synchronized index [\"{$name}\"] successfully.");
+        $this->info($message);
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Create a search index.
-     *
-     * @param array<string, mixed> $options
-     */
-    protected function createIndex(Engine $engine, string $name, array $options): void
-    {
-        try {
-            $engine->createIndex($name, $options);
-        } catch (NotSupportedException) {
-            // The engine creates indexes implicitly.
-        }
     }
 
     /**

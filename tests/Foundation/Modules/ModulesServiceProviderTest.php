@@ -120,8 +120,8 @@ class ModulesServiceProviderTest extends TestCase
 
     public function testCommandsAndConsoleRoutesAreRegistered(): void
     {
-        $this->artisan('blog:publish')->expectsOutput('Posts published')->assertSuccessful();
-        $this->artisan('blog:hello')->expectsOutput('Hello from the blog module')->assertSuccessful();
+        $this->artisan('blog:publish')->assertLine('Posts published')->assertSuccessful();
+        $this->artisan('blog:hello')->assertLine('Hello from the blog module')->assertSuccessful();
 
         $this->assertCount(1, array_filter(
             $this->app->make(Schedule::class)->events(),

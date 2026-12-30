@@ -32,7 +32,7 @@ class MakeAgentCommandTest extends TestCase
             'name' => 'TestAgent',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Ai/Agents/TestAgent.php'));
     }
@@ -44,7 +44,7 @@ class MakeAgentCommandTest extends TestCase
             '--structured' => true,
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Ai/Agents/StructuredAgent.php'));
     }
@@ -54,7 +54,7 @@ class MakeAgentCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--tag' => 'ai-stubs',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/agent.stub'));
         $this->assertFileExists(base_path('stubs/structured-agent.stub'));

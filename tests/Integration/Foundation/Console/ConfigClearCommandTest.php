@@ -30,7 +30,7 @@ class ConfigClearCommandTest extends TestCase
         file_put_contents($path, '<?php return [];');
 
         $this->artisan('config:clear')
-            ->expectsOutputToContain('Configuration cache cleared successfully.')
+            ->assertOutputContains('Configuration cache cleared successfully.')
             ->assertSuccessful();
 
         $this->assertFileDoesNotExist($path);
@@ -47,7 +47,7 @@ class ConfigClearCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to delete the configuration cache file [{$path}].");
 
-        $this->artisan('config:clear');
+        (void) $this->artisan('config:clear');
     }
 
     public function testConfigClearCommandSucceedsWhenCacheDisappearsConcurrently(): void
@@ -59,7 +59,7 @@ class ConfigClearCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('config:clear')
-            ->expectsOutputToContain('Configuration cache cleared successfully.')
+            ->assertOutputContains('Configuration cache cleared successfully.')
             ->assertSuccessful();
     }
 }

@@ -36,7 +36,7 @@ For before/after comparisons, use independently installed worktrees with the sam
 | `filesystem-client`, `filesystem-driver` | Real S3 SDK read, or a custom whole-driver pool whose reads use HTTPS. The latter does not measure native FTP/SFTP. |
 | `socialite`, `slack`, `sqs` | Default Socialite client, default Slack webhook, or real SQS SDK publication through a queue proxy against local HTTPS. |
 | `grpc`, `grpc-retry` | Native HTTP/2 unary call, or retry after querying between call creation and consumption; requires `--grpc`. |
-| `scout-algolia`, `scout-meilisearch`, `scout-typesense` | Requests through the actual Guzzle clients configured by Scout, extracted from each SDK. Measures transport wiring and reuse, not provider serialization or indexing. |
+| `scout-meilisearch`, `scout-typesense` | Requests through the actual Guzzle clients configured by Scout, extracted from each SDK. Measures transport wiring and reuse, not provider serialization or indexing. |
 | `pusher-release`, `ably-release`, `mercure-release` | Actual framework dispatch with a controlled 20 ms transport wait. These isolate database release; they do not measure provider/network throughput or connection reuse. |
 | `scout-join` | Actual import runner joining two 20 ms tasks after the parent queries. Measures the parent join boundary, not full indexing or vector generation. |
 

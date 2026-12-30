@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
-use Algolia\AlgoliaSearch\Algolia;
-use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
-use Algolia\AlgoliaSearch\Http\HttpClientInterface;
-use Algolia\AlgoliaSearch\Http\Psr7\Response;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Foundation\Testing\Concerns\InteractsWithAlgolia;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithMeilisearch;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithServer;
@@ -20,13 +15,13 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Meilisearch\Client as MeilisearchClient;
+use Meilisearch\Contracts\IndexesQuery;
 use Meilisearch\Contracts\IndexesResults;
+use Meilisearch\Contracts\TasksQuery;
 use Meilisearch\Contracts\TasksResults;
 use Meilisearch\Endpoints\Indexes;
 use Meilisearch\Exceptions\TimeOutException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
-use Throwable;
 
 use function array_key_exists;
 use function getenv;
@@ -46,10 +41,7 @@ class ExternalServiceOptInTest extends TestCase
         'REDIS_CLUSTER_HOSTS_AND_PORTS',
         'MEILISEARCH_HOST',
         'TYPESENSE_HOST',
-        'ALGOLIA_APP_ID',
-        'ALGOLIA_SECRET',
         'TEST_SERVER_HOST',
-        'TEST_TOKEN',
     ];
 
     /**
@@ -131,44 +123,27 @@ class ExternalServiceOptInTest extends TestCase
         }
     }
 
-    public function testMeilisearchAssignsSequentialPrefixBeforeInitializingClient(): void
+    public function testMeilisearchAssignsDistinctPrefixesInTheSameProcess(): void
     {
         $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', null);
 
-        $harness = new MeilisearchOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Meilisearch client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_', $harness->prefixAtClientInitialization);
+        $first = new MeilisearchOptInHarness;
+        $second = new MeilisearchOptInHarness;
+        foreach ([$first, $second] as $harness) {
+            try {
+                $harness->runSetUp();
+                $this->fail('Meilisearch client initialization was skipped.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Meilisearch client initialization stopped.', $exception->getMessage());
+            }
+            $this->assertMatchesRegularExpression('/^test_\d+_[a-f0-9]{16}_$/', $harness->prefixAtClientInitialization);
         }
-    }
-
-    public function testMeilisearchAssignsParallelPrefixBeforeInitializingClient(): void
-    {
-        $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
-
-        $harness = new MeilisearchOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Meilisearch client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_4_', $harness->prefixAtClientInitialization);
-        }
+        $this->assertNotSame($first->prefixAtClientInitialization, $second->prefixAtClientInitialization);
     }
 
     public function testMeilisearchPreservesExplicitPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('MEILISEARCH_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
 
         $harness = new MeilisearchOptInHarness;
         $harness->usePrefix('custom_');
@@ -186,7 +161,15 @@ class ExternalServiceOptInTest extends TestCase
     public function testMeilisearchWaitAcceptsSuccessfulTasks(): void
     {
         $client = Double::for(MeilisearchClient::class)->strict();
+        $query = (new TasksQuery)->setStatuses(['enqueued', 'processing'])->setReverse(true);
         $client->expects('getTasks')
+            ->with($query)
+            ->returns(new TasksResults([
+                'results' => [['uid' => 12, 'indexUid' => 'other_users', 'status' => 'processing']],
+                'next' => 17,
+            ]));
+        $client->expects('getTasks')
+            ->with((clone $query)->setFrom(17))
             ->returns(new TasksResults([
                 'results' => [['uid' => 17, 'indexUid' => 'test_users', 'status' => 'enqueued']],
             ]));
@@ -265,14 +248,24 @@ class ExternalServiceOptInTest extends TestCase
     {
         $index = Double::for(Indexes::class)->strict();
         $index->allows('getUid')->returns('test_users');
+        $other = Double::for(Indexes::class)->strict();
+        $other->allows('getUid')->returns('other_users');
 
         $client = Double::for(MeilisearchClient::class)->strict();
         $client->expects('getIndexes')
             ->returns(new IndexesResults([
-                'results' => [$index],
+                'results' => [$other],
                 'offset' => 0,
-                'limit' => 20,
-                'total' => 1,
+                'limit' => 1,
+                'total' => 2,
+            ]));
+        $client->expects('getIndexes')
+            ->with((new IndexesQuery)->setOffset(1)->setLimit(1000))
+            ->returns(new IndexesResults([
+                'results' => [$index],
+                'offset' => 1,
+                'limit' => 1,
+                'total' => 2,
             ]));
         $client->expects('deleteIndex')
             ->with('test_users')
@@ -338,10 +331,9 @@ class ExternalServiceOptInTest extends TestCase
         }
     }
 
-    public function testTypesenseAssignsSequentialPrefixBeforeInitializingClient(): void
+    public function testTypesenseAssignsAPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', null);
 
         $harness = new TypesenseOptInHarness;
 
@@ -351,31 +343,13 @@ class ExternalServiceOptInTest extends TestCase
         try {
             $harness->runSetUp();
         } finally {
-            $this->assertSame('test_', $harness->prefixAtClientInitialization);
-        }
-    }
-
-    public function testTypesenseAssignsParallelPrefixBeforeInitializingClient(): void
-    {
-        $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
-
-        $harness = new TypesenseOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Typesense client initialization stopped.');
-
-        try {
-            $harness->runSetUp();
-        } finally {
-            $this->assertSame('test_4_', $harness->prefixAtClientInitialization);
+            $this->assertMatchesRegularExpression('/^test_\d+_[a-f0-9]{16}_$/', $harness->prefixAtClientInitialization);
         }
     }
 
     public function testTypesensePreservesExplicitPrefixBeforeInitializingClient(): void
     {
         $this->setExternalServiceEnvironmentValue('TYPESENSE_HOST', '127.0.0.1');
-        $this->setExternalServiceEnvironmentValue('TEST_TOKEN', '4');
 
         $harness = new TypesenseOptInHarness;
         $harness->usePrefix('custom_');
@@ -387,228 +361,6 @@ class ExternalServiceOptInTest extends TestCase
             $harness->runSetUp();
         } finally {
             $this->assertSame('custom_', $harness->prefixAtClientInitialization);
-        }
-    }
-
-    public function testAlgoliaSkipsWhenCredentialsAreNotConfigured(): void
-    {
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_APP_ID', null);
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_SECRET', null);
-
-        $harness = new AlgoliaOptInHarness;
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('Algolia credentials unavailable. Set ALGOLIA_APP_ID & ALGOLIA_SECRET to enable');
-
-        $harness->runSetUp();
-    }
-
-    public function testAlgoliaAssignsADefaultPrefixAndRestoresTheExactHttpClient(): void
-    {
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_APP_ID', 'application-id');
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_SECRET', 'secret');
-
-        $testToken = (string) env('TEST_TOKEN', '');
-        $expectedPrefix = $testToken === '' ? 'test_' : "test_{$testToken}_";
-
-        $originalClient = Algolia::getHttpClient();
-        $previousClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient->expects('sendRequest')->times(3)->returns(
-            new Response(200, ['content-type' => 'application/json'], '{"items":[]}')
-        );
-
-        Algolia::setHttpClient($previousClient);
-
-        try {
-            $harness = new AlgoliaOptInHarness;
-            $harness->useHttpClient($testClient);
-            $harness->runSetUp();
-
-            $this->assertSame($expectedPrefix, $harness->prefix());
-            $this->assertSame($testClient, Algolia::getHttpClient());
-
-            $harness->runTearDown();
-
-            $this->assertSame($previousClient, Algolia::getHttpClient());
-            $this->assertTrue($harness->hasClearedState());
-        } finally {
-            Algolia::setHttpClient($originalClient);
-        }
-    }
-
-    public function testAlgoliaPreservesAnExplicitPrefix(): void
-    {
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_APP_ID', 'application-id');
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_SECRET', 'secret');
-
-        $originalClient = Algolia::getHttpClient();
-        $testClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient->expects('sendRequest')->times(3)->returns(
-            new Response(200, ['content-type' => 'application/json'], '{"items":[]}')
-        );
-
-        try {
-            $harness = new AlgoliaOptInHarness;
-            $harness->usePrefix('custom_');
-            $harness->useHttpClient($testClient);
-            $harness->runSetUp();
-
-            $this->assertSame('custom_', $harness->prefix());
-
-            $harness->runTearDown();
-        } finally {
-            Algolia::setHttpClient($originalClient);
-        }
-    }
-
-    public function testAlgoliaCleanupWaitsForExactDeletionTasks(): void
-    {
-        $client = Double::for(AlgoliaSearchClient::class)->strict();
-        $client->expects('listIndices')
-            ->returns(['items' => [
-                ['name' => 'test_users'],
-                ['name' => 'production_users'],
-            ]]);
-        $client->expects('deleteIndex')
-            ->with('test_users')
-            ->returns(['taskID' => 31]);
-        $client->expects('waitForTask')
-            ->with('test_users', 31)
-            ->returns(['status' => 'published']);
-
-        $harness = new AlgoliaOptInHarness;
-        $harness->usePrefix('test_');
-        $harness->useClient($client);
-        $harness->runCleanup();
-    }
-
-    #[DataProvider('incompleteAlgoliaDeletionTasks')]
-    public function testAlgoliaCleanupRejectsIncompleteDeletionTasks(?array $task): void
-    {
-        $client = Double::for(AlgoliaSearchClient::class)->strict();
-        $client->expects('listIndices')
-            ->returns(['items' => [['name' => 'test_users']]]);
-        $client->expects('deleteIndex')
-            ->with('test_users')
-            ->returns(['taskID' => 31]);
-        $client->expects('waitForTask')
-            ->with('test_users', 31)
-            ->returns($task);
-
-        $harness = new AlgoliaOptInHarness;
-        $harness->usePrefix('test_');
-        $harness->useClient($client);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Algolia index deletion task [31] for [test_users] did not complete.');
-
-        $harness->runCleanup();
-    }
-
-    /**
-     * Provide incomplete Algolia index-deletion tasks.
-     *
-     * @return array<string, array{null|array{status: string}}>
-     */
-    public static function incompleteAlgoliaDeletionTasks(): array
-    {
-        return [
-            'swallowed polling failure' => [null],
-            'non-published task' => [['status' => 'processing']],
-        ];
-    }
-
-    public function testAlgoliaCleanupWaitsForRemainingTasksBeforeRejectingAnIncompleteResult(): void
-    {
-        $client = Double::for(AlgoliaSearchClient::class)->strict();
-        $client->expects('listIndices')
-            ->returns(['items' => [
-                ['name' => 'test_users'],
-                ['name' => 'test_orders'],
-            ]]);
-        $client->expects('deleteIndex')
-            ->with('test_users')
-            ->returns(['taskID' => 31]);
-        $client->expects('deleteIndex')
-            ->with('test_orders')
-            ->returns(['taskID' => 32]);
-        $client->expects('waitForTask')
-            ->with('test_users', 31)
-            ->returns(null);
-        $client->expects('waitForTask')
-            ->with('test_orders', 32)
-            ->returns(['status' => 'published']);
-
-        $harness = new AlgoliaOptInHarness;
-        $harness->usePrefix('test_');
-        $harness->useClient($client);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Algolia index deletion task [31] for [test_users] did not complete.');
-
-        $harness->runCleanup();
-    }
-
-    public function testAlgoliaCleanupPropagatesDeletionTaskFailures(): void
-    {
-        $failure = new RuntimeException('Index deletion failed.');
-        $client = Double::for(AlgoliaSearchClient::class)->strict();
-        $client->expects('listIndices')
-            ->returns(['items' => [
-                ['name' => 'test_users'],
-                ['name' => 'test_orders'],
-            ]]);
-        $client->expects('deleteIndex')
-            ->with('test_users')
-            ->returns(['taskID' => 31]);
-        $client->expects('deleteIndex')
-            ->with('test_orders')
-            ->returns(['taskID' => 32]);
-        $client->expects('waitForTask')
-            ->with('test_users', 31)
-            ->throws($failure);
-        $client->expects('waitForTask')->never()
-            ->with('test_orders', 32);
-
-        $harness = new AlgoliaOptInHarness;
-        $harness->usePrefix('test_');
-        $harness->useClient($client);
-
-        $this->expectExceptionObject($failure);
-
-        $harness->runCleanup();
-    }
-
-    public function testAlgoliaRestoresTheExactHttpClientWhenSetupFails(): void
-    {
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_APP_ID', 'application-id');
-        $this->setExternalServiceEnvironmentValue('ALGOLIA_SECRET', 'secret');
-
-        $originalClient = Algolia::getHttpClient();
-        $previousClient = Double::for(HttpClientInterface::class)->strict();
-        $failure = new RuntimeException('Algolia probe failed');
-        $testClient = Double::for(HttpClientInterface::class)->strict();
-        $testClient->allows('sendRequest')->throws($failure);
-
-        Algolia::setHttpClient($previousClient);
-
-        try {
-            $harness = new AlgoliaOptInHarness;
-            $harness->useHttpClient($testClient);
-            $caught = null;
-
-            try {
-                $harness->runSetUp();
-            } catch (Throwable $throwable) {
-                $caught = $throwable;
-            }
-
-            $this->assertNotNull($caught);
-            $this->assertSame($previousClient, Algolia::getHttpClient());
-            $this->assertTrue($harness->hasClearedState());
-        } finally {
-            Algolia::setHttpClient($originalClient);
         }
     }
 
@@ -878,93 +630,6 @@ class TypesenseOptInHarness
     public function prefix(): string
     {
         return $this->typesenseTestPrefix;
-    }
-
-    /**
-     * Override skip handling so skip behavior can be asserted.
-     */
-    protected function markTestSkipped(string $message = ''): never
-    {
-        throw new RuntimeException($message);
-    }
-}
-
-class AlgoliaOptInHarness
-{
-    use InteractsWithAlgolia;
-
-    protected ?HttpClientInterface $httpClient = null;
-
-    /**
-     * Run Algolia setup.
-     */
-    public function runSetUp(): void
-    {
-        $this->setUpInteractsWithAlgolia();
-    }
-
-    /**
-     * Run Algolia teardown.
-     */
-    public function runTearDown(): void
-    {
-        $this->tearDownInteractsWithAlgolia();
-    }
-
-    /**
-     * Use the given Algolia client.
-     */
-    public function useClient(AlgoliaSearchClient $client): void
-    {
-        $this->algolia = $client;
-    }
-
-    /**
-     * Clean up Algolia indexes.
-     */
-    public function runCleanup(): void
-    {
-        $this->cleanupAlgoliaIndices();
-    }
-
-    /**
-     * Use the given Algolia HTTP client.
-     */
-    public function useHttpClient(HttpClientInterface $httpClient): void
-    {
-        $this->httpClient = $httpClient;
-    }
-
-    /**
-     * Use the given index prefix.
-     */
-    public function usePrefix(string $prefix): void
-    {
-        $this->algoliaTestPrefix = $prefix;
-    }
-
-    /**
-     * Get the current index prefix.
-     */
-    public function prefix(): string
-    {
-        return $this->algoliaTestPrefix;
-    }
-
-    /**
-     * Determine if all Algolia lifecycle state has been cleared.
-     */
-    public function hasClearedState(): bool
-    {
-        return $this->algolia === null && $this->previousAlgoliaHttpClient === null;
-    }
-
-    /**
-     * Create the Algolia HTTP client.
-     */
-    protected function createAlgoliaHttpClient(): HttpClientInterface
-    {
-        return $this->httpClient ?? throw new RuntimeException('No Algolia HTTP client configured.');
     }
 
     /**

@@ -10,7 +10,6 @@ use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Support\Responsable;
 use Hypervel\Cookie\CookieValuePrefix;
-use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Foundation\Http\Middleware\Concerns\ExcludesPaths;
 use Hypervel\Http\Exceptions\OriginMismatchException;
 use Hypervel\Http\Request;
@@ -164,7 +163,7 @@ class PreventRequestForgery
 
         if (! $token && $header = $request->header('X-XSRF-TOKEN')) {
             try {
-                $token = CookieValuePrefix::remove($this->encrypter->decrypt($header, static::serialized()));
+                $token = CookieValuePrefix::remove($this->encrypter->decryptString($header));
             } catch (DecryptException) {
                 $token = '';
             }
@@ -272,14 +271,6 @@ class PreventRequestForgery
     public function getExcludedPaths(): array
     {
         return array_merge($this->except, static::$neverVerify);
-    }
-
-    /**
-     * Determine if the cookie contents should be serialized.
-     */
-    public static function serialized(): bool
-    {
-        return EncryptCookies::serialized('XSRF-TOKEN');
     }
 
     /**

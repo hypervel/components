@@ -51,7 +51,7 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
 
         // Hypervel only dispatches `CommandStarting` outside of unit tests
         $this->startCommand('schedule:run');
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->assertSentryCheckInCount(2);
 
@@ -395,7 +395,7 @@ class ConsoleSchedulingMonitorAllTasksTest extends TestCase
         })->name('every-minute')->everyMinute();
 
         $this->startCommand('schedule:run');
-        $this->artisan('schedule:run', ['--once' => true]);
+        $this->artisan('schedule:run', ['--once' => true])->assertSuccessful();
 
         $this->assertSentryCheckInCount(0);
     }

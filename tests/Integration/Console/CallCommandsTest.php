@@ -49,9 +49,7 @@ class CallCommandsTest extends TestCase
 
     public function testClassCommandCallsUseFreshInstances(): void
     {
-        $this->assertSame(Command::SUCCESS, Artisan::call('test:caller-by-class-twice'));
-
-        $output = Artisan::output();
+        $output = $this->artisan('test:caller-by-class-twice')->assertSuccessful()->output();
         $this->assertSame(2, substr_count($output, 'child run count: 1'));
         $this->assertStringNotContainsString('child run count: 2', $output);
     }

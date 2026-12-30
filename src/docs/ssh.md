@@ -660,7 +660,7 @@ The local fake cannot reproduce an interrupted remote directory listing caused b
 <a name="integration-tests"></a>
 ### Integration Tests
 
-The [SSH integration fixture](https://github.com/hypervel/components/tree/0.4/tests/Integration/Ssh/Fixtures) runs the full suite in Docker with three OpenSSH servers and Redis. Its README also explains how to run PHPUnit from the host or use a custom SSH test server.
+Run `bin/run-ssh-tests.sh` from the Components repository root to test with three isolated OpenSSH servers and Redis in Docker. See `tests/Integration/Ssh/Fixtures/README.md` for host and custom server setup.
 
 <a name="benchmarks-and-soak-testing"></a>
 ## Benchmarks and Soak Testing

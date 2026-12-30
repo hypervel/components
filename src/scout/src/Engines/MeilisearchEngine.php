@@ -10,6 +10,7 @@ use Hypervel\Ai\Embeddings;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\DeletesByFilter;
@@ -18,6 +19,7 @@ use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Contracts\UpdatesIndexSettings;
+use Hypervel\Scout\Engines\Concerns\CompilesSearchFilters;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
 use Hypervel\Scout\ScopedSearchKey;
@@ -25,12 +27,16 @@ use Hypervel\Scout\Scout;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
+use Hypervel\Support\Sleep;
 use InvalidArgumentException;
 use Meilisearch\Client as MeilisearchClient;
 use Meilisearch\Contracts\IndexesQuery;
 use Meilisearch\Exceptions\ApiException;
+use Meilisearch\Exceptions\TimeOutException;
 use Meilisearch\Search\SearchResult;
 use SensitiveParameter;
+use Stringable;
+use Swoole\Coroutine\CanceledException;
 
 use function addcslashes;
 use function array_chunk;
@@ -47,15 +53,22 @@ use function call_user_func;
 use function class_exists;
 use function count;
 use function filter_var;
+use function hrtime;
+use function implode;
 use function in_array;
+use function intdiv;
 use function is_array;
 use function is_bool;
-use function is_numeric;
+use function is_float;
+use function is_int;
 use function is_string;
 use function key;
 use function method_exists;
+use function min;
 use function sprintf;
 use function str_starts_with;
+use function swoole_clear_error;
+use function swoole_last_error;
 use function trim;
 
 /**
@@ -65,15 +78,11 @@ use function trim;
  */
 class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch, UpdatesIndexSettings
 {
-    /**
-     * The maximum time to wait for a filtered deletion task.
-     */
-    protected const int FILTER_DELETE_TIMEOUT_IN_MS = 500_000;
+    use CompilesSearchFilters;
 
-    /**
-     * The interval between filtered deletion task checks.
-     */
-    protected const int FILTER_DELETE_INTERVAL_IN_MS = 5_000;
+    protected const int TASK_TIMEOUT_IN_MS = 500_000;
+
+    private const int INITIAL_POLL_DELAY_US = 100_000;
 
     /**
      * Create a new MeilisearchEngine instance.
@@ -230,10 +239,17 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     public function search(Builder $builder): mixed
     {
-        return $this->performSearch($builder, array_merge(array_filter([
-            'hitsPerPage' => $builder->limit,
-            'sort' => $this->buildSortFromOrderByClauses($builder),
-        ]), $this->semanticSearchParameters($builder)));
+        $parameters = [];
+        if ($builder->limit !== null) {
+            $parameters['hitsPerPage'] = $builder->limit;
+        }
+
+        $sort = $this->buildSortFromOrderByClauses($builder);
+        if ($sort !== []) {
+            $parameters['sort'] = $sort;
+        }
+
+        return $this->performSearch($builder, $parameters + $this->semanticSearchParameters($builder));
     }
 
     /**
@@ -347,58 +363,39 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
      */
     protected function filters(Builder $builder): string
     {
-        $filters = collect($builder->wheres)
-            ->map(function (array $where): string {
-                $field = $where['field'];
-                $operator = $where['operator'];
-                $value = $where['value'];
+        $filters = [];
 
-                if ($value instanceof BackedEnum) {
-                    $value = $value->value;
-                }
+        foreach ($builder->wheres as ['field' => $field, 'operator' => $operator, 'value' => $value]) {
+            $this->validateFieldName($field);
+            $filters[] = $value === null
+                ? $field . ($operator === '!=' ? ' IS NOT NULL' : ' IS NULL')
+                : $field . $operator . $this->formatFilterValue($value);
+        }
 
-                if (is_bool($value)) {
-                    return sprintf('%s%s%s', $field, $operator, $value ? 'true' : 'false');
-                }
-
-                if ($value === null) {
-                    return sprintf('%s %s', $field, $operator === '!=' ? 'IS NOT NULL' : 'IS NULL');
-                }
-
-                return is_numeric($value)
-                    ? sprintf('%s%s%s', $field, $operator, $value)
-                    : sprintf('%s%s"%s"', $field, $operator, addcslashes((string) $value, '"\\'));
-            });
-
-        $whereInOperators = [
-            'whereIns' => 'IN',
-            'whereNotIns' => 'NOT IN',
-        ];
-
-        foreach ($whereInOperators as $property => $operator) {
-            foreach ($builder->{$property} as $key => $values) {
-                $filters->push(sprintf(
-                    '%s %s [%s]',
-                    $key,
-                    $operator,
-                    collect($values)->map(function (mixed $value): string {
-                        if ($value instanceof BackedEnum) {
-                            $value = $value->value;
-                        }
-
-                        if (is_bool($value)) {
-                            return $value ? 'true' : 'false';
-                        }
-
-                        return filter_var($value, FILTER_VALIDATE_INT) !== false
-                            ? (string) $value
-                            : sprintf('"%s"', addcslashes((string) $value, '"\\'));
-                    })->implode(', ')
-                ));
+        foreach (['IN' => $builder->whereIns, 'NOT IN' => $builder->whereNotIns] as $operator => $clauses) {
+            foreach ($clauses as ['field' => $field, 'values' => $values]) {
+                $this->validateFieldName($field);
+                $filters[] = $field . ' ' . $operator . ' [' . implode(', ', array_map($this->formatFilterValue(...), $values)) . ']';
             }
         }
 
-        return $filters->values()->implode(' AND ');
+        return implode(' AND ', $filters);
+    }
+
+    protected function formatFilterValue(mixed $value): string
+    {
+        if ($value instanceof BackedEnum) {
+            $value = $value->value;
+        }
+
+        // Meilisearch requires quotes around a plus sign, including in an exponent.
+        return match (true) {
+            is_int($value) => (string) $value,
+            is_bool($value) => $value ? 'true' : 'false',
+            is_float($value) => '"' . $this->formatFilterFloat($value) . '"',
+            is_string($value), $value instanceof Stringable => '"' . addcslashes((string) $value, '"\\') . '"',
+            default => throw new InvalidArgumentException('Meilisearch filter values must be scalars, backed enums or stringable objects.'),
+        };
     }
 
     /**
@@ -426,19 +423,6 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     }
 
     /**
-     * Get the sort array for the query.
-     *
-     * @param Builder<*> $builder
-     * @return array<string>
-     */
-    protected function buildSortFromOrderByClauses(Builder $builder): array
-    {
-        return collect($builder->orders)
-            ->map(fn (array $order) => $order['column'] . ':' . $order['direction'])
-            ->all();
-    }
-
-    /**
      * Pluck and return the primary keys of the given results.
      */
     public function mapIds(mixed $results): Collection
@@ -455,6 +439,8 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
 
     /**
      * Pluck the given results with the given primary key name.
+     *
+     * @return Collection<int, mixed>
      */
     public function mapIdsFrom(mixed $results, string $key): Collection
     {
@@ -562,14 +548,18 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
     }
 
     /**
-     * Flush all of the model's records from the engine.
+     * Only imports wait for the clear. Importing after a failed clear would leave stale documents.
      */
     public function flush(Model $model): void
     {
         /** @var Model&SearchableInterface $model */
         $index = $this->meilisearch->index($model->indexableAs());
 
-        $index->deleteAllDocuments();
+        $task = $index->deleteAllDocuments();
+
+        if (Scout::isImporting()) {
+            $this->waitForDeletion($task['taskUid'], 'index clear');
+        }
     }
 
     /**
@@ -594,25 +584,47 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
                 $index = $this->meilisearch->index($indexName);
                 $task = $index->deleteDocuments(['filter' => $filter]);
 
-                // Bulk purges favor bounded service load over the SDK's interactive polling cadence.
-                $result = $this->meilisearch->waitForTask(
-                    $task['taskUid'],
-                    self::FILTER_DELETE_TIMEOUT_IN_MS,
-                    self::FILTER_DELETE_INTERVAL_IN_MS,
-                );
-
-                if (($result['status'] ?? null) === 'failed'
-                    && ($result['error']['code'] ?? null) === 'index_not_found') {
-                    // Meilisearch reports an already-absent index through its asynchronous task.
-                    return;
-                }
-
-                if (($result['status'] ?? null) !== 'succeeded') {
-                    throw new ScoutException('Meilisearch filter deletion did not complete successfully.');
-                }
+                $this->waitForDeletion($task['taskUid'], 'filter deletion');
             },
             index: $indexName,
         );
+    }
+
+    protected function waitForDeletion(int $taskId, string $operation): void
+    {
+        $deadline = hrtime(true) + static::TASK_TIMEOUT_IN_MS * 1_000_000;
+        $delay = self::INITIAL_POLL_DELAY_US;
+
+        while (hrtime(true) < $deadline) {
+            $task = $this->meilisearch->getTask($taskId);
+            $status = $task['status'] ?? 'unknown';
+            $error = $task['error']['code'] ?? null;
+
+            if ($status === 'succeeded' || ($status === 'failed' && $error === 'index_not_found')) {
+                return;
+            }
+
+            if ($status !== 'enqueued' && $status !== 'processing') {
+                $detail = $error === null ? '' : " and error [{$error}]";
+                throw new ScoutException("Meilisearch {$operation} task [{$taskId}] ended with status [{$status}]{$detail}.");
+            }
+
+            // Leave one initial interval for the last poll instead of sleeping until timeout.
+            $remaining = intdiv($deadline - hrtime(true), 1_000) - self::INITIAL_POLL_DELAY_US;
+            if ($remaining <= 0) {
+                break;
+            }
+
+            swoole_clear_error();
+            Sleep::usleep(min($delay, $remaining));
+            if (EngineCoroutine::isCanceled() && swoole_last_error() === SWOOLE_ERROR_CO_CANCELED) {
+                throw new CanceledException('The Meilisearch task wait was canceled.');
+            }
+
+            $delay = min(5_000_000, $delay * 2);
+        }
+
+        throw new TimeOutException("Timed out waiting for Meilisearch {$operation} task [{$taskId}].");
     }
 
     /**
@@ -863,6 +875,7 @@ class MeilisearchEngine extends Engine implements ConfiguresFilterAttributes, De
             );
         }
 
+        $this->validateFieldName($filterField);
         $filter = sprintf('%s = "%s"', $filterField, addcslashes($filterValue, '"\\'));
         $rules = [];
 

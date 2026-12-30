@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\Console;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use Hypervel\Tests\Saloon\TestCase;
@@ -105,7 +106,7 @@ class GeneratorCommandsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('The method [BREW] is not supported.');
 
-        $this->artisan('saloon:request', [
+        (void) $this->artisan('saloon:request', [
             'integration' => 'Coffee',
             'name' => 'BrewCoffee',
             '--method' => 'BREW',
@@ -124,14 +125,16 @@ class GeneratorCommandsTest extends TestCase
         config()->set('saloon.integrations_path', $integrationsPath);
         config()->set('saloon.integrations_namespace', 'Domain\Integrations');
 
-        $this->artisan('saloon:request')
-            ->expectsChoice('What is the related integration?', 'Stripe', ['GitHub', 'Stripe'])
-            ->expectsQuestion('What should the Saloon request be named?', 'CreatePayment')
-            ->expectsChoice(
+        $input = (new ConsoleInput)
+            ->choice('What is the related integration?', 'Stripe', ['GitHub', 'Stripe'])
+            ->answer('What should the Saloon request be named?', 'CreatePayment')
+            ->choice(
                 'What method should the Saloon request send?',
                 'POST',
                 ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE', 'QUERY'],
-            )
+            );
+
+        $this->artisan('saloon:request', input: $input)
             ->assertSuccessful();
 
         $contents = $this->generatedFile($integrationsPath . '/Stripe/Requests/CreatePayment.php');
@@ -217,11 +220,11 @@ class GeneratorCommandsTest extends TestCase
         $this->generatedDirectories[] = base_path('app-other');
 
         try {
-            $this->artisan('saloon:connector', [
+            (void) $this->artisan('saloon:connector', [
                 'integration' => 'Stripe',
                 'name' => 'StripeConnector',
                 '--no-interaction' => true,
-            ])->run();
+            ]);
             $this->fail('The missing integrations namespace was not rejected.');
         } catch (LogicException $exception) {
             $this->assertSame(

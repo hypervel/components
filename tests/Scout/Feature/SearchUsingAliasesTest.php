@@ -62,7 +62,7 @@ class SearchUsingAliasesTest extends TestCase
     }
 
     #[DataProvider('engines')]
-    public function testANegatedWhereClauseOnAManyAliasExcludesAModelWithAnyMatch(string $driver): void
+    public function testEachFilterOnAManyAliasChecksAllRelatedRows(string $driver): void
     {
         config(['scout.driver' => $driver]);
 
@@ -73,7 +73,10 @@ class SearchUsingAliasesTest extends TestCase
         BookmarkWithSearchUsing::create(['chirp_id' => $quiet->id, 'label' => 'saved']);
 
         $this->assertSame([$news->id], ChirpWithAliases::search('')->where('labels', 'news')->get()->modelKeys());
-        $this->assertSame([$quiet->id], ChirpWithAliases::search('')->whereNotIn('labels', ['news'])->get()->modelKeys());
+        $this->assertSame([$news->id], ChirpWithAliases::search('')
+            ->whereIn('labels', ['news'])->whereIn('labels', ['saved'])->get()->modelKeys());
+        $this->assertSame([$quiet->id], ChirpWithAliases::search('')
+            ->whereNotIn('labels', ['news'])->whereNotIn('labels', ['draft'])->get()->modelKeys());
         $this->assertSame([$quiet->id], ChirpWithAliases::search('')->where('labels', '!=', 'news')->get()->modelKeys());
     }
 

@@ -27,7 +27,6 @@ class Recaller
      */
     public function __construct(string $recaller)
     {
-        // Cookie middleware owns serialization; legacy cookie decoding is intentionally omitted.
         $this->recaller = $recaller;
         $this->segments = explode('|', $this->recaller);
     }

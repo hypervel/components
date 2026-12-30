@@ -9,7 +9,6 @@ declare(strict_types=1);
 |
 | This bootstrap file loads the .env file (if present) before PHPUnit runs,
 | allowing local environment configuration for integration tests.
-| The SSH Compose runner loads only the fixture functions below to avoid the host .env.
 |
 */
 

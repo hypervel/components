@@ -395,20 +395,20 @@ class CacheTest extends TestCase
 
         $this->app->instance(PermissionRegistrar::class, $registrar);
 
-        $exitCode = Artisan::call('permission:cache-reset');
+        $result = $this->artisan('permission:cache-reset');
 
-        $this->assertSame(Command::FAILURE, $exitCode);
-        $this->assertStringContainsString('Unable to flush cache.', Artisan::output());
+        $this->assertSame(Command::FAILURE, $result->exitCode());
+        $this->assertStringContainsString('Unable to flush cache.', $result->output());
     }
 
     public function testCacheResetCommandSucceedsWhenCacheKeyIsAbsent(): void
     {
         $this->registrar->forgetCachedPermissions();
 
-        $exitCode = Artisan::call('permission:cache-reset');
-
-        $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertStringContainsString('Permission cache flushed.', Artisan::output());
+        $this->artisan('permission:cache-reset')
+            ->assertSuccessful()
+            ->assertOutputContains('Permission cache flushed.')
+            ->assertOutputMissing('Unable to flush cache.');
     }
 
     public function testAssignmentTokenRotationFailureThrowsImmediatelyAndAfterCommit(): void

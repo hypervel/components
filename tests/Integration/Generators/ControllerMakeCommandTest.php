@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
 class ControllerMakeCommandTest extends TestCase
@@ -89,8 +90,9 @@ class ControllerMakeCommandTest extends TestCase
 
     public function testItCanGenerateControllerFileWithModelOption(): void
     {
-        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Foo'])
-            ->expectsQuestion('A App\Models\Foo model does not exist. Do you want to generate it?', false)
+        $input = (new ConsoleInput)->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false);
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Foo'], input: $input)
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -108,9 +110,11 @@ class ControllerMakeCommandTest extends TestCase
 
     public function testItCanGenerateControllerFileWithModelAndParentOption(): void
     {
-        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Bar', '--parent' => 'Foo'])
-            ->expectsQuestion('A App\Models\Foo model does not exist. Do you want to generate it?', false)
-            ->expectsQuestion('A App\Models\Bar model does not exist. Do you want to generate it?', false)
+        $input = (new ConsoleInput)
+            ->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false)
+            ->confirm('A App\Models\Bar model does not exist. Do you want to generate it?', false);
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Bar', '--parent' => 'Foo'], input: $input)
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -170,8 +174,9 @@ class ControllerMakeCommandTest extends TestCase
 
     public function testItCanGenerateControllerFileWithApiAndModelOption(): void
     {
-        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Foo', '--api' => true])
-            ->expectsQuestion('A App\Models\Foo model does not exist. Do you want to generate it?', false)
+        $input = (new ConsoleInput)->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false);
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Foo', '--api' => true], input: $input)
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -209,8 +214,7 @@ class ControllerMakeCommandTest extends TestCase
             '--model' => 'Order',
             '--requests' => true,
             '--module' => $module->name,
-        ])
-            ->expectsQuestion('A Modules\Shop\Models\Order model does not exist. Do you want to generate it?', false)
+        ], input: (new ConsoleInput)->confirm('A Modules\Shop\Models\Order model does not exist. Do you want to generate it?', false))
             ->assertExitCode(0);
 
         $controller = file_get_contents($module->sourcePath('Http/Controllers/OrderController.php'));
