@@ -49,6 +49,7 @@ class TestViewTest extends TestCase
     {
         return [
             'empty batch' => [[], static fn (TestView $view): TestView => $view->assertViewHas([])],
+            'batch with separate value' => [['count' => 2], static fn (TestView $view): TestView => $view->assertViewHas(['count'], 2)],
             'missing key' => [[], static fn (TestView $view): TestView => $view->assertViewHas('missing')],
             'missing null' => [[], static fn (TestView $view): TestView => $view->assertViewHas(['missing' => null])],
             'different type' => [['count' => 2], static fn (TestView $view): TestView => $view->assertViewHas('count', '2')],

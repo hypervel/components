@@ -42,6 +42,7 @@ use Throwable;
 
 use function array_any;
 use function array_filter;
+use function array_key_exists;
 use function array_map;
 use function count;
 use function date_default_timezone_get;
@@ -244,6 +245,8 @@ class TestResponse implements ArrayAccess
 
         if ($uri !== null) {
             $this->assertLocationMatches($uri, $location);
+        } elseif (func_num_args() > 0) {
+            PHPUnit::withResponse($this)->fail('Omit the URI to check for any redirect.');
         }
 
         return $this;
@@ -485,8 +488,12 @@ class TestResponse implements ArrayAccess
         $parts = explode(';', $lines[0], 2);
         $assert->assertSame('attachment', strtolower(trim($parts[0])), 'Response does not offer a file download.');
 
-        if ($filename === null) {
+        if (func_num_args() === 0) {
             return $this;
+        }
+
+        if ($filename === null) {
+            $assert->fail('Omit the filename to check for any download.');
         }
 
         $parameters = HeaderUtils::combine(HeaderUtils::split($parts[1] ?? '', ';='));
@@ -1299,8 +1306,12 @@ class TestResponse implements ArrayAccess
 
         $data = $this->original->gatherData();
 
-        if (is_null($key)) {
+        if ($key === null) {
             return $data;
+        }
+
+        if (! array_key_exists($key, $data)) {
+            PHPUnit::withResponse($this)->fail("View has no top-level key [{$key}].");
         }
 
         return $data[$key];
@@ -1490,6 +1501,9 @@ class TestResponse implements ArrayAccess
         $assert = PHPUnit::withResponse($this);
         if ($key === []) {
             $assert->fail('Provide at least one session key.');
+        }
+        if ($compare && is_array($key)) {
+            $assert->fail('Put expected session values in the array as key => value pairs.');
         }
 
         $missing = new stdClass;

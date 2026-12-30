@@ -223,6 +223,14 @@ class TestResponseTest extends TestCase
         $response->assertViewHas(['foo' => 'bar']);
     }
 
+    public function testViewBatchRejectsASeparateValue(): void
+    {
+        $response = $this->makeMockResponse(['render' => '', 'gatherData' => ['foo' => 'bar']]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertViewHas(['foo' => 'bar'], null);
+    }
+
     public function testAssertViewHasWithNullBinding(): void
     {
         $response = $this->makeMockResponse([
@@ -277,14 +285,19 @@ class TestResponseTest extends TestCase
 
     public function testViewData(): void
     {
+        $data = ['foo' => 'bar', 'user' => ['name' => 'Taylor'], 'user.id' => null];
         $response = $this->makeMockResponse([
             'render' => 'hello world',
-            'gatherData' => ['foo' => 'bar', 'baz' => 'qux'],
+            'gatherData' => $data,
         ]);
 
         $this->assertSame('bar', $response->viewData('foo'));
+        $this->assertNull($response->viewData('user.id'));
+        $this->assertSame($data, $response->viewData());
 
-        $this->assertEquals(['foo' => 'bar', 'baz' => 'qux'], $response->viewData());
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('[user.name]');
+        $response->viewData('user.name');
     }
 
     public function testAssertContent(): void
@@ -2804,6 +2817,14 @@ EOT,
         $testResponse->assertDownload();
     }
 
+    public function testDownloadRejectsAnExplicitNullFilename(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 200, ['Content-Disposition' => 'attachment']));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertDownload(null);
+    }
+
     public function testDownloadRequiresOneDisposition(): void
     {
         $response = new Response('', 200, ['Content-Disposition' => ['attachment', 'inline']]);
@@ -3054,6 +3075,14 @@ EOT,
         $response->assertRedirect($uri);
     }
 
+    public function testRedirectRejectsAnExplicitNullDestination(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 302, ['Location' => '/posts']));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertRedirect(null);
+    }
+
     public function testAssertRedirectBack(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
@@ -3228,6 +3257,19 @@ EOT,
 
         $this->expectException(AssertionFailedError::class);
         $response->{$method}([]);
+    }
+
+    #[TestWith(['assertSessionHas'])]
+    #[TestWith(['assertSessionHasInput'])]
+    public function testSessionBatchRejectsASeparateValue(string $method): void
+    {
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('count', 2);
+        $store->put('_old_input', ['count' => 2]);
+        $response = new TestResponseWithSession(new Response, $store);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}(['count' => 2], null);
     }
 
     public function testAssertSessionHasWithValues(): void

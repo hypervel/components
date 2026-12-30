@@ -1110,7 +1110,7 @@ $response->assertDontSeeText($value, $escape = true);
 <a name="assert-download"></a>
 #### assertDownload
 
-Check for an attachment. Pass the original filename to verify it exactly. The decoded UTF-8 `filename*` takes precedence over the ASCII fallback.
+Use `assertDownload()` for any attachment. An explicit filename must be a string and match exactly. The decoded UTF-8 `filename*` takes precedence over the ASCII fallback.
 
 ```php
 $response->assertDownload('résumé 100%.txt');
@@ -1650,7 +1650,7 @@ $response->assertPlainCookie('language', 'en');
 <a name="assert-redirect"></a>
 #### assertRedirect
 
-Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. To inspect it without asserting, `redirectTarget()` returns the header value or `null` if either check fails. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
+Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. Omit it for any redirect. Explicit `null` fails. To inspect it without asserting, `redirectTarget()` returns the header value or `null` if either check fails. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
 
 ```php
 $response->assertRedirect('/dashboard');
@@ -1816,7 +1816,7 @@ $response->assertSimilarJson(array $data);
 
 Omit the value to require presence. Explicit `null` requires a present null. Scalars match strictly. Predicates run only for present keys.
 
-In a nonempty array, list keys to check presence and pair keys with expected values to compare them.
+For several checks, pass one nonempty array as the only argument. List keys to check presence and pair keys with expected values to compare them.
 
 ```php
 $response->assertSessionHas(['status', 'selection' => null]);
@@ -2027,13 +2027,13 @@ $response->assertOnlyInvalid(['name', 'email']);
 <a name="assert-view-has"></a>
 #### assertViewHas
 
-Pass a key or a nonempty array. List keys to require presence and pair keys with expected values or predicates. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
+Pass a key with an optional expectation, or a nonempty array as the only argument. List keys to require presence and pair keys with expected values or predicates. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
 
 ```php
 $response->assertViewHas(['user.name', 'count' => 2]);
 ```
 
-Use `viewData()` for all bindings or `viewData('user')` for one top-level key.
+Use `viewData()` for all bindings or `viewData('user')` for one top-level key. Dots are literal. Missing keys fail the test.
 
 <a name="assert-view-is"></a>
 #### assertViewIs

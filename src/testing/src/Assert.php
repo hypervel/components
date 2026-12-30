@@ -33,6 +33,9 @@ abstract class Assert extends PHPUnit
             if ($key === []) {
                 self::fail('Provide at least one view key.');
             }
+            if ($compare) {
+                self::fail('Put expected view values in the array as key => value pairs.');
+            }
 
             foreach ($key as $name => $expected) {
                 if (is_int($name)) {
@@ -40,7 +43,7 @@ abstract class Assert extends PHPUnit
                         self::fail('List view keys as strings or use key => value for comparisons.');
                     }
 
-                    self::assertViewBindings($data, $expected, $value, $compare);
+                    self::assertViewBindings($data, $expected, null, false);
                 } else {
                     self::assertViewBindings($data, $name, $expected, true);
                 }

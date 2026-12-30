@@ -76,7 +76,6 @@ class AssertableInertia extends AssertableJson
             if ($response->headers->has(Header::INERTIA)) {
                 $page = $response->json();
             } else {
-                $response->assertViewHas('page');
                 $page = Json::decode(Json::encode($response->viewData('page')));
             }
 
