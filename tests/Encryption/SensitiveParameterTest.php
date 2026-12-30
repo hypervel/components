@@ -10,6 +10,7 @@ use Hypervel\Encryption\Commands\KeyGenerateCommand;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Encryption\EncryptionServiceProvider;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\EnvFile;
 use Hypervel\Support\Facades\Crypt;
 use Hypervel\Support\Facades\File;
 use Hypervel\Tests\TestCase;
@@ -73,6 +74,8 @@ class SensitiveParameterTest extends TestCase
             'provider key config' => [EncryptionServiceProvider::class, 'key', 'config'],
             'command set key' => [KeyGenerateCommand::class, 'setKeyInEnvironmentFile', 'key'],
             'command write key' => [KeyGenerateCommand::class, 'writeNewEnvironmentFileWith', 'key'],
+            'command current key' => [KeyGenerateCommand::class, 'writeNewEnvironmentFileWith', 'currentKey'],
+            'environment assignments' => [EnvFile::class, 'write', 'variables'],
             'atomic replacement contents' => [Filesystem::class, 'replace', 'content'],
             'file facade replacement contents' => [File::class, 'replace', 'content'],
             'crypt facade arguments' => [Crypt::class, '__callStatic', 'args'],
