@@ -63,6 +63,8 @@ Finally, run the `sentry:publish` Artisan command. This command publishes the Se
 php artisan sentry:publish --dsn=https://examplePublicKey@o0.ingest.sentry.io/0
 ```
 
+Both `sentry:publish` and `sentry:test` require a valid DSN when you supply `--dsn`. An invalid option stops the command before it writes files or sends an event. `--without-test` skips the test event during publishing and still validates the supplied DSN.
+
 <a name="configuration"></a>
 ### Configuration
 

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Sentry;
 
 use Hypervel\Contracts\Config\Repository;
+use InvalidArgumentException;
+use SensitiveParameter;
+use Sentry\Dsn;
 use Sentry\Options;
 
 use function is_string;
@@ -73,6 +76,20 @@ class SentryConfig
     public function hasDsnSet(): bool
     {
         return self::configHasDsn($this->all());
+    }
+
+    public static function tryParseDsn(#[SensitiveParameter] mixed $value): ?Dsn
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        try {
+            return Dsn::createFromString($value);
+        } catch (InvalidArgumentException) {
+            // The SDK includes the supplied credentials in the exception message.
+            return null;
+        }
     }
 
     /**

@@ -37,6 +37,15 @@ class TestCommandTest extends TestCase
         }
     }
 
+    public function testInvalidExplicitDsnCannotFallBackToTheSdkDefault(): void
+    {
+        $this->artisan('sentry:test', ['--dsn' => 'bad://private@invalid.example/1'])
+            ->expectsOutputToContain('valid DSN')
+            ->doesntExpectOutputToContain('private')
+            ->doesntExpectOutputToContain('Sending test event')
+            ->assertFailed();
+    }
+
     public function testInternalFramesWithoutAnAbsoluteFilePathAreIgnored(): void
     {
         $internalFrame = new Frame(null, Frame::INTERNAL_FRAME_FILENAME, 0, inApp: false);

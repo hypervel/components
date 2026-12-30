@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Console;
 
-use Dotenv\Parser\Parser;
-use Exception;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Filesystem\FileNotFoundException;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Sentry\SentryConfig;
 use Hypervel\Sentry\SentryServiceProvider;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvFile;
 use Hypervel\Support\Str;
-use Sentry\Dsn;
 use Throwable;
 
 use function array_keys;
+use function is_string;
 
 class PublishCommand extends Command
 {
@@ -30,28 +32,33 @@ COMMAND;
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(Filesystem $files): int
     {
-        $arg = [];
-        $env = [];
+        $testArguments = [];
+        $settings = [];
 
         $dsn = $this->option('dsn');
+        if ($this->input->hasParameterOption('--dsn', true) && SentryConfig::tryParseDsn($dsn) === null) {
+            $this->fail('Provide a valid DSN with --dsn.');
+        }
 
-        if (! empty($dsn) || ! $this->isEnvKeySet('SENTRY_HYPERVEL_DSN')) {
-            if (empty($dsn)) {
-                $dsnFromInput = $this->askForDsnInput();
+        $path = $this->hypervel->environmentFilePath();
+        try {
+            $file = new EnvFile($files, $path);
+        } catch (FileNotFoundException) {
+            $file = null;
+        }
 
-                if (empty($dsnFromInput)) {
-                    $this->error('Please provide a valid DSN using the `--dsn` option or setting `SENTRY_HYPERVEL_DSN` in your `.env` file!');
-
-                    return 1;
-                }
-
-                $dsn = $dsnFromInput;
+        if ($dsn === null && ! $file?->hasValue('SENTRY_HYPERVEL_DSN')) {
+            $dsn = $this->askForDsnInput();
+            if ($dsn === '') {
+                $this->fail('Please provide a valid DSN using the `--dsn` option or setting `SENTRY_HYPERVEL_DSN` in your `.env` file!');
             }
+        }
 
-            $env['SENTRY_HYPERVEL_DSN'] = $dsn;
-            $arg['--dsn'] = $dsn;
+        if ($dsn !== null) {
+            $settings['SENTRY_HYPERVEL_DSN'] = $dsn;
+            $testArguments['--dsn'] = $dsn;
         }
 
         $sendDefaultPii = $this->confirm(
@@ -60,9 +67,9 @@ COMMAND;
         );
 
         if ($sendDefaultPii) {
-            $env['SENTRY_SEND_DEFAULT_PII'] = 'true';
-        } elseif ($this->isEnvKeySet('SENTRY_SEND_DEFAULT_PII')) {
-            $env['SENTRY_SEND_DEFAULT_PII'] = 'false';
+            $settings['SENTRY_SEND_DEFAULT_PII'] = 'true';
+        } elseif ($file?->hasValue('SENTRY_SEND_DEFAULT_PII')) {
+            $settings['SENTRY_SEND_DEFAULT_PII'] = 'false';
         }
 
         $testCommandPrompt = 'Do you want to send a test event to Sentry?';
@@ -70,29 +77,24 @@ COMMAND;
         if ($this->confirm('Enable Performance Monitoring?', ! $this->option('without-performance-monitoring'))) {
             $testCommandPrompt = 'Do you want to send a test event & transaction to Sentry?';
 
-            $env['SENTRY_TRACES_SAMPLE_RATE'] = '1.0';
+            $settings['SENTRY_TRACES_SAMPLE_RATE'] = '1.0';
 
-            $arg['--transaction'] = true;
-        } elseif ($this->isEnvKeySet('SENTRY_TRACES_SAMPLE_RATE')) {
-            $env['SENTRY_TRACES_SAMPLE_RATE'] = '0';
+            $testArguments['--transaction'] = true;
+        } elseif ($file?->hasValue('SENTRY_TRACES_SAMPLE_RATE')) {
+            $settings['SENTRY_TRACES_SAMPLE_RATE'] = '0';
         }
 
-        if ($this->confirm($testCommandPrompt, ! $this->option('without-test'))) {
-            $testResult = $this->call('sentry:test', $arg);
-
-            if ($testResult === 1) {
-                return 1;
-            }
+        if ($this->confirm($testCommandPrompt, ! $this->option('without-test'))
+            && $this->call('sentry:test', $testArguments) !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
         $this->info('Publishing Sentry config...');
-        $this->call('vendor:publish', ['--provider' => SentryServiceProvider::class]);
-
-        if (! $this->setEnvValues($env)) {
-            return 1;
+        if ($this->call('vendor:publish', ['--provider' => SentryServiceProvider::class]) !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
-        return 0;
+        return $this->setEnvValues($settings, $path) ? self::SUCCESS : self::FAILURE;
     }
 
     /**
@@ -100,10 +102,8 @@ COMMAND;
      *
      * @param array<string, string> $values
      */
-    private function setEnvValues(array $values): bool
+    private function setEnvValues(array $values, string $envFilePath): bool
     {
-        $envFilePath = app()->environmentFilePath();
-
         try {
             Env::writeVariables($values, $envFilePath, overwrite: true);
         } catch (Throwable $exception) {
@@ -117,29 +117,6 @@ COMMAND;
         }
 
         return true;
-    }
-
-    /**
-     * Determine if the given key has a value in the `.env` file contents.
-     */
-    private function isEnvKeySet(string $envKey, ?string $envFileContents = null): bool
-    {
-        $envFileContents = $envFileContents ?? @file_get_contents(app()->environmentFilePath());
-
-        if ($envFileContents === false) {
-            return false;
-        }
-
-        $value = null;
-
-        // The loader uses the last assignment, and an empty value leaves the option unset.
-        foreach ((new Parser)->parse($envFileContents) as $entry) {
-            if ($entry->getName() === $envKey) {
-                $value = $entry->getValue()->getOrElse(null);
-            }
-        }
-
-        return $value !== null && $value->getChars() !== '';
     }
 
     /**
@@ -157,18 +134,17 @@ COMMAND;
             $this->question('Please paste the DSN here');
 
             $dsn = $this->ask('DSN');
-
-            // In case someone copies it with SENTRY_HYPERVEL_DSN= or SENTRY_DSN=
-            $dsn = Str::after($dsn, '=');
-
-            try {
-                Dsn::createFromString($dsn);
-
-                return $dsn;
-            } catch (Exception) {
-                // Not a valid DSN do it again
-                $this->error('The DSN is not valid, please make sure to paste a valid DSN!');
+            if (! is_string($dsn)) {
+                return '';
             }
+
+            $dsn = Str::chopStart($dsn, ['SENTRY_HYPERVEL_DSN=', 'SENTRY_DSN=']);
+
+            if (SentryConfig::tryParseDsn($dsn) !== null) {
+                return $dsn;
+            }
+
+            $this->error('The DSN is not valid, please make sure to paste a valid DSN!');
         }
     }
 }
