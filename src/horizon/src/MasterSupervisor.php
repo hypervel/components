@@ -133,6 +133,14 @@ class MasterSupervisor implements Pausable, Restartable, Terminable
     }
 
     /**
+     * Schedule termination on the monitor loop.
+     */
+    public function requestTermination(): void
+    {
+        $this->pendingSignals['terminate'] = 'terminate';
+    }
+
+    /**
      * Terminate this master supervisor and all of its supervisors.
      */
     public function terminate(int $status = 0): void
