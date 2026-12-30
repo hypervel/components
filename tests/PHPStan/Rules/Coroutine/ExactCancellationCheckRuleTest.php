@@ -13,7 +13,7 @@ use function dirname;
 /** @extends RuleTestCase<ExactCancellationCheckRule> */
 class ExactCancellationCheckRuleTest extends RuleTestCase
 {
-    private const string MESSAGE = 'Checking instanceof CanceledException misses cancellation carried by another exception. Use Coroutine::causedByCancellation(), or Coroutine::preferCancellation() to choose between failures.';
+    private const string MESSAGE = 'Checking instanceof CanceledException misses cancellation carried by another exception. Use Coroutine::causedByCancellation(), or FailureReporter::preferCancellation() to choose between failures.';
 
     private const string CARRIED_TIP = 'A cleanup or callback failure can carry the cancellation as its previous exception.';
 

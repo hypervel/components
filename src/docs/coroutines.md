@@ -428,7 +428,7 @@ try {
 }
 ```
 
-When collecting failures from several cleanup steps, or ignoring a cleanup failure to keep the original one, use `Coroutine::preferCancellation($kept, $next)`. It keeps the first failure, replacing an ordinary failure when a later one carries this coroutine's cancellation.
+When several cleanup steps must run, use `Hypervel\Support\FailureReporter::preferCancellation($kept, $next)`. It keeps the first failure unless a later one carries this coroutine’s cancellation, and reports the displaced error. Use `Coroutine::preferCancellation()` only where reporting would be unsafe, such as inside the error reporter itself.
 
 Cleanup that does not wait should remain in `finally` as usual. Code that owns child coroutines should use `wait`, `parallel`, or `WaitConcurrent` so Hypervel can cancel active children when their parent is canceled.
 

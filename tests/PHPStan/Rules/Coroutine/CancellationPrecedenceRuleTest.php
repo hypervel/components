@@ -14,7 +14,7 @@ use function sprintf;
 /** @extends RuleTestCase<CancellationPrecedenceRule> */
 class CancellationPrecedenceRuleTest extends RuleTestCase
 {
-    private const string MESSAGE = '%1$s ??= $exception keeps the first failure even when a later one carries this coroutine\'s cancellation. Use %1$s = Coroutine::preferCancellation(%1$s, $exception).';
+    private const string MESSAGE = '%1$s ??= $exception keeps the first failure even when a later one carries this coroutine\'s cancellation. Use %1$s = FailureReporter::preferCancellation(%1$s, $exception).';
 
     protected function getRule(): Rule
     {
