@@ -7,6 +7,7 @@ namespace Hypervel\Prompts;
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
+use Swoole\Coroutine;
 use Throwable;
 
 /**
@@ -101,7 +102,7 @@ class Progress extends Prompt
     {
         $this->capturePreviousNewLines();
 
-        if (function_exists('pcntl_signal')) {
+        if ($this->supportsSignals()) {
             $this->originalAsync = pcntl_async_signals(true);
             pcntl_signal(SIGINT, function () {
                 $this->state = 'cancel';
@@ -192,6 +193,21 @@ class Progress extends Prompt
     public function value(): bool
     {
         return true;
+    }
+
+    /**
+     * Determine if a signal handler can be registered.
+     */
+    protected function supportsSignals(): bool
+    {
+        if (! function_exists('pcntl_signal')) {
+            return false;
+        }
+
+        // Swoole 6.3.1 and later block pcntl_signal() inside coroutines.
+        return ! extension_loaded('swoole')
+            || version_compare((string) phpversion('swoole'), '6.3.1', '<')
+            || Coroutine::getCid() < 0;
     }
 
     /**

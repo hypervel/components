@@ -28,6 +28,7 @@ use Hypervel\Queue\Exceptions\MaxAttemptsExceededException;
 use Hypervel\Queue\Exceptions\TimeoutExceededException;
 use Hypervel\Support\Carbon;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Swoole\Process;
 use Throwable;
 
 class Worker
@@ -774,12 +775,11 @@ class Worker
      */
     protected function listenForSignals(): void
     {
-        pcntl_async_signals(true);
-
-        pcntl_signal(SIGQUIT, fn () => $this->shouldQuit = true);
-        pcntl_signal(SIGTERM, fn () => $this->shouldQuit = true);
-        pcntl_signal(SIGUSR2, fn () => $this->paused = true);
-        pcntl_signal(SIGCONT, fn () => $this->paused = false);
+        // Swoole 6.3.1 and later block pcntl_signal() inside coroutines.
+        Process::signal(SIGQUIT, fn () => $this->shouldQuit = true);
+        Process::signal(SIGTERM, fn () => $this->shouldQuit = true);
+        Process::signal(SIGUSR2, fn () => $this->paused = true);
+        Process::signal(SIGCONT, fn () => $this->paused = false);
     }
 
     /**
