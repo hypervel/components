@@ -368,7 +368,8 @@ class QueueWorkerTest extends TestCase
         } else {
             $this->assertInstanceOf(CanceledException::class, $caught);
         }
-        $this->exceptionHandler->assertNothingReported();
+        $this->exceptionHandler->assertReportedCount(1);
+        $this->exceptionHandler->assertReported(static fn (RuntimeException $reported): bool => $reported === $jobFailure);
         $this->events->received('dispatch')->with(Argument::type(JobReleasedAfterException::class))->never();
         $this->events->received('dispatch')->with(Argument::satisfies(
             static fn (object $event): bool => $event instanceof JobAttempted && $event->canceled && $event->exception === $jobFailure,
@@ -2234,6 +2235,42 @@ class QueueWorkerTest extends TestCase
         } finally {
             Worker::reportUsing(null);
         }
+    }
+
+    public function testCanceledCrashCountDoesNotReportAnUnconfirmedFailure(): void
+    {
+        $job = new WorkerFakeJob;
+        $job->payload = ['countCrashesAsExceptions' => true];
+        $job->maxExceptions = 2;
+        $cancellation = new CanceledException;
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->allows('add')->returns(false);
+        $cache->expects('increment')->throws($cancellation);
+
+        try {
+            $this->getWorker()->setCache($cache)->process('default', $job, $this->workerOptions());
+            $this->fail('Expected counter cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+
+        $this->exceptionHandler->assertNothingReported();
+    }
+
+    public function testFailedReleaseReportsTheJobAndReleaseErrorsOnce(): void
+    {
+        $failure = new RuntimeException('job');
+        $release = new RuntimeException('release');
+        $job = new WorkerFakeJob(static fn () => throw $failure);
+        $job->beforeReleasing(static fn () => throw $release);
+        $reported = [];
+        Worker::reportUsing(static function (Throwable $exception) use (&$reported): void {
+            $reported[] = $exception;
+        });
+
+        $this->getWorker('default', ['queue' => [$job]])->runNextJob('default', 'queue', $this->workerOptions());
+
+        $this->assertSame([$failure, $release], $reported);
     }
 
     #[TestWith([false], 'counter canceled')]

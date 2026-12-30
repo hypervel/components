@@ -1514,6 +1514,14 @@ class Worker
                 try {
                     $this->handleJobException($connectionName, $job, $options, $e);
                 } catch (Throwable $exception) {
+                    if ($exception !== $e) {
+                        try {
+                            $this->reportJobException($e, $job);
+                        } catch (Throwable $reportingFailure) {
+                            $exception = FailureReporter::preferCancellation($exception, $reportingFailure);
+                        }
+                    }
+
                     if (FrameworkCoroutine::causedByCancellation($exception)) {
                         $canceled = true;
                         $cancellation = $exception;
@@ -1825,13 +1833,7 @@ class Worker
                 $this->cache->forget($key);
             }
         } catch (Throwable $exception) {
-            try {
-                $this->reportUnlessCanceled($exception);
-            } catch (Throwable $cancellation) {
-                $this->reportJobException($e, $job);
-
-                throw $cancellation;
-            }
+            $this->reportUnlessCanceled($exception);
         }
 
         if ($limitReached) {
