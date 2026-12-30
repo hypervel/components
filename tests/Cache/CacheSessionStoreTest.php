@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
+use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
+use JMac\Testing\Double;
+use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use stdClass;
 
 use function array_keys;
 
 class CacheSessionStoreTest extends TestCase
 {
+    use VerifiesDoubles;
+
     public function testItemsCanBeSetAndRetrieved(): void
     {
         $store = new SessionStore(self::getSession());
@@ -236,6 +241,7 @@ class CacheSessionStoreTest extends TestCase
         $this->assertTrue($result);
         $this->assertNull($store->get('foo'));
         $this->assertNull($store->get('baz'));
+        $this->assertFalse($store->session->has('_cache'));
     }
 
     public function testCacheKey(): void
@@ -244,10 +250,53 @@ class CacheSessionStoreTest extends TestCase
         $this->assertEmpty($store->getPrefix());
     }
 
-    public function testItemKey(): void
+    public function testBatchesReadTheSessionOnceAndOnlyWriteChanges(): void
     {
-        $store = new SessionStore(self::getSession(), 'custom_prefix');
-        $this->assertSame('custom_prefix.foo', $store->itemKey('foo'));
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        $session = Double::for(self::getSession())->passthru();
+        $cache = new SessionStore($session);
+
+        $cache->forgetManyKeys([]);
+        $cache->putMany(['a' => 1, 'b' => 2], 10);
+        $cache->foreverMany(['c' => 3, 'd' => 4]);
+        $cache->many(['a', 'c', 'missing']);
+        $cache->forgetManyKeys(['missing', 'absent']);
+
+        CarbonImmutable::setTestNow($now->addSeconds(10));
+        $cache->many(['a', 'b']);
+        $cache->forgetManyKeys(['c', 'd']);
+
+        $session->received('get')->times(6);
+        $session->received('put')->times(3);
+        $session->received('forget')->with('_cache')->times(1);
+    }
+
+    public function testBatchEntriesExpireIndependentlyAcrossAnonymousSessions(): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        $handler = new ArraySessionHandler(10);
+        $session = new Store('name', $handler, serialization: 'json');
+        $session->start();
+        $cache = new SessionStore($session, 'discounts');
+        $cache->putMany(['code' => 'expired', 'cart.total' => 42], 10);
+        (new Repository($cache))->putMany(['code' => 'new', 0 => (object) ['price' => 50]]);
+        $session->save();
+
+        $other = new Store('name', $handler, serialization: 'json');
+        $other->start();
+        $this->assertNull((new SessionStore($other, 'discounts'))->get('code'));
+
+        CarbonImmutable::setTestNow($now->addSeconds(10));
+        $next = new Store('name', $handler, $session->getId(), 'json');
+        $next->start();
+        $cache = new SessionStore($next, 'discounts');
+        $this->assertSame(
+            ['code' => 'new', 'cart.total' => null, 0 => ['price' => 50]],
+            $cache->many(['code', 'cart.total', '0'])
+        );
+        $this->assertArrayNotHasKey('cart.total', $cache->all());
+        $this->assertTrue((new Repository($cache))->deleteMultiple(['code', 'missing']));
+        $this->assertSame([0], array_keys($cache->all()));
     }
 
     public function testValuesAreStoredByReference(): void

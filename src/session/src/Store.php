@@ -10,13 +10,11 @@ use Hypervel\Auth\PasswordConfirmation;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
-use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
@@ -695,14 +693,6 @@ class Store implements Session
     public function flashInput(array $value): void
     {
         $this->flash('_old_input', $value);
-    }
-
-    /**
-     * Get the session cache instance.
-     */
-    public function cache(): CacheRepository
-    {
-        return Cache::store('session');
     }
 
     /**

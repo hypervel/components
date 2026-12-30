@@ -421,27 +421,14 @@ Hypervel returns all active sessions belonging to the user and does not impose a
 <a name="session-cache"></a>
 ## Session Cache
 
-Hypervel's session cache provides a convenient way to cache data that is scoped to an individual user session. Unlike the global application cache, session cache data is automatically isolated per session and is cleaned up when the session expires or is destroyed. The session cache supports all the familiar [Hypervel cache methods](/docs/{{version}}/cache) like `get`, `put`, `remember`, `forget`, and more, but scoped to the current session.
-
-The session cache is perfect for storing temporary, user-specific data that you want to persist across multiple requests within the same session, but don't need to store permanently. This includes things like form data, temporary calculations, API responses, or any other ephemeral data that should be tied to a specific user's session.
-
-You can access the session cache through the `cache` method on the session:
+Inject `Hypervel\Contracts\Cache\Factory` and select the `session` store. Each entry has its own lifetime within the current session, including anonymous sessions.
 
 ```php
-$discount = $request->session()->cache()->get('discount');
-
-$request->session()->cache()->put(
-    'discount', 10, now()->plus(minutes: 5)
-);
+$discounts = $cache->store('session');
+$discounts->put('discount', 10, 300);
 ```
 
-By default, session cache values are stored under the `_cache` key within the user's session data. You may change this key using the `SESSION_CACHE_KEY` environment variable or the `key` option of the `session` cache store.
-
-These values are part of the normal session payload, not separate entries in your application's cache backend. Reading or changing them does not add a storage request; they are loaded and persisted with the session itself.
-
-Session cache values use the session's configured serialization strategy. With the default `json` strategy, cached PHP objects do not retain their type or value across requests, so the session cache does not provide PSR-16's exact-value guarantee for objects. If you need to retrieve cached PHP objects in their original form, use PHP serialization as described in the [configuration section](#configuration).
-
-For more information on Hypervel's cache methods, consult the [cache documentation](/docs/{{version}}/cache).
+The values travel with the session payload under `_cache` (`SESSION_CACHE_KEY`). Keep them small. Reading or updating them takes no separate storage request. The default JSON serializer returns objects as arrays on the next request. Review the [serialization settings](#configuration) before switching to PHP serialization.
 
 <a name="session-blocking"></a>
 ## Session Blocking

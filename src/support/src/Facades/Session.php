@@ -22,7 +22,6 @@ namespace Hypervel\Support\Facades;
  * @method static bool supportsUserSessionManagement()
  * @method static void ageFlashData()
  * @method static array<array-key, mixed> all()
- * @method static \Hypervel\Contracts\Cache\Repository cache()
  * @method static int|float decrement(\UnitEnum|string $key, int $amount = 1)
  * @method static array<array-key, mixed> except(array<int, string|\UnitEnum> $keys)
  * @method static bool exists(array<int, string|\UnitEnum>|string|\UnitEnum $key)
