@@ -128,7 +128,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null, $envelope);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -451,7 +451,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -479,7 +479,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->returns(false);
 
@@ -509,7 +509,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->with(
+        $repository->expects('tryPut')->with(
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
@@ -560,7 +560,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(
             static fn (Closure $callback): mixed => $callback(),
@@ -602,7 +602,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->with(
+        $repository->expects('tryPut')->with(
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
@@ -638,7 +638,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->times(2)->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
 
         try {
@@ -675,7 +675,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('a-very-long-data-key')->returns(null);
         $repository->expects('getStore')->times(2)->returns($store);
-        $repository->expects('forget')->with('a-very-long-data-key')->returns(true);
+        $repository->expects('forget')->with('a-very-long-data-key');
         $store->expects('lock')->times(2)->resolves(
             function (string $name, int $seconds) use (&$lockNames, $fillLock, $invalidateLock): LockContract {
                 $lockNames[] = [$name, $seconds];
@@ -696,7 +696,7 @@ class ModelCacheCoordinatorTest extends TestCase
             300,
             fn (): string => 'uncached',
         ));
-        $this->assertTrue($coordinator->invalidate($repository, 'a-very-long-data-key'));
+        $coordinator->invalidate($repository, 'a-very-long-data-key');
 
         $this->assertSame($lockNames[0][0], $lockNames[1][0]);
         $this->assertSame(10, $lockNames[0][1]);
@@ -877,7 +877,7 @@ class ModelCacheCoordinatorTest extends TestCase
 
         $repository->expects('get')->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
-        $repository->expects('put')->never();
+        $repository->expects('tryPut')->never();
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->never();
 

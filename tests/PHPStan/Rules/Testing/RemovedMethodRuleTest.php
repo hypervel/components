@@ -33,6 +33,17 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testCacheReplacementsDoNotAffectStoreMethods(): void
+    {
+        $this->analyse([__DIR__ . '/data/cache-calls.php'], [
+            ['cache() was removed. Inject the cache repository or use store() on the cache factory.', 14],
+            ['driver() was removed. Use store().', 15],
+            ['driver() was removed. Use store().', 16],
+            ['forever() was removed. Use put() with ttl: null.', 17],
+            ['setDefaultCacheTime() was removed. Use an explicit lifetime on each write.', 18],
+        ]);
+    }
+
     public static function getAdditionalConfigFiles(): array
     {
         return [dirname(__DIR__, 4) . '/src/phpstan/tests.neon'];

@@ -7,11 +7,6 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
-/**
- * Tests remember() and rememberForever() with tags.
- *
- * These operations work similarly in both tagging modes.
- */
 final class TaggedRememberCheck implements CheckInterface
 {
     /**
@@ -54,9 +49,9 @@ final class TaggedRememberCheck implements CheckInterface
             );
         }
 
-        // RememberForever with tags
-        $value = $context->cache->tags([$tag])->rememberForever(
+        $value = $context->cache->tags([$tag])->remember(
             $foreverKey,
+            null,
             fn (): string => 'forever-value'
         );
 
@@ -64,13 +59,13 @@ final class TaggedRememberCheck implements CheckInterface
             // Any mode: direct get works
             $result->assert(
                 $value === 'forever-value' && $context->cache->get($foreverKey) === 'forever-value',
-                'rememberForever() with tags stores and returns value'
+                'remember() stores and returns a permanent tagged value'
             );
         } else {
             // All mode: must use tagged get
             $result->assert(
                 $value === 'forever-value' && $context->cache->tags([$tag])->get($foreverKey) === 'forever-value',
-                'rememberForever() with tags stores and returns value'
+                'remember() stores and returns a permanent tagged value'
             );
         }
 

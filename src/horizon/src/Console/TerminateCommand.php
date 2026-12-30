@@ -33,15 +33,16 @@ class TerminateCommand extends Command
     public function handle(CacheFactory $cache, MasterSupervisorRepository $masters): int
     {
         if (config()->boolean('horizon.fast_termination')) {
-            $cache->store()->forever(
+            $cache->store()->put(
                 'horizon:terminate:wait',
-                $this->option('wait')
+                $this->option('wait'),
+                ttl: null,
             );
         }
 
         $status = $this->signalMasters($masters, SIGTERM, 'terminate');
 
-        $cache->store()->forever(Queue::protocol()->restartSignalKey, $this->currentTime());
+        $cache->store()->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
 
         return $status;
     }

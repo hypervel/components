@@ -131,9 +131,10 @@ class CacheMemoizedStoreTest extends TestCase
     public function testIncompleteClassHandlerRunsOnceAcrossMemoizedRepositories(): void
     {
         $innerRepo = new Repository(new ArrayStore);
-        $innerRepo->forever(
+        $innerRepo->put(
             'key',
-            unserialize(serialize(new stdClass), ['allowed_classes' => false])
+            unserialize(serialize(new stdClass), ['allowed_classes' => false]),
+            ttl: null
         );
 
         $handled = [];
@@ -153,7 +154,7 @@ class CacheMemoizedStoreTest extends TestCase
     public function testPutManyWithEmptyInputReturnsDelegatedRepositoryResult(): void
     {
         $repository = Double::for(Repository::class)->strict();
-        $repository->expects('putMany')->with([], 60)->returns(false);
+        $repository->expects('tryPutMany')->with([], 60)->returns(false);
 
         $store = new MemoizedStore('memoized', $repository);
 

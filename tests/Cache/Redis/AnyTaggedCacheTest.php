@@ -100,16 +100,16 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $cache->many(['key1', 'key2']);
     }
 
-    public function testGetMultipleThrowsBadMethodCallException(): void
+    public function testGetManyThrowsBadMethodCallException(): void
     {
         $connection = $this->mockConnection();
         $store = $this->createStore($connection);
         $cache = $store->setTagMode('any')->tags(['users', 'posts']);
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('Cannot get items via tags in any mode');
+        $this->expectExceptionMessageIsOrContains('Use Cache::getMany()');
 
-        $cache->getMultiple(['key1', 'key2']);
+        $cache->getMany(['key1', 'key2']);
     }
 
     public function testHasThrowsBadMethodCallException(): void
@@ -160,61 +160,16 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $cache->touch('key', 60);
     }
 
-    public function testDeleteThrowsBadMethodCallException(): void
+    public function testForgetManyThrowsBadMethodCallException(): void
     {
         $connection = $this->mockConnection();
         $store = $this->createStore($connection);
         $cache = $store->setTagMode('any')->tags(['users', 'posts']);
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('Cannot forget items via tags in any mode');
+        $this->expectExceptionMessageIsOrContains('Use Cache::forgetMany()');
 
-        $cache->delete('key');
-    }
-
-    public function testDeleteMultipleThrowsBadMethodCallException(): void
-    {
-        $connection = $this->mockConnection();
-        $store = $this->createStore($connection);
-        $cache = $store->setTagMode('any')->tags(['users', 'posts']);
-
-        $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('Cannot forget items via tags in any mode');
-
-        $cache->deleteMultiple(['key1', 'key2']);
-    }
-
-    public function testArrayAccessReadOperationsThrowBadMethodCallException(): void
-    {
-        $connection = $this->mockConnection();
-        $store = $this->createStore($connection);
-        $cache = $store->setTagMode('any')->tags(['users', 'posts']);
-
-        try {
-            $cache['key'];
-            $this->fail('ArrayAccess get should throw.');
-        } catch (BadMethodCallException $e) {
-            $this->assertStringContainsString('Cannot get items via tags in any mode', $e->getMessage());
-        }
-
-        try {
-            isset($cache['key']);
-            $this->fail('ArrayAccess exists should throw.');
-        } catch (BadMethodCallException $e) {
-            $this->assertStringContainsString('Cannot check existence via tags in any mode', $e->getMessage());
-        }
-    }
-
-    public function testArrayAccessUnsetThrowsBadMethodCallException(): void
-    {
-        $connection = $this->mockConnection();
-        $store = $this->createStore($connection);
-        $cache = $store->setTagMode('any')->tags(['users', 'posts']);
-
-        $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIsOrContains('Cannot forget items via tags in any mode');
-
-        unset($cache['key']);
+        $cache->forgetMany(['key1', 'key2']);
     }
 
     public function testPutStoresValueWithTags(): void
@@ -226,7 +181,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(true);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users', 'posts'])->put('mykey', 'myvalue', 60);
+        $result = $store->setTagMode('any')->tags(['users', 'posts'])->tryPut('mykey', 'myvalue', 60);
 
         $this->assertTrue($result);
     }
@@ -235,12 +190,11 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
 
-        // Forever operation uses Lua script via evalWithShaCache
         $connection->expects('evalWithShaCache')
             ->returns(true);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users', 'posts'])->put('mykey', 'myvalue', null);
+        $result = $store->setTagMode('any')->tags(['users', 'posts'])->tryPut('mykey', 'myvalue', null);
 
         $this->assertTrue($result);
     }
@@ -264,7 +218,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $cache = (new Repository($store, ['store' => 'redis']))->tags(['users', 'posts']);
         $cache->setEventDispatcher($events);
 
-        $this->assertTrue($cache->put('mykey', 'myvalue', 0));
+        $this->assertTrue($cache->tryPut('mykey', 'myvalue', 0));
         $this->assertSame([ForgettingKey::class, KeyForgotten::class], array_map(get_class(...), $captured));
 
         foreach ($captured as $event) {
@@ -272,20 +226,6 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             $this->assertSame('mykey', $event->key);
             $this->assertSame(['users', 'posts'], $event->tags);
         }
-    }
-
-    public function testPutWithArrayCallsPutMany(): void
-    {
-        $connection = $this->mockConnection();
-
-        $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:key1', 'prefix:key2', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags'], Argument::any())
-            ->returns(1);
-
-        $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->put(['key1' => 'value1', 'key2' => 'value2'], 60);
-
-        $this->assertTrue($result);
     }
 
     public function testPutManyStoresMultipleValues(): void
@@ -297,7 +237,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(1);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->putMany(['key1' => 'value1', 'key2' => 'value2'], 120);
+        $result = $store->setTagMode('any')->tags(['users'])->tryPutMany(['key1' => 'value1', 'key2' => 'value2'], 120);
 
         $this->assertTrue($result);
     }
@@ -312,7 +252,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(true);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->putMany(['key1' => 'value1', 'key2' => 'value2'], null);
+        $result = $store->setTagMode('any')->tags(['users'])->tryPutMany(['key1' => 'value1', 'key2' => 'value2'], null);
 
         $this->assertTrue($result);
     }
@@ -326,35 +266,9 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $store = $this->createStore($connection);
         $cache = $store->setTagMode('any')->tags(['users']);
 
-        $result = $cache->putMany(['key1' => 'value1'], 0);
+        $result = $cache->tryPutMany(['key1' => 'value1'], 0);
 
         $this->assertTrue($result);
-    }
-
-    public function testSetMultipleWritesThroughTaggedPath(): void
-    {
-        $connection = $this->mockConnection();
-
-        $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:key1', 'prefix:key2', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags'], Argument::any())
-            ->returns(1);
-
-        $store = $this->createStore($connection);
-        $cache = $store->setTagMode('any')->tags(['users']);
-
-        $this->assertTrue($cache->setMultiple(['key1' => 'value1', 'key2' => 'value2'], 60));
-    }
-
-    public function testArrayAccessSetWritesThroughTaggedPath(): void
-    {
-        $connection = $this->mockConnection();
-        $connection->expects('evalWithShaCache')
-            ->returns(true);
-
-        $store = $this->createStore($connection);
-        $cache = $store->setTagMode('any')->tags(['users']);
-
-        $cache['mykey'] = 'myvalue';
     }
 
     public function testAddStoresValueIfNotExists(): void
@@ -401,20 +315,6 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $result = $cache->add('mykey', 'myvalue', 0);
 
         $this->assertFalse($result);
-    }
-
-    public function testForeverStoresValueIndefinitely(): void
-    {
-        $connection = $this->mockConnection();
-
-        // Forever uses Lua script without expiration via evalWithShaCache
-        $connection->expects('evalWithShaCache')
-            ->returns(true);
-
-        $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->forever('mykey', 'myvalue');
-
-        $this->assertTrue($result);
     }
 
     public function testIncrementReturnsNewValue(): void
@@ -492,32 +392,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns([1, 1]);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->flush();
-
-        $this->assertTrue($result);
-    }
-
-    public function testClearFlushesTaggedItems(): void
-    {
-        $connection = $this->mockConnection();
-
-        $connection->client()->expects('hlen')
-            ->with('prefix:_any:tag:users:entries')
-            ->returns(2);
-        $connection->client()->expects('hkeys')
-            ->with('prefix:_any:tag:users:entries')
-            ->returns(['key1', 'key2']);
-        $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:users:entries', 'prefix:key1:_any:tags', 'prefix:key2:_any:tags', 'prefix:key1', 'prefix:key2'], ['users', 'key1', 'key2'])
-            ->returns(1);
-        $connection->expects('evalWithShaCache')
-            ->with(Argument::type('string'), ['prefix:_any:tag:registry', 'prefix:_any:tag:users:entries'], ['users'])
-            ->returns([1, 1]);
-
-        $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->clear();
-
-        $this->assertTrue($result);
+        $store->setTagMode('any')->tags(['users'])->flush();
     }
 
     public function testRememberRetrievesExistingValueFromStore(): void
@@ -667,7 +542,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $tagged = (new Repository($store, ['store' => 'redis']))->tags(['users']);
         $tagged->setEventDispatcher($events);
 
-        $this->assertFalse($tagged->put('mykey', 'myvalue', 60));
+        $this->assertFalse($tagged->tryPut('mykey', 'myvalue', 60));
         $this->assertSame([WritingKey::class, KeyWriteFailed::class], array_map(get_class(...), $captured));
 
         foreach ($captured as $event) {
@@ -702,7 +577,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $events->expects('dispatch')->never();
         $cache->setEventDispatcher($events);
 
-        $this->assertTrue($cache->put('first', 'value', 60));
+        $this->assertTrue($cache->tryPut('first', 'value', 60));
         $this->assertSame(0, $cache->eventCalls);
 
         $captured = [];
@@ -713,7 +588,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         });
         $cache->setEventDispatcher($events);
 
-        $this->assertTrue($cache->put('second', 'value', 60));
+        $this->assertTrue($cache->tryPut('second', 'value', 60));
         $this->assertSame(2, $cache->eventCalls);
         $this->assertSame([WritingKey::class, KeyWritten::class], array_map(get_class(...), $captured));
 
@@ -833,7 +708,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->assertSame([WritingManyKeys::class], array_map(get_class(...), $captured));
     }
 
-    public function testEmptyPutManyReturnsTrueWithoutOperationOrEvents(): void
+    public function testEmptyTryPutManyReturnsTrueWithoutOperationOrEvents(): void
     {
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('anyTagOps')->never();
@@ -844,7 +719,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $tagged = new AnyTaggedCache($store, $tags);
         $tagged->setEventDispatcher($events);
 
-        $this->assertTrue($tagged->putMany([], 60));
+        $this->assertTrue($tagged->tryPutMany([], 60));
     }
 
     public function testForeverDispatchesTheRepositoryFailureEventWhenTheOperationThrows(): void
@@ -861,7 +736,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $tagged = $this->taggedCacheWithOperations($operations, $captured);
 
         try {
-            $tagged->forever('mykey', 'myvalue');
+            $tagged->put('mykey', 'myvalue', ttl: null);
             $this->fail('Expected the tagged forever exception to be rethrown.');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
@@ -891,7 +766,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $tagged = $this->taggedCacheWithOperations($operations, $captured);
 
         try {
-            $tagged->forever('mykey', 'myvalue');
+            $tagged->put('mykey', 'myvalue', ttl: null);
             $this->fail('Expected the tagged forever cancellation to be rethrown.');
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
@@ -1034,7 +909,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->assertFalse($invoked);
     }
 
-    public function testRememberForeverRetrievesExistingValueFromStore(): void
+    public function testRememberWithNullLifetimeRetrievesExistingValueFromStore(): void
     {
         $connection = $this->mockConnection();
 
@@ -1043,12 +918,12 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(serialize('cached_value'));
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->rememberForever('mykey', fn () => 'new_value');
+        $result = $store->setTagMode('any')->tags(['users'])->remember('mykey', null, fn () => 'new_value');
 
         $this->assertSame('cached_value', $result);
     }
 
-    public function testRememberForeverNormalizesEnumKeyForRedisAndEvents(): void
+    public function testRememberWithNullLifetimeNormalizesEnumKeyForRedisAndEvents(): void
     {
         $connection = $this->mockConnection();
 
@@ -1067,7 +942,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $tagged = $this->createStore($connection)->setTagMode('any')->tags(['users']);
         $tagged->setEventDispatcher($events);
 
-        $result = $tagged->rememberForever(AnyTaggedCacheTestKey::Settings, fn () => 'new_settings');
+        $result = $tagged->remember(AnyTaggedCacheTestKey::Settings, null, fn () => 'new_settings');
 
         $this->assertSame('cached_settings', $result);
 
@@ -1077,7 +952,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->assertSame('1', $cacheHit->key);
     }
 
-    public function testRememberForeverCallsCallbackAndStoresValueWhenMiss(): void
+    public function testRememberWithNullLifetimeCallsCallbackAndStoresValueWhenMiss(): void
     {
         $connection = $this->mockConnection();
 
@@ -1090,12 +965,12 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(true);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->rememberForever('mykey', fn () => 'computed_value');
+        $result = $store->setTagMode('any')->tags(['users'])->remember('mykey', null, fn () => 'computed_value');
 
         $this->assertSame('computed_value', $result);
     }
 
-    public function testRememberForeverNullableStoresSentinelWhenCallbackReturnsNull(): void
+    public function testRememberNullableWithNullLifetimeStoresSentinelWhenCallbackReturnsNull(): void
     {
         $connection = $this->mockConnection();
 
@@ -1112,12 +987,12 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(true);
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->rememberForeverNullable('mykey', fn () => null);
+        $result = $store->setTagMode('any')->tags(['users'])->rememberNullable('mykey', null, fn () => null);
 
         $this->assertNull($result);
     }
 
-    public function testSearNullableDelegatesToRememberForeverNullable(): void
+    public function testRememberNullableWithNoExpiryReturnsNullOnSentinelHit(): void
     {
         $connection = $this->mockConnection();
 
@@ -1126,12 +1001,12 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
             ->returns(serialize(StoredValue::NULL_SENTINEL));
 
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->searNullable('mykey', fn () => 'should-not-run');
+        $result = $store->setTagMode('any')->tags(['users'])->rememberNullable('mykey', null, fn () => 'should-not-run');
 
         $this->assertNull($result);
     }
 
-    public function testPlainRememberForeverUnwrapsSentinelOnCachedNullHit(): void
+    public function testPlainRememberWithNullLifetimeUnwrapsSentinelOnCachedNullHit(): void
     {
         $connection = $this->mockConnection();
 
@@ -1141,7 +1016,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
 
         $invoked = false;
         $store = $this->createStore($connection);
-        $result = $store->setTagMode('any')->tags(['users'])->rememberForever('mykey', function () use (&$invoked) {
+        $result = $store->setTagMode('any')->tags(['users'])->remember('mykey', null, function () use (&$invoked) {
             $invoked = true;
             return 'should-not-run';
         });
@@ -1216,7 +1091,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         });
     }
 
-    public function testRememberForeverPropagatesExceptionFromCallback(): void
+    public function testRememberWithNullLifetimePropagatesExceptionFromCallback(): void
     {
         $connection = $this->mockConnection();
 
@@ -1229,7 +1104,7 @@ class AnyTaggedCacheTest extends RedisCacheTestCase
         $this->expectExceptionMessageIs('Forever callback failed');
 
         $store = $this->createStore($connection);
-        $store->setTagMode('any')->tags(['users'])->rememberForever('mykey', function () {
+        $store->setTagMode('any')->tags(['users'])->remember('mykey', null, function () {
             throw new RuntimeException('Forever callback failed');
         });
     }

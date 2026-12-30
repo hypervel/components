@@ -120,7 +120,7 @@ class OutboxDeliveryTest extends TestCase
     {
         $batch = Bus::batch([
             [new OutboxDeliveryJob('first'), new OutboxDeliveryJob('second')],
-            static function (): void { Cache::put('closure', true); },
+            static function (): void { Cache::put('closure', true, ttl: null); },
         ])->viaOutbox()->dispatch();
         $batch->add([new OutboxDeliveryJob('added')]);
 
@@ -186,7 +186,7 @@ class OutboxDeliveryJob implements ShouldQueue
      */
     public function handle(): void
     {
-        Cache::put($this->key, $this->user?->name ?? ((int) Cache::get($this->key, 0) + 1));
+        Cache::put($this->key, $this->user?->name ?? ((int) Cache::get($this->key, 0) + 1), ttl: null);
     }
 }
 

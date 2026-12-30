@@ -23,7 +23,7 @@ class RepositoryTest extends TestCase
     public function testStaleWhileRevalidate(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $count = 0;
 
         $load = function () use (&$count): int {
@@ -83,7 +83,7 @@ class RepositoryTest extends TestCase
     public function testRefreshSkipsForgottenExpiredAndReplacedEntriesEvenInTheSameSecond(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $calls = 0;
 
         foreach (['forgotten', 'expired', 'plain', 'refilled'] as $key) {
@@ -125,7 +125,7 @@ class RepositoryTest extends TestCase
 
     public function testForgettingAnEntryAllowsImmediateRefill(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $count = 0;
 
         $value = $cache->staleWhileRevalidate('count', 5, 10, 5, function () use (&$count): int {
@@ -151,16 +151,16 @@ class RepositoryTest extends TestCase
     public function testForgetAndExpiryClearRefreshableEntriesFromDatabaseCache(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('database');
+        $cache = Cache::store('database');
 
         $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
         $this->assertTrue($cache->has('count'));
-        $this->assertSame(1, $cache->getConnection()->table('cache')->count());
+        $this->assertSame(1, $cache->getStore()->getConnection()->table('cache')->count());
 
         $cache->forget('count');
 
-        $this->assertEmpty($cache->getConnection()->table('cache')->get());
+        $this->assertEmpty($cache->getStore()->getConnection()->table('cache')->get());
         $this->assertTrue($cache->missing('count'));
 
         $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
@@ -168,16 +168,16 @@ class RepositoryTest extends TestCase
         $this->assertTrue($cache->has('count'));
 
         $this->travel(20)->seconds();
-        $cache->forgetIfExpired('count');
+        $cache->getStore()->forgetIfExpired('count');
 
-        $this->assertEmpty($cache->getConnection()->table('cache')->get());
+        $this->assertEmpty($cache->getStore()->getConnection()->table('cache')->get());
         $this->assertTrue($cache->missing('count'));
     }
 
     public function testForgetAndExpiryClearRefreshableEntriesFromFileDriver(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('file');
+        $cache = Cache::store('file');
 
         $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
 
@@ -185,7 +185,7 @@ class RepositoryTest extends TestCase
 
         $cache->forget('count');
 
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path('count')));
+        $this->assertFalse($cache->getStore()->getFilesystem()->exists($cache->getStore()->path('count')));
         $this->assertTrue($cache->missing('count'));
 
         $cache->staleWhileRevalidate('count', 5, 10, 5, fn (): int => 1);
@@ -195,13 +195,13 @@ class RepositoryTest extends TestCase
         $this->travel(20)->seconds();
 
         $this->assertTrue($cache->missing('count'));
-        $this->assertFalse($cache->getFilesystem()->exists($cache->path('count')));
+        $this->assertFalse($cache->getStore()->getFilesystem()->exists($cache->getStore()->path('count')));
     }
 
     public function testItCanAlwaysDefer(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $count = 0;
 
         // Cache is empty. The value should be populated...
@@ -225,13 +225,13 @@ class RepositoryTest extends TestCase
     public function testItRoundsDateTimeValuesToAccountForTimePassedDuringScriptExecution(): void
     {
         // do not freeze time as this test depends on time progressing duration execution.
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
         $events = [];
         Event::listen(function (KeyWritten $event) use (&$events): void {
             $events[] = $event;
         });
 
-        $result = $cache->put('foo', 'bar', now()->addSecond());
+        $result = $cache->tryPut('foo', 'bar', now()->addSecond());
 
         $this->assertTrue($result);
         $this->assertCount(1, $events);
@@ -243,7 +243,7 @@ class RepositoryTest extends TestCase
     {
         Event::fake([KeyWritten::class]);
 
-        Cache::driver('array')->put('foo', 'bar', 60);
+        Cache::store('array')->put('foo', 'bar', 60);
 
         Event::assertDispatched(KeyWritten::class, function (KeyWritten $event): bool {
             return $event->key === 'foo'
@@ -254,58 +254,50 @@ class RepositoryTest extends TestCase
 
     public function testWorksWithEnumKey(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
-        // put / get / has / missing
-        $cache->put(TestCacheKey::Foo, 'value');
+        $cache->put(TestCacheKey::Foo, 'value', ttl: null);
         $this->assertSame('value', $cache->get(TestCacheKey::Foo));
         $this->assertSame(['foo' => 'value', 'bar' => null], $cache->get([TestCacheKey::Foo, TestCacheKey::Bar]));
         $this->assertTrue($cache->has(TestCacheKey::Foo));
         $this->assertFalse($cache->missing(TestCacheKey::Foo));
 
-        // pull
         $this->assertSame('value', $cache->pull(TestCacheKey::Foo));
         $this->assertNull($cache->get(TestCacheKey::Foo));
 
-        // add
         $this->assertTrue($cache->add(TestCacheKey::Foo, 'added', 3600));
         $this->assertFalse($cache->add(TestCacheKey::Foo, 'duplicate', 3600));
         $this->assertSame('added', $cache->get(TestCacheKey::Foo));
 
-        // forever
-        $cache->forever(TestCacheKey::Bar, 'forever');
+        $cache->put(TestCacheKey::Bar, 'forever', ttl: null);
         $this->assertSame('forever', $cache->get(TestCacheKey::Bar));
 
-        // remember / rememberForever / sear
         $this->assertSame('remember', $cache->remember(TestCacheKey::Baz, 3600, fn (): string => 'remember'));
-        $this->assertSame('forever', $cache->rememberForever(TestCacheKey::Qux, fn (): string => 'forever'));
-        $this->assertSame('forever', $cache->sear(TestCacheKey::Qux, fn (): string => 'ignored'));
+        $this->assertSame('forever', $cache->remember(TestCacheKey::Qux, null, fn (): string => 'forever'));
+        $this->assertSame('forever', $cache->remember(TestCacheKey::Qux, null, fn (): string => 'ignored'));
 
-        // increment / decrement
-        $cache->put(TestCacheKey::Foo, 5);
+        $cache->put(TestCacheKey::Foo, 5, ttl: null);
         $this->assertSame(6, $cache->increment(TestCacheKey::Foo));
         $this->assertSame(5, $cache->decrement(TestCacheKey::Foo));
 
-        // forget
-        $cache->put(TestCacheKey::Foo, 'x');
-        $this->assertTrue($cache->forget(TestCacheKey::Foo));
+        $cache->put(TestCacheKey::Foo, 'x', ttl: null);
+        $cache->forget(TestCacheKey::Foo);
         $this->assertNull($cache->get(TestCacheKey::Foo));
 
         $this->assertSame('fresh', $cache->staleWhileRevalidate(TestCacheKey::Foo, 5, 10, 5, fn (): string => 'fresh'));
         $this->assertSame('overlapping', $cache->withoutOverlapping(TestCacheKey::Foo, fn (): string => 'overlapping', lockFor: 5));
 
-        // many / getMultiple
-        $cache->clear();
+        $cache->flush();
         $this->assertSame(['foo' => null, 'bar' => null, 'baz' => null], $cache->many([TestCacheKey::Foo, TestCacheKey::Bar, TestCacheKey::Baz]));
-        $this->assertSame(['foo' => 'default', 'qux' => 'default'], $cache->getMultiple([TestCacheKey::Foo, TestCacheKey::Qux], 'default'));
+        $this->assertSame(['foo' => 'default', 'qux' => 'default'], $cache->getMany([TestCacheKey::Foo, TestCacheKey::Qux], 'default'));
     }
 
     public function testStaleWhileRevalidateDeferLabelIsScopedToTagGroup(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
 
-        $users = Cache::driver('array')->tags(['users']);
-        $posts = Cache::driver('array')->tags(['posts']);
+        $users = Cache::store('array')->tags(['users']);
+        $posts = Cache::store('array')->tags(['posts']);
 
         // Populate both tagged caches with the same raw key.
         $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users');
@@ -335,7 +327,7 @@ class RepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
 
-        $store = Cache::driver('array');
+        $store = Cache::store('array');
         $users = $store->tags(['users']);
         $posts = $store->tags(['posts']);
 
@@ -369,7 +361,7 @@ class RepositoryTest extends TestCase
 
     public function testRememberNullableRoundTripsThroughDefaultStore(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $count = 0;
         $result1 = $cache->rememberNullable('k', 60, function () use (&$count): null {
@@ -388,7 +380,7 @@ class RepositoryTest extends TestCase
 
     public function testHasReturnsFalseForCachedNullSentinelViaRealStore(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
 
@@ -398,7 +390,7 @@ class RepositoryTest extends TestCase
 
     public function testPutOverwritesCachedNullSentinelEndToEnd(): void
     {
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
         $cache->put('k', 'real', 60);
@@ -410,7 +402,7 @@ class RepositoryTest extends TestCase
     public function testTtlExpiryOnSentinelStoredKeyReRunsCallback(): void
     {
         $this->freezeTime();
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $cache->rememberNullable('k', 60, fn (): null => null);
 
@@ -429,7 +421,7 @@ class RepositoryTest extends TestCase
     public function testStaleWhileRevalidateNullableStaleHitUnwrapsAndTriggersRefresh(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-        $cache = Cache::driver('array');
+        $cache = Cache::store('array');
 
         $count = 0;
 

@@ -32,10 +32,10 @@ interface BlacklistContract
      *
      * @param array<string, mixed> $payload
      */
-    public function remove(array $payload): bool;
+    public function remove(array $payload): void;
 
     /**
      * Remove all tokens from the blacklist.
      */
-    public function clear(): bool;
+    public function clear(): void;
 }

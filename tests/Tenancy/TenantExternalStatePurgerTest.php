@@ -56,10 +56,10 @@ class TenantExternalStatePurgerTest extends TestCase
         $cache->expects('store')
             ->with('tenant-secondary')
             ->returns($secondStore);
-        $firstStore->expects('clear')->returns(true);
-        $firstStore->expects('flushLocks')->returns(true);
-        $secondStore->expects('clear')->returns(true);
-        $secondStore->expects('flushLocks')->returns(true);
+        $firstStore->expects('flush');
+        $firstStore->expects('flushLocks');
+        $secondStore->expects('flush');
+        $secondStore->expects('flushLocks');
 
         $tenancy = $this->tenantContext($tenant);
         $tenancy->expects('tenantScopedKey')
@@ -110,15 +110,15 @@ class TenantExternalStatePurgerTest extends TestCase
         $cache->expects('store')
             ->with('tenant')
             ->returns($store);
-        $store->expects('clear')->returns($cleared);
+        $failure = new RuntimeException('Cache unavailable.');
         if ($cleared) {
-            $store->expects('flushLocks')->returns(false);
+            $store->expects('flush');
+            $store->expects('flushLocks')->throws($failure);
+        } else {
+            $store->expects('flush')->throws($failure);
         }
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage(
-            'Retry the purge after repairing the cache store.',
-        );
+        $this->expectExceptionObject($failure);
 
         $this->externalState(
             cache: $cache,

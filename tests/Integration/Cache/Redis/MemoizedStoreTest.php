@@ -69,21 +69,21 @@ class MemoizedStoreTest extends TestCase
         Cache::put('name.0', 'Tim', 60);
         Cache::put('name.1', 'Taylor', 60);
 
-        $live = Cache::getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->getMultiple(['name.0', 'name.1']);
+        $live = Cache::getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
         Cache::put('name.0', 'MacDonald', 60);
         Cache::put('name.1', 'Otwell', 60);
 
-        $live = Cache::getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->getMultiple(['name.0', 'name.1']);
+        $live = Cache::getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
     }
 
-    public function testItUsesCorrectKeysForGetMultiple(): void
+    public function testItUsesCorrectKeysForGetMany(): void
     {
         $data = [
             'a' => 'string-value',
@@ -91,7 +91,7 @@ class MemoizedStoreTest extends TestCase
             '1' => 'integer-value-as-string',
             2 => 'integer-value',
         ];
-        Cache::putMany($data);
+        Cache::putMany($data, ttl: null);
 
         $memoValue = Cache::memo()->many(['a', '1.1', '1', 2]);
         $cacheValue = Cache::many(['a', '1.1', '1', 2]);
@@ -110,15 +110,15 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame($cacheValue, $memoValue);
     }
 
-    public function testItUsesCorrectKeysForGetMultipleWithEmptyPrefix(): void
+    public function testItUsesCorrectKeysForGetManyWithEmptyPrefix(): void
     {
-        Cache::setPrefix(null);
+        Cache::getStore()->setPrefix(null);
 
         $data = [
             '1' => 'one',
             0 => 'zero',
         ];
-        Cache::putMany($data);
+        Cache::putMany($data, ttl: null);
 
         $this->assertSame($data, Cache::memo()->many(array_keys($data)));
         // ensure correct on the second memoized retrieval
@@ -127,16 +127,16 @@ class MemoizedStoreTest extends TestCase
 
     public function testNullValuesAreMemoizedWhenRetrievingMultipleValues(): void
     {
-        $live = Cache::getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->getMultiple(['name.0', 'name.1']);
+        $live = Cache::getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => null, 'name.1' => null], $live);
         $this->assertSame(['name.0' => null, 'name.1' => null], $memoized);
 
         Cache::put('name.0', 'MacDonald', 60);
         Cache::put('name.1', 'Otwell', 60);
 
-        $live = Cache::getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->getMultiple(['name.0', 'name.1']);
+        $live = Cache::getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $live);
         $this->assertSame(['name.0' => null, 'name.1' => null], $memoized);
     }
@@ -154,23 +154,23 @@ class MemoizedStoreTest extends TestCase
         Cache::put('name.0', 'MacDonald', 60);
         Cache::put('name.1', 'Otwell', 60);
 
-        $live = Cache::getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->getMultiple(['name.0', 'name.1']);
+        $live = Cache::getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Otwell'], $memoized);
     }
 
     public function testPutForgetsMemoizedValue(): void
     {
-        Cache::put(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
+        Cache::putMany(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
 
         $live = Cache::get(['name.0', 'name.1']);
         $memoized = Cache::memo()->get(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
-        Cache::memo()->put('name.0', 'MacDonald');
-        Cache::memo()->put('name.1', 'Otwell');
+        Cache::memo()->put('name.0', 'MacDonald', ttl: null);
+        Cache::memo()->put('name.1', 'Otwell', ttl: null);
 
         $live = Cache::get(['name.0', 'name.1']);
         $memoized = Cache::memo()->get(['name.0', 'name.1']);
@@ -180,14 +180,14 @@ class MemoizedStoreTest extends TestCase
 
     public function testPutManyForgetsMemoizedValue(): void
     {
-        Cache::memo()->put(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
+        Cache::memo()->putMany(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
 
         $live = Cache::get(['name.0', 'name.1']);
         $memoized = Cache::memo()->get(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
-        Cache::memo()->put(['name.0' => 'MacDonald'], 60);
+        Cache::memo()->putMany(['name.0' => 'MacDonald'], 60);
 
         $live = Cache::get(['name.0', 'name.1']);
         $memoized = Cache::memo()->get(['name.0', 'name.1']);
@@ -238,7 +238,7 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame('Tim', $live);
         $this->assertSame('Tim', $memoized);
 
-        Cache::memo()->forever('name', 'Taylor');
+        Cache::memo()->put('name', 'Taylor', ttl: null);
 
         $live = Cache::get('name');
         $memoized = Cache::memo()->get('name');
@@ -265,7 +265,7 @@ class MemoizedStoreTest extends TestCase
 
     public function testFlushForgetsMemoizedValue(): void
     {
-        Cache::put(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
+        Cache::putMany(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
 
         $live = Cache::get(['name.0', 'name.1']);
         $memoized = Cache::memo()->get(['name.0', 'name.1']);
@@ -282,34 +282,34 @@ class MemoizedStoreTest extends TestCase
 
     public function testMemoizedDriverUsesUnderlyingDriversPrefix(): void
     {
-        $this->assertSame('hypervel-cache-', Cache::memo()->getPrefix());
+        $this->assertSame('hypervel-cache-', Cache::memo()->getStore()->getPrefix());
 
-        Cache::driver('redis')->setPrefix('foo');
+        Cache::store('redis')->getStore()->setPrefix('foo');
 
-        $this->assertSame('foo', Cache::memo()->getPrefix());
+        $this->assertSame('foo', Cache::memo()->getStore()->getPrefix());
     }
 
     public function testMemoizedKeysArePrefixed(): void
     {
         $redis = Cache::store('redis');
 
-        $redis->setPrefix('aaaa');
+        $redis->getStore()->setPrefix('aaaa');
         $redis->put('name', 'Tim', 60);
-        $redis->setPrefix('zzzz');
+        $redis->getStore()->setPrefix('zzzz');
         $redis->put('name', 'Taylor', 60);
 
-        $redis->setPrefix('aaaa');
+        $redis->getStore()->setPrefix('aaaa');
         $value = Cache::memo('redis')->get('name');
         $this->assertSame('Tim', $value);
 
-        $redis->setPrefix('zzzz');
+        $redis->getStore()->setPrefix('zzzz');
         $value = Cache::memo('redis')->get('name');
         $this->assertSame('Taylor', $value);
     }
 
     public function testItDispatchesDecoratedDriverEventsOnly(): void
     {
-        $redis = Cache::driver('redis');
+        $redis = Cache::store('redis');
         $events = [];
         $collect = function (CacheEvent $event) use (&$events) {
             $events[] = $event;
@@ -357,7 +357,7 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame('redis', $events[6]->storeName);
         $this->assertSame('name', $events[6]->key);
 
-        Cache::memo('redis')->putMany(['name.0' => 'Tim', 'name.1' => 'Taylor']);
+        Cache::memo('redis')->putMany(['name.0' => 'Tim', 'name.1' => 'Taylor'], ttl: null);
         $this->assertCount(11, $events);
         $this->assertInstanceOf(WritingKey::class, $events[7]);
         $this->assertSame('redis', $events[7]->storeName);
@@ -378,7 +378,7 @@ class MemoizedStoreTest extends TestCase
         Cache::memo('redis')->decrement('count');
         $this->assertCount(11, $events);
 
-        Cache::memo('redis')->forever('name', 'Taylor');
+        Cache::memo('redis')->put('name', 'Taylor', ttl: null);
         $this->assertCount(13, $events);
         $this->assertInstanceOf(WritingKey::class, $events[11]);
         $this->assertSame('redis', $events[11]->storeName);

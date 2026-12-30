@@ -184,7 +184,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::forever('eternal_key', 'eternal_value');
+        Cache::put('eternal_key', 'eternal_value', ttl: null);
 
         $this->assertSame('eternal_value', Cache::get('eternal_key'));
 
@@ -197,7 +197,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::forever('eternal_key', 'eternal_value');
+        Cache::put('eternal_key', 'eternal_value', ttl: null);
 
         $this->assertSame('eternal_value', Cache::get('eternal_key'));
 
@@ -227,8 +227,8 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::tags(['posts'])->put('post:1', 'content', 60);
         $this->assertSame('content', Cache::tags(['posts'])->get('post:1'));
 
-        $this->assertTrue(Cache::tags(['posts'])->forget('post:1'));
-        $this->assertTrue(Cache::tags(['posts'])->forget('post:1'));
+        Cache::tags(['posts'])->forget('post:1');
+        Cache::tags(['posts'])->forget('post:1');
         $this->assertNull(Cache::tags(['posts'])->get('post:1'));
     }
 
@@ -271,7 +271,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::tags(['posts'])->forever('eternal_post', 'Forever content');
+        Cache::tags(['posts'])->put('eternal_post', 'Forever content', ttl: null);
 
         $this->assertSame('Forever content', Cache::tags(['posts'])->get('eternal_post'));
     }
@@ -298,8 +298,8 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('content', Cache::get('post:1'));
 
         // In any mode, can forget directly (without tags)
-        $this->assertTrue(Cache::forget('post:1'));
-        $this->assertTrue(Cache::forget('post:1'));
+        Cache::forget('post:1');
+        Cache::forget('post:1');
         $this->assertNull(Cache::get('post:1'));
     }
 
@@ -343,7 +343,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::tags(['posts'])->forever('eternal_post', 'Forever content');
+        Cache::tags(['posts'])->put('eternal_post', 'Forever content', ttl: null);
 
         // In any mode, can retrieve WITHOUT tags
         $this->assertSame('Forever content', Cache::get('eternal_post'));
@@ -392,7 +392,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
             $this->getCachePrefix() . $second,
         );
 
-        $this->assertTrue(Cache::putMany([
+        $this->assertTrue(Cache::tryPutMany([
             $first => 'value1',
             $second => 'value2',
             $third => 'value3',
@@ -417,7 +417,7 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
             $this->getCachePrefix() . $second,
         );
 
-        $this->assertTrue(Cache::putMany([
+        $this->assertTrue(Cache::tryPutMany([
             $first => 'value1',
             $second => 'value2',
             $third => 'value3',

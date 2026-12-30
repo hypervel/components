@@ -88,8 +88,8 @@ try {
 
     $watcher = new ModelWatcher(['hydrations' => true]);
     $models = [new Chirp];
-    $scenarios['retrieved'] = static function (int $operations) use ($watcher, $models): void {
-        Telescope::startRecording();
+    $scenarios['retrieved'] = static function (int $operations) use ($watcher, $models, $application): void {
+        Telescope::startRecording($application->make('cache'));
         for ($index = 0; $index < $operations; ++$index) {
             $watcher->recordAction('eloquent.retrieved: ' . Chirp::class, $models);
         }

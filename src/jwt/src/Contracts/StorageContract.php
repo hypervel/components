@@ -24,10 +24,10 @@ interface StorageContract
     /**
      * Remove an item from storage.
      */
-    public function destroy(string $key): bool;
+    public function destroy(string $key): void;
 
     /**
      * Remove all items from storage.
      */
-    public function flush(): bool;
+    public function flush(): void;
 }

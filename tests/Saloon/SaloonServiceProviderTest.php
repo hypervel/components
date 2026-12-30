@@ -43,7 +43,7 @@ class SaloonServiceProviderTest extends TestCase
     public function testAccountModelIsExcludedFromCacheDeserializationByDefault(): void
     {
         $cache = $this->app->make('cache')->build(['driver' => 'array', 'serialize' => true]);
-        $cache->put('account', new OAuthAccount);
+        $cache->put('account', new OAuthAccount, ttl: null);
 
         $this->assertInstanceOf(__PHP_Incomplete_Class::class, $cache->get('account'));
     }

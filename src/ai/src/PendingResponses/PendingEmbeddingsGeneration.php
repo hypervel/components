@@ -234,7 +234,7 @@ class PendingEmbeddingsGeneration
         }
 
         $response = $this->generateForCache($provider, $this->inputs, $model, $dimensions, $providerOptions);
-        $cache->put($key, json_encode($response, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), $seconds);
+        $cache->tryPut($key, json_encode($response, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), $seconds);
 
         return $response;
     }
@@ -259,7 +259,7 @@ class PendingEmbeddingsGeneration
 
         $cache = $this->cacheStore();
         $embeddings = [];
-        foreach ($cache->getMultiple(array_keys($missing)) as $key => $value) {
+        foreach ($cache->getMany(array_keys($missing)) as $key => $value) {
             if ($value !== null) {
                 $embeddings[$key] = json_decode((string) $value, true);
                 unset($missing[$key]);
@@ -276,7 +276,7 @@ class PendingEmbeddingsGeneration
                 $values[$key] = json_encode($embedding, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
             }
 
-            $cache->setMultiple($values, $seconds);
+            $cache->tryPutMany($values, $seconds);
         }
 
         $ordered = [];

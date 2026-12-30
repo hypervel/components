@@ -116,9 +116,9 @@ class CacheWatcherTest extends FeatureTestCase
 
     public function testCacheWatcherSkipsRecordingIgnoredCacheKeys(): void
     {
-        $this->app->make(Repository::class)->put('ignored-key', 'laravel');
-        $this->app->make(Repository::class)->put('laravel:pulse:restart', 'laravel');
-        $this->app->make(Repository::class)->put('my-key', 'laravel');
+        $this->app->make(Repository::class)->put('ignored-key', 'laravel', ttl: null);
+        $this->app->make(Repository::class)->put('laravel:pulse:restart', 'laravel', ttl: null);
+        $this->app->make(Repository::class)->put('my-key', 'laravel', ttl: null);
 
         $count = $this->loadTelescopeEntries()->count();
         $entry = $this->loadTelescopeEntries()->first();

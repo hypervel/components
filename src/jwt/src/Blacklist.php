@@ -129,17 +129,17 @@ class Blacklist implements BlacklistContract
     /**
      * Remove the token (jti claim) from the blacklist.
      */
-    public function remove(array $payload): bool
+    public function remove(array $payload): void
     {
-        return $this->storage->destroy($this->getKey($payload));
+        $this->storage->destroy($this->getKey($payload));
     }
 
     /**
      * Remove all tokens from the blacklist.
      */
-    public function clear(): bool
+    public function clear(): void
     {
-        return $this->storage->flush();
+        $this->storage->flush();
     }
 
     /**

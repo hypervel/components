@@ -49,16 +49,16 @@ class MemoizedTaggedCacheTest extends TestCase
         Cache::tags(['foo', 'bar'])->put('name.0', 'Tim', 60);
         Cache::tags(['foo', 'bar'])->put('name.1', 'Taylor', 60);
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
         Cache::tags(['foo', 'bar'])->put('name.0', 'MacDonald', 60);
         Cache::tags(['foo', 'bar'])->put('name.1', 'Otwell', 60);
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
     }
@@ -68,20 +68,20 @@ class MemoizedTaggedCacheTest extends TestCase
         Cache::tags(['foo', 'bar'])->put('name.0', 'Tim', 60);
         Cache::tags(['foo', 'bar'])->put('name.1', 'Taylor', 60);
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
         Cache::tags(['foo', 'bar'])->flush();
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => null, 'name.1' => null], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
         Cache::memo()->tags(['foo', 'bar'])->flush();
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => null, 'name.1' => null], $memoized);
     }
 
@@ -126,7 +126,7 @@ class MemoizedTaggedCacheTest extends TestCase
         $memoized = Cache::memo()->tags(['foo', 'bar'])->get(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
-        $this->assertTrue(Cache::memo()->tags(['foo', 'bar'])->forget(['name.0', 'name.1']));
+        Cache::memo()->tags(['foo', 'bar'])->forgetMany(['name.0', 'name.1']);
 
         $live = Cache::tags(['foo', 'bar'])->get(['name.0', 'name.1']);
         $memoized = Cache::memo()->tags(['foo', 'bar'])->get(['name.0', 'name.1']);
@@ -162,15 +162,15 @@ class MemoizedTaggedCacheTest extends TestCase
     {
         Cache::memo()->tags(['foo', 'bar'])->putMany(['name.0' => 'Tim', 'name.1' => 'Taylor'], 60);
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->get(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $live);
         $this->assertSame(['name.0' => 'Tim', 'name.1' => 'Taylor'], $memoized);
 
         Cache::memo()->tags(['foo', 'bar'])->putMany(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], 60);
 
-        $live = Cache::tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
-        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMultiple(['name.0', 'name.1']);
+        $live = Cache::tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
+        $memoized = Cache::memo()->tags(['foo', 'bar'])->getMany(['name.0', 'name.1']);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $live);
         $this->assertSame(['name.0' => 'MacDonald', 'name.1' => 'Otwell'], $memoized);
     }
@@ -185,38 +185,28 @@ class MemoizedTaggedCacheTest extends TestCase
         $this->assertSame('Taylor', Cache::memo()->tags(['foo'])->get('name'));
     }
 
-    public function testPutSupportsAnArrayOfValues(): void
-    {
-        Cache::memo()->tags(['foo'])->put(['first' => 'Tim', 'last' => 'MacDonald'], 60);
-
-        $this->assertSame(
-            ['first' => 'Tim', 'last' => 'MacDonald'],
-            Cache::memo()->tags(['foo'])->get(['first', 'last']),
-        );
-    }
-
     public function testTaggedMemoizedCacheUsesPrefixes(): void
     {
-        Cache::tags(['foo', 'bar'])->setPrefix('prefix1_');
+        Cache::tags(['foo', 'bar'])->getStore()->setPrefix('prefix1_');
 
-        $this->assertSame('prefix1_', Cache::tags(['foo', 'bar'])->getPrefix());
-        $this->assertSame('prefix1_', Cache::memo()->tags(['foo', 'bar'])->getPrefix());
+        $this->assertSame('prefix1_', Cache::tags(['foo', 'bar'])->getStore()->getPrefix());
+        $this->assertSame('prefix1_', Cache::memo()->tags(['foo', 'bar'])->getStore()->getPrefix());
     }
 
     public function testMemoizedKeysArePrefixedWithTags(): void
     {
         $redis = Cache::store('redis')->tags(['foo', 'bar']);
 
-        $redis->setPrefix('aaaa');
+        $redis->getStore()->setPrefix('aaaa');
         $redis->put('name', 'Tim', 60);
-        $redis->setPrefix('zzzz');
+        $redis->getStore()->setPrefix('zzzz');
         $redis->put('name', 'Taylor', 60);
 
-        $redis->setPrefix('aaaa');
+        $redis->getStore()->setPrefix('aaaa');
         $value = Cache::memo('redis')->tags(['foo', 'bar'])->get('name');
         $this->assertSame('Tim', $value);
 
-        $redis->setPrefix('zzzz');
+        $redis->getStore()->setPrefix('zzzz');
         $value = Cache::memo('redis')->tags(['foo', 'bar'])->get('name');
         $this->assertSame('Taylor', $value);
     }
@@ -268,7 +258,7 @@ class MemoizedTaggedCacheTest extends TestCase
     {
         $this->assertSame(
             ['missing' => 'fallback'],
-            Cache::memo()->tags(['foo'])->getMultiple(['missing'], fn (): string => 'fallback'),
+            Cache::memo()->tags(['foo'])->getMany(['missing'], fn (): string => 'fallback'),
         );
 
         $this->assertSame(
@@ -335,7 +325,7 @@ class MemoizedTaggedCacheTest extends TestCase
         Cache::tags(['foo'])->put('name', 'Tim', 60);
         Cache::memo()->tags(['foo'])->get('name');
 
-        Cache::memo()->tags(['foo'])->forever('name', 'Taylor');
+        Cache::memo()->tags(['foo'])->put('name', 'Taylor', ttl: null);
         $this->assertSame('Taylor', Cache::memo()->tags(['foo'])->get('name'));
 
         Cache::tags(['foo'])->put('name', 'Abigail', 60);
@@ -349,7 +339,7 @@ class MemoizedTaggedCacheTest extends TestCase
         $this->assertSame('Jess', Cache::memo()->tags(['foo'])->get('name'));
     }
 
-    public function testClearFlushesTheTagSetAndForgetsTaggedMemoizedValues(): void
+    public function testTagFlushForgetsOnlyTaggedMemoizedValues(): void
     {
         Cache::put('untagged', 'Tim', 60);
         Cache::tags(['foo'])->put('foo', 'Taylor', 60);
@@ -362,7 +352,7 @@ class MemoizedTaggedCacheTest extends TestCase
         Cache::put('untagged', 'Abigail', 60);
         Cache::tags(['bar'])->put('bar', 'Nuno', 60);
 
-        $this->assertTrue(Cache::memo()->tags(['foo'])->clear());
+        Cache::memo()->tags(['foo'])->flush();
 
         $this->assertSame('Tim', Cache::memo()->get('untagged'));
         $this->assertSame('Abigail', Cache::get('untagged'));
@@ -439,7 +429,7 @@ class MemoizedTaggedCacheTest extends TestCase
         Cache::tags(['people'])->put('name', 'Tim', 60);
         Cache::put('other', 'Taylor', 60);
 
-        $this->assertSame(TagMode::Any, Cache::memo()->getTagMode());
+        $this->assertSame(TagMode::Any, Cache::memo()->getStore()->getTagMode());
         $this->assertSame('Tim', Cache::memo()->tags(['people'])->remember('name', 60, fn (): string => 'unused'));
         $this->assertCount(2, $events);
         $this->assertSame(['people'], $events[0]->tags);

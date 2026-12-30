@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Http\Controllers;
 
 use Hypervel\Cache\ArrayStore;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Http\Request;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\EntryType;
@@ -17,21 +16,13 @@ use Symfony\Component\VarDumper\Dumper\HtmlDumper;
 class DumpController extends EntryController
 {
     /**
-     * Create a new controller instance.
-     */
-    public function __construct(
-        protected Repository $cache
-    ) {
-    }
-
-    /**
      * List the entries of the given type.
      *
      * @return array<string, mixed>
      */
     public function index(Request $request, EntriesRepository $storage): array
     {
-        $this->cache->put('telescope:dump-watcher', true, now()->addSeconds(4));
+        $this->cache->store()->put('telescope:dump-watcher', true, now()->addSeconds(4));
 
         return [
             'dump' => (new HtmlDumper)->dump((new VarCloner)->cloneVar(true), true),
@@ -48,7 +39,7 @@ class DumpController extends EntryController
      */
     protected function status(): string
     {
-        if ($this->cache->getStore() instanceof ArrayStore) {
+        if ($this->cache->store()->getStore() instanceof ArrayStore) {
             return 'wrong-cache';
         }
 

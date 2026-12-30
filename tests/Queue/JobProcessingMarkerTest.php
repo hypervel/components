@@ -25,7 +25,7 @@ class JobProcessingMarkerTest extends TestCase
                 return $this->failDeletion ? false : parent::forget($key);
             }
         };
-        $cache = new Repository($store);
+        $cache = new Repository($store, ['store' => 'markers']);
         if ($present) {
             $cache->put('job-processing:uuid', true, 60);
         }
@@ -35,7 +35,7 @@ class JobProcessingMarkerTest extends TestCase
             $marker->clear();
             $this->fail('Failed deletion must prevent the handoff.');
         } catch (RuntimeException $exception) {
-            $this->assertSame('Unable to clear the job processing marker [job-processing:uuid].', $exception->getMessage());
+            $this->assertSame('Cache store [markers] rejected forget().', $exception->getMessage());
         }
 
         $this->assertSame($present, $cache->has('job-processing:uuid'));

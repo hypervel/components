@@ -358,9 +358,9 @@ class CacheStoreIsReachableTest extends TestCase
     public static function probeFailures(): array
     {
         return [
-            'write rejected' => ['false-write', 'did not accept'],
+            'write rejected' => ['false-write', 'rejected put()'],
             'wrong value' => ['wrong-read', 'did not return'],
-            'cleanup rejected' => ['false-cleanup', 'could not be removed'],
+            'cleanup rejected' => ['false-cleanup', 'rejected forget()'],
             'cleanup throws' => ['cleanup-throws', 'cleanup failed'],
         ];
     }

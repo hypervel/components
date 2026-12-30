@@ -427,7 +427,7 @@ abstract class TestCase extends TestbenchTestCase
 
         $this->app->make(CacheManager::class)
             ->memo($cacheStore === 'default' ? null : $cacheStore)
-            ->clear();
+            ->flush();
         $this->app->forgetInstance(PermissionRegistrar::class);
 
         // The store flush does not clear registrar runtime memos held in CoroutineContext.

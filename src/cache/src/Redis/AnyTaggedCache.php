@@ -8,23 +8,12 @@ use DateInterval;
 use DateTimeInterface;
 use Generator;
 use Hypervel\Cache\AnyModeTaggedCache;
-use Hypervel\Cache\Events\KeyWriteFailed;
-use Hypervel\Cache\Events\KeyWritten;
-use Hypervel\Cache\Events\WritingKey;
-use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\TagSet;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Coroutine\Coroutine;
-use Throwable;
 use UnitEnum;
 
-use function array_keys;
-use function array_map;
-use function array_values;
 use function Hypervel\Support\enum_value;
-use function is_array;
 
 /**
  * Any-mode tagged cache for Redis 8.0+ enhanced tagging.
@@ -33,6 +22,8 @@ use function is_array;
  */
 class AnyTaggedCache extends AnyModeTaggedCache
 {
+    protected const bool BATCH_TAGGED_WRITES = true;
+
     /**
      * The cache store implementation.
      *
@@ -57,131 +48,25 @@ class AnyTaggedCache extends AnyModeTaggedCache
         parent::__construct($store, $tags);
     }
 
-    /**
-     * Store an item in the cache.
-     */
-    public function put(array|UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    protected function write(string $key, mixed $value, ?int $seconds): bool
     {
-        if (is_array($key)) {
-            return $this->putMany($key, $value);
-        }
+        $operations = $this->store->anyTagOps();
+        $tags = $this->tags->getNames();
 
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($ttl === null) {
-            return $this->forever($key, $value);
-        }
-
-        $seconds = $this->getSeconds($ttl);
-
-        if ($seconds <= 0) {
-            return $this->forgetPlainKey($key);
-        }
-
-        if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-        }
-
-        try {
-            $result = $this->store->anyTagOps()->put()->execute($key, $value, $seconds, $this->tags->getNames());
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
-                $this->event(new KeyWriteFailed(
-                    $this->getName(),
-                    $key,
-                    StoredValue::unwrap($value),
-                    $seconds,
-                    exception: $exception,
-                ));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-            }
-        } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-        }
-
-        return $result;
+        return $seconds === null
+            ? $operations->forever()->execute($key, $value, $tags)
+            : $operations->put()->execute($key, $value, $seconds, $tags);
     }
 
-    /**
-     * Store multiple items in the cache for a given number of seconds.
-     */
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    protected function writeMany(array $values, int $seconds): bool
     {
-        if ($values === []) {
-            return true;
-        }
-
-        if ($ttl === null) {
-            return $this->putManyForever($values);
-        }
-
-        $seconds = $this->getSeconds($ttl);
-
-        if ($seconds <= 0) {
-            $result = true;
-
-            foreach (array_keys($values) as $key) {
-                if (! $this->forgetPlainKey((string) $key)) {
-                    $result = false;
-                }
-            }
-
-            return $result;
-        }
-
-        if ($this->events?->hasListeners(WritingManyKeys::class)) {
-            $this->event(new WritingManyKeys(
-                $this->getName(),
-                array_map(static fn ($key): string => (string) $key, array_keys($values)),
-                array_map(StoredValue::unwrap(...), array_values($values)),
-                $seconds
-            ));
-        }
-
-        try {
-            $result = $this->store->anyTagOps()->putMany()->execute($values, $seconds, $this->tags->getNames());
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
-                foreach ($values as $key => $value) {
-                    $this->event(new KeyWriteFailed(
-                        $this->getName(),
-                        (string) $key,
-                        StoredValue::unwrap($value),
-                        $seconds,
-                        exception: $exception,
-                    ));
-                }
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyWritten::class)) {
-                foreach ($values as $key => $value) {
-                    $this->event(new KeyWritten($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
-                }
-            }
-        } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            foreach ($values as $key => $value) {
-                $this->event(new KeyWriteFailed($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
-            }
-        }
-
-        return $result;
+        return $this->store->anyTagOps()->putMany()->execute($values, $seconds, $this->tags->getNames());
     }
 
     /**
      * Store an item in the cache if the key does not exist.
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
@@ -196,47 +81,6 @@ class AnyTaggedCache extends AnyModeTaggedCache
         }
 
         return $this->store->anyTagOps()->add()->execute($key, $value, $seconds, $this->tags->getNames());
-    }
-
-    /**
-     * Store an item in the cache indefinitely.
-     */
-    public function forever(UnitEnum|string $key, mixed $value): bool
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey(
-                $this->getName(),
-                $key,
-                StoredValue::unwrap($value)
-            ));
-        }
-
-        try {
-            $result = $this->store->anyTagOps()->forever()->execute($key, $value, $this->tags->getNames());
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
-                $this->event(new KeyWriteFailed(
-                    $this->getName(),
-                    $key,
-                    StoredValue::unwrap($value),
-                    exception: $exception,
-                ));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value)));
-            }
-        } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value)));
-        }
-
-        return $result;
     }
 
     /**
@@ -277,23 +121,5 @@ class AnyTaggedCache extends AnyModeTaggedCache
     public function getTags(): AnyTagSet
     {
         return $this->tags;
-    }
-
-    /**
-     * Store multiple items in the cache indefinitely.
-     *
-     * @param array<array-key, mixed> $values
-     */
-    protected function putManyForever(array $values): bool
-    {
-        $result = true;
-
-        foreach ($values as $key => $value) {
-            if (! $this->forever((string) $key, $value)) {
-                $result = false;
-            }
-        }
-
-        return $result;
     }
 }

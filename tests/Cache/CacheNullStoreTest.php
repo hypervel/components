@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
-use Hypervel\Cache\Events\CacheFlushFailed;
+use Hypervel\Cache\Events\CacheFlushed;
 use Hypervel\Cache\Events\CacheFlushing;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\Repository;
@@ -70,7 +70,7 @@ class CacheNullStoreTest extends TestCase
         $this->assertSame(2, $count);
     }
 
-    public function testTaggedFlushReportsRejectedTagIdentifierWrites(): void
+    public function testTaggedFlushSucceedsWithoutStoringTagIdentifiers(): void
     {
         $captured = [];
         $events = Double::for(Dispatcher::class)->strict();
@@ -82,11 +82,10 @@ class CacheNullStoreTest extends TestCase
         $cache = (new Repository(new NullStore, ['store' => 'null']))->tags(['users', 'posts']);
         $cache->setEventDispatcher($events);
 
-        $this->assertFalse($cache->flush());
-        $this->assertSame([CacheFlushing::class, CacheFlushFailed::class], array_map(get_class(...), $captured));
+        $cache->flush();
+        $this->assertSame([CacheFlushing::class, CacheFlushed::class], array_map(get_class(...), $captured));
         $this->assertSame('null', $captured[1]->storeName);
         $this->assertSame(['users', 'posts'], $captured[1]->tags);
-        $this->assertNull($captured[1]->exception);
     }
 
     public function testLocksCanBeFlushed(): void

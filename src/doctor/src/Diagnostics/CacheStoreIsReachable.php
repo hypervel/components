@@ -75,9 +75,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         }
 
         try {
-            if (! $this->probe($store)) {
-                throw new RuntimeException('The probe key could not be removed.');
-            }
+            $this->probe($store);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -124,9 +122,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         try {
             $this->ensureDatabaseTablesExist($option);
 
-            if (! $this->probe($option)) {
-                return $this->fixFailed('switch-failed')->withDetails('The probe key could not be removed.');
-            }
+            $this->probe($option);
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -173,9 +169,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             try {
                 $this->ensureDatabaseTablesExist($store);
 
-                if (! $this->probe($store)) {
-                    continue;
-                }
+                $this->probe($store);
             } catch (Throwable $exception) {
                 if (Coroutine::causedByCancellation($exception)) {
                     throw $exception;
@@ -264,17 +258,14 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     /**
      * Probe a cache store with a short-lived key.
      */
-    private function probe(string $store): bool
+    private function probe(string $store): void
     {
         $repository = Cache::store($store);
         $key = $this->key();
         $failure = null;
-        $cleaned = false;
 
         try {
-            if (! $repository->put($key, true, 10)) {
-                throw new RuntimeException('The cache store did not accept the probe value.');
-            }
+            $repository->put($key, true, 10);
 
             if ($repository->get($key) !== true) {
                 throw new RuntimeException('The cache store did not return the probe value.');
@@ -283,7 +274,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             $failure = $exception;
         } finally {
             try {
-                $cleaned = $repository->forget($key);
+                $repository->forget($key);
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
             }
@@ -292,8 +283,6 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         if ($failure !== null) {
             throw $failure;
         }
-
-        return $cleaned;
     }
 
     /**

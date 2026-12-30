@@ -65,7 +65,7 @@ class TenantCacheTest extends TestCase
     public function testEmptyTenantStoreWriteIsANoOpWithoutContext(): void
     {
         $this->assertTrue(
-            $this->cache()->store('tenant')->putMany([], 60),
+            $this->cache()->store('tenant')->tryPutMany([], 60),
         );
     }
 
@@ -147,9 +147,9 @@ class TenantCacheTest extends TestCase
         $backing = $this->cache()->store('tenant-backing');
         $backing->put('123', 'central', 60);
         $this->assertTrue($backing->lock('123')->get());
-        $this->assertTrue($cache->flush());
+        $cache->flush();
         $this->assertFalse($cache->lock('work')->get());
-        $this->assertTrue($cache->flushLocks());
+        $cache->flushLocks();
         $this->assertTrue($cache->lock('work')->get());
         $this->assertFalse($backing->lock('123')->get());
         $this->assertSame('central', $backing->get('123'));

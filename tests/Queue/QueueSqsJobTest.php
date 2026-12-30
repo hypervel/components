@@ -302,10 +302,8 @@ class QueueSqsJobTest extends TestCase
 
         $store = Double::for(CacheRepository::class)->strict();
         $store->expects('forget')->with($pointer)->resolves(
-            function (): bool {
+            function (): void {
                 $this->assertSame('DeleteMessage', $this->handler->getLastCommand()->getName());
-
-                return true;
             }
         );
 
@@ -437,7 +435,7 @@ class QueueSqsJobTest extends TestCase
         $pointerBody = json_encode(['@pointer' => $pointer], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('forget')->with($pointer)->returns(true);
+        $store->expects('forget')->with($pointer);
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -502,7 +500,7 @@ class QueueSqsJobTest extends TestCase
         $pointerBody = json_encode(['@pointer' => $pointer], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('forget')->with($pointer)->returns(false);
+        $store->expects('forget')->with($pointer)->throws(new RuntimeException('Overflow cleanup failed.'));
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -521,7 +519,7 @@ class QueueSqsJobTest extends TestCase
         );
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs("Unable to delete the SQS overflow payload [{$pointer}].");
+        $this->expectExceptionMessageIs('Overflow cleanup failed.');
 
         $job->delete();
     }
@@ -537,7 +535,7 @@ class QueueSqsJobTest extends TestCase
         $pointerBody = json_encode(['@pointer' => $pointer], JSON_THROW_ON_ERROR);
 
         $store = Double::for(CacheRepository::class)->strict();
-        $store->expects('forget')->with($pointer)->returns(false);
+        $store->expects('forget')->with($pointer)->throws(new RuntimeException('Overflow cleanup failed.'));
 
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with('database')->returns($store);
@@ -570,7 +568,7 @@ class QueueSqsJobTest extends TestCase
         }
 
         $this->assertInstanceOf(RuntimeException::class, $cleanupFailure);
-        $this->assertSame("Unable to delete the SQS overflow payload [{$pointer}].", $cleanupFailure->getMessage());
+        $this->assertSame('Overflow cleanup failed.', $cleanupFailure->getMessage());
     }
 
     #[TestWith([false])]

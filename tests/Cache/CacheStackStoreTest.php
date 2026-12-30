@@ -13,6 +13,7 @@ use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tests\Cache\Fixtures\ExpectsReportedFailure;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -32,6 +33,7 @@ use function reset;
 
 class CacheStackStoreTest extends TestCase
 {
+    use ExpectsReportedFailure;
     use VerifiesDoubles;
 
     private SwooleStore&DoubleInterface $swoole;
@@ -1057,7 +1059,7 @@ class CacheStackStoreTest extends TestCase
 
         $top->expects('forget')->with('foo')->throws($exception);
         $middle->expects('forget')->with('foo')->returns(false);
-        $bottom->expects('forget')->with('foo')->throws(new RuntimeException('second failure'));
+        $bottom->expects('forget')->with('foo')->throws($this->expectReportedFailure('second failure'));
 
         try {
             (new StackStore([$top, $middle, $bottom]))->forget('foo');
@@ -1079,7 +1081,7 @@ class CacheStackStoreTest extends TestCase
             $cancellation = new RuntimeException('Forget cleanup failed.', previous: $cancellation);
         }
 
-        $top->expects('forget')->with('foo')->throws(new RuntimeException('first failure'));
+        $top->expects('forget')->with('foo')->throws($this->expectReportedFailure('first failure'));
         $middle->expects('forget')->with('foo')->throws($cancellation);
         $bottom->expects('forget')->never();
 
@@ -1120,7 +1122,7 @@ class CacheStackStoreTest extends TestCase
 
         $top->expects('flush')->with(Argument::none())->throws($exception);
         $middle->expects('flush')->with(Argument::none())->returns(false);
-        $bottom->expects('flush')->with(Argument::none())->throws(new RuntimeException('second failure'));
+        $bottom->expects('flush')->with(Argument::none())->throws($this->expectReportedFailure('second failure'));
 
         try {
             (new StackStore([$top, $middle, $bottom]))->flush();

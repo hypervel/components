@@ -71,7 +71,7 @@ class HashLifecycleIntegrationTest extends RedisCacheIntegrationTestCase
     {
         // Create one item with TTL and one forever
         Cache::tags(['mixed-ttl-test'])->put('lifecycle:short', 'value1', 1);
-        Cache::tags(['mixed-ttl-test'])->forever('lifecycle:forever', 'value2');
+        Cache::tags(['mixed-ttl-test'])->put('lifecycle:forever', 'value2', ttl: null);
 
         $tagHash = $this->anyModeTagKey('mixed-ttl-test');
 
@@ -96,7 +96,7 @@ class HashLifecycleIntegrationTest extends RedisCacheIntegrationTestCase
     public function testCreatesOrphanedFieldsWhenCacheKeyDeletedOutsideCacheForget(): void
     {
         // Create forever item (no field expiration)
-        Cache::tags(['orphan-test'])->forever('lifecycle:orphan', 'value');
+        Cache::tags(['orphan-test'])->put('lifecycle:orphan', 'value', ttl: null);
 
         $tagHash = $this->anyModeTagKey('orphan-test');
 
@@ -191,8 +191,8 @@ class HashLifecycleIntegrationTest extends RedisCacheIntegrationTestCase
     public function testForeverFieldsPreventHashDeletion(): void
     {
         // Create only forever items
-        Cache::tags(['forever-only'])->forever('item1', 'value1');
-        Cache::tags(['forever-only'])->forever('item2', 'value2');
+        Cache::tags(['forever-only'])->put('item1', 'value1', ttl: null);
+        Cache::tags(['forever-only'])->put('item2', 'value2', ttl: null);
 
         $tagHash = $this->anyModeTagKey('forever-only');
 

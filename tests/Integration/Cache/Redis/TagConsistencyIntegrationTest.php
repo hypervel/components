@@ -36,7 +36,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::put('simple-key', 'value', 60);
         Cache::tags(['tag1'])->put('tagged-key-1', 'value', 60);
         Cache::tags(['tag1', 'tag2'])->put('tagged-key-2', 'value', 60);
-        Cache::tags(['tag3'])->forever('forever-key', 'value');
+        Cache::tags(['tag3'])->put('forever-key', 'value', ttl: null);
 
         // Verify data exists
         $this->assertTrue(Cache::has('simple-key'));
@@ -61,7 +61,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::put('simple-key', 'value', 60);
         Cache::tags(['tag1'])->put('tagged-key-1', 'value', 60);
         Cache::tags(['tag1', 'tag2'])->put('tagged-key-2', 'value', 60);
-        Cache::tags(['tag3'])->forever('forever-key', 'value');
+        Cache::tags(['tag3'])->put('forever-key', 'value', ttl: null);
 
         // Verify data exists
         $this->assertTrue(Cache::has('simple-key'));
@@ -171,7 +171,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
         $tagged->put('first', 'original', 60);
         $this->redis()->set($this->anyModeReverseIndexKey('second'), 'not a set');
 
-        $this->assertFalse($tagged->putMany(['first' => 'changed', 'second' => 'new'], 60));
+        $this->assertFalse($tagged->tryPutMany(['first' => 'changed', 'second' => 'new'], 60));
         $this->assertSame('original', Cache::get('first'));
         $this->assertNull(Cache::get('second'));
     }
@@ -200,9 +200,9 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
     public function testAnyModePruneRemovesStaleMembershipForALiveReplacement(): void
     {
         $this->setTagMode(TagMode::Any);
-        Cache::tags(['shared', 'stale'])->forever('12', 'old');
+        Cache::tags(['shared', 'stale'])->put('12', 'old', ttl: null);
         Cache::tags(['shared'])->flush();
-        Cache::tags(['current'])->forever('12', 'new');
+        Cache::tags(['current'])->put('12', 'new', ttl: null);
 
         $this->store()->flushStaleTags();
 
@@ -304,7 +304,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
 
         Cache::tags(['tag-x'])->put('reused-key', 'tagged', 60);
 
-        $this->assertTrue(Cache::forget('reused-key'));
+        Cache::forget('reused-key');
 
         Cache::put('reused-key', 'plain', 60);
         Cache::tags(['tag-x'])->flush();
@@ -312,14 +312,14 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('plain', Cache::get('reused-key'));
     }
 
-    public function testAnyModeDeleteMultiplePreventsTagFlushFromDeletingReusedKeys(): void
+    public function testAnyModeForgetManyPreventsTagFlushFromDeletingReusedKeys(): void
     {
         $this->setTagMode(TagMode::Any);
 
         Cache::tags(['tag-x'])->put('reused-1', 'tagged', 60);
         Cache::tags(['tag-x'])->put('reused-2', 'tagged', 60);
 
-        $this->assertTrue(Cache::deleteMultiple(['reused-1', 'reused-2']));
+        Cache::forgetMany(['reused-1', 'reused-2']);
 
         Cache::put('reused-1', 'plain', 60);
         Cache::put('reused-2', 'plain', 60);
@@ -335,7 +335,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
 
         Cache::put('plain-key', 'plain', 60);
 
-        $this->assertTrue(Cache::forget('plain-key'));
+        Cache::forget('plain-key');
         $this->assertNull(Cache::get('plain-key'));
     }
 
@@ -343,7 +343,7 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        $this->assertTrue(Cache::forget('missing-key'));
+        Cache::forget('missing-key');
     }
 
     public function testAllModeForgetLeavesOrphanedTagEntries(): void

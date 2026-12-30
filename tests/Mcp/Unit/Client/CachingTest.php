@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Mcp\Unit\Client;
 
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Repository;
 use Hypervel\Mcp\Client;
 use Hypervel\Mcp\Client\Methods\Tools\ListTools;
 use Hypervel\Mcp\Client\ResponseCache;
 use Hypervel\Mcp\Client\Transport\StdioTransport;
+use Hypervel\Support\Facades\Cache;
 use Hypervel\Tests\Mcp\Fixtures\Client\FakeTransport;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_filter;
 use function count;
 use function Hypervel\Tests\Mcp\Fixtures\initializeResponse;
 use function json_encode;
 use function serialize;
+use function str_contains;
 use function unserialize;
 
 /**
@@ -88,6 +93,13 @@ class CachingTest extends TestCase
 
         $this->assertSame(['add'], $client->tools()->keys()->all());
         $this->assertCount($sent, $transport->sent);
+    }
+
+    public function testRefusedCacheWritePreservesTheResult(): void
+    {
+        $client = (new Client(cacheableTransport()))->withCache(store: 'null');
+
+        $this->assertSame(['add'], $client->tools()->keys()->all());
     }
 
     public function testRefetchesOnceTheTtlHasElapsed(): void
@@ -207,6 +219,31 @@ class CachingTest extends TestCase
         $cache->forget($method, $tenantA);
         $this->assertSame($resultB, $cache->remember($method, $tenantB, fn (): never => $this->fail('Another environment was evicted.')));
         $this->assertSame($resultB, $cache->remember($method, $tenantA, fn (): array => $resultB));
+    }
+
+    public function testRefusedPrivateDeletionStillEvictsThePublicResult(): void
+    {
+        config(['cache.stores.partial' => ['driver' => 'partial']]);
+        Cache::extend('partial', static fn () => new Repository(new class extends ArrayStore {
+            public function forget(string $key): bool
+            {
+                return str_contains($key, ':public:') && parent::forget($key);
+            }
+        }));
+
+        $cache = new ResponseCache('partial');
+        $method = new ListTools;
+        $transport = cacheableTransport();
+        $cache->remember($method, $transport, fn () => ['cacheScope' => 'public', 'ttlMs' => 60000]);
+
+        try {
+            $cache->forget($method, $transport);
+            $this->fail('Expected a rejected deletion.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Cache store [partial] rejected forgetMany().', $exception->getMessage());
+        }
+
+        $this->assertSame([], $cache->remember($method, $transport, fn () => []));
     }
 
     public function testNeverResolvesTheTransportRecipeForAnUncacheableMethod(): void

@@ -61,7 +61,6 @@ use function array_values;
 use function Hypervel\Support\defer;
 use function in_array;
 use function method_exists;
-use function random_int;
 use function range;
 use function serialize;
 use function sys_get_temp_dir;
@@ -211,13 +210,6 @@ class CacheRepositoryTest extends TestCase
         }));
     }
 
-    public function testSettingDefaultCacheTime(): void
-    {
-        $repo = $this->getRepository();
-        $repo->setDefaultCacheTime(10);
-        $this->assertEquals(10, $repo->getDefaultCacheTime());
-    }
-
     public function testHasMethod(): void
     {
         $repo = $this->getRepository();
@@ -312,7 +304,7 @@ class CacheRepositoryTest extends TestCase
         $load = fn () => null;
 
         $repository->remember('temporary', fn () => $this->fail('No value needs an expiration.'), $load);
-        $repository->rememberForever('permanent', $load);
+        $repository->remember('permanent', null, $load);
         $repository->staleWhileRevalidate('missing', 0, 60, 5, $load);
 
         $repository->put('plain', 'old', 60);
@@ -365,12 +357,12 @@ class CacheRepositoryTest extends TestCase
         }));
     }
 
-    public function testRememberForeverMethodCallsForeverAndReturnsDefault(): void
+    public function testRememberWithNullLifetimeStoresAndReturnsDefault(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(null);
         $repo->getStore()->expects('forever')->with('foo', 'bar');
-        $result = $repo->rememberForever('foo', function () {
+        $result = $repo->remember('foo', null, function () {
             return 'bar';
         });
         $this->assertSame('bar', $result);
@@ -563,46 +555,35 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('cached', $result);
     }
 
-    public function testRememberForeverNullableStoresAndReturnsNonNullValue(): void
+    public function testRememberNullableWithNullLifetimeStoresAndReturnsNonNullValue(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(null);
         $repo->getStore()->expects('forever')->with('foo', 'bar');
 
-        $result = $repo->rememberForeverNullable('foo', fn () => 'bar');
+        $result = $repo->rememberNullable('foo', null, fn () => 'bar');
 
         $this->assertSame('bar', $result);
     }
 
-    public function testRememberForeverNullableStoresSentinelWhenCallbackReturnsNull(): void
+    public function testRememberNullableWithNullLifetimeStoresSentinelWhenCallbackReturnsNull(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(null);
         $repo->getStore()->expects('forever')->with('foo', StoredValue::NULL_SENTINEL);
 
-        $result = $repo->rememberForeverNullable('foo', fn () => null);
+        $result = $repo->rememberNullable('foo', null, fn () => null);
 
         $this->assertNull($result);
     }
 
-    public function testRememberForeverNullableReturnsNullOnSentinelHit(): void
+    public function testRememberNullableWithNullLifetimeReturnsNullOnSentinelHit(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->returns(StoredValue::NULL_SENTINEL);
         $repo->getStore()->expects('forever')->never();
 
-        $result = $repo->rememberForeverNullable('foo', fn () => 'should-not-run');
-
-        $this->assertNull($result);
-    }
-
-    public function testSearNullableDelegatesToRememberForeverNullable(): void
-    {
-        $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->returns(null);
-        $repo->getStore()->expects('forever')->with('foo', StoredValue::NULL_SENTINEL);
-
-        $result = $repo->searNullable('foo', fn () => null);
+        $result = $repo->rememberNullable('foo', null, fn () => 'should-not-run');
 
         $this->assertNull($result);
     }
@@ -840,11 +821,11 @@ class CacheRepositoryTest extends TestCase
     public function testPuttingMultipleItemsInCache(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('putMany')->with(['foo' => 'bar', 'bar' => 'baz'], 1);
-        $repo->put(['foo' => 'bar', 'bar' => 'baz'], 1);
+        $repo->getStore()->expects('putMany')->with(['foo' => 'bar', 'bar' => 'baz'], 1)->returns(true);
+        $repo->putMany(['foo' => 'bar', 'bar' => 'baz'], 1);
     }
 
-    public function testEmptyPutManyReturnsTrueWithoutStoreOrEvents(): void
+    public function testEmptyTryPutManyReturnsTrueWithoutStoreOrEvents(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('putMany')->never();
@@ -853,22 +834,14 @@ class CacheRepositoryTest extends TestCase
         $events->expects('dispatch')->never();
         $repo->setEventDispatcher($events);
 
-        $this->assertTrue($repo->putMany([], 60));
+        $this->assertTrue($repo->tryPutMany([], 60));
     }
 
     public function testSettingMultipleItemsInCacheArray(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('putMany')->with(['foo' => 'bar', 'bar' => 'baz'], 1)->returns(true);
-        $result = $repo->setMultiple(['foo' => 'bar', 'bar' => 'baz'], 1);
-        $this->assertTrue($result);
-    }
-
-    public function testSettingMultipleItemsInCacheIterator(): void
-    {
-        $repo = $this->getRepository();
-        $repo->getStore()->expects('putMany')->with(['foo' => 'bar', 'bar' => 'baz'], 1)->returns(true);
-        $result = $repo->setMultiple(new ArrayIterator(['foo' => 'bar', 'bar' => 'baz']), 1);
+        $result = $repo->tryPutMany(['foo' => 'bar', 'bar' => 'baz'], 1);
         $this->assertTrue($result);
     }
 
@@ -876,7 +849,7 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('forever')->with('foo', 'bar')->returns(true);
-        $this->assertTrue($repo->put('foo', 'bar'));
+        $this->assertTrue($repo->tryPut('foo', 'bar', ttl: null));
     }
 
     public function testPutWithDatetimeInPastOrZeroSecondsRemovesOldItem(): void
@@ -884,9 +857,9 @@ class CacheRepositoryTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('put')->never();
         $repo->getStore()->expects('forget')->times(2)->returns(true);
-        $result = $repo->put('foo', 'bar', CarbonImmutable::now()->subMinutes(10));
+        $result = $repo->tryPut('foo', 'bar', CarbonImmutable::now()->subMinutes(10));
         $this->assertTrue($result);
-        $result = $repo->put('foo', 'bar', CarbonImmutable::now());
+        $result = $repo->tryPut('foo', 'bar', CarbonImmutable::now());
         $this->assertTrue($result);
     }
 
@@ -895,7 +868,7 @@ class CacheRepositoryTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('forever')->with('foo', 'bar')->returns(true);
         $repo->getStore()->expects('forever')->with('bar', 'baz')->returns(true);
-        $this->assertTrue($repo->putMany(['foo' => 'bar', 'bar' => 'baz']));
+        $this->assertTrue($repo->tryPutMany(['foo' => 'bar', 'bar' => 'baz'], ttl: null));
     }
 
     public function testAddWithStoreFailureReturnsFalse(): void
@@ -949,7 +922,7 @@ class CacheRepositoryTest extends TestCase
         $repo = $this->getRepository();
         $repo->getStore()->expects('get')->with('foo')->returns(null);
         $repo->getStore()->expects('forever')->with('foo', 'bar')->returns(true);
-        $this->assertTrue($repo->add('foo', 'bar'));
+        $this->assertTrue($repo->add('foo', 'bar', ttl: null));
     }
 
     public function testAddTreatsACachedNullAsPresent(): void
@@ -958,7 +931,7 @@ class CacheRepositoryTest extends TestCase
         $repository->rememberNullable('foo', 60, fn (): null => null);
 
         $this->assertFalse($repository->add('foo', 'bar', 60));
-        $this->assertFalse($repository->add('foo', 'bar'));
+        $this->assertFalse($repository->add('foo', 'bar', ttl: null));
         $this->assertSame(StoredValue::NULL_SENTINEL, $repository->getRaw('foo'));
     }
 
@@ -990,7 +963,7 @@ class CacheRepositoryTest extends TestCase
     public function testGetSeconds(DateInterval|DateTimeInterface|int $duration): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('put')->with($key = 'foo', $value = 'bar', 300);
+        $repo->getStore()->expects('put')->with($key = 'foo', $value = 'bar', 300)->returns(true);
         $repo->put($key, $value, $duration);
     }
 
@@ -1011,7 +984,7 @@ class CacheRepositoryTest extends TestCase
     public function testGetSecondsCeilsSubSecondTtl(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('put')->with('foo', 'bar', 1);
+        $repo->getStore()->expects('put')->with('foo', 'bar', 1)->returns(true);
         $repo->put('foo', 'bar', CarbonImmutable::parse(self::getTestDate())->addMilliseconds(400));
     }
 
@@ -1037,22 +1010,16 @@ class CacheRepositoryTest extends TestCase
         $repo->getStore()->expects('forget')->with('foo')->returns(true);
         $repo->getStore()->expects('forget')->with('bar')->returns(false);
 
-        $this->assertFalse($repo->forget(['foo', TestCacheKey::Bar]));
-    }
-
-    public function testRemovingCacheKey(): void
-    {
-        // Alias of Forget
-        $repo = $this->getRepository();
-        $repo->getStore()->expects('forget')->with('a-key')->returns(true);
-        $repo->delete('a-key');
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('rejected forgetMany()');
+        $repo->forgetMany(['foo', TestCacheKey::Bar]);
     }
 
     public function testSettingCache(): void
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('put')->with($key = 'foo', $value = 'bar', 1)->returns(true);
-        $result = $repo->set($key, $value, 1);
+        $result = $repo->tryPut($key, $value, 1);
         $this->assertTrue($result);
     }
 
@@ -1060,7 +1027,7 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = $this->getRepository();
         $repo->getStore()->expects('flush')->returns(true);
-        $repo->clear();
+        $repo->flush();
     }
 
     public function testGettingMultipleValuesFromCache(): void
@@ -1074,7 +1041,7 @@ class CacheRepositoryTest extends TestCase
 
         $keys = new ArrayIterator(['first' => 'key1', 'key2', 'key1', 'key3', 'key2']);
         $calls = 0;
-        $values = $repo->getMultiple($keys, static function () use (&$calls): int {
+        $values = $repo->getMany($keys, static function () use (&$calls): int {
             return ++$calls;
         });
 
@@ -1087,16 +1054,18 @@ class CacheRepositoryTest extends TestCase
         $repo->getStore()->expects('forget')->with('a-key')->returns(true);
         $repo->getStore()->expects('forget')->with('a-second-key')->returns(true);
 
-        $this->assertTrue($repo->deleteMultiple(['a-key', 'a-second-key']));
+        $repo->forgetMany(['a-key', 'a-second-key']);
     }
 
     public function testRemovingMultipleKeysFailsIfOneFails(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('forget')->with('a-key')->returns(true);
-        $repo->getStore()->expects('forget')->with('a-second-key')->returns(false);
+        $repo->getStore()->expects('forget')->with('a-key')->returns(false);
+        $repo->getStore()->expects('forget')->with('a-second-key')->returns(true);
 
-        $this->assertFalse($repo->deleteMultiple(['a-key', 'a-second-key']));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('rejected forgetMany()');
+        $repo->forgetMany(['a-key', 'a-second-key']);
     }
 
     public function testRemovingMultipleKeysSubmitsEachBatchBeforeReadingMoreKeys(): void
@@ -1115,7 +1084,7 @@ class CacheRepositoryTest extends TestCase
             }
         };
         $repository = new Repository($store);
-        $repository->forever('foo', 'bar');
+        $repository->put('foo', 'bar', ttl: null);
 
         $keys = (function () use ($store) {
             yield 'foo';
@@ -1125,7 +1094,12 @@ class CacheRepositoryTest extends TestCase
             yield 'foo';
         })();
 
-        $this->assertFalse($repository->deleteMultiple($keys));
+        try {
+            $repository->forgetMany($keys);
+            $this->fail('Expected the store to reject forgetMany().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected forgetMany()', $exception->getMessage());
+        }
         $this->assertSame([1000, 1], array_map(count(...), $store->batches));
         $this->assertSame(['foo'], $store->batches[1]);
     }
@@ -1142,8 +1116,8 @@ class CacheRepositoryTest extends TestCase
         };
         $repository = new Repository($store);
 
-        $this->assertTrue($repository->putMany(['foo' => 'bar', 'fizz' => 'buzz']));
-        $this->assertTrue($repository->deleteMultiple(['foo', 'fizz']));
+        $this->assertTrue($repository->tryPutMany(['foo' => 'bar', 'fizz' => 'buzz'], ttl: null));
+        $repository->forgetMany(['foo', 'fizz']);
         $this->assertSame(['foo' => null, 'fizz' => null], $repository->many(['foo', 'fizz']));
     }
 
@@ -1153,7 +1127,6 @@ class CacheRepositoryTest extends TestCase
         $repo = new Repository($store);
 
         $taggedCache = Double::for(TaggedCache::class)->strict();
-        $taggedCache->expects('setDefaultCacheTime')->returns($taggedCache);
         $store->expects('tags')->with(['foo', 'bar', 'baz'])->returns($taggedCache);
         $repo->tags('foo', 'bar', 'baz');
     }
@@ -1217,7 +1190,7 @@ class CacheRepositoryTest extends TestCase
         $repository->tags(['users', 1])->put('foo', 'bar', 60);
 
         $this->assertSame('bar', $repository->tags(['users', '1'])->get('foo'));
-        $this->assertTrue($repository->tags(['users', 1])->flush());
+        $repository->tags(['users', 1])->flush();
         $this->assertNull($repository->tags(['users', '1'])->get('foo'));
     }
 
@@ -1231,14 +1204,11 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame($store->getEventDispatcher(), $repo->getEventDispatcher());
     }
 
-    public function testDefaultCacheLifeTimeIsSetOnTaggableStore(): void
+    public function testRemovedPermanentWriteCannotReachTheStore(): void
     {
-        $repo = new Repository(new ArrayStore);
-        $repo->setDefaultCacheTime(random_int(1, 100));
-
-        $store = $repo->tags('foo');
-
-        $this->assertSame($store->getDefaultCacheTime(), $repo->getDefaultCacheTime());
+        $this->expectException(BadMethodCallException::class);
+        $repository = new Repository(new ArrayStore);
+        $repository->__call('forever', ['key', 'value']);
     }
 
     public function testFlushLocksDelegatesToStore(): void
@@ -1249,7 +1219,7 @@ class CacheRepositoryTest extends TestCase
 
         $repo = new Repository($flushable);
 
-        $this->assertTrue($repo->flushLocks());
+        $repo->flushLocks();
     }
 
     public function testTaggableRepositoriesSupportTags(): void
@@ -1443,7 +1413,7 @@ class CacheRepositoryTest extends TestCase
     {
         $cache = (new Repository(new ArrayStore))->tags('test-tag');
 
-        $cache->put(TestCacheKey::Foo, 5);
+        $cache->put(TestCacheKey::Foo, 5, ttl: null);
         $this->assertSame(6, $cache->increment(TestCacheKey::Foo));
         $this->assertSame(5, $cache->decrement(TestCacheKey::Foo));
     }
@@ -1453,7 +1423,7 @@ class CacheRepositoryTest extends TestCase
         $repo = new Repository(new ArrayStore);
 
         // Null TTL path (putManyForever)
-        $repo->putMany([2 => 'integer-value', 'a' => 'string-value']);
+        $repo->putMany([2 => 'integer-value', 'a' => 'string-value'], ttl: null);
 
         $this->assertSame('integer-value', $repo->get('2'));
         $this->assertSame('string-value', $repo->get('a'));
@@ -1469,7 +1439,7 @@ class CacheRepositoryTest extends TestCase
     {
         $repo = (new Repository(new ArrayStore))->tags('test-tag');
 
-        $repo->putMany([2 => 'integer-value', 'a' => 'string-value']);
+        $repo->putMany([2 => 'integer-value', 'a' => 'string-value'], ttl: null);
 
         $this->assertSame('integer-value', $repo->get('2'));
         $this->assertSame('string-value', $repo->get('a'));
@@ -1775,7 +1745,7 @@ class CacheRepositoryTest extends TestCase
         $this->assertSame('bar', $result);
     }
 
-    public function testRememberForeverFiresEventsWithRedisStore(): void
+    public function testRememberWithNullLifetimeFiresEventsWithRedisStore(): void
     {
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('withPinnedConnection')->never();
@@ -1789,7 +1759,7 @@ class CacheRepositoryTest extends TestCase
         $repository = new Repository($store);
         $repository->setEventDispatcher($events);
 
-        $result = $repository->rememberForever('foo', fn () => 'bar');
+        $result = $repository->remember('foo', null, fn () => 'bar');
 
         $this->assertSame('bar', $result);
     }
@@ -1866,7 +1836,7 @@ class CacheRepositoryTest extends TestCase
         $this->assertNull($keyWritten->value);
     }
 
-    public function testRememberForeverNullableFiresEventsWithNullPayloadOnCacheMiss(): void
+    public function testRememberNullableWithNullLifetimeFiresEventsWithNullPayloadOnCacheMiss(): void
     {
         $store = Double::for(RedisStore::class)->strict();
         $store->expects('withPinnedConnection')->never();
@@ -1884,7 +1854,7 @@ class CacheRepositoryTest extends TestCase
         $repository = new Repository($store);
         $repository->setEventDispatcher($events);
 
-        $result = $repository->rememberForeverNullable('foo', fn () => null);
+        $result = $repository->rememberNullable('foo', null, fn () => null);
 
         $this->assertNull($result);
 

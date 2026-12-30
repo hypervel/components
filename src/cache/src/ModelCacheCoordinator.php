@@ -18,7 +18,6 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
-use RuntimeException;
 use Throwable;
 
 use function array_chunk;
@@ -170,10 +169,19 @@ class ModelCacheCoordinator
 
                 $envelope = $this->envelope($value);
                 $failure = null;
-                $published = false;
+                $lifetime = $value === null ? ($nullTtl ?? $ttl) : $ttl;
 
                 try {
-                    $published = $writer->put($key, $envelope, $value === null ? ($nullTtl ?? $ttl) : $ttl);
+                    if ($this->throwOnFailedWrites) {
+                        $writer->put($key, $envelope, $lifetime);
+                        $published = true;
+                    } else {
+                        $published = $writer->tryPut($key, $envelope, $lifetime);
+                    }
+
+                    if ($published && ! $fill->invalidated && $writeCache === null) {
+                        $this->rememberEnvelope($store, $key, $envelope);
+                    }
                 } catch (Throwable $exception) {
                     $failure = $exception;
                 }
@@ -189,14 +197,6 @@ class ModelCacheCoordinator
 
                 if ($failure !== null) {
                     throw $failure;
-                }
-
-                if (! $published && $this->throwOnFailedWrites) {
-                    throw new RuntimeException(sprintf('Unable to write model cache key [%s] to store [%s].', $key, $writer->getName() ?? $writer->getStore()::class));
-                }
-
-                if ($published && ! $fill->invalidated && $writeCache === null) {
-                    $this->rememberEnvelope($store, $key, $envelope);
                 }
 
                 return $value;
@@ -264,7 +264,7 @@ class ModelCacheCoordinator
     /**
      * Invalidate an exact shared model cache entry.
      */
-    public function invalidate(CacheRepository $cache, string $key): bool
+    public function invalidate(CacheRepository $cache, string $key): void
     {
         $backend = $this->ensureSupportedStore($cache->getStore());
         $fill = CoroutineContext::get($this->fillContextKey($backend, $key));
@@ -273,15 +273,17 @@ class ModelCacheCoordinator
         if ($fill !== null) {
             $fill->invalidated = true;
             if ($fill->lock->refresh()) {
-                return $cache->forget($key);
+                $cache->forget($key);
+
+                return;
             }
         }
 
-        return $this->lock($backend, $key)
+        $this->lock($backend, $key)
             ->betweenBlockedAttemptsSleepFor(self::INVALIDATION_RETRY_MILLISECONDS)
             ->block(
                 self::INVALIDATION_WAIT_SECONDS,
-                fn (): bool => $cache->forget($key),
+                fn () => $cache->forget($key),
             );
     }
 

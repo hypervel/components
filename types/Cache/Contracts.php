@@ -34,18 +34,14 @@ function assertCacheContractTypes(
     assertType("'ok'", $repository->withoutOverlapping('key', static fn (): string => 'ok', lockFor: 5));
 
     // Repository and Store array/iterable parameters accept valid mixed/numeric-keyed inputs.
-    assertType('array<mixed>', $repository->getMultiple(['first' => CacheContractTypeFixtureKey::Alpha, 'beta']));
+    assertType('array<mixed>', $repository->getMany(['first' => CacheContractTypeFixtureKey::Alpha, 'beta']));
     $repository->many(['alpha', CacheContractTypeFixtureKey::Alpha, 'beta' => 123]);
     $store->many(['alpha', 'beta']);
     $repository->get(['alpha', 'beta' => 123]);
     $repository->has(['alpha', 'beta' => null]);
-    $repository->put([1 => 'a', 'beta' => 2], 60);
     $repository->putMany([1 => 'a', 'beta' => 2], 60);
-    $repository->setMultiple((static function (): Generator {
-        yield 1 => 'a';
-        yield 'beta' => 2;
-    })(), 60);
-    $repository->forget(['alpha', CacheContractTypeFixtureKey::Alpha]);
+    assertType('bool', $repository->tryPutMany([1 => 'a', 'beta' => 2], ttl: null));
+    $repository->forgetMany(['alpha', CacheContractTypeFixtureKey::Alpha]);
     $store->putMany([1 => 'a', 'beta' => 2], 60);
 
     // Contract-level memo, lock, and tags access without concrete casts.

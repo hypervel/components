@@ -63,10 +63,10 @@ class ClusterTagIndexTest extends RedisCacheTestCase
     private function write(Repository $tags, string $operation): bool
     {
         return match ($operation) {
-            'put' => $tags->put('key', 'value', 60),
-            'forever' => $tags->forever('key', 'value'),
+            'put' => $tags->tryPut('key', 'value', 60),
+            'forever' => $tags->tryPut('key', 'value', ttl: null),
             'add' => $tags->add('key', 'value', 60),
-            'putMany' => $tags->putMany(['key' => 'value'], 60),
+            'putMany' => $tags->tryPutMany(['key' => 'value'], 60),
         };
     }
 

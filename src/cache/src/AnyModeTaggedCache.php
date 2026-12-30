@@ -9,9 +9,6 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheMissed;
-use Hypervel\Cache\Events\ForgettingKey;
-use Hypervel\Cache\Events\KeyForgetFailed;
-use Hypervel\Cache\Events\KeyForgotten;
 use Hypervel\Cache\Events\KeyRetrievalFailed;
 use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Coroutine\Coroutine;
@@ -88,18 +85,21 @@ abstract class AnyModeTaggedCache extends TaggedCache
         );
     }
 
+    #[Unsupported('Use Cache::getMany() with the full keys.')]
+    public function getMany(iterable $keys, mixed $default = null): array
+    {
+        throw new BadMethodCallException('Cannot get items via tags in any mode. Use Cache::getMany() with the full keys.');
+    }
+
     /**
      * Retrieve multiple items from the cache without unwrapping sentinels.
      *
      * @throws BadMethodCallException always - tags are for writing and flushing only
      */
-    #[Unsupported('Use Cache::many() with the full keys.')]
+    #[Unsupported('Use Cache::getMany() or Cache::many() with the full keys.')]
     public function manyRaw(array $keys): array
     {
-        throw new BadMethodCallException(
-            'Cannot get items via tags in any mode. Tags are for writing and flushing only. '
-            . 'Use Cache::many() directly with the full keys.'
-        );
+        throw new BadMethodCallException('Cannot get items via tags in any mode. Use Cache::getMany() or Cache::many() with the full keys.');
     }
 
     /**
@@ -136,12 +136,18 @@ abstract class AnyModeTaggedCache extends TaggedCache
      * @throws BadMethodCallException always - tags are for writing and flushing only
      */
     #[Unsupported('Use Cache::forget() with the full key, or flush() to remove all tagged items.')]
-    public function forget(array|UnitEnum|string $key): bool
+    public function forget(UnitEnum|string $key): void
     {
         throw new BadMethodCallException(
             'Cannot forget items via tags in any mode. Tags are for writing and flushing only. '
             . 'Use Cache::forget() directly with the full key, or flush() to remove all tagged items.'
         );
+    }
+
+    #[Unsupported('Use Cache::forgetMany() with the full keys, or flush() to remove all tagged items.')]
+    public function forgetMany(iterable $keys): void
+    {
+        throw new BadMethodCallException('Use Cache::forgetMany() with the full keys, or flush() to remove all tagged items.');
     }
 
     /**
@@ -196,37 +202,5 @@ abstract class AnyModeTaggedCache extends TaggedCache
     protected function getRawForRemember(UnitEnum|string $key): mixed
     {
         return $this->getPlainRaw($key);
-    }
-
-    /**
-     * Remove a plain-key item without exposing deletes through the any-mode API.
-     */
-    protected function forgetPlainKey(UnitEnum|string $key): bool
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($this->events?->hasListeners(ForgettingKey::class)) {
-            $this->event(new ForgettingKey($this->getName(), $key));
-        }
-
-        try {
-            $result = $this->store->forget($key);
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyForgetFailed::class)) {
-                $this->event(new KeyForgetFailed($this->getName(), $key, exception: $exception));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyForgotten::class)) {
-                $this->event(new KeyForgotten($this->getName(), $key));
-            }
-        } elseif ($this->events?->hasListeners(KeyForgetFailed::class)) {
-            $this->event(new KeyForgetFailed($this->getName(), $key));
-        }
-
-        return $result;
     }
 }

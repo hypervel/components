@@ -824,7 +824,7 @@ class JwtManagerTest extends TestCase
         $this->provider->expects('decode')->with('foo.bar.baz')->returns($payload);
         $this->blacklist->expects('add')->with($payload)->returns(true);
 
-        $this->assertTrue($this->createManager()->invalidate($token));
+        $this->createManager()->invalidate($token);
     }
 
     public function testForceInvalidateATokenForever(): void
@@ -843,7 +843,7 @@ class JwtManagerTest extends TestCase
         $this->provider->expects('decode')->with('foo.bar.baz')->returns($payload);
         $this->blacklist->expects('addForever')->with($payload)->returns(true);
 
-        $this->assertTrue($this->createManager()->invalidate($token, true));
+        $this->createManager()->invalidate($token, true);
     }
 
     #[DataProvider('failedInvalidationProvider')]
@@ -922,7 +922,7 @@ class JwtManagerTest extends TestCase
         $this->blacklist->expects('has')->never();
         $this->blacklist->expects('add')->with($payload)->returns(true);
 
-        $this->assertTrue($this->createManager()->invalidate($token));
+        $this->createManager()->invalidate($token);
     }
 
     public function testThrowAnExceptionWhenEnableBlacklistIsSetToFalse(): void

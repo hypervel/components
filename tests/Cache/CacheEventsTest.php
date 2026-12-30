@@ -36,7 +36,6 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -70,14 +69,14 @@ class CacheEventsTest extends TestCase
         $repository->setEventDispatcher($dispatcher);
 
         $this->assertNull($repository->get('missing'));
-        $this->assertTrue($repository->put('key', 'value', 60));
-        $this->assertTrue($repository->putMany(['one' => 1, 'two' => 2], 60));
-        $this->assertTrue($repository->clear());
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
+        $this->assertTrue($repository->tryPutMany(['one' => 1, 'two' => 2], 60));
+        $repository->flush();
         $this->assertSame(0, $repository->eventCalls);
 
         $repository->setEventDispatcher($this->getDispatcher());
 
-        $this->assertTrue($repository->put('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
         $this->assertSame(2, $repository->eventCalls);
         $this->assertEventDispatched(WritingKey::class, ['key' => 'key']);
         $this->assertEventDispatched(KeyWritten::class, ['key' => 'key']);
@@ -107,14 +106,14 @@ class CacheEventsTest extends TestCase
         $repository->setEventDispatcher($dispatcher);
 
         $this->assertNull($repository->get('missing'));
-        $this->assertTrue($repository->put('key', 'value', 60));
-        $this->assertTrue($repository->putMany(['one' => 1, 'two' => 2], 60));
-        $this->assertTrue($repository->flush());
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
+        $this->assertTrue($repository->tryPutMany(['one' => 1, 'two' => 2], 60));
+        $repository->flush();
         $this->assertSame(0, $repository->eventCalls);
 
         $repository->setEventDispatcher($this->getDispatcher());
 
-        $this->assertTrue($repository->put('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
         $this->assertSame(2, $repository->eventCalls);
         $this->assertEventDispatched(WritingKey::class, ['key' => 'key', 'tags' => ['tag']]);
         $this->assertEventDispatched(KeyWritten::class, ['key' => 'key', 'tags' => ['tag']]);
@@ -280,7 +279,12 @@ class CacheEventsTest extends TestCase
         $repository = new Repository($store, ['store' => 'array']);
         $repository->setEventDispatcher($this->getCapturingDispatcher($events));
 
-        $this->assertFalse($repository->{$method}(...$arguments));
+        $result = match ($method) {
+            'putMany' => $repository->tryPutMany(...$arguments),
+            'put' => $repository->tryPut(...$arguments),
+            'forever' => $repository->tryPut(...$arguments, ttl: null),
+        };
+        $this->assertFalse($result);
         $this->assertSame($eventClasses, array_map(get_class(...), $events));
 
         $failures = array_slice($events, 1);
@@ -339,7 +343,7 @@ class CacheEventsTest extends TestCase
         $repository->setEventDispatcher($this->getCapturingDispatcher($events));
 
         try {
-            $repository->forever('foo', 'bar');
+            $repository->put('foo', 'bar', ttl: null);
             $this->fail('Expected the cache forever write exception to be rethrown.');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
@@ -421,9 +425,8 @@ class CacheEventsTest extends TestCase
             'many' => ['many', [['foo', 'bar']], 'many', [['foo', 'bar']], RetrievingManyKeys::class],
             'put' => ['put', ['foo', 'bar', 60], 'put', ['foo', 'bar', 60], WritingKey::class],
             'put many' => ['putMany', [['foo' => 'bar'], 60], 'putMany', [['foo' => 'bar'], 60], WritingManyKeys::class],
-            'forever' => ['forever', ['foo', 'bar'], 'forever', ['foo', 'bar'], WritingKey::class],
+            'forever' => ['forever', ['foo', 'bar'], 'put', ['foo', 'bar', null], WritingKey::class],
             'forget' => ['forget', ['foo'], 'forget', ['foo'], ForgettingKey::class],
-            'clear' => ['flush', [], 'clear', [], CacheFlushing::class],
             'flush' => ['flush', [], 'flush', [], CacheFlushing::class],
             'flush locks' => ['flushLocks', [], 'flushLocks', [], CacheLocksFlushing::class],
         ];
@@ -508,11 +511,11 @@ class CacheEventsTest extends TestCase
         $dispatcher = $this->getDispatcher();
         $repository = $this->getRepository($dispatcher);
 
-        $repository->forever('foo', 'bar');
+        $repository->put('foo', 'bar', ttl: null);
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
 
-        $repository->tags('taylor')->forever('foo', 'bar');
+        $repository->tags('taylor')->put('foo', 'bar', ttl: null);
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null, 'tags' => ['taylor']]);
 
@@ -543,12 +546,12 @@ class CacheEventsTest extends TestCase
         $this->assertSame([], $this->dispatchedEvents);
     }
 
-    public function testRememberForeverTriggersEvents(): void
+    public function testRememberWithNullLifetimeTriggersEvents(): void
     {
         $dispatcher = $this->getDispatcher();
         $repository = $this->getRepository($dispatcher);
 
-        $this->assertSame('bar', $repository->rememberForever('foo', function (): string {
+        $this->assertSame('bar', $repository->remember('foo', null, function (): string {
             return 'bar';
         }));
         $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo']);
@@ -556,7 +559,7 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(WritingKey::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
         $this->assertEventDispatched(KeyWritten::class, ['storeName' => 'array', 'key' => 'foo', 'value' => 'bar', 'seconds' => null]);
 
-        $this->assertSame('bar', $repository->tags('taylor')->rememberForever('foo', function (): string {
+        $this->assertSame('bar', $repository->tags('taylor')->remember('foo', null, function (): string {
             return 'bar';
         }));
         $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo', 'tags' => ['taylor']]);
@@ -572,11 +575,11 @@ class CacheEventsTest extends TestCase
         $dispatcher = $this->getDispatcher();
         $repository = $this->getRepository($dispatcher);
 
-        $this->assertTrue($repository->forget('baz'));
+        $repository->forget('baz');
         $this->assertEventDispatched(ForgettingKey::class, ['storeName' => 'array', 'key' => 'baz']);
         $this->assertEventDispatched(KeyForgotten::class, ['storeName' => 'array', 'key' => 'baz']);
 
-        $this->assertTrue($repository->tags('taylor')->forget('baz'));
+        $repository->tags('taylor')->forget('baz');
         $this->assertEventDispatched(ForgettingKey::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
         $this->assertEventDispatched(KeyForgotten::class, ['storeName' => 'array', 'key' => 'baz', 'tags' => ['taylor']]);
 
@@ -591,21 +594,24 @@ class CacheEventsTest extends TestCase
         $repository = new Repository($store);
         $repository->setEventDispatcher($dispatcher);
 
-        $this->assertFalse($repository->forget('baz'));
+        try {
+            $repository->forget('baz');
+            $this->fail('Expected the store to reject forget().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected forget()', $exception->getMessage());
+        }
         $this->assertEventDispatched(ForgettingKey::class, ['key' => 'baz']);
         $this->assertEventDispatched(KeyForgetFailed::class, ['key' => 'baz', 'exception' => null]);
 
         $this->assertSame([], $this->dispatchedEvents);
     }
 
-    #[TestWith(['clear'])]
-    #[TestWith(['flush'])]
-    public function testFlushTriggersEvents(string $method): void
+    public function testFlushTriggersEvents(): void
     {
         $dispatcher = $this->getDispatcher();
         $repository = $this->getRepository($dispatcher);
 
-        $this->assertTrue($repository->{$method}());
+        $repository->flush();
         $this->assertEventDispatched(CacheFlushing::class, ['storeName' => 'array']);
         $this->assertEventDispatched(CacheFlushed::class, ['storeName' => 'array']);
 
@@ -618,8 +624,8 @@ class CacheEventsTest extends TestCase
         $repository = new Repository(new ArrayStore, ['store' => 'array']);
         $repository->setEventDispatcher($this->getCapturingDispatcher($events));
 
-        $this->assertTrue($repository->tags('missing')->flush());
-        $this->assertTrue($repository->tags('missing')->flush());
+        $repository->tags('missing')->flush();
+        $repository->tags('missing')->flush();
         $this->assertSame([
             CacheFlushing::class,
             CacheFlushed::class,
@@ -628,9 +634,7 @@ class CacheEventsTest extends TestCase
         ], array_map(get_class(...), $events));
     }
 
-    #[TestWith(['clear'])]
-    #[TestWith(['flush'])]
-    public function testFlushDispatchesFailureEventWithExactException(string $method): void
+    public function testFlushDispatchesFailureEventWithExactException(): void
     {
         $exception = new RuntimeException('The cache flush failed.');
         $store = Double::for(Store::class)->strict();
@@ -640,7 +644,7 @@ class CacheEventsTest extends TestCase
         $repository->setEventDispatcher($this->getCapturingDispatcher($events));
 
         try {
-            $repository->{$method}();
+            $repository->flush();
             $this->fail('Expected the cache flush exception to be rethrown.');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
@@ -655,7 +659,7 @@ class CacheEventsTest extends TestCase
         $dispatcher = $this->getDispatcher();
         $repository = $this->getRepository($dispatcher);
 
-        $this->assertTrue($repository->flushLocks());
+        $repository->flushLocks();
         $this->assertEventDispatched(CacheLocksFlushing::class, ['storeName' => 'array']);
         $this->assertEventDispatched(CacheLocksFlushed::class, ['storeName' => 'array']);
 
@@ -686,9 +690,7 @@ class CacheEventsTest extends TestCase
         $this->assertSame($exception, $events[1]->exception);
     }
 
-    #[TestWith(['clear'])]
-    #[TestWith(['flush'])]
-    public function testFlushFailureDoesDispatchEvent(string $method): void
+    public function testFlushFailureDoesDispatchEvent(): void
     {
         $dispatcher = $this->getDispatcher();
 
@@ -699,7 +701,12 @@ class CacheEventsTest extends TestCase
         $repository = new Repository($failingStore, ['store' => 'array']);
         $repository->setEventDispatcher($dispatcher);
 
-        $this->assertFalse($repository->{$method}());
+        try {
+            $repository->flush();
+            $this->fail('Expected the store to reject flush().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected flush()', $exception->getMessage());
+        }
         $this->assertEventDispatched(CacheFlushing::class, ['storeName' => 'array']);
         $this->assertEventDispatched(CacheFlushFailed::class, ['storeName' => 'array', 'exception' => null]);
 
@@ -718,7 +725,12 @@ class CacheEventsTest extends TestCase
         $repository = new Repository($failingStore, ['store' => 'array']);
         $repository->setEventDispatcher($dispatcher);
 
-        $this->assertFalse($repository->flushLocks());
+        try {
+            $repository->flushLocks();
+            $this->fail('Expected the store to reject flushLocks().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected flushLocks()', $exception->getMessage());
+        }
         $this->assertEventDispatched(CacheLocksFlushing::class, ['storeName' => 'array']);
         $this->assertEventDispatched(CacheLocksFlushFailed::class, ['storeName' => 'array', 'exception' => null]);
 

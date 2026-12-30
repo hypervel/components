@@ -64,7 +64,7 @@ class CachedTokenAuthenticator implements Authenticator
 
                     ConnectionResolver::releaseIdleConnections();
                     $token = new CachedToken(($this->resolver)());
-                    $cache->put(
+                    $cache->tryPut(
                         $this->cacheKey,
                         $token,
                         $token->refreshAt === null ? null : new DateTimeImmutable('@' . $token->refreshAt),

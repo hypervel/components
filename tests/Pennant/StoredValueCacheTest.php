@@ -14,6 +14,7 @@ use Hypervel\Pennant\Drivers\StoredValueCache;
 use Hypervel\Pennant\Feature;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -242,7 +243,7 @@ class StoredValueCacheTest extends TestCase
     {
         $cache = Double::for(Repository::class)->strict();
         $cache->expects('get')->resolves(fn (array $keys) => array_fill_keys($keys, null));
-        $cache->expects('put')->returns(false);
+        $cache->expects('tryPutMany')->returns(false);
         $this->app->make('cache')->extend('mocked', fn () => $cache);
         config([
             'cache.stores.mocked' => ['driver' => 'mocked'],
@@ -263,7 +264,7 @@ class StoredValueCacheTest extends TestCase
             Feature::store('database')->for('taylor')->activate('foo', 'changed');
             $this->fail('The invalidation should have failed.');
         } catch (RuntimeException $exception) {
-            $this->assertSame('Unable to invalidate cached feature values. They may be stale until they expire.', $exception->getMessage());
+            $this->assertSame('Cache store [failing] rejected putMany().', $exception->getMessage());
         }
 
         $this->assertSame('changed', Feature::store('database')->for('taylor')->value('foo'));
@@ -282,12 +283,11 @@ class StoredValueCacheTest extends TestCase
 
     public function testATargetThatCantStoreTokensDoesntStopTheOthers(): void
     {
-        $failing = Double::for(Repository::class)->strict();
-        $failing->expects('putMany')->returns(false);
+        $failing = $this->app->make('cache')->store('failing');
         $working = Double::for(Repository::class)->strict();
-        $working->expects('putMany')->returns(true);
+        $working->expects('putMany');
 
-        $this->expectExceptionObject(new RuntimeException('Unable to invalidate cached feature values. They may be stale until they expire.'));
+        $this->expectExceptionObject(new RuntimeException('Cache store [failing] rejected putMany().'));
 
         (new StoredValueCache('features', [[$failing, 60], [$working, 60]]))->rotateScopes('testing', null, ['taylor']);
     }
@@ -298,7 +298,7 @@ class StoredValueCacheTest extends TestCase
         $failing = Double::for(Repository::class)->strict();
         $failing->expects('putMany')->throws($exception);
         $working = Double::for(Repository::class)->strict();
-        $working->expects('putMany')->returns(true);
+        $working->expects('putMany');
 
         try {
             (new StoredValueCache('features', [[$failing, 60], [$working, 60]]))->rotatePartition('testing', null);
@@ -318,8 +318,10 @@ class StoredValueCacheTest extends TestCase
             $failure = new RuntimeException('Invalidation cleanup failed.', previous: $failure);
         }
 
+        $exceptions = Exceptions::fake();
+        $writeFailure = new RuntimeException('Write failed.');
         $failed = Double::for(Repository::class)->strict();
-        $failed->expects('putMany')->returns(false);
+        $failed->expects('putMany')->throws($writeFailure);
         $canceled = Double::for(Repository::class)->strict();
         $canceled->expects('putMany')->throws($failure);
         $unvisited = Double::for(Repository::class)->strict();
@@ -334,6 +336,8 @@ class StoredValueCacheTest extends TestCase
         }
 
         $this->assertSame($failure, $caught);
+        $exceptions->assertReported(fn (RuntimeException $reported) => $reported === $writeFailure);
+        $exceptions->assertReportedCount(1);
     }
 
     #[DataProvider('invalidTtls')]

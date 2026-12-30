@@ -48,11 +48,7 @@ class ClearCommand extends Command
             return $this->clearLocks();
         }
 
-        if (! $this->cache()->flush()) {
-            $this->components->error('Failed to clear cache. Make sure you have the appropriate permissions.');
-
-            return self::FAILURE;
-        }
+        $this->cache()->flush();
 
         $this->components->info('Application cache cleared successfully.');
 
@@ -72,11 +68,7 @@ class ClearCommand extends Command
             return self::FAILURE;
         }
 
-        if (! $cache->flushLocks()) {
-            $this->components->error('Failed to clear cache locks. Make sure you have the appropriate permissions.');
-
-            return self::FAILURE;
-        }
+        $cache->flushLocks();
 
         $this->components->info('Application cache locks cleared successfully.');
 

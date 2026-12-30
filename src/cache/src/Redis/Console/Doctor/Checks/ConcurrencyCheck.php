@@ -91,8 +91,8 @@ final class ConcurrencyCheck implements CheckInterface
         }
 
         parallel([
-            fn (): bool => $context->cache->tags([$tag1])->flush(),
-            fn (): bool => $context->cache->tags([$tag2])->flush(),
+            fn () => $context->cache->tags([$tag1])->flush(),
+            fn () => $context->cache->tags([$tag2])->flush(),
         ]);
 
         $result->assert(

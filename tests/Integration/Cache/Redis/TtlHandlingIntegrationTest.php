@@ -222,7 +222,7 @@ class TtlHandlingIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::tags(['forever_test'])->forever('forever_item', 'forever_content');
+        Cache::tags(['forever_test'])->put('forever_item', 'forever_content', ttl: null);
 
         $this->assertSame('forever_content', Cache::tags(['forever_test'])->get('forever_item'));
 
@@ -237,7 +237,7 @@ class TtlHandlingIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::tags(['forever_test'])->forever('forever_item', 'forever_content');
+        Cache::tags(['forever_test'])->put('forever_item', 'forever_content', ttl: null);
 
         $this->assertSame('forever_content', Cache::get('forever_item'));
 
@@ -461,7 +461,7 @@ class TtlHandlingIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        Cache::forever('untagged_forever', 'eternal');
+        Cache::put('untagged_forever', 'eternal', ttl: null);
 
         $this->assertSame('eternal', Cache::get('untagged_forever'));
 
@@ -474,7 +474,7 @@ class TtlHandlingIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        Cache::forever('untagged_forever', 'eternal');
+        Cache::put('untagged_forever', 'eternal', ttl: null);
 
         $this->assertSame('eternal', Cache::get('untagged_forever'));
 

@@ -19,10 +19,6 @@ assertType('Hypervel\Auth\AuthManager', auth(null));
 assertType('Hypervel\Auth\AuthManager', auth(guard: null));
 assertType('Hypervel\Contracts\Auth\Guard', auth('foo'));
 
-assertType('Hypervel\Cache\CacheManager', cache());
-assertType('bool', cache(['foo' => 'bar'], 42));
-assertType('mixed', cache('foo', 42));
-
 assertType('Hypervel\Config\Repository', config());
 assertType('null', config(['foo' => 'bar']));
 // Unlike upstream, the PHPStan extension types an absent key as its null default.

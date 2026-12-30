@@ -8,22 +8,8 @@ use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 use RuntimeException;
 
-/**
- * Integration tests for remember/rememberForever operations.
- *
- * Tests for both tag modes:
- * - Callback execution on cache miss
- * - Cache hit returns cached value (callback not called)
- * - Multiple tags
- * - Exception propagation
- * - Edge case return values (null, false, empty string, zero)
- */
 class RememberIntegrationTest extends RedisCacheIntegrationTestCase
 {
-    // =========================================================================
-    // ALL MODE - REMEMBER OPERATIONS
-    // =========================================================================
-
     public function testAllModeRemembersValueWithTags(): void
     {
         $this->setTagMode(TagMode::All);
@@ -55,7 +41,7 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::All);
 
-        $result = Cache::tags(['forever_tag'])->rememberForever('forever_key', fn () => 'forever_value');
+        $result = Cache::tags(['forever_tag'])->remember('forever_key', null, fn () => 'forever_value');
 
         $this->assertSame('forever_value', $result);
         $this->assertSame('forever_value', Cache::tags(['forever_tag'])->get('forever_key'));
@@ -78,10 +64,6 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::tags(['tag2'])->flush();
         $this->assertNull(Cache::tags($tags)->get('multi_tag_key'));
     }
-
-    // =========================================================================
-    // ANY MODE - REMEMBER OPERATIONS
-    // =========================================================================
 
     public function testAnyModeRemembersValueWithTags(): void
     {
@@ -114,7 +96,7 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->setTagMode(TagMode::Any);
 
-        $result = Cache::tags(['forever_tag'])->rememberForever('forever_key', fn () => 'forever_value');
+        $result = Cache::tags(['forever_tag'])->remember('forever_key', null, fn () => 'forever_value');
 
         $this->assertSame('forever_value', $result);
         $this->assertSame('forever_value', Cache::get('forever_key'));
@@ -137,10 +119,6 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::tags(['tag2'])->flush();
         $this->assertNull(Cache::get('multi_tag_key'));
     }
-
-    // =========================================================================
-    // CALLBACK NOT CALLED WHEN VALUE EXISTS - BOTH MODES
-    // =========================================================================
 
     public function testAllModeDoesNotCallCallbackWhenValueExists(): void
     {
@@ -188,10 +166,6 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('first', $result);
     }
 
-    // =========================================================================
-    // RE-EXECUTES CLOSURE AFTER FLUSH - BOTH MODES
-    // =========================================================================
-
     public function testAllModeReExecutesClosureAfterFlush(): void
     {
         $this->setTagMode(TagMode::All);
@@ -234,10 +208,6 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('val_3', $result);
     }
 
-    // =========================================================================
-    // EXCEPTION PROPAGATION - BOTH MODES
-    // =========================================================================
-
     public function testAllModePropagatesExceptionFromRememberCallback(): void
     {
         $this->setTagMode(TagMode::All);
@@ -262,33 +232,29 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         });
     }
 
-    public function testAllModePropagatesExceptionFromRememberForeverCallback(): void
+    public function testAllModePropagatesExceptionFromRememberWithNullLifetimeCallback(): void
     {
         $this->setTagMode(TagMode::All);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('Forever callback failed');
 
-        Cache::tags(['forever_exception_tag'])->rememberForever('forever_exception_key', function () {
+        Cache::tags(['forever_exception_tag'])->remember('forever_exception_key', null, function () {
             throw new RuntimeException('Forever callback failed');
         });
     }
 
-    public function testAnyModePropagatesExceptionFromRememberForeverCallback(): void
+    public function testAnyModePropagatesExceptionFromRememberWithNullLifetimeCallback(): void
     {
         $this->setTagMode(TagMode::Any);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('Forever callback failed');
 
-        Cache::tags(['forever_exception_tag'])->rememberForever('forever_exception_key', function () {
+        Cache::tags(['forever_exception_tag'])->remember('forever_exception_key', null, function () {
             throw new RuntimeException('Forever callback failed');
         });
     }
-
-    // =========================================================================
-    // EDGE CASE RETURN VALUES - BOTH MODES
-    // =========================================================================
 
     public function testAllModeHandlesFalseReturnFromRemember(): void
     {
@@ -370,10 +336,6 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame([], Cache::get('array_key'));
     }
 
-    // =========================================================================
-    // NON-TAGGED REMEMBER OPERATIONS - BOTH MODES
-    // =========================================================================
-
     public function testNonTaggedRememberInAllMode(): void
     {
         $this->setTagMode(TagMode::All);
@@ -394,11 +356,11 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('untagged_value', Cache::get('untagged_remember'));
     }
 
-    public function testNonTaggedRememberForeverInAllMode(): void
+    public function testNonTaggedRememberWithNullLifetimeInAllMode(): void
     {
         $this->setTagMode(TagMode::All);
 
-        $result = Cache::rememberForever('untagged_forever', fn () => 'forever_untagged');
+        $result = Cache::remember('untagged_forever', null, fn () => 'forever_untagged');
 
         $this->assertSame('forever_untagged', $result);
         $this->assertSame('forever_untagged', Cache::get('untagged_forever'));
@@ -408,7 +370,7 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $cache = $this->cache();
         $this->assertNull($cache->remember('temporary', 60, fn () => null));
-        $this->assertNull($cache->rememberForever('permanent', fn () => null));
+        $this->assertNull($cache->remember('permanent', null, fn () => null));
 
         $this->assertTrue($cache->add('temporary', 'value', 60));
         $this->assertTrue($cache->add('permanent', 'value', 60));
@@ -430,19 +392,15 @@ class RememberIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertTrue($cache->add('key', 'refilled', 60));
     }
 
-    public function testNonTaggedRememberForeverInAnyMode(): void
+    public function testNonTaggedRememberWithNullLifetimeInAnyMode(): void
     {
         $this->setTagMode(TagMode::Any);
 
-        $result = Cache::rememberForever('untagged_forever', fn () => 'forever_untagged');
+        $result = Cache::remember('untagged_forever', null, fn () => 'forever_untagged');
 
         $this->assertSame('forever_untagged', $result);
         $this->assertSame('forever_untagged', Cache::get('untagged_forever'));
     }
-
-    // =========================================================================
-    // NULLABLE OPERATIONS (rememberNullable / rememberForeverNullable)
-    // =========================================================================
 
     public function testAllModeRememberNullableStoresSentinelAndReturnsNull(): void
     {

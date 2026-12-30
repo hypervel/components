@@ -10,6 +10,7 @@ use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
@@ -46,9 +47,12 @@ class RemovedMethodRule implements Rule
 {
     private const string ARTISAN = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
 
+    private const array CACHE = [Repository::class, CacheManager::class, Cache::class];
+
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
     private const array FUNCTIONS = [
+        'cache' => 'Inject the cache repository or use store() on the cache factory.',
         'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
@@ -59,10 +63,29 @@ class RemovedMethodRule implements Rule
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
+        'clear' => [self::CACHE, 'Use flush().'],
+        'delete' => [self::CACHE, 'Use forget().'],
+        'deletemultiple' => [self::CACHE, 'Use forgetMany().'],
+        'driver' => [[CacheFactory::class, Cache::class], 'Use store().'],
+        'forever' => [self::CACHE, 'Use put() with ttl: null.'],
+        'getdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'getmultiple' => [self::CACHE, 'Use getMany().'],
+        'getprefix' => [self::CACHE, 'Use getStore()->getPrefix().'],
+        'offsetexists' => [self::CACHE, 'Use has().'],
+        'offsetget' => [self::CACHE, 'Use get().'],
+        'offsetset' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'offsetunset' => [self::CACHE, 'Use forget().'],
+        'rememberforever' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'rememberforevernullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'sear' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'searnullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'set' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'setdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'setmultiple' => [self::CACHE, 'Use putMany() with an array and an explicit lifetime.'],
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
-        'flexible' => [[Repository::class, CacheManager::class, Cache::class], 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
-        'flexiblenullable' => [[Repository::class, CacheManager::class, Cache::class], 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
+        'flexible' => [self::CACHE, 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
+        'flexiblenullable' => [self::CACHE, 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
         'flushproxies' => [[ClearCommand::class], 'Keep AOP proxies with the release. Bootstrap regenerates changed proxies.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],

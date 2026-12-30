@@ -19,6 +19,7 @@ use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\RetrievingKey;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\NotSupportedException;
+use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
@@ -31,6 +32,7 @@ use Hypervel\Cache\TagSet;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Tests\Cache\Fixtures\ExpectsReportedFailure;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -48,6 +50,7 @@ use function unserialize;
 
 class CacheStackStoreTagsTest extends TestCase
 {
+    use ExpectsReportedFailure;
     use VerifiesDoubles;
 
     public function testValidCompositionsSupportTags(): void
@@ -134,7 +137,7 @@ class CacheStackStoreTagsTest extends TestCase
             ->with('key', Argument::satisfies(fn (array $record): bool => $record['value'] === 'value' && isset($record['expiration'])), 3)
             ->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')
+        $taggedCache->expects('tryPut')
             ->with('key', Argument::satisfies(fn (array $record): bool => $record['value'] === 'value' && isset($record['expiration'])), 60)
             ->returns(true);
 
@@ -143,7 +146,7 @@ class CacheStackStoreTagsTest extends TestCase
             new StackStoreProxy($taggable),
         ]);
 
-        $this->assertTrue($stack->tags(['tag'])->put('key', 'value', 60));
+        $this->assertTrue($stack->tags(['tag'])->tryPut('key', 'value', 60));
     }
 
     public function testTaggedForeverHonorsLayerTtlClamp(): void
@@ -154,14 +157,14 @@ class CacheStackStoreTagsTest extends TestCase
 
         $plain->expects('put')->with('key', ['value' => 'value'], 3)->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('forever')->with('key', ['value' => 'value'])->returns(true);
+        $taggedCache->expects('tryPut')->with('key', ['value' => 'value'], null)->returns(true);
 
         $stack = new StackStore([
             new StackStoreProxy($plain, 3),
             new StackStoreProxy($taggable),
         ]);
 
-        $this->assertTrue($stack->tags(['tag'])->forever('key', 'value'));
+        $this->assertTrue($stack->tags(['tag'])->tryPut('key', 'value', ttl: null));
     }
 
     public function testTaggedPutClampsTtlOnTaggableLayer(): void
@@ -170,7 +173,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggedCache = Double::for(TaggedCache::class)->strict();
 
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')
+        $taggedCache->expects('tryPut')
             ->with('key', Argument::satisfies(fn (array $record): bool => $record['value'] === 'value' && isset($record['expiration'])), 3)
             ->returns(true);
 
@@ -178,7 +181,7 @@ class CacheStackStoreTagsTest extends TestCase
             new StackStoreProxy($taggable, 3),
         ]);
 
-        $this->assertTrue($stack->tags(['tag'])->put('key', 'value', 300));
+        $this->assertTrue($stack->tags(['tag'])->tryPut('key', 'value', 300));
     }
 
     public function testTaggedForeverClampsToPutOnTaggableLayerWithTtlOverride(): void
@@ -187,14 +190,13 @@ class CacheStackStoreTagsTest extends TestCase
         $taggedCache = Double::for(TaggedCache::class)->strict();
 
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('key', ['value' => 'value'], 3)->returns(true);
-        $taggedCache->expects('forever')->never();
+        $taggedCache->expects('tryPut')->with('key', ['value' => 'value'], 3)->returns(true);
 
         $stack = new StackStore([
             new StackStoreProxy($taggable, 3),
         ]);
 
-        $this->assertTrue($stack->tags(['tag'])->forever('key', 'value'));
+        $this->assertTrue($stack->tags(['tag'])->tryPut('key', 'value', ttl: null));
     }
 
     public function testTaggedWriteRollsBackWrittenLayersOnFailure(): void
@@ -206,14 +208,14 @@ class CacheStackStoreTagsTest extends TestCase
         $plain->expects('put')->returns(true);
         $plain->expects('forget')->with('key')->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->returns(false);
+        $taggedCache->expects('tryPut')->returns(false);
 
         $stack = new StackStore([
             new StackStoreProxy($plain),
             new StackStoreProxy($taggable),
         ]);
 
-        $this->assertFalse($stack->tags(['tag'])->put('key', 'value', 60));
+        $this->assertFalse($stack->tags(['tag'])->tryPut('key', 'value', 60));
     }
 
     public function testTaggedWriteRollsBackWrittenLayersWhenLowerLayerThrows(): void
@@ -225,7 +227,7 @@ class CacheStackStoreTagsTest extends TestCase
 
         $plain->expects('put')->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->throws($exception);
+        $taggedCache->expects('tryPut')->throws($exception);
         $released = [];
         $taggable->expects('forget')->with('key')->resolves(function () use (&$released): bool {
             $released[] = 'taggable';
@@ -260,7 +262,7 @@ class CacheStackStoreTagsTest extends TestCase
 
         $taggable->expects('get')->with('counter')->returns(['value' => 1]);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('forever')->with('counter', ['value' => 3])->returns(true);
+        $taggedCache->expects('tryPut')->with('counter', ['value' => 3], null)->returns(true);
 
         $stack = new StackStore([$taggable]);
 
@@ -301,7 +303,7 @@ class CacheStackStoreTagsTest extends TestCase
 
         $plain->expects('forever')->with('counter', $incrementedRecord)->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('forever')->with('counter', $incrementedRecord)->returns(false);
+        $taggedCache->expects('tryPut')->with('counter', $incrementedRecord, null)->returns(false);
         $plain->expects('forget')->with('counter')->returns(true);
 
         $stack = new StackStore([$plain, $taggable]);
@@ -317,7 +319,7 @@ class CacheStackStoreTagsTest extends TestCase
 
         $taggable->expects('get')->with('0')->returns(null);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('0', Argument::type('array'), 60)->returns(true);
+        $taggedCache->expects('tryPut')->with('0', Argument::type('array'), 60)->returns(true);
 
         $stack = new StackStore([$taggable]);
 
@@ -363,6 +365,31 @@ class CacheStackStoreTagsTest extends TestCase
         $this->assertInstanceOf(CacheHit::class, $sequence[2]);
     }
 
+    #[TestWith(['getMany'])]
+    #[TestWith(['many'])]
+    #[TestWith(['has'])]
+    #[TestWith(['forgetMany'])]
+    public function testMemoizedAnyTagsRejectEmptyBatches(string $method): void
+    {
+        $memo = new MemoizedStore('stack', new Repository(new StackStore([$this->anyModeTaggableStore()])));
+
+        $this->expectException(BadMethodCallException::class);
+        $memo->tags(['users'])->{$method}([]);
+    }
+
+    public function testRejectedTaggedTouchPreservesTheMemoizedPlainValue(): void
+    {
+        $memo = new MemoizedStore('stack', new Repository(new StackStore([$this->anyModeTaggableStore()])));
+        $memo->memoize('name', fn () => 'Tim');
+
+        try {
+            $memo->tags(['users'])->touch('name', 60);
+            $this->fail('Any-mode tags cannot touch a value.');
+        } catch (BadMethodCallException) {
+            $this->assertSame('Tim', $memo->memoize('name', fn () => 'Taylor'));
+        }
+    }
+
     public function testTaggedRememberMissDispatchesRepositoryReadAndWriteEvents(): void
     {
         $taggable = $this->anyModeTaggableStore();
@@ -370,7 +397,7 @@ class CacheStackStoreTagsTest extends TestCase
 
         $taggable->expects('get')->with('key')->returns(null);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('key', Argument::type('array'), 60)->returns(true);
+        $taggedCache->expects('tryPut')->with('key', Argument::type('array'), 60)->returns(true);
 
         $captured = [];
         $stack = new StackStore([$taggable]);
@@ -396,14 +423,14 @@ class CacheStackStoreTagsTest extends TestCase
         $taggedCache = Double::for(TaggedCache::class)->strict();
 
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('key', Argument::type('array'), 60)->returns(false);
+        $taggedCache->expects('tryPut')->with('key', Argument::type('array'), 60)->returns(false);
 
         $captured = [];
         $stack = new StackStore([$taggable]);
         $cache = (new Repository($stack, ['store' => 'stack']))->tags(['tag']);
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
-        $this->assertFalse($cache->put('key', 'value', 60));
+        $this->assertFalse($cache->tryPut('key', 'value', 60));
         $this->assertSame([WritingKey::class, KeyWriteFailed::class], array_map(get_class(...), $captured));
 
         foreach ($captured as $event) {
@@ -419,7 +446,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggedCache = Double::for(TaggedCache::class)->strict();
         $taggable->expects('get')->times(2)->returns(null);
         $taggable->expects('tags')->times(2)->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->times(2)->with(Argument::type('string'), Argument::type('array'), 60)->returns(true);
+        $taggedCache->expects('tryPut')->times(2)->with(Argument::type('string'), Argument::type('array'), 60)->returns(true);
 
         $stack = new StackStore([$taggable]);
         $cache = new class($stack, new StackTagSet($stack, ['tag'])) extends StackTaggedCache {
@@ -513,7 +540,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggable = $this->anyModeTaggableStore();
         $taggedCache = Double::for(TaggedCache::class)->strict();
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('key', Argument::type('array'), 60)->throws($exception);
+        $taggedCache->expects('tryPut')->with('key', Argument::type('array'), 60)->throws($exception);
         $taggable->expects('forget')->with('key')->returns(true);
 
         $captured = [];
@@ -544,7 +571,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggable = $this->anyModeTaggableStore();
         $taggedCache = Double::for(TaggedCache::class)->strict();
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('put')->with('key', Argument::type('array'), 60)->throws($cancellation);
+        $taggedCache->expects('tryPut')->with('key', Argument::type('array'), 60)->throws($cancellation);
         $taggable->expects('forget')->with('key')->returns(true);
 
         $captured = [];
@@ -568,7 +595,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggable = $this->anyModeTaggableStore();
         $taggedCache = Double::for(TaggedCache::class)->strict();
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('forever')->with('key', ['value' => 'value'])->throws($exception);
+        $taggedCache->expects('tryPut')->with('key', ['value' => 'value'], null)->throws($exception);
         $taggable->expects('forget')->with('key')->returns(true);
 
         $captured = [];
@@ -577,7 +604,7 @@ class CacheStackStoreTagsTest extends TestCase
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
         try {
-            $cache->forever('key', 'value');
+            $cache->put('key', 'value', ttl: null);
             $this->fail('Expected the tagged forever exception to be rethrown.');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
@@ -600,7 +627,7 @@ class CacheStackStoreTagsTest extends TestCase
         $taggable = $this->anyModeTaggableStore();
         $taggedCache = Double::for(TaggedCache::class)->strict();
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);
-        $taggedCache->expects('forever')->with('key', ['value' => 'value'])->throws($cancellation);
+        $taggedCache->expects('tryPut')->with('key', ['value' => 'value'], null)->throws($cancellation);
         $taggable->expects('forget')->with('key')->returns(true);
 
         $captured = [];
@@ -609,7 +636,7 @@ class CacheStackStoreTagsTest extends TestCase
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
         try {
-            $cache->forever('key', 'value');
+            $cache->put('key', 'value', ttl: null);
             $this->fail('Expected the tagged forever cancellation to be rethrown.');
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);
@@ -677,7 +704,7 @@ class CacheStackStoreTagsTest extends TestCase
         $cache = (new Repository($stack, ['store' => 'stack']))->tags(['tag']);
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
-        $this->assertTrue($cache->put('key', 'value', 0));
+        $this->assertTrue($cache->tryPut('key', 'value', 0));
         $this->assertSame([ForgettingKey::class, KeyForgotten::class], array_map(get_class(...), $captured));
 
         foreach ($captured as $event) {
@@ -694,9 +721,9 @@ class CacheStackStoreTagsTest extends TestCase
         foreach ([
             fn () => $cache->get('key'),
             fn () => $cache->getAuthoritativeRaw('key'),
-            fn () => $cache->getMultiple(['key']),
-            fn () => $cache->delete('key'),
-            fn () => $cache->deleteMultiple(['key']),
+            fn () => $cache->getMany(['key']),
+            fn () => $cache->forget('key'),
+            fn () => $cache->forgetMany(['key']),
             fn () => $cache->touch('key', 60),
         ] as $operation) {
             try {
@@ -709,7 +736,7 @@ class CacheStackStoreTagsTest extends TestCase
         }
     }
 
-    public function testClearFlushesTaggableLayersOnly(): void
+    public function testFlushClearsTaggableLayersOnly(): void
     {
         $taggable = $this->anyModeTaggableStore();
         $tagSet = Double::for(TagSet::class)->strict();
@@ -722,11 +749,11 @@ class CacheStackStoreTagsTest extends TestCase
         $plain = $this->nonTaggableStore();
         $stack = new StackStore([$plain, $taggable]);
 
-        $this->assertTrue($stack->tags(['tag'])->clear());
+        $stack->tags(['tag'])->flush();
         $plain->unused();
     }
 
-    public function testClearFlushesEveryTaggableLayerAndAggregatesFalseResults(): void
+    public function testFlushTriesEveryTaggableLayerBeforeThrowingOnRejection(): void
     {
         $firstTaggable = $this->anyModeTaggableStore();
         $secondTaggable = $this->anyModeTaggableStore();
@@ -744,7 +771,9 @@ class CacheStackStoreTagsTest extends TestCase
 
         $stack = new StackStore([$firstTaggable, $secondTaggable]);
 
-        $this->assertFalse($stack->tags(['tag'])->clear());
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('rejected flush()');
+        $stack->tags(['tag'])->flush();
     }
 
     public function testTagSetFlushAttemptsEveryLayerAndPreservesTheFirstException(): void
@@ -762,7 +791,7 @@ class CacheStackStoreTagsTest extends TestCase
         $firstTaggedCache->expects('getTags')->returns($firstTagSet);
         $secondTaggedCache->expects('getTags')->returns($secondTagSet);
         $firstTagSet->expects('flush')->throws($firstException);
-        $secondTagSet->expects('flush')->throws(new RuntimeException('second tag flush failed'));
+        $secondTagSet->expects('flush')->throws($this->expectReportedFailure('second tag flush failed'));
 
         try {
             (new StackStore([$firstTaggable, $secondTaggable]))->tags(['tag'])->getTags()->flush();
@@ -798,7 +827,7 @@ class CacheStackStoreTagsTest extends TestCase
         }
     }
 
-    public function testClearDispatchesFailureEventWithExactTagSetException(): void
+    public function testFlushDispatchesFailureEventWithExactTagSetException(): void
     {
         $exception = new RuntimeException('tag flush failed');
         $firstTaggable = $this->anyModeTaggableStore();
@@ -812,14 +841,14 @@ class CacheStackStoreTagsTest extends TestCase
         $firstTaggedCache->expects('getTags')->returns($firstTagSet);
         $secondTaggedCache->expects('getTags')->returns($secondTagSet);
         $firstTagSet->expects('flush')->throws($exception);
-        $secondTagSet->expects('flush')->throws(new RuntimeException('second tag flush failed'));
+        $secondTagSet->expects('flush')->throws($this->expectReportedFailure('second tag flush failed'));
 
         $captured = [];
         $cache = (new Repository(new StackStore([$firstTaggable, $secondTaggable]), ['store' => 'stack']))->tags(['tag']);
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
         try {
-            $cache->clear();
+            $cache->flush();
             $this->fail('Expected the tagged flush exception to be rethrown.');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught);
@@ -831,7 +860,7 @@ class CacheStackStoreTagsTest extends TestCase
 
     #[TestWith([false])]
     #[TestWith([true])]
-    public function testClearCancellationSkipsFailureEventAndRemainingTaggableLayers(bool $cleanupThrows): void
+    public function testFlushCancellationSkipsFailureEventAndRemainingTaggableLayers(bool $cleanupThrows): void
     {
         $cancellation = new CanceledException;
         if ($cleanupThrows) {
@@ -851,7 +880,7 @@ class CacheStackStoreTagsTest extends TestCase
         $cache->setEventDispatcher($this->capturingDispatcher($captured));
 
         try {
-            $cache->clear();
+            $cache->flush();
             $this->fail('Expected the tagged flush cancellation to be rethrown.');
         } catch (Throwable $caught) {
             $this->assertSame($cancellation, $caught);

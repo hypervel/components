@@ -68,7 +68,7 @@ class TenantAuthCacheTest extends TestCase
             'cache.default' => 'file',
             'cache.stores.file' => [
                 'driver' => 'file',
-                'path' => $app->storagePath('framework/cache/data'),
+                'path' => $app->storagePath('framework/cache/data/tenant-auth'),
             ],
         ]);
     }
@@ -99,7 +99,7 @@ class TenantAuthCacheTest extends TestCase
      */
     protected function tearDownInCoroutine(): void
     {
-        $this->app->make(CacheFactory::class)->store('file')->flush();
+        $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/tenant-auth'));
     }
 
     /**

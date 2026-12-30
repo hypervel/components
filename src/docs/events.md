@@ -784,7 +784,7 @@ class AcquireProductKey implements ShouldQueue, ShouldBeUnique
      */
     public function uniqueVia(LicenseSaved $event): Repository
     {
-        return Cache::driver('redis');
+        return Cache::store('redis');
     }
 }
 ```
@@ -849,7 +849,7 @@ use Hypervel\Support\Facades\Cache;
 
 public function debounceVia(ProductUpdated $event): Repository
 {
-    return Cache::driver('redis');
+    return Cache::store('redis');
 }
 ```
 

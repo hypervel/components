@@ -279,7 +279,7 @@ class CacheSessionStoreTest extends TestCase
         $session->start();
         $cache = new SessionStore($session, 'discounts');
         $cache->putMany(['code' => 'expired', 'cart.total' => 42], 10);
-        (new Repository($cache))->putMany(['code' => 'new', 0 => (object) ['price' => 50]]);
+        (new Repository($cache))->putMany(['code' => 'new', 0 => (object) ['price' => 50]], ttl: null);
         $session->save();
 
         $other = new Store('name', $handler, serialization: 'json');
@@ -295,7 +295,7 @@ class CacheSessionStoreTest extends TestCase
             $cache->many(['code', 'cart.total', '0'])
         );
         $this->assertArrayNotHasKey('cart.total', $cache->all());
-        $this->assertTrue((new Repository($cache))->deleteMultiple(['code', 'missing']));
+        (new Repository($cache))->forgetMany(['code', 'missing']);
         $this->assertSame([0], array_keys($cache->all()));
     }
 

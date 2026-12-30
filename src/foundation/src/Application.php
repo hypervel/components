@@ -1516,7 +1516,6 @@ class Application extends Container implements ApplicationContract
             'cache.store' => [
                 \Hypervel\Cache\Repository::class,
                 \Hypervel\Contracts\Cache\Repository::class,
-                \Psr\SimpleCache\CacheInterface::class,
             ],
             'composer' => [\Hypervel\Support\Composer::class],
             'config' => [

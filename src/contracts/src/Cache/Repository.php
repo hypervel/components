@@ -9,10 +9,9 @@ use DateInterval;
 use DateTimeInterface;
 use Hypervel\Cache\Limiters\ConcurrencyLimiterBuilder;
 use InvalidArgumentException;
-use Psr\SimpleCache\CacheInterface;
 use UnitEnum;
 
-interface Repository extends CacheInterface, LockProvider
+interface Repository extends LockProvider
 {
     /**
      * Retrieve an item from the cache by key.
@@ -72,16 +71,6 @@ interface Repository extends CacheInterface, LockProvider
     public function array(UnitEnum|string $key, callable|array|null $default = null): array;
 
     /**
-     * Store an item in the cache.
-     */
-    public function set(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
-
-    /**
-     * Remove the key. An absent key succeeds.
-     */
-    public function delete(UnitEnum|string $key): bool;
-
-    /**
      * Retrieve multiple items from the cache by key.
      *
      * Numeric entries are requested keys, while string-keyed entries use their
@@ -98,21 +87,7 @@ interface Repository extends CacheInterface, LockProvider
      * @param iterable<string|UnitEnum> $keys
      * @return array<array-key, mixed>
      */
-    public function getMultiple(iterable $keys, mixed $default = null): array;
-
-    /**
-     * Store multiple items in the cache.
-     *
-     * @param iterable<array-key, mixed> $values
-     */
-    public function setMultiple(iterable $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
-
-    /**
-     * Remove the keys. Absent keys succeed. Return false if any deletion fails.
-     *
-     * @param iterable<string|UnitEnum> $keys
-     */
-    public function deleteMultiple(iterable $keys): bool;
+    public function getMany(iterable $keys, mixed $default = null): array;
 
     /**
      * Determine if an item exists in the cache.
@@ -132,23 +107,33 @@ interface Repository extends CacheInterface, LockProvider
     public function pull(UnitEnum|string $key, mixed $default = null): mixed;
 
     /**
-     * Store an item in the cache.
-     *
-     * @param array<array-key, mixed>|string|UnitEnum $key
+     * Use null for a permanent entry. Throws if the store refuses the write.
      */
-    public function put(array|UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
+    public function put(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): void;
 
     /**
-     * Store multiple items in the cache for a given number of seconds.
+     * Return false on refusal. Store exceptions still propagate.
+     */
+    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool;
+
+    /**
+     * Throws on rejection. Some entries may already have been stored.
      *
      * @param array<array-key, mixed> $values
      */
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
+    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): void;
+
+    /**
+     * Return false on refusal. Some entries may already have been stored.
+     *
+     * @param array<array-key, mixed> $values
+     */
+    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): bool;
 
     /**
      * Store an item in the cache if the key does not exist.
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool;
 
     /**
      * Increment the value of an item in the cache.
@@ -159,11 +144,6 @@ interface Repository extends CacheInterface, LockProvider
      * Decrement the value of an item in the cache.
      */
     public function decrement(UnitEnum|string $key, int $value = 1): bool|int;
-
-    /**
-     * Store an item in the cache indefinitely.
-     */
-    public function forever(UnitEnum|string $key, mixed $value): bool;
 
     /**
      * Get an item from the cache, or execute the given Closure and store the result.
@@ -194,26 +174,6 @@ interface Repository extends CacheInterface, LockProvider
     ): array;
 
     /**
-     * Get an item from the cache, or execute the given Closure and store the result forever.
-     *
-     * @template TCacheValue
-     *
-     * @param Closure(): TCacheValue $callback
-     * @return TCacheValue
-     */
-    public function sear(UnitEnum|string $key, Closure $callback): mixed;
-
-    /**
-     * Get an item from the cache, or execute the given Closure and store the result forever.
-     *
-     * @template TCacheValue
-     *
-     * @param Closure(): TCacheValue $callback
-     * @return TCacheValue
-     */
-    public function rememberForever(UnitEnum|string $key, Closure $callback): mixed;
-
-    /**
      * Get an item from the cache, or execute the given Closure and store the result.
      *
      * Unlike remember(), a null return from $callback is stored and returned on
@@ -230,32 +190,6 @@ interface Repository extends CacheInterface, LockProvider
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
     ): mixed;
-
-    /**
-     * Get an item from the cache, or execute the given Closure and store the result forever.
-     *
-     * Unlike rememberForever(), a null return from $callback is stored and returned
-     * on subsequent calls rather than triggering re-execution.
-     *
-     * @template TCacheValue
-     *
-     * @param Closure(): TCacheValue $callback
-     * @return TCacheValue
-     */
-    public function searNullable(UnitEnum|string $key, Closure $callback): mixed;
-
-    /**
-     * Get an item from the cache, or execute the given Closure and store the result forever.
-     *
-     * Unlike rememberForever(), a null return from $callback is stored and returned
-     * on subsequent calls rather than triggering re-execution.
-     *
-     * @template TCacheValue
-     *
-     * @param Closure(): TCacheValue $callback
-     * @return TCacheValue
-     */
-    public function rememberForeverNullable(UnitEnum|string $key, Closure $callback): mixed;
 
     /**
      * Serve stale values while refreshing in the background.
@@ -318,21 +252,26 @@ interface Repository extends CacheInterface, LockProvider
     public function funnel(UnitEnum|string $name): ConcurrencyLimiterBuilder;
 
     /**
-     * Remove the keys. Absent keys succeed. Return false if any deletion fails.
-     *
-     * @param array<array-key, string|UnitEnum>|string|UnitEnum $key
+     * An absent key succeeds. A rejected deletion throws.
      */
-    public function forget(array|UnitEnum|string $key): bool;
+    public function forget(UnitEnum|string $key): void;
+
+    /**
+     * Throws on rejection. Some keys may already have been removed.
+     *
+     * @param iterable<string|UnitEnum> $keys
+     */
+    public function forgetMany(iterable $keys): void;
 
     /**
      * Remove all items from the cache.
      */
-    public function flush(): bool;
+    public function flush(): void;
 
     /**
      * Flush all locks from the cache store.
      */
-    public function flushLocks(): bool;
+    public function flushLocks(): void;
 
     /**
      * Begin executing a new tags operation if the store supports it.

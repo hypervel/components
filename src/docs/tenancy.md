@@ -1557,7 +1557,7 @@ Cache::store('tenant')->put('dashboard', $data, 300);
 ```
 
 The tenant store requires a current tenant and prefixes keys and locks with
-its UUID. `clear()` removes that tenant's values and leaves locks held.
+its UUID. `flush()` removes that tenant's values and leaves locks held.
 `flushLocks()` removes only that tenant's locks. Tenant purge clears both,
 including locks without an expiry. The default application cache remains global.
 

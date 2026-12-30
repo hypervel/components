@@ -203,7 +203,7 @@ class CacheManagerTest extends TestCase
         $manager = new CacheManager($app);
         $repository = $manager->store('main');
 
-        $this->assertTrue($repository->put('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
         $this->assertSame('value', $repository->get('key'));
     }
 
@@ -234,7 +234,7 @@ class CacheManagerTest extends TestCase
         ]]]));
         $repository = $manager->build(['driver' => 'stack', 'name' => 'array', 'stores' => ['array']]);
 
-        $this->assertTrue($repository->put('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
         $this->assertSame('value', $repository->get('key'));
     }
 
@@ -249,7 +249,7 @@ class CacheManagerTest extends TestCase
         $this->assertSame(['main'], $manager->getDefaultStoreNamesForDriver('stack'));
         $repository = $manager->store('main');
 
-        $this->assertTrue($repository->put('key', 'value', 60));
+        $this->assertTrue($repository->tryPut('key', 'value', 60));
         $this->assertSame('value', $repository->get('key'));
     }
 
@@ -698,7 +698,7 @@ class CacheManagerTest extends TestCase
         $cacheManager = new CacheManager($app);
         $cacheManager->extend('forget', fn (): Repository => new Repository(new ArrayStore));
 
-        $cacheManager->store('forget')->forever('foo', 'bar');
+        $cacheManager->store('forget')->put('foo', 'bar', ttl: null);
         $this->assertSame('bar', $cacheManager->store('forget')->get('foo'));
         $cacheManager->forgetDriver('forget');
         $this->assertNull($cacheManager->store('forget')->get('foo'));
@@ -790,7 +790,7 @@ class CacheManagerTest extends TestCase
             $flushed[] = $event->storeName;
         });
 
-        $this->assertTrue((new CacheManager($app))->memo('primary')->flushLocks());
+        (new CacheManager($app))->memo('primary')->flushLocks();
         $this->assertSame(['primary'], $flushed);
     }
 
@@ -1070,7 +1070,7 @@ class CacheManagerTest extends TestCase
         ]);
         $cacheManager = new CacheManager($app);
 
-        $store = $cacheManager->driver(CacheStoreName::ArrayStore);
+        $store = $cacheManager->store(CacheStoreName::ArrayStore);
 
         $this->assertInstanceOf(ArrayStore::class, $store->getStore());
     }

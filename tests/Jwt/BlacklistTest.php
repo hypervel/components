@@ -16,6 +16,7 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function strtotime;
 
@@ -497,9 +498,9 @@ class BlacklistTest extends TestCase
             'jti' => 'foobar',
         ];
 
-        $this->storage->allows('destroy')->with('foobar')->returns(true);
+        $this->storage->expects('destroy')->with('foobar');
 
-        $this->assertTrue($this->blacklist->remove($payload));
+        $this->blacklist->remove($payload);
     }
 
     public function testSetACustomUniqueKeyForTheBlacklist(): void
@@ -519,11 +520,13 @@ class BlacklistTest extends TestCase
         $this->assertSame('1', $this->blacklist->getKey($payload));
     }
 
-    public function testEmptyTheBlacklistReturnsTheStorageResult(): void
+    public function testEmptyTheBlacklistPropagatesStorageFailure(): void
     {
-        $this->storage->expects('flush')->returns(false);
+        $this->storage->expects('flush')->throws(new RuntimeException('Flush failed.'));
 
-        $this->assertFalse($this->blacklist->clear());
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Flush failed.');
+        $this->blacklist->clear();
     }
 
     public function testSetAndGetTheBlacklistGracePeriod(): void

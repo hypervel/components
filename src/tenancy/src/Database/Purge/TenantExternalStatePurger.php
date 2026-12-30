@@ -15,7 +15,6 @@ use Hypervel\Redis\RedisPattern;
 use Hypervel\Tenancy\Contracts\Tenant;
 use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\TenancyManager;
-use RuntimeException;
 
 use function is_array;
 use function is_string;
@@ -55,11 +54,8 @@ class TenantExternalStatePurger
             function (): void {
                 foreach ($this->tenantCacheStores() as $name) {
                     $store = $this->cache->store($name);
-                    if (! $store->clear() || ! $store->flushLocks()) {
-                        throw new RuntimeException(
-                            "Unable to flush tenant cache store [{$name}]. Retry the purge after repairing the cache store.",
-                        );
-                    }
+                    $store->flush();
+                    $store->flushLocks();
                 }
             },
         );

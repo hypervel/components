@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Permission\Integration;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Repository as CacheRepository;
-use Hypervel\Console\Command;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -389,16 +388,15 @@ class CacheTest extends TestCase
     public function testItShowsAnErrorWhenTheCacheExistsButCannotBeFlushed(): void
     {
         $registrar = Double::for($this->registrar)->passthru();
-        $registrar->expects('forgetCachedPermissions')->returns(false);
+        $failure = new RuntimeException('Cache unavailable.');
+        $registrar->expects('forgetCachedPermissions')->throws($failure);
 
         $registrar->expects('getCacheRepository')->never();
 
         $this->app->instance(PermissionRegistrar::class, $registrar);
 
-        $result = $this->artisan('permission:cache-reset');
-
-        $this->assertSame(Command::FAILURE, $result->exitCode());
-        $this->assertStringContainsString('Unable to flush cache.', $result->output());
+        $this->expectExceptionObject($failure);
+        (void) $this->artisan('permission:cache-reset');
     }
 
     public function testCacheResetCommandSucceedsWhenCacheKeyIsAbsent(): void
@@ -442,8 +440,7 @@ class CacheTest extends TestCase
             }
 
             $this->assertInstanceOf(RuntimeException::class, $caught);
-            $this->assertStringContainsString('Unable to rotate permission assignment cache token', $caught->getMessage());
-            $this->assertStringContainsString('[failing-token-rotation]', $caught->getMessage());
+            $this->assertStringContainsString('Cache store [failing-token-rotation] rejected put().', $caught->getMessage());
             $this->assertNull($this->registrar->getCacheRepository()->get($catalogKey));
 
             // A committed transaction surfaces failed token rotation after commit.
@@ -458,7 +455,7 @@ class CacheTest extends TestCase
             }
 
             $this->assertInstanceOf(RuntimeException::class, $caughtCommit);
-            $this->assertStringContainsString('Unable to rotate permission assignment cache token', $caughtCommit->getMessage());
+            $this->assertStringContainsString('Cache store [failing-token-rotation] rejected put().', $caughtCommit->getMessage());
         } finally {
             config()->set('permission.cache.store', $originalStore);
             $this->registrar->initializeCache();
@@ -475,7 +472,7 @@ class CacheTest extends TestCase
         $this->registrar->initializeCache();
 
         try {
-            $this->assertTrue($this->registrar->forgetCachedPermissions());
+            $this->registrar->forgetCachedPermissions();
 
             DB::transaction(function (): void {
                 $this->registrar->rotateModelAssignmentCacheTokenAfterMutation(null);
@@ -547,8 +544,7 @@ class CacheTest extends TestCase
             }
 
             $this->assertInstanceOf(RuntimeException::class, $caught);
-            $this->assertStringContainsString('Unable to evict permission cache keys', $caught->getMessage());
-            $this->assertStringContainsString('[recoverable-standalone-migration]', $caught->getMessage());
+            $this->assertStringContainsString('Cache store [recoverable-standalone-migration] rejected forgetMany().', $caught->getMessage());
 
             foreach ($tables as $tableName) {
                 $this->assertFalse(Schema::hasTable($tableName), "Expected pre-DDL eviction failure to leave [{$tableName}] uncreated.");

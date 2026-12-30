@@ -87,7 +87,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $store = $this->getStore();
 
         foreach (["a\xffb", "a\0b"] as $index => $value) {
-            $this->assertTrue($store->put("put-{$index}", $value, 60));
+            $this->assertTrue($store->tryPut("put-{$index}", $value, 60));
             $this->assertSame($value, $store->get("put-{$index}"));
             $this->assertTrue($store->add("add-{$index}", $value, 60));
             $this->assertSame($value, $store->get("add-{$index}"));
@@ -368,7 +368,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $this->insertToCacheTable('foo', 'bar', 0);
 
-        $store->forgetIfExpired('foo');
+        $store->getStore()->forgetIfExpired('foo');
 
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('foo')]);
     }
@@ -379,7 +379,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $store->put('foo', 'bar', 60);
 
-        $store->forgetIfExpired('foo');
+        $store->getStore()->forgetIfExpired('foo');
 
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('foo')]);
     }
@@ -472,7 +472,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = $this->getStore();
 
-        $queries = $this->countQueries(fn () => $this->assertTrue($store->putMany(['first' => 'a', 'second' => 'b', 'third' => 'c'])));
+        $queries = $this->countQueries(fn () => $this->assertTrue($store->tryPutMany(['first' => 'a', 'second' => 'b', 'third' => 'c'], ttl: null)));
 
         $this->assertSame(1, $queries);
         $this->assertSame(['first' => 'a', 'second' => 'b', 'third' => 'c'], $store->many(['first', 'second', 'third']));
@@ -482,14 +482,14 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         );
     }
 
-    public function testDeleteMultipleRemovesAllKeysInOneQuery(): void
+    public function testForgetManyRemovesAllKeysInOneQuery(): void
     {
         $store = $this->getStore();
         $this->insertToCacheTable('first', 'a');
         $this->insertToCacheTable('second', 'b');
         $this->insertToCacheTable('third', 'c');
 
-        $queries = $this->countQueries(fn () => $this->assertTrue($store->deleteMultiple(['first', 'second', 'first'])));
+        $queries = $this->countQueries(fn () => $store->forgetMany(['first', 'second', 'first']));
 
         $this->assertSame(1, $queries);
         $this->assertSame(['first' => null, 'second' => null, 'third' => 'c'], $store->many(['first', 'second', 'third']));
@@ -504,10 +504,10 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
             $values["key-{$i}"] = "value-{$i}";
         }
 
-        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->putMany($values))));
+        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->tryPutMany($values, ttl: null))));
         $this->assertSame(600, DB::table($this->getCacheTableName())->count());
 
-        $this->assertSame(3, $this->countQueries(fn () => $this->assertTrue($store->deleteMultiple(array_keys($values)))));
+        $this->assertSame(3, $this->countQueries(fn () => $store->forgetMany(array_keys($values))));
         $this->assertSame(0, DB::table($this->getCacheTableName())->count());
     }
 
@@ -517,11 +517,16 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $repository = new Repository(new $storeClass(app('db'), null, $this->getCacheTableName(), $this->withCachePrefix('')));
 
-        $this->assertFalse($repository->putMany(['reserved' => 'a', 'ordinary' => 'b']));
+        $this->assertFalse($repository->tryPutMany(['reserved' => 'a', 'ordinary' => 'b'], ttl: null));
         $this->assertSame(['reserved' => null, 'ordinary' => 'b'], $repository->many(['reserved', 'ordinary']));
 
         $this->insertToCacheTable('reserved', 'original');
-        $this->assertFalse($repository->deleteMultiple(['reserved', 'ordinary']));
+        try {
+            $repository->forgetMany(['reserved', 'ordinary']);
+            $this->fail('Expected the store to reject forgetMany().');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('rejected forgetMany()', $exception->getMessage());
+        }
         $this->assertSame(['reserved' => 'original', 'ordinary' => null], $repository->many(['reserved', 'ordinary']));
     }
 
@@ -533,7 +538,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         app('config')->set('database.connections.sqlite.database', __DIR__ . '/non-existing-file');
 
         $store = $this->getStore();
-        $this->assertInstanceOf(SQLiteConnection::class, $store->getConnection());
+        $this->assertInstanceOf(SQLiteConnection::class, $store->getStore()->getConnection());
 
         app('config')->set('database', $originalConfiguration);
     }
@@ -573,7 +578,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         $store->lock('lock-2', 60)->acquire();
         $store->lock('lock-3', 60)->acquire();
 
-        $this->assertTrue($store->flushLocks());
+        $store->flushLocks();
 
         $this->assertTrue($store->lock('lock-1', 60)->acquire());
         $this->assertTrue($store->lock('lock-2', 60)->acquire());

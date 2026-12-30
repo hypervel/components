@@ -55,7 +55,7 @@ class FoundationCacheBasedMaintenanceModeTest extends TestCase
     {
         $cache = Double::for(Factory::class, Repository::class)->strict();
         $cache->expects('store')->with('store-key')->returns($cache);
-        $cache->expects('put')->with('key', ['payload'])->returns(true);
+        $cache->expects('put')->with('key', ['payload'], null);
 
         $manager = new CacheBasedMaintenanceMode($cache, 'store-key', 'key');
         $manager->activate(['payload']);
@@ -65,7 +65,7 @@ class FoundationCacheBasedMaintenanceModeTest extends TestCase
     {
         $cache = Double::for(Factory::class, Repository::class)->strict();
         $cache->expects('store')->with('store-key')->returns($cache);
-        $cache->expects('forget')->with('key')->returns(true);
+        $cache->expects('forget')->with('key');
 
         $manager = new CacheBasedMaintenanceMode($cache, 'store-key', 'key');
         $manager->deactivate();
@@ -75,10 +75,10 @@ class FoundationCacheBasedMaintenanceModeTest extends TestCase
     {
         $cache = Double::for(Factory::class, Repository::class)->strict();
         $cache->expects('store')->with('store-key')->returns($cache);
-        $cache->expects('put')->with('key', ['payload'])->returns(false);
+        $cache->expects('put')->with('key', ['payload'], null)->throws(new RuntimeException('Cache operation failed.'));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Unable to activate maintenance mode using cache key [key].');
+        $this->expectExceptionMessageIs('Cache operation failed.');
 
         (new CacheBasedMaintenanceMode($cache, 'store-key', 'key'))->activate(['payload']);
     }
@@ -87,10 +87,10 @@ class FoundationCacheBasedMaintenanceModeTest extends TestCase
     {
         $cache = Double::for(Factory::class, Repository::class)->strict();
         $cache->expects('store')->with('store-key')->returns($cache);
-        $cache->expects('forget')->with('key')->returns(false);
+        $cache->expects('forget')->with('key')->throws(new RuntimeException('Cache operation failed.'));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Unable to deactivate maintenance mode using cache key [key].');
+        $this->expectExceptionMessageIs('Cache operation failed.');
 
         (new CacheBasedMaintenanceMode($cache, 'store-key', 'key'))->deactivate();
     }

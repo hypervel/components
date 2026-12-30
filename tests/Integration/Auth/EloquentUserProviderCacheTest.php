@@ -23,6 +23,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithMigration;
@@ -73,7 +74,7 @@ class EloquentUserProviderCacheTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->realCacheManager->store('auth-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/auth'));
         } finally {
             parent::tearDown();
         }
@@ -418,6 +419,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $user = User::query()->firstOrFail();
         $keyA = self::DEFAULT_KEY_PREFIX . ':' . User::class . ':' . $user->getAuthIdentifier();
         $keyB = 'admin_users:' . User::class . ':' . $user->getAuthIdentifier();
+        $exceptions = Exceptions::fake();
         $earliest = new RuntimeException('first store failed');
         $later = new RuntimeException('second store failed');
 
@@ -440,6 +442,8 @@ class EloquentUserProviderCacheTest extends TestCase
         }
 
         $this->assertSame($earliest, $caught);
+        $exceptions->assertReported(fn (RuntimeException $reported) => $reported === $later);
+        $exceptions->assertReportedCount(1);
     }
 
     #[TestWith([false], 'direct cancellation')]
@@ -447,6 +451,8 @@ class EloquentUserProviderCacheTest extends TestCase
     public function testModelEventInvalidationStopsOnCancellationAfterAnOrdinaryFailure(bool $wrapped): void
     {
         $user = User::query()->firstOrFail();
+        $exceptions = Exceptions::fake();
+        $firstFailure = new RuntimeException('Store unavailable.');
         $failure = new CanceledException('Invalidation canceled.');
 
         if ($wrapped) {
@@ -461,7 +467,7 @@ class EloquentUserProviderCacheTest extends TestCase
             if ($name === 'third') {
                 $expectation->never();
             } else {
-                $expectation->throws($name === 'first' ? new RuntimeException('Store unavailable.') : $failure);
+                $expectation->throws($name === 'first' ? $firstFailure : $failure);
             }
 
             (new EloquentUserProvider($this->app->make('hash'), User::class))->enableCache($name);
@@ -477,6 +483,7 @@ class EloquentUserProviderCacheTest extends TestCase
         }
 
         $this->assertSame($failure, $caught);
+        $exceptions->assertReported(fn (RuntimeException $reported) => $reported === $firstFailure);
     }
 
     public function testChangingProviderModelKeepsBothModelKeyspacesInvalidatable(): void

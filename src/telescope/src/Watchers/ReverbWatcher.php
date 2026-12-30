@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Watchers;
 
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Reverb\Events\ChannelCreated;
@@ -48,7 +49,7 @@ class ReverbWatcher extends Watcher
             if (isset($eventMap[$eventName])) {
                 $events->listen(
                     $eventMap[$eventName],
-                    fn ($event) => $this->recordReverbEvent($eventName, $event)
+                    fn ($event) => $this->recordReverbEvent($eventName, $event, $app->make(CacheFactory::class))
                 );
             }
         }
@@ -62,12 +63,12 @@ class ReverbWatcher extends Watcher
      * during a broadcast triggered by EventsController). Only starts/stops
      * recording when no outer context is active (pure WebSocket coroutines).
      */
-    protected function recordReverbEvent(string $eventName, object $event): void
+    protected function recordReverbEvent(string $eventName, object $event, CacheFactory $cache): void
     {
         $wasRecording = Telescope::isRecording();
 
         if (! $wasRecording) {
-            Telescope::startRecording();
+            Telescope::startRecording($cache);
         }
 
         if (! Telescope::isRecording()) {

@@ -21,6 +21,7 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -48,7 +49,7 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithNoStoreArgument(): void
     {
-        $this->cacheRepository->put('foo', 'bar');
+        $this->cacheRepository->put('foo', 'bar', ttl: null);
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
         $this->assertSame(SymfonyCommand::SUCCESS, $this->runCommand($this->command));
@@ -62,7 +63,9 @@ class ClearCommandTest extends TestCase
         $store->expects('flush')->returns(false);
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
 
-        $this->assertSame(SymfonyCommand::FAILURE, $this->runCommand($this->command));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('rejected flush()');
+        $this->runCommand($this->command);
     }
 
     #[DataProvider('prohibitedOptions')]
@@ -84,7 +87,7 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgument(): void
     {
-        $this->cacheRepository->put('foo', 'bar');
+        $this->cacheRepository->put('foo', 'bar', ttl: null);
         $this->cacheManager->expects('store')->with('foo')->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['store' => 'foo']);
@@ -105,8 +108,8 @@ class ClearCommandTest extends TestCase
     #[TestWith(['0', ['0']])]
     public function testClearWithTagsOption(string $option, array $tags): void
     {
-        $this->cacheRepository->tags($tags)->put('tagged', 'value');
-        $this->cacheRepository->put('untagged', 'value');
+        $this->cacheRepository->tags($tags)->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with(null)->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['--tags' => $option]);
@@ -117,8 +120,8 @@ class ClearCommandTest extends TestCase
 
     public function testClearWithStoreArgumentAndTagsOption(): void
     {
-        $this->cacheRepository->tags(['foo'])->put('tagged', 'value');
-        $this->cacheRepository->put('untagged', 'value');
+        $this->cacheRepository->tags(['foo'])->put('tagged', 'value', ttl: null);
+        $this->cacheRepository->put('untagged', 'value', ttl: null);
         $this->cacheManager->expects('store')->with('redis')->returns($this->cacheRepository);
 
         $this->runCommand($this->command, ['store' => 'redis', '--tags' => 'foo']);
@@ -188,7 +191,9 @@ class ClearCommandTest extends TestCase
         $store->expects('flush')->never();
         $this->cacheManager->expects('store')->with(null)->returns(new Repository($store));
 
-        $this->assertSame(1, $this->runCommand($this->command, ['--locks' => true]));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains('rejected flushLocks()');
+        $this->runCommand($this->command, ['--locks' => true]);
     }
 
     /**

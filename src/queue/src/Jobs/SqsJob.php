@@ -137,9 +137,7 @@ class SqsJob extends Job
             return;
         }
 
-        if (! $this->overflowStore()->forget($pointer)) {
-            throw new RuntimeException("Unable to delete the SQS overflow payload [{$pointer}].");
-        }
+        $this->overflowStore()->forget($pointer);
     }
 
     /**

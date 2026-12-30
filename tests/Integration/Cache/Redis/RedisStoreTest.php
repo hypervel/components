@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
+use DateInterval;
 use DateTime;
+use DateTimeInterface;
 use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyForgetFailed;
 use Hypervel\Cache\Events\KeyForgotten;
@@ -31,8 +33,6 @@ use RuntimeException;
 use UnitEnum;
 
 use function defined;
-use function implode;
-use function is_array;
 use function microtime;
 use function sleep;
 use function time;
@@ -45,7 +45,7 @@ class RedisStoreTest extends TestCase
     public function testCacheTtl(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         while ((microtime(true) - time()) > 0.5 && (microtime(true) - time()) < 0.6);
 
@@ -67,34 +67,34 @@ class RedisStoreTest extends TestCase
 
     public function testItCanStoreInfinite(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
-        $result = Cache::store('redis')->put('foo', INF);
+        $result = Cache::store('redis')->tryPut('foo', INF, ttl: null);
         $this->assertTrue($result);
         $this->assertSame(INF, Cache::store('redis')->get('foo'));
 
-        $result = Cache::store('redis')->put('bar', -INF);
+        $result = Cache::store('redis')->tryPut('bar', -INF, ttl: null);
         $this->assertTrue($result);
         $this->assertSame(-INF, Cache::store('redis')->get('bar'));
     }
 
     public function testItCanStoreNan(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
-        $result = Cache::store('redis')->put('foo', NAN);
+        $result = Cache::store('redis')->tryPut('foo', NAN, ttl: null);
         $this->assertTrue($result);
         $this->assertNan(Cache::store('redis')->get('foo'));
     }
 
     public function testItCanExpireWithZeroTTL(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
-        $result = Cache::store('redis')->put('foo', 10, 10);
+        $result = Cache::store('redis')->tryPut('foo', 10, 10);
         $this->assertTrue($result);
 
-        $result = Cache::store('redis')->put('foo', 10, 0);
+        $result = Cache::store('redis')->tryPut('foo', 10, 0);
         $this->assertTrue($result);
 
         $value = Cache::store('redis')->get('foo');
@@ -107,7 +107,7 @@ class RedisStoreTest extends TestCase
     {
         config(['cache.prefix' => $cachePrefix]);
 
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['people', 'author'])->put('name', 'Sally', 5);
         Cache::store('redis')->tags(['people', 'author'])->put('age', 30, 5);
@@ -117,29 +117,29 @@ class RedisStoreTest extends TestCase
 
         Cache::store('redis')->tags(['people', 'author'])->flush();
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testTagEntriesCanBeStoredForever(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
-        Cache::store('redis')->tags(['people', 'author'])->forever('name', 'Sally');
-        Cache::store('redis')->tags(['people', 'author'])->forever('age', 30);
+        Cache::store('redis')->tags(['people', 'author'])->put('name', 'Sally', ttl: null);
+        Cache::store('redis')->tags(['people', 'author'])->put('age', 30, ttl: null);
 
         $this->assertSame('Sally', Cache::store('redis')->tags(['people', 'author'])->get('name'));
         $this->assertEquals(30, Cache::store('redis')->tags(['people', 'author'])->get('age'));
 
         Cache::store('redis')->tags(['people', 'author'])->flush();
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testTagEntriesCanBeIncremented(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['votes'])->put('person-1', 0, 5);
         Cache::store('redis')->tags(['votes'])->increment('person-1');
@@ -155,7 +155,7 @@ class RedisStoreTest extends TestCase
 
     public function testTagEntriesCanBeDecrementedUsingEnumKeys(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['votes'])->put(RedisTaggedCacheTestKey::Person1, 2, 5);
         Cache::store('redis')->tags(['votes'])->decrement(RedisTaggedCacheTestKey::Person1);
@@ -169,7 +169,7 @@ class RedisStoreTest extends TestCase
 
     public function testIncrementedTagEntriesProperlyTurnStale(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['votes'])->add('person-1', 0, $seconds = 1);
         Cache::store('redis')->tags(['votes'])->increment('person-1');
@@ -179,37 +179,37 @@ class RedisStoreTest extends TestCase
 
         Cache::store('redis')->tags(['votes'])->flushStale();
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testPastTtlTagEntriesAreNotAdded(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['votes'])->add('person-1', 0, new DateTime('yesterday'));
 
         $value = Cache::store('redis')->tags(['votes'])->get('person-1');
         $this->assertNull($value);
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testPutPastTtlTagEntriesProperlyTurnStale(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['votes'])->put('person-1', 0, new DateTime('yesterday'));
         Cache::store('redis')->tags(['votes'])->flushStale();
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testTagsCanBeFlushedBySingleKey(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['people', 'author'])->put('person-1', 'Sally', 5);
         Cache::store('redis')->tags(['people', 'artist'])->put('person-2', 'John', 5);
@@ -219,13 +219,13 @@ class RedisStoreTest extends TestCase
         $this->assertSame('Sally', Cache::store('redis')->tags(['people', 'author'])->get('person-1'));
         $this->assertNull(Cache::store('redis')->tags(['people', 'artist'])->get('person-2'));
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(3, $keyCount); // Sets for people, authors, and actual entry for Sally
     }
 
     public function testStaleEntriesCanBeFlushed(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['people', 'author'])->put('person-1', 'Sally', 1);
         Cache::store('redis')->tags(['people', 'artist'])->put('person-2', 'John', 1);
@@ -237,13 +237,13 @@ class RedisStoreTest extends TestCase
 
         Cache::store('redis')->tags(['people'])->flushStale();
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(4, $keyCount); // Sets for people, authors, and artists + individual entry for Jennifer
     }
 
     public function testTouchedTagEntriesAreNotConsideredStale(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         Cache::store('redis')->tags(['people'])->put('person-1', 'Sally', 1);
         $tagged = Cache::store('redis')->tags(['people']);
@@ -269,15 +269,15 @@ class RedisStoreTest extends TestCase
 
         $this->assertNull(Cache::store('redis')->tags(['people'])->get('person-1'));
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testMultipleItemsCanBeSetAndRetrieved(): void
     {
         $store = Cache::store('redis');
-        $result = $store->put('foo', 'bar', 10);
-        $resultMany = $store->putMany([
+        $result = $store->tryPut('foo', 'bar', 10);
+        $resultMany = $store->tryPutMany([
             'fizz' => 'buz',
             'quz' => 'baz',
         ], 10);
@@ -316,7 +316,7 @@ class RedisStoreTest extends TestCase
 
     public function testTagsCanBeFlushedWithLargeNumberOfKeys(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         $tags = ['large-test-' . time()];
 
@@ -334,20 +334,20 @@ class RedisStoreTest extends TestCase
         $this->assertNull(Cache::store('redis')->tags($tags)->get('key:2500'));
         $this->assertNull(Cache::store('redis')->tags($tags)->get('key:5000'));
 
-        $keyCount = Cache::store('redis')->connection()->keys('*');
+        $keyCount = Cache::store('redis')->getStore()->connection()->keys('*');
         $this->assertCount(0, $keyCount);
     }
 
     public function testItStoresAndRetrievesValues(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         $this->assertNull($store->get('foo'));
 
-        $this->assertTrue($store->put('foo', 'bar', 60));
-        $this->assertTrue($store->put('number', 5, 60));
-        $this->assertTrue($store->put('float', 1.5, 60));
+        $this->assertTrue($store->tryPut('foo', 'bar', 60));
+        $this->assertTrue($store->tryPut('number', 5, 60));
+        $this->assertTrue($store->tryPut('float', 1.5, 60));
 
         $this->assertSame('bar', $store->get('foo'));
         $this->assertEquals(5, $store->get('number'));
@@ -357,16 +357,16 @@ class RedisStoreTest extends TestCase
     public function testItStoresAndRetrievesManyValues(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
-        $this->assertTrue($store->putMany(['foo' => 'bar', 'fizz' => 'buzz', 'norf' => 'quz'], 60));
+        $this->assertTrue($store->tryPutMany(['foo' => 'bar', 'fizz' => 'buzz', 'norf' => 'quz'], 60));
 
         $this->assertSame(
             ['foo' => 'bar', 'fizz' => 'buzz', 'norf' => 'quz', 'missing' => null],
             $store->many(['foo', 'fizz', 'norf', 'missing'])
         );
 
-        $ttl = $store->connection()->ttl($store->getPrefix() . 'fizz');
+        $ttl = $store->getStore()->connection()->ttl($store->getStore()->getPrefix() . 'fizz');
         $this->assertGreaterThan(0, $ttl);
         $this->assertLessThanOrEqual(60, $ttl);
     }
@@ -374,7 +374,7 @@ class RedisStoreTest extends TestCase
     public function testItIncrementsAndDecrementsValues(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         $store->put('count', 1, 60);
 
@@ -387,17 +387,17 @@ class RedisStoreTest extends TestCase
     public function testItStoresValuesForeverAndCanTouchThem(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
-        $connection = $store->connection();
+        $store->flush();
+        $connection = $store->getStore()->connection();
 
-        $this->assertTrue($store->forever('forever', 'value'));
+        $this->assertTrue($store->tryPut('forever', 'value', ttl: null));
         $this->assertSame('value', $store->get('forever'));
-        $this->assertSame(-1, $connection->ttl($store->getPrefix() . 'forever'));
+        $this->assertSame(-1, $connection->ttl($store->getStore()->getPrefix() . 'forever'));
 
         $store->put('touched', 'value', 10);
 
         $this->assertTrue($store->touch('touched', 100));
-        $this->assertGreaterThan(10, $connection->ttl($store->getPrefix() . 'touched'));
+        $this->assertGreaterThan(10, $connection->ttl($store->getStore()->getPrefix() . 'touched'));
         $this->assertSame('value', $store->get('touched'));
     }
 
@@ -405,7 +405,7 @@ class RedisStoreTest extends TestCase
     {
         $store = Cache::store('redis');
 
-        $store->clear();
+        $store->flush();
 
         // Backdate membership scores while leaving Redis values alive, so pruning
         // must remove expired scores rather than relying on orphan cleanup.
@@ -419,14 +419,14 @@ class RedisStoreTest extends TestCase
 
         $store->tags(['foo'])->put('fresh', 'value', 3600);
 
-        $tagSet = $store->getPrefix() . '_all:tag:foo:entries';
+        $tagSet = $store->getStore()->getPrefix() . '_all:tag:foo:entries';
 
-        $this->assertSame(2, $store->connection()->zcard($tagSet));
+        $this->assertSame(2, $store->getStore()->connection()->zcard($tagSet));
 
         // The scan has to recognize it is back at its starting cursor, or this never returns...
-        $store->flushStaleTags();
+        $store->getStore()->flushStaleTags();
 
-        $this->assertSame(1, $store->connection()->zcard($tagSet));
+        $this->assertSame(1, $store->getStore()->connection()->zcard($tagSet));
         $this->assertSame('value', $store->tags(['foo'])->get('fresh'));
     }
 
@@ -435,7 +435,7 @@ class RedisStoreTest extends TestCase
     public function testFlushStaleTagsDoesNotDoublePrefixTheMatchPatternWithScanPrefix(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         CarbonImmutable::setTestNow(CarbonImmutable::now()->subMinutes(5));
 
@@ -445,12 +445,12 @@ class RedisStoreTest extends TestCase
             CarbonImmutable::setTestNow();
         }
 
-        $tagSet = $store->getPrefix() . '_all:tag:foo:entries';
-        $connection = $store->connection();
+        $tagSet = $store->getStore()->getPrefix() . '_all:tag:foo:entries';
+        $connection = $store->getStore()->connection();
 
         $this->assertSame(1, $connection->zcard($tagSet));
 
-        $store->flushStaleTags();
+        $store->getStore()->flushStaleTags();
 
         $this->assertSame(0, $connection->zcard($tagSet));
     }
@@ -458,37 +458,37 @@ class RedisStoreTest extends TestCase
     public function testItForgetsAndFlushesValues(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         $store->put('foo', 'bar', 60);
         $store->put('fizz', 'buzz', 60);
 
-        $this->assertTrue($store->forget('foo'));
+        $store->forget('foo');
         $this->assertNull($store->get('foo'));
         $this->assertSame('buzz', $store->get('fizz'));
 
-        $this->assertTrue($store->flush());
+        $store->flush();
         $this->assertNull($store->get('fizz'));
     }
 
     public function testItStoresManyValuesForeverInOnePipeline(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
-        $this->assertTrue($store->putMany(['foo' => 'bar', 'number' => 5, 'array' => ['a' => 1]]));
+        $this->assertTrue($store->tryPutMany(['foo' => 'bar', 'number' => 5, 'array' => ['a' => 1]], ttl: null));
 
         $this->assertEquals(['foo' => 'bar', 'number' => 5, 'array' => ['a' => 1]], $store->many(['foo', 'number', 'array']));
-        $this->assertSame(-1, $store->connection()->ttl($store->getPrefix() . 'foo'));
+        $this->assertSame(-1, $store->getStore()->connection()->ttl($store->getStore()->getPrefix() . 'foo'));
         $this->assertSame(6, $store->increment('number'));
     }
 
     public function testItDeletesManyValuesInOnePipeline(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
-        $store->putMany(['foo' => 'bar', 'fizz' => 'buzz', 'norf' => 'quz']);
+        $store->putMany(['foo' => 'bar', 'fizz' => 'buzz', 'norf' => 'quz'], ttl: null);
 
         $keys = (function () {
             yield 'foo';
@@ -496,18 +496,18 @@ class RedisStoreTest extends TestCase
             yield 'foo';
         })();
 
-        $this->assertTrue($store->deleteMultiple($keys));
+        $store->forgetMany($keys);
 
         $this->assertSame(['foo' => null, 'fizz' => null, 'norf' => 'quz'], $store->many(['foo', 'fizz', 'norf']));
-        $this->assertTrue($store->deleteMultiple(['norf']));
+        $store->forgetMany(['norf']);
     }
 
     public function testTaggedValuesStoredManyForeverCanBeFlushed(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
-        $store->tags(['people'])->putMany(['person-1' => 'Sally', 'person-2' => 'John']);
+        $store->tags(['people'])->putMany(['person-1' => 'Sally', 'person-2' => 'John'], ttl: null);
         $this->assertSame(['person-1' => 'Sally', 'person-2' => 'John'], $store->tags(['people'])->many(['person-1', 'person-2']));
 
         $store->tags(['people'])->flush();
@@ -517,40 +517,40 @@ class RedisStoreTest extends TestCase
 
     public function testDeletingManyMemoizedTaggedValuesDeletesThem(): void
     {
-        Cache::store('redis')->clear();
+        Cache::store('redis')->flush();
 
         $memoized = Cache::memo('redis')->tags(['people']);
         $memoized->putMany(['person-1' => 'Sally', 'person-2' => 'John'], 60);
         $this->assertSame('Sally', $memoized->get('person-1'));
 
-        $this->assertTrue($memoized->deleteMultiple(['person-1', 'person-2']));
+        $memoized->forgetMany(['person-1', 'person-2']);
 
         $this->assertNull($memoized->get('person-1'));
         $this->assertNull(Cache::store('redis')->tags(['people'])->get('person-1'));
     }
 
-    public function testRepositoriesThatOverrideForeverOrForgetStillSeeEachKey(): void
+    public function testRepositoriesThatOverrideTryPutOrForgetStillSeeEachKey(): void
     {
         $repository = new class(Cache::store('redis')->getStore()) extends Repository {
             public array $calls = [];
 
-            public function forever(UnitEnum|string $key, mixed $value): bool
+            public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
             {
                 $this->calls[] = "forever {$key}";
 
-                return parent::forever($key, $value);
+                return parent::tryPut($key, $value, $ttl);
             }
 
-            public function forget(array|UnitEnum|string $key): bool
+            public function forget(UnitEnum|string $key): void
             {
-                $this->calls[] = 'forget ' . (is_array($key) ? implode(',', $key) : $key);
+                $this->calls[] = "forget {$key}";
 
-                return parent::forget($key);
+                parent::forget($key);
             }
         };
 
-        $repository->putMany(['foo' => 'bar', 'fizz' => 'buzz']);
-        $repository->deleteMultiple(['foo', 'fizz']);
+        $repository->putMany(['foo' => 'bar', 'fizz' => 'buzz'], ttl: null);
+        $repository->forgetMany(['foo', 'fizz']);
 
         $this->assertSame(['forever foo', 'forever fizz', 'forget foo', 'forget fizz'], $repository->calls);
     }
@@ -576,8 +576,8 @@ class RedisStoreTest extends TestCase
         };
         $repository = new Repository($store);
 
-        $this->assertTrue($repository->putMany(['foo' => 'bar', 'fizz' => 'buzz']));
-        $this->assertTrue($repository->deleteMultiple(['foo', 'fizz']));
+        $this->assertTrue($repository->tryPutMany(['foo' => 'bar', 'fizz' => 'buzz'], ttl: null));
+        $repository->forgetMany(['foo', 'fizz']);
 
         $this->assertSame(['forever foo', 'forever fizz', 'forget foo', 'forget fizz'], $store->calls);
     }
@@ -585,7 +585,7 @@ class RedisStoreTest extends TestCase
     public function testObservedDeletesDispatchEachKeysEventsInOrder(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
         $store->put('foo', 'bar', 60);
 
         $events = [];
@@ -596,7 +596,7 @@ class RedisStoreTest extends TestCase
             },
         );
 
-        $this->assertTrue($store->deleteMultiple(['foo', 'missing']));
+        $store->forgetMany(['foo', 'missing']);
 
         $this->assertSame([
             [ForgettingKey::class, 'foo'],
@@ -610,7 +610,7 @@ class RedisStoreTest extends TestCase
     public function testCacheOperationsRejectATransactionOpenOnTheCacheConnection(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
 
         // The rejection is caught inside the callback so EXEC still runs anything that was queued.
         $store->getStore()->connection()->transaction(function () use ($store): void {
@@ -628,7 +628,7 @@ class RedisStoreTest extends TestCase
     public function testCacheOperationsRecoverAfterACaughtTransactionFailureInAPinnedScope(): void
     {
         $store = Cache::store('redis');
-        $store->clear();
+        $store->flush();
         $redis = $store->getStore()->connection();
         $failure = new RuntimeException('The transaction failed.');
 
@@ -641,7 +641,7 @@ class RedisStoreTest extends TestCase
             }
 
             // The failed transaction invalidated the pinned connection, which reconnects instead of counting as queuing.
-            $this->assertTrue($store->put('foo', 'bar', 60));
+            $this->assertTrue($store->tryPut('foo', 'bar', 60));
         });
 
         $this->assertSame('bar', $store->get('foo'));
@@ -654,8 +654,8 @@ class RedisStoreTest extends TestCase
         }
 
         $redis = Cache::store('redis');
-        $redis->clear();
-        $redis->forever('count', 10);
+        $redis->flush();
+        $redis->put('count', 10, ttl: null);
 
         $results = $redis->getStore()->connection()->pipeline(function (Redis $pipeline) use ($redis): void {
             $pipeline->echo('before');
@@ -677,15 +677,15 @@ class RedisStoreTest extends TestCase
         // Hypervel runs flush scripts on the raw connection, which dispatches no command events,
         // so the per-script arguments are asserted in Cache\Redis\Operations\AllTag\FlushTest.
         $store = Cache::store('redis');
-        $connection = $store->connection();
+        $connection = $store->getStore()->connection();
 
-        $store->clear();
+        $store->flush();
 
-        $prefix = $store->getPrefix();
+        $prefix = $store->getStore()->getPrefix();
 
         $store->tags(['people'])->put('person-1', 'Sally', 300);
         $store->tags(['people', 'artist'])->put('person-2', 'John', 300);
-        $store->tags(['artist'])->forever('person-3', 'Taylor');
+        $store->tags(['artist'])->put('person-3', 'Taylor', ttl: null);
         $store->tags(['other'])->put('person-4', 'Abigail', 300);
 
         $store->tags(['people', 'artist', 'empty-1', 'empty-2'])->flush();
@@ -702,13 +702,13 @@ class RedisStoreTest extends TestCase
     public function testFlushingTagsWhileASharedKeyIsRewrittenLeavesNoLiveValueUnindexed(): void
     {
         $store = Cache::store('redis');
-        $connection = $store->connection();
+        $connection = $store->getStore()->connection();
 
-        $store->clear();
+        $store->flush();
 
-        $prefix = $store->getPrefix();
+        $prefix = $store->getStore()->getPrefix();
 
-        $store->tags(['people', 'artist'])->forever('person', 'Sally');
+        $store->tags(['people', 'artist'])->put('person', 'Sally', ttl: null);
 
         // Hypervel's flush scripts dispatch no command events, so the rewrite happens when the
         // second tag's entries are requested, after the first tag's script has run.
@@ -720,7 +720,7 @@ class RedisStoreTest extends TestCase
             ->times(2)
             ->resolves(function (array $tagIds) use ($scanner, $store, &$requests): LazyCollection {
                 if (++$requests === 2) {
-                    $store->tags(['people', 'artist'])->forever('person', 'John');
+                    $store->tags(['people', 'artist'])->put('person', 'John', ttl: null);
                 }
 
                 return $scanner->execute($tagIds);
@@ -751,7 +751,7 @@ class RedisStoreTest extends TestCase
         $this->assertTrue($store->lock('lock-2', 60)->acquire());
         $this->assertTrue($store->lock('lock-3', 60)->acquire());
 
-        $this->assertTrue($store->flushLocks());
+        $store->flushLocks();
 
         $this->assertTrue($store->lock('lock-1', 60)->acquire());
         $this->assertTrue($store->lock('lock-2', 60)->acquire());
@@ -764,10 +764,10 @@ class RedisStoreTest extends TestCase
         $key = 'lock-flush-' . Str::random(16);
 
         try {
-            $this->assertTrue($store->put($key, 'bar', 60));
+            $this->assertTrue($store->tryPut($key, 'bar', 60));
             $this->assertTrue($store->lock('lock-1', 60)->acquire());
 
-            $this->assertTrue($store->flushLocks());
+            $store->flushLocks();
 
             $this->assertSame('bar', $store->get($key));
         } finally {
@@ -816,18 +816,18 @@ class RedisStoreTest extends TestCase
         $other = Cache::build(['driver' => 'redis', 'prefix' => 'cache1:']);
 
         $this->assertTrue($cache->lock('reports')->get());
-        $cache->forever('reports', 'daily');
-        $this->assertTrue($cache->forget('reports'));
+        $cache->put('reports', 'daily', ttl: null);
+        $cache->forget('reports');
         $this->assertFalse($cache->lock('reports')->get());
 
-        $cache->forever('reports', 'weekly');
+        $cache->put('reports', 'weekly', ttl: null);
         $this->assertTrue($other->lock('reports')->get());
         $funnel = $cache->funnel('exports')->limit(1)->block(0);
         $lease = $funnel->acquire();
 
-        $other->forever('reports', 'monthly');
-        $cache->tags(['reports'])->forever('latest', 'today');
-        $this->assertTrue($cache->flush());
+        $other->put('reports', 'monthly', ttl: null);
+        $cache->tags(['reports'])->put('latest', 'today', ttl: null);
+        $cache->flush();
         $this->assertNull($cache->get('reports'));
         $this->assertNull($cache->tags(['reports'])->get('latest'));
         $this->assertSame(0, $cache->getStore()->connection()->exists('cache?:_all:tag:reports:entries'));
@@ -836,8 +836,8 @@ class RedisStoreTest extends TestCase
         $this->assertTrue($lease->release());
 
         $lease = $funnel->acquire();
-        $cache->forever('reports', 'weekly');
-        $this->assertTrue($cache->flushLocks());
+        $cache->put('reports', 'weekly', ttl: null);
+        $cache->flushLocks();
         $this->assertFalse($lease->release());
         $this->assertSame('weekly', $cache->get('reports'));
         $this->assertFalse($other->lock('reports')->get());

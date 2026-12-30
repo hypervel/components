@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Permission\Tenancy;
 
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Auth\Access\Authorizable as AuthorizableContract;
@@ -30,6 +31,8 @@ use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Traits\HasRoles;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
@@ -53,6 +56,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use UnitEnum;
 
 use function array_column;
@@ -62,6 +66,7 @@ use function dirname;
 use function serialize;
 use function str_contains;
 use function str_repeat;
+use function str_starts_with;
 
 #[WithConfig('database.default', 'testing')]
 class PermissionIntegrationTest extends TestCase
@@ -663,7 +668,7 @@ class PermissionIntegrationTest extends TestCase
             $this->assertNull($registrar->getCacheRepository()->get($tokenKey));
 
             // Seed stale entries under the soon-to-be-imported tenant's keys to prove import evicts them before activation.
-            $registrar->getCacheRepository()->forever($tokenKey, 'stale-token-before-import');
+            $registrar->getCacheRepository()->put($tokenKey, 'stale-token-before-import', ttl: null);
             $registrar->getCacheRepository()->put($catalogKey, [
                 '__hypervel_model_cache' => 'present',
                 'value' => ['permissions' => [], 'roles' => [], 'hasDeniedRolePermissions' => false],
@@ -822,12 +827,22 @@ class PermissionIntegrationTest extends TestCase
             $registrar->evictPartitionCache($survivingPartition);
             $this->fail('Expected surviving catalog key to fail single-partition eviction.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString($catalogKey, $exception->getMessage());
+            $this->assertSame('Cache store [surviving_forget] rejected forget().', $exception->getMessage());
         }
+
+        $registrar->getCacheRepository()->put($tokenKey, 'old-token', ttl: null);
+        try {
+            $registrar->forgetCachedPermissionsFor($survivingPartition);
+            $this->fail('Expected a failed catalog reset.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Cache store [surviving_forget] rejected forget().', $exception->getMessage());
+        }
+        $this->assertNotSame('old-token', $store->get($tokenKey));
+        $this->assertIsString($store->get($tokenKey));
 
         $store->blockedKey = $tokenKey;
         $registrar->getCacheRepository()->forget($catalogKey);
-        $registrar->getCacheRepository()->forever($tokenKey, 'stale-token');
+        $registrar->getCacheRepository()->put($tokenKey, 'stale-token', ttl: null);
 
         $singleException = null;
 
@@ -838,7 +853,7 @@ class PermissionIntegrationTest extends TestCase
         }
 
         $this->assertInstanceOf(RuntimeException::class, $singleException);
-        $this->assertStringContainsString("Unable to evict permission cache key [{$tokenKey}]", $singleException->getMessage());
+        $this->assertSame('Cache store [surviving_forget] rejected forget().', $singleException->getMessage());
 
         $batchException = null;
 
@@ -849,8 +864,29 @@ class PermissionIntegrationTest extends TestCase
         }
 
         $this->assertInstanceOf(RuntimeException::class, $batchException);
-        $this->assertStringContainsString('Unable to evict permission cache keys from store [surviving_forget]', $batchException->getMessage());
+        $this->assertSame('Cache store [surviving_forget] rejected forgetMany().', $batchException->getMessage());
         $this->assertSame('stale-token', $store->get($tokenKey));
+    }
+
+    public function testAssignmentCancellationReportsTheDisplacedCatalogFailure(): void
+    {
+        Exceptions::fake();
+        $failure = new RuntimeException('catalog');
+        $cancellation = new CanceledException;
+        Event::listen(ForgettingKey::class, static function (ForgettingKey $event) use ($failure, $cancellation): void {
+            throw str_starts_with($event->key, PermissionRegistrar::MODEL_CACHE_TOKEN_KEY) ? $cancellation : $failure;
+        });
+
+        $partition = new PermissionPartition('tenant_id', (string) Str::uuid7());
+
+        try {
+            $this->app->make(PermissionRegistrar::class)->evictPartitionCache($partition);
+            $this->fail('Expected assignment cancellation.');
+        } catch (CanceledException $exception) {
+            $this->assertSame($cancellation, $exception);
+        }
+
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception === $failure);
     }
 
     public function testTeamsUpgradeRejectsIncompletePartialSchemaAndAllowsRetryAfterCompletedDdl(): void

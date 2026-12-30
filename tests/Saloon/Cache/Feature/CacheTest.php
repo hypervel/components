@@ -84,6 +84,14 @@ class CacheTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function testRefusedCacheWritePreservesTheResponse(): void
+    {
+        config(['saloon.cache.store' => 'null']);
+        $client = new MockClient([MockResponse::make('ok')]);
+
+        $this->assertSame('ok', TestConnector::make()->send(new CachedUserRequest, $client)->body());
+    }
+
     public function testARequestWithTheHasCachingTraitWillCacheTheResponse(): void
     {
         $mockClient = new MockClient([

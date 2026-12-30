@@ -15,7 +15,6 @@
     - [Extending Item Lifetime](#extending-item-lifetime)
     - [Removing Items From the Cache](#removing-items-from-the-cache)
     - [Cache Memoization](#cache-memoization)
-    - [The Cache Helper](#the-cache-helper)
 - [Cache Tags](#cache-tags)
     - [Redis Tag Modes](#redis-tag-modes)
     - [All Tag Mode](#all-tag-mode)
@@ -363,15 +362,15 @@ $visits = Cache::get(CacheKey::Visits);
 <a name="reading-and-writing-batches"></a>
 #### Reading and Writing Batches
 
-For several keys, use `getMultiple()` and `putMany()` on an injected `Hypervel\Contracts\Cache\Repository`. This lets drivers with native batch support avoid a round trip per key.
+For several keys, use `getMany()` and `putMany()` on an injected `Hypervel\Contracts\Cache\Repository`. This lets drivers with native batch support avoid a round trip per key.
 
 ```php
 $cache->putMany(['stock:7' => 12, 'stock:9' => 4], 60);
-$stock = $cache->getMultiple(['stock:7', 'stock:9', 'stock:11'], default: 0);
+$stock = $cache->getMany(['stock:7', 'stock:9', 'stock:11'], default: 0);
 // ['stock:7' => 12, 'stock:9' => 4, 'stock:11' => 0]
 ```
 
-`getMultiple()` reads each distinct key from the iterable's values once and returns a keyed array in first-seen order. Missing and null values use the default, which is `null` when omitted.
+`getMany()` reads each distinct key from the iterable's values once and returns a keyed array in first-seen order. Missing and null values use the default, which is `null` when omitted.
 
 <a name="retrieving-typed-values"></a>
 #### Retrieving Typed Values
@@ -421,7 +420,7 @@ Cache::decrement('key');
 Cache::decrement('key', $amount);
 ```
 
-Missing and expired counters start at zero and use the store’s `forever()` lifetime. Updates preserve the deadline. Use integers or their exact decimal strings, such as `'0'` or `'-12'`. Invalid values, overflow and decrementing by `PHP_INT_MIN` return `false` without changing the counter. Check with `=== false` because zero is a valid result.
+Missing and expired counters start at zero and get the same lifetime as a `ttl: null` write. Updates preserve the deadline. Use integers or their exact decimal strings, such as `'0'` or `'-12'`. Invalid values, overflow and decrementing by `PHP_INT_MIN` return `false` without changing the counter. Check with `=== false` because zero is a valid result.
 
 Stacks read the bottom layer before changing a counter or its expiry. Updates across layers are not atomic. Use a single atomic store such as Redis for shared counters.
 
@@ -448,20 +447,14 @@ If you need to know whether the item was retrieved from the cache instead of by 
 });
 ```
 
-You may use the `rememberForever` method to retrieve an item from the cache or store it forever if it does not exist:
-
-```php
-$value = Cache::rememberForever('users', function () {
-    return DB::table('users')->get();
-});
-```
+Pass `null` as the lifetime to `remember()` or `rememberNullable()` to keep a result without an expiry. If the store refuses a fill, the caller still receives the loaded value. Store exceptions propagate.
 
 <a name="negative-caching"></a>
 #### Negative Caching
 
-When a loader returns `null`, `remember()`, `rememberWithWarmth()`, `rememberForever()` and `staleWhileRevalidate()` skip the write. The next lookup runs the loader again.
+When a loader returns `null`, `remember()`, `rememberWithWarmth()` and `staleWhileRevalidate()` skip the write. The next lookup runs the loader again.
 
-To cache a missing result, use `rememberNullable()`, `rememberForeverNullable()` or `staleWhileRevalidateNullable()`. All `remember` methods count a cached null as a hit. Both refresh methods serve a fresh cached null from `staleWhileRevalidateNullable()` without calling the loader. `get()` returns the default and `has()` returns false.
+To cache a missing result, use `rememberNullable()` or `staleWhileRevalidateNullable()`. All `remember` methods count a cached null as a hit. Both refresh methods serve a fresh cached null from `staleWhileRevalidateNullable()` without calling the loader. `get()` returns the default and `has()` returns false.
 
 Give missing results a shorter lifetime so new records appear sooner. Here `$cache` is an injected `Hypervel\Contracts\Cache\Repository`.
 
@@ -512,23 +505,14 @@ $value = Cache::pull('key', 'default');
 <a name="storing-items-in-the-cache"></a>
 ### Storing Items in the Cache
 
-You may use the `put` method on the `Cache` facade to store items in the cache:
+Inject `Hypervel\Contracts\Cache\Repository` for the default store. Give each write a lifetime in seconds, a `DateInterval`, a deadline or `null` for no expiry. Eviction can still remove a permanent entry.
 
 ```php
-Cache::put('key', 'value', $seconds = 10);
+$cache->put('report:7', $report, ttl: 600);
+$cache->put('import:cursor', $cursor, ttl: null);
 ```
 
-If the storage time is not passed to the `put` method, the item will be stored indefinitely:
-
-```php
-Cache::put('key', 'value');
-```
-
-Instead of passing the number of seconds as an integer, you may also pass a `DateTimeInterface` instance representing the desired expiration time of the cached item:
-
-```php
-Cache::put('key', 'value', now()->plus(minutes: 10));
-```
+`put()` and `putMany()` return void. They throw if the store refuses a write. For optional fills, use `tryPut()` or `tryPutMany()`. They return `false` on refusal and let exceptions propagate. A batch can succeed for some keys before a failure.
 
 <a name="store-if-not-present"></a>
 #### Store if Not Present
@@ -556,22 +540,12 @@ Cache::touch('key', now()->plus(hours: 2));
 
 An elapsed deadline or nonpositive lifetime uses the [deletion rules](#removing-items-from-the-cache).
 
-<a name="storing-items-forever"></a>
-#### Storing Items Forever
-
-The `forever` method may be used to store an item in the cache permanently. Since these items will not expire, they must be manually removed from the cache using the `forget` method:
-
-```php
-Cache::forever('key', 'value');
-```
-
-> [!NOTE]
-> If you are using the `swoole` driver, items stored using the `forever` method do not expire based on time, but may still be evicted when the table reaches its capacity, depending on the configured eviction policy.
-
 <a name="removing-items-from-the-cache"></a>
 ### Removing Items From the Cache
 
-`forget()` accepts a key or an array of keys. `deleteMultiple()` accepts an iterable. Both succeed for absent keys. A `false` result means at least one deletion failed. Some keys may already be gone. The same rules apply to `put()` and `touch()` with a nonpositive lifetime.
+Use `forget()` for one key and `forgetMany()` for an iterable of keys. Missing keys count as success. Both methods, `flush()` and `flushLocks()` return void and throw on refusal. A failed batch may already have removed some keys.
+
+Nonpositive lifetimes and elapsed deadlines delete the targeted values. A refused deletion throws for `put()` and `putMany()` and returns `false` for `tryPut()`, `tryPutMany()` and `touch()`.
 
 Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 
@@ -616,11 +590,11 @@ $value = Cache::memo()->get('key');
 When calling methods that modify cache values (such as `put`, `increment`, `remember`, etc.), the memoized cache automatically forgets the memoized value and delegates the mutating method call to the underlying cache store:
 
 ```php
-Cache::memo()->put('name', 'John');   // Writes to underlying cache...
+Cache::memo()->put('name', 'John', 600);   // Writes to underlying cache...
 Cache::memo()->get('name');           // Hits underlying cache...
 Cache::memo()->get('name');           // Memoized, does not hit cache...
 
-Cache::memo()->put('name', 'Jane');   // Forgets memoized value, writes new value...
+Cache::memo()->put('name', 'Jane', 600);   // Forgets memoized value, writes new value...
 Cache::memo()->get('name');           // Hits underlying cache again...
 ```
 
@@ -635,34 +609,6 @@ $permissions = Cache::memo()->tags(['permissions', "user:{$user->id}"])->remembe
 When the underlying store uses [any tag mode](#any-tag-mode), tagged items are read by their plain keys, so `Cache::memo()->tags(...)->remember(...)` and `Cache::memo()->get(...)` share memoized values. A tagged write through the memoized cache forgets the memoized value for its key, and a tag flush through the memoized cache forgets every memoized value for the store.
 
 Memoized values are scoped to the current request, job, or coroutine context. They are not stored on the worker for the lifetime of the process.
-
-<a name="the-cache-helper"></a>
-### The Cache Helper
-
-In addition to using the `Cache` facade, you may also use the global `cache` function to retrieve and store data via the cache. When the `cache` function is called with a single, string argument, it will return the value of the given key:
-
-```php
-$value = cache('key');
-```
-
-If you provide an array of key / value pairs and an expiration time to the function, it will store values in the cache for the specified duration:
-
-```php
-cache(['key' => 'value'], $seconds);
-
-cache(['key' => 'value'], now()->plus(minutes: 10));
-```
-
-When the `cache` function is called without any arguments, it returns an instance of the `Hypervel\Contracts\Cache\Factory` implementation, allowing you to call other caching methods:
-
-```php
-cache()->remember('users', $seconds, function () {
-    return DB::table('users')->get();
-});
-```
-
-> [!NOTE]
-> When testing calls to the global `cache` function, you may use the `Cache::shouldReceive` method just as if you were [testing the facade](/docs/{{version}}/mocking#mocking-facades).
 
 <a name="cache-tags"></a>
 ## Cache Tags
@@ -740,10 +686,10 @@ Because tags are invalidation indexes in `any` mode, flushing any one tag remove
 Cache::tags(['user:42'])->flush();
 ```
 
-Tag membership is synchronized by tagged writes. Plain `Cache::forget($key)` removes any-mode tag membership for that key, and `Cache::touch($key, $ttl)` keeps the key and tag metadata TTLs in sync. Plain `put` and `forever` are plain rewrites; they do not add tags or refresh tag metadata for an already-tagged value. To change a tagged value's TTL or tags, write it again through `tags()`. Avoid application keys starting with `_any:tag:` or ending in `:_any:tags`, which Redis uses for tag indexes. On Redis Cluster, a flush across slots can stop after removing a tag entry but before deleting its value, so retrying the flush may miss that value. A flush can also miss a key that is retagged while stale tags are being pruned.
+Tag membership is synchronized by tagged writes. Plain `Cache::forget($key)` removes any-mode tag membership for that key, and `Cache::touch($key, $ttl)` keeps the key and tag metadata TTLs in sync. Plain `put()` does not add tags or refresh tag metadata for an already-tagged value. To change a tagged value's TTL or tags, write it again through `tags()`. Avoid application keys starting with `_any:tag:` or ending in `:_any:tags`, which Redis uses for tag indexes. On Redis Cluster, a flush across slots can stop after removing a tag entry but before deleting its value, so retrying the flush may miss that value. A flush can also miss a key that is retagged while stale tags are being pruned.
 
 > [!WARNING]
-> In `any` mode, attempting to retrieve, check, pull, forget, touch, or retrieve many cache items through a tagged cache will throw a `BadMethodCallException`. Use the direct `Cache::get`, `Cache::has`, `Cache::pull`, `Cache::forget`, `Cache::touch`, and `Cache::many` methods with the full cache key instead.
+> In `any` mode, call `Cache::get`, `Cache::has`, `Cache::pull`, `Cache::forget` and `Cache::touch` with the full key. For batches, use `Cache::getMany`, `Cache::many` or `Cache::forgetMany`. Calling these methods through `tags()` throws `BadMethodCallException`, even for an empty batch.
 
 The `items` method returns a generator yielding all key / value pairs indexed by the given tags. This can be useful for debugging or bulk operations:
 

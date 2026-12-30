@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Pennant\Drivers;
 
 use Hypervel\Contracts\Cache\Repository;
-use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Pennant\FeaturePartition;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -111,7 +111,7 @@ class StoredValueCache
         }
 
         // @phpstan-ignore method.nonObject (callers check `storesValues()` first)
-        if ($missing !== [] && ! $this->cache->put($missing, $this->ttl)) {
+        if ($missing !== [] && ! $this->cache->tryPutMany($missing, $this->ttl)) {
             return [$values, null];
         }
 
@@ -136,7 +136,7 @@ class StoredValueCache
         }
 
         // @phpstan-ignore method.nonObject (callers check `storesValues()` first)
-        $this->cache->put($entries, $this->ttl);
+        $this->cache->tryPutMany($entries, $this->ttl);
     }
 
     /**
@@ -167,7 +167,7 @@ class StoredValueCache
     /**
      * Replace the given tokens in every target cache.
      *
-     * Every target is attempted, since a failure in one doesn't make the others stale.
+     * Keep rotating the other targets after an ordinary failure.
      *
      * @param array<string, string> $tokens
      *
@@ -179,15 +179,9 @@ class StoredValueCache
 
         foreach ($this->targets as [$cache, $ttl]) {
             try {
-                if (! $cache->putMany($tokens, $ttl)) {
-                    $exception ??= new RuntimeException('Unable to invalidate cached feature values. They may be stale until they expire.');
-                }
+                $cache->putMany($tokens, $ttl);
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
+                FailureReporter::captureOrThrowCancellation($exception, $throwable);
             }
         }
 

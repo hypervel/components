@@ -7,12 +7,6 @@ namespace Hypervel\Cache\Redis\Console\Doctor\Checks;
 use Hypervel\Cache\Redis\Console\Doctor\CheckResult;
 use Hypervel\Cache\Redis\Console\Doctor\DoctorContext;
 
-/**
- * Tests forever() storage (no expiration).
- *
- * Basic forever storage is mode-agnostic, but hash field TTL verification
- * is any mode specific.
- */
 final class ForeverStorageCheck implements CheckInterface
 {
     /**
@@ -31,24 +25,23 @@ final class ForeverStorageCheck implements CheckInterface
         $result = new CheckResult;
 
         // Forever without tags
-        $context->cache->forever($context->prefixed('forever:key1'), 'permanent');
+        $context->cache->put($context->prefixed('forever:key1'), 'permanent', ttl: null);
         $ttl = $context->redis->ttl($context->cachePrefix . $context->prefixed('forever:key1'));
         $result->assert(
             $ttl === -1,
-            'forever() stores without expiration'
+            'put() with a null TTL stores without expiration'
         );
 
-        // Forever with tags
         $foreverTag = $context->prefixed('permanent');
         $foreverKey = $context->prefixed('forever:tagged');
-        $context->cache->tags([$foreverTag])->forever($foreverKey, 'also permanent');
+        $context->cache->tags([$foreverTag])->put($foreverKey, 'also permanent', ttl: null);
 
         if ($context->isAnyMode()) {
             // Any mode: key is stored without namespace modification
             $keyTtl = $context->redis->ttl($context->cachePrefix . $foreverKey);
             $result->assert(
                 $keyTtl === -1,
-                'forever() with tags: key has no expiration'
+                'Tagged key has no expiration'
             );
             $this->testAnyModeHashTtl($context, $result, $foreverTag, $foreverKey);
         } else {
@@ -57,7 +50,7 @@ final class ForeverStorageCheck implements CheckInterface
             $keyTtl = $context->redis->ttl($context->cachePrefix . $namespacedKey);
             $result->assert(
                 $keyTtl === -1,
-                'forever() with tags: key has no expiration'
+                'Tagged key has no expiration'
             );
             $this->testAllMode($context, $result, $foreverTag, $namespacedKey);
         }
@@ -74,7 +67,7 @@ final class ForeverStorageCheck implements CheckInterface
         $fieldTtl = $context->hashFieldTtl($context->tagHashKey($tag), $key);
         $result->assert(
             $fieldTtl === -1,
-            'forever() with tags: hash field has no expiration (any mode)'
+            'Tag hash field has no expiration (any mode)'
         );
     }
 
@@ -93,7 +86,7 @@ final class ForeverStorageCheck implements CheckInterface
 
         $result->assert(
             $score === -1.0,
-            'forever() with tags: ZSET entry has score -1 (all mode)'
+            'Tag sorted set entry has score -1 (all mode)'
         );
     }
 }

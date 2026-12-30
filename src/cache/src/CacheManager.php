@@ -112,31 +112,23 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Get a cache driver instance.
-     */
-    public function driver(UnitEnum|string|null $driver = null): CacheRepository
-    {
-        return $this->store($driver);
-    }
-
-    /**
-     * Get a memoized cache driver instance.
+     * Get a memoized cache store.
      *
      * The memoized repository is isolated to the current coroutine and resets
      * when the coroutine ends.
      */
-    public function memo(UnitEnum|string|null $driver = null): CacheRepository
+    public function memo(UnitEnum|string|null $store = null): CacheRepository
     {
-        if ($driver instanceof UnitEnum) {
-            $driver = (string) enum_value($driver);
+        if ($store instanceof UnitEnum) {
+            $store = (string) enum_value($store);
         }
 
-        $driver = $driver ?? $this->getDefaultDriver();
+        $store ??= $this->getDefaultDriver();
 
         // Coroutine teardown clears the memoized values for this request.
-        $key = $this->memoizedContextKey($driver);
+        $key = $this->memoizedContextKey($store);
 
-        return CoroutineContext::get($key) ?? CoroutineContext::set($key, $this->createMemoizedRepository($driver));
+        return CoroutineContext::get($key) ?? CoroutineContext::set($key, $this->createMemoizedRepository($store));
     }
 
     /**

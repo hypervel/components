@@ -49,8 +49,8 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('sanctum-file')->flush();
-            $this->app->make('cache')->store('0')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum'));
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/sanctum-zero'));
         } finally {
             parent::tearDown();
         }
@@ -725,7 +725,7 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $token = $this->createToken();
         $cacheKey = $this->tokenableCacheKey($token);
 
-        $this->assertTrue($this->cacheRepository()->put($cacheKey, 'invalid', 300));
+        $this->assertTrue($this->cacheRepository()->tryPut($cacheKey, 'invalid', 300));
 
         DB::enableQueryLog();
 

@@ -200,9 +200,9 @@ class TenantRedisTest extends TestCase
 
         $tenancy->setTenant($first);
         $this->assertTrue($cache->lock('work')->get());
-        $this->assertTrue($cache->clear());
+        $cache->flush();
         $this->assertFalse($cache->lock('work')->get());
-        $cache->forever('settings', 'first-cache');
+        $cache->put('settings', 'first-cache', ttl: null);
         Redis::set(tenant_scoped_key('raw'), 'first-raw');
         $firstRawKey = tenant_scoped_key('raw');
         $generated = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();
@@ -215,7 +215,7 @@ class TenantRedisTest extends TestCase
 
         $tenancy->setTenant($second);
         $this->assertTrue($cache->lock('work')->get());
-        $cache->forever('settings', 'second-cache');
+        $cache->put('settings', 'second-cache', ttl: null);
         Redis::set(tenant_scoped_key('raw'), 'second-raw');
         $secondRawKey = tenant_scoped_key('raw');
         $otherLease = Redis::funnel(tenant_scoped_key('exports'))->limit(1)->releaseAfter(0)->acquire();

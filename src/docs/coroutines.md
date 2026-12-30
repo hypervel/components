@@ -963,7 +963,7 @@ while (($report = Cache::get('report')) === null) {
     if (Locker::lock('report')) {
         try {
             if (Cache::get('report') === null) {
-                Cache::put('report', buildReport());
+                Cache::put('report', buildReport(), ttl: null);
             }
         } finally {
             Locker::unlock('report');

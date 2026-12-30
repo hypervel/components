@@ -572,7 +572,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
      */
     public function uniqueVia(): Repository
     {
-        return Cache::driver('redis');
+        return Cache::store('redis');
     }
 }
 ```
@@ -657,7 +657,7 @@ use Hypervel\Support\Facades\Cache;
 
 public function debounceVia(): Repository
 {
-    return Cache::driver('redis');
+    return Cache::store('redis');
 }
 ```
 

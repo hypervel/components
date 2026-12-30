@@ -14,6 +14,7 @@ use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\FailureReporter;
 use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
@@ -579,9 +580,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
         $proxyTtl = $proxy->getTtl();
 
         if (is_null($ttl)) {
-            return is_null($proxyTtl)
-                ? $store->tags($tags)->forever($key, $record)
-                : $store->tags($tags)->put($key, $record, $proxyTtl);
+            return $store->tags($tags)->tryPut($key, $record, $proxyTtl);
         }
 
         if ($ttl <= 0) {
@@ -590,7 +589,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         $effectiveTtl = is_null($proxyTtl) || $ttl < $proxyTtl ? $ttl : $proxyTtl;
 
-        return $store->tags($tags)->put($key, $record, $effectiveTtl);
+        return $store->tags($tags)->tryPut($key, $record, $effectiveTtl);
     }
 
     /**
@@ -796,11 +795,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
                     $result = false;
                 }
             } catch (Throwable $throwable) {
-                if (Coroutine::causedByCancellation($throwable)) {
-                    throw $throwable;
-                }
-
-                $exception ??= $throwable;
+                FailureReporter::captureOrThrowCancellation($exception, $throwable);
             }
         }
 

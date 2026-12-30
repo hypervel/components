@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\RedisStore;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\TestCase;
@@ -177,15 +176,15 @@ class PhpRedisCacheLockTest extends TestCase
      */
     protected function assertLockCanBeAcquiredAndReleased(): void
     {
-        /** @var RedisStore $store */
-        $store = Cache::store('redis');
+        $cache = Cache::store('redis');
+        $store = $cache->getStore();
 
-        $store->lock('foo')->forceRelease();
+        $cache->lock('foo')->forceRelease();
         $this->assertNull($store->lockConnection()->get($store->lockKey('foo')));
 
-        $lock = $store->lock('foo', 3);
+        $lock = $cache->lock('foo', 3);
         $this->assertTrue($lock->get());
-        $this->assertFalse($store->lock('foo', 3)->get());
+        $this->assertFalse($cache->lock('foo', 3)->get());
 
         usleep(1_100_000);
 
@@ -201,7 +200,7 @@ class PhpRedisCacheLockTest extends TestCase
         $lock->release();
         $this->assertNull($store->lockConnection()->get($store->lockKey('foo')));
 
-        $lock = $store->lock('foo', 10);
+        $lock = $cache->lock('foo', 10);
         $this->assertTrue($lock->get());
         $lock->forceRelease();
     }
@@ -211,11 +210,11 @@ class PhpRedisCacheLockTest extends TestCase
      */
     protected function assertLockCanBeRefreshedWithExplicitTtl(): void
     {
-        /** @var RedisStore $store */
-        $store = Cache::store('redis');
+        $cache = Cache::store('redis');
+        $store = $cache->getStore();
 
-        $store->lock('foo')->forceRelease();
-        $lock = $store->lock('foo', 10);
+        $cache->lock('foo')->forceRelease();
+        $lock = $cache->lock('foo', 10);
         $this->assertTrue($lock->get());
         $this->assertTrue($lock->refresh(30));
         $this->assertGreaterThan(10, $store->lockConnection()->ttl($store->lockKey('foo')));

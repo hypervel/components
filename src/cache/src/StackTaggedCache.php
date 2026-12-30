@@ -6,16 +6,10 @@ namespace Hypervel\Cache;
 
 use DateInterval;
 use DateTimeInterface;
-use Hypervel\Cache\Events\KeyWriteFailed;
-use Hypervel\Cache\Events\KeyWritten;
-use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Coroutine\Coroutine;
-use Throwable;
 use UnitEnum;
 
 use function Hypervel\Support\enum_value;
-use function is_array;
 use function is_null;
 
 /**
@@ -49,65 +43,21 @@ class StackTaggedCache extends AnyModeTaggedCache
         parent::__construct($store, $tags);
     }
 
-    /**
-     * Store an item in the cache.
-     */
-    public function put(array|UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    protected function write(string $key, mixed $value, ?int $seconds): bool
     {
-        if (is_array($key)) {
-            return $this->putMany($key, $value);
+        $record = ['value' => $value];
+
+        if ($seconds !== null) {
+            $record['ttl'] = $seconds;
         }
 
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($ttl === null) {
-            return $this->forever($key, $value);
-        }
-
-        $seconds = $this->getSeconds($ttl);
-
-        if ($seconds <= 0) {
-            return $this->forgetPlainKey($key);
-        }
-
-        if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-        }
-
-        try {
-            $result = $this->store->putRecordTagged($this->tags->getNames(), $key, [
-                'value' => $value,
-                'ttl' => $seconds,
-            ]);
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
-                $this->event(new KeyWriteFailed(
-                    $this->getName(),
-                    $key,
-                    StoredValue::unwrap($value),
-                    $seconds,
-                    exception: $exception,
-                ));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-            }
-        } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds));
-        }
-
-        return $result;
+        return $this->store->putRecordTagged($this->tags->getNames(), $key, $record);
     }
 
     /**
      * Store an item in the cache if the key does not exist.
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
@@ -115,48 +65,7 @@ class StackTaggedCache extends AnyModeTaggedCache
             return false;
         }
 
-        return $this->put($key, $value, $ttl);
-    }
-
-    /**
-     * Store an item in the cache indefinitely.
-     */
-    public function forever(UnitEnum|string $key, mixed $value): bool
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey(
-                $this->getName(),
-                $key,
-                StoredValue::unwrap($value)
-            ));
-        }
-
-        try {
-            $result = $this->store->putRecordTagged($this->tags->getNames(), $key, ['value' => $value]);
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
-                $this->event(new KeyWriteFailed(
-                    $this->getName(),
-                    $key,
-                    StoredValue::unwrap($value),
-                    exception: $exception,
-                ));
-            }
-
-            throw $exception;
-        }
-
-        if ($result) {
-            if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value)));
-            }
-        } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value)));
-        }
-
-        return $result;
+        return $this->tryPut($key, $value, $ttl);
     }
 
     /**
@@ -183,23 +92,5 @@ class StackTaggedCache extends AnyModeTaggedCache
     public function getTags(): StackTagSet
     {
         return $this->tags;
-    }
-
-    /**
-     * Store multiple items in the cache indefinitely.
-     *
-     * @param array<array-key, mixed> $values
-     */
-    protected function putManyForever(array $values): bool
-    {
-        $result = true;
-
-        foreach ($values as $key => $value) {
-            if (! $this->forever((string) $key, $value)) {
-                $result = false;
-            }
-        }
-
-        return $result;
     }
 }
