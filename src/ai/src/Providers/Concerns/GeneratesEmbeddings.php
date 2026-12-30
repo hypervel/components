@@ -18,7 +18,6 @@ use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Throwable;
 
-use function is_null;
 use function is_string;
 
 trait GeneratesEmbeddings
@@ -31,19 +30,14 @@ trait GeneratesEmbeddings
      */
     public function embeddings(array $inputs, ?int $dimensions = null, ?string $model = null, int $timeout = 30, array $providerOptions = []): EmbeddingsResponse
     {
-        if (! is_null($model) && is_null($dimensions)) {
-            if (! $this->supportsNativeEmbeddingDimensions()) {
-                throw new InvalidArgumentException('Dimensions must be provided when model is specified.');
-            }
+        $dimensions ??= $model === null ? $this->defaultEmbeddingsDimensions() : 0;
 
-            $dimensions = 0;
+        if ($dimensions < 0 || ($dimensions === 0 && ! $this->supportsNativeEmbeddingDimensions())) {
+            throw new InvalidArgumentException('Provide positive embedding dimensions for this model.');
         }
 
-        $invocationId = (string) Str::uuid7();
-
         $model ??= $this->defaultEmbeddingsModel();
-        $dimensions ??= $this->defaultEmbeddingsDimensions();
-
+        $invocationId = (string) Str::uuid7();
         $prompt = new EmbeddingsPrompt($inputs, $dimensions, $this, $model, $timeout, $providerOptions);
 
         if (Ai::embeddingsAreFaked()) {

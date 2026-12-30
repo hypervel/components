@@ -23,8 +23,10 @@ use Hypervel\Http\Client\Request;
 use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_diff_key;
@@ -101,6 +103,16 @@ class EmbeddingsCacheTest extends TestCase
         Embeddings::for(['Hello'])->generate(provider: 'cohere', model: 'embed-v4.0');
 
         $this->assertCount(1, Http::recorded());
+    }
+
+    public function testConfiguredLifetimeIsCheckedBeforeServingACacheHit(): void
+    {
+        config(['ai.caching.embeddings.cache' => true, 'ai.caching.embeddings.seconds' => 0]);
+        Embeddings::for(['Hello'])->cache(60)->generate();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ai.caching.embeddings.seconds');
+        Embeddings::for(['Hello'])->generate();
     }
 
     public function testZeroCacheSecondsBypassesAnExistingCachedEntry(): void
@@ -259,7 +271,8 @@ class EmbeddingsCacheTest extends TestCase
         $this->assertCount(1, Http::recorded());
     }
 
-    public function testIndividualCachingThrowsWhenTheProviderReturnsAMismatchedEmbeddingCount(): void
+    #[DataProvider('cacheModes')]
+    public function testCachingThrowsWhenTheProviderReturnsAMismatchedEmbeddingCount(bool $individually): void
     {
         Embeddings::fake([
             [[0.1, 0.2, 0.3]],
@@ -267,7 +280,16 @@ class EmbeddingsCacheTest extends TestCase
 
         $this->expectException(EmbeddingsCountMismatchException::class);
         $this->expectExceptionMessage('Provider returned 1 embeddings for 2 inputs.');
-        Embeddings::for(['a', 'b'])->cache(3600, individually: true)->generate(provider: 'cohere', model: 'embed-v4.0');
+        Embeddings::for(['a', 'b'])->cache(3600, individually: $individually)->generate(provider: 'cohere', model: 'embed-v4.0');
+    }
+
+    #[DataProvider('cacheModes')]
+    public function testCachingRejectsUnencodableVectors(bool $individually): void
+    {
+        $this->useCustomProvider(static fn () => new EmbeddingsResponse([[INF]], new Usage, new Meta));
+
+        $this->expectException(JsonException::class);
+        Embeddings::for(['a'])->cache(individually: $individually)->generate('cache-test');
     }
 
     public function testIndividuallyCachedInputsDoNotShareEntriesWithBatchCachedInputs(): void
@@ -291,7 +313,7 @@ class EmbeddingsCacheTest extends TestCase
     #[DataProvider('cacheModes')]
     public function testCustomProviderCacheRestoresVectorsAndMetadata(bool $individually): void
     {
-        $vector = [0.5, -0.25, 3];
+        $vector = [0.5, -0.25, 3, 1.0];
         $calls = 0;
         $this->useCustomProvider(function (array $inputs) use ($vector, &$calls): EmbeddingsResponse {
             ++$calls;

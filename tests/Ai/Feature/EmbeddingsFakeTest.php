@@ -291,22 +291,32 @@ class EmbeddingsFakeTest extends TestCase
         $this->assertEqualsWithDelta(1.0, $magnitude, 0.0001);
     }
 
-    #[DataProvider('invalidFakeDimensions')]
-    public function testCustomFakeCannotGenerateNonPositiveDimensions(int $dimensions): void
+    public function testNegativeDimensionsFailBeforeDispatch(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Embeddings::for(['Document'])->dimensions(-1);
+    }
+
+    public function testStringableRejectsExplicitZeroDimensions(): void
+    {
+        Embeddings::fake();
+
+        $this->expectException(InvalidArgumentException::class);
+        str('Document')->toEmbeddings(provider: Lab::Jina, dimensions: 0);
+    }
+
+    #[DataProvider('invalidDimensions')]
+    public function testProviderRejectsNonPositiveConfiguredDimensions(int $dimensions): void
     {
         config(['ai.providers.jina.models.embeddings.dimensions' => $dimensions]);
         Embeddings::fake(fn (EmbeddingsPrompt $prompt): array => [Embeddings::fakeEmbedding($prompt->dimensions)]);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unable to generate fake embeddings without positive dimensions.');
+        $this->expectException(InvalidArgumentException::class);
 
         Embeddings::for(['Document'])->generate(provider: Lab::Jina);
     }
 
-    /**
-     * Provide invalid fake dimensions.
-     */
-    public static function invalidFakeDimensions(): array
+    public static function invalidDimensions(): array
     {
         return [[0], [-1]];
     }

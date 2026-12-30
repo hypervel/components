@@ -237,7 +237,7 @@ class EmbeddingTest extends TestCase
 
     public function testMultimodalEmbeddingsAllowMixedMediaTypesWithTheSameSourceType(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(2)]);
 
         Embeddings::for([
             Image::fromUrl('https://example.com/avatar.png'),
@@ -254,7 +254,7 @@ class EmbeddingTest extends TestCase
 
     public function testMultimodalEmbeddingsAllowTextMixedWithMediaInputs(): void
     {
-        Http::fake(['*' => fakeVoyageEmbeddingsResponse()]);
+        Http::fake(['*' => fakeVoyageEmbeddingsResponse(3)]);
 
         $response = Embeddings::for([
             'Hello world',
@@ -272,7 +272,7 @@ class EmbeddingTest extends TestCase
                 && data_get($body, 'inputs.2.content.0.type') === 'video_url';
         });
 
-        $this->assertCount(1, $response->embeddings);
+        $this->assertCount(3, $response->embeddings);
     }
 
     public function testEmbeddingsRateLimitResponseThrowsRateLimitedException(): void
@@ -325,13 +325,16 @@ class EmbeddingTest extends TestCase
 /**
  * Create a VoyageAI embedding response.
  */
-function fakeVoyageEmbeddingsResponse(): PromiseInterface
+function fakeVoyageEmbeddingsResponse(int $count = 1): PromiseInterface
 {
+    $data = [];
+    for ($index = 0; $index < $count; ++$index) {
+        $data[] = ['object' => 'embedding', 'index' => $index, 'embedding' => [0.1, 0.2, 0.3]];
+    }
+
     return Http::response([
         'object' => 'list',
-        'data' => [
-            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
-        ],
+        'data' => $data,
         'model' => 'voyage-4',
         'usage' => ['total_tokens' => 10],
     ]);

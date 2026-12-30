@@ -3197,7 +3197,7 @@ $response = Embeddings::for([
 $response->embeddings; // [[0.123, 0.456, ...], [0.789, 0.012, ...]]
 ```
 
-You may specify the dimensions and provider for the embeddings:
+Pass a positive size to `dimensions()` or `toEmbeddings(dimensions: ...)`. Omit it to use the provider default. Ollama and OpenAI-compatible endpoints use the model's native size when no default is configured.
 
 ```php
 $response = Embeddings::for(['Napa Valley has great wine.'])
@@ -3340,11 +3340,13 @@ Embedding generation can be cached to avoid redundant API calls for identical in
 ],
 ```
 
-When caching is enabled, embeddings are cached for 30 days by default. Set `ai.caching.embeddings.seconds` to change the default duration. The cache key includes the provider's name, credentials, configuration, model, dimensions, provider options, and input content. Providers using different accounts or endpoints do not share cached embeddings.
+The default lifetime is 30 days. Set `ai.caching.embeddings.seconds` to a positive number of seconds. Use `cache(0)` to bypass reads and writes for a request. Keys include the provider's name, credentials, configuration, model, dimensions, provider options and input content. Different accounts and endpoints have separate entries.
 
 Headers in the provider's configuration are included in the cache key. Headers passed to `withHeaders` apply only to the request and do not change the key. If a header selects an account, include it in the provider's configuration, including when using on-demand providers or a provider configuration resolver. Alternatively, use an application cache scope that separates those accounts.
 
-By default, each input has its own cache key. The provider receives each distinct uncached input once per request. The response keeps the original order and duplicates. Usage reflects only the work billed by the provider. Set `ai.caching.embeddings.individually` to `false` to cache the entire ordered batch under one key.
+By default, the provider receives each distinct uncached input once. The response preserves order and duplicates. Usage reflects only the work billed by the provider.
+
+When a vector depends on neighboring inputs, use `cache(individually: false)` or set `ai.caching.embeddings.individually` to `false`. When caching and the `late_chunking` provider option are both enabled, the entire ordered batch shares one entry. A change to any chunk requires embedding the whole document again.
 
 You may also enable caching for a specific request using the `cache` method, even when global caching is disabled:
 

@@ -96,7 +96,7 @@ class AiServiceProvider extends ServiceProvider
         ): array {
             $request = Embeddings::for([$this->value()]);
 
-            if ($dimensions) {
+            if ($dimensions !== null) {
                 $request->dimensions($dimensions);
             }
 

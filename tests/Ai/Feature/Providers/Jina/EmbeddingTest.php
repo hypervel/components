@@ -12,7 +12,9 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_reverse;
 use function json_decode;
+use function strlen;
 
 class EmbeddingTest extends TestCase
 {
@@ -96,6 +98,32 @@ class EmbeddingTest extends TestCase
 
         $this->assertCount(2, $response->embeddings);
         $this->assertSame([0.4, 0.5, 0.6], $response->embeddings[1]);
+    }
+
+    public function testLateChunkingCachesWholeDocumentsInInputOrder(): void
+    {
+        config(['ai.caching.embeddings.store' => 'array']);
+        Http::fake(static function (Request $request): PromiseInterface {
+            $inputs = $request->data()['input'];
+            $context = strlen($inputs[0]['text']);
+            $data = [];
+            foreach ($inputs as $index => $_) {
+                $data[] = ['index' => $index, 'embedding' => [$context, $index]];
+            }
+
+            return Http::response(['data' => array_reverse($data)]);
+        });
+
+        $generate = static fn (array $texts): array => Embeddings::for($texts)
+            ->withProviderOptions(static fn (): array => ['late_chunking' => true])
+            ->cache(individually: true)
+            ->generate('jina')->embeddings;
+
+        $first = ['A', 'repeat', 'repeat'];
+        $this->assertSame([[1, 0], [1, 1], [1, 2]], $generate($first));
+        $this->assertSame([[2, 0], [2, 1]], $generate(['BC', 'repeat']));
+        $this->assertSame([[1, 0], [1, 1], [1, 2]], $generate($first));
+        Http::assertSentCount(2);
     }
 
     public function testEmbeddingsDefaultTo2048DimensionsWhenNoneSpecified(): void
