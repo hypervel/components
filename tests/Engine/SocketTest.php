@@ -43,18 +43,37 @@ class SocketTest extends TestCase
 
     public function testSocketConnectFailed(): void
     {
-        try {
-            (new Socket\SocketFactory)->make(new Socket\SocketOption('127.0.0.1', 33333));
-        } catch (SocketConnectException $exception) {
-            $this->assertSame(SOCKET_ECONNREFUSED, $exception->getCode());
-            $this->assertSame('Connection refused', $exception->getMessage());
-        }
+        $server = new SwooleSocket(AF_INET, SOCK_STREAM, 0);
+        $server->bind('127.0.0.1', 0);
+        $port = $server->getsockname()['port'];
+        $factory = new Socket\SocketFactory;
+        $pending = [];
 
         try {
-            (new Socket\SocketFactory)->make(new Socket\SocketOption('192.0.0.1', 8000, 0.2));
+            try {
+                $factory->make(new Socket\SocketOption('127.0.0.1', $port));
+                $this->fail('Expected a refused connection.');
+            } catch (SocketConnectException $exception) {
+                $this->assertSame(SOCKET_ECONNREFUSED, $exception->getCode());
+                $this->assertSame('Connection refused', $exception->getMessage());
+            }
+
+            // Leave the accept queue full so the next connection times out locally.
+            $server->listen(1);
+            $option = new Socket\SocketOption('127.0.0.1', $port, 0.2);
+            for ($attempt = 0; $attempt < 3; ++$attempt) {
+                $pending[] = $factory->make($option);
+            }
+
+            $this->fail('Expected a connection timeout.');
         } catch (SocketConnectException $exception) {
             $this->assertSame(SOCKET_ETIMEDOUT, $exception->getCode());
             $this->assertStringContainsString('timed out', $exception->getMessage());
+        } finally {
+            foreach ($pending as $socket) {
+                $socket->close();
+            }
+            $server->close();
         }
     }
 
