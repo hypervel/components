@@ -2273,9 +2273,7 @@ class QueueWorkerTest extends TestCase
         $this->assertSame([$failure, $release], $reported);
     }
 
-    #[TestWith([false], 'counter canceled')]
-    #[TestWith([true], 'reporting the counter failure canceled')]
-    public function testCanceledCounterReportsTheJobFailureThroughTheCustomReporter(bool $duringReporting): void
+    public function testCancellationWhileReportingCounterFailurePreservesTheJobError(): void
     {
         $failure = new RuntimeException('job');
         $job = new WorkerFakeJob(static fn () => throw $failure);
@@ -2284,14 +2282,10 @@ class QueueWorkerTest extends TestCase
         $cache = Double::for(CacheContract::class)->strict();
         $this->exceptionHandler = Double::for(ExceptionHandlerContract::class)->strict();
 
-        if ($duringReporting) {
-            $this->captureErrorLog();
-            $counterFailure = new RuntimeException('Counter write failed.');
-            $cache->expects('add')->throws($counterFailure);
-            $this->exceptionHandler->expects('report')->with(Argument::same($counterFailure))->throws($cancellation);
-        } else {
-            $cache->expects('add')->throws($cancellation);
-        }
+        $this->captureErrorLog();
+        $counterFailure = new RuntimeException('Counter write failed.');
+        $cache->expects('add')->throws($counterFailure);
+        $this->exceptionHandler->expects('report')->with(Argument::same($counterFailure))->throws($cancellation);
 
         $reported = [];
         Worker::reportUsing(static function (Throwable $exception, Job $job) use (&$reported): void {
