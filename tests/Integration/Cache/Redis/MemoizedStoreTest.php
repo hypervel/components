@@ -452,12 +452,10 @@ class MemoizedStoreTest extends TestCase
 
     public function testItThrowsWhenUnderlyingStoreDoesNotSupportLocks(): void
     {
-        config()->set('cache.stores.no-lock', ['driver' => 'storage', 'disk' => 'local']);
-
         $this->expectException(BadMethodCallException::class);
         $this->expectExceptionMessage('This cache store does not support locks.');
 
-        Cache::memo('no-lock')->staleWhileRevalidate('key', 10, 20, 5, fn () => $this->fail());
+        Cache::memo('session')->staleWhileRevalidate('key', 10, 20, 5, fn () => $this->fail());
     }
 
     public function testMemoizedReadsSupportStaleWhileRevalidate(): void

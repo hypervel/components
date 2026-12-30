@@ -435,44 +435,12 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
     }
 
     /**
-     * Store multiple items across every backing store when a failover store is present.
-     *
-     * Ordinary stores and custom repository overrides remain on put().
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, DateInterval|DateTimeInterface|int $ttl): bool
-    {
-        $store = $this->store;
-
-        if (! ($store instanceof FailoverStore || $store instanceof StackStore || $store instanceof MemoizedStore)
-            || ! $this->usesOwnMethod('put')
-            || ! $this->usesOwnMethod('putMany')
-            || ! $this->storeContainsFailoverStore()) {
-            return $this->put($values, $ttl);
-        }
-
-        $seconds = $this->getSeconds($ttl);
-
-        if ($seconds <= 0) {
-            return $this->deleteMultiple(array_map(static fn ($key) => (string) $key, array_keys($values)));
-        }
-
-        return $this->writeMany($values, $seconds, $store);
-    }
-
-    /**
      * Dispatch batch write events around a multi-key store write.
      *
      * @param array<array-key, mixed> $values
      */
-    private function writeMany(
-        array $values,
-        int $seconds,
-        FailoverStore|MemoizedStore|StackStore|null $acrossBackendsStore = null,
-    ): bool {
+    private function writeMany(array $values, int $seconds): bool
+    {
         if ($this->events?->hasListeners(WritingManyKeys::class)) {
             $this->event(new WritingManyKeys(
                 $this->getName(),
@@ -483,9 +451,7 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         try {
-            $result = $acrossBackendsStore !== null
-                ? $acrossBackendsStore->putManyAcrossBackends($values, $seconds)
-                : $this->store->putMany($values, $seconds);
+            $result = $this->store->putMany($values, $seconds);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
                 foreach ($values as $key => $value) {
@@ -515,21 +481,6 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         }
 
         return $result;
-    }
-
-    /**
-     * Determine whether this repository's store graph contains a failover store.
-     */
-    private function storeContainsFailoverStore(): bool
-    {
-        $store = $this->store;
-
-        while ($store instanceof MemoizedStore) {
-            $store = $store->getInnerStore();
-        }
-
-        return $store instanceof FailoverStore
-            || ($store instanceof StackStore && $store->containsFailoverStore());
     }
 
     /**

@@ -7,14 +7,12 @@ namespace Hypervel\Tests\Cache;
 use __PHP_Incomplete_Class;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
-use Hypervel\Cache\Events\CacheFailedOver;
 use Hypervel\Cache\Events\CacheLocksFlushed;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
-use Hypervel\Cache\StorageStore;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Cache\TagMode;
@@ -24,7 +22,6 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
-use Hypervel\Contracts\Filesystem\Factory as FilesystemFactory;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Database\ConnectionResolverInterface;
@@ -34,7 +31,6 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithSwooleTables;
 use Hypervel\Redis\PhpRedisConnection;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\Pool\RedisPool;
-use Hypervel\Tests\Cache\Fixtures\ArrayFilesystem;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -42,7 +38,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Redis;
 use ReflectionProperty;
-use RuntimeException;
 use stdClass;
 
 use function array_keys;
@@ -172,44 +167,6 @@ class CacheManagerTest extends TestCase
         $this->assertNull($manager->repository(new WorkerArrayStore)->getName());
     }
 
-    public function testFailoverDriverPassesItsConfiguredNameToFailoverEvents(): void
-    {
-        $app = $this->getApp([
-            'cache' => [
-                'stores' => [
-                    'primary' => ['driver' => 'primary'],
-                    'secondary' => ['driver' => 'secondary'],
-                    'resilient' => [
-                        'driver' => 'failover',
-                        'stores' => ['primary', 'secondary'],
-                    ],
-                ],
-            ],
-        ]);
-        $failure = new RuntimeException('primary unavailable');
-        $primary = Double::for(Store::class)->strict();
-        $primary->expects('get')->with('key')->throws($failure);
-        $secondary = Double::for(Store::class)->strict();
-        $secondary->expects('get')->with('key')->returns('value');
-        $captured = null;
-        $events = Double::for(Dispatcher::class)->strict();
-        $events->expects('hasListeners')->with(CacheFailedOver::class)->returns(true);
-        $events->expects('dispatch')->resolves(function (CacheFailedOver $event) use (&$captured): void {
-            $captured = $event;
-        });
-        $app->instance(Dispatcher::class, $events);
-
-        $cacheManager = new CacheManager($app);
-        $cacheManager->extend('primary', fn (): Repository => new Repository($primary));
-        $cacheManager->extend('secondary', fn (): Repository => new Repository($secondary));
-
-        $this->assertSame('value', $cacheManager->store('resilient')->get('key'));
-        $this->assertInstanceOf(CacheFailedOver::class, $captured);
-        $this->assertSame('resilient', $captured->failoverStoreName);
-        $this->assertSame('primary', $captured->storeName);
-        $this->assertSame($failure, $captured->exception);
-    }
-
     #[DataProvider('circularStores')]
     public function testRejectsCircularStoreDefinitions(array $stores, string $cycle): void
     {
@@ -230,12 +187,9 @@ class CacheManagerTest extends TestCase
             'self stack' => [[
                 'main' => ['driver' => 'stack', 'stores' => ['main']],
             ], 'main -> main'],
-            'self failover' => [[
-                'main' => ['driver' => 'failover', 'stores' => ['main']],
-            ], 'main -> main'],
-            'nested mixed cycle' => [[
+            'nested cycle' => [[
                 'main' => ['driver' => 'stack', 'stores' => ['first']],
-                'first' => ['driver' => 'failover', 'stores' => ['second']],
+                'first' => ['driver' => 'stack', 'stores' => ['second']],
                 'second' => ['driver' => 'stack', 'stores' => ['first' => ['ttl' => 60]]],
             ], 'first -> second -> first'],
         ];
@@ -260,14 +214,14 @@ class CacheManagerTest extends TestCase
     {
         return [
             'nested' => [[
-                'main' => ['driver' => 'failover', 'stores' => ['nested']],
+                'main' => ['driver' => 'stack', 'stores' => ['nested']],
                 'nested' => ['driver' => 'stack', 'stores' => ['leaf' => ['ttl' => 60]]],
                 'leaf' => ['driver' => 'array'],
             ]],
             'shared child' => [[
                 'main' => ['driver' => 'stack', 'stores' => ['first', 'second']],
-                'first' => ['driver' => 'failover', 'stores' => ['leaf']],
-                'second' => ['driver' => 'failover', 'stores' => ['leaf']],
+                'first' => ['driver' => 'stack', 'stores' => ['leaf']],
+                'second' => ['driver' => 'stack', 'stores' => ['leaf']],
                 'leaf' => ['driver' => 'array'],
             ]],
         ];
@@ -288,18 +242,18 @@ class CacheManagerTest extends TestCase
     {
         $manager = new CacheManager($this->getApp(['cache' => ['default' => 'main', 'stores' => [
             'main' => ['driver' => 'stack', 'stores' => ['custom']],
-            'custom' => ['driver' => 'failover', 'stores' => ['custom']],
+            'custom' => ['driver' => 'Stack', 'stores' => ['custom']],
         ]]]));
-        $manager->extend('failover', fn (): Repository => new Repository(new ArrayStore));
+        $manager->extend('Stack', fn (): Repository => new Repository(new ArrayStore));
 
-        $this->assertSame([], $manager->getDefaultStoreNamesForDriver('failover'));
+        $this->assertSame(['main'], $manager->getDefaultStoreNamesForDriver('stack'));
         $repository = $manager->store('main');
 
         $this->assertTrue($repository->put('key', 'value', 60));
         $this->assertSame('value', $repository->get('key'));
     }
 
-    public function testGetStoreNamesForDriverTraversesNamedStackAndFailoverIncludingCustomDrivers(): void
+    public function testGetStoreNamesForDriverTraversesNestedStacksIncludingCustomDrivers(): void
     {
         $manager = new CacheManager($this->getApp(['cache' => ['default' => 'mixed_stack', 'stores' => [
             'array' => ['driver' => 'array'],
@@ -307,36 +261,23 @@ class CacheManagerTest extends TestCase
             'custom_db' => ['driver' => 'database'],
             'tenant' => ['driver' => 'tenant', 'store' => 'array'],
             'tenant_wrong_case' => ['driver' => 'Tenant', 'store' => 'array'],
-            'layered' => ['driver' => 'stack', 'stores' => ['array', 'fallback']],
-            'fallback' => ['driver' => 'failover', 'stores' => ['tenant', 'array']],
-            'mixed_stack' => ['driver' => 'Stack', 'stores' => ['mixed_failover' => ['ttl' => 60], 'custom_db', 'db']],
-            'mixed_failover' => ['driver' => 'Failover', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
-            'shadowed_failover' => ['driver' => 'fail_over', 'stores' => ['tenant']],
+            'layered' => ['driver' => 'stack', 'stores' => ['array', 'inner']],
+            'inner' => ['driver' => 'stack', 'stores' => ['tenant', 'array']],
+            'mixed_stack' => ['driver' => 'Stack', 'stores' => ['nested' => ['ttl' => 60], 'custom_db', 'db']],
+            'nested' => ['driver' => 'Stack', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
+            'shadowed' => ['driver' => 'st_ack', 'stores' => ['tenant']],
         ]]]));
         $manager->extend('database', fn (): Repository => new Repository(new ArrayStore));
         $manager->extend('tenant', fn (): Repository => new Repository(new ArrayStore));
-        $manager->extend('fail_over', fn (): Repository => new Repository(new ArrayStore));
+        $manager->extend('st_ack', fn (): Repository => new Repository(new ArrayStore));
 
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'layered'));
-        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'fallback'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'inner'));
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_stack'));
-        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_failover'));
-        $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'shadowed_failover'));
+        $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'nested'));
+        $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'shadowed'));
         $this->assertSame(['db'], $manager->getDefaultStoreNamesForDriver('database'));
         $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'array'));
-    }
-
-    public function testMissingFailoverBackupRemainsDeferred(): void
-    {
-        $app = $this->getApp(['cache' => ['stores' => [
-            'main' => ['driver' => 'failover', 'stores' => ['healthy', 'missing']],
-            'healthy' => ['driver' => 'array'],
-        ]]]);
-        $app->instance(Dispatcher::class, new Event);
-        $repository = (new CacheManager($app))->store('main');
-
-        $this->assertTrue($repository->put('key', 'value', 60));
-        $this->assertSame('value', $repository->get('key'));
     }
 
     public function testManagerBuiltSerializingStoresShareOnePolicy(): void
@@ -350,7 +291,6 @@ class CacheManagerTest extends TestCase
                     'worker' => ['driver' => 'worker-array', 'serialize' => true],
                     'database' => ['driver' => 'database', 'table' => 'cache'],
                     'file' => ['driver' => 'file', 'path' => __DIR__],
-                    'storage' => ['driver' => 'storage', 'disk' => 'test'],
                     'redis' => ['driver' => 'redis', 'connection' => 'default'],
                     'swoole' => ['driver' => 'swoole', 'table' => 'default'],
                 ],
@@ -365,14 +305,11 @@ class CacheManagerTest extends TestCase
         ]);
         $app->instance('db', Double::for(ConnectionResolverInterface::class)->strict());
         $app->instance('files', new Filesystem);
-        $filesystem = Double::for(FilesystemFactory::class)->strict();
-        $filesystem->expects('disk')->with('test')->returns(new ArrayFilesystem);
-        $app->instance('filesystem', $filesystem);
         $app->instance(SwooleTableManager::class, new SwooleTableManager($app));
         $manager = new CacheManager($app);
         $policies = [];
 
-        foreach (['array', 'worker', 'database', 'file', 'storage', 'redis', 'swoole'] as $name) {
+        foreach (['array', 'worker', 'database', 'file', 'redis', 'swoole'] as $name) {
             $store = $manager->store($name)->getStore();
             $property = new ReflectionProperty($store, 'serializableClassPolicy');
             $policies[] = $property->getValue($store);
@@ -440,38 +377,6 @@ class CacheManagerTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $store->get('object'));
     }
 
-    public function testItCanCreateStorageDriver(): void
-    {
-        $disk = new ArrayFilesystem;
-
-        $filesystem = Double::for(FilesystemFactory::class)->strict();
-        $filesystem->expects('disk')->with('s3')->returns($disk);
-
-        $app = $this->getApp([
-            'cache' => [
-                'prefix' => 'cache:',
-                'serializable_classes' => false,
-                'stores' => [
-                    'storage' => [
-                        'driver' => 'storage',
-                        'disk' => 's3',
-                        'path' => 'cache',
-                    ],
-                ],
-            ],
-        ]);
-        $app->instance('filesystem', $filesystem);
-
-        $store = (new CacheManager($app))->store('storage')->getStore();
-
-        $this->assertInstanceOf(StorageStore::class, $store);
-        $this->assertSame($disk, $store->getDisk());
-        $this->assertSame('cache', $store->getDirectory());
-        $this->assertSame('cache:', $store->getPrefix());
-        $this->assertTrue($store->put('foo', new stdClass, 60));
-        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('foo'));
-    }
-
     public function testItCanBuildWorkerArrayRepositories(): void
     {
         $app = $this->getApp([]);
@@ -510,6 +415,19 @@ class CacheManagerTest extends TestCase
         $this->assertInstanceOf(SwooleStore::class, $store);
         $this->assertTrue($store->put('foo', new stdClass, 60));
         $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('foo'));
+    }
+
+    public function testResolvingASwooleStoreRejectsAnUnsupportedEvictionPolicy(): void
+    {
+        $app = $this->getApp(['cache' => [
+            'stores' => ['local' => ['driver' => 'swoole', 'table' => 'small', 'eviction_policy' => 'lfu']],
+            'swoole_tables' => ['small' => ['rows' => 32, 'bytes' => 256]],
+        ]]);
+        $app->instance(SwooleTableManager::class, new SwooleTableManager($app));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported Swoole eviction policy [lfu]. Use lru or noeviction.');
+        (new CacheManager($app))->store('local');
     }
 
     public function testResolvingSwooleStoresLeavesTheirTableUnallocatedUntilUse(): void
@@ -860,12 +778,10 @@ class CacheManagerTest extends TestCase
         $this->assertCount($afterFirstRead, $eventsSeen);
     }
 
-    public function testMemoizedFailoverLockFlushDispatchesOnceForTheSelectedStore(): void
+    public function testMemoizedLockFlushDispatchesOnceForTheBackingStore(): void
     {
         $app = $this->getApp(['cache' => ['stores' => [
-            'failover' => ['driver' => 'failover', 'stores' => ['primary', 'backup']],
             'primary' => ['driver' => 'array'],
-            'backup' => ['driver' => 'array'],
         ]]]);
         $events = new Event($app);
         $app->instance(Dispatcher::class, $events);
@@ -874,19 +790,20 @@ class CacheManagerTest extends TestCase
             $flushed[] = $event->storeName;
         });
 
-        $this->assertTrue((new CacheManager($app))->memo('failover')->flushLocks());
+        $this->assertTrue((new CacheManager($app))->memo('primary')->flushLocks());
         $this->assertSame(['primary'], $flushed);
     }
 
-    public function testThrowExceptionWhenUnknownDriverIsUsed(): void
+    #[DataProvider('unsupportedDrivers')]
+    public function testThrowExceptionWhenUnknownDriverIsUsed(string $driver, string $message): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('Driver [unknown_taxi_driver] is not supported.'));
+        $this->expectExceptionObject(new InvalidArgumentException($message));
 
         $userConfig = [
             'cache' => [
                 'stores' => [
                     'my_store' => [
-                        'driver' => 'unknown_taxi_driver',
+                        'driver' => $driver,
                     ],
                 ],
             ],
@@ -897,6 +814,13 @@ class CacheManagerTest extends TestCase
         $cacheManager = new CacheManager($app);
 
         $cacheManager->store('my_store');
+    }
+
+    public static function unsupportedDrivers(): iterable
+    {
+        yield ['unknown_taxi_driver', 'Driver [unknown_taxi_driver] is not supported.'];
+        yield ['storage', 'Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.'];
+        yield ['failover', 'Cache driver [failover] is not supported. Use a single store and configure failover on its backend.'];
     }
 
     public function testThrowExceptionWhenUnknownStoreIsUsed(): void

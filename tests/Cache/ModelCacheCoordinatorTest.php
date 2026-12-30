@@ -12,7 +12,6 @@ use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\Lock;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
@@ -833,43 +832,20 @@ class ModelCacheCoordinatorTest extends TestCase
         $coordinator->fill($missRepository, $this->source, 'key', 300, fn (): string => 'database');
     }
 
-    public function testStackAndFailoverTopologiesAreRejectedThroughDirectAndMemoizedStores(): void
+    public function testStacksAreRejectedThroughDirectAndMemoizedStores(): void
     {
-        $failoverStore = Double::for(FailoverStore::class)->strict();
-        $failoverStore->expects('getRaw')->times(2)->with('key')->returns(null);
-        $failoverStore->expects('getPrefix')->returns('');
+        $repository = new Repository(new StackStore([new ArrayStore]));
+        $coordinator = new ModelCacheCoordinator($this->container);
 
-        $stores = [
-            'stack' => new StackStore([new ArrayStore]),
-            'failover' => $failoverStore,
-        ];
-
-        foreach ($stores as $name => $store) {
-            $repository = new Repository($store);
-
-            foreach ([
-                "direct {$name}" => $repository,
-                "memoized {$name}" => new Repository(new MemoizedStore($name, $repository)),
-            ] as $label => $candidate) {
-                try {
-                    (new ModelCacheCoordinator($this->container))->fill(
-                        $candidate,
-                        $this->source,
-                        'key',
-                        300,
-                        fn (): string => 'database',
-                    );
-                } catch (UnsupportedModelCacheStoreException $exception) {
-                    $this->assertStringContainsString(
-                        'cannot guarantee that cached values and locks use the same backend',
-                        $exception->getMessage(),
-                        $label,
-                    );
-
-                    continue;
-                }
-
-                $this->fail("Expected {$label} to be rejected for coordinated model caching.");
+        foreach ([$repository, new Repository(new MemoizedStore('stack', $repository))] as $candidate) {
+            try {
+                $coordinator->fill($candidate, $this->source, 'key', 300, fn (): string => 'database');
+                $this->fail('Expected the stack to be rejected for coordinated model caching.');
+            } catch (UnsupportedModelCacheStoreException $exception) {
+                $this->assertStringContainsString(
+                    'cannot guarantee that cached values and locks use the same backend',
+                    $exception->getMessage(),
+                );
             }
         }
     }
@@ -880,7 +856,7 @@ class ModelCacheCoordinatorTest extends TestCase
         foreach ([
             new StackStore([new ArrayStore, new ArrayStore]),
             new StackStore([new StackStoreProxy(new StackStore([new MemoizedStore('array', new Repository(new ArrayStore))]), 3), new ArrayStore]),
-            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(FailoverStore::class)->strict()])]),
+            new StackStore([new StackStoreProxy(new ArrayStore, 3), new StackStore([Double::for(Store::class)->strict()])]),
         ] as $store) {
             try {
                 $coordinator->invalidate(new Repository($store), 'key');

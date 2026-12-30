@@ -772,24 +772,13 @@ class PermissionIntegrationTest extends TestCase
             ],
             'default',
         ];
-        yield 'failover wrapping tenant store' => [
-            [
-                'default' => 'array',
-                'stores' => [
-                    'array' => ['driver' => 'array'],
-                    'tenant' => ['driver' => 'tenant', 'store' => 'array'],
-                    'fallback' => ['driver' => 'failover', 'stores' => ['tenant', 'array']],
-                ],
-            ],
-            'fallback',
-        ];
         yield 'stack wrapping tenant store' => [
             [
                 'default' => 'array',
                 'stores' => [
                     'array' => ['driver' => 'array'],
                     'tenant' => ['driver' => 'tenant', 'store' => 'array'],
-                    'layered' => ['driver' => 'stack', 'stores' => ['array', 'tenant']],
+                    'layered' => ['driver' => 'stack', 'stores' => ['tenant']],
                 ],
             ],
             'layered',

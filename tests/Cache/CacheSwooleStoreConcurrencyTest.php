@@ -529,7 +529,7 @@ class CacheSwooleStoreConcurrencyTest extends TestCase
 
     private function createStore(SwooleTableState $state): SwooleStore
     {
-        return new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        return new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
     }
 
     private function tableKey(SwooleStore $store, string $method, string $key): string

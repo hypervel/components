@@ -182,22 +182,6 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
-     * Store multiple items across every backing store, clearing memoized entries first.
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, int $seconds): bool
-    {
-        foreach ($values as $key => $value) {
-            unset($this->cache[$this->prefix((string) $key)]);
-        }
-
-        return $this->repository->putManyAcrossBackends($values, $seconds);
-    }
-
-    /**
      * Store an item in the cache if the key does not exist.
      *
      * The underlying repository decides whether the key exists, because a

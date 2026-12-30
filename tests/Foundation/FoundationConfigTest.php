@@ -114,10 +114,9 @@ class FoundationConfigTest extends TestCase
         $this->assertSame(DatabaseLock::DEFAULT_TIMEOUT_SECONDS, $config['stores']['database']['lock_timeout']);
     }
 
-    public function testShippedCacheStoresUseTheirDriverEventDefaults(): void
+    public function testCacheEventsAreEnabledByDefault(): void
     {
         $this->assertNotNull($this->app->make('cache')->store('array')->getEventDispatcher());
-        $this->assertNull($this->app->make('cache')->store('failover')->getEventDispatcher());
     }
 
     public function testQueueConfigDeclaresConnectionPolicyAndOmitsAdvancedDefaults(): void

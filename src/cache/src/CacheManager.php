@@ -34,7 +34,6 @@ use function array_search;
 use function array_slice;
 use function Hypervel\Support\enum_value;
 use function implode;
-use function in_array;
 use function is_array;
 use function is_null;
 use function is_string;
@@ -214,7 +213,11 @@ class CacheManager implements FactoryContract
             return $this->{$driverMethod}($config);
         }
 
-        throw new InvalidArgumentException("Driver [{$config['driver']}] is not supported.");
+        throw new InvalidArgumentException(match (strtolower($config['driver'])) {
+            'storage' => 'Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.',
+            'failover' => 'Cache driver [failover] is not supported. Use a single store and configure failover on its backend.',
+            default => "Driver [{$config['driver']}] is not supported.",
+        });
     }
 
     /**
@@ -281,23 +284,6 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Create an instance of the failover cache driver.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function createFailoverDriver(array $config): Repository
-    {
-        $this->ensureStoresAreAcyclic($config);
-
-        return $this->repository(new FailoverStore(
-            $this,
-            $this->app->make(DispatcherContract::class),
-            $config['stores'],
-            $config['store'],
-        ), ['events' => false, ...$config]);
-    }
-
-    /**
      * Create an instance of the file cache driver.
      *
      * @param array<string, mixed> $config
@@ -314,21 +300,6 @@ class CacheManager implements FactoryContract
                 ->setLockDirectory($config['lock_path'] ?? null),
             $config
         );
-    }
-
-    /**
-     * Create an instance of the storage cache driver.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function createStorageDriver(array $config): Repository
-    {
-        return $this->repository(new StorageStore(
-            $this->app->make('filesystem')->disk($config['disk'] ?? null),
-            $config['path'] ?? '',
-            $this->getPrefix($config),
-            serializableClassPolicy: $this->serializableClassPolicy,
-        ), $config);
     }
 
     /**
@@ -405,6 +376,8 @@ class CacheManager implements FactoryContract
         $tables = $this->app->make(SwooleTableManager::class);
         $table = $config['table'];
         $tables->ensureAvailable($table);
+        $evictionPolicy = $config['eviction_policy'] ?? SwooleStore::EVICTION_POLICY_LRU;
+        SwooleStore::ensureValidEvictionPolicy($evictionPolicy);
         $policy = $this->serializableClassPolicy;
 
         // Console commands may inspect the store without ever using the table.
@@ -412,7 +385,7 @@ class CacheManager implements FactoryContract
         $store = lazy(SwooleStore::class, static fn (): array => [
             $tables->get($table),
             $config['memory_limit_buffer'] ?? 0.05,
-            $config['eviction_policy'] ?? SwooleStore::EVICTION_POLICY_LRU,
+            $evictionPolicy,
             $config['eviction_proportion'] ?? 0.05,
             $policy,
         ]);
@@ -481,7 +454,7 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Get the names of the stores backing a built-in stack or failover store.
+     * Get the names of the stores backing a built-in stack.
      *
      * @param array<string, mixed> $config
      * @return list<string>
@@ -490,15 +463,14 @@ class CacheManager implements FactoryContract
     {
         $driver = $this->builtInDriverName($config['driver'] ?? null);
 
-        if (! in_array($driver, ['stack', 'failover'], true)
-            || ! is_array($config['stores'] ?? null)) {
+        if ($driver !== 'stack' || ! is_array($config['stores'] ?? null)) {
             return [];
         }
 
         $names = [];
 
         foreach ($config['stores'] as $name => $options) {
-            $name = $driver === 'stack' && is_array($options) ? $name : $options;
+            $name = is_array($options) ? $name : $options;
             $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
             $name ??= $this->getDefaultDriver();
 

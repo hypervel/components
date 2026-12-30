@@ -6,15 +6,12 @@ namespace Hypervel\Tests\Cache;
 
 use Closure;
 use Hypervel\Cache\ArrayStore;
-use Hypervel\Cache\CacheManager;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
-use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -135,20 +132,6 @@ class CacheStackStoreTest extends TestCase
         ]);
 
         $this->assertSame('fresh', $store->getAuthoritativeRaw('key'));
-    }
-
-    public function testAuthoritativeReadRecursesThroughBottomFailoverStore(): void
-    {
-        $top = Double::for(ArrayStore::class)->strict();
-        $bottom = Double::for(ArrayStore::class)->strict();
-        $bottom->expects('get')->with('key')->returns(['value' => 'fresh']);
-        $top->expects('get')->never();
-
-        $cache = Double::for(CacheManager::class)->strict();
-        $cache->expects('store')->with('bottom')->returns(new Repository($bottom));
-        $failover = new FailoverStore($cache, Double::for(Dispatcher::class)->strict(), ['bottom']);
-
-        $this->assertSame('fresh', (new StackStore([$top, $failover]))->getAuthoritativeRaw('key'));
     }
 
     public function testReadReturnsLowerValueWhenUpperRepairFails(): void

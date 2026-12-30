@@ -191,26 +191,6 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
     }
 
     /**
-     * Store multiple items across every layer and every failover backend without rolling back healthy layers.
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, int $seconds): bool
-    {
-        if ($values === []) {
-            return true;
-        }
-
-        $records = $this->wrapManyValues($values, $seconds);
-
-        return $this->callAllStores(
-            static fn (StackStoreProxy $store): bool => $store->putManyAcrossBackends($records, $seconds),
-        );
-    }
-
-    /**
      * Wrap a batch of values in stack records with a shared expiration timestamp.
      *
      * @param array<array-key, mixed> $values
@@ -312,29 +292,7 @@ class StackStore extends TaggableStore implements AuthoritativeRawReadable, CanF
 
         return $bottom instanceof self
             ? $bottom->supportsCoordinatedFills()
-            : ! $bottom instanceof FailoverStore && ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
-    }
-
-    /**
-     * Determine whether any layer in this stack contains a failover store.
-     *
-     * @internal
-     */
-    public function containsFailoverStore(): bool
-    {
-        foreach ($this->stores as $layer) {
-            $store = $layer->getStore();
-
-            while ($store instanceof MemoizedStore) {
-                $store = $store->getInnerStore();
-            }
-
-            if ($store instanceof FailoverStore || ($store instanceof self && $store->containsFailoverStore())) {
-                return true;
-            }
-        }
-
-        return false;
+            : ! $bottom instanceof MemoizedStore && $bottom instanceof LockProvider && $bottom->supportsLocks();
     }
 
     /**

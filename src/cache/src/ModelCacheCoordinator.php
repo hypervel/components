@@ -362,9 +362,9 @@ class ModelCacheCoordinator
             throw new UnsupportedModelCacheStoreException(sprintf('Coordinated fills for [%s] require a positive TTL cap on each non-memoized upper layer and a stable lock-capable bottom store.', $validatedStore::class));
         }
 
-        if (($validatedStore instanceof StackStore && ! $this->allowStackStores) || $validatedStore instanceof FailoverStore) {
+        if ($validatedStore instanceof StackStore && ! $this->allowStackStores) {
             throw new UnsupportedModelCacheStoreException(sprintf(
-                'Model caching does not support cache store [%s] because stack and failover stores cannot guarantee that cached values and locks use the same backend.',
+                'Model caching does not support cache store [%s] because stack stores cannot guarantee that cached values and locks use the same backend.',
                 $validatedStore::class,
             ));
         }

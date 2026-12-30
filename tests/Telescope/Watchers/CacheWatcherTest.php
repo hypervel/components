@@ -131,17 +131,15 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame('laravel', $entry->content['value']);
     }
 
-    #[WithConfig('cache.stores.failover', ['driver' => 'failover', 'stores' => ['array']])]
-    public function testCacheWatcherRecordsFailoverStoreOperationsOnce(): void
+    public function testCacheWatcherRecordsMemoizedOperationsOnce(): void
     {
-        // The failover repository leaves its events to the store it uses.
-        $this->app->make(Factory::class)->store('failover')->get('failover-key');
+        $this->app->make(Factory::class)->memo('array')->get('memo-key');
 
         $entries = $this->loadTelescopeEntries();
 
         $this->assertCount(1, $entries);
         $this->assertSame('missed', $entries->first()->content['type']);
-        $this->assertSame('failover-key', $entries->first()->content['key']);
+        $this->assertSame('memo-key', $entries->first()->content['key']);
     }
 
     #[WithConfig('cache.stores.quiet', ['driver' => 'array', 'events' => false])]

@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function array_map;
+use function array_push;
 use function array_search;
 use function array_slice;
 use function array_unique;
@@ -40,21 +41,18 @@ final class ActiveDrivers
 
         $driver = Configured::string("cache.stores.{$store}.driver");
 
-        if (! in_array($driver, ['stack', 'failover'], true)) {
+        if ($driver !== 'stack') {
             return [$store];
         }
 
         $active = [];
 
         foreach (config()->array("cache.stores.{$store}.stores") as $name => $configuration) {
-            $nested = $driver === 'stack' && is_array($configuration) ? $name : $configuration;
+            $nested = is_array($configuration) ? $name : $configuration;
+            $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
+            $nested ??= config()->string('cache.default');
 
-            if ($driver === 'stack') {
-                $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
-                $nested ??= config()->string('cache.default');
-            }
-
-            $active = [...$active, ...self::cacheStores($nested, [...$seen, $store])];
+            array_push($active, ...self::cacheStores($nested, [...$seen, $store]));
         }
 
         return array_values(array_unique($active));

@@ -647,7 +647,6 @@ class RedisStoreTest extends TestCase
         $this->assertSame('bar', $store->get('foo'));
     }
 
-    #[WithConfig('cache.stores.failover.stores', ['redis', 'array'])]
     public function testACounterRejectsAPipelineOpenOnTheCacheConnectionBeforeQueuingIt(): void
     {
         if ($this->usingRedisCluster()) {
@@ -657,16 +656,18 @@ class RedisStoreTest extends TestCase
         $redis = Cache::store('redis');
         $redis->clear();
         $redis->forever('count', 10);
-        Cache::store('array')->forever('count', 40);
 
-        // The failover store catches Redis' failure, so a counter queued before failing would still run at EXEC.
-        $results = $redis->getStore()->connection()->pipeline(function (Redis $pipeline) use (&$value): void {
+        $results = $redis->getStore()->connection()->pipeline(function (Redis $pipeline) use ($redis): void {
             $pipeline->echo('before');
-            $value = Cache::store('failover')->increment('count');
+            try {
+                $redis->increment('count');
+                $this->fail('The counter must reject an open pipeline.');
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('queuing a pipeline or transaction', $exception->getMessage());
+            }
             $pipeline->echo('after');
         });
 
-        $this->assertSame(41, $value);
         $this->assertSame(['before', 'after'], $results);
         $this->assertEquals(10, $redis->get('count'));
     }

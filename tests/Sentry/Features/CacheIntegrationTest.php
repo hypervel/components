@@ -263,13 +263,8 @@ class CacheIntegrationTest extends TestCase
     #[TestWith([true])]
     public function testNestedBulkOperationsFinishOnlyAfterTheirLastResult(bool $writing): void
     {
-        $this->resetApplicationWithConfig([
-            'cache.stores.traced-failover' => [
-                'driver' => 'failover',
-                'stores' => ['array'],
-                'events' => true,
-            ],
-        ]);
+        $cache = Cache::memo('array');
+        $cache->setEventDispatcher($this->app->make('events'));
         Cache::store('array')->put('foo', 'value', 60);
         $transaction = $this->startTransaction();
         $openSpanCounts = [];
@@ -284,11 +279,11 @@ class CacheIntegrationTest extends TestCase
         );
 
         if ($writing) {
-            $this->assertTrue(Cache::store('traced-failover')->putMany(['foo' => 'one', 'bar' => 'two'], 60));
+            $this->assertTrue($cache->putMany(['foo' => 'one', 'bar' => 'two'], 60));
         } else {
             $this->assertSame(
                 ['foo' => 'value', 'bar' => null],
-                Cache::store('traced-failover')->many(['foo', 'foo', 'bar']),
+                $cache->many(['foo', 'foo', 'bar']),
             );
         }
 

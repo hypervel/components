@@ -249,7 +249,7 @@ AUTH_USER_CACHE_ENABLED=true
 AUTH_USER_CACHE_STORE=redis
 ```
 
-Supported stores are `redis`, `database`, `file`, and `swoole`. The selected store must provide atomic locks. Storage, stack, array, worker-array, null, session, and failover stores are rejected. A cache stack may retain a user in an upper layer on another worker or node after the entry has been invalidated.
+Supported stores are `redis`, `database`, `file`, and `swoole`. The selected store must provide atomic locks. Hypervel rejects stacks because they may retain a user in an upper layer on another worker or node after the entry has been invalidated.
 
 The `swoole` and `file` stores are available only within their shared local scope. For a multi-node application, choose a cache store whose values and locks are shared by every application node.
 

@@ -433,13 +433,12 @@ class PennantIntegrationTest extends TestCase
         $stores = [
             'array' => ['driver' => 'array'],
             'tenant' => ['driver' => 'tenant', 'store' => 'array'],
-            'failover_tenant' => ['driver' => 'failover', 'stores' => ['tenant', 'array']],
-            'stack_tenant' => ['driver' => 'stack', 'stores' => ['array', 'tenant']],
+            'stack_tenant' => ['driver' => 'stack', 'stores' => ['tenant']],
         ];
 
         yield 'partitioned direct tenant store' => [true, ['default' => 'array', 'stores' => $stores], 'tenant'];
         yield 'global direct tenant store' => [false, ['default' => 'array', 'stores' => $stores], 'tenant'];
-        yield 'partitioned failover wrapping tenant' => [true, ['default' => 'array', 'stores' => $stores], 'failover_tenant'];
+        yield 'partitioned stack wrapping tenant' => [true, ['default' => 'array', 'stores' => $stores], 'stack_tenant'];
         yield 'global stack wrapping tenant' => [false, ['default' => 'array', 'stores' => $stores], 'stack_tenant'];
     }
 

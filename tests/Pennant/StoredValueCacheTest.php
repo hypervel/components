@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Pennant;
 
-use Hypervel\Cache\ArrayStore;
-use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Events\RetrievingManyKeys;
-use Hypervel\Cache\Repository as ConcreteCacheRepository;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Events\QueryExecuted;
@@ -286,9 +283,9 @@ class StoredValueCacheTest extends TestCase
     public function testATargetThatCantStoreTokensDoesntStopTheOthers(): void
     {
         $failing = Double::for(Repository::class)->strict();
-        $failing->expects('put')->returns(false);
+        $failing->expects('putMany')->returns(false);
         $working = Double::for(Repository::class)->strict();
-        $working->expects('put')->returns(true);
+        $working->expects('putMany')->returns(true);
 
         $this->expectExceptionObject(new RuntimeException('Unable to invalidate cached feature values. They may be stale until they expire.'));
 
@@ -299,9 +296,9 @@ class StoredValueCacheTest extends TestCase
     {
         $exception = new RuntimeException('The cache is unavailable.');
         $failing = Double::for(Repository::class)->strict();
-        $failing->expects('put')->throws($exception);
+        $failing->expects('putMany')->throws($exception);
         $working = Double::for(Repository::class)->strict();
-        $working->expects('put')->returns(true);
+        $working->expects('putMany')->returns(true);
 
         try {
             (new StoredValueCache('features', [[$failing, 60], [$working, 60]]))->rotatePartition('testing', null);
@@ -322,11 +319,11 @@ class StoredValueCacheTest extends TestCase
         }
 
         $failed = Double::for(Repository::class)->strict();
-        $failed->expects('put')->returns(false);
+        $failed->expects('putMany')->returns(false);
         $canceled = Double::for(Repository::class)->strict();
-        $canceled->expects('put')->throws($failure);
+        $canceled->expects('putMany')->throws($failure);
         $unvisited = Double::for(Repository::class)->strict();
-        $unvisited->expects('put')->never();
+        $unvisited->expects('putMany')->never();
         $caught = null;
 
         try {
@@ -374,72 +371,6 @@ class StoredValueCacheTest extends TestCase
         Feature::store('cached')->define('healthy-flag', static fn (): string => 'ok');
 
         $this->assertSame('ok', Feature::store('cached')->for('user-1')->value('healthy-flag'));
-    }
-
-    public function testFailoverAndStackedFailoverTargetsRotateAllBackendsAndRecoverCleanly(): void
-    {
-        $primary = new class extends ArrayStore {
-            public bool $failWrites = false;
-
-            public function putMany(array $values, int $seconds): bool
-            {
-                if ($this->failWrites) {
-                    throw new RuntimeException('Primary failover backend unavailable.');
-                }
-
-                return parent::putMany($values, $seconds);
-            }
-        };
-        $fallback = new ArrayStore;
-        $upper = new ArrayStore;
-
-        $cacheManager = $this->app->make(CacheManager::class);
-        $cacheManager->extend('pennant_primary_failover', static fn (): ConcreteCacheRepository => new ConcreteCacheRepository($primary));
-        $cacheManager->extend('pennant_fallback_failover', static fn (): ConcreteCacheRepository => new ConcreteCacheRepository($fallback));
-        $cacheManager->extend('pennant_upper_layer', static fn (): ConcreteCacheRepository => new ConcreteCacheRepository($upper));
-
-        config([
-            'cache.stores.pennant_primary_failover' => ['driver' => 'pennant_primary_failover'],
-            'cache.stores.pennant_fallback_failover' => ['driver' => 'pennant_fallback_failover'],
-            'cache.stores.pennant_upper_layer' => ['driver' => 'pennant_upper_layer'],
-            'cache.stores.pennant_failover' => [
-                'driver' => 'failover',
-                'stores' => ['pennant_primary_failover', 'pennant_fallback_failover'],
-            ],
-            'cache.stores.pennant_stacked_failover' => [
-                'driver' => 'stack',
-                'stores' => ['pennant_upper_layer', 'pennant_failover'],
-            ],
-            'pennant.stores.failover_cached' => [
-                'driver' => 'database',
-                'connection' => null,
-                'table' => 'features',
-                'cache' => ['store' => 'pennant_stacked_failover', 'ttl' => 300],
-            ],
-        ]);
-        Feature::forgetDrivers();
-
-        Feature::store('failover_cached')->for('user-1')->activate('rollout', 'v1');
-        Feature::store('failover_cached')->flushCache();
-        $this->assertSame('v1', Feature::store('failover_cached')->for('user-1')->value('rollout'));
-
-        // Primary goes down during a feature update: upper and fallback rotate while the failure propagates.
-        $primary->failWrites = true;
-
-        try {
-            Feature::store('failover_cached')->for('user-1')->activate('rollout', 'v2');
-            $this->fail('Expected stacked failover outage to surface during token rotation.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('Primary failover backend unavailable.', $exception->getMessage());
-        }
-
-        // After primary recovers and the write retries, fresh reads see v2 instead of primary's pre-outage v1 pair.
-        $primary->failWrites = false;
-        Feature::store('failover_cached')->for('user-1')->activate('rollout', 'v2');
-        Feature::store('failover_cached')->flushCache();
-        $upper->flush();
-
-        $this->assertSame('v2', Feature::store('failover_cached')->for('user-1')->value('rollout'));
     }
 
     /**

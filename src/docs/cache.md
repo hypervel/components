@@ -8,7 +8,6 @@
     - [Swoole Table Cache](#swoole-table-cache)
     - [Building Cache Stacks](#building-cache-stacks)
     - [Session Cache](#session-cache)
-    - [Cache Failover](#cache-failover)
 - [Cache Usage](#cache-usage)
     - [Obtaining a Cache Instance](#obtaining-a-cache-instance)
     - [Retrieving Items From the Cache](#retrieving-items-from-the-cache)
@@ -49,7 +48,7 @@ Thankfully, Hypervel provides an expressive, unified API for various cache backe
 <a name="configuration"></a>
 ## Configuration
 
-Your application's cache configuration file is located at `config/cache.php`. In this file, you may specify which cache store you would like to be used by default throughout your application. Hypervel supports Redis, relational databases, local files, filesystem disks, Swoole tables, session storage, cache stacks, failover stores, and the `array`, `worker-array`, and `null` stores that are convenient for automated tests and in-memory cache data.
+Choose the default store in `config/cache.php`. Hypervel supports Redis, relational databases, local files, Swoole tables, sessions, cache stacks, `array`, `worker-array` and `null`. Configure replication and failover within the backing service so all clients share the same data and locks.
 
 The cache configuration file also contains a variety of other options that you may review. By default, Hypervel is configured to use the `database` cache driver, which stores serialized cache values in your application's database.
 
@@ -117,7 +116,7 @@ public function boot(): void
 
 The resolver is evaluated after all providers have run their `boot` methods. Configure any values it reads, such as model classes, in `boot` as well. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
 
-The policy applies to serializing array and worker-array stores, database, file, storage, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
+The policy applies to serializing array and worker-array stores, database, file, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
 
 When a denied root object is read, PHP returns an `__PHP_Incomplete_Class`. Nested denied objects follow normal PHP behavior: using the object directly raises an error containing `The script tried to` and names the denied class. Eloquent's `toArray` and `toJson` omit an incomplete relation instead of returning it as `null`. Add the named class to the configured array or a boot-time resolver. If the class was removed from the application, clear the stale cache entry instead.
 
@@ -154,7 +153,7 @@ Keys, lock names and owners are case-sensitive and preserve trailing spaces. Inc
 - MySQL and MariaDB allow 1,020 bytes per identifier and 16,777,215 bytes per serialized value. Oversized writes throw `InvalidArgumentException`, even with strict SQL mode off.
 - PostgreSQL stores identifiers as text. Keys and lock names must fit a primary index entry. Use a fixed-length digest for long inputs such as full URLs.
 
-The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack and failover layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
 
 <a name="redis"></a>
 #### Redis
@@ -184,25 +183,6 @@ php artisan cache:redis-doctor
 
 Cache operations, locks, and funnels need replies from Redis as they run, so they cannot use a Redis connection while it is queuing a pipeline or transaction. Calling them inside a `pipeline` or `transaction` callback on the connection they use throws a `LogicException`, so make those calls before or after the pipeline.
 
-<a name="storage"></a>
-#### Storage
-
-The `storage` cache driver allows you to store cached values on any of your application's configured [filesystem disks](/docs/{{version}}/filesystem). This can be useful when you want to use an existing disk, such as an S3 disk, as a key / value cache store:
-
-```php
-'storage' => [
-    'driver' => 'storage',
-    'disk' => env('CACHE_STORAGE_DISK'),
-    'path' => env('CACHE_STORAGE_PATH', 'framework/cache/data'),
-],
-```
-
-Reserve the directory named by the prefix’s `xxh128` hash under `path`. Each prefix, including the empty string, has its own directory. Clearing the store deletes only that directory, even when `path` is the disk root.
-
-Disk writes are separate from reads. Use Redis for atomic adds and counters. When a read returns no data, timed `add()` and counters check that the file is absent before creating it. This costs one extra request on S3 and prevents overwriting an unreadable file.
-
-On general purpose S3 buckets, this check needs [`s3:ListBucket`](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html). Without it, S3 returns 403 for a missing file and the operation throws.
-
 <a name="swoole-table-cache"></a>
 ### Swoole Table Cache
 
@@ -210,7 +190,7 @@ The `swoole` cache driver stores cache values in a Swoole table. This can be use
 
 Resolving a Swoole cache store, directly or inside a stack, leaves its table unallocated in a standalone command until the store needs it. Servers allocate their configured tables before forking workers.
 
-Swoole tables are bounded by their configured row count and column size. Hypervel's Swoole cache store supports `lru`, `lfu`, `ttl`, and `noeviction` eviction policies, as well as a memory-limit buffer and eviction proportion:
+Swoole tables have a fixed row count and column size. Configure how the store frees space when it approaches capacity.
 
 ```php
 use Hypervel\Cache\SwooleStore;
@@ -226,7 +206,9 @@ use Hypervel\Cache\SwooleStore;
 ],
 ```
 
-`EVICTION_POLICY_LRU` tracks reads and value writes. `EVICTION_POLICY_LFU` counts reads and updates to live counters. Overwriting a value preserves its count. A successful `add()` or a new counter starts at zero. Other options are `EVICTION_POLICY_TTL` and `EVICTION_POLICY_NOEVICTION`.
+`EVICTION_POLICY_LRU` evicts the least recently used entries first. Reads, successful writes and counter changes update recency. `EVICTION_POLICY_NOEVICTION` removes only expired entries and skips recency tracking.
+
+With either policy, writing a new key throws if the table has no room for another row. Size the table for bursts between eviction passes.
 
 The `eviction_interval` option controls how often stale records are pruned and memory-pressure eviction runs. The `interval_refresh_interval` option controls how often registered interval caches are checked and refreshed by the first Swoole worker.
 
@@ -297,45 +279,7 @@ Locks and lock-backed helpers, such as `Cache::lock`, `Cache::funnel`, and `Cach
 <a name="session-cache"></a>
 ### Session Cache
 
-The `session` cache driver stores cache values inside the active session store. This is useful for per-user scratch data that should live with the user's session:
-
-```php
-'session' => [
-    'driver' => 'session',
-    'key' => env('SESSION_CACHE_KEY', '_cache'),
-],
-```
-
-Session cache values use the serialization strategy configured for the session. With the default `json` strategy, cached PHP objects do not retain their type or value across requests, so this store does not provide PSR-16's exact-value guarantee for objects. If your application needs to cache PHP objects in the session, set the `serialization` option in `config/session.php` to `php` and review the [security considerations](/docs/{{version}}/session#configuration).
-
-<a name="cache-failover"></a>
-### Cache Failover
-
-The `failover` driver retries cache data operations on another store when a store fails. [Atomic locks](#atomic-locks) always use one store.
-
-To configure a failover cache store, specify the `failover` driver and provide an array of store names to attempt in order. By default, Hypervel includes an example failover configuration in your application's `config/cache.php` configuration file:
-
-```php
-'failover' => [
-    'driver' => 'failover',
-    'stores' => [
-        'database',
-        'array',
-    ],
-],
-```
-
-Once you have configured a store that uses the `failover` driver, you will need to set the failover store as your default cache store in your application's `.env` file to make use of the failover functionality:
-
-```ini
-CACHE_STORE=failover
-```
-
-When a cache store operation fails and failover is activated, Hypervel will dispatch the `Hypervel\Cache\Events\CacheFailedOver` event, allowing you to report or log that a cache store has failed. Its `storeName` identifies the failed backing store, while `failoverStoreName` identifies the configured failover store when available.
-
-Reads, writes and increments stop at the first store that returns without throwing. `forget`, `flush` and flushing [cache tags](#cache-tags) try every store to prevent stale values from reappearing. A partial failure returns `false`. If every store throws, the last exception propagates.
-
-A data read can use a different store from the lock protecting it. Use a single store when both must share a backend.
+Use `$cache->store('session')` on the injected cache factory for short-lived values scoped to one browser session. [Session caching](/docs/{{version}}/session#session-cache) shares the session’s storage and serialization settings.
 
 <a name="cache-usage"></a>
 ## Cache Usage
@@ -598,7 +542,7 @@ Cache::add('key', 'value', $seconds);
 <a name="extending-item-lifetime"></a>
 ### Extending Item Lifetime
 
-`touch()` sets a live entry’s expiry without changing its value, including null. It succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key. Storage disks read and rewrite the entry separately, so a concurrent write can be lost.
+`touch()` sets a live entry’s expiry without changing its value, including null. It succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key.
 
 ```php
 Cache::touch('key', 3600);
@@ -724,7 +668,7 @@ cache()->remember('users', $seconds, function () {
 ## Cache Tags
 
 > [!WARNING]
-> Cache tags are supported by the `redis`, `array`, `failover`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition; see [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `storage`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
+> Cache tags are supported by the `redis`, `array`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition. See [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
 
 The `flush` method returns `true` only when every tag or taggable stack layer accepts the flush. The null cache driver rejects tag identifier writes, so tagged flushes on that driver return `false` even though tagged reads continue to behave as cache misses.
 
@@ -857,7 +801,7 @@ php artisan cache:prune-stale-tags
 php artisan cache:prune-stale-tags redis
 ```
 
-The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack or failover layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
+The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
 
 <a name="atomic-locks"></a>
 ## Atomic Locks
@@ -867,7 +811,7 @@ The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the defau
 >
 > To share a Redis lock, use the same Redis database, client and cache prefixes, `_lock:` namespace, lock name and owner encoding. Reserve lock names starting with `_funnel:` for concurrency limits.
 >
-> A stack uses its bottom layer. A [failover store](#cache-failover) uses the first configured store that supports locks for both `lock` and `restoreLock`. Errors propagate without triggering `CacheFailedOver`. Switching stores during an outage could give two callers the same lock.
+> A stack uses its bottom layer for locks.
 
 <a name="managing-locks"></a>
 ### Managing Locks
@@ -1012,7 +956,7 @@ You may clear all atomic locks in the cache using the `flushLocks` method:
 Cache::flushLocks();
 ```
 
-`redis`, `array`, `worker-array`, `swoole` and `tenant` support `flushLocks()`. `null` does nothing. `database` needs a separate lock table and `file` needs a separate lock directory. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store. A failover store flushes only its [selected lock store](#atomic-locks), which must support flushing.
+`redis`, `array`, `worker-array`, `swoole` and `tenant` support `flushLocks()`. `null` does nothing. `database` needs a separate lock table and `file` needs a separate lock directory. Stack stores delegate to their bottom layer, while memoized caches delegate to their underlying store.
 
 You may check whether the current configuration supports flushing locks using the `supportsFlushingLocks` method:
 
@@ -1248,7 +1192,6 @@ To execute code on every cache operation, you may listen for various [events](/d
 
 | Event Name                                      |
 |-------------------------------------------------|
-| `Hypervel\Cache\Events\CacheFailedOver`         |
 | `Hypervel\Cache\Events\CacheFlushed`            |
 | `Hypervel\Cache\Events\CacheFlushing`           |
 | `Hypervel\Cache\Events\CacheFlushFailed`        |
@@ -1283,7 +1226,7 @@ To increase performance, you may disable cache events by setting the `events` co
 ],
 ```
 
-Memoized and failover caches rely on their backing repositories for events by default. For example, `flushLocks()` reports the selected lock store's name. The `CacheFailedOver` event still reports [data failover](#cache-failover).
+Memoized caches rely on their backing repositories for events. For example, `flushLocks()` reports the backing store’s name.
 
 <a name="credits"></a>
 ## Credits

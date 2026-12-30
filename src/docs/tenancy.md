@@ -2485,8 +2485,8 @@ $request->authenticate($oauth->accountAuthenticator($account));
 Here, `$oauth` is your OAuth connector. The relation fills `tenant_id`.
 Saloon encrypts the saved credentials and invalidates their cache after committed
 changes. Enable `saloon.oauth_accounts.cache.enabled` and select a shared cache
-and lock store, such as Redis, through `saloon.oauth_accounts`. Do not select a `tenant`,
-`stack`, or `failover` store for these accounts: Saloon already includes tenant
+and lock store, such as Redis, through `saloon.oauth_accounts`. Avoid `tenant`
+and `stack` stores for these accounts. Saloon already includes tenant
 ownership in its keys and requires shared invalidation and locking. Warm
 authentication does not query the account table.
 
@@ -3265,7 +3265,7 @@ Without tenant context, Permission throws `PermissionPartitionNotResolved`
 instead of returning global roles.
 
 Do not configure `permission.cache.store` with the `tenant` cache driver
-(including inside a `stack` or `failover` store). Permission already separates
+(including inside a `stack` store). Permission already separates
 every cache entry by tenant partition, and tenant purge and import automatically
 invalidate the affected tenant's permission caches.
 
@@ -3331,7 +3331,7 @@ boolean `'partitioned'` option (`true` or `false`) on every configured store
 using that driver so Tenancy knows whether the store requires tenant context.
 
 Do not configure a database store's shared `cache.store` with the `tenant` cache
-driver (including inside a `stack` or `failover` store). Pennant already
+driver (including inside a `stack` store). Pennant already
 partitions shared cache entries per tenant, and tenant purge and import
 automatically invalidate the affected tenant's in-memory and shared caches.
 
