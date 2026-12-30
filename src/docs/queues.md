@@ -677,7 +677,7 @@ If a debounced job is superseded by a newer dispatch, Hypervel will dispatch the
 <a name="encrypted-jobs"></a>
 ### Encrypted Jobs
 
-Hypervel allows you to ensure the privacy and integrity of a job's data via [encryption](/docs/{{version}}/encryption). To get started, simply add the `ShouldBeEncrypted` interface to the job class. Once this interface has been added to the class, Hypervel will automatically encrypt your job before pushing it onto a queue:
+Implement `ShouldBeEncrypted` to [encrypt](/docs/{{version}}/encryption) the serialized command before storing it. Dispatch fails if the encrypter is unavailable. Keep secrets out of job names, context and other queue metadata, which remain readable.
 
 ```php
 <?php
@@ -2032,7 +2032,7 @@ class ProcessPodcast implements ShouldQueue
 
 Hypervel supports [Amazon SQS FIFO (First-In-First-Out)](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fifo-queues.html) and [fair](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues.html) queues. FIFO queues preserve message order within a group and use deduplication IDs to prevent duplicate sends.
 
-SQS FIFO queues do not support per-message delays. Hypervel rejects a positive delay on a FIFO job instead of silently sending the job immediately. Use a standard SQS queue or another queue transport when individual jobs need delayed delivery.
+SQS FIFO queues do not support per-message delays. Use a standard SQS queue when individual jobs need delayed delivery. Hypervel checks the forwarded queue name and connection suffix. For example, `hooks` with suffix `-prod.fifo` targets `hooks-prod.fifo`. A full queue URL bypasses the suffix.
 
 FIFO queues require a message group ID to determine which jobs can be processed in parallel. Jobs with the same group ID are processed sequentially, while messages with different group IDs can be processed concurrently.
 

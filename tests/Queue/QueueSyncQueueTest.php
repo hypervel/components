@@ -12,6 +12,7 @@ use Hypervel\Contracts\Bus\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Queue\QueueableEntity;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
@@ -48,6 +49,15 @@ use function json_encode;
 class QueueSyncQueueTest extends TestCase
 {
     use VerifiesDoubles;
+
+    public function testEncryptedJobRequiresAnEncrypterEvenInStandaloneQueues(): void
+    {
+        $queue = (new SyncQueue)->setContainer(new Container)->setConnectionName('sync');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(Encrypter::class);
+        $queue->push((object) ['shouldBeEncrypted' => true]);
+    }
 
     public function testBatchingCallsACustomBulkOverrideOnceAndRetainsAnUnacknowledgedSend(): void
     {

@@ -320,7 +320,9 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
         if (! $this->shouldStageViaOutbox($job)) {
             try {
-                $this->ensureDelayIsSupported($delay, $queueName);
+                if (self::isFifo($queueName, $this->suffix)) {
+                    $this->ensureNoFifoDelay($delay);
+                }
             } catch (Throwable $failure) {
                 $this->reportForwardedFailure($job, false);
                 throw $failure;
@@ -361,12 +363,12 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     {
         $queue = $this->resolveQueueName($queue);
 
-        if (! str_ends_with($queue, '.fifo')) {
+        if (! self::isFifo($queue, $this->suffix)) {
             return;
         }
 
         foreach ($jobs as $job) {
-            $this->ensureDelayIsSupported($this->getJobDelay($job), $queue);
+            $this->ensureNoFifoDelay($this->getJobDelay($job));
         }
     }
 
@@ -997,10 +999,12 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
         // Make sure we have a queue name to properly determine if it's a FIFO queue...
         $queue = $this->resolveQueueName($queue);
 
-        $this->ensureDelayIsSupported($delay, $queue);
+        $isFifo = self::isFifo($queue, $this->suffix);
+        if ($isFifo) {
+            $this->ensureNoFifoDelay($delay);
+        }
 
         $isObject = is_object($job);
-        $isFifo = str_ends_with($queue, '.fifo');
 
         $options = [];
 
@@ -1050,14 +1054,17 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     }
 
     /**
-     * Ensure the queue supports the requested per-message delay.
+     * @internal full queue URLs bypass the connection suffix
      */
-    protected function ensureDelayIsSupported(DateInterval|DateTimeInterface|int|null $delay, string $queue): void
+    public static function isFifo(string $queue, string $suffix): bool
     {
-        if ($delay !== null
-            && str_ends_with($queue, '.fifo')
-            && $this->secondsUntil($delay) > 0
-        ) {
+        return str_ends_with($queue, '.fifo')
+            || (str_ends_with($suffix, '.fifo') && filter_var($queue, FILTER_VALIDATE_URL) === false);
+    }
+
+    private function ensureNoFifoDelay(DateInterval|DateTimeInterface|int|null $delay): void
+    {
+        if ($delay !== null && $this->secondsUntil($delay) > 0) {
             throw new LogicException('SQS FIFO queues do not support per-message delays.');
         }
     }
@@ -1115,7 +1122,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
             return $now;
         }
 
-        return str_ends_with($this->resolveQueueName($queue), '.fifo')
+        return self::isFifo($this->resolveQueueName($queue), $this->suffix)
             ? $deliverAt
             : max($now, $deliverAt - 900);
     }
@@ -1125,13 +1132,13 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      */
     protected function suffixQueue(string $queue, string $suffix = ''): string
     {
-        if (str_ends_with($queue, '.fifo')) {
-            $queue = Str::beforeLast($queue, '.fifo');
-
-            return rtrim($this->prefix, '/') . '/' . Str::finish($queue, $suffix) . '.fifo';
+        $fifo = str_ends_with($queue, '.fifo') || str_ends_with($suffix, '.fifo');
+        if ($fifo) {
+            $queue = Str::chopEnd($queue, '.fifo');
+            $suffix = Str::chopEnd($suffix, '.fifo');
         }
 
-        return rtrim($this->prefix, '/') . '/' . Str::finish($queue, $this->suffix);
+        return rtrim($this->prefix, '/') . '/' . Str::finish($queue, $suffix) . ($fifo ? '.fifo' : '');
     }
 
     /**

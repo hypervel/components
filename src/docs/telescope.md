@@ -511,7 +511,7 @@ By default, oversized payloads are replaced with `Purged By Telescope`. Telescop
 <a name="job-watcher"></a>
 ### Job Watcher
 
-The job watcher records the data and status of any [jobs](/docs/{{version}}/queues) dispatched by your application. When the [Context](/docs/{{version}}/context) facade contains data, Telescope stores that context with the job entry so queued work can be traced back to the request or command that dispatched it.
+The job watcher records [job](/docs/{{version}}/queues) data and status. For [encrypted jobs](/docs/{{version}}/queues#encrypted-jobs), it omits command properties and job tags while retaining status and batch links. Telescope records [context](/docs/{{version}}/context) separately, including hidden context. Keep credentials out of context.
 
 <a name="log-watcher"></a>
 ### Log Watcher

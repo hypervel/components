@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Bus\BatchRepository;
-use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobProcessed;
@@ -16,7 +14,6 @@ use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Jobs\JobName;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\EntryUpdate;
 use Hypervel\Telescope\ExceptionContext;
@@ -25,15 +22,12 @@ use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
-use RuntimeException;
 
 use function array_merge;
 use function get_class;
 use function in_array;
 use function is_array;
 use function is_null;
-use function preg_match;
-use function unserialize;
 
 class JobWatcher extends Watcher
 {
@@ -81,9 +75,10 @@ class JobWatcher extends Watcher
             return null;
         }
 
+        $encrypted = $hasJobObject && Queue::jobShouldBeEncrypted($payload['data']['command']);
         $content = array_merge([
             'status' => 'pending',
-        ], $this->defaultJobData($connection, $queue, $payload, $this->data($payload)));
+        ], $this->defaultJobData($connection, $queue, $payload, $encrypted ? [] : $this->data($payload)));
 
         // Store dispatch-time context so pending jobs have visibility.
         // Overwritten with runtime context in recordProcessedJob/recordFailedJob.
@@ -91,8 +86,8 @@ class JobWatcher extends Watcher
 
         Telescope::recordJob(
             $entry = IncomingEntry::make($content)
-                ->withFamilyHash($hasJobObject ? ($content['data']['batchId'] ?? null) : null)
-                ->tags($this->tags($payload))
+                ->withFamilyHash($hasJobObject ? ($payload['data']['batchId'] ?? null) : null)
+                ->tags($encrypted ? [] : $this->tags($payload))
         );
 
         return $entry;
@@ -269,9 +264,7 @@ class JobWatcher extends Watcher
             return;
         }
 
-        $batchId = Telescope::withoutRecording(
-            fn () => $this->getBatchId($payload['data']),
-        );
+        $batchId = $payload['data']['batchId'] ?? null;
 
         if (! is_null($batchId)) {
             $batch = app(BatchRepository::class)->find($batchId)?->loadMissingJobCounts();
@@ -286,47 +279,5 @@ class JobWatcher extends Watcher
                 $batch->toArray()
             ));
         }
-    }
-
-    /**
-     * Get the command from the given payload.
-     *
-     * @param array{command: string, ...} $data
-     * @throws RuntimeException
-     */
-    protected function getCommand(array $data): mixed
-    {
-        if (Str::startsWith($data['command'], 'O:')) {
-            return unserialize($data['command']);
-        }
-
-        if (app()->has(Encrypter::class)) {
-            return unserialize(app(Encrypter::class)->decrypt($data['command']));
-        }
-
-        throw new RuntimeException('Unable to extract job payload.');
-    }
-
-    /**
-     * Get the batch ID from the given payload.
-     *
-     * @param array{command: string, ...} $data
-     * @throws RuntimeException
-     */
-    protected function getBatchId(array $data): ?string
-    {
-        try {
-            $command = $this->getCommand($data);
-
-            $properties = ExtractProperties::from($command);
-
-            return $properties['batchId'] ?? null;
-        } catch (ModelNotFoundException $e) {
-            if (preg_match('/"batchId";s:\d+:"([^"]+)"/', $data['command'], $matches)) {
-                return $matches[1];
-            }
-        }
-
-        return null;
     }
 }

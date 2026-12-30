@@ -132,12 +132,35 @@ class QueueRoutes
      */
     public function getRoute(object $queueable): array|string|null
     {
+        return $this->routeForClass($queueable::class);
+    }
+
+    /**
+     * @internal prepare a job's logical destination before the storage driver applies queue forwards
+     * @param class-string $job
+     * @return array{?string, string}
+     */
+    public function destinationFor(string $job, string $defaultQueue): array
+    {
+        $route = $this->routeForClass($job);
+        $queue = is_string($route) ? $route : ($route[1] ?? $defaultQueue);
+        $connection = is_array($route) ? $route[0] : null;
+
+        return [$connection ?? $this->forwardedConnection($queue), $queue];
+    }
+
+    /**
+     * @param class-string $queueable
+     * @return null|array{null|string, null|string}|string
+     */
+    private function routeForClass(string $queueable): array|string|null
+    {
         if (empty($this->routes)) {
             return null;
         }
 
         $classes = array_merge(
-            [$queueable::class],
+            [$queueable],
             class_parents($queueable) ?: [],
             class_implements($queueable) ?: [],
             class_uses_recursive($queueable)

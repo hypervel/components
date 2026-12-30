@@ -17,8 +17,12 @@ use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Events\QueuedClosure;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
+use Hypervel\Queue\Connectors\BeanstalkdConnector;
 use Hypervel\Queue\Connectors\ConnectorInterface;
+use Hypervel\Queue\Connectors\DatabaseConnector;
 use Hypervel\Queue\Connectors\FailoverConnector;
+use Hypervel\Queue\Connectors\RedisConnector;
+use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobExceptionOccurred;
 use Hypervel\Queue\Events\JobFailed;
@@ -40,6 +44,7 @@ use InvalidArgumentException;
 use SensitiveParameter;
 use UnitEnum;
 
+use function array_is_list;
 use function array_search;
 use function array_slice;
 use function array_values;
@@ -468,11 +473,11 @@ class QueueManager implements FactoryContract, MonitorContract
         }
 
         $constructionConfig = Arr::except($config, ['pool']);
-        $createCallback = function () use ($config, $constructionConfig): Queue {
+        $createCallback = function () use ($name, $config, $constructionConfig): Queue {
             $connector = $this->getConnector($config['driver']);
 
             if ($connector instanceof FailoverConnector) {
-                $this->ensureConnectionsAreAcyclic($constructionConfig, $config['driver']);
+                $this->ensureConnectionTree($name, $constructionConfig, $config['driver']);
             }
 
             return $connector->connect($constructionConfig)
@@ -496,35 +501,110 @@ class QueueManager implements FactoryContract, MonitorContract
     }
 
     /**
-     * Reject circular definitions owned by the resolved failover connector.
+     * @internal resolve a worker-backed job route without opening a connection
+     * @param class-string $job
+     * @return array{string, string}
+     */
+    public function resolveDurableRoute(string $job, string $defaultQueue, bool $requiresDelay): array
+    {
+        [$connection, $queue] = $this->queueRoutes()->destinationFor($job, $defaultQueue);
+        $name = $this->getName($connection);
+        $this->ensureConnectionTree($name, $this->getConfig($name), queue: $queue, requiresDelay: $requiresDelay);
+
+        return [$name, $queue];
+    }
+
+    /**
+     * Normal connection creation checks cycles without loading backup connectors.
+     * A durable route must also verify every destination before accepting work.
      *
-     * @param array<string, mixed> $config
+     * @param null|array<string, mixed> $config
      * @param list<string> $path
      */
-    protected function ensureConnectionsAreAcyclic(#[SensitiveParameter] array $config, string $driver, array $path = []): void
-    {
-        if (($config['driver'] ?? null) !== $driver || ! is_array($config['connections'] ?? null)) {
-            return;
+    private function ensureConnectionTree(
+        string $name,
+        #[SensitiveParameter]
+        ?array $config,
+        ?string $failoverDriver = null,
+        array $path = [],
+        ?string $queue = null,
+        bool $requiresDelay = false,
+    ): void {
+        if (($cycleStart = array_search($name, $path, true)) !== false) {
+            $cycle = [...array_slice($path, $cycleStart), $name];
+            throw new InvalidArgumentException(
+                'Circular queue connection definition detected: ' . implode(' -> ', $cycle) . '.'
+            );
         }
 
-        foreach ($config['connections'] as $name) {
-            $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
-            $name = $name === null || $name === '' ? $this->getDefaultDriver() : $name;
+        $children = $config['connections'] ?? null;
+        if ($queue === null) {
+            if (($config['driver'] ?? null) !== $failoverDriver || ! is_array($children)) {
+                return;
+            }
+        } else {
+            if ($config === null) {
+                throw new InvalidArgumentException("The [{$name}] queue connection has not been configured.");
+            }
+            if (! is_string($config['driver'] ?? null)) {
+                throw new InvalidArgumentException("Queue connection [{$name}] requires a driver name.");
+            }
 
-            if (! is_string($name)) {
+            $connector = $this->getConnector($config['driver']);
+            if (! $connector instanceof FailoverConnector) {
+                $this->ensureDurableConnector($connector, $name, $queue, $config, $requiresDelay);
+                return;
+            }
+            $queue = $this->queueRoutes()->forwardedQueueForConnection($queue, $name);
+            if (! is_array($children) || $children === [] || ! array_is_list($children)) {
+                throw new InvalidArgumentException("Failover queue [{$name}] requires a non-empty list of connections.");
+            }
+        }
+
+        $path[] = $name;
+        foreach ($children as $child) {
+            $child = $child instanceof UnitEnum ? (string) enum_value($child) : $child;
+            if ($child !== null && ! is_string($child)) {
+                if ($queue !== null) {
+                    throw new InvalidArgumentException("Failover queue [{$name}] contains an invalid connection name.");
+                }
+
                 continue;
             }
 
-            if (($cycleStart = array_search($name, $path, true)) !== false) {
-                $cycle = [...array_slice($path, $cycleStart), $name];
+            $child = $this->getName($child);
+            $this->ensureConnectionTree($child, $this->getConfig($child), $failoverDriver, $path, $queue, $requiresDelay);
+        }
+    }
 
-                throw new InvalidArgumentException(
-                    'Circular queue connection definition detected: ' . implode(' -> ', $cycle) . '.'
-                );
+    /** @param array<string, mixed> $config */
+    private function ensureDurableConnector(
+        ConnectorInterface $connector,
+        string $name,
+        string $queue,
+        #[SensitiveParameter]
+        array $config,
+        bool $requiresDelay,
+    ): void {
+        if ($connector instanceof RedisConnector || $connector instanceof DatabaseConnector || $connector instanceof BeanstalkdConnector) {
+            return;
+        }
+
+        if (! $connector instanceof SqsConnector) {
+            throw new InvalidArgumentException("Queue [{$queue}] requires a durable asynchronous connection. [{$name}] uses [{$config['driver']}].");
+        }
+
+        if ($requiresDelay) {
+            if ($queue === '') {
+                $queue = $config['queue'] ?? null;
+                if (! is_string($queue) || $queue === '') {
+                    throw new InvalidArgumentException("SQS connection [{$name}] requires a non-empty default queue.");
+                }
             }
 
-            if (($child = $this->getConfig($name)) !== null) {
-                $this->ensureConnectionsAreAcyclic($child, $driver, [...$path, $name]);
+            $target = $this->queueRoutes()->forwardedQueue($queue, $name);
+            if (SqsQueue::isFifo($target, $config['suffix'] ?? '')) {
+                throw new InvalidArgumentException("Queue [{$target}] on [{$name}] requires per-message delays. Use a standard SQS queue.");
             }
         }
     }

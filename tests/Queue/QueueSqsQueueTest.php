@@ -559,6 +559,20 @@ class QueueSqsQueueTest extends TestCase
         $this->assertEquals($queueUrl, $queue->getQueue('test.fifo'));
     }
 
+    public function testFifoSuffixControlsDelaysAndOptionsOnlyForQueueNames(): void
+    {
+        $queue = new SqsQueue($this->sqs, 'hooks', $this->prefix, '-prod.fifo');
+
+        $this->assertSame($this->prefix . 'hooks-prod.fifo', $queue->getQueue('hooks-prod.fifo'));
+        $this->assertSame($queue->getQueue('hooks.fifo'), $queue->getQueue(null));
+        $this->assertArrayHasKey('MessageDeduplicationId', $queue->getQueueableOptions('job', null, 'payload'));
+        $this->assertSame(['DelaySeconds' => 3], $queue->getQueueableOptions('job', $this->queueUrl, 'payload', 3));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('FIFO');
+        $queue->later(3, 'job');
+    }
+
     public function testForwardedQueueNameIsUsedWhenPushing(): void
     {
         Container::setInstance($container = new Container);

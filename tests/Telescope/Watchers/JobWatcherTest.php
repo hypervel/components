@@ -10,6 +10,7 @@ use Hypervel\Bus\Batch;
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Bus\Dispatchable;
@@ -230,6 +231,20 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertSame(sprintf('%s:%s', get_class($user), $user->getKey()), $entry->content['data']['user']);
     }
 
+    public function testEncryptedJobKeepsBatchLinkWithoutExposingPropertiesOrTags(): void
+    {
+        EncryptedBatchJob::dispatch('batch-id');
+
+        $entry = $this->loadTelescopeEntries()->first();
+        $this->assertSame('processed', $entry->content['status']);
+        $this->assertSame('batch-id', $entry->family_hash);
+        $this->assertSame([], $entry->content['data']);
+        $this->assertDatabaseMissing('telescope_entries_tags', [
+            'entry_uuid' => $entry->uuid,
+            'tag' => 'private-tag',
+        ], 'testing');
+    }
+
     public function testJobRegistersProcessingEntryWithBatchFamilyHash(): void
     {
         $batch = Double::for(Batch::class)->strict();
@@ -342,18 +357,22 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertCount(0, $this->loadTelescopeEntries());
     }
 
-    public function testBatchIdFailureRestoresRecordingState(): void
+    public function testBatchLookupFailurePreservesRecordingState(): void
     {
+        $failure = new RuntimeException('batch lookup failed');
+        $repository = Double::for(BatchRepository::class)->strict();
+        $repository->expects('find')->with('batch-id')->throws($failure);
+        $this->app->instance(BatchRepository::class, $repository);
         $job = new TelescopeQueueJob([
             'telescope_uuid' => (string) Str::orderedUuid(),
-            'data' => ['command' => 'serialized-command'],
+            'data' => ['command' => 'serialized-command', 'batchId' => 'batch-id'],
         ]);
 
         try {
-            (new FailingBatchIdJobWatcher)->recordProcessedJob(new QueueJobProcessed('database', $job));
+            $this->app->make(JobWatcher::class)->recordProcessedJob(new QueueJobProcessed('database', $job));
             $this->fail('The batch ID failure was not propagated.');
         } catch (RuntimeException $exception) {
-            $this->assertSame('batch lookup failed', $exception->getMessage());
+            $this->assertSame($failure, $exception);
         }
 
         $this->assertTrue(Telescope::isRecording());
@@ -391,6 +410,16 @@ class MockedSyncBatchableJob implements ShouldQueue
 
     public function handle()
     {
+    }
+}
+
+class EncryptedBatchJob extends MockedSyncBatchableJob implements ShouldBeEncrypted
+{
+    public string $secret = 'private-value';
+
+    public function tags(): array
+    {
+        return ['private-tag'];
     }
 }
 
@@ -580,13 +609,5 @@ class TelescopeQueueJob extends Job
     public function attempts(): int
     {
         return 1;
-    }
-}
-
-class FailingBatchIdJobWatcher extends JobWatcher
-{
-    protected function getBatchId(array $data): ?string
-    {
-        throw new RuntimeException('batch lookup failed');
     }
 }
