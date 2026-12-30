@@ -11,14 +11,15 @@ use Hypervel\Redis\RedisSentinelFactory;
 use Hypervel\Redis\Subscriber\CommandBuilder;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RedisSentinel;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
-use function array_replace;
 use function array_shift;
 use function fwrite;
 use function strlen;
@@ -148,7 +149,7 @@ class RedisSentinelFactoryTest extends TestCase
             'bare IPv4' => ['127.0.0.1:26379', '127.0.0.1'],
             'bracketed IPv6' => ['[::1]:26379', '[::1]'],
             'explicit TCP' => ['tcp://redis.test:26379', 'tcp://redis.test'],
-            'explicit TLS with IPv6' => ['tls://[::1]:26379', 'tls://[::1]'],
+            'explicit TLS with IPv6' => ['TLS://[::1]:26379', 'tls://[::1]'],
         ];
     }
 
@@ -182,66 +183,39 @@ class RedisSentinelFactoryTest extends TestCase
         ];
     }
 
-    public function testResolveMasterRejectsUnsupportedNodeComponents(): void
+    #[TestWith(['user:password@127.0.0.1:26379'])]
+    #[TestWith(['tcp://127.0.0.1:26379/path'])]
+    #[TestWith(['fe80::1:2637'])]
+    #[TestWith(['::1'])]
+    #[TestWith(['udp://localhost:26379'])]
+    #[TestWith(['invalid-node'])]
+    #[TestWith(['localhost:26379x'])]
+    public function testInvalidSentinelNodesIdentifyOnlyTheirPosition(string $node): void
     {
-        $factory = new RedisSentinelFactory;
-
         try {
-            $factory->resolveMaster($this->sentinelConfig([
-                'nodes' => [
-                    'user:password@127.0.0.1:26379',
-                    'tcp://127.0.0.1:26379/path',
-                ],
-            ]));
-            $this->fail('Expected Sentinel resolution to fail.');
-        } catch (InvalidRedisConnectionException $exception) {
-            $this->assertStringContainsString(
-                '[user:password@127.0.0.1:26379]: unsupported node format',
-                $exception->getMessage(),
-            );
-            $this->assertStringContainsString(
-                '[tcp://127.0.0.1:26379/path]: unsupported node format',
-                $exception->getMessage(),
-            );
-        }
-    }
-
-    public function testResolveMasterRejectsUnbracketedIpv6Nodes(): void
-    {
-        $factory = new RedisSentinelFactory;
-
-        try {
-            $factory->resolveMaster($this->sentinelConfig([
-                'nodes' => ['fe80::1:2637', '::1'],
-            ]));
-            $this->fail('Expected Sentinel resolution to fail.');
-        } catch (InvalidRedisConnectionException $exception) {
-            $this->assertStringContainsString(
-                '[fe80::1:2637]: IPv6 node addresses must be bracketed, for example [::1]:26379',
-                $exception->getMessage(),
-            );
-            $this->assertStringContainsString(
-                '[::1]: IPv6 node addresses must be bracketed, for example [::1]:26379',
-                $exception->getMessage(),
-            );
+            $this->sentinelConfig(['nodes' => ['localhost:26379', $node]]);
+            $this->fail('Expected invalid Sentinel configuration to fail before discovery.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('sentinel node 2', $exception->getMessage());
+            $this->assertStringNotContainsString($node, $exception->getMessage());
         }
     }
 
     public function testResolveMasterAggregatesEveryNodeFailure(): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
-        $sentinel->expects('getMasterAddrByName')
+        $sentinel->expects('getMasterAddrByName')->times(2)
             ->with('primary')
             ->throws(new RuntimeException('Connection refused.'));
-        $factory = new RedisSentinelFactoryFixture($sentinel);
+        $factory = new RedisSentinelFactoryFixture($sentinel, $sentinel);
 
         try {
             $factory->resolveMaster($this->sentinelConfig([
-                'nodes' => ['invalid-node', 'tcp://127.0.0.1:26379'],
+                'nodes' => ['second:26379', 'tcp://127.0.0.1:26379'],
             ]));
             $this->fail('Expected Sentinel resolution to fail.');
         } catch (InvalidRedisConnectionException $exception) {
-            $this->assertStringContainsString('[invalid-node]: invalid node', $exception->getMessage());
+            $this->assertStringContainsString('[second:26379]: Connection refused.', $exception->getMessage());
             $this->assertStringContainsString(
                 '[tcp://127.0.0.1:26379]: Connection refused.',
                 $exception->getMessage(),
@@ -249,10 +223,13 @@ class RedisSentinelFactoryTest extends TestCase
         }
     }
 
-    public function testResolveMasterRejectsMalformedMasterResponse(): void
+    #[TestWith(['', 'not-a-port'])]
+    #[TestWith(['localhost', 0])]
+    #[TestWith(['localhost', '65536'])]
+    public function testResolveMasterRejectsMalformedMasterResponse(string $host, int|string $port): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
-        $sentinel->expects('getMasterAddrByName')->returns(['', 'not-a-port']);
+        $sentinel->expects('getMasterAddrByName')->returns([$host, $port]);
         $factory = new RedisSentinelFactoryFixture($sentinel);
 
         $this->expectException(InvalidRedisConnectionException::class);
@@ -291,23 +268,20 @@ class RedisSentinelFactoryTest extends TestCase
         }
     }
 
-    /**
-     * Create a complete Sentinel topology block.
-     */
     private function sentinelConfig(array $overrides = []): array
     {
-        return [
-            'sentinel' => array_replace([
-                'enabled' => true,
-                'nodes' => ['tcp://127.0.0.1:26379'],
-                'master_name' => 'primary',
-                'username' => null,
-                'password' => null,
-                'timeout' => 0.0,
-                'read_timeout' => 0.0,
-                'context' => [],
-            ], $overrides),
-        ];
+        $config = new Repository(['database' => ['redis' => [
+            'options' => [],
+            'default' => [
+                'sentinel' => $overrides + [
+                    'enabled' => true,
+                    'nodes' => ['tcp://127.0.0.1:26379'],
+                    'master_name' => 'primary',
+                ],
+            ],
+        ]]]);
+
+        return (new RedisConfig($config))->connectionConfig('default');
     }
 }
 

@@ -32,14 +32,10 @@ use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
-use function ctype_digit;
 use function hrtime;
 use function implode;
 use function in_array;
-use function is_array;
-use function is_int;
 use function is_null;
-use function is_string;
 use function round;
 use function sprintf;
 use function strtolower;
@@ -86,6 +82,7 @@ class RedisProxy implements ConnectionContract
         'reconnect',
         'release',
         'safescan',
+        'selecteddatabase',
         'setoption',
         'shouldtransform',
         'withoutscanprefix',
@@ -320,7 +317,7 @@ class RedisProxy implements ConnectionContract
 
         if (in_array($command, self::CONNECTION_BOUND_METHODS, true)) {
             throw new BadMethodCallException(sprintf(
-                'Redis connection method [%s] must be called on a held Redis connection. Use Redis::withConnection(...) or Redis::withPinnedConnection(...).',
+                'Call %s() on the Redis connection passed to the withConnection() callback.',
                 $name
             ));
         }
@@ -876,20 +873,18 @@ class RedisProxy implements ConnectionContract
         $failures = [];
 
         foreach ($masters as $master) {
-            if (! is_array($master)
-                || ! isset($master[0], $master[1])
-                || ! is_string($master[0])
-                || $master[0] === ''
-                || (! is_int($master[1]) && ! (is_string($master[1]) && ctype_digit($master[1])))) {
+            $endpoint = RedisEndpoint::tryParseMaster($master);
+            if ($endpoint === null) {
                 $failures[] = '[invalid master]: invalid endpoint';
                 continue;
             }
 
+            [$host, $port] = $endpoint;
             try {
                 return $this->createSubscriber(
                     $config,
-                    $master[0],
-                    (int) $master[1],
+                    $host,
+                    $port,
                     $config['scheme'],
                     $config['context'],
                 );
@@ -900,8 +895,8 @@ class RedisProxy implements ConnectionContract
 
                 $failures[] = sprintf(
                     '[%s:%d]: %s',
-                    $master[0],
-                    $master[1],
+                    $host,
+                    $port,
                     $exception->getMessage(),
                 );
             }

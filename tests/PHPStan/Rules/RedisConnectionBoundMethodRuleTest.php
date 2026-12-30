@@ -16,7 +16,7 @@ use function sprintf;
 /** @extends RuleTestCase<RedisConnectionBoundMethodRule> */
 class RedisConnectionBoundMethodRuleTest extends RuleTestCase
 {
-    private const string MESSAGE = 'Redis connection method %s() must be called on a held Redis connection. Use Redis::withConnection() or Redis::withPinnedConnection().';
+    private const string MESSAGE = 'Call %s() on the Redis connection passed to the withConnection() callback.';
 
     protected function getRule(): Rule
     {

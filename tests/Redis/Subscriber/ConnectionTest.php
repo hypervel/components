@@ -181,6 +181,8 @@ class ConnectionTest extends TestCase
             'schemeless path' => ['redis.test/path', null, 'cannot contain credentials'],
             'unbracketed IPv6 URI' => ['tcp://fe80::1:2637', null, 'must use bracketed IPv6 addresses'],
             'schemeless host with port' => ['redis.test:6380', null, 'pass the port separately'],
+            'malformed port' => ['tcp://redis.test:6380x', null, 'port 1 to 65535'],
+            'oversized port' => ['tls://redis.test:65536', null, 'port 1 to 65535'],
         ];
     }
 

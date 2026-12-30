@@ -10,16 +10,11 @@ use RedisSentinel;
 use SensitiveParameter;
 use Throwable;
 
-use function array_diff_key;
-use function ctype_digit;
 use function implode;
 use function is_array;
-use function is_int;
 use function is_string;
-use function parse_url;
 use function shuffle;
 use function sprintf;
-use function str_contains;
 use function str_starts_with;
 use function swoole_clear_error;
 
@@ -39,7 +34,7 @@ class RedisSentinelFactory
     /**
      * Resolve the current master address.
      *
-     * @param array<string, mixed> $config
+     * @param array<string, mixed> $config normalized by RedisConfig
      * @return array{0: string, 1: int}
      */
     public function resolveMaster(#[SensitiveParameter] array $config): array
@@ -54,35 +49,12 @@ class RedisSentinelFactory
         shuffle($nodes);
 
         foreach ($nodes as $node) {
-            $hasScheme = str_contains($node, '://');
-            $resolved = parse_url($hasScheme ? $node : "tcp://{$node}");
-
-            if (! is_array($resolved)
-                || ! isset($resolved['host'], $resolved['port'])) {
-                $failures[] = "[{$node}]: invalid node";
-                continue;
-            }
-
-            if (array_diff_key($resolved, ['scheme' => true, 'host' => true, 'port' => true]) !== []) {
-                $failures[] = "[{$node}]: unsupported node format";
-                continue;
-            }
-
-            if (str_contains($resolved['host'], ':')
-                && ! str_starts_with($resolved['host'], '[')) {
-                $failures[] = "[{$node}]: IPv6 node addresses must be bracketed, for example [::1]:26379";
-                continue;
-            }
+            $address = "{$node['host']}:{$node['port']}";
 
             try {
                 swoole_clear_error();
 
-                $options = [
-                    'host' => $hasScheme
-                        // @phpstan-ignore offsetAccess.notFound (the parsed node includes an explicit or prefixed scheme)
-                        ? "{$resolved['scheme']}://{$resolved['host']}"
-                        : $resolved['host'],
-                    'port' => (int) $resolved['port'],
+                $options = $node + [
                     'connectTimeout' => $sentinel['timeout'],
                     'readTimeout' => $sentinel['read_timeout'],
                 ];
@@ -100,19 +72,12 @@ class RedisSentinelFactory
                         : $password;
                 }
 
-                $master = $this->create($options)->getMasterAddrByName(
-                    $sentinel['master_name']
-                );
-
-                if (is_array($master)
-                    && isset($master[0], $master[1])
-                    && is_string($master[0])
-                    && $master[0] !== ''
-                    && (is_int($master[1]) || (is_string($master[1]) && ctype_digit($master[1])))) {
-                    return [$master[0], (int) $master[1]];
+                $master = RedisEndpoint::tryParseMaster($this->create($options)->getMasterAddrByName($sentinel['master_name']));
+                if ($master !== null) {
+                    return $master;
                 }
 
-                $failures[] = "[{$node}]: master was not resolved";
+                $failures[] = "[{$address}]: master was not resolved";
             } catch (Throwable $exception) {
                 if ($cancellation = RedisCancellation::cancellationFrom(
                     $exception,
@@ -127,7 +92,7 @@ class RedisSentinelFactory
                     ? 'authentication failed'
                     : $exception->getMessage();
 
-                $failures[] = "[{$node}]: {$reason}";
+                $failures[] = "[{$address}]: {$reason}";
             }
         }
 

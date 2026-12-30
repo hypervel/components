@@ -340,7 +340,7 @@ class RedisConfigTest extends TestCase
     public function testConnectionConfigRejectsInvalidClusterSeeds(mixed $seed): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The redis connection [clustered] cluster seeds must all be non-empty strings.');
+        $this->expectExceptionMessageIs('Redis connection [clustered] cluster seed 1 requires host:port (1–65535) with optional tcp:// or tls://. Bracket IPv6 addresses.');
 
         $config = new Repository(['database' => ['redis' => [
             'clustered' => [
@@ -383,7 +383,7 @@ class RedisConfigTest extends TestCase
                 'options' => [],
                 'cluster' => [
                     'enabled' => true,
-                    'seeds' => ['ssl://127.0.0.1:7000', '127.0.0.1:7001'],
+                    'seeds' => ['TLS://127.0.0.1:7000', '127.0.0.1:7001'],
                 ],
             ],
         ]]]);
@@ -468,23 +468,6 @@ class RedisConfigTest extends TestCase
         ];
     }
 
-    public function testConnectionConfigRejectsUnsupportedClusterSeedScheme(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The redis connection [clustered] cluster seeds may only use tcp, tls, or ssl schemes.');
-
-        $config = new Repository(['database' => ['redis' => [
-            'clustered' => [
-                'cluster' => [
-                    'enabled' => true,
-                    'seeds' => ['redis://127.0.0.1:7000'],
-                ],
-            ],
-        ]]]);
-
-        (new RedisConfig($config))->connectionConfig('clustered');
-    }
-
     public function testConnectionConfigNormalizesOptionalSentinelSettings(): void
     {
         $config = new Repository(['database' => ['redis' => [
@@ -535,7 +518,7 @@ class RedisConfigTest extends TestCase
     public function testConnectionConfigRejectsInvalidSentinelNodes(mixed $node): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The redis connection [sentinel] sentinel nodes must all be non-empty strings.');
+        $this->expectExceptionMessageIs('Redis connection [sentinel] sentinel node 1 requires host:port (1–65535) with optional tcp:// or tls://. Bracket IPv6 addresses and configure credentials separately.');
 
         $config = new Repository(['database' => ['redis' => [
             'sentinel' => [
@@ -555,6 +538,8 @@ class RedisConfigTest extends TestCase
         return [
             'non-string' => [null],
             'empty string' => [''],
+            'URL scheme' => ['redis://127.0.0.1:7000'],
+            'SSL alias' => ['ssl://127.0.0.1:7000'],
         ];
     }
 
@@ -599,7 +584,85 @@ class RedisConfigTest extends TestCase
         $this->assertSame(3, $connectionConfig['database']);
     }
 
+    #[TestWith(['127.0.0.1', 'tls', '127.0.0.1', 'tls'])]
+    #[TestWith(['tls://127.0.0.1', 'tls', '127.0.0.1', 'tls'])]
+    #[TestWith(['TLS://127.0.0.1', 'tls', '127.0.0.1', 'tls'])]
+    #[TestWith(['tls://[::1]', null, '[::1]', 'tls'])]
+    #[TestWith(['::1', null, '[::1]', null])]
+    public function testStandaloneTransportIsResolvedBeforeConnecting(string $host, ?string $scheme, string $expectedHost, ?string $expectedScheme): void
+    {
+        $config = new Repository(['database' => ['redis' => [
+            'options' => [],
+            'default' => ['host' => $host, 'port' => '06379', 'scheme' => $scheme],
+        ]]]);
+
+        $connection = (new RedisConfig($config))->connectionConfig('default');
+
+        $this->assertSame($expectedScheme, $connection['scheme']);
+        $this->assertSame($expectedHost, $connection['host']);
+        $this->assertSame(6379, $connection['port']);
+    }
+
+    public function testRedisUrlDecodesCredentialsOnceAndKeepsRawQueryOptions(): void
+    {
+        $config = new Repository(['database' => ['redis' => [
+            'options' => [],
+            'default' => [
+                'url' => 'rediss://:a%2540b%40%3F@[::1]:06380/%32?events=false&options[prefix]=one%2523#?database=5',
+                'username' => 'fallback',
+                'port' => null,
+            ],
+        ]]]);
+
+        $connection = (new RedisConfig($config))->connectionConfig('default');
+
+        $this->assertSame('', $connection['username']);
+        $this->assertSame('a%40b@?', $connection['password']);
+        $this->assertSame('[::1]', $connection['host']);
+        $this->assertSame(6380, $connection['port']);
+        $this->assertSame(2, $connection['database']);
+        $this->assertFalse($connection['events']);
+        $this->assertSame('one%23', $connection['options']['prefix']);
+    }
+
+    public function testMalformedRedisUrlDoesNotExposeCredentials(): void
+    {
+        $config = new Repository(['database' => ['redis' => [
+            'options' => [],
+            'default' => ['url' => 'redis://:private value@host:6379'],
+        ]]]);
+
+        try {
+            (new RedisConfig($config))->connectionConfig('default');
+            $this->fail('Expected an invalid credential to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Percent-encode', $exception->getMessage());
+            $this->assertStringNotContainsString('private', $exception->getMessage());
+        }
+    }
+
     #[TestWith([['url' => 'https://example.test:6379'], 'redis, rediss, valkey, valkeys, tcp or tls'])]
+    #[TestWith([['url' => 'redis://host:6379x/1'], 'malformed'])]
+    #[TestWith([['url' => 'redis://host:/1'], 'malformed'])]
+    #[TestWith([['url' => 'redis://host:65536'], 'port'])]
+    #[TestWith([['url' => 'redis://host?port=null'], 'port'])]
+    #[TestWith([['url' => 'redis://host?port=+6380'], 'port'])]
+    #[TestWith([['url' => 'redis://host?database=-0'], 'database'])]
+    #[TestWith([['url' => 'redis://host?2=cache'], 'named Redis URL parameters'])]
+    #[TestWith([['url' => 'redis://host/1/../2'], 'database'])]
+    #[TestWith([['host' => null], 'host must be a non-empty string'])]
+    #[TestWith([['host' => ''], 'host must be a non-empty string'])]
+    #[TestWith([['host' => 'tcp://127.0.0.1', 'scheme' => 'tls'], 'match the configured scheme'])]
+    #[TestWith([['host' => 'udp://localhost'], 'tcp or tls'])]
+    #[TestWith([['host' => 'localhost:6379'], 'port and credentials separately'])]
+    #[TestWith([['cluster' => ['enabled' => true, 'seeds' => ['host:6379x']]], 'cluster seed 1'])]
+    #[TestWith([['cluster' => ['enabled' => true, 'seeds' => ['host:0']]], 'cluster seed 1'])]
+    #[TestWith([['port' => '6_379'], 'port'])]
+    #[TestWith([['port' => 0], 'port'])]
+    #[TestWith([['port' => 6379.0], 'port'])]
+    #[TestWith([['port' => null], 'port'])]
+    #[TestWith([['host' => '/tmp/redis.sock', 'port' => 6379], 'port'])]
+    #[TestWith([['host' => '/tmp/redis.sock', 'port' => 0, 'scheme' => 'tls'], 'scheme'])]
     #[TestWith([['url' => 'redis:a23'], 'scheme and host'])]
     #[TestWith([['url' => 'redis://null/2'], 'scheme and host'])]
     #[TestWith([['url' => '0'], 'scheme and host'])]

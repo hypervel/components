@@ -4,27 +4,22 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis\Subscriber;
 
+use Hypervel\Redis\RedisEndpoint;
 use Hypervel\Redis\Subscriber\Exceptions\ServerException;
 use Hypervel\Redis\Subscriber\Exceptions\SocketException;
 use SensitiveParameter;
 
-use function array_key_exists;
 use function fgets;
-use function filter_var;
 use function fread;
 use function fwrite;
 use function in_array;
-use function is_array;
 use function is_resource;
-use function is_string;
 use function ltrim;
-use function parse_url;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
-use function strcasecmp;
 use function strcmp;
 use function stream_context_create;
 use function stream_socket_client;
@@ -49,6 +44,7 @@ class Connection
      * @param array<string, mixed> $context
      */
     public function __construct(
+        #[SensitiveParameter]
         string $host = '',
         int $port = 6379,
         float $timeout = 5.0,
@@ -154,6 +150,7 @@ class Connection
      * @param array<string, mixed> $context
      */
     private function endpoint(
+        #[SensitiveParameter]
         string $host,
         int $port,
         ?string $scheme,
@@ -164,110 +161,50 @@ class Connection
             throw new SocketException('Redis subscriber host must be a non-empty string.');
         }
 
+        $scheme = $scheme === null ? null : strtolower($scheme);
+        if (str_starts_with(strtolower($host), 'unix://')) {
+            $host = substr($host, strlen('unix://'));
+            if (! str_starts_with($host, '/')) {
+                throw new SocketException('A Redis Unix socket endpoint must contain an absolute path.');
+            }
+        }
+
         if (str_starts_with($host, '/')) {
-            if ($scheme !== null && strcasecmp($scheme, 'unix') !== 0) {
-                throw new SocketException(
-                    'A Redis Unix socket path cannot use a non-Unix scheme.'
-                );
+            if ($scheme !== null && $scheme !== 'unix') {
+                throw new SocketException('A Redis Unix socket path cannot use a non-Unix scheme.');
             }
 
             return 'unix://' . $host;
         }
 
-        if (str_starts_with(strtolower($host), 'unix://')) {
-            if ($scheme !== null && strcasecmp($scheme, 'unix') !== 0) {
-                throw new SocketException(
-                    'A Redis Unix socket path cannot use a non-Unix scheme.'
-                );
+        if (str_contains($host, '://')) {
+            $node = RedisEndpoint::tryParseNode($host, $port);
+            if ($node === null) {
+                throw new SocketException('A Redis subscriber endpoint cannot contain credentials, a path, a query, or a fragment. Use port 1 to 65535. IPv6 endpoints must use bracketed IPv6 addresses.');
             }
 
-            $path = substr($host, strlen('unix://'));
-
-            if (! str_starts_with($path, '/')) {
-                throw new SocketException(
-                    'A Redis Unix socket endpoint must contain an absolute path.'
-                );
+            if ($scheme !== null && $scheme !== $node['scheme']) {
+                throw new SocketException('The scheme configured in the Redis subscriber host must match the scheme option.');
             }
 
-            return 'unix://' . $path;
-        }
-
-        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
-            // PhpRedis treats a non-empty stream context as TLS unless an endpoint scheme overrides it.
-            $scheme ??= $context === [] ? 'tcp' : 'tls';
-
-            if (! in_array(strtolower($scheme), ['tcp', 'tls'], true)) {
-                throw new SocketException(
-                    "Unsupported Redis subscriber scheme [{$scheme}]."
-                );
-            }
-
-            return strtolower($scheme) . "://[{$host}]:{$port}";
-        }
-
-        $hostScheme = parse_url($host, PHP_URL_SCHEME);
-        $endpointScheme = $scheme === null
-            ? ($context === [] ? 'tcp' : 'tls')
-            : strtolower($scheme);
-
-        if (is_string($hostScheme)) {
-            $hostScheme = strtolower($hostScheme);
-
-            if (! in_array($hostScheme, ['tcp', 'tls'], true)) {
-                throw new SocketException(
-                    "Unsupported Redis subscriber scheme [{$hostScheme}]."
-                );
-            }
-
-            if ($scheme !== null && strcasecmp($hostScheme, $scheme) !== 0) {
-                throw new SocketException(
-                    'The scheme configured in the Redis subscriber host must match the scheme option.'
-                );
-            }
-
-            $endpointScheme = $hostScheme;
-            $endpoint = $host;
+            $scheme = $node['scheme'];
+            $host = $node['host'];
+            $port = $node['port'];
         } else {
-            if (str_contains($host, '://')) {
-                throw new SocketException('The Redis subscriber endpoint is malformed.');
-            }
-
-            $endpoint = "{$endpointScheme}://{$host}:{$port}";
-        }
-
-        if (! in_array($endpointScheme, ['tcp', 'tls'], true)) {
-            throw new SocketException(
-                "Unsupported Redis subscriber scheme [{$endpointScheme}]."
-            );
-        }
-
-        $parts = parse_url($endpoint);
-
-        if (! is_array($parts)
-            || ! isset($parts['host'])
-            || ! is_string($parts['host'])
-            || $parts['host'] === '') {
-            throw new SocketException('The Redis subscriber endpoint is malformed.');
-        }
-
-        if (str_contains($parts['host'], ':')
-            && ! str_starts_with($parts['host'], '[')) {
-            throw new SocketException(
-                'Redis subscriber hosts containing a colon must use bracketed IPv6 addresses; pass the port separately.'
-            );
-        }
-
-        foreach (['user', 'pass', 'path', 'query', 'fragment'] as $component) {
-            if (array_key_exists($component, $parts)) {
-                throw new SocketException(
-                    'A Redis TCP or TLS subscriber endpoint cannot contain credentials, a path, a query, or a fragment.'
-                );
+            $host = RedisEndpoint::tryParseHost($host)
+                ?? throw new SocketException('A Redis subscriber host cannot contain credentials or a path. For TCP and TLS, pass the port separately.');
+            if (RedisEndpoint::tryParsePort($port) === null) {
+                throw new SocketException('The Redis subscriber port must be an integer from 1 to 65535.');
             }
         }
 
-        $endpointPort = $parts['port'] ?? $port;
+        // PhpRedis selects TLS for a non-empty stream context unless explicitly overridden.
+        $scheme ??= $context === [] ? 'tcp' : 'tls';
+        if (! in_array($scheme, ['tcp', 'tls'], true)) {
+            throw new SocketException('Unsupported Redis subscriber scheme. Use tcp or tls.');
+        }
 
-        return "{$endpointScheme}://{$parts['host']}:{$endpointPort}";
+        return "{$scheme}://{$host}:{$port}";
     }
 
     /**

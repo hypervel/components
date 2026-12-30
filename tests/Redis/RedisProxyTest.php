@@ -284,8 +284,8 @@ class RedisProxyTest extends TestCase
                 $redis->{$method}();
                 $this->fail(sprintf('Method [%s] was not blocked.', $method));
             } catch (BadMethodCallException $exception) {
-                $this->assertStringContainsString(
-                    sprintf('Redis connection method [%s] must be called on a held Redis connection.', $method),
+                $this->assertSame(
+                    sprintf('Call %s() on the Redis connection passed to the withConnection() callback.', $method),
                     $exception->getMessage()
                 );
             }
@@ -1915,6 +1915,7 @@ class RedisProxyTest extends TestCase
         $connection->expects('getConnection');
         $connection->expects('masters')->returns([
             ['127.0.0.1', 1],
+            ['127.0.0.1', '65536'],
             ['127.0.0.1', 2],
         ]);
         $connection->expects('release');
@@ -1933,6 +1934,7 @@ class RedisProxyTest extends TestCase
             $this->fail('Expected every Cluster subscriber endpoint to fail.');
         } catch (InvalidRedisConnectionException $exception) {
             $this->assertStringContainsString('[127.0.0.1:1]', $exception->getMessage());
+            $this->assertStringContainsString('[invalid master]: invalid endpoint', $exception->getMessage());
             $this->assertStringContainsString('[127.0.0.1:2]', $exception->getMessage());
         }
     }

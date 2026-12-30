@@ -26,7 +26,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
 use Hypervel\Redis\Pool\PoolManager;
-use Hypervel\Redis\RedisConfig;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
@@ -279,7 +278,7 @@ class CacheIntegration extends Feature
             'coroutine.id' => Coroutine::id(),
             'db.system' => 'redis',
             'db.redis.connection' => $event->connectionName,
-            'db.redis.database_index' => $this->container->make(RedisConfig::class)->connectionConfig($event->connectionName)['database'] ?? 0,
+            'db.redis.database_index' => $event->connection->selectedDatabase(),
         ];
 
         $pool = $this->container->make(PoolManager::class)->getPools()[$event->connectionName] ?? null;

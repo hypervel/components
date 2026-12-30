@@ -19,6 +19,7 @@ use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Constant;
 
 use function array_diff;
@@ -231,20 +232,27 @@ class FoundationConfigTest extends TestCase
         }
     }
 
-    public function testRedisDatabaseOverrideWorksWhileAnInvalidDefaultIsRejected(): void
-    {
+    #[TestWith(['DB', 'database', '2oops', '004', 4])]
+    #[TestWith(['PORT', 'port', '638O', '06380', 6380])]
+    public function testRedisOverrideWorksWhileAnInvalidDefaultIsRejected(
+        string $suffix,
+        string $setting,
+        string $invalid,
+        string $override,
+        int $expected,
+    ): void {
         $database = $this->withEnvironmentValues([
             'REDIS_URL' => null,
             'REDIS_CACHE_URL' => null,
-            'REDIS_DB' => '2oops',
-            'REDIS_CACHE_DB' => '004',
+            "REDIS_{$suffix}" => $invalid,
+            "REDIS_CACHE_{$suffix}" => $override,
         ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
 
         $redis = new RedisConfig(new Repository(['database' => $database]));
-        $this->assertSame(4, $redis->connectionConfig('cache')['database']);
+        $this->assertSame($expected, $redis->connectionConfig('cache')[$setting]);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('connection [default] database');
+        $this->expectExceptionMessageIsOrContains("connection [default] {$setting}");
 
         $redis->connectionConfig('default');
     }

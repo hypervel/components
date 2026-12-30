@@ -70,7 +70,7 @@ You may configure your application's Redis settings via the `config/database.php
         'host' => env('REDIS_HOST', '127.0.0.1'),
         'username' => env('REDIS_USERNAME'),
         'password' => env('REDIS_PASSWORD'),
-        'port' => (int) env('REDIS_PORT', 6379),
+        'port' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('REDIS_PORT', 6379)),
         'database' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
         'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
         'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
@@ -105,6 +105,10 @@ REDIS_CACHE_URL="tls://user:password@127.0.0.1:6380?database=0"
 ```
 
 Include a scheme and host in each URL. Use `redis`, `valkey` or `tcp` for TCP and `rediss`, `valkeys` or `tls` for TLS. Schemes are case-insensitive. The URL determines the transport. Hypervel rejects `driver` and `scheme` query parameters. For [Unix sockets](#unix-socket-connections), leave the URL and scheme unset.
+
+Percent-encode reserved characters and non-ASCII bytes in the username and password. For example, write `@` as `%40`. You can also omit credentials from the URL and set `username` and `password` separately. Hypervel decodes URL credentials once. Malformed URLs fail before a connection opens.
+
+Use ports 1–65535 for TCP and TLS. With separate settings, put the port in `port`, outside `host`. A scheme in the host must match the configured scheme. Use port 0 only for an absolute Unix socket path. Avoid integer casts on port settings. A typo such as `638O` can become port 638.
 
 Choose a database in the URL path (`/2`) or query (`?database=2`). Supplying both is an error. Either overrides the connection's `database` setting. Use a nonnegative integer or a string of decimal digits. [Parse the environment value](/docs/{{version}}/helpers#method-number-try-parse-non-negative-integer) before connecting. An integer cast can silently select database 0 for malformed input. Redis Cluster supports only database 0.
 
@@ -237,7 +241,7 @@ If your application is utilizing Redis Cluster, you should define a `cluster` ar
 
 The `seeds` option should contain one or more `host:port` entries for nodes in the cluster. Redis Cluster does not support selecting logical databases, so Cluster records do not contain a `database` member. They also omit the standalone-only `url`, `host`, `port`, and `name` members.
 
-All nodes in a cluster connection must use the same transport. You may select TLS using the top-level `scheme` option, a `tls://` or `ssl://` seed, or a non-empty top-level `context` array. Bare seeds inherit the selected transport. Hypervel rejects conflicting schemes because PhpRedis applies one stream context to every node it discovers.
+All nodes in a Cluster connection share one transport. Select TLS with `'scheme' => 'tls'`, a `tls://` seed or a non-empty top-level `context` array. Bare seeds inherit the selected transport. Hypervel rejects conflicting schemes because PhpRedis applies one stream context to every node it discovers.
 
 This restriction only applies to Redis Cluster. Standalone connections may use `scheme => 'tcp'` with non-TLS stream context options such as `bindto`.
 
@@ -275,7 +279,7 @@ Redis Sentinel provides high availability for Redis by monitoring your Redis mas
 
 When Sentinel is enabled, Hypervel asks Sentinel for the current master address and then connects to that Redis master. You may add `username` and `password` to the `sentinel` array to authenticate with Sentinel itself; Redis authentication still uses the connection's top-level values. Optional nested `timeout` and `read_timeout` values default to `0.0`, while `context` defaults to an empty array.
 
-Sentinel nodes may use `tcp://` or `tls://` schemes. IPv6 addresses must use brackets, including when TLS is enabled:
+Sentinel nodes may use `tcp://` or `tls://` schemes. For both Sentinel nodes and Cluster seeds, supply `host:port` with a port from 1 to 65535. Bracket IPv6 addresses. Configure credentials separately. Hypervel checks the full list before attempting discovery. An unreachable Sentinel still allows failover to another node.
 
 ```php
 'sentinel' => [
@@ -474,7 +478,9 @@ $values = Redis::withConnection(function (RedisConnection $connection): array|fa
 });
 ```
 
-By default, Hypervel applies Laravel-style transformations to certain PhpRedis command results. If you need the raw PhpRedis result shape for a block of work, pass `transform: false` to `withConnection`:
+Use `$connection->selectedDatabase()` inside `withConnection()` or on a command event's connection to read the database index without sending a command. Cluster always uses database 0. After a disconnect, the connection reports the database it will select on reconnect.
+
+Hypervel transforms some PhpRedis command results by default. To get the raw PhpRedis results, pass `transform: false` to `withConnection`.
 
 ```php
 $values = Redis::withConnection(function (RedisConnection $connection): array|false|\Redis|\RedisCluster {
@@ -487,7 +493,7 @@ In raw mode, PhpRedis returns `false` for missing keys in an `mget` result, whil
 <a name="pinned-connections"></a>
 #### Pinned Connections
 
-If you want regular `Redis` facade calls inside a callback to reuse the same pooled connection, you may use the `withPinnedConnection` method:
+Use `withPinnedConnection()` to make facade calls inside a callback reuse one pooled connection. The callback receives no arguments. Use [`withConnection()`](#holding-a-pooled-connection) when you need the connection itself.
 
 ```php
 use Hypervel\Support\Facades\Redis;

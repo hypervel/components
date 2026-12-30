@@ -11,7 +11,6 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use Redis;
 use RedisException;
 use SensitiveParameter;
@@ -19,8 +18,6 @@ use Throwable;
 
 use function is_array;
 use function is_string;
-use function parse_url;
-use function strcasecmp;
 use function strtoupper;
 use function swoole_clear_error;
 
@@ -52,12 +49,7 @@ class PhpRedisConnection extends RedisConnection
     public function reconnect(): bool
     {
         try {
-            $database = ! $this->invalid
-                && isset($this->connection)
-                && $this->connection instanceof Redis
-                && $this->connection->isConnected()
-                ? $this->connection->getDBNum()
-                : ($this->database ?? $this->config['database']);
+            $database = $this->selectedDatabase();
 
             try {
                 $redis = $this->connectClient($database);
@@ -236,7 +228,7 @@ class PhpRedisConnection extends RedisConnection
     protected function createRedis(#[SensitiveParameter] array $config): Redis
     {
         $parameters = [
-            $this->formatHost($config),
+            $config['scheme'] === null ? $config['host'] : "{$config['scheme']}://{$config['host']}",
             $config['port'],
             $config['timeout'],
             null,
@@ -255,38 +247,6 @@ class PhpRedisConnection extends RedisConnection
         }
 
         return $redis;
-    }
-
-    /**
-     * Format the host using the scheme if available.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function formatHost(#[SensitiveParameter] array $config): string
-    {
-        $host = $config['host'] ?? null;
-
-        if (! is_string($host) || $host === '') {
-            throw new InvalidArgumentException('Redis host must be a non-empty string.');
-        }
-
-        $hostScheme = parse_url($host, PHP_URL_SCHEME);
-
-        if (isset($config['scheme'])) {
-            if (is_string($hostScheme)) {
-                if (strcasecmp($hostScheme, $config['scheme']) !== 0) {
-                    throw new InvalidArgumentException(
-                        'The scheme configured in the Redis host option must match the scheme option.'
-                    );
-                }
-
-                return $host;
-            }
-
-            return Str::start($host, "{$config['scheme']}://");
-        }
-
-        return $host;
     }
 
     /**

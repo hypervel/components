@@ -29,7 +29,6 @@ use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\Redis\Fixtures\RespServer;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -3706,82 +3705,6 @@ class RedisConnectionTest extends TestCase
                 return $this->fakeRedis;
             }
         };
-    }
-
-    public function testFormatHostPrefixesConfiguredSchemeWhenHostHasNoScheme(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->assertSame('tls://127.0.0.1', $connection->formatHost([
-            'host' => '127.0.0.1',
-            'scheme' => 'tls',
-        ]));
-    }
-
-    public function testFormatHostDoesNotDuplicateMatchingScheme(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->assertSame('tls://127.0.0.1', $connection->formatHost([
-            'host' => 'tls://127.0.0.1',
-            'scheme' => 'tls',
-        ]));
-    }
-
-    public function testFormatHostThrowsOnConflictingScheme(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->expectExceptionObject(new InvalidArgumentException('The scheme configured in the Redis host option must match the scheme option.'));
-
-        $connection->formatHost([
-            'host' => 'tcp://127.0.0.1',
-            'scheme' => 'tls',
-        ]);
-    }
-
-    public function testFormatHostAllowsCaseInsensitiveMatchingScheme(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->assertSame('TLS://127.0.0.1', $connection->formatHost([
-            'host' => 'TLS://127.0.0.1',
-            'scheme' => 'tls',
-        ]));
-    }
-
-    public function testFormatHostThrowsWhenHostIsMissing(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->expectExceptionObject(new InvalidArgumentException('Redis host must be a non-empty string.'));
-
-        $connection->formatHost([
-            'scheme' => 'tls',
-        ]);
-    }
-
-    public function testFormatHostThrowsWhenHostIsNull(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->expectExceptionObject(new InvalidArgumentException('Redis host must be a non-empty string.'));
-
-        $connection->formatHost([
-            'host' => null,
-            'scheme' => 'tls',
-        ]);
-    }
-
-    public function testFormatHostThrowsWhenHostIsEmpty(): void
-    {
-        $connection = new ClassInvoker(new PhpRedisConnectionStub);
-
-        $this->expectExceptionObject(new InvalidArgumentException('Redis host must be a non-empty string.'));
-
-        $connection->formatHost([
-            'host' => '',
-        ]);
     }
 
     public function testReconnectThrowsOnUnknownOption(): void

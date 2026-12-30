@@ -378,9 +378,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected array $config;
 
-    /**
-     * Current redis database.
-     */
+    /** Last successful SELECT, retained if the socket fails. */
     protected ?int $database = null;
 
     /**
@@ -576,6 +574,20 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     public function getName(): string
     {
         return $this->pool->getName();
+    }
+
+    public function selectedDatabase(): int
+    {
+        if ($this->isCluster()) {
+            return 0;
+        }
+
+        return ! $this->invalid
+            && isset($this->connection)
+            && $this->connection instanceof Redis
+            && $this->connection->isConnected()
+            ? $this->connection->getDBNum()
+            : ($this->database ?? $this->config['database']);
     }
 
     /**
