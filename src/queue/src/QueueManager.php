@@ -594,18 +594,9 @@ class QueueManager implements FactoryContract, MonitorContract
             throw new InvalidArgumentException("Queue [{$queue}] requires a durable asynchronous connection. [{$name}] uses [{$config['driver']}].");
         }
 
-        if ($requiresDelay) {
-            if ($queue === '') {
-                $queue = $config['queue'] ?? null;
-                if (! is_string($queue) || $queue === '') {
-                    throw new InvalidArgumentException("SQS connection [{$name}] requires a non-empty default queue.");
-                }
-            }
-
-            $target = $this->queueRoutes()->forwardedQueue($queue, $name);
-            if (SqsQueue::isFifo($target, $config['suffix'] ?? '')) {
-                throw new InvalidArgumentException("Queue [{$target}] on [{$name}] requires per-message delays. Use a standard SQS queue.");
-            }
+        $target = SqsQueue::resolveDestination($this->queueRoutes(), $name, $queue === '' ? ($config['queue'] ?? null) : $queue);
+        if ($requiresDelay && SqsQueue::isFifo($target, $config['suffix'] ?? '')) {
+            throw new InvalidArgumentException("Queue [{$target}] on [{$name}] requires per-message delays. Use a standard SQS queue.");
         }
     }
 

@@ -167,6 +167,8 @@ Configure a connection pool inside its queue connection definition:
 ],
 ```
 
+For SQS, omitting the queue or passing `''` selects the configured default. That default must be nonempty when selected. A forward must also resolve to a nonempty name before the suffix applies. A full queue URL bypasses the prefix and suffix.
+
 Hypervel uses a complete `key` and `secret` pair when both are configured, including the optional `token` as a temporary AWS session credential. When both static values are null, the AWS SDK's default credential chain is used. Configure both static values together.
 
 The optional `credentials` setting takes precedence and may contain an AWS credential value or a supported `ecs` or `instance` provider. If your configuration contains objects or closures, set `pool.fingerprint` because these values cannot form an automatic pool identity. String callables and static-method arrays can form an automatic identity. The optional `version` setting defaults to `latest`. Within the optional `http` array, `timeout` and `connect_timeout` each default to 60 seconds, and additional AWS SDK HTTP options are preserved.

@@ -25,6 +25,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
+use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -265,7 +266,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
             $job,
             $this->createPayload(
                 $job,
-                $this->resolveQueueName($queue),
+                $this->queueForPush($job, $queue),
                 $data
             ),
             $queue,
@@ -281,6 +282,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      */
     public function pushRaw(string $payload, UnitEnum|string|null $queue = null, array $options = []): mixed
     {
+        $queueUrl = $this->getQueue($queue);
+
         if ($this->willOverflow($payload)) {
             $overflowPayload = $payload;
             [$path, $payload] = $this->prepareOverflowPayload($payload);
@@ -306,7 +309,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
         // The SDK retries connection failures, so a later error may follow an attempt SQS accepted.
         // Retain the overflow payload on every failure because publication is never provably rejected here.
         return $this->sqs->sendMessage([
-            'QueueUrl' => $this->getQueue($queue), 'MessageBody' => $payload, ...$options,
+            'QueueUrl' => $queueUrl, 'MessageBody' => $payload, ...$options,
         ])->get('MessageId');
     }
 
@@ -316,24 +319,12 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
     public function later(DateInterval|DateTimeInterface|int $delay, object|string $job, mixed $data = '', UnitEnum|string|null $queue = null): mixed
     {
         $queue = $this->normalizeQueue($queue);
-        $queueName = $this->resolveQueueName($queue);
-
-        if (! $this->shouldStageViaOutbox($job)) {
-            try {
-                if (self::isFifo($queueName, $this->suffix)) {
-                    $this->ensureNoFifoDelay($delay);
-                }
-            } catch (Throwable $failure) {
-                $this->reportForwardedFailure($job, false);
-                throw $failure;
-            }
-        }
 
         return $this->enqueueUsing(
             $job,
             $this->createPayload(
                 $job,
-                $queueName,
+                $this->queueForPush($job, $queue, $delay),
                 $data,
                 $delay
             ),
@@ -352,6 +343,21 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
                 );
             }
         );
+    }
+
+    private function queueForPush(object|string $job, ?string $queue, DateInterval|DateTimeInterface|int|null $delay = null): string
+    {
+        try {
+            $target = $this->resolveQueueName($queue);
+            if ($delay !== null && ! $this->shouldStageViaOutbox($job) && self::isFifo($target, $this->suffix)) {
+                $this->ensureNoFifoDelay($delay);
+            }
+
+            return $target;
+        } catch (Throwable $failure) {
+            $this->reportForwardedFailure($job, false);
+            throw $failure;
+        }
     }
 
     /**
@@ -1074,9 +1080,27 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      */
     protected function resolveQueueName(UnitEnum|string|null $queue): string
     {
-        $queue = $this->normalizeQueue($queue);
+        return self::resolveDestination(
+            $this->queueRoutes(),
+            $this->connectionName ?? null,
+            $this->resolveOutboxQueue($this->normalizeQueue($queue)),
+        );
+    }
 
-        return $this->resolveQueue($queue === null || $queue === '' ? $this->default : $queue);
+    /** @internal Also used to check durable routes before opening a connection. */
+    public static function resolveDestination(QueueRoutes $routes, ?string $connection, ?string $queue): string
+    {
+        if ($queue === null || $queue === '') {
+            $name = $connection === null ? '' : " [{$connection}]";
+            throw new InvalidArgumentException("SQS connection{$name} requires a non-empty default queue.");
+        }
+
+        $target = $routes->forwardedQueue($queue, $connection);
+        if ($target === '') {
+            throw new InvalidArgumentException("SQS queue [{$queue}] requires a non-empty forwarding target.");
+        }
+
+        return $target;
     }
 
     /**

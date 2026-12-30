@@ -45,6 +45,7 @@ use Hypervel\Tests\Queue\Fixtures\FakeSqsJobWithMessageGroup;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use Hypervel\Tests\Queue\Fixtures\UnitQueueName;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -512,6 +513,28 @@ class QueueSqsQueueTest extends TestCase
         $this->assertSame($this->prefix . 'Emails', $queue->getQueue(UnitQueueName::Emails));
         $queueUrl = $this->baseUrl . '/' . $this->account . '/test';
         $this->assertEquals($queueUrl, $queue->getQueue('test'));
+    }
+
+    public function testBlankDefaultCannotSelectTheSuffixAlone(): void
+    {
+        $queue = new SqsQueue($this->sqs, '', $this->prefix, 'orders');
+        $this->assertSame($this->queueUrl, $queue->getQueue($this->queueUrl));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('non-empty');
+        $queue->getQueue('');
+    }
+
+    public function testBlankForwardIsRejectedBeforeOverflowStorage(): void
+    {
+        $routes = new QueueRoutes;
+        $routes->forward('jobs', '');
+        Container::getInstance()->instance('queue.routes', $routes);
+        $queue = new SqsQueue($this->sqs, 'default', $this->prefix, 'orders', overflowStorage: ['enabled' => true, 'always' => true]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('non-empty');
+        $queue->pushRaw('{"uuid":"invalid-destination"}', 'jobs');
     }
 
     public function testGetQueueProperlyResolvesFifoUrlWithPrefix(): void
@@ -1380,6 +1403,7 @@ class QueueSqsQueueTest extends TestCase
         $cache->expects('store')->with('database')->returns($store);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
+        $container->allows('bound')->with('queue.routes')->returns(false);
         $container->allows('make')->with(QueueRoutes::class)->returns(new QueueRoutes);
         $container->expects('make')->with('cache')->returns($cache);
 
@@ -1438,6 +1462,7 @@ class QueueSqsQueueTest extends TestCase
         $cache->expects('store')->with('database')->returns($store);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
+        $container->allows('bound')->with('queue.routes')->returns(false);
         $container->allows('make')->with(QueueRoutes::class)->returns(new QueueRoutes);
         $container->expects('make')->with('cache')->returns($cache);
 
