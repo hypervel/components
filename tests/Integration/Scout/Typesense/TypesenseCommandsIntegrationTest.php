@@ -22,7 +22,7 @@ class TypesenseCommandsIntegrationTest extends TypesenseScoutIntegrationTestCase
 
         // Run the import command
         $this->artisan('scout:import', ['model' => TypesenseSearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         // Verify models are searchable
         $results = TypesenseSearchableModel::search('Document')->get();
@@ -39,7 +39,7 @@ class TypesenseCommandsIntegrationTest extends TypesenseScoutIntegrationTestCase
         });
 
         $this->artisan('scout:import', ['model' => TypesenseSearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         // Verify models are indexed
         $results = TypesenseSearchableModel::search('')->get();
@@ -47,7 +47,7 @@ class TypesenseCommandsIntegrationTest extends TypesenseScoutIntegrationTestCase
 
         // Run the flush command
         $this->artisan('scout:flush', ['model' => TypesenseSearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         // Verify models are removed from the index (collection is deleted)
         $results = TypesenseSearchableModel::search('')->get();

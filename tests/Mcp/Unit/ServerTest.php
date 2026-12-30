@@ -486,8 +486,6 @@ class ServerTest extends TestCase
 
         $server->addMethod('custom/method', CustomMethodHandler::class);
 
-        $this->app->bind(CustomMethodHandler::class, fn (): CustomMethodHandler => new CustomMethodHandler('custom-dependency'));
-
         $server->start();
 
         $payload = json_encode([
@@ -592,8 +590,6 @@ class ServerTest extends TestCase
         $server = new ExampleServer($transport);
 
         $server->addMethod('initialize', CustomMethodHandler::class);
-
-        $this->app->bind(CustomMethodHandler::class, fn (): CustomMethodHandler => new CustomMethodHandler('custom-dependency'));
 
         $server->start();
 

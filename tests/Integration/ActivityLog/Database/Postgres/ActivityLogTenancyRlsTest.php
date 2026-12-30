@@ -251,7 +251,7 @@ class ActivityLogTenancyRlsTest extends TestCase
                 // Selected tenant A cleans only A under ordinary non-bypassed RLS.
                 $tenancy->forTenant($tenantA, function () use ($tenantA, $tenantVariable, $bypassVariable): void {
                     $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-                        ->expectsOutputToContain('Deleted 1 record(s)')
+                        ->assertOutputContains('Deleted 1 record(s)')
                         ->assertSuccessful();
 
                     $this->assertSame($tenantA->id, DB::scalar("select current_setting('{$tenantVariable}', true)"));
@@ -260,7 +260,7 @@ class ActivityLogTenancyRlsTest extends TestCase
 
                 // Central maintenance cleans B + landlord while preserving archived C and A's fresh row.
                 $this->artisan('activity-log:clean', ['--days' => 7, '--force' => true])
-                    ->expectsOutputToContain('Deleted 2 record(s)')
+                    ->assertOutputContains('Deleted 2 record(s)')
                     ->assertSuccessful();
 
                 $this->assertSame('', DB::scalar("select current_setting('{$tenantVariable}', true)"));

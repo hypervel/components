@@ -21,7 +21,7 @@ class MakeSkillCommandTest extends TestCase
     #[TestWith(['Release_Checklist', 'Mcp/Skills/Release_Checklist.php', 'skills/release-checklist'])]
     public function testCreatesASkillClassAndASkillMdFile(string $name, string $class, string $directory): void
     {
-        $this->artisan('make:mcp-skill', ['name' => $name])->assertExitCode(0)->run();
+        $this->artisan('make:mcp-skill', ['name' => $name])->assertExitCode(0);
 
         $this->assertStringContainsString("return '{$directory}';", (string) file_get_contents(app_path($class)));
         $this->assertStringStartsWith(
@@ -32,20 +32,19 @@ class MakeSkillCommandTest extends TestCase
 
     public function testKeepsAnExistingSkillMdUnlessForced(): void
     {
-        $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist'])->assertExitCode(0)->run();
+        $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist'])->assertExitCode(0);
         file_put_contents(resource_path('skills/release-checklist/SKILL.md'), 'edited');
 
         unlink(app_path('Mcp/Skills/ReleaseChecklist.php'));
 
         $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist'])
-            ->expectsOutputToContain('already exists')
-            ->assertExitCode(0)
-            ->run();
+            ->assertOutputContains('already exists')
+            ->assertExitCode(0);
 
         $this->assertSame('edited', file_get_contents(resource_path('skills/release-checklist/SKILL.md')));
         $this->assertFileExists(app_path('Mcp/Skills/ReleaseChecklist.php'));
 
-        $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist', '--force' => true])->assertExitCode(0)->run();
+        $this->artisan('make:mcp-skill', ['name' => 'ReleaseChecklist', '--force' => true])->assertExitCode(0);
         $this->assertNotSame('edited', file_get_contents(resource_path('skills/release-checklist/SKILL.md')));
     }
 
@@ -54,7 +53,7 @@ class MakeSkillCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--tag' => 'mcp-stubs',
             '--force' => true,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $this->assertFileExists(base_path('stubs/mcp-skill.stub'));
         $this->assertFileExists(base_path('stubs/mcp-skill.md.stub'));
@@ -63,9 +62,8 @@ class MakeSkillCommandTest extends TestCase
     public function testFailsWhenTheSkillNameIsLongerThan64Characters(): void
     {
         $this->artisan('make:mcp-skill', ['name' => str_repeat('a', 65)])
-            ->expectsOutputToContain('must not be longer than 64 characters')
-            ->assertFailed()
-            ->run();
+            ->assertOutputContains('must not be longer than 64 characters')
+            ->assertFailed();
 
         $this->assertFileDoesNotExist(app_path('Mcp/Skills/' . str_repeat('a', 65) . '.php'));
     }
@@ -73,9 +71,8 @@ class MakeSkillCommandTest extends TestCase
     public function testFailsWhenTheSkillNameNormalizesToEmpty(): void
     {
         $this->artisan('make:mcp-skill', ['name' => '___'])
-            ->expectsOutputToContain('must contain at least one letter or number')
-            ->assertFailed()
-            ->run();
+            ->assertOutputContains('must contain at least one letter or number')
+            ->assertFailed();
 
         $this->assertFileDoesNotExist(app_path('Mcp/Skills/___.php'));
         $this->assertFileDoesNotExist(resource_path('skills/SKILL.md'));
@@ -88,7 +85,7 @@ class MakeSkillCommandTest extends TestCase
         $this->artisan('make:mcp-skill', [
             'name' => 'OrderFulfillment',
             '--module' => $module->name,
-        ])->assertExitCode(0)->run();
+        ])->assertExitCode(0);
 
         $classPath = $module->sourcePath('Mcp/Skills/OrderFulfillment.php');
         $this->assertFileExists($classPath);

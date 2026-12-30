@@ -70,7 +70,7 @@ class TenancyDisabledPackagesTest extends TestCase
         $this->assertSame((string) $user->getAuthIdentifier(), (string) ($claims['sub'] ?? ''));
         $this->assertArrayNotHasKey('tid', $claims);
 
-        $appUrl = rtrim((string) config('app.url'), '/');
+        $appUrl = rtrim(config()->string('app.url'), '/');
         $this->assertSame(parse_url($appUrl, PHP_URL_HOST), Passkeys::relyingPartyId());
         $this->assertSame([$appUrl], Passkeys::allowedOrigins());
         $this->assertFalse(Passkeys::hasDynamicAllowedOrigins());

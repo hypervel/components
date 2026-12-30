@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Unit;
 
-use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Model;
@@ -12,15 +11,12 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\EngineOperationObserver;
 use Hypervel\Scout\EngineManager;
 use Hypervel\Scout\EngineOperationRunner;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\CollectionEngine;
 use Hypervel\Scout\Engines\DatabaseEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
-use Hypervel\Scout\Engines\TurbopufferEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\ClassInvoker;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -52,59 +48,6 @@ class EngineManagerTest extends TestCase
         $engine = $manager->engine('collection');
 
         $this->assertInstanceOf(CollectionEngine::class, $engine);
-    }
-
-    public function testResolveAlgoliaEngine(): void
-    {
-        $container = $this->createContainer([
-            'driver' => 'algolia',
-            'soft_delete' => false,
-            'identify' => false,
-        ]);
-
-        $algoliaClient = Double::for(AlgoliaSearchClient::class)->strict();
-        $container->instance(AlgoliaSearchClient::class, $algoliaClient);
-
-        $manager = $this->createManager($container);
-        $engine = $manager->engine('algolia');
-
-        $this->assertInstanceOf(AlgoliaEngine::class, $engine);
-    }
-
-    public function testResolveAlgoliaEngineWithSoftDelete(): void
-    {
-        $container = $this->createContainer([
-            'driver' => 'algolia',
-            'soft_delete' => true,
-            'identify' => false,
-        ]);
-
-        $algoliaClient = Double::for(AlgoliaSearchClient::class)->strict();
-        $container->instance(AlgoliaSearchClient::class, $algoliaClient);
-
-        $manager = $this->createManager($container);
-        $engine = $manager->engine('algolia');
-
-        $this->assertInstanceOf(AlgoliaEngine::class, $engine);
-        $this->assertTrue((new ClassInvoker($engine))->softDelete);
-    }
-
-    public function testResolveAlgoliaEngineWithIdentify(): void
-    {
-        $container = $this->createContainer([
-            'driver' => 'algolia',
-            'soft_delete' => false,
-            'identify' => true,
-        ]);
-
-        $algoliaClient = Double::for(AlgoliaSearchClient::class)->strict();
-        $container->instance(AlgoliaSearchClient::class, $algoliaClient);
-
-        $manager = $this->createManager($container);
-        $engine = $manager->engine('algolia');
-
-        $this->assertInstanceOf(AlgoliaEngine::class, $engine);
-        $this->assertTrue((new ClassInvoker($engine))->identify);
     }
 
     public function testResolveMeilisearchEngine(): void
@@ -180,32 +123,6 @@ class EngineManagerTest extends TestCase
 
         $this->assertInstanceOf(TypesenseEngine::class, $engine);
         $this->assertSame($typesenseConfig, (new ClassInvoker($engine))->config);
-    }
-
-    public function testResolveTurbopufferEngine(): void
-    {
-        $turbopufferConfig = [
-            'model-settings' => [
-                Model::class => ['searchable-attributes' => ['name' => 1]],
-            ],
-        ];
-
-        $container = $this->createContainer([
-            'driver' => 'turbopuffer',
-            'soft_delete' => true,
-            'turbopuffer' => $turbopufferConfig,
-        ]);
-
-        $turbopufferClient = Double::for(TurbopufferClient::class)->strict();
-        $container->instance(TurbopufferClient::class, $turbopufferClient);
-
-        $manager = $this->createManager($container);
-        $engine = $manager->engine('turbopuffer');
-
-        $this->assertInstanceOf(TurbopufferEngine::class, $engine);
-        $this->assertSame($turbopufferClient, (new ClassInvoker($engine))->turbopuffer);
-        $this->assertSame($turbopufferConfig, (new ClassInvoker($engine))->config);
-        $this->assertTrue((new ClassInvoker($engine))->softDelete);
     }
 
     public function testEngineUsesDefaultDriver(): void
@@ -409,7 +326,7 @@ class EngineManagerTest extends TestCase
     {
         $container = new Container;
         $container->instance('config', new Repository([
-            'scout' => ['soft_delete' => false, 'identify' => false, ...$config],
+            'scout' => ['soft_delete' => false, ...$config],
         ]));
 
         return $container;

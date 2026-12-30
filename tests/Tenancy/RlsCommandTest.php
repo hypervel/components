@@ -26,16 +26,16 @@ class RlsCommandTest extends TestCase
         $this->app->instance(RlsManager::class, $rls);
 
         $this->artisan('tenancy:rls')
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Removed an unsafe permissive policy.',
             )
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Preserved an application restrictive policy.',
             )
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'PostgreSQL tenant row-level security is configured.',
             )
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'connection pooler in session-pooling mode',
             )
             ->assertSuccessful();

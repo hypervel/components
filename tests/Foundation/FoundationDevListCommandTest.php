@@ -8,7 +8,6 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Foundation\Console\DevListCommand;
 use Hypervel\Foundation\DevCommand;
 use Hypervel\Foundation\DevCommands;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
 use ReflectionClass;
 
@@ -17,7 +16,6 @@ use function array_map;
 use function array_merge;
 use function getenv;
 use function implode;
-use function json_decode;
 use function json_encode;
 use function putenv;
 
@@ -37,9 +35,9 @@ class FoundationDevListCommandTest extends TestCase
         DevCommands::register('php artisan serve', 'server');
 
         $this->artisan('dev:list')
-            ->expectsOutputToContain('greeter')
-            ->expectsOutputToContain('server')
-            ->expectsOutputToContain('Showing [2] dev commands')
+            ->assertOutputContains('greeter')
+            ->assertOutputContains('server')
+            ->assertOutputContains('Showing [2] dev commands')
             ->assertSuccessful();
     }
 
@@ -48,7 +46,7 @@ class FoundationDevListCommandTest extends TestCase
         DevCommands::register('echo hello', 'greeter');
 
         $this->artisan('dev:list')
-            ->expectsOutputToContain('Showing [1] dev command ')
+            ->assertOutputContains('Showing [1] dev command ')
             ->assertSuccessful();
     }
 
@@ -61,8 +59,8 @@ class FoundationDevListCommandTest extends TestCase
             DevCommands::register('php artisan queue:listen --tries=1', 'queue');
 
             $this->artisan('dev:list')
-                ->expectsOutputToContain('php artisan queue:listen --tries=1')
-                ->doesntExpectOutputToContain(__CLASS__)
+                ->assertOutputContains('php artisan queue:listen --tries=1')
+                ->assertOutputMissing(__CLASS__)
                 ->assertSuccessful();
         } finally {
             $columns === false ? putenv('COLUMNS') : putenv("COLUMNS={$columns}");
@@ -77,7 +75,7 @@ class FoundationDevListCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->artisan('dev:list', ['--json' => true])
-            ->expectsOutput(json_encode(array_map(fn (array $command): array => array_merge($command, [
+            ->assertLine(json_encode(array_map(fn (array $command): array => array_merge($command, [
                 'source' => $this->formatSource($command['source']),
             ]), DevCommands::commands()), JSON_THROW_ON_ERROR))
             ->assertSuccessful();
@@ -120,7 +118,7 @@ class FoundationDevListCommandTest extends TestCase
     public function testEmptyStateWithNoCommands(): void
     {
         $this->artisan('dev:list')
-            ->expectsOutputToContain("doesn't have any dev processes")
+            ->assertOutputContains("doesn't have any dev processes")
             ->assertSuccessful();
     }
 
@@ -129,7 +127,7 @@ class FoundationDevListCommandTest extends TestCase
         DevCommands::register('echo hello', 'greeter');
 
         $this->artisan('dev:list', ['--filter' => 'nonexistent'])
-            ->expectsOutputToContain("doesn't have any dev processes matching the given criteria")
+            ->assertOutputContains("doesn't have any dev processes matching the given criteria")
             ->assertFailed();
     }
 
@@ -245,9 +243,7 @@ class FoundationDevListCommandTest extends TestCase
     {
         $options['--json'] = true;
 
-        Artisan::call('dev:list', $options);
-
-        return json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        return $this->artisan('dev:list', $options)->assertSuccessful()->json();
     }
 
     protected function formatSource(array $source): string

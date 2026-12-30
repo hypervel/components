@@ -5,14 +5,78 @@ declare(strict_types=1);
 namespace Hypervel\Testing;
 
 use ArrayAccess;
+use Closure;
+use Hypervel\Database\Eloquent\Collection as EloquentCollection;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Support\Arr;
 use Hypervel\Testing\Constraints\ArraySubset;
 use PHPUnit\Framework\Assert as PHPUnit;
+use stdClass;
+
+use function is_array;
+use function is_int;
+use function is_object;
+use function is_string;
 
 /**
  * @internal this class is not meant to be used or overwritten outside the framework itself
  */
 abstract class Assert extends PHPUnit
 {
+    /**
+     * @param array<array-key, mixed> $data
+     * @param array<array-key, mixed>|string $key
+     */
+    public static function assertViewBindings(array $data, array|string $key, mixed $value, bool $compare): void
+    {
+        if (is_array($key)) {
+            foreach ($key as $name => $expected) {
+                if (is_int($name)) {
+                    if (! is_string($expected)) {
+                        self::fail('List view keys as strings or use key => value for comparisons.');
+                    }
+
+                    self::assertViewBindings($data, $expected, $value, $compare);
+                } else {
+                    self::assertViewBindings($data, $name, $expected, true);
+                }
+            }
+
+            return;
+        }
+
+        $actual = Arr::get($data, $key, $missing = new stdClass);
+        self::assertNotSame($missing, $actual, "Failed asserting that the data contains the key [{$key}].");
+
+        if (! $compare) {
+            return;
+        }
+
+        if ($value instanceof Closure) {
+            self::assertTrue($value($actual), "View data at [{$key}] failed the given predicate.");
+        } elseif ($value instanceof Model) {
+            self::assertTrue(
+                $actual instanceof Model && ($value === $actual || $value->is($actual)),
+                "Failed asserting that the model at [{$key}] matches the given model."
+            );
+        } elseif ($value instanceof EloquentCollection) {
+            self::assertInstanceOf(EloquentCollection::class, $actual);
+            self::assertSameSize($value, $actual);
+
+            foreach ($value as $index => $item) {
+                $actualItem = $actual->get($index);
+                self::assertTrue(
+                    $actualItem instanceof Model && ($item === $actualItem || $item->is($actualItem)),
+                    "Failed asserting that the collection at [{$key}.{$index}] matches the given collection."
+                );
+            }
+        } elseif (is_array($value) || is_object($value)) {
+            self::assertEquals($value, $actual, "Unexpected view data at [{$key}].");
+        } else {
+            self::assertSame($value, $actual, "Unexpected view data at [{$key}].");
+        }
+    }
+
     /**
      * Assert that an array has a specified subset.
      *

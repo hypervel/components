@@ -94,7 +94,7 @@ class QueuePauseCommandTest extends TestCase
         Queue::pause('emails', $connection);
 
         $this->artisan($command, $arguments)
-            ->expectsOutputToContain('A queue name is required unless the --all option is used.')
+            ->assertOutputContains('A queue name is required unless the --all option is used.')
             ->assertFailed();
 
         $this->assertTrue(Queue::isPaused('emails', $connection));
@@ -122,7 +122,7 @@ class QueuePauseCommandTest extends TestCase
         Worker::$pausable = false;
 
         $this->artisan('queue:pause --all')
-            ->expectsOutputToContain('Queue pausing is currently disabled.')
+            ->assertOutputContains('Queue pausing is currently disabled.')
             ->assertFailed();
 
         $this->assertFalse(Queue::isPaused('default', 'redis'));

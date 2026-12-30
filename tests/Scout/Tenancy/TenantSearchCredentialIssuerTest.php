@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Tenancy\TenantSearchCredentialIssuerTest;
 
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use DateTimeInterface;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
-use Hypervel\Scout\Engines\TurbopufferEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
@@ -22,7 +19,6 @@ use Hypervel\Scout\Integrations\Tenancy\TenantSearchCredentialIssuer;
 use Hypervel\Scout\ScopedSearchKey;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Enums\TenantStatus;
@@ -30,6 +26,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
+use Hypervel\Tests\Scout\Fixtures\PartitionedPurgeEngine;
 use Hypervel\Tests\Scout\Fixtures\PartitionedScopedKeyEngine;
 use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
@@ -39,10 +36,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
+use function array_keys;
 use function base64_decode;
 use function explode;
 use function json_decode;
-use function parse_str;
 use function str_repeat;
 use function strlen;
 use function strpos;
@@ -85,47 +82,6 @@ class TenantSearchCredentialIssuerTest extends TestCase
     }
 
     #[Group('tenancy-security-invariant-search-tenant-filter')]
-    public function testIssuesAlgoliaSecuredSearchKey(): void
-    {
-        $engine = new AlgoliaEngine(
-            Double::for(SearchClient::class)->strict(),
-            config: [
-                'id' => 'app-id',
-                'secret' => 'write-admin-key',
-                'search_key' => self::PARENT_KEY,
-            ],
-        );
-        $this->configureIssuer($engine);
-        $credentials = $this->issuer()->issue();
-        $decoded = base64_decode($credentials->credential, true);
-        $this->assertIsString($decoded);
-        parse_str(substr($decoded, 64), $claims);
-
-        $this->assertInstanceOf(ScopedSearchKey::class, $credentials);
-        $this->assertSame('algolia', $credentials->driver);
-        $this->assertSame(
-            ScoutConfiguration::TENANT_FIELD . ":'" . self::TENANT_KEY . "'",
-            $claims['filters'],
-        );
-        $this->assertSame(
-            'hypervel_search_credentials,hypervel_tenant_search_credential_models',
-            $claims['restrictIndices'],
-        );
-        $this->assertSame((string) self::EXPIRES_AT, $claims['validUntil']);
-        $this->assertSame(['application_id' => 'app-id'], $credentials->configuration);
-        $this->assertSame($credentials->toArray(), [
-            'driver' => 'algolia',
-            'credential' => $credentials->credential,
-            'expires_at' => self::EXPIRES_AT,
-            'indexes' => [
-                'hypervel_search_credentials',
-                'hypervel_tenant_search_credential_models',
-            ],
-            'configuration' => ['application_id' => 'app-id'],
-        ]);
-    }
-
-    #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testIssuesMeilisearchTenantToken(): void
     {
         $client = new MeilisearchClient('http://127.0.0.1:7700', 'write-admin-key');
@@ -150,10 +106,14 @@ class TenantSearchCredentialIssuerTest extends TestCase
         ], $payload['searchRules']);
         $this->assertSame(self::EXPIRES_AT, $payload['exp']);
         $this->assertSame('meilisearch', $credentials->driver);
-        $this->assertSame(
-            ['host' => 'http://127.0.0.1:7700'],
-            $credentials->configuration,
-        );
+        $this->assertInstanceOf(ScopedSearchKey::class, $credentials);
+        $this->assertSame([
+            'driver' => 'meilisearch',
+            'credential' => $credentials->credential,
+            'expires_at' => self::EXPIRES_AT,
+            'indexes' => array_keys($payload['searchRules']),
+            'configuration' => ['host' => 'http://127.0.0.1:7700'],
+        ], $credentials->toArray());
     }
 
     #[Group('tenancy-security-invariant-search-tenant-filter')]
@@ -248,11 +208,9 @@ class TenantSearchCredentialIssuerTest extends TestCase
         ], $credentials->indexes);
     }
 
-    public function testRejectsTurbopufferCredentialIssuance(): void
+    public function testRejectsEngineWithoutCredentialSupport(): void
     {
-        $this->configureIssuer(
-            new TurbopufferEngine(Double::for(TurbopufferClient::class)->strict()),
-        );
+        $this->configureIssuer(Double::for(PartitionedPurgeEngine::class)->strict());
 
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(IssuesScopedSearchKeys::class);
@@ -263,7 +221,7 @@ class TenantSearchCredentialIssuerTest extends TestCase
     public function testRequiresTenantContext(): void
     {
         $this->configureIssuer(
-            new AlgoliaEngine(Double::for(SearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]),
+            new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]),
         );
         $this->app->make(TenancyManager::class)->forgetTenant();
 
@@ -275,7 +233,7 @@ class TenantSearchCredentialIssuerTest extends TestCase
     public function testRejectsLandlordAndIneligibleTenants(): void
     {
         $this->configureIssuer(
-            new AlgoliaEngine(Double::for(SearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]),
+            new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]),
         );
 
         foreach ([
@@ -295,7 +253,7 @@ class TenantSearchCredentialIssuerTest extends TestCase
 
     public function testRejectsEmptyCredentialExposure(): void
     {
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]);
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict(), config: ['search_key' => self::PARENT_KEY]);
         $this->configureIssuer($engine);
         config()->set('scout.tenancy.credentials.models', []);
 
@@ -308,14 +266,14 @@ class TenantSearchCredentialIssuerTest extends TestCase
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testRejectsParentKeyEqualToConfiguredWriteKey(): void
     {
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict(), config: [
-            'secret' => self::PARENT_KEY,
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict(), config: [
+            'key' => self::PARENT_KEY,
             'search_key' => self::PARENT_KEY,
         ]);
         $this->configureIssuer($engine);
 
         $this->expectException(ScoutException::class);
-        $this->expectExceptionMessage('[scout.algolia.search_key] must be a search-only parent key and must differ from [scout.algolia.secret].');
+        $this->expectExceptionMessage('[scout.meilisearch.search_key] must be a search-only parent key and must differ from [scout.meilisearch.key].');
 
         $this->issuer()->issue();
     }
@@ -327,7 +285,6 @@ class TenantSearchCredentialIssuerTest extends TestCase
         mixed $parentKey,
     ): void {
         $engine = match ($driver) {
-            'algolia' => new AlgoliaEngine(Double::for(SearchClient::class)->strict(), config: ['search_key' => $parentKey]),
             'meilisearch' => new MeilisearchEngine(
                 Double::for(MeilisearchClient::class)->strict(),
                 config: ['search_key' => $parentKey],
@@ -352,8 +309,6 @@ class TenantSearchCredentialIssuerTest extends TestCase
     public static function credentialDriversAndMissingValues(): array
     {
         return [
-            ['algolia', null],
-            ['algolia', ''],
             ['meilisearch', null],
             ['meilisearch', ''],
             ['typesense', null],

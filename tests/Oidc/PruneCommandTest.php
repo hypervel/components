@@ -26,7 +26,7 @@ class PruneCommandTest extends FeatureTestCase
         Bus::fake();
         DB::enableQueryLog();
 
-        $this->artisan('oidc:prune')->expectsOutputToContain('Pruned 101')->assertSuccessful();
+        $this->artisan('oidc:prune')->assertOutputContains('Pruned 101')->assertSuccessful();
         $this->assertLessThan(10, count(DB::getQueryLog()));
         DB::disableQueryLog();
         Bus::assertDispatchedTimes(SendBackChannelLogout::class, 101);

@@ -1265,7 +1265,7 @@ class PrecognitionTest extends TestCase
         $response = $this->get('test-route', ['Precognition' => 'true']);
         $response->assertNoContent();
         $response->assertHeader('Precognition', 'true');
-        $response->assertHeaderMissing('Precognition-Success', 'true');
+        $response->assertHeaderMissing('Precognition-Success');
     }
 
     public function testDispatcherBindingsAreUnchangedAfterPrecognitiveRequest(): void

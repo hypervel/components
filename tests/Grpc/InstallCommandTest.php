@@ -70,8 +70,8 @@ class InstallCommandTest extends TestCase
         $environment = $files->isFile($environmentPath) ? $files->get($environmentPath) : null;
 
         $this->artisan('grpc:install')
-            ->expectsOutputToContain('gRPC resources installed successfully.')
-            ->expectsOutputToContain('Set GRPC_SERVER_ENABLED=true')
+            ->assertOutputContains('gRPC resources installed successfully.')
+            ->assertOutputContains('Set GRPC_SERVER_ENABLED=true')
             ->assertSuccessful();
 
         $this->assertSame($files->get($this->sourceConfig()), $files->get(config_path('grpc.php')));
@@ -119,7 +119,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, FailingGrpcInstallCommand::class);
 
         $this->artisan('grpc:install')
-            ->expectsOutputToContain('Unable to install the gRPC resources.')
+            ->assertOutputContains('Unable to install the gRPC resources.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 

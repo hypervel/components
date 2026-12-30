@@ -52,7 +52,7 @@ class StartSsrTest extends TestCase
         config()->set('inertia.ssr.enabled', false);
 
         $this->artisan('inertia:start-ssr')
-            ->expectsOutput('Inertia SSR is not enabled. Enable it via the `inertia.ssr.enabled` config option.')
+            ->assertLine('Inertia SSR is not enabled. Enable it via the `inertia.ssr.enabled` config option.')
             ->assertExitCode(1);
     }
 
@@ -61,7 +61,7 @@ class StartSsrTest extends TestCase
         config()->set('inertia.ssr.bundle', '/nonexistent/path/ssr.mjs');
 
         $this->artisan('inertia:start-ssr')
-            ->expectsOutput('Inertia SSR bundle not found at the configured path: "/nonexistent/path/ssr.mjs"')
+            ->assertLine('Inertia SSR bundle not found at the configured path: "/nonexistent/path/ssr.mjs"')
             ->assertExitCode(1);
     }
 
@@ -70,7 +70,7 @@ class StartSsrTest extends TestCase
         config()->set('inertia.ssr.bundle', null);
 
         $this->artisan('inertia:start-ssr')
-            ->expectsOutput('Inertia SSR bundle not found. Set the correct Inertia SSR bundle path in your `inertia.ssr.bundle` config.')
+            ->assertLine('Inertia SSR bundle not found. Set the correct Inertia SSR bundle path in your `inertia.ssr.bundle` config.')
             ->assertExitCode(1);
     }
 
@@ -142,7 +142,7 @@ class StartSsrTest extends TestCase
         config()->set('inertia.ssr.runtime', 'nonexistent-runtime-binary');
 
         $this->artisan('inertia:start-ssr')
-            ->expectsOutput('SSR runtime "nonexistent-runtime-binary" could not be found.')
+            ->assertLine('SSR runtime "nonexistent-runtime-binary" could not be found.')
             ->assertExitCode(1);
     }
 
@@ -207,7 +207,7 @@ class StartSsrTest extends TestCase
 
         try {
             try {
-                $this->artisan('inertia:start-ssr', ['--no-stop-before-start' => true])->run();
+                (void) $this->artisan('inertia:start-ssr', ['--no-stop-before-start' => true]);
                 $this->fail('The reporting failure was not propagated.');
             } catch (RuntimeException $exception) {
                 $this->assertSame($failure, $exception);

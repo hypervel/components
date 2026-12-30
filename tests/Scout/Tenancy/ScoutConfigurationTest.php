@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Tenancy\ScoutConfigurationTest;
 
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
@@ -15,28 +14,25 @@ use Hypervel\Scout\Contracts\DeletesByFilter;
 use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
 use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
-use Hypervel\Scout\Engines\TurbopufferEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
 use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tests\Scout\Fixtures\PartitionedEngine;
+use Hypervel\Tests\Scout\Fixtures\PartitionedPurgeEngine;
 use Hypervel\Tests\Scout\Fixtures\PartitionedSettingsEngine;
 use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use Meilisearch\Client as MeilisearchClient;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
@@ -75,7 +71,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testAcceptsTraitOnlyModelDeclarations(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
             ScoutConfigurationModel::class => [],
@@ -168,7 +164,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testInfersEveryEffectiveModelIndex(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationDistinctReadModel::$engine = $engine;
         config()->set('scout.prefix', 'app_');
         config()->set('scout.tenancy.models', [
@@ -215,13 +211,9 @@ class ScoutConfigurationTest extends TestCase
         $this->app->make(ScoutConfiguration::class)->validate();
     }
 
-    #[DataProvider('algoliaAndMeilisearchDrivers')]
-    public function testRequiresDistinctExternalReadIndexToIncludeScoutPrefix(
-        string $driver,
-    ): void {
-        ScoutConfigurationDistinctReadModel::$engine = $this->externalEngine(
-            $driver,
-        );
+    public function testRequiresDistinctExternalReadIndexToIncludeScoutPrefix(): void
+    {
+        ScoutConfigurationDistinctReadModel::$engine = $this->meilisearchEngine();
         config()->set('scout.prefix', 'tenant_');
         config()->set('scout.tenancy.models', [
             ScoutConfigurationDistinctReadModel::class => [],
@@ -235,7 +227,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testAcceptsUnprefixedDistinctReadIndexForTypesense(): void
     {
-        $engine = $this->externalEngine('typesense');
+        $engine = new TypesenseEngine(Double::for(TypesenseClient::class)->strict(), 250);
         ScoutConfigurationDistinctReadModel::$engine = $engine;
         config()->set('scout.prefix', 'tenant_');
         config()->set('scout.tenancy.models', [
@@ -248,11 +240,9 @@ class ScoutConfigurationTest extends TestCase
         $this->assertSame(['app_write', 'app_read'], $entry['indexes']);
     }
 
-    #[DataProvider('algoliaAndMeilisearchDrivers')]
-    public function testAcceptsEqualUnprefixedExternalReadAndWriteIndex(
-        string $driver,
-    ): void {
-        $engine = $this->externalEngine($driver);
+    public function testAcceptsEqualUnprefixedExternalReadAndWriteIndex(): void
+    {
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationEqualUnprefixedModel::$engine = $engine;
         config()->set('scout.prefix', 'tenant_');
         config()->set('scout.tenancy.models', [
@@ -266,20 +256,9 @@ class ScoutConfigurationTest extends TestCase
         $this->assertSame('unprefixed_shared_index', $entry['write']);
     }
 
-    /**
-     * Return drivers whose settings command prefixes raw index keys.
-     */
-    public static function algoliaAndMeilisearchDrivers(): array
-    {
-        return [
-            ['algolia'],
-            ['meilisearch'],
-        ];
-    }
-
     public function testRejectsDuplicateEffectiveIndexOwnersOnSameExternalEngine(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationModel::$engine = $engine;
         ScoutConfigurationOtherModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
@@ -299,8 +278,8 @@ class ScoutConfigurationTest extends TestCase
 
     public function testAllowsSameEffectiveIndexNameAcrossIndependentExternalEngines(): void
     {
-        $firstEngine = $this->algoliaEngine();
-        $secondEngine = $this->algoliaEngine();
+        $firstEngine = $this->meilisearchEngine();
+        $secondEngine = $this->meilisearchEngine();
         ScoutConfigurationModel::$engine = $firstEngine;
         ScoutConfigurationOtherModel::$engine = $secondEngine;
         config()->set('scout.tenancy.models', [
@@ -339,11 +318,9 @@ class ScoutConfigurationTest extends TestCase
         $this->app->make(ScoutConfiguration::class)->validate();
     }
 
-    public function testTurbopufferSupportsSearchAndPurgeButRejectsCredentials(): void
+    public function testPartitionedEngineCanSupportPurgeWithoutCredentials(): void
     {
-        ScoutConfigurationModel::$engine = new TurbopufferEngine(
-            Double::for(TurbopufferClient::class)->strict(),
-        );
+        ScoutConfigurationModel::$engine = Double::for(PartitionedPurgeEngine::class)->strict();
         config()->set('scout.tenancy.models', [
             ScoutConfigurationModel::class => [],
         ]);
@@ -393,7 +370,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testRejectsUndeclaredCredentialModels(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationModel::$engine = $engine;
         ScoutConfigurationOtherModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
@@ -411,7 +388,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testRejectsUndeclaredCredentialModelSharingDeclaredIndex(): void
     {
-        ScoutConfigurationModel::$engine = $this->algoliaEngine();
+        ScoutConfigurationModel::$engine = $this->meilisearchEngine();
         config()->set('scout.tenancy.models', [
             ScoutConfigurationModel::class => [],
         ]);
@@ -443,8 +420,8 @@ class ScoutConfigurationTest extends TestCase
 
     public function testRejectsDistinctCredentialEngineInstancesEvenWithinSameClass(): void
     {
-        ScoutConfigurationModel::$engine = $this->algoliaEngine();
-        ScoutConfigurationOtherModel::$engine = $this->algoliaEngine();
+        ScoutConfigurationModel::$engine = $this->meilisearchEngine();
+        ScoutConfigurationOtherModel::$engine = $this->meilisearchEngine();
         config()->set('scout.tenancy.models', [
             ScoutConfigurationModel::class => [],
             ScoutConfigurationOtherModel::class => [],
@@ -462,7 +439,7 @@ class ScoutConfigurationTest extends TestCase
 
     public function testAcceptsSharedCredentialEngineInstanceAcrossModels(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutConfigurationModel::$engine = $engine;
         ScoutConfigurationOtherModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
@@ -484,10 +461,8 @@ class ScoutConfigurationTest extends TestCase
 
     public function testRejectsMixedCredentialEngineFamilies(): void
     {
-        ScoutConfigurationModel::$engine = $this->algoliaEngine();
-        ScoutConfigurationOtherModel::$engine = new MeilisearchEngine(
-            Double::for(MeilisearchClient::class)->strict(),
-        );
+        ScoutConfigurationModel::$engine = $this->meilisearchEngine();
+        ScoutConfigurationOtherModel::$engine = new TypesenseEngine(Double::for(TypesenseClient::class)->strict(), 250);
         config()->set('scout.tenancy.models', [
             ScoutConfigurationModel::class => [],
             ScoutConfigurationOtherModel::class => [],
@@ -557,7 +532,7 @@ class ScoutConfigurationTest extends TestCase
             $disabledModuleFile,
         ];
 
-        $sharedEngine = $this->algoliaEngine();
+        $sharedEngine = $this->meilisearchEngine();
 
         try {
             file_put_contents($appModelFile, <<<'PHP'
@@ -714,29 +689,9 @@ PHP);
         }
     }
 
-    /**
-     * Create an Algolia engine without external I/O.
-     */
-    protected function algoliaEngine(): AlgoliaEngine
+    protected function meilisearchEngine(): MeilisearchEngine
     {
-        return new AlgoliaEngine(Double::for(SearchClient::class)->strict());
-    }
-
-    /**
-     * Create a supported external engine without external I/O.
-     */
-    protected function externalEngine(string $driver): Engine
-    {
-        return match ($driver) {
-            'algolia' => $this->algoliaEngine(),
-            'meilisearch' => new MeilisearchEngine(
-                Double::for(MeilisearchClient::class)->strict(),
-            ),
-            'typesense' => new TypesenseEngine(
-                Double::for(TypesenseClient::class)->strict(),
-                250,
-            ),
-        };
+        return new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
     }
 }
 

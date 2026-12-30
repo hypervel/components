@@ -128,7 +128,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Migration connection name cannot be empty.');
 
-        $this->artisan('migrate:refresh', ['--database' => ''])->run();
+        (void) $this->artisan('migrate:refresh', ['--database' => '']);
     }
 
     public function testMigrationsDefaultConnectionCanBeChanged(): void

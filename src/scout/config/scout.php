@@ -12,8 +12,7 @@ return [
     | using Scout. This connection is used when syncing all models to the
     | search service. You should adjust this based on your needs.
     |
-    | Supported: "algolia", "meilisearch", "typesense", "turbopuffer",
-    |            "database", "collection", "null"
+    | Supported: "meilisearch", "typesense", "database", "collection", "null"
     |
     */
 
@@ -129,49 +128,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Identify User
-    |--------------------------------------------------------------------------
-    |
-    | This option allows you to control whether to notify the search engine
-    | of the user performing the search. This is sometimes useful if the
-    | engine supports any analytics based on this application's users.
-    |
-    | Supported engines: "algolia"
-    |
-    */
-
-    'identify' => (bool) env('SCOUT_IDENTIFY', false),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Algolia Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Here you may configure your Algolia settings. Algolia is a cloud hosted
-    | search engine which works great with Scout out of the box. Just plug
-    | in your application ID and admin API key to get started searching.
-    | Set timeouts in whole seconds. Null keeps the Algolia SDK defaults.
-    |
-    */
-
-    'algolia' => [
-        'id' => env('ALGOLIA_APP_ID', ''),
-        'secret' => env('ALGOLIA_SECRET', ''),
-        'search_key' => env('ALGOLIA_SEARCH_KEY'),
-        'connect_timeout' => null,
-        'read_timeout' => null,
-        'write_timeout' => null,
-        'index-settings' => [
-            // Per-index settings can be defined here:
-            // 'users' => [
-            //     'searchableAttributes' => ['id', 'name', 'email'],
-            //     'attributesForFaceting' => ['filterOnly(email)'],
-            // ],
-        ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Meilisearch Configuration
     |--------------------------------------------------------------------------
     |
@@ -193,8 +149,7 @@ return [
         'connect_timeout' => null,
         'timeout' => null,
 
-        // HTTP retries on connection errors and 5xx/429 responses, with exponential
-        // backoff starting at initial_retry_delay_ms. Set retries to 0 to disable.
+        // Retry transient read failures with exponential backoff. Set retries to 0 to disable.
         'retries' => (int) env('MEILISEARCH_RETRIES', 3),
         'initial_retry_delay_ms' => (int) env('MEILISEARCH_INITIAL_RETRY_DELAY_MS', 100),
 
@@ -282,46 +237,6 @@ return [
         'import_action' => env('TYPESENSE_IMPORT_ACTION', 'upsert'),
         'timeout' => null,
         'search_key' => env('TYPESENSE_SEARCH_KEY'),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Turbopuffer Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Here you may configure your Turbopuffer connection and the schema and
-    | searchable attributes defined by each of your application's models.
-    | Turbopuffer is a scalable engine with full-text and vector search.
-    | Timeouts are measured in seconds. Omitted region, timeout, and retry
-    | members use the values shown below.
-    |
-    */
-
-    'turbopuffer' => [
-        'api_key' => env('TURBOPUFFER_API_KEY'),
-        'region' => env('TURBOPUFFER_REGION', 'gcp-us-central1'),
-        'base_url' => env('TURBOPUFFER_BASE_URL'),
-        'timeout' => (int) env('TURBOPUFFER_TIMEOUT', 60),
-        'connect_timeout' => (int) env('TURBOPUFFER_CONNECT_TIMEOUT', 5),
-        'retries' => (int) env('TURBOPUFFER_RETRIES', 3),
-        'model-settings' => [
-            // Per-model settings can be defined here:
-            // App\Models\User::class => [
-            //     'searchable-attributes' => [
-            //         'name' => 2,
-            //         'email' => 1,
-            //     ],
-            //     'embedding' => [
-            //         'attribute' => 'embedding',
-            //         'dimensions' => 1536,
-            //     ],
-            //     'schema' => [
-            //         'name' => ['type' => 'string', 'full_text_search' => true],
-            //         'email' => ['type' => 'string', 'full_text_search' => true],
-            //         'embedding' => ['type' => '[1536]f32', 'ann' => true],
-            //     ],
-            // ],
-        ],
     ],
 
     /*

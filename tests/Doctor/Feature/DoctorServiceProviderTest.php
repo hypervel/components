@@ -56,6 +56,7 @@ use Hypervel\Doctor\Results\Status;
 use Hypervel\Prompts\Elements\Element;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Facades\File;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixesSharedStateDiagnostic;
@@ -806,16 +807,16 @@ class DoctorServiceProviderTest extends TestCase
     public function testRejectsFixesWithJsonOutput(): void
     {
         $this->artisan('doctor --only=ApplicationKeyIsSet --fix --format=json')
-            ->expectsOutputToContain('The --fix option may only be used with the cli or agent output formats.')
-            ->doesntExpectOutputToContain('"diagnostics"')
+            ->assertOutputContains('The --fix option may only be used with the cli or agent output formats.')
+            ->assertOutputMissing('"diagnostics"')
             ->assertExitCode(1);
     }
 
     public function testRejectsFixesWithGithubOutput(): void
     {
         $this->artisan('doctor --only=ApplicationKeyIsSet --fix --format=github')
-            ->expectsOutputToContain('The --fix option may only be used with the cli or agent output formats.')
-            ->doesntExpectOutputToContain('::')
+            ->assertOutputContains('The --fix option may only be used with the cli or agent output formats.')
+            ->assertOutputMissing('::')
             ->assertExitCode(1);
     }
 
@@ -997,14 +998,16 @@ class DoctorServiceProviderTest extends TestCase
     {
         Doctor::diagnostic(OptionFixableDiagnostic::class);
 
-        $this->artisan('doctor --only=OptionFixableDiagnostic')
-            ->expectsChoice('Which option should fix the diagnostic?', 'a', [
+        $input = (new ConsoleInput)
+            ->choice('Which option should fix the diagnostic?', 'a', [
                 'a' => 'Option A',
                 'b' => 'Option B',
                 '__skip__' => 'Skip — leave unfixed',
-            ])
-            ->expectsOutputToContain('The option diagnostic was fixed with [a].')
-            ->expectsOutputToContain('All diagnostics passed or were fixed.')
+            ]);
+
+        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
+            ->assertOutputContains('The option diagnostic was fixed with [a].')
+            ->assertOutputContains('All diagnostics passed or were fixed.')
             ->assertExitCode(0);
 
         $this->assertSame('a', config('doctor-testing.option-fixed'));
@@ -1014,13 +1017,15 @@ class DoctorServiceProviderTest extends TestCase
     {
         Doctor::diagnostic(OptionFixableDiagnostic::class);
 
-        $this->artisan('doctor --only=OptionFixableDiagnostic')
-            ->expectsChoice('Which option should fix the diagnostic?', '__skip__', [
+        $input = (new ConsoleInput)
+            ->choice('Which option should fix the diagnostic?', '__skip__', [
                 'a' => 'Option A',
                 'b' => 'Option B',
                 '__skip__' => 'Skip — leave unfixed',
-            ])
-            ->expectsOutputToContain('The option diagnostic failed.')
+            ]);
+
+        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
+            ->assertOutputContains('The option diagnostic failed.')
             ->assertExitCode(1);
 
         $this->assertNull(config('doctor-testing.option-fixed'));
@@ -1031,12 +1036,14 @@ class DoctorServiceProviderTest extends TestCase
         Doctor::diagnostic(OptionFixableDiagnostic::class);
         config(['doctor-testing.options' => [42 => 'Selected option', 99 => 'Other option']]);
 
-        $this->artisan('doctor --only=OptionFixableDiagnostic')
-            ->expectsChoice('Which option should fix the diagnostic?', '42', [
+        $input = (new ConsoleInput)
+            ->choice('Which option should fix the diagnostic?', '42', [
                 42 => 'Selected option',
                 99 => 'Other option',
                 '__skip__' => 'Skip — leave unfixed',
-            ])
+            ]);
+
+        $this->artisan('doctor --only=OptionFixableDiagnostic', input: $input)
             ->assertSuccessful();
 
         $this->assertSame('42', config('doctor-testing.option-fixed'));
@@ -1061,13 +1068,15 @@ class DoctorServiceProviderTest extends TestCase
             ],
         ]]);
 
-        $this->artisan('doctor --only=CacheStoreIsReachable')
-            ->expectsChoice('Which cache store should the application use?', '__skip__', [
+        $input = (new ConsoleInput)
+            ->choice('Which cache store should the application use?', '__skip__', [
                 'file' => 'File',
                 '__skip__' => 'Keep Redis (repair it manually)',
-            ])
-            ->expectsOutputToContain('Check CACHE_STORE')
-            ->expectsOutputToContain('Doctor found failing diagnostics.')
+            ]);
+
+        $this->artisan('doctor --only=CacheStoreIsReachable', input: $input)
+            ->assertOutputContains('Check CACHE_STORE')
+            ->assertOutputContains('Doctor found failing diagnostics.')
             ->assertExitCode(1);
 
         $this->assertSame('redis', config('cache.default'));
@@ -1191,8 +1200,8 @@ class DoctorServiceProviderTest extends TestCase
         Doctor::diagnostic(LinkedDiagnostic::class);
 
         $this->artisan('doctor --only=LinkedDiagnostic --fail-on=broken')
-            ->expectsOutputToContain('The --fail-on option must be one of: fail, warn, never.')
-            ->doesntExpectOutputToContain('The linked diagnostic warned.')
+            ->assertOutputContains('The --fail-on option must be one of: fail, warn, never.')
+            ->assertOutputMissing('The linked diagnostic warned.')
             ->assertExitCode(1);
     }
 

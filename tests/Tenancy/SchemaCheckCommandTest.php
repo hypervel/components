@@ -48,7 +48,7 @@ class SchemaCheckCommandTest extends TestCase
     public function testChecksSchemaQueueAndConfiguredExportStorage(): void
     {
         $this->artisan('tenancy:schema:check')
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'The tenancy schema and data-operation configuration are valid.',
             )
             ->assertSuccessful();
@@ -63,7 +63,7 @@ class SchemaCheckCommandTest extends TestCase
         config()->set('tenancy.export.disk', 'local');
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage(TenantImportFinalizer::class);
-        $this->artisan('tenancy:schema:check')->run();
+        (void) $this->artisan('tenancy:schema:check');
     }
 
     /**
@@ -83,7 +83,7 @@ class SchemaCheckCommandTest extends TestCase
             config()->set('tenancy.export.disk', 'local');
 
             try {
-                $this->artisan('tenancy:schema:check')->run();
+                (void) $this->artisan('tenancy:schema:check');
                 $this->fail('Expected archive portability validation to fail when export storage is configured.');
             } catch (MisconfigurationException $exception) {
                 $this->assertStringContainsString(
@@ -123,7 +123,7 @@ class SchemaCheckCommandTest extends TestCase
         $this->expectException($exception);
         $this->expectExceptionMessage($message);
 
-        $this->artisan('tenancy:schema:check')->run();
+        (void) $this->artisan('tenancy:schema:check');
     }
 
     /**

@@ -20,7 +20,7 @@ class ForgetFailedCommandTest extends TestCase
         $this->app->instance(FailedJobProviderInterface::class, Double::for(FailedJobProviderInterface::class)->strict());
 
         $this->artisan('horizon:forget')
-            ->expectsOutputToContain('No failed job ID provided.')
+            ->assertOutputContains('No failed job ID provided.')
             ->assertExitCode(1);
     }
 
@@ -34,7 +34,7 @@ class ForgetFailedCommandTest extends TestCase
         $this->app->instance(FailedJobProviderInterface::class, $failer);
 
         $this->artisan('horizon:forget', ['id' => '0'])
-            ->expectsOutputToContain('Failed job deleted successfully!')
+            ->assertOutputContains('Failed job deleted successfully!')
             ->assertExitCode(0);
     }
 }

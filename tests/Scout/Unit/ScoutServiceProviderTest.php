@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Unit;
 
-use Algolia\AlgoliaSearch\Algolia;
-use Algolia\AlgoliaSearch\Api\SearchClient as AlgoliaSearchClient;
-use Algolia\AlgoliaSearch\Http\GuzzleHttpClient;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -32,7 +29,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\RequestInterface;
 use ReflectionProperty;
 use RuntimeException;
-use stdClass;
 use Swoole\Coroutine;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Coroutine\Channel;
@@ -115,7 +111,6 @@ class ScoutServiceProviderTest extends TestCase
         ]]);
 
         $client = match ($sdk) {
-            'algolia' => (new ReflectionProperty(GuzzleHttpClient::class, 'client'))->getValue(Algolia::getHttpClient()),
             'meilisearch' => (new ClassInvoker((new ClassInvoker($this->app->make(MeilisearchClient::class)))->http))->http,
             'typesense' => $this->typesenseTransport(),
         };
@@ -145,7 +140,7 @@ class ScoutServiceProviderTest extends TestCase
      */
     public static function sdkClients(): array
     {
-        return [['algolia'], ['meilisearch'], ['typesense']];
+        return [['meilisearch'], ['typesense']];
     }
 
     /**
@@ -287,104 +282,6 @@ class ScoutServiceProviderTest extends TestCase
         );
     }
 
-    public function testAlgoliaClientIsRegistered(): void
-    {
-        // Algolia4SearchConfig throws if appId or apiKey is empty, so seed
-        // non-empty credentials before resolving.
-        $this->app->make('config')->set('scout.algolia.id', 'test-app-id');
-        $this->app->make('config')->set('scout.algolia.secret', 'test-secret');
-        $this->app->forgetInstance(AlgoliaSearchClient::class);
-
-        $client = $this->app->make(AlgoliaSearchClient::class);
-
-        $this->assertInstanceOf(AlgoliaSearchClient::class, $client);
-    }
-
-    public function testNullAlgoliaTimeoutsPreserveSdkDefaults(): void
-    {
-        $this->app->make('config')->set('scout.algolia.id', 'test-app-id');
-        $this->app->make('config')->set('scout.algolia.secret', 'test-secret');
-        $this->app->forgetInstance(AlgoliaSearchClient::class);
-
-        $client = $this->app->make(AlgoliaSearchClient::class);
-        $configuration = (new ClassInvoker($client))->config;
-
-        $this->assertSame(2, $configuration->getConnectTimeout());
-        $this->assertSame(5, $configuration->getReadTimeout());
-        $this->assertSame(30, $configuration->getWriteTimeout());
-    }
-
-    public function testAlgoliaTimeoutsOverrideSdkDefaults(): void
-    {
-        $this->app->make('config')->set([
-            'scout.algolia.id' => 'test-app-id',
-            'scout.algolia.secret' => 'test-secret',
-            'scout.algolia.connect_timeout' => 11,
-            'scout.algolia.read_timeout' => 12,
-            'scout.algolia.write_timeout' => 13,
-        ]);
-        $this->app->forgetInstance(AlgoliaSearchClient::class);
-
-        $client = $this->app->make(AlgoliaSearchClient::class);
-        $configuration = (new ClassInvoker($client))->config;
-
-        $this->assertSame(11, $configuration->getConnectTimeout());
-        $this->assertSame(12, $configuration->getReadTimeout());
-        $this->assertSame(13, $configuration->getWriteTimeout());
-    }
-
-    public function testAlgoliaSdkUsesExplicitGuzzleAfterProviderBoot(): void
-    {
-        $wrapper = Algolia::getHttpClient();
-
-        $this->assertInstanceOf(GuzzleHttpClient::class, $wrapper);
-
-        $inner = (new ClassInvoker($wrapper))->client;
-
-        $this->assertInstanceOf(GuzzleClient::class, $inner);
-        $this->assertSame(
-            [TelescopeTag::Scout, TelescopeTag::Algolia],
-            $inner->getConfig('telescope_tags'),
-        );
-    }
-
-    public function testAlgoliaClientUsesExplicitGuzzle(): void
-    {
-        // Pins the behaviour: provider boot configures the Algolia SDK to use
-        // our Guzzle-backed HTTP client before the client binding is resolved.
-        $this->app->make('config')->set('scout.algolia.id', 'test-app-id');
-        $this->app->make('config')->set('scout.algolia.secret', 'test-secret');
-        $this->app->forgetInstance(AlgoliaSearchClient::class);
-
-        $this->app->make(AlgoliaSearchClient::class);
-
-        $wrapper = Algolia::getHttpClient();
-        $this->assertInstanceOf(GuzzleHttpClient::class, $wrapper);
-
-        // GuzzleHttpClient stores the injected Guzzle in a private $client
-        // property (see vendor/algolia/algoliasearch-client-php/lib/Http/
-        // GuzzleHttpClient.php). Verify it's a real GuzzleHttp\Client.
-        $inner = (new ClassInvoker($wrapper))->client;
-        $this->assertInstanceOf(GuzzleClient::class, $inner);
-    }
-
-    public function testAlgoliaClientHasScoutTelescopeTags(): void
-    {
-        $this->app->make('config')->set('scout.algolia.id', 'test-app-id');
-        $this->app->make('config')->set('scout.algolia.secret', 'test-secret');
-        $this->app->forgetInstance(AlgoliaSearchClient::class);
-
-        $this->app->make(AlgoliaSearchClient::class);
-
-        /** @var GuzzleClient $inner */
-        $inner = (new ClassInvoker(Algolia::getHttpClient()))->client;
-
-        $this->assertSame(
-            [TelescopeTag::Scout, TelescopeTag::Algolia],
-            $inner->getConfig('telescope_tags'),
-        );
-    }
-
     public function testMeilisearchClientHasScoutTelescopeTags(): void
     {
         /** @var MeilisearchClient $client */
@@ -440,10 +337,34 @@ class ScoutServiceProviderTest extends TestCase
 
         $stack->setHandler($mock);
 
-        $result = $adapter->post('/test', new stdClass);
+        $result = $client->index('books')->rawSearch('hypervel');
 
         $this->assertSame([], $result);
         $this->assertSame(0, $mock->count(), 'both queued responses should be consumed by one retry');
+    }
+
+    #[TestWith([429])]
+    #[TestWith([503])]
+    #[TestWith([504])]
+    public function testMeilisearchClientDoesNotRepeatIndexSwaps(int $status): void
+    {
+        config(['scout.meilisearch.initial_retry_delay_ms' => 0]);
+        $client = $this->app->make(MeilisearchClient::class);
+        $http = (new ClassInvoker((new ClassInvoker($client))->http))->http;
+        $mock = new MockHandler([
+            new Response($status, ['Content-Type' => 'application/json'], '{"message":"unavailable"}'),
+            new Response(202, ['Content-Type' => 'application/json'], '{"taskUid":2}'),
+        ]);
+        $http->getConfig('handler')->setHandler($mock);
+
+        try {
+            $client->swapIndexes([['books', 'books_next']]);
+            $this->fail('The swap failure must reach the caller.');
+        } catch (ApiException $exception) {
+            $this->assertSame($status, $exception->getCode());
+        }
+
+        $this->assertSame(1, $mock->count());
     }
 
     public function testMeilisearchClientOmitsRetryMiddlewareWhenRetriesDisabled(): void
@@ -473,7 +394,7 @@ class ScoutServiceProviderTest extends TestCase
         $thrown = null;
 
         try {
-            $adapter->post('/test', new stdClass);
+            $client->index('books')->rawSearch('hypervel');
         } catch (ApiException $e) {
             $thrown = $e;
         }
@@ -517,7 +438,7 @@ class ScoutServiceProviderTest extends TestCase
         $thrown = null;
 
         try {
-            $adapter->post('/test', new stdClass);
+            $client->health();
         } catch (ApiException $exception) {
             $thrown = $exception;
         }
@@ -532,7 +453,7 @@ class ScoutServiceProviderTest extends TestCase
         }
 
         $this->assertNotNull($thrown);
-        $this->assertSame($meilisearchConfig['host'] . '/test', $requests[0]);
+        $this->assertSame($meilisearchConfig['host'] . '/health', $requests[0]);
         $this->assertSame($expectedDelays, $delays);
         $this->assertSame(1, $mock->count());
     }

@@ -138,7 +138,7 @@ class Middleware
     }
 
     /**
-     * Handle the incoming request.
+     * @param Closure(Request): Response $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -178,7 +178,7 @@ class Middleware
 
         // The client follows a location response with a full page visit, so we will
         // keep the flash data for that visit, just like we do for redirects.
-        if ($response->isRedirect() || $this->isLocationResponse($response)) {
+        if ($this->isRedirect($response) || $this->isLocationResponse($response)) {
             $this->reflash($request);
         }
 
@@ -200,7 +200,7 @@ class Middleware
             $response = $this->onEmptyResponse($request, $response);
 
             // Re-check the final response, since onEmptyResponse() may return a redirect or location response.
-            if ($response->isRedirect() || $this->isLocationResponse($response)) {
+            if ($this->isRedirect($response) || $this->isLocationResponse($response)) {
                 $this->reflash($request);
             }
         }
@@ -213,7 +213,7 @@ class Middleware
         }
 
         // Check the final response so redirects returned by onEmptyResponse() also receive fragment handling.
-        if ($response->isRedirect() && $this->redirectHasFragment($response) && ! $request->prefetch()) {
+        if ($this->isRedirect($response) && $this->redirectHasFragment($response) && ! $request->prefetch()) {
             $response = $this->onRedirectWithFragment($request, $response);
         }
 
@@ -284,13 +284,18 @@ class Middleware
         $response->setVary(implode(', ', $present ? $vary : [...$vary, Header::INERTIA]));
     }
 
+    private function isRedirect(Response $response): bool
+    {
+        // Symfony also counts 201, whose Location identifies the created resource.
+        return in_array($response->getStatusCode(), [301, 302, 303, 307, 308], true);
+    }
+
     /**
      * Determine if the redirect response contains a URL fragment.
      */
     protected function redirectHasFragment(Response $response): bool
     {
-        // @phpstan-ignore argument.type (`HeaderBag::get()` with a string default returns null only for a header set to null)
-        return str_contains($response->headers->get('Location', ''), '#');
+        return str_contains($response->headers->get('Location') ?? '', '#');
     }
 
     /**

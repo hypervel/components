@@ -13,6 +13,7 @@ use Hypervel\Process\FakeProcessResult;
 use Hypervel\Process\PendingProcess;
 use Hypervel\Support\Facades\Process;
 use Hypervel\Support\Facades\URL;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Mcp\Fixtures\ExampleServer;
 use Hypervel\Tests\Mcp\TestCase;
 use JMac\Testing\Double;
@@ -56,8 +57,8 @@ class McpInspectorCommandTest extends TestCase
         Mcp::local('weather', ExampleServer::class);
 
         $this->artisan('mcp:inspector', ['handle' => 'invalid'])
-            ->expectsOutputToContain('Starting the MCP Inspector for server [invalid].')
-            ->expectsOutputToContain('MCP Server with name [invalid] not found.')
+            ->assertOutputContains('Starting the MCP Inspector for server [invalid].')
+            ->assertOutputContains('MCP Server with name [invalid] not found.')
             ->assertExitCode(1);
     }
 
@@ -65,21 +66,21 @@ class McpInspectorCommandTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Not enough arguments (missing: "handle")');
-        $this->artisan('mcp:inspector')->run();
+        (void) $this->artisan('mcp:inspector');
     }
 
     public function testFailsWhenNoServersAreRegistered(): void
     {
         $this->artisan('mcp:inspector', ['handle' => 'demo'])
-            ->expectsOutputToContain('Starting the MCP Inspector for server [demo]')
-            ->expectsOutputToContain('No MCP servers found. Please run `php artisan make:mcp-server [name]`')
+            ->assertOutputContains('Starting the MCP Inspector for server [demo]')
+            ->assertOutputContains('No MCP servers found. Please run `php artisan make:mcp-server [name]`')
             ->assertExitCode(1);
     }
 
     public function testHandlesNonStringHandleArgument(): void
     {
         $this->artisan('mcp:inspector', ['handle' => 123])
-            ->expectsOutputToContain('Please pass a valid MCP server handle')
+            ->assertOutputContains('Please pass a valid MCP server handle')
             ->assertExitCode(1);
     }
 
@@ -96,7 +97,7 @@ class McpInspectorCommandTest extends TestCase
         $this->registrar->expects('servers')->returns(['single' => $unknownServer]);
 
         $this->artisan('mcp:inspector', ['handle' => 'demo'])
-            ->expectsOutputToContain('MCP Server with name [demo] not found')
+            ->assertOutputContains('MCP Server with name [demo] not found')
             ->assertExitCode(1);
     }
 
@@ -138,9 +139,10 @@ class McpInspectorCommandTest extends TestCase
     {
         Mcp::web('mcp/{organisation:uuid}', ExampleServer::class);
 
-        $this->artisan('mcp:inspector', ['handle' => 'demo'])
-            ->expectsQuestion('What is the value for the [organisation] route parameter?', null)
-            ->expectsOutputToContain('Every route parameter needs a value to inspect this server')
+        $input = (new ConsoleInput)->answer('What is the value for the [organisation] route parameter?', null);
+
+        $this->artisan('mcp:inspector', ['handle' => 'demo'], input: $input)
+            ->assertOutputContains('Every route parameter needs a value to inspect this server')
             ->assertExitCode(1);
     }
 
@@ -148,9 +150,10 @@ class McpInspectorCommandTest extends TestCase
     {
         Mcp::web('mcp/{organisation:uuid}', ExampleServer::class);
 
-        $this->artisan('mcp:inspector', ['handle' => 'demo'])
-            ->expectsQuestion('What is the value for the [organisation] route parameter?', '   ')
-            ->expectsOutputToContain('Every route parameter needs a value to inspect this server')
+        $input = (new ConsoleInput)->answer('What is the value for the [organisation] route parameter?', '   ');
+
+        $this->artisan('mcp:inspector', ['handle' => 'demo'], input: $input)
+            ->assertOutputContains('Every route parameter needs a value to inspect this server')
             ->assertExitCode(1);
     }
 
@@ -169,7 +172,7 @@ class McpInspectorCommandTest extends TestCase
             return Process::result();
         });
 
-        $this->artisan('mcp:inspector', ['handle' => 'demo'])->assertExitCode(0)->run();
+        $this->artisan('mcp:inspector', ['handle' => 'demo'])->assertExitCode(0);
 
         $this->assertNotNull($path);
         $this->assertFileDoesNotExist($path);
@@ -189,8 +192,8 @@ class McpInspectorCommandTest extends TestCase
         });
 
         $this->artisan('mcp:inspector', ['handle' => 'weather'])
-            ->expectsOutputToContain('NODE_EXTRA_CA_CERTS')
-            ->assertExitCode(0)->run();
+            ->assertOutputContains('NODE_EXTRA_CA_CERTS')
+            ->assertExitCode(0);
     }
 
     public function testDeletesItsConfigurationAfterProcessFailure(): void
@@ -204,8 +207,8 @@ class McpInspectorCommandTest extends TestCase
         });
 
         $this->artisan('mcp:inspector', ['handle' => 'weather'])
-            ->expectsOutputToContain('Failed to start MCP Inspector')
-            ->assertExitCode(1)->run();
+            ->assertOutputContains('Failed to start MCP Inspector')
+            ->assertExitCode(1);
 
         $this->assertNotNull($path);
         $this->assertFileDoesNotExist($path);
@@ -222,7 +225,7 @@ class McpInspectorCommandTest extends TestCase
         });
 
         try {
-            $this->artisan('mcp:inspector', ['handle' => 'weather'])->run();
+            (void) $this->artisan('mcp:inspector', ['handle' => 'weather']);
             $this->fail('The caller cancellation must propagate.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);

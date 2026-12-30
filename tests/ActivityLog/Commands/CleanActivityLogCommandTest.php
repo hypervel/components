@@ -96,10 +96,10 @@ class CleanActivityLogCommandTest extends TestCase
 
         $this->assertCount(60, Activity::all());
 
-        $exitCode = Artisan::call('activity-log:clean');
+        $result = $this->artisan('activity-log:clean');
 
-        $this->assertSame(1, $exitCode);
-        $this->assertStringContainsString('activity-log.clean_after_days', Artisan::output());
+        $this->assertSame(1, $result->exitCode());
+        $this->assertStringContainsString('activity-log.clean_after_days', $result->output());
         $this->assertCount(60, Activity::all());
     }
 
@@ -141,10 +141,10 @@ class CleanActivityLogCommandTest extends TestCase
 
         $this->assertCount(60, Activity::all());
 
-        $exitCode = Artisan::call('activity-log:clean', ['--days' => $days]);
+        $result = $this->artisan('activity-log:clean', ['--days' => $days]);
 
-        $this->assertSame(1, $exitCode);
-        $this->assertStringContainsString('The days option must be a positive integer.', Artisan::output());
+        $this->assertSame(1, $result->exitCode());
+        $this->assertStringContainsString('The days option must be a positive integer.', $result->output());
         $this->assertCount(60, Activity::all());
     }
 

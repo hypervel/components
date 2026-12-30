@@ -13,6 +13,7 @@ use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\PendingProcess;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Process;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -154,7 +155,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $channelsPath = $this->app->basePath('routes/channels.php');
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
-            ->expectsOutputToContain("Published 'channels' route file.")
+            ->assertOutputContains("Published 'channels' route file.")
             ->assertSuccessful();
 
         $this->assertFileExists($this->app->configPath('broadcasting.php'));
@@ -193,8 +194,8 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         chmod($channelsPath, 0640);
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true, '--force' => true])
-            ->expectsOutputToContain("Published 'channels' route file.")
-            ->doesntExpectOutputToContain("The 'broadcasting' configuration file already exists.")
+            ->assertOutputContains("Published 'channels' route file.")
+            ->assertOutputMissing("The 'broadcasting' configuration file already exists.")
             ->assertSuccessful();
 
         $this->assertSame($config, file_get_contents($configPath));
@@ -264,7 +265,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         file_put_contents($bootstrapPath, $this->skeletonBootstrapFixtureWithoutRouting());
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
-            ->expectsOutputToContain('Unable to register broadcast routes.')
+            ->assertOutputContains('Unable to register broadcast routes.')
             ->assertSuccessful();
 
         $this->assertSame($this->skeletonBootstrapFixtureWithoutRouting(), file_get_contents($bootstrapPath));
@@ -303,11 +304,13 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         // Pusher is already installed (InstalledVersions returns true), so
         // installDriverPackages() skips. collectPusherConfig() prompts for credentials.
-        $this->artisan('install:broadcasting', ['--pusher' => true, '--without-node' => true])
-            ->expectsQuestion('Pusher App ID', 'test-id')
-            ->expectsQuestion('Pusher App Key', 'test-key')
-            ->expectsQuestion('Pusher App Secret', 'test-secret')
-            ->expectsQuestion('Pusher App Cluster', 'mt1')
+        $input = (new ConsoleInput)
+            ->answer('Pusher App ID', 'test-id')
+            ->answer('Pusher App Key', 'test-key')
+            ->answer('Pusher App Secret', 'test-secret')
+            ->answer('Pusher App Cluster', 'mt1');
+
+        $this->artisan('install:broadcasting', ['--pusher' => true, '--without-node' => true], input: $input)
             ->assertSuccessful();
 
         $this->assertFileExists($echoJsPath);
@@ -322,8 +325,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $echoJsPath = $this->app->resourcePath('js/echo.js');
 
         // Ably is already installed. collectAblyConfig() prompts for key.
-        $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true])
-            ->expectsQuestion('Ably Key', 'test-key:test-public')
+        $input = (new ConsoleInput)->answer('Ably Key', 'test-key:test-public');
+
+        $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true], input: $input)
             ->assertSuccessful();
 
         $this->assertFileExists($echoJsPath);
@@ -396,7 +400,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $appJsxPath;
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
-            ->expectsOutputToContain('Echo configuration added to [app.jsx].')
+            ->assertOutputContains('Echo configuration added to [app.jsx].')
             ->assertSuccessful();
 
         $appJsxContent = file_get_contents($appJsxPath);
@@ -419,8 +423,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         // --reverb WITHOUT --without-reverb: triggers the Reverb install prompt.
         $this->withoutInstalledReverb(function (): void {
-            $this->artisan('install:broadcasting', ['--reverb' => true, '--env' => 'staging', '--without-node' => true])
-                ->expectsConfirmation('Would you like to install Hypervel Reverb?', 'yes')
+            $input = (new ConsoleInput)->confirm('Would you like to install Hypervel Reverb?', true);
+
+            $this->artisan('install:broadcasting', ['--reverb' => true, '--env' => 'staging', '--without-node' => true], input: $input)
                 ->assertSuccessful();
         });
 
@@ -478,11 +483,13 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             'APP_NAME=Hypervel' . PHP_EOL . 'BROADCAST_CONNECTION=log' . PHP_EOL . PHP_EOL . 'VITE_APP_NAME="${APP_NAME}"' . PHP_EOL
         );
 
-        $this->artisan('install:broadcasting', ['--pusher' => true, '--without-node' => true])
-            ->expectsQuestion('Pusher App ID', 'my-app-id')
-            ->expectsQuestion('Pusher App Key', 'my-key')
-            ->expectsQuestion('Pusher App Secret', 'my-secret')
-            ->expectsQuestion('Pusher App Cluster', 'eu')
+        $input = (new ConsoleInput)
+            ->answer('Pusher App ID', 'my-app-id')
+            ->answer('Pusher App Key', 'my-key')
+            ->answer('Pusher App Secret', 'my-secret')
+            ->answer('Pusher App Cluster', 'eu');
+
+        $this->artisan('install:broadcasting', ['--pusher' => true, '--without-node' => true], input: $input)
             ->assertSuccessful();
 
         $envContent = (string) file_get_contents($this->app->basePath('.env'));
@@ -511,8 +518,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $environmentFile;
         file_put_contents($environmentFile, 'BROADCAST_CONNECTION=log' . PHP_EOL);
 
-        $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true])
-            ->expectsQuestion('Ably Key', 'abc123:public456')
+        $input = (new ConsoleInput)->answer('Ably Key', 'abc123:public456');
+
+        $this->artisan('install:broadcasting', ['--ably' => true, '--without-node' => true], input: $input)
             ->assertSuccessful();
 
         $envContent = file_get_contents($environmentFile);
@@ -808,8 +816,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         Process::fake();
 
         $this->withoutInstalledReverb(function (): void {
-            $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])
-                ->expectsConfirmation('Would you like to install Hypervel Reverb?', 'no')
+            $input = (new ConsoleInput)->confirm('Would you like to install Hypervel Reverb?', false);
+
+            $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true], input: $input)
                 ->assertSuccessful();
         });
 
@@ -835,8 +844,9 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             $this->createdFiles[] = $lockPath;
         }
 
-        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true])
-            ->expectsConfirmation('Would you like to install and build the Node dependencies required for broadcasting?', 'yes')
+        $input = (new ConsoleInput)->confirm('Would you like to install and build the Node dependencies required for broadcasting?', true);
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true], input: $input)
             ->assertSuccessful();
 
         Process::assertRan(fn (PendingProcess $process): bool => $process->command === $expectedCommand);
@@ -933,9 +943,10 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
             $this->createdFiles[] = $lockPath;
         }
 
-        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true])
-            ->expectsConfirmation('Would you like to install and build the Node dependencies required for broadcasting?', 'yes')
-            ->expectsOutputToContain($expectedCommand)
+        $input = (new ConsoleInput)->confirm('Would you like to install and build the Node dependencies required for broadcasting?', true);
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true], input: $input)
+            ->assertOutputContains($expectedCommand)
             ->assertSuccessful();
     }
 

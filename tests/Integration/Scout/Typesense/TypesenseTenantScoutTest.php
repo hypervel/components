@@ -17,6 +17,7 @@ use Typesense\Client as TypesenseClient;
 
 use function array_map;
 use function sort;
+use function time;
 
 class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
 {
@@ -139,6 +140,7 @@ class TypesenseTenantScoutTest extends TenantScoutIntegrationTestCase
             'description' => $this->searchPrefix() . 'credential-parent',
             'actions' => ['documents:search'],
             'collections' => $indexes,
+            'expires_at' => time() + 600,
         ]);
         config()->set(
             'scout.typesense.search_key',

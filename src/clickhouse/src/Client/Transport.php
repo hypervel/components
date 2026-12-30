@@ -29,6 +29,8 @@ use function curl_init;
 use function curl_reset;
 use function curl_setopt_array;
 use function curl_strerror;
+use function curl_version;
+use function defined;
 use function hrtime;
 use function http_build_query;
 use function is_scalar;
@@ -400,6 +402,13 @@ class Transport implements Transient
                 $options[CURLOPT_HTTPHEADER][] = 'Content-Encoding: gzip';
             }
 
+            if (self::needsRewindGuard()) {
+                $attempts = 0;
+                $options[CURLOPT_PREREQFUNCTION] = static function () use (&$attempts): int {
+                    return ++$attempts === 1 ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT;
+                };
+            }
+
             // Throwing through PHP's curl callbacks can look like EOF or consumed
             // output. Abort natively, then rethrow after curl returns to PHP.
             $options[CURLOPT_READFUNCTION] = static function (CurlHandle $handle, mixed $stream, int $length) use ($upload, &$callbackFailure): string|int {
@@ -476,6 +485,16 @@ class Transport implements Transient
         $this->throwIfFailed($request, $response);
     }
 
+    // @TODO Remove when libcurl >= 8.14 is required. On a lost reply, 8.7–8.13
+    // ignore a failed rewind and resend the POST with an empty body (curl/curl#17150).
+    private static function needsRewindGuard(): bool
+    {
+        static $version = curl_version()['version_number'] ?? 0;
+        static $required = defined('CURLOPT_PREREQFUNCTION') && $version >= 0x080700 && $version < 0x080E00;
+
+        return $required;
+    }
+
     /**
      * Check out the idle handle, or own a temporary one during a nested request.
      *
@@ -505,11 +524,12 @@ class Transport implements Transient
 
         if ($primary && $reusable && ! $this->closed) {
             // @TODO Remove when curl_reset() releases callbacks on all supported PHP and Swoole builds (php/php-src#25000).
-            curl_setopt_array($handle, [
+            static $callbacks = [
                 CURLOPT_HEADERFUNCTION => null,
                 CURLOPT_READFUNCTION => null,
                 CURLOPT_WRITEFUNCTION => null,
-            ]);
+            ] + (self::needsRewindGuard() ? [CURLOPT_PREREQFUNCTION => null] : []);
+            curl_setopt_array($handle, $callbacks);
             curl_reset($handle);
             $this->handle = $handle;
         }

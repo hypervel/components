@@ -1795,28 +1795,7 @@ Custom prompt classes may override the `validateIntrinsic` method to enforce rul
 <a name="testing"></a>
 ## Testing
 
-Hypervel provides a variety of methods for testing that your command displays the expected Prompt messages:
-
-```php
-public function test_report_generation(): void
-{
-    $this->artisan('report:generate')
-        ->expectsPromptsInfo('Welcome to the application!')
-        ->expectsPromptsWarning('This action cannot be undone')
-        ->expectsPromptsError('Something went wrong')
-        ->expectsPromptsAlert('Important notice!')
-        ->expectsPromptsIntro('Starting process...')
-        ->expectsPromptsOutro('Process completed!')
-        ->expectsPromptsTable(
-            headers: ['Name', 'Email'],
-            rows: [
-                ['John Doe', 'john@example.com'],
-                ['Jane Doe', 'jane@example.com'],
-            ]
-        )
-        ->assertExitCode(0);
-}
-```
+Use [Console Tests](/docs/{{version}}/console-tests) to script answers with `ConsoleInput` and check styled messages and tables on the command result.
 
 <a name="credits"></a>
 ## Credits

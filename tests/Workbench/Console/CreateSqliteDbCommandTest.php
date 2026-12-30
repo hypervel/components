@@ -34,8 +34,8 @@ class CreateSqliteDbCommandTest extends TestCase
             $this->assertFalse(file_exists(database_path('database.sqlite')));
 
             $this->artisan('workbench:create-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] generated')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] generated')
+                ->assertSuccessful();
 
             $this->assertTrue(file_exists(database_path('database.sqlite')));
         });
@@ -48,8 +48,8 @@ class CreateSqliteDbCommandTest extends TestCase
             $this->assertTrue(file_exists(database_path('database.sqlite')));
 
             $this->artisan('workbench:create-sqlite-db')
-                ->expectsOutputToContain('File [@hypervel/database/database.sqlite] already exists')
-                ->assertOk();
+                ->assertOutputContains('File [@hypervel/database/database.sqlite] already exists')
+                ->assertSuccessful();
         });
     }
 }

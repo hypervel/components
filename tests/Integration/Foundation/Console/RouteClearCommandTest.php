@@ -30,7 +30,7 @@ class RouteClearCommandTest extends TestCase
         file_put_contents($path, '<?php return [];');
 
         $this->artisan('route:clear')
-            ->expectsOutputToContain('Route cache cleared successfully.')
+            ->assertOutputContains('Route cache cleared successfully.')
             ->assertSuccessful();
 
         $this->assertFileDoesNotExist($path);
@@ -47,7 +47,7 @@ class RouteClearCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to delete the route cache file [{$path}].");
 
-        $this->artisan('route:clear');
+        (void) $this->artisan('route:clear');
     }
 
     public function testRouteClearCommandSucceedsWhenCacheDisappearsConcurrently(): void
@@ -59,7 +59,7 @@ class RouteClearCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('route:clear')
-            ->expectsOutputToContain('Route cache cleared successfully.')
+            ->assertOutputContains('Route cache cleared successfully.')
             ->assertSuccessful();
     }
 }

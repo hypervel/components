@@ -36,7 +36,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Unable to connect to Inertia SSR server.')
+            ->assertLine('Unable to connect to Inertia SSR server.')
             ->assertExitCode(1);
     }
 
@@ -47,7 +47,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr', ['--graceful' => true])
-            ->expectsOutput('Inertia SSR server is not running.')
+            ->assertLine('Inertia SSR server is not running.')
             ->assertExitCode(0);
     }
 
@@ -58,7 +58,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Unable to connect to Inertia SSR server.')
+            ->assertLine('Unable to connect to Inertia SSR server.')
             ->assertExitCode(1);
 
         Http::assertSentCount(1);
@@ -71,7 +71,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr', ['--graceful' => true])
-            ->expectsOutput('Unable to connect to Inertia SSR server.')
+            ->assertLine('Unable to connect to Inertia SSR server.')
             ->assertExitCode(1);
     }
 
@@ -84,8 +84,7 @@ class StopSsrTest extends TestCase
         $this->expectOutputString('');
 
         $this->artisan('inertia:stop-ssr')
-            ->doesntExpectOutputToContain('Hello from another service')
-            ->run();
+            ->assertOutputMissing('Hello from another service');
     }
 
     #[TestWith([DisallowedDestinationException::class])]
@@ -97,15 +96,15 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:check-ssr')
-            ->expectsOutput('Inertia SSR server is not running.')
+            ->assertLine('Inertia SSR server is not running.')
             ->assertExitCode(1);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Unable to connect to Inertia SSR server.')
+            ->assertLine('Unable to connect to Inertia SSR server.')
             ->assertExitCode(1);
 
         $this->artisan('inertia:stop-ssr', ['--graceful' => true])
-            ->expectsOutput('Unable to connect to Inertia SSR server.')
+            ->assertLine('Unable to connect to Inertia SSR server.')
             ->assertExitCode(1);
     }
 
@@ -117,7 +116,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Inertia SSR server stopped.')
+            ->assertLine('Inertia SSR server stopped.')
             ->assertExitCode(0);
 
         Http::assertSent(fn (Request $request): bool => $request->url() === $this->shutdownUrl);
@@ -131,7 +130,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Inertia SSR server refused to stop.')
+            ->assertLine('Inertia SSR server refused to stop.')
             ->assertExitCode(1);
     }
 
@@ -143,7 +142,7 @@ class StopSsrTest extends TestCase
         ]);
 
         $this->artisan('inertia:stop-ssr')
-            ->expectsOutput('Inertia SSR server stopped.')
+            ->assertLine('Inertia SSR server stopped.')
             ->assertExitCode(0);
     }
 }

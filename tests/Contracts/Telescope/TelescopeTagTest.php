@@ -15,7 +15,6 @@ class TelescopeTagTest extends TestCase
     {
         $this->assertSame([
             'Ai' => 'ai',
-            'Algolia' => 'algolia',
             'ApiClient' => 'api-client',
             'Broadcasting' => 'broadcasting',
             'Image' => 'image',
@@ -29,7 +28,6 @@ class TelescopeTagTest extends TestCase
             'Scout' => 'scout',
             'SlackNotification' => 'slack-notification',
             'Socialite' => 'socialite',
-            'Turbopuffer' => 'turbopuffer',
             'Typesense' => 'typesense',
         ], array_column(TelescopeTag::cases(), 'value', 'name'));
     }

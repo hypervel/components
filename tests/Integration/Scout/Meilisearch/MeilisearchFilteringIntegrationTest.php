@@ -164,6 +164,7 @@ class MeilisearchFilteringIntegrationTest extends MeilisearchScoutIntegrationTes
 
         $this->assertSame([35], SearchableModel::search('')->where('id', '>', 30)->where('id', '<', 40)->get()->pluck('id')->all());
         $this->assertSame([30], SearchableModel::search('')->where('id', '>', 25)->where('id', '<', 35)->get()->pluck('id')->all());
+        $this->assertSame([35], SearchableModel::search('')->where('id', '>', '+30')->whereIn('id', ['+35', 1.0e20])->keys()->all());
     }
 
     public function testBackedEnumsAndEscapedSetValuesReachMeilisearch(): void

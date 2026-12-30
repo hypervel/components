@@ -21,7 +21,7 @@ class PruneFailedJobsCommandTest extends TestCase
         $this->app->instance(FailedJobProviderInterface::class, $provider);
 
         $this->artisan('queue:prune-failed --hours=-1')
-            ->expectsOutputToContain('The --hours option must be a non-negative integer.')
+            ->assertOutputContains('The --hours option must be a non-negative integer.')
             ->assertFailed();
     }
 }

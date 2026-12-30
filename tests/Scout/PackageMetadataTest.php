@@ -68,7 +68,6 @@ class PackageMetadataTest extends TestCase
         }
 
         foreach ([
-            'algolia/algoliasearch-client-php',
             'meilisearch/meilisearch-php',
             'typesense/typesense-php',
         ] as $dependency) {

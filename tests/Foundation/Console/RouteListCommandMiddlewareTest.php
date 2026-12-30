@@ -9,13 +9,10 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Http\Kernel;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Router;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
-
-use function json_decode;
 
 class RouteListCommandMiddlewareTest extends TestCase
 {
@@ -35,16 +32,14 @@ class RouteListCommandMiddlewareTest extends TestCase
         $resolvedMiddleware = $route->resolvedMiddleware;
         $pipeline = $route->middlewarePipeline;
 
-        Artisan::call('route:list', ['--json' => true, '-v' => true, '--path' => 'middleware-inspection']);
-        $routes = json_decode(Artisan::output(), true);
+        $routes = $this->artisan('route:list', ['--json' => true, '-v' => true, '--path' => 'middleware-inspection'])->assertSuccessful()->json();
 
         $this->assertSame(['inspection'], $routes[0]['middleware']);
         $this->assertSame($groups, $router->getMiddlewareGroups());
         $this->assertSame($resolvedMiddleware, $route->resolvedMiddleware);
         $this->assertSame($pipeline, $route->middlewarePipeline);
 
-        Artisan::call('route:list', ['--json' => true, '-vv' => true, '--path' => 'middleware-inspection']);
-        $routes = json_decode(Artisan::output(), true);
+        $routes = $this->artisan('route:list', ['--json' => true, '-vv' => true, '--path' => 'middleware-inspection'])->assertSuccessful()->json();
 
         $this->assertSame([RouteListCommandInspectionMiddleware::class], $routes[0]['middleware']);
         $this->get('/middleware-inspection')->assertOk()->assertHeader('X-Route-Middleware', 'applied');
@@ -68,12 +63,11 @@ class RouteListCommandMiddlewareTest extends TestCase
         $this->app->make(Router::class)->get('/configured-middleware', static fn (): string => 'OK')
             ->middleware('inspection');
 
-        Artisan::call('route:list', [
+        $routes = $this->artisan('route:list', [
             '--json' => true,
             '-vv' => true,
             '--middleware' => RouteListCommandInspectionMiddleware::class,
-        ]);
-        $routes = json_decode(Artisan::output(), true);
+        ])->assertSuccessful()->json();
 
         $this->assertCount(1, $routes);
         $this->assertSame('configured-middleware', $routes[0]['uri']);

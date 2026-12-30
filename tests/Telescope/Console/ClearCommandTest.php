@@ -20,7 +20,7 @@ class ClearCommandTest extends FeatureTestCase
             ['tag' => 'two'],
         ]);
 
-        $this->artisan('telescope:clear');
+        $this->artisan('telescope:clear')->assertSuccessful();
 
         $this->assertSame(0, EntryModel::query()->count());
         $this->assertSame(0, DB::table('telescope_monitoring')->count());

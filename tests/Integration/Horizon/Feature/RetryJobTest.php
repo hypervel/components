@@ -167,7 +167,7 @@ class RetryJobTest extends IntegrationTestCase
                 'type' => 'event',
                 'tags' => ['stored-tag'],
                 'silenced' => true,
-                'retryUntil' => now()->addMinute(3)->timestamp,
+                'retryUntil' => now()->addMinutes(3)->timestamp,
                 'job' => 'Hypervel\Queue\CallQueuedHandler@call',
                 'data' => [
                     'commandName' => FailingJob::class,

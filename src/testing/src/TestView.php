@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing;
 
-use Closure;
 use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Database\Eloquent\Collection as EloquentCollection;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\Assert as PHPUnit;
@@ -16,9 +13,7 @@ use Hypervel\Testing\Constraints\SeeInOrder;
 use Stringable;
 
 use function array_map;
-use function is_array;
-use function is_int;
-use function is_null;
+use function func_num_args;
 
 class TestView implements Stringable
 {
@@ -49,55 +44,20 @@ class TestView implements Stringable
      * @param array<array-key, mixed>|string $key
      * @return $this
      */
-    public function assertViewHas(string|array $key, mixed $value = null): static
+    public function assertViewHas(array|string $key, mixed $value = null): static
     {
-        if (is_array($key)) {
-            return $this->assertViewHasAll($key);
-        }
-
-        if (is_null($value)) {
-            PHPUnit::assertTrue(Arr::has($this->view->gatherData(), $key));
-        } elseif ($value instanceof Closure) {
-            PHPUnit::assertTrue($value(Arr::get($this->view->gatherData(), $key)));
-        } elseif ($value instanceof Model) {
-            $actual = Arr::get($this->view->gatherData(), $key);
-
-            PHPUnit::assertTrue($actual instanceof Model && ($value === $actual || $value->is($actual)));
-        } elseif ($value instanceof EloquentCollection) {
-            $actual = Arr::get($this->view->gatherData(), $key);
-
-            PHPUnit::assertInstanceOf(EloquentCollection::class, $actual);
-            PHPUnit::assertSameSize($value, $actual);
-
-            $value->each(function ($item, $index) use ($actual): void {
-                $actualItem = $actual->get($index);
-
-                PHPUnit::assertTrue($actualItem instanceof Model && ($item === $actualItem || $item->is($actualItem)));
-            });
-        } else {
-            PHPUnit::assertEquals($value, Arr::get($this->view->gatherData(), $key));
-        }
+        PHPUnit::assertViewBindings($this->view->gatherData(), $key, $value, func_num_args() > 1);
 
         return $this;
     }
 
     /**
-     * Assert that the response view has a given list of bound data.
-     *
      * @param array<array-key, mixed> $bindings
      * @return $this
      */
     public function assertViewHasAll(array $bindings): static
     {
-        foreach ($bindings as $key => $value) {
-            if (is_int($key)) {
-                $this->assertViewHas($value);
-            } else {
-                $this->assertViewHas($key, $value);
-            }
-        }
-
-        return $this;
+        return $this->assertViewHas($bindings);
     }
 
     /**

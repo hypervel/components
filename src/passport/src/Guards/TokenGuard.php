@@ -16,7 +16,6 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Cookie\CookieValuePrefix;
-use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Http\Request;
 use Hypervel\Passport\AccessToken;
 use Hypervel\Passport\Bridge\BearerRequestFactory;
@@ -297,20 +296,12 @@ class TokenGuard implements Guard
             return null;
         }
 
-        // If we need to retrieve the token from the cookie, it'll be encrypted so we must
-        // first decrypt the cookie and then verify the token's signature and expiration.
-        // If we can't decrypt or verify the value we'll bail out with a null return.
         try {
-            $token = $this->decodeJwtTokenCookie($request);
+            $token = $this->decodeJwtTokenCookie($cookie);
         } catch (Exception) {
             return null;
         }
 
-        // Legacy expiry-claim cookies are omitted; the decoder validates exp.
-
-        // We will compare the CSRF token in the decoded API token against the CSRF header
-        // sent with the request. If they don't match then this request isn't sent from
-        // a valid source and we won't authenticate the request for further handling.
         if (! Passport::$ignoreCsrfToken && ! $this->validCsrf($token, $request)) {
             return null;
         }
@@ -318,21 +309,13 @@ class TokenGuard implements Guard
         return $token;
     }
 
-    /**
-     * Decode and decrypt the JWT token cookie.
-     *
-     * @return array<string, mixed>
-     */
-    protected function decodeJwtTokenCookie(Request $request): array
+    /** @return array<string, mixed> */
+    protected function decodeJwtTokenCookie(#[SensitiveParameter] string $cookie): array
     {
-        $jwt = $request->cookie(Passport::cookie());
-
         return (array) JWT::decode(
-            // @phpstan-ignore argument.type (the caller checked that the cookie is a string)
             Passport::$decryptsCookies
-                // @phpstan-ignore argument.type (the caller checked that the cookie is a string)
-                ? CookieValuePrefix::remove($this->encrypter->decrypt($jwt, Passport::$unserializesCookies))
-                : $jwt,
+                ? CookieValuePrefix::remove($this->encrypter->decryptString($cookie))
+                : $cookie,
             new Key($this->servers->cookieKey(), 'HS256')
         );
     }
@@ -360,23 +343,13 @@ class TokenGuard implements Guard
 
         if (! $token && $header = $request->header('X-XSRF-TOKEN')) {
             try {
-                $token = CookieValuePrefix::remove($this->encrypter->decrypt($header, static::serialized()));
+                $token = CookieValuePrefix::remove($this->encrypter->decryptString($header));
             } catch (DecryptException) {
                 $token = null;
             }
         }
 
         return $token;
-    }
-
-    // setRequest() is omitted; RequestContext owns the coroutine's request.
-
-    /**
-     * Determine if the cookie contents should be serialized.
-     */
-    public static function serialized(): bool
-    {
-        return EncryptCookies::serialized('XSRF-TOKEN');
     }
 
     /**

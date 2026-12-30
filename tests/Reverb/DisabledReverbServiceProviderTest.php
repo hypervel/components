@@ -22,7 +22,7 @@ class DisabledReverbServiceProviderTest extends TestCase
     public function testRegistersClearStateCommandWhenReverbIsDisabled(): void
     {
         $this->artisan('list')
-            ->expectsOutputToContain('reverb:clear-state')
+            ->assertOutputContains('reverb:clear-state')
             ->assertExitCode(HypervelCommand::SUCCESS);
     }
 }

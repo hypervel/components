@@ -698,6 +698,18 @@ class MiddlewareTest extends TestCase
         $this->get('/posts')->assertInertia(fn (AssertableInertia $page) => $page->hasFlash('message', 'Saved!'));
     }
 
+    public function testCreatedLocationWithFragmentDoesNotRedirectOrReflash(): void
+    {
+        $this->prepareFlashEndpoints();
+        Route::middleware([StartSession::class, Middleware::class])->post('/posts/create', function () {
+            return response('', 201, ['Location' => '/posts/1#comments']);
+        });
+
+        $this->post('/posts', [], ['X-Inertia' => 'true'])->assertRedirect('/posts');
+        $this->post('/posts/create', [], ['X-Inertia' => 'true'])->assertCreated()->assertLocation('/posts/1#comments');
+        $this->get('/posts')->assertInertia(fn (AssertableInertia $page) => $page->missingFlash('message'));
+    }
+
     public function testFlashDataIsNotPreservedWhenASuccessfulResponseHasALocationHeader(): void
     {
         $this->prepareFlashEndpoints();

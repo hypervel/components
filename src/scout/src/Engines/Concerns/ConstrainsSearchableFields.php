@@ -9,7 +9,6 @@ use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Scout\Builder;
 use Hypervel\Support\Str;
 
-use function in_array;
 use function method_exists;
 
 trait ConstrainsSearchableFields
@@ -32,12 +31,12 @@ trait ConstrainsSearchableFields
                 $builder,
                 $where['field'],
                 fn (EloquentBuilder $query, string $column) => $query->where($column, $where['operator'], $where['value']),
-                negated: in_array($where['operator'], ['!=', '<>'], true),
+                negated: $where['operator'] === '!=',
                 positive: fn (EloquentBuilder $query, string $column) => $query->where($column, '=', $where['value']),
             );
         }
 
-        foreach ($builder->whereIns as $field => $values) {
+        foreach ($builder->whereIns as ['field' => $field, 'values' => $values]) {
             $this->constrainSearchableField(
                 $query,
                 $builder,
@@ -46,7 +45,7 @@ trait ConstrainsSearchableFields
             );
         }
 
-        foreach ($builder->whereNotIns as $field => $values) {
+        foreach ($builder->whereNotIns as ['field' => $field, 'values' => $values]) {
             $this->constrainSearchableField(
                 $query,
                 $builder,

@@ -64,12 +64,12 @@ class TokenGuardTest extends TestCase
         $request->headers->set('Authorization', $authorization);
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -94,15 +94,15 @@ class TokenGuardTest extends TestCase
         $key = hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie');
 
         $request = Request::create('/');
-        $request->headers->set('X-XSRF-TOKEN', $encrypter->encrypt(CookieValuePrefix::create('X-XSRF-TOKEN', $encrypter->getKey()) . 'token', false));
+        $request->headers->set('X-XSRF-TOKEN', $encrypter->encryptString(CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . 'token'));
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -125,12 +125,12 @@ class TokenGuardTest extends TestCase
         $request->headers->set('X-CSRF-TOKEN', 'wrong_token');
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -148,15 +148,15 @@ class TokenGuardTest extends TestCase
         $key = hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie');
 
         $request = Request::create('/');
-        $request->headers->set('X-XSRF-TOKEN', $encrypter->encrypt(CookieValuePrefix::create('X-XSRF-TOKEN', $encrypter->getKey()) . 'wrong_token', false));
+        $request->headers->set('X-XSRF-TOKEN', $encrypter->encryptString(CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . 'wrong_token'));
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -177,15 +177,15 @@ class TokenGuardTest extends TestCase
         $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
 
         $request = Request::create('/');
-        $request->headers->set('X-XSRF-TOKEN', $encrypter->encrypt(CookieValuePrefix::create('X-XSRF-TOKEN', $encrypter->getKey()) . 'token', false));
+        $request->headers->set('X-XSRF-TOKEN', $encrypter->encryptString(CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . 'token'));
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], hash_hkdf('sha256', Passport::tokenEncryptionKey($encrypter), 32, 'hypervel-passport-cookie'), 'HS256'), false)
+            ], hash_hkdf('sha256', Passport::tokenEncryptionKey($encrypter), 32, 'hypervel-passport-cookie'), 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -209,7 +209,7 @@ class TokenGuardTest extends TestCase
         $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
 
         $request = Request::create('/');
-        $request->headers->set('X-XSRF-TOKEN', $encrypter->encrypt(CookieValuePrefix::create('X-XSRF-TOKEN', $encrypter->getKey()) . 'token', false));
+        $request->headers->set('X-XSRF-TOKEN', $encrypter->encryptString(CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . 'token'));
         $request->cookies->set(
             'hypervel_token',
             JWT::encode([
@@ -255,15 +255,15 @@ class TokenGuardTest extends TestCase
         $key = hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie');
 
         $request = Request::create('/');
-        $request->cookies->set('XSRF-TOKEN', $encrypter->encrypt('token', false));
+        $request->cookies->set('XSRF-TOKEN', $encrypter->encryptString(CookieValuePrefix::create('XSRF-TOKEN', $encrypter->getKey()) . 'token'));
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -284,12 +284,12 @@ class TokenGuardTest extends TestCase
         $request->headers->set('X-CSRF-TOKEN', 'token');
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'csrf' => 'token',
                 'exp' => CarbonImmutable::now()->subMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -311,11 +311,11 @@ class TokenGuardTest extends TestCase
         $request = Request::create('/');
         $request->cookies->set(
             'hypervel_token',
-            $encrypter->encrypt(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
+            $encrypter->encryptString(CookieValuePrefix::create('hypervel_token', $encrypter->getKey()) . JWT::encode([
                 'sub' => 1,
                 'provider' => 'users',
                 'exp' => CarbonImmutable::now()->addMinutes(10)->getTimestamp(),
-            ], $key, 'HS256'), false)
+            ], $key, 'HS256'))
         );
 
         $guard = $this->makeGuard($userProvider, $clients, $encrypter, $request);
@@ -340,9 +340,8 @@ class TokenGuardTest extends TestCase
         $servers = new ServerFactory($this->app, $this->app->make('config'), $this->app->make(BearerRequestFactory::class));
         $factory = new ApiTokenCookieFactory($this->app->make('config'), $servers, $this->app->make(AuthManager::class), $this->app);
         $cookie = $factory->make(1, 'token');
-        $request->cookies->set($cookie->getName(), $encrypter->encrypt(
-            CookieValuePrefix::create($cookie->getName(), $encrypter->getKey()) . $cookie->getValue(),
-            false
+        $request->cookies->set($cookie->getName(), $encrypter->encryptString(
+            CookieValuePrefix::create($cookie->getName(), $encrypter->getKey()) . $cookie->getValue()
         ));
         $userProvider->expects('retrieveById')->with(1)->returns(new TokenGuardTestUser);
         $clients->expects('findActive')->never();
@@ -390,14 +389,13 @@ class TokenGuardTest extends TestCase
         $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
         $request = Request::create('/');
         $request->headers->set('X-CSRF-TOKEN', 'token');
-        $request->cookies->set(Passport::cookie(), $encrypter->encrypt(
+        $request->cookies->set(Passport::cookie(), $encrypter->encryptString(
             CookieValuePrefix::create(Passport::cookie(), $encrypter->getKey()) . JWT::encode([
                 ...$providerClaim,
                 'sub' => 1,
                 'csrf' => 'token',
                 'exp' => time() + 600,
-            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256'),
-            false
+            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256')
         ));
 
         $guard = $this->makeGuard($userProvider, Double::for(ClientRepository::class)->strict(), $encrypter, $request);
@@ -414,15 +412,14 @@ class TokenGuardTest extends TestCase
         $request = Request::create('/');
         $request->headers->set('X-Organization', $binding);
         $request->headers->set('X-CSRF-TOKEN', 'token');
-        $request->cookies->set(Passport::cookie(), $encrypter->encrypt(
+        $request->cookies->set(Passport::cookie(), $encrypter->encryptString(
             CookieValuePrefix::create(Passport::cookie(), $encrypter->getKey()) . JWT::encode([
                 ...$bindingClaim,
                 'provider' => 'users',
                 'sub' => 1,
                 'csrf' => 'token',
                 'exp' => time() + 600,
-            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256'),
-            false
+            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256')
         ));
         $expected = $accepted ? new TokenGuardTestUser : null;
 
@@ -465,14 +462,13 @@ class TokenGuardTest extends TestCase
         $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
         $request = Request::create('/');
         $request->headers->set('X-CSRF-TOKEN', 'token');
-        $request->cookies->set(Passport::cookie(), $encrypter->encrypt(
+        $request->cookies->set(Passport::cookie(), $encrypter->encryptString(
             CookieValuePrefix::create(Passport::cookie(), $encrypter->getKey()) . JWT::encode([
                 'provider' => 'users',
                 'sub' => 1,
                 'csrf' => 'token',
                 'exp' => time() + 600,
-            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256'),
-            false
+            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256')
         ));
         $failure = new RuntimeException('User provider unavailable.');
         $userProvider->expects('retrieveById')->with(1)->throws($failure);
@@ -488,14 +484,13 @@ class TokenGuardTest extends TestCase
         $encrypter = new Encrypter(str_repeat('a', 32), 'aes-256-cbc');
         $request = Request::create('/');
         $request->headers->set('X-CSRF-TOKEN', 'token');
-        $request->cookies->set(Passport::cookie(), $encrypter->encrypt(
+        $request->cookies->set(Passport::cookie(), $encrypter->encryptString(
             CookieValuePrefix::create(Passport::cookie(), $encrypter->getKey()) . JWT::encode([
                 'provider' => 'users',
                 'sub' => 1,
                 'csrf' => 'token',
                 'exp' => time() + 600,
-            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256'),
-            false
+            ], hash_hkdf('sha256', $encrypter->getKey(), 32, 'hypervel-passport-cookie'), 'HS256')
         ));
         $previousProvider = Double::for(PassportUserProvider::class)->strict();
         $previousProvider->expects('retrieveById')->with(1)->returns(new TokenGuardTestUser);

@@ -37,7 +37,7 @@ class ScheduleInterruptCommandTest extends TestCase
 
     public function testDoesNotInterruptWhenInterruptingIsDisabled(): void
     {
-        $this->artisan('schedule:interrupt');
+        $this->artisan('schedule:interrupt')->assertSuccessful();
 
         Schedule::$interruptible = false;
 
@@ -49,7 +49,7 @@ class ScheduleInterruptCommandTest extends TestCase
         Schedule::$interruptible = false;
 
         $this->artisan('schedule:interrupt')
-            ->expectsOutputToContain('Schedule interrupting is currently disabled.')
+            ->assertOutputContains('Schedule interrupting is currently disabled.')
             ->assertFailed();
 
         $this->assertNull(Cache::get('hypervel:schedule:interrupt'));

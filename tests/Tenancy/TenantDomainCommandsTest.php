@@ -62,7 +62,7 @@ class TenantDomainCommandsTest extends TestCase
         $this->artisan('tenants:domains:list', [
             'tenant' => 'acme',
         ])
-            ->expectsTable(
+            ->assertTable(
                 [
                     'ID',
                     'Hostname',
@@ -110,7 +110,7 @@ class TenantDomainCommandsTest extends TestCase
             '--type' => 'app',
             '--platform-domain' => 'app',
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'The --type and --platform-domain options are mutually exclusive.',
             )
             ->assertFailed();
@@ -187,19 +187,19 @@ class TenantDomainCommandsTest extends TestCase
         $this->app->instance(TenantDomainManager::class, $domains->instance());
 
         $this->artisan('tenants:domains:enable', ['domain' => $domain->id])
-            ->expectsOutputToContain("Domain [{$domain->id}] remains disabled")
+            ->assertOutputContains("Domain [{$domain->id}] remains disabled")
             ->assertFailed();
         $this->artisan('tenants:domains:verify', [
             'domain' => $domain->id,
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 "Domain [{$domain->id}] is not verified.",
             )
             ->assertFailed();
         $this->artisan('tenants:domains:validate', [
             'domain' => $domain->id,
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 "Domain [{$domain->id}] is not routing-valid.",
             )
             ->assertFailed();
@@ -219,7 +219,7 @@ class TenantDomainCommandsTest extends TestCase
         $this->artisan('tenants:domains:verify', [
             'domain' => '019bf92f-b6dc-789d-a287-124a68b10538',
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Domain [019bf92f-b6dc-789d-a287-124a68b10538] was not found.',
             )
             ->assertFailed();
@@ -251,10 +251,10 @@ class TenantDomainCommandsTest extends TestCase
             'platform-domain' => 'app',
             '--dry-run' => true,
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Collision [acme.example.com]: already exists',
             )
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Resuming with --after skips collided or failed rows. Re-run without --after to retry them.',
             )
             ->assertFailed();

@@ -45,8 +45,7 @@ class CreateFreshApiTokenTest extends PassportTestCase
 
         $response->assertOk()->assertCookie(Passport::cookie());
 
-        $this->withCredentials()
-            ->withCookie(Passport::cookie(), $response->getCookie(Passport::cookie())->getValue())
+        $this->withCookie(Passport::cookie(), $response->getCookie(Passport::cookie())->getValue())
             ->withHeader('X-CSRF-TOKEN', session()->token())
             ->getJson('/user')
             ->assertOk()

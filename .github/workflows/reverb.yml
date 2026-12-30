@@ -24,24 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
-    env:
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      # Keep shared Reverb server state in database 1.
-      REDIS_REVERB_DB: 1
-
-    services:
-      redis:
-        image: redis:8
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
-
     strategy:
       fail-fast: false
       matrix:
@@ -58,21 +40,8 @@ jobs:
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
 
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Start Reverb test servers
-        uses: ./.github/actions/start-test-servers
-        with:
-          group: reverb
-
       - name: Execute Reverb integration tests
         env:
-          REDIS_DB: 0
-          # The test database allocator excludes its configured secondary
-          # database from ParaTest workers. Keep this aligned with
-          # REDIS_REVERB_DB so cleanup cannot flush shared Reverb state.
-          REDIS_TEST_SECONDARY_DB: 1
-          TEST_SERVER_HOST: 127.0.0.1
-        # Cap ParaTest's auto-detected workers to the 15 unreserved databases.
-        run: vendor/bin/paratest --max-processes=15 tests/Integration/Reverb
+          PHP_VERSION: ${{ matrix.php }}
+          SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
+        run: bin/run-server-tests.sh reverb

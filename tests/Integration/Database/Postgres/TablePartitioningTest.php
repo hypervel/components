@@ -136,7 +136,7 @@ class TablePartitioningTest extends PostgresTestCase
     {
         Schema::dropAllTables();
 
-        $this->artisan('migrate:install');
+        $this->artisan('migrate:install')->assertSuccessful();
 
         $this->assertFalse(Schema::hasTable('attempts'));
         $this->assertFalse(Schema::hasTable('attempts_1'));
@@ -168,7 +168,7 @@ class TablePartitioningTest extends PostgresTestCase
 
         Schema::connection('pgsql_dont_drop_partitioned')->dropAllTables();
 
-        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_partitioned']);
+        $this->artisan('migrate:install', ['--database' => 'pgsql_dont_drop_partitioned'])->assertSuccessful();
 
         $this->assertFalse(Schema::hasTable('tenants'));
         $this->assertSame(['cold.attempts_3', 'public.attempts_1', 'public.attempts_2'], array_column(Schema::getPartitions('attempts'), 'schema_qualified_name'));

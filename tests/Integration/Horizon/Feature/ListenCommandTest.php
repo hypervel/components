@@ -19,7 +19,7 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('List of directories / files to watch not found.');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 
     public function testListenCommandRequiresWatchConfigurationToBeSet(): void
@@ -29,7 +29,7 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('List of directories / files to watch not found.');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 
     public function testListenCommandRequiresWatchConfigurationKeyToExist(): void
@@ -41,7 +41,7 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('List of directories / files to watch not found.');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 
     public function testListenCommandFallsBackToWatcherConfig(): void
@@ -75,7 +75,7 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('__sentinel_start_called__');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 
     public function testListenCommandFallsBackToWatcherConfigWhenHorizonWatchIsEmpty(): void
@@ -103,7 +103,7 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('__sentinel_start_called__');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 
     public function testListenCommandFallsBackToWatcherConfigWhenHorizonWatchIsNull(): void
@@ -131,6 +131,6 @@ class ListenCommandTest extends IntegrationTestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('__sentinel_start_called__');
 
-        $this->artisan('horizon:listen');
+        (void) $this->artisan('horizon:listen');
     }
 }

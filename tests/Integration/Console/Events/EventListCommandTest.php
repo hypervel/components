@@ -9,11 +9,9 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\EventListCommand;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testing\ParallelTesting;
 
 use function dirname;
-use function json_decode;
 use function json_encode;
 
 class EventListCommandTest extends \Hypervel\Testbench\TestCase
@@ -32,7 +30,7 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
     {
         $this->artisan(EventListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain("Your application doesn't have any events matching the given criteria.");
+            ->assertOutputContains("Your application doesn't have any events matching the given criteria.");
     }
 
     public function testDisplayEvents(): void
@@ -46,12 +44,12 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(EventListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('ExampleSubscriberEventName')
-            ->expectsOutputToContain('⇂ Hypervel\Tests\Integration\Console\Events\ExampleSubscriber@a')
-            ->expectsOutputToContain('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastEvent (ShouldBroadcast)')
-            ->expectsOutputToContain('⇂ Hypervel\Tests\Integration\Console\Events\ExampleBroadcastListener')
-            ->expectsOutputToContain('Hypervel\Tests\Integration\Console\Events\ExampleEvent')
-            ->expectsOutputToContain('⇂ Closure at: ' . __FILE__ . ':' . $closureLineNumber);
+            ->assertOutputContains('ExampleSubscriberEventName')
+            ->assertOutputContains('⇂ Hypervel\Tests\Integration\Console\Events\ExampleSubscriber@a')
+            ->assertOutputContains('Hypervel\Tests\Integration\Console\Events\ExampleBroadcastEvent (ShouldBroadcast)')
+            ->assertOutputContains('⇂ Hypervel\Tests\Integration\Console\Events\ExampleBroadcastListener')
+            ->assertOutputContains('Hypervel\Tests\Integration\Console\Events\ExampleEvent')
+            ->assertOutputContains('⇂ Closure at: ' . __FILE__ . ':' . $closureLineNumber);
     }
 
     public function testClosurePathRemovesOnlyTheLeadingApplicationDirectory(): void
@@ -69,16 +67,16 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
             $this->dispatcher->listen('example.event', require $path);
             $this->app->setBasePath($base);
 
-            $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, ['--json' => true]);
+            $result = $this->artisan(EventListCommand::class, ['--json' => true])->assertSuccessful();
 
             $expected = 'Closure at: nested' . $base . '/listener.php:1';
             $this->assertSame(
                 $expected,
-                json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)[0]['listeners'][0],
+                $result->json()[0]['listeners'][0],
             );
 
-            $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class);
-            $this->assertStringContainsString($expected, Artisan::output());
+            $result = $this->artisan(EventListCommand::class)->assertSuccessful();
+            $this->assertStringContainsString($expected, $result->output());
         } finally {
             $this->app->setBasePath($originalBasePath);
             $files->deleteDirectory($root);
@@ -92,8 +90,8 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(EventListCommand::class, ['--event' => 'ExampleEvent'])
             ->assertSuccessful()
-            ->doesntExpectOutput('  ExampleSubscriberEventName')
-            ->expectsOutputToContain('ExampleEvent');
+            ->assertOutputMissing('ExampleSubscriberEventName')
+            ->assertOutputContains('ExampleEvent');
     }
 
     public function testDisplayFilteredByListener(): void
@@ -104,8 +102,8 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(EventListCommand::class, ['--listener' => 'ExampleQueueListener'])
             ->assertSuccessful()
-            ->expectsOutputToContain('ExampleEvent')
-            ->expectsOutputToContain('ExampleQueueListener');
+            ->assertOutputContains('ExampleEvent')
+            ->assertOutputContains('ExampleQueueListener');
     }
 
     public function testDisplayFilteredByListenerExcludesNonMatching(): void
@@ -115,8 +113,8 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->artisan(EventListCommand::class, ['--listener' => 'BroadcastListener'])
             ->assertSuccessful()
-            ->expectsOutputToContain('ExampleBroadcastEvent')
-            ->expectsOutputToContain('ExampleBroadcastListener');
+            ->assertOutputContains('ExampleBroadcastEvent')
+            ->assertOutputContains('ExampleBroadcastListener');
     }
 
     public function testDisplayFilteredByListenerAsJson(): void
@@ -125,11 +123,10 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->dispatcher->listen(ExampleEvent::class, ExampleQueueListener::class);
         $this->dispatcher->listen(ExampleBroadcastEvent::class, ExampleBroadcastListener::class);
 
-        $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, [
+        $output = $this->artisan(EventListCommand::class, [
             '--listener' => 'ExampleListener',
             '--json' => true,
-        ]);
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $this->assertStringContainsString('ExampleListener', $output);
@@ -139,8 +136,7 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
 
     public function testDisplayEmptyListAsJson(): void
     {
-        $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(EventListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $this->assertJsonStringEqualsJsonString('[]', $output);
@@ -166,8 +162,7 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->dispatcher->listen(ExampleEvent::class, fn () => '');
         $closureLineNumber = __LINE__ - 1;
 
-        $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, ['--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan(EventListCommand::class, ['--json' => true])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $this->assertStringContainsString('ExampleSubscriberEventName', $output);
@@ -186,11 +181,10 @@ class EventListCommandTest extends \Hypervel\Testbench\TestCase
         $this->dispatcher->subscribe(ExampleSubscriber::class);
         $this->dispatcher->listen(ExampleEvent::class, ExampleListener::class);
 
-        $this->withoutMockingConsoleOutput()->artisan(EventListCommand::class, [
+        $output = $this->artisan(EventListCommand::class, [
             '--event' => 'ExampleEvent',
             '--json' => true,
-        ]);
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertJson($output);
         $this->assertStringContainsString('ExampleEvent', $output);

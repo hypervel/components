@@ -48,7 +48,7 @@ class BladeTest extends TestCase
     #[Override]
     protected function tearDown(): void
     {
-        $this->artisan('view:clear');
+        $this->artisan('view:clear')->assertSuccessful();
 
         parent::tearDown();
     }
@@ -503,7 +503,7 @@ BLADE);
     public function testViewCacheCommandHandlesConfiguredBladeExtensions(): void
     {
         View::addExtension('sh', 'blade');
-        $this->artisan('view:cache');
+        $this->artisan('view:cache')->assertSuccessful();
 
         $compiledFiles = Finder::create()->in(config('view.compiled'))->files();
         $found = collect($compiledFiles)
@@ -539,7 +539,7 @@ BLADE);
         $compiler = Double::for(Blade::getFacadeRoot())->passthru();
         Blade::swap($compiler);
 
-        $this->artisan('view:cache');
+        $this->artisan('view:cache')->assertSuccessful();
 
         $compiler->received('compile')->with($path)->times(1);
     }
@@ -548,7 +548,7 @@ BLADE);
     {
         View::addNamespace('components', join_paths(__DIR__, 'Fixtures', 'templates', 'components', '..', 'components'));
 
-        $this->artisan('view:cache');
+        $this->artisan('view:cache')->assertSuccessful();
 
         $this->assertFileExists(Blade::getCompiledPath(View::getFinder()->find('components::panel')));
     }

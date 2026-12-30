@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Console;
 
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
-use function json_decode;
 use function str_repeat;
 use function strpos;
 use function substr;
@@ -18,13 +16,6 @@ class ShowCommandTest extends FeatureTestCase
 {
     use CreatesTelescopeEntries;
 
-    /**
-     * Indicates if console output should be mocked.
-     *
-     * Disabled so Artisan::output() captures the real command output.
-     */
-    public bool $mockConsoleOutput = false;
-
     public function testShowDisplaysRequestEntry(): void
     {
         $entry = $this->createRequest([
@@ -32,9 +23,7 @@ class ShowCommandTest extends FeatureTestCase
             'middleware' => ['web'],
         ]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $entry->uuid]));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Request: GET /api/users -> 200', $output);
         $this->assertStringContainsString('UserController@index', $output);
@@ -46,9 +35,9 @@ class ShowCommandTest extends FeatureTestCase
     {
         $entry = $this->createRequest(['uri' => '/api/users']);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => substr($entry->uuid, 0, 8)]));
+        $result = $this->artisan('telescope:show', ['id' => substr($entry->uuid, 0, 8)])->assertSuccessful();
 
-        $this->assertStringContainsString('Request: GET /api/users -> 200', Artisan::output());
+        $this->assertStringContainsString('Request: GET /api/users -> 200', $result->output());
     }
 
     public function testShowDisplaysExceptionEntry(): void
@@ -58,9 +47,7 @@ class ShowCommandTest extends FeatureTestCase
             'file' => 'app/Http/Controllers/UserController.php', 'line' => 38,
         ]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $entry->uuid]));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Exception: InvalidArgumentException', $output);
         $this->assertStringContainsString('Something went wrong', $output);
@@ -74,8 +61,7 @@ class ShowCommandTest extends FeatureTestCase
             'line_preview' => [37 => '$user = User::find($id);', 38 => 'throw new RuntimeException;'],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $entry->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('38 >', $output);
         $this->assertStringNotContainsString('37 >', $output);
@@ -92,9 +78,7 @@ class ShowCommandTest extends FeatureTestCase
             ],
         ]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $job->uuid]));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $job->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Job: SyncOrders [failed]', $output);
         $this->assertStringContainsString('Payment gateway timed out', $output);
@@ -109,9 +93,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createQuery(['sql' => 'select * from "users"'], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createException([], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $request->uuid]));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Related Entries - batch ' . substr($batchId, 0, 8), $output);
         $this->assertStringContainsString('select * from "users"', $output);
@@ -126,9 +108,9 @@ class ShowCommandTest extends FeatureTestCase
         $this->createRequest(['method' => 'POST', 'uri' => '/orders', 'response_status' => 500], ['sequence' => 100, 'batch_id' => $batchId]);
         $exception = $this->createException(['message' => 'Boom'], ['sequence' => 101, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $exception->uuid]);
+        $result = $this->artisan('telescope:show', ['id' => $exception->uuid])->assertSuccessful();
 
-        $this->assertStringContainsString('POST /orders -> 500', Artisan::output());
+        $this->assertStringContainsString('POST /orders -> 500', $result->output());
     }
 
     public function testShowRendersBatchEntryTypesWithoutADedicatedSection(): void
@@ -139,8 +121,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createEntry(EntryType::DUMP, ['dump' => '<pre>needle</pre>'], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::VIEW, ['name' => 'welcome', 'path' => '/v.blade.php'], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Dumps (1)', $output);
         $this->assertStringContainsString('needle', $output);
@@ -158,8 +139,7 @@ class ShowCommandTest extends FeatureTestCase
             $this->createQuery(['sql' => $sql, 'hash' => "h{$index}"], ['sequence' => 101 + $index, 'batch_id' => $batchId]);
         }
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertLessThan(strpos($output, 'select second'), strpos($output, 'select first'));
     }
@@ -177,8 +157,7 @@ class ShowCommandTest extends FeatureTestCase
             ], ['sequence' => $sequence, 'batch_id' => $batchId]);
         }
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('2 total, 152ms', $output);
         $this->assertStringContainsString('1 slow', $output);
@@ -198,9 +177,9 @@ class ShowCommandTest extends FeatureTestCase
             $this->createEntry(EntryType::CACHE, ['type' => $action, 'key' => 'user:1'], ['batch_id' => $batchId]);
         }
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
+        $result = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful();
 
-        $this->assertStringContainsString('3 hits, 1 misses - 75% hit rate', Artisan::output());
+        $this->assertStringContainsString('3 hits, 1 misses - 75% hit rate', $result->output());
     }
 
     public function testShowBatchOmitsTheHitRateWhenNoCacheLookupsWereMade(): void
@@ -210,8 +189,7 @@ class ShowCommandTest extends FeatureTestCase
         $request = $this->createRequest([], ['sequence' => 100, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::CACHE, ['type' => 'set', 'key' => 'user:1'], ['batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Cache - 0 hits, 0 misses', $output);
         $this->assertStringNotContainsString('hit rate', $output);
@@ -222,9 +200,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createRequest(['uri' => '/old'], ['sequence' => 1]);
         $this->createException(['message' => 'Latest'], ['sequence' => 2]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => 'latest']));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => 'latest'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Exception: RuntimeException', $output);
         $this->assertStringContainsString('Latest', $output);
@@ -236,8 +212,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createRequest(['uri' => '/api/test'], ['sequence' => 1]);
         $this->createException(['message' => 'Error'], ['sequence' => 2]);
 
-        Artisan::call('telescope:show', ['id' => 'latest:request']);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => 'latest:request'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('/api/test', $output);
         $this->assertStringNotContainsString('RuntimeException', $output);
@@ -251,8 +226,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createQuery([], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::CACHE, ['type' => 'hit', 'key' => 'test'], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid, '--type' => 'query']);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid, '--type' => 'query'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('select 1', $output);
         $this->assertStringNotContainsString('hit rate', $output);
@@ -266,9 +240,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createQuery([], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::CACHE, ['type' => 'hit', 'key' => 'spaced'], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $request->uuid, '--type' => 'query, cache']));
-
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid, '--type' => 'query, cache'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('select 1', $output);
         $this->assertStringContainsString('spaced', $output);
@@ -281,9 +253,9 @@ class ShowCommandTest extends FeatureTestCase
         $request = $this->createRequest([], ['sequence' => 100, 'batch_id' => $batchId]);
         $this->createQuery([], ['sequence' => 101, 'batch_id' => $batchId]);
 
-        $this->assertSame(0, $this->artisan('telescope:show', ['id' => $request->uuid, '--type' => 'log']));
+        $result = $this->artisan('telescope:show', ['id' => $request->uuid, '--type' => 'log'])->assertSuccessful();
 
-        $this->assertStringContainsString('No batch entries of type log.', Artisan::output());
+        $this->assertStringContainsString('No batch entries of type log.', $result->output());
     }
 
     public function testShowFullOptionDisablesTruncation(): void
@@ -295,11 +267,11 @@ class ShowCommandTest extends FeatureTestCase
             'sql' => 'select * from users where ' . str_repeat('id = 1 or ', 20) . 'id = 2',
         ], ['sequence' => 101, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $this->assertStringNotContainsString('id = 2', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful();
+        $this->assertStringNotContainsString('id = 2', $result->output());
 
-        Artisan::call('telescope:show', ['id' => $request->uuid, '--full' => true]);
-        $this->assertStringContainsString('id = 2', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => $request->uuid, '--full' => true])->assertSuccessful();
+        $this->assertStringContainsString('id = 2', $result->output());
     }
 
     public function testShowOmitsUnitsForValuesTheEntryDoesNotHave(): void
@@ -309,9 +281,9 @@ class ShowCommandTest extends FeatureTestCase
             'connection' => 'redis', 'tries' => null, 'timeout' => null, 'data' => [],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $job->uuid]);
+        $result = $this->artisan('telescope:show', ['id' => $job->uuid])->assertSuccessful();
 
-        $this->assertStringNotContainsString('Timeout', Artisan::output());
+        $this->assertStringNotContainsString('Timeout', $result->output());
     }
 
     public function testShowDisplaysEventListeners(): void
@@ -321,9 +293,9 @@ class ShowCommandTest extends FeatureTestCase
             'listeners' => [['name' => 'App\Listeners\SendShipmentNotification@handle', 'queued' => true]],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $entry->uuid]);
+        $result = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful();
 
-        $this->assertStringContainsString('SendShipmentNotification@handle (queued)', Artisan::output());
+        $this->assertStringContainsString('SendShipmentNotification@handle (queued)', $result->output());
     }
 
     public function testShowDisplaysMailAddresses(): void
@@ -333,9 +305,9 @@ class ShowCommandTest extends FeatureTestCase
             'to' => ['alice@example.com' => 'Alice'], 'from' => ['noreply@example.com' => null],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $entry->uuid]);
+        $result = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful();
 
-        $this->assertStringContainsString('Alice <alice@example.com>', Artisan::output());
+        $this->assertStringContainsString('Alice <alice@example.com>', $result->output());
     }
 
     public function testShowDisplaysAFailedScheduledTask(): void
@@ -346,8 +318,7 @@ class ShowCommandTest extends FeatureTestCase
             'exception' => ['class' => 'RuntimeException', 'message' => 'Mailer unavailable'],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $entry->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Scheduled Task: php artisan reports:send', $output);
         $this->assertMatchesRegularExpression('/Status\W+failed\W/', $output);
@@ -363,8 +334,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createQuery(['sql' => "select * from posts where body ~ '\\<draft\\>'"], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::REDIS, ['command' => "set greeting '<comment>hi</comment>'"], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $request->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('<info>Saved</info> a\>b', $output);
         $this->assertStringContainsString("select * from posts where body ~ '\\<draft\\>'", $output);
@@ -379,8 +349,7 @@ class ShowCommandTest extends FeatureTestCase
             'line_preview' => [38 => "\$this->line('<info>Synced</info>');"],
         ]);
 
-        Artisan::call('telescope:show', ['id' => $entry->uuid]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:show', ['id' => $entry->uuid])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Unable to render "<info>Synced</info>" near a\>b', $output);
         $this->assertStringContainsString("\$this->line('<info>Synced</info>');", $output);
@@ -394,8 +363,7 @@ class ShowCommandTest extends FeatureTestCase
         $this->createQuery(['sql' => "select * from posts where body = '<info>a\\>b</info>'"], ['sequence' => 101, 'batch_id' => $batchId]);
         $this->createEntry(EntryType::CACHE, ['type' => 'hit', 'key' => 'test'], ['sequence' => 102, 'batch_id' => $batchId]);
 
-        Artisan::call('telescope:show', ['id' => $request->uuid, '--json' => true, '--type' => 'query']);
-        $json = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $json = $this->artisan('telescope:show', ['id' => $request->uuid, '--json' => true, '--type' => 'query'])->assertSuccessful()->json();
 
         $this->assertSame($request->uuid, $json['entry']['id']);
         $this->assertCount(1, $json['batch']);
@@ -404,35 +372,35 @@ class ShowCommandTest extends FeatureTestCase
 
     public function testShowEntryNotFound(): void
     {
-        $this->assertSame(1, $this->artisan('telescope:show', ['id' => 'nonexistent-uuid']));
-        $this->assertStringContainsString('Entry not found: nonexistent-uuid', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => 'nonexistent-uuid'])->assertExitCode(1);
+        $this->assertStringContainsString('Entry not found: nonexistent-uuid', $result->output());
     }
 
     public function testShowLatestWithNoEntries(): void
     {
-        $this->assertSame(1, $this->artisan('telescope:show', ['id' => 'latest']));
-        $this->assertStringContainsString('No entries found.', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => 'latest'])->assertExitCode(1);
+        $this->assertStringContainsString('No entries found.', $result->output());
     }
 
     public function testShowLatestTypeWithNoMatchingEntries(): void
     {
         $this->createRequest();
 
-        $this->assertSame(1, $this->artisan('telescope:show', ['id' => 'latest:exception']));
-        $this->assertStringContainsString('No exception entries found.', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => 'latest:exception'])->assertExitCode(1);
+        $this->assertStringContainsString('No exception entries found.', $result->output());
     }
 
     public function testShowValidatesLatestType(): void
     {
-        $this->assertSame(1, $this->artisan('telescope:show', ['id' => 'latest:foobar']));
-        $this->assertStringContainsString('Invalid entry type: foobar', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => 'latest:foobar'])->assertExitCode(1);
+        $this->assertStringContainsString('Invalid entry type: foobar', $result->output());
     }
 
     public function testShowValidatesTypeOption(): void
     {
         $entry = $this->createRequest();
 
-        $this->assertSame(1, $this->artisan('telescope:show', ['id' => $entry->uuid, '--type' => 'foobar']));
-        $this->assertStringContainsString('Invalid entry type: foobar', Artisan::output());
+        $result = $this->artisan('telescope:show', ['id' => $entry->uuid, '--type' => 'foobar'])->assertExitCode(1);
+        $this->assertStringContainsString('Invalid entry type: foobar', $result->output());
     }
 }

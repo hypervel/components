@@ -63,7 +63,6 @@ class PackageMetadataTest extends TestCase
         $this->assertArrayNotHasKey('hypervel/testing', $composer['require']);
 
         foreach ([
-            'algolia/algoliasearch-client-php',
             'fakerphp/faker',
             'hypervel/testing',
             'meilisearch/meilisearch-php',

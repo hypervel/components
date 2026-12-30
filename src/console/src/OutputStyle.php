@@ -41,7 +41,7 @@ class OutputStyle extends SymfonyStyle implements NewLineAware
     public function askQuestion(Question $question): mixed
     {
         try {
-            // A nested command can write to its own buffer while a pending test answers its questions.
+            // Nested commands can write to their own buffers while the outer test answers their questions.
             $answerer = CoroutineContext::get(self::QUESTION_ANSWERER_CONTEXT_KEY)
                 ?? CoroutineContext::getFromNonCoroutine(self::QUESTION_ANSWERER_CONTEXT_KEY);
 

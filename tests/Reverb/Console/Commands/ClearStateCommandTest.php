@@ -9,6 +9,7 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
@@ -35,7 +36,7 @@ class ClearStateCommandTest extends TestCase
         $this->bindRedisConnection($connection);
 
         $this->artisan('reverb:clear-state', ['--dry-run' => true])
-            ->expectsOutputToContain('Found [2] Reverb shared-state keys.')
+            ->assertOutputContains('Found [2] Reverb shared-state keys.')
             ->assertExitCode(HypervelCommand::SUCCESS);
     }
 
@@ -45,9 +46,8 @@ class ClearStateCommandTest extends TestCase
         $connection->expects('flushByPattern')->never();
         $this->bindRedisConnection($connection);
 
-        $this->artisan('reverb:clear-state')
-            ->expectsConfirmation('Are you sure you want to run this command?', 'no')
-            ->expectsOutputToContain('Command cancelled.')
+        $this->artisan('reverb:clear-state', input: (new ConsoleInput)->confirm('Are you sure you want to run this command?', false))
+            ->assertOutputContains('Command cancelled.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 
@@ -59,9 +59,8 @@ class ClearStateCommandTest extends TestCase
             ->returns(7);
         $this->bindRedisConnection($connection);
 
-        $this->artisan('reverb:clear-state')
-            ->expectsConfirmation('Are you sure you want to run this command?', 'yes')
-            ->expectsOutputToContain('Cleared [7] Reverb shared-state keys.')
+        $this->artisan('reverb:clear-state', input: (new ConsoleInput)->confirm('Are you sure you want to run this command?', true))
+            ->assertOutputContains('Cleared [7] Reverb shared-state keys.')
             ->assertExitCode(HypervelCommand::SUCCESS);
     }
 
@@ -74,7 +73,7 @@ class ClearStateCommandTest extends TestCase
         $this->bindRedisConnection($connection);
 
         $this->artisan('reverb:clear-state', ['--force' => true])
-            ->expectsOutputToContain('Cleared [7] Reverb shared-state keys.')
+            ->assertOutputContains('Cleared [7] Reverb shared-state keys.')
             ->assertExitCode(HypervelCommand::SUCCESS);
     }
 

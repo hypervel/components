@@ -65,7 +65,7 @@ class ConsoleApplicationTest extends TestCase
     {
         $exitCode = $this->artisan('foo:bar', [
             'id' => 1,
-        ])->run();
+        ])->exitCode();
 
         $this->assertSame(0, $exitCode);
     }
@@ -74,7 +74,7 @@ class ConsoleApplicationTest extends TestCase
     {
         $exitCode = $this->artisan('foo:bar', [
             'id' => 1,
-        ])->run();
+        ])->exitCode();
 
         $mock = $this->artisan('foo:bar', [
             'id' => 1,
@@ -92,7 +92,7 @@ class ConsoleApplicationTest extends TestCase
 
         $this->assertFalse($this->app->resolved(Schedule::class));
 
-        $this->artisan('foo:schedule');
+        $this->artisan('foo:schedule')->assertSuccessful();
 
         $this->assertTrue($this->app->resolved(Schedule::class));
     }

@@ -11,6 +11,7 @@ use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 
 use function sprintf;
 
@@ -33,11 +34,11 @@ class ScheduleTestCommandTest extends TestCase
     {
         $this->artisan(ScheduleTestCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('No scheduled commands have been defined.');
+            ->assertOutputContains('No scheduled commands have been defined.');
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'missing:command'])
             ->assertExitCode(1)
-            ->expectsOutputToContain('Expected one matching scheduled task, found 0.');
+            ->assertOutputContains('Expected one matching scheduled task, found 0.');
     }
 
     public function testRunNoMatchingCommand(): void
@@ -46,7 +47,7 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'missing:command'])
             ->assertExitCode(1)
-            ->expectsOutputToContain('Expected one matching scheduled task, found 0.');
+            ->assertOutputContains('Expected one matching scheduled task, found 0.');
     }
 
     public function testRunUsingNameOption(): void
@@ -57,16 +58,16 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'bar:command'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [php artisan bar:command]');
+            ->assertOutputContains('Running [php artisan bar:command]');
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => BarJobStub::class])
             ->assertSuccessful()
-            ->expectsOutputToContain(sprintf('Running [%s]', BarJobStub::class));
+            ->assertOutputContains(sprintf('Running [%s]', BarJobStub::class));
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'php artisan callback'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [php artisan callback]')
-            ->expectsOutputToContain('DONE');
+            ->assertOutputContains('Running [php artisan callback]')
+            ->assertOutputContains('DONE');
     }
 
     public function testFailedCommandReportsItsExitCode(): void
@@ -74,7 +75,7 @@ class ScheduleTestCommandTest extends TestCase
         $this->schedule->exec('exit 7');
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'exit 7'])
-            ->expectsOutputToContain('FAIL')
+            ->assertOutputContains('FAIL')
             ->assertExitCode(7);
     }
 
@@ -86,17 +87,15 @@ class ScheduleTestCommandTest extends TestCase
 
         try {
             $this->artisan(ScheduleTestCommand::class, ['--name' => '0'])
-                ->expectsOutputToContain('SKIPPED')
-                ->assertSuccessful()
-                ->run();
+                ->assertOutputContains('SKIPPED')
+                ->assertSuccessful();
         } finally {
             $lock->release();
         }
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => '0'])
-            ->expectsOutputToContain('FAIL')
-            ->assertExitCode(1)
-            ->run();
+            ->assertOutputContains('FAIL')
+            ->assertExitCode(1);
 
         $this->assertFalse($event->mutex->exists($event));
     }
@@ -109,9 +108,8 @@ class ScheduleTestCommandTest extends TestCase
         $this->schedule->call(fn () => true);
 
         $this->artisan('schedule:clear-cache')
-            ->expectsOutputToContain('No overlap locks were found.')
-            ->assertSuccessful()
-            ->run();
+            ->assertOutputContains('No overlap locks were found.')
+            ->assertSuccessful();
     }
 
     public function testClearCacheNamesTheCallbackAndForcesRelease(): void
@@ -120,9 +118,8 @@ class ScheduleTestCommandTest extends TestCase
         $this->assertNotNull($event->mutex->acquire($event));
 
         $this->artisan('schedule:clear-cache')
-            ->expectsOutputToContain('Clearing lock for [weekly]')
-            ->assertSuccessful()
-            ->run();
+            ->assertOutputContains('Clearing lock for [weekly]')
+            ->assertSuccessful();
 
         $this->assertFalse($event->mutex->exists($event));
     }
@@ -134,11 +131,13 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'import [1]'])
             ->assertExitCode(1)
-            ->expectsOutputToContain('Expected one matching scheduled task, found 2.');
+            ->assertOutputContains('Expected one matching scheduled task, found 2.');
 
-        $this->artisan(ScheduleTestCommand::class)
-            ->expectsChoice('Which command would you like to run?', 'import [1] [0]', ['import [1] [0]', 'import [1] [1]'], true)
-            ->expectsOutputToContain('DONE')
+        $input = (new ConsoleInput)
+            ->choice('Which command would you like to run?', 'import [1] [0]', ['import [1] [0]', 'import [1] [1]'], true);
+
+        $this->artisan(ScheduleTestCommand::class, input: $input)
+            ->assertOutputContains('DONE')
             ->assertSuccessful();
     }
 
@@ -154,7 +153,7 @@ class ScheduleTestCommandTest extends TestCase
 
         $this->artisan(ScheduleTestCommand::class, ['--name' => 'bar:command'])
             ->assertSuccessful()
-            ->expectsOutputToContain('Running [php artisan bar:command] normally in background');
+            ->assertOutputContains('Running [php artisan bar:command] normally in background');
 
         $this->assertTrue($event->runInBackground);
         $this->assertTrue($callbackRan);
@@ -167,15 +166,17 @@ class ScheduleTestCommandTest extends TestCase
         $this->schedule->call(fn () => false)->name('0');
         $this->schedule->call(fn () => true)->name('00');
 
-        $this->artisan(ScheduleTestCommand::class)
-            ->assertSuccessful()
-            ->expectsChoice(
+        $input = (new ConsoleInput)
+            ->choice(
                 'Which command would you like to run?',
                 '00',
                 ['php artisan bar:command', BarJobStub::class, '0', '00'],
                 true
-            )
-            ->expectsOutputToContain('Running [00]');
+            );
+
+        $this->artisan(ScheduleTestCommand::class, input: $input)
+            ->assertSuccessful()
+            ->assertOutputContains('Running [00]');
     }
 }
 

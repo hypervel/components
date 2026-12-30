@@ -85,8 +85,7 @@ trait DatabaseTruncation
             RefreshDatabaseState::$migratedParallelDatabase = null;
             static::$allTables = [];
 
-            // Run internal migrations and seeding unmocked so this trait works without Mockery.
-            $this->realArtisan('migrate:fresh', $this->migrateFreshUsing());
+            $this->runSetupCommand('migrate:fresh', $this->migrateFreshUsing());
 
             $this->app->make(Kernel::class)->setArtisan(null);
 
@@ -102,10 +101,10 @@ trait DatabaseTruncation
 
         if ($seeder = $this->seeder()) {
             // Use a specific seeder class...
-            $this->realArtisan('db:seed', ['--class' => $seeder]);
+            $this->runSetupCommand('db:seed', ['--class' => $seeder]);
         } elseif ($this->shouldSeed()) {
             // Use the default seeder class...
-            $this->realArtisan('db:seed');
+            $this->runSetupCommand('db:seed');
         }
 
         $this->afterTruncatingDatabase();

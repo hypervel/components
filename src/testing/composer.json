@@ -83,7 +83,7 @@
     },
     "suggest": {
         "brianium/paratest": "Required to run tests in parallel (^7.31.0).",
-        "mockery/mockery": "Required to use mocking and mocked console output in tests (^1.6.15).",
+        "mockery/mockery": "Required to use Mockery test helpers (^1.6.15).",
         "phpunit/phpunit": "Required to use Hypervel's testing assertions and PHPUnit integration (~13.5.4)."
     },
     "autoload": {

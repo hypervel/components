@@ -83,7 +83,7 @@ class KafkaTest extends TestCase
                 $this->assertSame(3, $committed[0]['partitions'][0]['current_offset']);
                 $this->rpk(['topic', 'produce', $topic], "{\"id\":3}\n");
             } finally {
-                $this->compose(['up', '--detach', '--wait', '--wait-timeout', '120', 'clickhouse-1']);
+                $this->startNode('clickhouse-1');
             }
 
             // This verifies graceful recovery, not atomicity between broker commits and disk durability.

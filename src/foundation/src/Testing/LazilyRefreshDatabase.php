@@ -51,8 +51,6 @@ trait LazilyRefreshDatabase
 
             $refreshed = true;
             RefreshDatabaseState::$lazilyRefreshed = true;
-            $shouldMockOutput = $this->mockConsoleOutput;
-            $this->mockConsoleOutput = false;
 
             try {
                 $this->baseRefreshDatabase();
@@ -65,8 +63,6 @@ trait LazilyRefreshDatabase
                 RefreshDatabaseState::$lazilyRefreshed = false;
 
                 throw $throwable;
-            } finally {
-                $this->mockConsoleOutput = $shouldMockOutput;
             }
         };
 

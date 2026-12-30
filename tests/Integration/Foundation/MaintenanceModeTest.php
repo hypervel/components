@@ -248,7 +248,7 @@ class MaintenanceModeTest extends TestCase
         $this->artisan(DownCommand::class, [
             '--render' => 'errors::503',
             '--retry' => 60,
-        ]);
+        ])->assertSuccessful();
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
@@ -261,7 +261,7 @@ class MaintenanceModeTest extends TestCase
         config(['app.url' => null]);
 
         $this->artisan(DownCommand::class, ['--secret' => 'bypass-secret'])
-            ->expectsOutputToContain('You may bypass maintenance mode via [/bypass-secret].')
+            ->assertOutputContains('You may bypass maintenance mode via [/bypass-secret].')
             ->assertExitCode(0);
     }
 
@@ -448,7 +448,7 @@ class MaintenanceModeTest extends TestCase
         Event::fake();
 
         Event::assertNotDispatched(MaintenanceModeEnabled::class);
-        $this->artisan(DownCommand::class);
+        $this->artisan(DownCommand::class)->assertSuccessful();
         Event::assertDispatched(MaintenanceModeEnabled::class);
     }
 
@@ -462,7 +462,7 @@ class MaintenanceModeTest extends TestCase
         Event::fake();
 
         Event::assertNotDispatched(MaintenanceModeDisabled::class);
-        $this->artisan(UpCommand::class);
+        $this->artisan(UpCommand::class)->assertSuccessful();
         Event::assertDispatched(MaintenanceModeDisabled::class);
     }
 
@@ -508,8 +508,8 @@ class MaintenanceModeTest extends TestCase
         $this->app->instance(ExceptionHandler::class, $handler);
 
         $this->artisan(FailingRecyclingDownCommand::class)
-            ->expectsOutputToContain('The application is in maintenance mode, but a follow-up operation failed: event failed.')
-            ->doesntExpectOutputToContain('Application is now in maintenance mode.')
+            ->assertOutputContains('The application is in maintenance mode, but a follow-up operation failed: event failed.')
+            ->assertOutputMissing('Application is now in maintenance mode.')
             ->assertExitCode(1);
 
         $this->assertTrue(FailingRecyclingDownCommand::$recycleAttempted);
@@ -523,8 +523,8 @@ class MaintenanceModeTest extends TestCase
         $this->app->make(KernelContract::class)->registerCommand($command);
 
         $this->artisan(FailingRecyclingDownCommand::class)
-            ->expectsOutputToContain('The application is in maintenance mode, but a follow-up operation failed: recycle failed.')
-            ->doesntExpectOutputToContain('Application is now in maintenance mode.')
+            ->assertOutputContains('The application is in maintenance mode, but a follow-up operation failed: recycle failed.')
+            ->assertOutputMissing('Application is now in maintenance mode.')
             ->assertExitCode(1);
 
         $this->assertTrue(FailingRecyclingDownCommand::$recycleAttempted);
@@ -545,8 +545,8 @@ class MaintenanceModeTest extends TestCase
         );
 
         $this->artisan(FailingRecyclingUpCommand::class)
-            ->expectsOutputToContain('The application is live, but a follow-up operation failed: event failed.')
-            ->doesntExpectOutputToContain('Application is now live.')
+            ->assertOutputContains('The application is live, but a follow-up operation failed: event failed.')
+            ->assertOutputMissing('Application is now live.')
             ->assertExitCode(1);
 
         $this->assertTrue(FailingRecyclingUpCommand::$recycleAttempted);
@@ -561,8 +561,8 @@ class MaintenanceModeTest extends TestCase
         $this->app->instance(MaintenanceModeContract::class, $mode);
 
         $this->artisan(DownCommand::class)
-            ->expectsOutputToContain('Failed to enter maintenance mode: activation failed.')
-            ->doesntExpectOutputToContain('The application is in maintenance mode')
+            ->assertOutputContains('Failed to enter maintenance mode: activation failed.')
+            ->assertOutputMissing('The application is in maintenance mode')
             ->assertExitCode(1);
 
         $this->assertFileDoesNotExist(storage_path('framework/down'));
@@ -583,8 +583,8 @@ class MaintenanceModeTest extends TestCase
         $this->app->instance(ExceptionHandler::class, $handler);
 
         $this->artisan(UpCommand::class)
-            ->expectsOutputToContain('Failed to disable maintenance mode: deactivation failed.')
-            ->doesntExpectOutputToContain('The application is live')
+            ->assertOutputContains('Failed to disable maintenance mode: deactivation failed.')
+            ->assertOutputMissing('The application is live')
             ->assertExitCode(1);
 
         $this->assertFileExists(storage_path('framework/down'));
@@ -595,7 +595,7 @@ class MaintenanceModeTest extends TestCase
     {
         CarbonImmutable::setTestNow('2023-01-01 00:00:00');
 
-        $this->artisan(DownCommand::class, ['--retry' => $datetime]);
+        $this->artisan(DownCommand::class, ['--retry' => $datetime])->assertSuccessful();
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
@@ -622,19 +622,19 @@ class MaintenanceModeTest extends TestCase
         date_default_timezone_set('Europe/Berlin');
 
         try {
-            $this->artisan(DownCommand::class, ['--retry' => '2026-12-31 15:30:00']);
+            $this->artisan(DownCommand::class, ['--retry' => '2026-12-31 15:30:00'])->assertSuccessful();
 
             $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
             $this->assertSame('Thu, 31 Dec 2026 14:30:00 GMT', $data['retry']);
 
-            $this->artisan(DownCommand::class, ['--retry' => '2026-12-31T15:30:00+02:00']);
+            $this->artisan(DownCommand::class, ['--retry' => '2026-12-31T15:30:00+02:00'])->assertSuccessful();
 
             $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
             $this->assertSame('Thu, 31 Dec 2026 13:30:00 GMT', $data['retry']);
 
-            $this->artisan(DownCommand::class, ['--retry' => '2023-01-08 12:00:00 Australia/Sydney']);
+            $this->artisan(DownCommand::class, ['--retry' => '2023-01-08 12:00:00 Australia/Sydney'])->assertSuccessful();
 
             $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
@@ -663,7 +663,7 @@ class MaintenanceModeTest extends TestCase
 
     public function testMaintenanceModeRetryWithInvalidDatetimeReturnsNull(): void
     {
-        $this->artisan(DownCommand::class, ['--retry' => 'not-a-valid-date']);
+        $this->artisan(DownCommand::class, ['--retry' => 'not-a-valid-date'])->assertSuccessful();
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
@@ -674,7 +674,7 @@ class MaintenanceModeTest extends TestCase
     {
         $futureTimestamp = time() + 3600;
 
-        $this->artisan(DownCommand::class, ['--retry' => '@' . $futureTimestamp]);
+        $this->artisan(DownCommand::class, ['--retry' => '@' . $futureTimestamp])->assertSuccessful();
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 
@@ -685,13 +685,13 @@ class MaintenanceModeTest extends TestCase
     public function testMaintenanceModeCanBeRefreshedWithNewOptions(): void
     {
         $this->artisan(DownCommand::class, ['--retry' => 60])
-            ->expectsOutputToContain('Application is now in maintenance mode.');
+            ->assertOutputContains('Application is now in maintenance mode.');
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
         $this->assertSame(60, $data['retry']);
 
         $this->artisan(DownCommand::class, ['--retry' => 120])
-            ->expectsOutputToContain('Maintenance mode options updated.');
+            ->assertOutputContains('Maintenance mode options updated.');
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
         $this->assertSame(120, $data['retry']);
@@ -703,7 +703,7 @@ class MaintenanceModeTest extends TestCase
             '/api/*',
             '/webhooks/*',
         ]);
-        $this->artisan(DownCommand::class);
+        $this->artisan(DownCommand::class)->assertSuccessful();
 
         $data = json_decode(file_get_contents(storage_path('framework/down')), true);
 

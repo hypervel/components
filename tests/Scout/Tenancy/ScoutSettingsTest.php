@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Tenancy\ScoutSettingsTest;
 
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\EngineManager;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
 use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
-use Hypervel\Scout\Engines\TurbopufferEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
@@ -22,7 +19,6 @@ use Hypervel\Scout\Integrations\Tenancy\ScoutConfiguration;
 use Hypervel\Scout\Scout;
 use Hypervel\Scout\ScoutServiceProvider;
 use Hypervel\Scout\Searchable;
-use Hypervel\Scout\Services\Turbopuffer\TurbopufferClient;
 use Hypervel\Tenancy\Concerns\TenantScoped;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tests\Scout\Fixtures\PartitionedEngine;
@@ -32,7 +28,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Meilisearch\Client as MeilisearchClient;
 use Meilisearch\Endpoints\Indexes as MeilisearchIndexes;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use stdClass;
 use Typesense\Client as TypesenseClient;
@@ -40,6 +35,14 @@ use Typesense\Client as TypesenseClient;
 class ScoutSettingsTest extends TestCase
 {
     use VerifiesDoubles;
+
+    private const array TENANT_RULE = [
+        'attributePatterns' => [ScoutConfiguration::TENANT_FIELD],
+        'features' => [
+            'facetSearch' => false,
+            'filter' => ['equality' => true, 'comparison' => false],
+        ],
+    ];
 
     /**
      * Get package providers.
@@ -66,32 +69,9 @@ class ScoutSettingsTest extends TestCase
     }
 
     #[Group('tenancy-security-invariant-search-tenant-filter')]
-    public function testNormalizesAlgoliaReservedFacet(): void
-    {
-        $engine = $this->algoliaEngine();
-        $model = $this->initializeScout($engine);
-
-        $settings = Scout::prepareIndexSettings([
-            'attributesForFaceting' => [
-                'category',
-                ScoutConfiguration::TENANT_FIELD,
-                'filterOnly(__tenant_id)',
-                'searchable(afterDistinct(filterOnly(__tenant_id)))',
-                'searchable(category)',
-            ],
-        ], $model, $engine, $model->indexableAs());
-
-        $this->assertSame([
-            'category',
-            'searchable(category)',
-            'filterOnly(__tenant_id)',
-        ], $settings['attributesForFaceting']);
-    }
-
-    #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testNormalizesMeilisearchReservedRule(): void
     {
-        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
+        $engine = $this->meilisearchEngine();
         $model = $this->initializeScout($engine);
         $wildcardRule = [
             'attributePatterns' => ['*'],
@@ -129,16 +109,7 @@ class ScoutSettingsTest extends TestCase
         ], $model, $engine, $model->indexableAs());
 
         $this->assertSame([
-            [
-                'attributePatterns' => [ScoutConfiguration::TENANT_FIELD],
-                'features' => [
-                    'facetSearch' => false,
-                    'filter' => [
-                        'equality' => true,
-                        'comparison' => false,
-                    ],
-                ],
-            ],
+            self::TENANT_RULE,
             $wildcardRule,
             [
                 'attributePatterns' => ['category'],
@@ -191,46 +162,15 @@ class ScoutSettingsTest extends TestCase
         }
     }
 
-    #[Group('tenancy-security-invariant-search-tenant-filter')]
-    public function testNormalizesTurbopufferReservedFilterableAttribute(): void
+    public function testRejectsMalformedMeilisearchFilterableAttributes(): void
     {
-        $engine = new TurbopufferEngine(Double::for(TurbopufferClient::class)->strict());
+        $engine = $this->meilisearchEngine();
         $model = $this->initializeScout($engine);
 
-        $settings = Scout::prepareIndexSettings([
-            'schema' => [
-                'title' => ['type' => 'string', 'full_text_search' => true],
-                ScoutConfiguration::TENANT_FIELD => ['type' => 'int', 'filterable' => false],
-            ],
-        ], $model, $engine, $model->indexableAs());
+        $this->expectException(ScoutException::class);
+        $this->expectExceptionMessageIsOrContains('filterableAttributes');
 
-        $this->assertSame([
-            'title' => ['type' => 'string', 'full_text_search' => true],
-            ScoutConfiguration::TENANT_FIELD => ['type' => 'string', 'filterable' => true],
-        ], $settings['schema']);
-    }
-
-    public function testRejectsMalformedExternalSettingsLists(): void
-    {
-        foreach ([
-            [$this->algoliaEngine(), 'attributesForFaceting'],
-            [new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict()), 'filterableAttributes'],
-            [new TurbopufferEngine(Double::for(TurbopufferClient::class)->strict()), 'schema'],
-        ] as [$engine, $key]) {
-            $model = $this->initializeScout($engine);
-
-            try {
-                Scout::prepareIndexSettings(
-                    [$key => 'invalid'],
-                    $model,
-                    $engine,
-                    $model->indexableAs(),
-                );
-                $this->fail("Scout accepted malformed [{$key}] settings.");
-            } catch (ScoutException $exception) {
-                $this->assertStringContainsString($key, $exception->getMessage());
-            }
-        }
+        Scout::prepareIndexSettings(['filterableAttributes' => 'invalid'], $model, $engine, $model->indexableAs());
     }
 
     public function testRejectsSettingsPreparationWithoutFilterAttributeCapability(): void
@@ -247,13 +187,13 @@ class ScoutSettingsTest extends TestCase
     public function testComposesWriteReadAndAdditionalIndexesAtSyncTimeWithoutMutatingConfig(): void
     {
         $synced = [];
-        $engine = Double::for(AlgoliaEngine::class)->strict();
+        $engine = Double::for(MeilisearchEngine::class)->strict();
         $engine->expects('setOperationRunner')->returns($engine);
         $engine->expects('configureFilterAttribute')
             ->times(3)
             ->resolves(static fn (array $settings, string $attribute): array => [
                 ...$settings,
-                'attributesForFaceting' => ["filterOnly({$attribute})"],
+                'filterableAttributes' => [$attribute],
             ]);
         $engine->expects('updateIndexSettings')
             ->times(3)
@@ -262,8 +202,8 @@ class ScoutSettingsTest extends TestCase
             });
 
         $manager = $this->app->make(EngineManager::class);
-        $manager->extend('algolia', static fn (): Engine => $engine);
-        $manager->forgetEngine('algolia');
+        $manager->extend('meilisearch', static fn (): Engine => $engine);
+        $manager->forgetEngine('meilisearch');
 
         ScoutSettingsModel::$engine = $engine;
         ScoutSettingsModel::$readIndex = 'app_scout_settings_read';
@@ -273,16 +213,16 @@ class ScoutSettingsTest extends TestCase
                 'indexes' => ['app_scout_settings_replica'],
             ],
         ]);
-        config()->set('scout.algolia.index-settings', []);
+        config()->set('scout.meilisearch.index-settings', []);
 
-        $this->artisan('scout:sync-index-settings', ['--driver' => 'algolia'])
+        $this->artisan('scout:sync-index-settings', ['--driver' => 'meilisearch'])
             ->assertSuccessful();
 
-        $this->assertSame([], config()->array('scout.algolia.index-settings'));
+        $this->assertSame([], config()->array('scout.meilisearch.index-settings'));
         $this->assertSame([
-            'app_scout_settings_models' => ['attributesForFaceting' => ['filterOnly(__tenant_id)']],
-            'app_scout_settings_read' => ['attributesForFaceting' => ['filterOnly(__tenant_id)']],
-            'app_scout_settings_replica' => ['attributesForFaceting' => ['filterOnly(__tenant_id)']],
+            'app_scout_settings_models' => ['filterableAttributes' => [ScoutConfiguration::TENANT_FIELD]],
+            'app_scout_settings_read' => ['filterableAttributes' => [ScoutConfiguration::TENANT_FIELD]],
+            'app_scout_settings_replica' => ['filterableAttributes' => [ScoutConfiguration::TENANT_FIELD]],
         ], $synced);
     }
 
@@ -325,16 +265,6 @@ class ScoutSettingsTest extends TestCase
                 'filter' => ['equality' => false, 'comparison' => true],
             ],
         ];
-        $expectedTenantRule = [
-            'attributePatterns' => [ScoutConfiguration::TENANT_FIELD],
-            'features' => [
-                'facetSearch' => false,
-                'filter' => [
-                    'equality' => true,
-                    'comparison' => false,
-                ],
-            ],
-        ];
 
         SoftDeleteScoutSettingsModel::$engine = $engine;
         SoftDeleteScoutSettingsModel::$readIndex = 'app_soft_delete_read';
@@ -370,14 +300,14 @@ class ScoutSettingsTest extends TestCase
 
         $expectedWriteSettings = [
             'filterableAttributes' => [
-                $expectedTenantRule,
+                self::TENANT_RULE,
                 '__soft_deleted',
                 $wildcardRule,
             ],
         ];
         $expectedReadSettings = [
             'filterableAttributes' => [
-                $expectedTenantRule,
+                self::TENANT_RULE,
                 '__soft_deleted',
             ],
         ];
@@ -401,7 +331,7 @@ class ScoutSettingsTest extends TestCase
 
     public function testSyncAndIndexCommandsIsolateOwnershipByEngineIdentity(): void
     {
-        $primary = $this->algoliaEngine();
+        $primary = $this->meilisearchEngine();
         $secondary = Double::for(PartitionedSettingsEngine::class)->strict();
         $secondary->expects('setOperationRunner')->times(1)->returns($secondary);
         $secondary->expects('createIndex')->times(1)->with('app_soft_delete_models', [])->returns(null);
@@ -430,11 +360,9 @@ class ScoutSettingsTest extends TestCase
             ->assertSuccessful();
     }
 
-    #[DataProvider('algoliaAndMeilisearchDrivers')]
-    public function testComposesEqualUnprefixedTargetUnderModelClassKey(
-        string $driver,
-    ): void {
-        $engine = $this->externalEngine($driver);
+    public function testComposesEqualUnprefixedTargetUnderModelClassKey(): void
+    {
+        $engine = $this->meilisearchEngine();
         ScoutSettingsModel::$engine = $engine;
         ScoutSettingsModel::$readIndex = 'app_scout_settings_models';
         config()->set('scout.prefix', 'tenant_');
@@ -447,17 +375,6 @@ class ScoutSettingsTest extends TestCase
         $this->assertSame([ScoutSettingsModel::class => []], $indexes);
         $this->assertArrayHasKey('app_scout_settings_models', $owners);
         $this->assertInstanceOf(ScoutSettingsModel::class, $owners['app_scout_settings_models']);
-    }
-
-    /**
-     * Return drivers whose settings command supports model-class keys.
-     */
-    public static function algoliaAndMeilisearchDrivers(): array
-    {
-        return [
-            ['algolia'],
-            ['meilisearch'],
-        ];
     }
 
     public function testPreparesDistinctTypesenseReadTargetWithoutSettingsEntry(): void
@@ -484,7 +401,7 @@ class ScoutSettingsTest extends TestCase
 
     public function testDoesNotDuplicateExistingEffectiveSettingsTargetsAndPreservesUnownedEntries(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutSettingsModel::$engine = $engine;
         config()->set('scout.prefix', 'app_');
         config()->set('scout.tenancy.models', [
@@ -506,7 +423,7 @@ class ScoutSettingsTest extends TestCase
 
     public function testPreparesRawAdditionalIndexSettingsThroughItsOwner(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutSettingsModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
             ScoutSettingsModel::class => [
@@ -515,24 +432,21 @@ class ScoutSettingsTest extends TestCase
         ]);
 
         $settings = Scout::prepareIndexSettings(
-            ['attributesForFaceting' => ['category']],
+            ['filterableAttributes' => ['category']],
             null,
             $engine,
             'hypervel_scout_settings_replica',
         );
 
-        $this->assertSame([
-            'category',
-            'filterOnly(__tenant_id)',
-        ], $settings['attributesForFaceting']);
+        $this->assertSame([self::TENANT_RULE, 'category'], $settings['filterableAttributes']);
     }
 
     public function testLeavesUnownedAndUnscopedSettingsUntouched(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         $this->initializeScout($engine);
         $settings = [
-            'attributesForFaceting' => ['category'],
+            'filterableAttributes' => ['category'],
             'custom' => ['nested' => true],
         ];
 
@@ -558,7 +472,7 @@ class ScoutSettingsTest extends TestCase
 
     public function testRejectsExistingNonSearchableClassSettingsKey(): void
     {
-        $engine = $this->algoliaEngine();
+        $engine = $this->meilisearchEngine();
         ScoutSettingsModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
             ScoutSettingsModel::class => [],
@@ -585,25 +499,9 @@ class ScoutSettingsTest extends TestCase
         return new ScoutSettingsModel;
     }
 
-    /**
-     * Create an Algolia engine without external I/O.
-     */
-    protected function algoliaEngine(): AlgoliaEngine
+    protected function meilisearchEngine(): MeilisearchEngine
     {
-        return new AlgoliaEngine(Double::for(SearchClient::class)->strict());
-    }
-
-    /**
-     * Create a settings-capable engine without external I/O.
-     */
-    protected function externalEngine(string $driver): Engine
-    {
-        return match ($driver) {
-            'algolia' => $this->algoliaEngine(),
-            'meilisearch' => new MeilisearchEngine(
-                Double::for(MeilisearchClient::class)->strict(),
-            ),
-        };
+        return new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
     }
 }
 

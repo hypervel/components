@@ -25,7 +25,7 @@ class HorizonCommandTest extends IntegrationTestCase
         (new MasterSupervisor)->persist();
 
         $this->artisan('horizon')
-            ->expectsOutputToContain('A master supervisor is already running on this machine.')
+            ->assertOutputContains('A master supervisor is already running on this machine.')
             ->assertExitCode(0);
     }
 

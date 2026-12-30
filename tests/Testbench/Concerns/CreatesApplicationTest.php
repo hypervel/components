@@ -160,7 +160,7 @@ PHP);
             $this->refreshApplication();
 
             $this->artisan('testbench:default-application-command')
-                ->expectsOutput('discovered')
+                ->assertLine('discovered')
                 ->assertSuccessful();
         } finally {
             $loader->unregister();

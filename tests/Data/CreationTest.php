@@ -849,7 +849,7 @@ class CreationTest extends TestCase
 
     public function testCanHaveANullableComputedValue(): void
     {
-        $dataObject = new class('', '') extends Data {
+        $dataObject = new class('') extends Data {
             #[Computed]
             public ?string $upper_name;
 

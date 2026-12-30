@@ -10,6 +10,7 @@ use Hypervel\Foundation\Console\ApiInstallCommand;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\PendingProcess;
 use Hypervel\Support\Facades\Process;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
 use JMac\Testing\Double;
@@ -105,7 +106,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $apiRoutesPath;
 
         $this->artisan('install:api', ['--without-migration-prompt' => true])
-            ->expectsOutputToContain('Published API routes file.')
+            ->assertOutputContains('Published API routes file.')
             ->assertSuccessful();
 
         $this->assertFileExists($apiRoutesPath);
@@ -126,7 +127,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         file_put_contents($apiRoutesPath, '<?php // existing');
 
         $this->artisan('install:api', ['--without-migration-prompt' => true])
-            ->expectsOutputToContain('API routes file already exists.')
+            ->assertOutputContains('API routes file already exists.')
             ->assertSuccessful();
 
         // File should NOT have been overwritten.
@@ -143,7 +144,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         file_put_contents($apiRoutesPath, '<?php // existing');
 
         $this->artisan('install:api', ['--force' => true, '--without-migration-prompt' => true])
-            ->expectsOutputToContain('Published API routes file.')
+            ->assertOutputContains('Published API routes file.')
             ->assertSuccessful();
 
         $contents = file_get_contents($apiRoutesPath);
@@ -216,7 +217,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
             '--env' => 'staging',
             '--without-migration-prompt' => $withoutMigrationPrompt,
         ])
-            ->expectsOutputToContain('API scaffolding installed. Please add the [Hypervel\Passport\HasApiTokens] trait and [Hypervel\Passport\Contracts\OAuthenticatable] interface to your User model.')
+            ->assertOutputContains('API scaffolding installed. Please add the [Hypervel\Passport\HasApiTokens] trait and [Hypervel\Passport\Contracts\OAuthenticatable] interface to your User model.')
             ->assertSuccessful();
 
         $this->assertSame([
@@ -311,8 +312,9 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
-        $this->artisan('install:api')
-            ->expectsConfirmation('One new database migration has been published. Would you like to run all pending database migrations?', 'no')
+        $input = (new ConsoleInput)->confirm('One new database migration has been published. Would you like to run all pending database migrations?', false);
+
+        $this->artisan('install:api', input: $input)
             ->assertSuccessful();
     }
 
@@ -334,7 +336,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
         $this->artisan('install:api', ['--without-migration-prompt' => true])
-            ->expectsOutputToContain('Hypervel\Sanctum\HasApiTokens')
+            ->assertOutputContains('Hypervel\Sanctum\HasApiTokens')
             ->assertSuccessful();
     }
 
@@ -400,7 +402,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->createdFiles[] = $apiRoutesPath;
 
         try {
-            $this->artisan('install:api', ['--without-migration-prompt' => true]);
+            (void) $this->artisan('install:api', ['--without-migration-prompt' => true]);
             $this->fail('Expected migration directory enumeration to fail.');
         } catch (RuntimeException $exception) {
             $this->assertSame("Unable to read migration directory [{$migrationPath}].", $exception->getMessage());

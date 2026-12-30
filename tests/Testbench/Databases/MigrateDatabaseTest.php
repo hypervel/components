@@ -13,8 +13,6 @@ use Hypervel\Testbench\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\Test;
 
-use function Hypervel\Testbench\artisan;
-
 #[WithConfig('database.default', 'testing')]
 class MigrateDatabaseTest extends TestCase
 {
@@ -23,7 +21,7 @@ class MigrateDatabaseTest extends TestCase
     #[Override]
     protected function defineDatabaseMigrations(): void
     {
-        artisan($this, 'migrate', ['--database' => 'testing']);
+        $this->runSetupCommand('migrate', ['--database' => 'testing']);
     }
 
     #[Test]

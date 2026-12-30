@@ -27,7 +27,7 @@ class PruneBatchesCommandTest extends TestCase
         $repository->expects('prune')->never();
         $this->app->instance(BatchRepository::class, $repository);
 
-        $this->artisan($command)->expectsOutputToContain("The --{$option} option must be a non-negative integer.")->assertFailed();
+        $this->artisan($command)->assertOutputContains("The --{$option} option must be a non-negative integer.")->assertFailed();
     }
 
     public function testAllowPruningAllUnfinishedBatches(): void
@@ -71,9 +71,9 @@ class PruneBatchesCommandTest extends TestCase
         $this->app->instance(BatchRepository::class, $repository);
 
         $this->artisan('queue:prune-batches --unfinished=72 --cancelled=48')
-            ->expectsOutputToContain('1 entries deleted.')
-            ->expectsOutputToContain('2 unfinished entries deleted.')
-            ->expectsOutputToContain('3 cancelled entries deleted.')
+            ->assertOutputContains('1 entries deleted.')
+            ->assertOutputContains('2 unfinished entries deleted.')
+            ->assertOutputContains('3 cancelled entries deleted.')
             ->assertSuccessful();
     }
 }

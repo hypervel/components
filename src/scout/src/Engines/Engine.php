@@ -319,16 +319,6 @@ abstract class Engine
     }
 
     /**
-     * Pluck and return the primary keys of the given results using the given key name.
-     *
-     * @return Collection<int, mixed>
-     */
-    public function mapIdsFrom(mixed $results, string $key): Collection
-    {
-        return $this->mapIds($results);
-    }
-
-    /**
      * Get the results of the query as a Collection of primary keys.
      *
      * @template TModel of Model

@@ -9,7 +9,6 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Console\Migrations\FreshDatabaseConnections;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\Traits\CanConfigureMigrationCommands;
-use RuntimeException;
 use Throwable;
 
 trait DatabaseMigrations
@@ -39,10 +38,7 @@ trait DatabaseMigrations
      */
     protected function refreshTestDatabase(): void
     {
-        // Run internal migrations unmocked so this trait works without Mockery.
-        if ($this->realArtisan('migrate:fresh', $this->migrateFreshUsing()) !== 0) {
-            throw new RuntimeException('Unable to refresh the test database.');
-        }
+        $this->runSetupCommand('migrate:fresh', $this->migrateFreshUsing());
 
         $this->app->make(Kernel::class)->setArtisan(null);
     }

@@ -108,7 +108,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, FailingFortifyInstallCommand::class);
 
         $this->artisan('fortify:install')
-            ->expectsOutputToContain('Unable to publish Fortify Configuration.')
+            ->assertOutputContains('Unable to publish Fortify Configuration.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();
@@ -134,7 +134,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, SuccessfulPublishingFortifyInstallCommand::class);
 
         $this->artisan('fortify:install')
-            ->expectsOutputToContain('was not published.')
+            ->assertOutputContains('was not published.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();
@@ -156,7 +156,7 @@ class InstallCommandTest extends TestCase
             }
 
             $this->artisan('fortify:install')
-                ->expectsOutputToContain('Unable to read published Fortify file')
+                ->assertOutputContains('Unable to read published Fortify file')
                 ->assertExitCode(HypervelCommand::FAILURE);
 
             $providers = require $this->app->getBootstrapProvidersPath();
@@ -182,7 +182,7 @@ class InstallCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('fortify:install')
-            ->expectsOutputToContain('Unable to update published Fortify file')
+            ->assertOutputContains('Unable to update published Fortify file')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $this->assertSame('<?php // later file', file_get_contents($laterFile));

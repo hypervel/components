@@ -26,15 +26,15 @@ class ThrottleRequestsRedisStoreTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '1');
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
         $denied = $this->get('/')
             ->assertTooManyRequests()
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 0)
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
 
         $this->assertGreaterThan(0, (int) $denied->headers->get('Retry-After'));
@@ -56,7 +56,7 @@ class ThrottleRequestsRedisStoreTest extends TestCase
         $this->get('/')->assertOk();
         $this->get('/?missing=yes')
             ->assertNotFound()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
         $this->get('/')->assertTooManyRequests();
         $this->get('/?missing=yes')->assertTooManyRequests();
     }
@@ -71,7 +71,7 @@ class ThrottleRequestsRedisStoreTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 5)
-            ->assertHeader('X-RateLimit-Remaining', 5);
+            ->assertHeader('X-RateLimit-Limit', '5')
+            ->assertHeader('X-RateLimit-Remaining', '5');
     }
 }

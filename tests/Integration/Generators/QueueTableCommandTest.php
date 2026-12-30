@@ -29,7 +29,7 @@ class QueueTableCommandTest extends TestCase
     {
         $this->app->make('files')->put(database_path('migrations/0001_01_01_000002_create_jobs_table.php'), '<?php');
 
-        $this->artisan('make:queue-table')->expectsOutputToContain('Migration already exists.')->assertFailed();
+        $this->artisan('make:queue-table')->assertOutputContains('Migration already exists.')->assertFailed();
         $this->artisan('make:queue-batches-table')->assertSuccessful();
         $this->artisan('make:queue-failed-table')->assertSuccessful();
 
@@ -47,7 +47,7 @@ class QueueTableCommandTest extends TestCase
         $this->assertMigrationFileDoesNotExists('create_jobs_table.php');
 
         $this->artisan(TableCommand::class, ['--module' => 'shop'])
-            ->expectsOutputToContain('Migration already exists.')
+            ->assertOutputContains('Migration already exists.')
             ->assertExitCode(1);
     }
 }

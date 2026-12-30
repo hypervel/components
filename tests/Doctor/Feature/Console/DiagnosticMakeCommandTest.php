@@ -8,6 +8,7 @@ use App\Doctor\Diagnostics\GeneratedFixableDiagnostic;
 use App\Doctor\Diagnostics\GeneratedStandardDiagnostic;
 use Hypervel\Doctor\Results\Status;
 use Hypervel\Support\Facades\File;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Doctor\TestCase;
 
 class DiagnosticMakeCommandTest extends TestCase
@@ -26,8 +27,9 @@ class DiagnosticMakeCommandTest extends TestCase
 
     public function testGeneratesADiagnosticClass(): void
     {
-        $this->artisan('make:diagnostic', ['name' => 'HorizonIsRunning'])
-            ->expectsConfirmation('Should the diagnostic offer a fix?')
+        $input = (new ConsoleInput)->confirm('Should the diagnostic offer a fix?', false);
+
+        $this->artisan('make:diagnostic', ['name' => 'HorizonIsRunning'], input: $input)
             ->assertExitCode(0);
 
         $source = File::get(app_path('Doctor/Diagnostics/HorizonIsRunning.php'));
@@ -53,9 +55,11 @@ class DiagnosticMakeCommandTest extends TestCase
 
     public function testPromptsForTheNameAndFixabilityWhenNoInputIsGiven(): void
     {
-        $this->artisan('make:diagnostic')
-            ->expectsQuestion('What should the diagnostic be named?', 'QueueWorkerIsRunning')
-            ->expectsConfirmation('Should the diagnostic offer a fix?', 'yes')
+        $input = (new ConsoleInput)
+            ->answer('What should the diagnostic be named?', 'QueueWorkerIsRunning')
+            ->confirm('Should the diagnostic offer a fix?', true);
+
+        $this->artisan('make:diagnostic', input: $input)
             ->assertExitCode(0);
 
         $this->assertStringContainsString('class QueueWorkerIsRunning extends Diagnostic implements Fixable', File::get(app_path('Doctor/Diagnostics/QueueWorkerIsRunning.php')));
@@ -71,22 +75,24 @@ class DiagnosticMakeCommandTest extends TestCase
 
     public function testDoesNotOverwriteAnExistingDiagnosticWithoutForce(): void
     {
-        $this->artisan('make:diagnostic', ['name' => 'ExistingDiagnostic'])
-            ->expectsConfirmation('Should the diagnostic offer a fix?')
+        $input = (new ConsoleInput)->confirm('Should the diagnostic offer a fix?', false);
+
+        $this->artisan('make:diagnostic', ['name' => 'ExistingDiagnostic'], input: $input)
             ->assertExitCode(0);
 
         File::put(app_path('Doctor/Diagnostics/ExistingDiagnostic.php'), '<?php // original');
 
         $this->artisan('make:diagnostic', ['name' => 'ExistingDiagnostic', '--fixable' => true])
-            ->expectsOutputToContain('already exists');
+            ->assertOutputContains('already exists');
 
         $this->assertSame('<?php // original', File::get(app_path('Doctor/Diagnostics/ExistingDiagnostic.php')));
     }
 
     public function testGeneratesADiagnosticThatRuns(): void
     {
-        $this->artisan('make:diagnostic', ['name' => 'GeneratedStandardDiagnostic'])
-            ->expectsConfirmation('Should the diagnostic offer a fix?')
+        $input = (new ConsoleInput)->confirm('Should the diagnostic offer a fix?', false);
+
+        $this->artisan('make:diagnostic', ['name' => 'GeneratedStandardDiagnostic'], input: $input)
             ->assertExitCode(0);
 
         require app_path('Doctor/Diagnostics/GeneratedStandardDiagnostic.php');

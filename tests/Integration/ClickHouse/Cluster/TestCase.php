@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\ClickHouse\Cluster;
 
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Process;
@@ -28,7 +29,7 @@ abstract class TestCase extends BaseTestCase
             return;
         }
 
-        $config = $app->make('config');
+        $config = $app->make(Repository::class);
 
         foreach (['clickhouse', 'clickhouse_bootstrap'] as $name) {
             $configuration = $config->array('database.connections.' . $name);
@@ -57,6 +58,12 @@ abstract class TestCase extends BaseTestCase
         });
 
         parent::setUpDatabaseTraits($uses);
+    }
+
+    protected function startNode(string $node): void
+    {
+        // Reuse the host's mounts and port mappings when Compose runs inside the test container.
+        $this->compose(['up', '--no-recreate', '--detach', '--wait', '--wait-timeout', '120', $node]);
     }
 
     /**

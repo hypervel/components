@@ -116,7 +116,7 @@ class ModuleMakeCommandTest extends TestCase
     public function testRejectsInvalidModuleNames(string $name): void
     {
         $this->artisan('make:module', ['name' => $name])
-            ->expectsOutputToContain('must be a valid package and namespace segment')
+            ->assertOutputContains('must be a valid package and namespace segment')
             ->assertExitCode(1);
     }
 
@@ -144,13 +144,13 @@ class ModuleMakeCommandTest extends TestCase
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
 
         $this->artisan('make:module', ['name' => 'Blog'])
-            ->expectsOutputToContain('Module [blog] already exists.')
+            ->assertOutputContains('Module [blog] already exists.')
             ->assertExitCode(1);
 
         $this->files->ensureDirectoryExists($this->app->basePath('modules/shop'));
 
         $this->artisan('make:module', ['name' => 'Shop'])
-            ->expectsOutputToContain('Module directory [modules/shop] already exists.')
+            ->assertOutputContains('Module directory [modules/shop] already exists.')
             ->assertExitCode(1);
     }
 
@@ -165,7 +165,7 @@ class ModuleMakeCommandTest extends TestCase
         );
 
         $this->artisan('make:module', ['name' => 'Shop'])
-            ->expectsOutputToContain('package discovery')
+            ->assertOutputContains('package discovery')
             ->assertExitCode(1);
 
         $this->assertDirectoryDoesNotExist($this->app->basePath('modules/shop'));

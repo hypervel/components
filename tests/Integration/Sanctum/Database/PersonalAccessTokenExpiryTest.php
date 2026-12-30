@@ -75,7 +75,7 @@ class PersonalAccessTokenExpiryTest extends DatabaseTestCase
 
         PersonalAccessToken::addGlobalScope('granted', static fn (Builder $query) => $query->join('token_grants', 'token_grants.token_id', '=', 'personal_access_tokens.id'));
 
-        $this->artisan('sanctum:prune-expired')->expectsOutputToContain('Pruned 2 expired tokens.')->assertSuccessful();
+        $this->artisan('sanctum:prune-expired')->assertOutputContains('Pruned 2 expired tokens.')->assertSuccessful();
         $this->assertEquals([3, 4], DB::table('personal_access_tokens')->orderBy('id')->pluck('id')->all());
     }
 
