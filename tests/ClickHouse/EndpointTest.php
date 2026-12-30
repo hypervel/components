@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\ClickHouse;
 
 use Hypervel\ClickHouse\Client\Endpoint;
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;

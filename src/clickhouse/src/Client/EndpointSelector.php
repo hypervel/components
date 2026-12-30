@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\ClickHouse\Client;
 
 use Hypervel\ClickHouse\Exceptions\ConnectionException;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
+use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 use SensitiveParameter;
 

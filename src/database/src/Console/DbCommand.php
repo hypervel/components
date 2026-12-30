@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console;
 
 use Hypervel\Console\Command;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
+use Hypervel\Support\ConfigurationUrlParser;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;

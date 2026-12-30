@@ -6,7 +6,6 @@ namespace Hypervel\Database\Connectors;
 
 use Closure;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\MariaDbConnection;
@@ -17,6 +16,7 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 use LogicException;
 use PDO;

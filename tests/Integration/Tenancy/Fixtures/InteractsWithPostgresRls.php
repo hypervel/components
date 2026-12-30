@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\QueryException;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\TenancyManager;

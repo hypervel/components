@@ -12,7 +12,7 @@ use Hypervel\ClickHouse\Client\Transport;
 use Hypervel\ClickHouse\Client\ValueDecoder;
 use Hypervel\ClickHouse\Connection;
 use Hypervel\ClickHouse\Query\SqlLexer;
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;

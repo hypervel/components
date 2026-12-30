@@ -19,7 +19,7 @@ use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Query\SqlLexer;
 use Hypervel\ClickHouse\Schema\Blueprint;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\Http\Server;

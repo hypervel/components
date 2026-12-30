@@ -10,9 +10,9 @@ use Hypervel\ClickHouse\Client\EndpointSelector;
 use Hypervel\ClickHouse\Client\RequestCompiler;
 use Hypervel\ClickHouse\Client\ValueDecoder;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Support\ServiceProvider;
 use SensitiveParameter;
 
