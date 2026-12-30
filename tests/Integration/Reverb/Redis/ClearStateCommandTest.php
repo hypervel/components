@@ -66,7 +66,7 @@ class ClearStateCommandTest extends TestCase
         $this->assertSame(7, $this->sharedStateKeyCount($redis));
 
         $this->artisan('reverb:clear-state', ['--dry-run' => true])
-            ->expectsOutputToContain('Found [7] Reverb shared-state keys.')
+            ->assertOutputContains('Found [7] Reverb shared-state keys.')
             ->assertExitCode(HypervelCommand::SUCCESS);
 
         $this->assertSame(7, $this->sharedStateKeyCount($redis));
@@ -76,7 +76,7 @@ class ClearStateCommandTest extends TestCase
         }
 
         $this->artisan('reverb:clear-state', ['--force' => true])
-            ->expectsOutputToContain('Cleared [7] Reverb shared-state keys.')
+            ->assertOutputContains('Cleared [7] Reverb shared-state keys.')
             ->assertExitCode(HypervelCommand::SUCCESS);
 
         $this->assertSame(0, $this->sharedStateKeyCount($redis));

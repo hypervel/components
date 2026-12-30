@@ -1,0 +1,103 @@
+x-redis: &redis
+  image: redis:${REDIS_TEST_VERSION:-8}
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 1s
+    timeout: 2s
+    retries: 20
+
+x-cluster-node: &cluster-node
+  <<: *redis
+  # Exercise the minimum Redis 8 series as well as the current standalone release.
+  image: redis:8.0
+  command: ["redis-server", "--cluster-enabled", "yes", "--cluster-node-timeout", "5000", "--save", ""]
+
+services:
+  redis: *redis
+  valkey:
+    image: valkey/valkey:${VALKEY_TEST_VERSION:-9}
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 20
+
+  node1: *cluster-node
+  node2: *cluster-node
+  node3: *cluster-node
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.60.2
+    environment:
+      MEILI_MASTER_KEY: secret
+      MEILI_NO_ANALYTICS: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  typesense:
+    image: typesense/typesense:30.1
+    environment:
+      TYPESENSE_API_KEY: secret
+      TYPESENSE_DATA_DIR: /tmp
+    healthcheck:
+      # The image includes Bash but no HTTP client.
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8108
+          printf 'GET /health HTTP/1.0\r\n\r\n' >&3
+          read -r protocol status message <&3
+          [[ $$status == 200 ]]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  mercure:
+    image: dunglas/mercure:v1.0.2
+    environment:
+      SERVER_NAME: ":80"
+      MERCURE_TRUSTED_ISSUERS: http://hypervel.test
+      MERCURE_PUBLISHER_JWT_KEY: hypervel-mercure-integration-signing-key
+      MERCURE_SUBSCRIBER_JWT_KEY: hypervel-mercure-integration-signing-key
+      MERCURE_PUBLISHER_JWT_ALG: HS256
+      MERCURE_SUBSCRIBER_JWT_ALG: HS256
+      MERCURE_EXTRA_DIRECTIVES: |
+        transport local
+        cookie_name mercureAuthorization
+        subscriptions
+        publish_origins http://hypervel.test
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/mercure/health/ready"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  tests:
+    image: ghcr.io/hypervel/components-ci:php${PHP_VERSION:-8.5}-${SWOOLE_IMAGE_TAG:-swoole6.3.3}
+    working_dir: /app
+    volumes:
+      - ../../../bin:/app/bin:ro
+      - ../../../src:/app/src:ro
+      - ../../../tests:/app/tests:ro
+      - ../../../composer.json:/app/composer.json:ro
+      - ../../../phpunit.xml.dist:/app/phpunit.xml.dist:ro
+    environment:
+      COMPOSER_ALLOW_SUPERUSER: 1
+      COMPOSER_MEMORY_LIMIT: -1
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        if [[ -n $$REDIS_CLUSTER_HOSTS_AND_PORTS ]]; then
+          php tests/Integration/Redis/Fixtures/check-cluster.php "$$REDIS_CLUSTER_HOSTS_AND_PORTS"
+        fi
+        if [[ ! -x vendor/bin/paratest ]]; then
+          composer install --prefer-dist --no-interaction --optimize-autoloader
+        fi
+        exec "$$@"
+      - integration-tests

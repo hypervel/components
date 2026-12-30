@@ -653,7 +653,7 @@ class JobChainingTest extends QueueTestCase
             new JobChainingNamedTestJob('c1'),
             new JobChainingNamedTestJob('c2'),
             Bus::batch([
-                new JobChainingTestFailingBatchedJob('fb1'),
+                new JobChainingTestFailingBatchedJob,
             ])->catch(fn () => JobRunRecorder::recordFailure('batch failed')),
             new JobChainingNamedTestJob('c3'),
         ])->catch(fn () => JobRunRecorder::recordFailure('chain failed'))->dispatch();
@@ -671,7 +671,7 @@ class JobChainingTest extends QueueTestCase
             new JobChainingNamedTestJob('c2'),
             Bus::batch([
                 new JobChainingTestBatchedJob('b1'),
-                new JobChainingTestFailingBatchedJob('b2'),
+                new JobChainingTestFailingBatchedJob,
                 new JobChainingTestBatchedJob('b3'),
             ])->allowFailures()->catch(fn () => JobRunRecorder::recordFailure('batch failed')),
             new JobChainingNamedTestJob('c3'),
@@ -691,7 +691,7 @@ class JobChainingTest extends QueueTestCase
             new JobChainingNamedTestJob('c2'),
             Bus::batch([
                 new JobChainingTestBatchedJob('b1'),
-                new JobChainingTestFailingBatchedJob('b2'),
+                new JobChainingTestFailingBatchedJob,
                 new JobChainingTestBatchedJob('b3'),
             ])->allowFailures(false)->catch(fn () => JobRunRecorder::recordFailure('batch failed')),
             new JobChainingNamedTestJob('c3'),

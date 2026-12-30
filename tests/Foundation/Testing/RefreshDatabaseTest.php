@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing;
 
 use Hypervel\Config\Repository;
+use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
@@ -231,10 +232,8 @@ class RefreshDatabaseTest extends TestCase
         $this->assertFalse($pdo->inTransaction());
     }
 
-    public function testRefreshTestDatabaseRestoresMockConsoleOutputAfterMigrationFailure(): void
+    public function testRefreshTestDatabasePropagatesMigrationFailure(): void
     {
-        $this->mockConsoleOutput = true;
-
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
             ->throws(new RuntimeException('Migration failed.'));
@@ -255,7 +254,7 @@ class RefreshDatabaseTest extends TestCase
             $this->fail('Expected the migration failure to be rethrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Migration failed.', $exception->getMessage());
-            $this->assertTrue($this->mockConsoleOutput);
+            $this->assertFalse(RefreshDatabaseState::$migrated);
         }
     }
 
@@ -268,7 +267,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 
@@ -334,7 +333,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 
@@ -436,7 +435,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 
@@ -481,7 +480,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 
@@ -544,7 +543,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 
@@ -608,7 +607,7 @@ class RefreshDatabaseTest extends TestCase
 
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', Argument::type('array'))
+            ->with('migrate:fresh', Argument::type('array'), Argument::type(OutputStyle::class))
             ->returns(0);
         $kernel->expects('setArtisan')->with(null);
 

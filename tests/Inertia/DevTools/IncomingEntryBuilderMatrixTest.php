@@ -135,7 +135,7 @@ class IncomingEntryBuilderMatrixTest extends TestCase
         $this->assertSame(RequestType::Http, $this->build($nonStringComponent, $response)->requestType);
     }
 
-    public function testInertiaLocationHeaderWinsOverStatusForRedirectLocation(): void
+    public function testInertiaConflictResponsesReportTheClientRedirectTarget(): void
     {
         $request = $this->request(headers: [Header::INERTIA => 'true']);
         $response = new Response('', 409, [Header::LOCATION => 'https://example.com/external']);
@@ -144,11 +144,14 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
         $this->assertSame('https://example.com/external', $entry->redirectLocation);
         $this->assertSame(409, $entry->status);
+
+        $fragment = new Response('', 409, [Header::REDIRECT => '/posts#recent']);
+        $this->assertSame('/posts#recent', $this->build($this->request(), $fragment)->redirectLocation);
     }
 
     public function test3xxResponsesUseTheStandardLocationHeader(): void
     {
-        foreach ([301, 302, 307, 308] as $status) {
+        foreach ([301, 302, 303, 307, 308] as $status) {
             $response = new Response('', $status, ['Location' => '/elsewhere']);
 
             $this->assertSame('/elsewhere', $this->build($this->request(), $response)->redirectLocation);
@@ -158,6 +161,7 @@ class IncomingEntryBuilderMatrixTest extends TestCase
     public function testRedirectLocationIsNullWhenNoLocationApplies(): void
     {
         $this->assertNull($this->build($this->request(), new Response('', 200))->redirectLocation);
+        $this->assertNull($this->build($this->request(), new Response('', 200, [Header::LOCATION => '/ignored']))->redirectLocation);
         $this->assertNull($this->build($this->request(), new Response('', 302))->redirectLocation);
         $this->assertNull($this->build($this->request(), new Response('', 404, ['Location' => '/ignored']))->redirectLocation);
         $this->assertNull($this->build($this->request(), new Response('', 500))->redirectLocation);

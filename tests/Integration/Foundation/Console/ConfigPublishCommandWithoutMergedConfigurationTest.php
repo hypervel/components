@@ -53,7 +53,7 @@ class ConfigPublishCommandWithoutMergedConfigurationTest extends TestCase
             $this->assertFileDoesNotExist(config_path("{$name}.php"));
         }
 
-        $this->artisan('config:publish', ['--all' => true])->assertOk();
+        $this->artisan('config:publish', ['--all' => true])->assertSuccessful();
 
         foreach ($expectedConfigs as $name => $source) {
             $this->assertFilenameExists("published-config/{$name}.php");

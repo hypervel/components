@@ -24,31 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
-    services:
-      mercure:
-        image: dunglas/mercure:v1.0.2
-        env:
-          SERVER_NAME: :80
-          MERCURE_TRUSTED_ISSUERS: http://hypervel.test
-          MERCURE_PUBLISHER_JWT_KEY: hypervel-mercure-integration-signing-key
-          MERCURE_SUBSCRIBER_JWT_KEY: hypervel-mercure-integration-signing-key
-          MERCURE_PUBLISHER_JWT_ALG: HS256
-          MERCURE_SUBSCRIBER_JWT_ALG: HS256
-          MERCURE_EXTRA_DIRECTIVES: |
-            transport local
-            cookie_name mercureAuthorization
-            subscriptions
-            publish_origins http://hypervel.test
-        options: >-
-          --health-cmd "wget -q --spider http://127.0.0.1:2019/mercure/health/ready"
-          --health-interval 2s
-          --health-start-period 2s
-          --health-timeout 2s
-          --health-retries 15
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
-
     strategy:
       fail-fast: false
       matrix:
@@ -65,13 +40,8 @@ jobs:
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
 
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
       - name: Execute broadcasting integration tests
         env:
-          MERCURE_URL: http://mercure/.well-known/mercure
-          MERCURE_JWT_SECRET: hypervel-mercure-integration-signing-key
-          MERCURE_JWT_ISSUER: http://hypervel.test
-          MERCURE_COOKIE_NAME: mercureAuthorization
-        run: vendor/bin/paratest tests/Integration/Broadcasting
+          PHP_VERSION: ${{ matrix.php }}
+          SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
+        run: bin/run-server-tests.sh mercure

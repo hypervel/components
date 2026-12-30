@@ -79,7 +79,7 @@ class VendorPublishCommandTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('The --tag option requires a value.');
 
-        $this->artisan('vendor:publish', ['--tag' => [null]])->run();
+        (void) $this->artisan('vendor:publish', ['--tag' => [null]]);
     }
 
     public function testPublishedAndSkippedPathsRemoveOnlyTheLeadingApplicationDirectory(): void
@@ -219,7 +219,7 @@ class VendorPublishCommandTest extends TestCase
         CarbonImmutable::setTestNow($republishedAt);
 
         $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class])
-            ->expectsOutputToContain(basename($published))
+            ->assertOutputContains(basename($published))
             ->assertSuccessful();
 
         $this->assertSame([$published], $this->publishedMigrations('create_users_table.php'));
@@ -351,7 +351,7 @@ class VendorPublishCommandTest extends TestCase
         $this->artisan('vendor:publish', [
             '--provider' => TestPublishProvider::class,
             '--existing' => true,
-        ])->expectsOutputToContain('SKIPPED')->assertSuccessful();
+        ])->assertOutputContains('SKIPPED')->assertSuccessful();
 
         $this->assertSame([], $this->publishedMigrations('create_users_table.php'));
     }
@@ -583,7 +583,7 @@ class VendorPublishCommandTest extends TestCase
         ServiceProvider::$publishes[TestPublishProvider::class] = [$source => $destination];
 
         $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class])
-            ->expectsOutputToContain('published-empty')
+            ->assertOutputContains('published-empty')
             ->assertSuccessful();
     }
 

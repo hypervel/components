@@ -6,13 +6,11 @@ namespace Hypervel\Tests\Integration\ClickHouse;
 
 use Hypervel\ClickHouse\Facades\ClickHouse;
 use Hypervel\Database\Events\DatabaseBusy;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Str;
 
 use function array_column;
 use function array_filter;
 use function array_values;
-use function json_decode;
 use function strtolower;
 
 class DatabaseCommandTest extends TestCase
@@ -25,8 +23,7 @@ class DatabaseCommandTest extends TestCase
 
         try {
             $connection->statement("CREATE TABLE {$identifier} (id UInt64) ENGINE = Memory");
-            $this->assertSame(0, Artisan::call('db:show', ['--database' => 'clickhouse', '--json' => true, '--types' => true]));
-            $data = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+            $data = $this->artisan('db:show', ['--database' => 'clickhouse', '--json' => true, '--types' => true])->assertSuccessful()->json();
             $this->assertSame('ClickHouse', $data['platform']['name']);
             $this->assertSame('clickhouse', $data['platform']['connection']);
             $this->assertSame($connection->getServerVersion(), $data['platform']['version']);
@@ -51,8 +48,7 @@ class DatabaseCommandTest extends TestCase
 
         try {
             $connection->statement("CREATE TABLE {$identifier} (id UInt64, label Nullable(String)) ENGINE = MergeTree ORDER BY id");
-            $this->assertSame(0, Artisan::call('db:table', ['table' => $table, '--database' => 'clickhouse', '--json' => true]));
-            $data = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+            $data = $this->artisan('db:table', ['table' => $table, '--database' => 'clickhouse', '--json' => true])->assertSuccessful()->json();
 
             $this->assertSame($table, $data['table']['name']);
             $this->assertSame($connection->getDatabaseName(), $data['table']['schema']);
@@ -77,8 +73,7 @@ class DatabaseCommandTest extends TestCase
             $events[] = $event;
         });
 
-        $this->assertSame(0, Artisan::call('db:monitor', ['--databases' => 'clickhouse', '--max' => '1']));
-        $output = Artisan::output();
+        $output = $this->artisan('db:monitor', ['--databases' => 'clickhouse', '--max' => '1'])->assertSuccessful()->output();
         $this->assertStringContainsString('clickhouse', $output);
         $this->assertStringContainsString('ALERT', $output);
         $this->assertCount(1, $events);

@@ -33,7 +33,7 @@ class PurgeCommandTest extends PassportTestCase
 
         $query = DB::pretend(function () {
             $this->artisan('passport:purge')
-                ->expectsOutputToContain('Purged revoked items and items expired for more than 1 week.');
+                ->assertOutputContains('Purged revoked items and items expired for more than 1 week.');
         });
 
         $this->assertSame([
@@ -52,7 +52,7 @@ class PurgeCommandTest extends PassportTestCase
 
         $query = DB::pretend(function () {
             $this->artisan('passport:purge', ['--revoked' => true])
-                ->expectsOutputToContain('Purged revoked items.');
+                ->assertOutputContains('Purged revoked items.');
         });
 
         $this->assertSame([
@@ -70,7 +70,7 @@ class PurgeCommandTest extends PassportTestCase
 
         $query = DB::pretend(function () {
             $this->artisan('passport:purge', ['--expired' => true])
-                ->expectsOutputToContain('Purged items expired for more than 1 week.');
+                ->assertOutputContains('Purged items expired for more than 1 week.');
         });
 
         $this->assertSame([
@@ -89,7 +89,7 @@ class PurgeCommandTest extends PassportTestCase
 
         $query = DB::pretend(function () {
             $this->artisan('passport:purge', ['--revoked' => true, '--expired' => true])
-                ->expectsOutputToContain('Purged revoked items and items expired for more than 1 week.');
+                ->assertOutputContains('Purged revoked items and items expired for more than 1 week.');
         });
 
         $this->assertSame([
@@ -108,7 +108,7 @@ class PurgeCommandTest extends PassportTestCase
 
         $query = DB::pretend(function () {
             $this->artisan('passport:purge', ['--hours' => 2])
-                ->expectsOutputToContain('Purged revoked items and items expired for more than 2 hours.');
+                ->assertOutputContains('Purged revoked items and items expired for more than 2 hours.');
         });
 
         $this->assertSame([
@@ -222,9 +222,9 @@ class PurgeCommandTest extends PassportTestCase
 
         $command = $this->artisan('passport:purge', $options);
         if (! isset($options['--revoked'])) {
-            $command->expectsOutputToContain('Purged expired pushed authorization requests.');
+            $command->assertOutputContains('Purged expired pushed authorization requests.');
         }
-        $command->assertSuccessful()->run();
+        $command->assertSuccessful();
         $this->assertDatabaseHas('oauth_pushed_authorization_requests', ['id' => hash('sha256', 'current')]);
         $this->assertSame(isset($options['--revoked']), Passport::pushedAuthorizationRequest()->newQuery()->whereKey(hash('sha256', 'expired'))->exists());
     }
@@ -233,7 +233,7 @@ class PurgeCommandTest extends PassportTestCase
     public function testHoursMustBeANonNegativeInteger(string $hours): void
     {
         $this->artisan('passport:purge', ['--hours' => $hours])
-            ->expectsOutputToContain('The --hours option must be a non-negative integer.')
+            ->assertOutputContains('The --hours option must be a non-negative integer.')
             ->assertExitCode(Command::FAILURE);
     }
 

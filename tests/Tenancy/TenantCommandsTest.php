@@ -19,6 +19,7 @@ use Hypervel\Tenancy\Actions\RestoreTenant;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenantRepository;
+use Hypervel\Testing\ConsoleInput;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -57,7 +58,7 @@ class TenantCommandsTest extends TestCase
         $this->artisan('tenants:list', [
             '--status' => TenantStatus::Active->value,
         ])
-            ->expectsTable(
+            ->assertTable(
                 ['Key', 'Slug', 'Status', 'Created At'],
                 [[
                     $active->id,
@@ -166,13 +167,9 @@ class TenantCommandsTest extends TestCase
         ])->assertSuccessful();
         $this->artisan('tenants:purge:authorize-early', [
             'tenant' => $tenant->slug,
-        ])
-            ->expectsOutputToContain(
+        ], input: (new ConsoleInput)->confirm("Close the recovery window for tenant [{$tenant->id}]?", true))
+            ->assertOutputContains(
                 'Recovery deadline: ' . $tenant->purge_eligible_at,
-            )
-            ->expectsConfirmation(
-                "Close the recovery window for tenant [{$tenant->id}]?",
-                'yes',
             )
             ->assertSuccessful();
     }
@@ -198,8 +195,8 @@ class TenantCommandsTest extends TestCase
         $this->artisan('tenants:purge:authorize-early', [
             'tenant' => $tenant->slug,
         ])
-            ->expectsOutputToContain('Recovery deadline')
-            ->expectsOutputToContain(
+            ->assertOutputContains('Recovery deadline')
+            ->assertOutputContains(
                 "Tenant [{$tenant->id}] does not have an open recovery window.",
             )
             ->assertFailed();
@@ -226,14 +223,14 @@ class TenantCommandsTest extends TestCase
             'tenant' => $tenant->slug,
             'path' => 'exports/acme',
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Started tenant export operation [export-operation].',
             )
             ->assertSuccessful();
         $this->artisan('tenants:import', [
             'path' => 'exports/acme',
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 'Started tenant import operation [import-operation].',
             )
             ->assertSuccessful();
@@ -262,7 +259,7 @@ class TenantCommandsTest extends TestCase
         $this->artisan('tenants:suspend', [
             'tenant' => 'missing',
         ])
-            ->expectsOutputToContain('Tenant [missing] was not found.')
+            ->assertOutputContains('Tenant [missing] was not found.')
             ->assertFailed();
 
         $this->assertSame(1, $events[BeforeHandle::class]);

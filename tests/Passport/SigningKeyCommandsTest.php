@@ -89,24 +89,24 @@ class SigningKeyCommandsTest extends TestCase
             (new KeyGenerator)->generate(2048),
         );
         $this->app->instance(KeyGenerator::class, $generator);
-        $this->artisan('passport:keys', ['--length' => 2048])->expectsOutputToContain('Encryption keys generated successfully.')->assertSuccessful();
+        $this->artisan('passport:keys', ['--length' => 2048])->assertOutputContains('Encryption keys generated successfully.')->assertSuccessful();
         $initial = SigningKey::sole();
         $initial->forceFill(['max_token_lifetime' => 3 * 86400])->save();
         $identifier = ParsedKey::fromPublicKey($initial->public_key)->getKeyId();
-        $this->artisan('passport:keys')->expectsOutputToContain('Use passport:keys:rotate')->assertFailed();
+        $this->artisan('passport:keys')->assertOutputContains('Use passport:keys:rotate')->assertFailed();
         $activation = $now->addSeconds(config()->integer('passport.key_activation_delay'));
         $this->artisan('passport:keys:rotate', ['--length' => 2048])
-            ->expectsOutputToContain('Signing key published. It activates at ' . $activation->utc()->toDateTimeString() . ' UTC.')
+            ->assertOutputContains('Signing key published. It activates at ' . $activation->utc()->toDateTimeString() . ' UTC.')
             ->assertSuccessful();
         $this->artisan('passport:keys:rotate', ['--length' => 2048])
-            ->expectsOutputToContain('Signing key is already waiting.')->assertSuccessful();
+            ->assertOutputContains('Signing key is already waiting.')->assertSuccessful();
         $repository = $this->app->make(SigningKeyRepository::class);
         $active = $repository->all()->first();
         CarbonImmutable::setTestNow($activation->addSecond());
         $this->artisan('passport:keys:rotate', ['--length' => 2048])->assertSuccessful();
         $waiting = $repository->all()->first();
 
-        $this->artisan('passport:keys:list')->expectsTable(
+        $this->artisan('passport:keys:list')->assertTable(
             ['Key ID', 'Created (UTC)', 'Activates (UTC)', 'Retires (UTC)', 'Status'],
             [
                 [ParsedKey::fromPublicKey($waiting->public_key)->getKeyId(), $activation->addSecond()->utc()->toDateTimeString(), $waiting->activates_at->utc()->toDateTimeString(), null, 'Waiting'],
@@ -114,8 +114,8 @@ class SigningKeyCommandsTest extends TestCase
                 [$identifier, $now->utc()->toDateTimeString(), $now->utc()->toDateTimeString(), $activation->addDays(3)->utc()->toDateTimeString(), 'Verify only'],
             ],
         )->assertSuccessful();
-        $this->artisan('passport:keys:rotate', ['--due' => true])->expectsOutputToContain('Signing key rotation check completed.')->assertSuccessful();
-        $this->artisan('passport:keys:revoke', ['kid' => $identifier])->expectsOutputToContain('Signing key revoked.')->assertSuccessful();
+        $this->artisan('passport:keys:rotate', ['--due' => true])->assertOutputContains('Signing key rotation check completed.')->assertSuccessful();
+        $this->artisan('passport:keys:revoke', ['kid' => $identifier])->assertOutputContains('Signing key revoked.')->assertSuccessful();
         $this->assertNull($initial->fresh());
     }
 
@@ -127,7 +127,7 @@ class SigningKeyCommandsTest extends TestCase
         $factory->expects('fileKeys')->returns([new ServerKey($material['public_key'], $material['private_key'])]);
         $this->app->instance(ServerFactory::class, $factory);
         $this->artisan('passport:keys:import', ['--retain-until' => '2030-01-01T00:00:00Z'])
-            ->expectsOutputToContain('Signing keys imported.')->assertSuccessful();
+            ->assertOutputContains('Signing keys imported.')->assertSuccessful();
 
         $this->assertSame(CarbonImmutable::parse('2030-01-01T00:00:00Z')->getTimestamp(), SigningKey::sole()->retain_until->getTimestamp());
     }
@@ -135,7 +135,7 @@ class SigningKeyCommandsTest extends TestCase
     public function testRevokingAnUnknownKeyFails(): void
     {
         $this->artisan('passport:keys:revoke', ['kid' => 'unknown'])
-            ->expectsOutputToContain('Signing key not found.')->assertFailed();
+            ->assertOutputContains('Signing key not found.')->assertFailed();
     }
 
     #[TestWith(['passport:keys:rotate', []])]
@@ -148,7 +148,7 @@ class SigningKeyCommandsTest extends TestCase
         $repository->expects('revoke')->never();
         $this->app->instance(SigningKeyRepository::class, $repository);
 
-        $this->artisan($command, $parameters)->expectsOutputToContain('Rotate file keys manually using passport.verification_keys.')->assertFailed();
+        $this->artisan($command, $parameters)->assertOutputContains('Rotate file keys manually using passport.verification_keys.')->assertFailed();
         $this->assertSame(0, SigningKey::count());
     }
 

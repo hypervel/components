@@ -15,7 +15,9 @@ use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
 use Meilisearch\Client;
 use Meilisearch\Exceptions\ApiException;
 
+use function gmdate;
 use function serialize;
+use function time;
 use function unserialize;
 
 /**
@@ -69,7 +71,7 @@ class MeilisearchEngineIntegrationTest extends MeilisearchScoutIntegrationTestCa
             'description' => 'Scout tenant-token integration test',
             'actions' => ['search'],
             'indexes' => [$indexName],
-            'expiresAt' => null,
+            'expiresAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 600),
         ]);
         $uid = $key->getUid();
         $secret = $key->getKey();

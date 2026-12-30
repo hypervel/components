@@ -84,18 +84,18 @@ class ExplainHostCommandTest extends TestCase
         $this->artisan('tenancy:explain-host', [
             'host' => 'primary.test',
         ])
-            ->expectsOutputToContain('resolved')
-            ->expectsOutputToContain($tenant->id)
-            ->expectsOutputToContain('domain')
+            ->assertOutputContains('resolved')
+            ->assertOutputContains($tenant->id)
+            ->assertOutputContains('domain')
             ->assertSuccessful();
 
         $this->artisan('tenancy:explain-host', [
             'host' => 'alternate.test',
         ])
-            ->expectsOutputToContain('redirect')
-            ->expectsOutputToContain($tenant->id)
-            ->expectsOutputToContain('https://primary.test/')
-            ->expectsOutputToContain('301')
+            ->assertOutputContains('redirect')
+            ->assertOutputContains($tenant->id)
+            ->assertOutputContains('https://primary.test/')
+            ->assertOutputContains('301')
             ->assertSuccessful();
     }
 
@@ -107,21 +107,21 @@ class ExplainHostCommandTest extends TestCase
         $this->artisan('tenancy:explain-host', [
             'host' => 'central.test',
         ])
-            ->expectsOutputToContain('optional tenantless continuation')
+            ->assertOutputContains('optional tenantless continuation')
             ->assertSuccessful();
 
         $this->artisan('tenancy:explain-host', [
             'host' => 'central.test',
             '--role' => 'api',
         ])
-            ->expectsOutputToContain('token deferral')
+            ->assertOutputContains('token deferral')
             ->assertSuccessful();
 
         $this->artisan('tenancy:explain-host', [
             'host' => 'central.test',
             '--role' => 'optional',
         ])
-            ->expectsOutputToContain('resolver not applicable')
+            ->assertOutputContains('resolver not applicable')
             ->assertSuccessful();
     }
 
@@ -134,23 +134,23 @@ class ExplainHostCommandTest extends TestCase
             'host' => 'missing.test',
             '--role' => 'unresolved-redirect',
         ])
-            ->expectsOutputToContain('redirect')
-            ->expectsOutputToContain('https://central.test/login')
+            ->assertOutputContains('redirect')
+            ->assertOutputContains('https://central.test/login')
             ->assertSuccessful();
 
         $this->artisan('tenancy:explain-host', [
             'host' => 'missing.test',
             '--role' => 'handled',
         ])
-            ->expectsOutputToContain('handled unresolved request')
-            ->expectsOutputToContain(Response::class)
-            ->expectsOutputToContain('418')
+            ->assertOutputContains('handled unresolved request')
+            ->assertOutputContains(Response::class)
+            ->assertOutputContains('418')
             ->assertSuccessful();
 
         $this->artisan('tenancy:explain-host', [
             'host' => 'missing.test',
         ])
-            ->expectsOutputToContain('not found')
+            ->assertOutputContains('not found')
             ->assertFailed();
     }
 
@@ -166,7 +166,7 @@ class ExplainHostCommandTest extends TestCase
             'host' => 'acme.test',
             '--role' => 'central',
         ])
-            ->expectsOutputToContain('role mismatch')
+            ->assertOutputContains('role mismatch')
             ->assertFailed();
 
         $this->app->make('config')->set('tenancy.roles.broken', [
@@ -177,7 +177,7 @@ class ExplainHostCommandTest extends TestCase
             'host' => 'acme.test',
             '--role' => 'broken',
         ])
-            ->expectsOutputToContain('misconfiguration')
+            ->assertOutputContains('misconfiguration')
             ->assertFailed();
     }
 
@@ -201,7 +201,7 @@ class ExplainHostCommandTest extends TestCase
             $this->artisan('tenancy:explain-host', [
                 'host' => 'central.test',
             ])
-                ->expectsOutputToContain(
+                ->assertOutputContains(
                     'optional tenantless continuation',
                 )
                 ->assertSuccessful();

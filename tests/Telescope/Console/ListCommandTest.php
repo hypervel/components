@@ -4,33 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Console;
 
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
-use function json_decode;
 use function range;
 
 class ListCommandTest extends FeatureTestCase
 {
     use CreatesTelescopeEntries;
 
-    /**
-     * Indicates if console output should be mocked.
-     *
-     * Disabled so Artisan::output() captures the real command output.
-     */
-    public bool $mockConsoleOutput = false;
-
     public function testListFiltersByType(): void
     {
         $this->createRequest();
         $this->createException(['message' => 'fail']);
 
-        Artisan::call('telescope:list', ['type' => 'request']);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:list', ['type' => 'request'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('/test', $output);
         $this->assertStringNotContainsString('fail', $output);
@@ -39,8 +29,8 @@ class ListCommandTest extends FeatureTestCase
 
     public function testListValidatesTypeArgument(): void
     {
-        $this->assertSame(1, $this->artisan('telescope:list', ['type' => 'foobar']));
-        $this->assertStringContainsString('Invalid entry type: foobar', Artisan::output());
+        $result = $this->artisan('telescope:list', ['type' => 'foobar'])->assertExitCode(1);
+        $this->assertStringContainsString('Invalid entry type: foobar', $result->output());
     }
 
     public function testListFiltersByBatch(): void
@@ -50,8 +40,7 @@ class ListCommandTest extends FeatureTestCase
         $this->createRequest(['uri' => '/a'], ['batch_id' => $batchId]);
         $this->createRequest(['uri' => '/b']);
 
-        Artisan::call('telescope:list', ['--batch' => $batchId]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:list', ['--batch' => $batchId])->assertSuccessful()->output();
 
         $this->assertStringContainsString('/a', $output);
         $this->assertStringNotContainsString('/b', $output);
@@ -64,8 +53,7 @@ class ListCommandTest extends FeatureTestCase
 
         DB::table('telescope_entries_tags')->insert(['entry_uuid' => $tagged->uuid, 'tag' => 'Auth:42']);
 
-        Artisan::call('telescope:list', ['type' => 'request', '--tag' => 'Auth:42']);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:list', ['type' => 'request', '--tag' => 'Auth:42'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('/tagged', $output);
         $this->assertStringNotContainsString('/untagged', $output);
@@ -76,8 +64,7 @@ class ListCommandTest extends FeatureTestCase
         $this->createRequest(['uri' => '/older'], ['sequence' => 1]);
         $this->createRequest(['uri' => '/newer'], ['sequence' => 2]);
 
-        Artisan::call('telescope:list', ['type' => 'request', '--before' => 2]);
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:list', ['type' => 'request', '--before' => 2])->assertSuccessful()->output();
 
         $this->assertStringContainsString('/older', $output);
         $this->assertStringNotContainsString('/newer', $output);
@@ -89,13 +76,13 @@ class ListCommandTest extends FeatureTestCase
             $this->createRequest([], ['sequence' => $sequence]);
         }
 
-        Artisan::call('telescope:list', ['type' => 'request', '--limit' => 2]);
+        $result = $this->artisan('telescope:list', ['type' => 'request', '--limit' => 2])->assertSuccessful();
 
-        $this->assertStringContainsString('Showing 2 entries - Use --before=2 for next page', Artisan::output());
+        $this->assertStringContainsString('Showing 2 entries - Use --before=2 for next page', $result->output());
 
-        Artisan::call('telescope:list', ['type' => 'request', '--limit' => 20]);
+        $result = $this->artisan('telescope:list', ['type' => 'request', '--limit' => 20])->assertSuccessful();
 
-        $this->assertStringContainsString('No more entries', Artisan::output());
+        $this->assertStringContainsString('No more entries', $result->output());
     }
 
     public function testListRejectsANonPositiveLimit(): void
@@ -103,8 +90,8 @@ class ListCommandTest extends FeatureTestCase
         $this->createRequest();
 
         foreach (['abc', '0', '-1'] as $limit) {
-            $this->assertSame(1, $this->artisan('telescope:list', ['type' => 'request', '--limit' => $limit]));
-            $this->assertStringContainsString('--limit option must be a positive integer', Artisan::output());
+            $result = $this->artisan('telescope:list', ['type' => 'request', '--limit' => $limit])->assertExitCode(1);
+            $this->assertStringContainsString('--limit option must be a positive integer', $result->output());
         }
     }
 
@@ -113,15 +100,15 @@ class ListCommandTest extends FeatureTestCase
         $this->createRequest();
 
         foreach (['abc', '0', '-1'] as $before) {
-            $this->assertSame(1, $this->artisan('telescope:list', ['type' => 'request', '--before' => $before]));
-            $this->assertStringContainsString('--before option must be a positive integer', Artisan::output());
+            $result = $this->artisan('telescope:list', ['type' => 'request', '--before' => $before])->assertExitCode(1);
+            $this->assertStringContainsString('--before option must be a positive integer', $result->output());
         }
     }
 
     public function testListShowsWarningWhenEmpty(): void
     {
-        $this->assertSame(0, $this->artisan('telescope:list', ['type' => 'request']));
-        $this->assertStringContainsString('No entries found.', Artisan::output());
+        $result = $this->artisan('telescope:list', ['type' => 'request'])->assertSuccessful();
+        $this->assertStringContainsString('No entries found.', $result->output());
     }
 
     public function testListSummarizesMixedEntryTypesWhenNoTypeIsGiven(): void
@@ -129,8 +116,7 @@ class ListCommandTest extends FeatureTestCase
         $this->createRequest();
         $this->createEntry(EntryType::CACHE, ['type' => 'hit', 'key' => 'user:1']);
 
-        Artisan::call('telescope:list');
-        $output = Artisan::output();
+        $output = $this->artisan('telescope:list')->assertSuccessful()->output();
 
         $this->assertStringContainsString('Showing 2 entries', $output);
         $this->assertStringContainsString('GET /test -> 200', $output);
@@ -142,19 +128,18 @@ class ListCommandTest extends FeatureTestCase
         $this->createQuery(['sql' => "select * from posts where body ~ '\\<draft\\>'"]);
         $this->createEntry(EntryType::LOG, ['level' => 'info', 'message' => '<info>Synced</info> orders']);
 
-        Artisan::call('telescope:list', ['type' => 'query']);
-        $this->assertStringContainsString("select * from posts where body ~ '\\<draft\\>'", Artisan::output());
+        $result = $this->artisan('telescope:list', ['type' => 'query'])->assertSuccessful();
+        $this->assertStringContainsString("select * from posts where body ~ '\\<draft\\>'", $result->output());
 
-        Artisan::call('telescope:list');
-        $this->assertStringContainsString('[info] <info>Synced</info> orders', Artisan::output());
+        $result = $this->artisan('telescope:list')->assertSuccessful();
+        $this->assertStringContainsString('[info] <info>Synced</info> orders', $result->output());
     }
 
     public function testListOutputsJson(): void
     {
         $entry = $this->createRequest(['payload' => ['note' => '<info>Saved</info> a\>b']]);
 
-        Artisan::call('telescope:list', ['type' => 'request', '--json' => true]);
-        $json = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $json = $this->artisan('telescope:list', ['type' => 'request', '--json' => true])->assertSuccessful()->json();
 
         $this->assertSame($entry->uuid, $json[0]['id']);
         $this->assertSame('/test', $json[0]['content']['uri']);
@@ -163,8 +148,8 @@ class ListCommandTest extends FeatureTestCase
 
     public function testListOutputsAnEmptyJsonArrayWhenEmpty(): void
     {
-        Artisan::call('telescope:list', ['type' => 'request', '--json' => true]);
+        $result = $this->artisan('telescope:list', ['type' => 'request', '--json' => true])->assertSuccessful();
 
-        $this->assertSame([], json_decode(Artisan::output(), true));
+        $this->assertSame([], $result->json());
     }
 }

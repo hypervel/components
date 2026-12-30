@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Sentry\Console;
 use Hypervel\Foundation\Console\AboutCommand;
 use Hypervel\Sentry\Hub;
 use Hypervel\Sentry\Version;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Tests\Sentry\TestCase;
 use Sentry\Client;
 use Sentry\State\HubInterface;
@@ -97,11 +96,7 @@ class AboutCommandIntegrationTest extends TestCase
      */
     private function runArtisanAboutAndReturnSentryData(): array
     {
-        $this->withoutMockingConsoleOutput();
-
-        $this->artisan(AboutCommand::class, ['--json' => null]);
-
-        $output = Artisan::output();
+        $output = $this->artisan(AboutCommand::class, ['--json' => null])->assertSuccessful()->output();
 
         // This might seem like a weird thing to do, but it's necessary to make sure that the command didn't have any side effects on the container
         $this->reloadApplication();

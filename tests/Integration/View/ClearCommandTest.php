@@ -23,6 +23,6 @@ class ClearCommandTest extends TestCase
         File::expects('delete')->with($globResult[0])->andReturnTrue();
         File::expects('deleteDirectory')->with($globResult[1])->andReturnTrue();
 
-        $this->artisan(ViewClearCommand::class);
+        $this->artisan(ViewClearCommand::class)->assertSuccessful();
     }
 }

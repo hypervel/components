@@ -124,18 +124,15 @@ class LazilyRefreshDatabaseTest extends TestCase
         $this->assertTrue(RefreshDatabaseState::$lazilyRefreshed);
     }
 
-    public function testRefreshFailureRestoresStateAndMockConsoleOutput(): void
+    public function testRefreshFailureRestoresState(): void
     {
         $this->refreshFailure = new RuntimeException('Migration failed.');
-        $this->mockConsoleOutput = true;
-
         try {
             $this->app->make('db')->select('select 1');
             $this->fail('Expected the refresh failure to be rethrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame($this->refreshFailure, $exception);
             $this->assertFalse(RefreshDatabaseState::$lazilyRefreshed);
-            $this->assertTrue($this->mockConsoleOutput);
             $this->assertSame(0, $this->transactionCount);
             $this->assertSame(0, $this->rollbackCount);
         }

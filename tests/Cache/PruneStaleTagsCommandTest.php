@@ -74,8 +74,8 @@ class PruneStaleTagsCommandTest extends TestCase
         $this->app->instance(CacheContract::class, $cacheManager);
 
         $this->artisan('cache:prune-stale-tags custom-redis file custom-redis')
-            ->expectsOutputToContain('Stale cache tags pruned from [custom-redis].')
-            ->expectsOutputToContain('Cache store [file] does not support pruning stale tags.')
+            ->assertOutputContains('Stale cache tags pruned from [custom-redis].')
+            ->assertOutputContains('Cache store [file] does not support pruning stale tags.')
             ->assertSuccessful();
     }
 
@@ -92,7 +92,7 @@ class PruneStaleTagsCommandTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains('Unknown store.');
-        $this->artisan('cache:prune-stale-tags redis unknown')->run();
+        (void) $this->artisan('cache:prune-stale-tags redis unknown');
     }
 
     public function testPruneHandlesNonSupportedStoreGracefully(): void

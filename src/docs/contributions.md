@@ -165,18 +165,27 @@ pnpm test:wayfinder:cached
 pnpm typecheck:wayfinder
 ```
 
-To run the database integration tests, pass the connection name to the database test runner:
+After `composer install`, use Docker Compose to test SQLite, PostgreSQL, MySQL and MariaDB in the CI runtime. Each run has its own databases and ignores the checkout's `.env`. With `all`, a filter must match tests on every driver. Use `--isolated` for driver-specific tests.
 
 ```shell
-bin/run-database-tests.sh mysql
-bin/run-database-tests.sh mariadb
-bin/run-database-tests.sh pgsql
-bin/run-database-tests.sh sqlite
+bin/run-database-tests.sh all
+bin/run-database-tests.sh --isolated pgsql -p 3 --filter=PostgresSchemaBuilderTest
 ```
 
-The runner sets `DB_CONNECTION` from this argument. Configure the remaining database environment variables (see `.env.example`) before running the command. Each run includes the shared tests in `tests/Integration/Database/` and directly under `tests/Integration/<Package>/Database/`, plus the matching `MySql/`, `MariaDb/`, `Postgres/`, or `Sqlite/` subdirectory of each. Additional options are passed to ParaTest. For example, you may use `bin/run-database-tests.sh pgsql -p 3 --filter=EloquentPrunableTest` to control the worker count and select a specific test.
+To use a single local test database, replace `all` with `sqlite`, `pgsql`, `mysql` or `mariadb`. The runner sets `DB_CONNECTION`. Configure the other connection settings in `.env` using `.env.example`.
 
-Configure the Redis test environment variables (see `.env.example`). Run `bin/run-redis-tests.sh standalone` for Redis or Valkey, or `bin/run-redis-tests.sh cluster` for Redis Cluster. Both modes discover `tests/Integration/<Package>/Redis/` and accept test runner options such as `--filter=RedisSharedStateTest`.
+Each driver runs the shared tests in `tests/Integration/Database/` and directly under `tests/Integration/<Package>/Database/`, plus the matching `MySql/`, `MariaDb/`, `Postgres/` or `Sqlite/` subdirectory of each.
+
+Run `bin/run-redis-tests.sh --isolated redis` for Redis, replacing `redis` with `valkey` or `cluster` for the other backends. Full runs discover `tests/Integration/<Package>/Redis/` automatically. For a filter, name one suite directory and use `--option=value`. A filter that matches nothing fails.
+
+```shell
+bin/run-redis-tests.sh --isolated redis tests/Integration/Reverb/Redis --filter=RedisSharedStateTest
+bin/run-redis-tests.sh --isolated cluster tests/Integration/Redis --filter=RedisClusterIntegrationTest
+```
+
+Cache, Horizon and Queue run as whole integration directories. Standalone runs also include `tests/Permission`. To use a configured test server, replace `--isolated redis` with `standalone` or `--isolated cluster` with `cluster`. Use disposable databases only. These tests flush data.
+
+Run `bin/run-server-tests.sh` with `engine`, `reverb`, `grpc`, `meilisearch`, `typesense` or `mercure` to start the service and run its tests on a private network. Append ParaTest options to narrow the run, for example `bin/run-server-tests.sh engine --filter=MutualTlsTest`. Reverb includes Redis. gRPC always runs the Go client against both plaintext and TLS servers.
 
 Do not disable checks, skip affected tests, or weaken assertions to make a pull request pass.
 

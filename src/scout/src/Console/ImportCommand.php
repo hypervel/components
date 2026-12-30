@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Scout\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Scout\Console\Traits\ResolvesImportChunkSize;
 use Hypervel\Scout\Console\Traits\ResolvesScoutModelClass;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Exceptions\ScoutException;
@@ -17,6 +19,7 @@ use Hypervel\Scout\Scout;
  */
 class ImportCommand extends Command
 {
+    use ResolvesImportChunkSize;
     use ResolvesScoutModelClass;
 
     /**
@@ -37,37 +40,48 @@ class ImportCommand extends Command
      *
      * @throws ScoutException
      */
-    public function handle(): void
+    public function handle(Repository $config): int
     {
-        Scout::whileImporting(function (): void {
+        $chunk = $this->resolveImportChunkSize($config);
+        if ($chunk === false) {
+            return Command::FAILURE;
+        }
+
+        Scout::whileImporting(function () use ($chunk): void {
             $class = $this->resolveModelClass((string) $this->argument('model'));
-            $chunk = $this->option('chunk');
             $fresh = $this->option('fresh');
+            $scanned = 0;
 
             Scout::whileReportingImportProgress(
-                function (Collection $models) use ($class): void {
+                function (Collection $models) use ($class, &$scanned): void {
+                    $scanned += $models->count();
                     /** @var null|(Model&SearchableInterface) $lastModel */
                     $lastModel = $models->last();
                     $key = $lastModel?->getScoutKey();
 
                     if ($key !== null) {
-                        $this->line("<comment>Imported [{$class}] models up to ID:</comment> {$key}");
+                        $this->line("<comment>Scanned [{$class}] models up to ID:</comment> {$key}");
                     }
                 },
                 function () use ($class, $chunk, $fresh): void {
                     try {
                         if ($fresh) {
                             $class::removeAllFromSearch();
+                            $this->info("Requested a flush for [{$class}].");
                         }
 
-                        $class::makeAllSearchable($chunk !== null ? (int) $chunk : null);
+                        $class::makeAllSearchable($chunk);
                     } finally {
                         $class::waitForSearchableJobs();
                     }
                 }
             );
 
-            $this->info("All [{$class}] records have been imported.");
+            $this->info($scanned === 0
+                ? "No records found for [{$class}]."
+                : "Finished processing [{$class}] for import. Records scanned: {$scanned}.");
         });
+
+        return Command::SUCCESS;
     }
 }

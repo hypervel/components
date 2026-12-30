@@ -22,7 +22,6 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Exceptions\TenantMismatchException;
 use Hypervel\Tenancy\TenancyManager;
 
-use function array_key_exists;
 use function class_exists;
 use function is_a;
 use function is_array;
@@ -151,17 +150,12 @@ class TenancyIntegration
                 $model::class,
             );
 
-        if (
-            array_key_exists(
-                ScoutConfiguration::TENANT_FIELD,
-                $builder->whereIns,
-            )
-            || array_key_exists(
-                ScoutConfiguration::TENANT_FIELD,
-                $builder->whereNotIns,
-            )
-        ) {
-            throw TenantScoutException::unsafeFilter($model::class);
+        foreach ([$builder->whereIns, $builder->whereNotIns] as $clauses) {
+            foreach ($clauses as $clause) {
+                if ($clause['field'] === ScoutConfiguration::TENANT_FIELD) {
+                    throw TenantScoutException::unsafeFilter($model::class);
+                }
+            }
         }
 
         $wheres = [];

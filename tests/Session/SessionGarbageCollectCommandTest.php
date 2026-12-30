@@ -28,7 +28,7 @@ class SessionGarbageCollectCommandTest extends TestCase
         $this->app->make(SessionManager::class)->extend('custom', fn () => $handler);
 
         $this->artisan('session:garbage-collect')
-            ->expectsOutputToContain('Session garbage collector ' . $message . '.')
+            ->assertOutputContains('Session garbage collector ' . $message . '.')
             ->assertExitCode($exitCode);
     }
 }

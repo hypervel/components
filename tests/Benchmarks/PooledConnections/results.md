@@ -43,13 +43,12 @@ With spare capacity and a later query, throughput stays within 1% in paired comp
 
 ## Scout clients and import waits
 
-Scout's default Algolia, Meilisearch and Typesense clients use the shared retaining handler and idle-session release middleware. A custom Typesense client is left alone. The import runner returns each child's idle session before making its concurrency slot available, and returns the parent's idle session before joining the remaining children. Existing failure and cancellation ownership is preserved.
+Scout's default Meilisearch and Typesense clients use the shared retaining handler and idle-session release middleware. A custom Typesense client is left alone. The import runner returns each child's idle session before making its concurrency slot available, and returns the parent's idle session before joining the remaining children. Existing failure and cancellation ownership is preserved.
 
 The transport measurements use the actual Guzzle clients configured by Scout against a local HTTPS origin with a 20 ms response delay. They don't include provider serialization or full indexing. The import measurement isolates the parent joining two 20 ms tasks.
 
 | Pool-pressure case | Operations/s, before | After | Database hold per operation, before | After |
 | --- | ---: | ---: | ---: | ---: |
-| Algolia transport | 87.17 | 323.20 | 22.83 ms | 0.61 ms |
 | Meilisearch transport | 87.42 | 323.01 | 22.79 ms | 0.60 ms |
 | Typesense transport | 87.03 | 324.93 | 22.89 ms | 0.61 ms |
 | Import parent join | 95.93 | 360.88 | 20.76 ms | 0.37 ms |
@@ -58,7 +57,6 @@ Giving every caller a database slot exposes the HTTP reuse benefit:
 
 | Transport with spare capacity and a later query | CPU per operation, before | After | New HTTPS connections per 16 operations, before | After |
 | --- | ---: | ---: | ---: | ---: |
-| Algolia | 1488 µs | 652 µs | 10 | 0 |
 | Meilisearch | 1418 µs | 686 µs | 10 | 0 |
 | Typesense | 1460 µs | 655 µs | 10 | 0 |
 

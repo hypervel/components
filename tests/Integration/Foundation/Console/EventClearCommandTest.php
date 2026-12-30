@@ -46,7 +46,7 @@ class EventClearCommandTest extends TestCase
     public function testEventsClearCommandOutputsSuccessMessage(): void
     {
         $this->artisan('event:clear')
-            ->expectsOutputToContain('Cached events cleared successfully.')
+            ->assertOutputContains('Cached events cleared successfully.')
             ->assertSuccessful();
     }
 
@@ -71,7 +71,7 @@ class EventClearCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to delete the event cache file [{$path}].");
 
-        $this->artisan('event:clear');
+        (void) $this->artisan('event:clear');
     }
 
     public function testEventsClearCommandSucceedsWhenCacheDisappearsConcurrently(): void
@@ -83,7 +83,7 @@ class EventClearCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('event:clear')
-            ->expectsOutputToContain('Cached events cleared successfully.')
+            ->assertOutputContains('Cached events cleared successfully.')
             ->assertSuccessful();
     }
 }

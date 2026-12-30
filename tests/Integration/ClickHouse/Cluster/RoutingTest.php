@@ -9,15 +9,18 @@ use Hypervel\ClickHouse\Exceptions\ClickHouseException;
 use Hypervel\ClickHouse\Exceptions\ConnectionException;
 use Hypervel\ClickHouse\Exceptions\QueryException;
 use Hypervel\ClickHouse\Facades\ClickHouse;
+use Hypervel\ClickHouse\Query\Builder;
 use Hypervel\ClickHouse\Query\InsertOptions;
 use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Schema\Blueprint;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Large;
 
+use function in_array;
 use function parse_url;
 use function strtolower;
 
@@ -36,7 +39,7 @@ class RoutingTest extends TestCase
             return;
         }
 
-        $config = $app->make('config');
+        $config = $app->make(Repository::class);
         $primary = $config->array('database.connections.clickhouse');
         $secondary = $config->array('database.connections.clickhouse_secondary');
         unset($primary['read'], $primary['write'], $secondary['read'], $secondary['write']);
@@ -84,16 +87,15 @@ class RoutingTest extends TestCase
     {
         $this->compose();
         $connection = ClickHouse::connection('routing_failover');
-        $selected = $connection->query()->timeout(10)->selectRaw('hostName() AS host')->value('host');
-        $this->assertContains($selected, ['clickhouse-1', 'clickhouse-2']);
+        $selected = $this->selectedNode($connection->query());
 
         try {
-            $this->compose(['stop', '--timeout', '10', $selected]);
+            $this->stopHttpListener($selected);
             $result = $connection->query()->timeout(10)->selectRaw('hostName() AS host')->result();
-            $this->assertSame($selected === 'clickhouse-1' ? 'clickhouse-2' : 'clickhouse-1', $result->rows()->first()->host);
+            $this->assertSame($selected === 'clickhouse-1' ? 'clickhouse-2' : 'clickhouse-1', $result->rows()->sole()->host);
             $this->assertSame(1, $connection->getErrorCount());
         } finally {
-            $this->compose(['up', '--detach', '--wait', '--wait-timeout', '120', $selected]);
+            $this->startHttpListener($selected);
         }
     }
 
@@ -103,8 +105,7 @@ class RoutingTest extends TestCase
         $schema = ClickHouse::connection()->getSchemaBuilder()->onCluster('replicated')->timeout(30);
         $table = 'write_loss_' . strtolower(Str::random(16));
         $connection = ClickHouse::connection('routing_failover');
-        $selected = $connection->query()->useWritePdo()->timeout(10)->selectRaw('hostName() AS host')->value('host');
-        $this->assertContains($selected, ['clickhouse-1', 'clickhouse-2']);
+        $selected = $this->selectedNode($connection->query()->useWritePdo());
 
         try {
             $schema->create($table, function (Blueprint $table): void {
@@ -112,16 +113,17 @@ class RoutingTest extends TestCase
                 $table->engine('Memory');
             });
 
+            // Cleanup must not reuse the schema socket after its HTTP listener restarts.
+            $schema->getConnection()->disconnect();
+
             try {
-                $this->compose(['stop', '--timeout', '10', $selected]);
+                $this->stopHttpListener($selected);
 
                 try {
                     $connection->table($table)->timeout(10)->insertRows([['id' => 1]], options: InsertOptions::make()->synchronous());
                     $this->fail('Ordinary writes must not replay onto another host.');
                 } catch (QueryException $exception) {
-                    $this->assertInstanceOf(ConnectionException::class, $exception->getPrevious());
-                    $expected = config('database.connections.' . ($selected === 'clickhouse-1' ? 'clickhouse' : 'clickhouse_secondary') . '.port');
-                    $this->assertSame($expected, parse_url($exception->endpoint, PHP_URL_PORT));
+                    $this->assertFailedNode($selected, $exception);
                     $this->assertSame(1, $connection->getErrorCount());
                 }
 
@@ -133,7 +135,7 @@ class RoutingTest extends TestCase
                 $this->assertSame(['2'], $fresh->table($table)->useWritePdo()->timeout(10)->pluck('id')->all());
                 $this->assertSame($selected === 'clickhouse-1' ? 'clickhouse-2' : 'clickhouse-1', $fresh->query()->useWritePdo()->timeout(10)->selectRaw('hostName() AS host')->value('host'));
             } finally {
-                $this->compose(['up', '--detach', '--wait', '--wait-timeout', '120', $selected]);
+                $this->startHttpListener($selected);
             }
         } finally {
             $schema->dropIfExists($table);
@@ -147,24 +149,22 @@ class RoutingTest extends TestCase
         $options = QueryOptions::make()->timeout(10);
 
         $connection->session(function (Connection $connection) use ($options): void {
-            $selected = $connection->query()->timeout(10)->selectRaw('hostName() AS host')->value('host');
-            $this->assertContains($selected, ['clickhouse-1', 'clickhouse-2']);
+            $selected = $this->selectedNode($connection->query());
             $connection->statementResult('CREATE TEMPORARY TABLE session_rows (id UInt64) ENGINE = Memory', options: $options);
 
             try {
-                $this->compose(['stop', '--timeout', '10', $selected]);
+                $this->stopHttpListener($selected);
 
                 try {
                     $connection->query()->timeout(10)->selectRaw('hostName() AS host')->value('host');
                     $this->fail('An established session must not move to another host.');
                 } catch (QueryException $exception) {
-                    $this->assertInstanceOf(ConnectionException::class, $exception->getPrevious());
-                    $expected = config('database.connections.' . ($selected === 'clickhouse-1' ? 'clickhouse' : 'clickhouse_secondary') . '.port');
-                    $this->assertSame($expected, parse_url($exception->endpoint, PHP_URL_PORT));
+                    $this->assertFailedNode($selected, $exception);
                     $this->assertSame(1, $connection->getErrorCount());
                 }
             } finally {
-                $this->compose(['up', '--detach', '--wait', '--wait-timeout', '120', $selected]);
+                $this->compose(['stop', '--timeout', '10', $selected]);
+                $this->startNode($selected);
             }
 
             try {
@@ -178,5 +178,36 @@ class RoutingTest extends TestCase
 
         $this->assertFalse($connection->inSession());
         $this->assertSame(1, $connection->query()->timeout(10)->selectRaw('1 AS value')->value('value'));
+    }
+
+    private function selectedNode(Builder $query): string
+    {
+        $node = $query->timeout(10)->selectRaw('hostName() AS host')->value('host');
+        $this->assertTrue(in_array($node, ['clickhouse-1', 'clickhouse-2'], true), 'Expected a disposable ClickHouse node.');
+
+        return $node;
+    }
+
+    private function stopHttpListener(string $node): void
+    {
+        // A stopped container can leave curl waiting on a cached IP. Timeouts never exercise failover.
+        $this->compose(['exec', '-T', $node, 'clickhouse-client', '--query', 'SYSTEM STOP LISTEN HTTP']);
+    }
+
+    private function startHttpListener(string $node): void
+    {
+        $this->compose(['exec', '-T', $node, 'clickhouse-client', '--query', 'SYSTEM START LISTEN HTTP']);
+    }
+
+    private function assertFailedNode(string $node, QueryException $exception): void
+    {
+        $failure = $exception->getPrevious();
+        $this->assertInstanceOf(ConnectionException::class, $failure);
+        $this->assertGreaterThan(0, $failure->getCode());
+        $this->assertNotSame(CURLE_OPERATION_TIMEDOUT, $failure->getCode());
+
+        $configuration = config()->array('database.connections.' . ($node === 'clickhouse-1' ? 'clickhouse' : 'clickhouse_secondary'));
+        $this->assertContains(parse_url($exception->endpoint, PHP_URL_HOST), (array) $configuration['host']);
+        $this->assertSame($configuration['port'], parse_url($exception->endpoint, PHP_URL_PORT));
     }
 }

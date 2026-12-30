@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Generators;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\NotificationMakeCommand;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -88,7 +89,7 @@ class NotificationMakeCommandTest extends TestCase
         );
 
         $this->artisan('make:notification', ['name' => 'FooNotification', '--markdown' => null])
-            ->expectsOutputToContain('already exists.')
+            ->assertOutputContains('already exists.')
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -112,9 +113,11 @@ class NotificationMakeCommandTest extends TestCase
 
     public function testItCanGenerateNotificationFileWithNoInitialInput(): void
     {
-        $this->artisan('make:notification')
-            ->expectsQuestion('What should the notification be named?', 'FooNotification')
-            ->expectsQuestion('Would you like to create a markdown view?', false)
+        $input = (new ConsoleInput)
+            ->answer('What should the notification be named?', 'FooNotification')
+            ->confirm('Would you like to create a markdown view?', false);
+
+        $this->artisan('make:notification', input: $input)
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Notifications/FooNotification.php');
@@ -123,10 +126,12 @@ class NotificationMakeCommandTest extends TestCase
 
     public function testItCanGenerateNotificationFileWithMarkdownTemplateWithNoInitialInput(): void
     {
-        $this->artisan('make:notification')
-            ->expectsQuestion('What should the notification be named?', 'FooNotification')
-            ->expectsQuestion('Would you like to create a markdown view?', true)
-            ->expectsQuestion('What should the markdown view be named?', 'foo-notification')
+        $input = (new ConsoleInput)
+            ->answer('What should the notification be named?', 'FooNotification')
+            ->confirm('Would you like to create a markdown view?', true)
+            ->answer('What should the markdown view be named?', 'foo-notification');
+
+        $this->artisan('make:notification', input: $input)
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Notifications/FooNotification.php');

@@ -353,7 +353,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Support\Uri::class);
         $this->callIfLoaded(\Hypervel\Testing\Fluent\AssertableJson::class);
         $this->callIfLoaded(\Hypervel\Testing\ParallelRunner::class);
-        $this->callIfLoaded(\Hypervel\Testing\PendingCommand::class);
         $this->callIfLoaded(\Hypervel\Testing\TestComponent::class);
         $this->callIfLoaded(\Hypervel\Testing\TestResponse::class);
         $this->callIfLoaded(\Hypervel\Testing\TestView::class);

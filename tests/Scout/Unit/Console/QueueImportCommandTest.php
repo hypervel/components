@@ -26,8 +26,8 @@ class QueueImportCommandTest extends TestCase
         Bus::fake([MakeRangeSearchable::class]);
 
         $this->artisan('scout:queue-import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('models up to ID: 5')
-            ->expectsOutputToContain('records have been queued')
+            ->assertOutputContains('models up to ID: 5')
+            ->assertOutputContains('Queued import jobs for')
             ->assertSuccessful();
 
         Bus::assertDispatched(MakeRangeSearchable::class, 1);
@@ -41,7 +41,7 @@ class QueueImportCommandTest extends TestCase
         Bus::fake([MakeRangeSearchable::class]);
 
         $this->artisan('scout:queue-import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('No records found')
+            ->assertOutputContains('No records found')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeRangeSearchable::class);
@@ -57,7 +57,7 @@ class QueueImportCommandTest extends TestCase
 
         $this->artisan('scout:queue-import', [
             'model' => SearchableModel::class,
-            '--chunk' => 2,
+            '--chunk' => '2',
         ])->assertSuccessful();
 
         Bus::assertDispatched(MakeRangeSearchable::class, 5);
@@ -201,24 +201,23 @@ class QueueImportCommandTest extends TestCase
     {
         $this->expectException(ScoutException::class);
 
-        $this->artisan('scout:queue-import', ['model' => 'NonExistentModel'])->run();
+        (void) $this->artisan('scout:queue-import', ['model' => 'NonExistentModel']);
     }
 
-    public function testItHandlesZeroChunkSize(): void
+    public function testItRejectsInvalidChunkSizesBeforeDispatch(): void
     {
-        for ($i = 1; $i <= 3; ++$i) {
-            SearchableModel::create(['title' => "Title {$i}", 'body' => 'Body']);
-        }
-
         Bus::fake([MakeRangeSearchable::class]);
 
-        $this->artisan('scout:queue-import', [
-            'model' => SearchableModel::class,
-            '--chunk' => 0,
-        ])->assertSuccessful();
+        foreach ([0, '-1', 'abc', (string) PHP_INT_MAX . '0'] as $chunk) {
+            $this->artisan('scout:queue-import', [
+                'model' => SearchableModel::class,
+                '--min' => 1,
+                '--max' => 3,
+                '--chunk' => $chunk,
+            ])->assertOutputContains('positive integer')->assertFailed();
+        }
 
-        // chunk=0 clamps to 1, so 3 models = 3 jobs
-        Bus::assertDispatched(MakeRangeSearchable::class, 3);
+        Bus::assertNotDispatched(MakeRangeSearchable::class);
     }
 
     public function testItRejectsMalformedIntegerBounds(): void
@@ -231,7 +230,7 @@ class QueueImportCommandTest extends TestCase
                 '--min' => '0',
                 '--max' => $max,
             ])
-                ->expectsOutputToContain('must be valid integers')
+                ->assertOutputContains('must be valid integers')
                 ->assertFailed();
         }
 
@@ -262,7 +261,7 @@ class QueueImportCommandTest extends TestCase
             'model' => SearchableModel::class,
             '--order' => 'sideways',
         ])
-            ->expectsOutputToContain('must be either "asc" or "desc"')
+            ->assertOutputContains('must be either "asc" or "desc"')
             ->assertFailed();
 
         Bus::assertNotDispatched(MakeRangeSearchable::class);
@@ -361,7 +360,7 @@ class QueueImportCommandTest extends TestCase
             '--chunk' => 3,
             '--order' => 'desc',
         ])
-            ->expectsOutputToContain('models down to ID: 1')
+            ->assertOutputContains('models down to ID: 1')
             ->assertSuccessful();
 
         $ranges = Bus::dispatched(MakeRangeSearchable::class)
@@ -428,7 +427,7 @@ class QueueImportCommandTest extends TestCase
             '--min' => 5,
             '--max' => 2,
         ])
-            ->expectsOutputToContain('Invalid range')
+            ->assertOutputContains('Invalid range')
             ->assertFailed();
 
         Bus::assertNotDispatched(MakeRangeSearchable::class);
@@ -619,7 +618,7 @@ class QueueImportCommandTest extends TestCase
         Bus::fake([MakeRangeSearchable::class]);
 
         $this->artisan('scout:queue-import', ['model' => UuidSearchableModel::class])
-            ->expectsOutputToContain('No records found')
+            ->assertOutputContains('No records found')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeRangeSearchable::class);
@@ -664,7 +663,7 @@ class QueueImportCommandTest extends TestCase
             '--min' => $rows->last()->id,
             '--max' => $rows->first()->id,
         ])
-            ->expectsOutputToContain('No records found')
+            ->assertOutputContains('No records found')
             ->assertSuccessful();
 
         Bus::assertNotDispatched(MakeRangeSearchable::class);

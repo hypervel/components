@@ -9,10 +9,8 @@
         "scout",
         "search",
         "full-text-search",
-        "algolia",
         "meilisearch",
         "typesense",
-        "turbopuffer",
         "database"
     ],
     "authors": [
@@ -64,7 +62,6 @@
         "typesense/typesense-php": "<6.1.1"
     },
     "suggest": {
-        "algolia/algoliasearch-client-php": "Required for Algolia driver (^4.49.0)",
         "hypervel/ai": "Required to generate embeddings for semantic and hybrid search (^0.4)",
         "meilisearch/meilisearch-php": "Required for Meilisearch driver (^1.16)",
         "typesense/typesense-php": "Required for Typesense driver (^6.1.1)"

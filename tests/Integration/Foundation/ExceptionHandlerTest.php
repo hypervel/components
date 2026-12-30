@@ -338,7 +338,7 @@ class ExceptionHandlerTest extends TestCase
         $this->get('test-route', ['Accept' => 'text/html'])
             ->assertForbidden()
             ->assertSeeText('expected message')
-            ->assertHeader('Content-Type', 'text/html; charset=UTF-8');
+            ->assertHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
     public function testItDoesNotLeakSensitiveInfoInHtmlWhenDebugIsFalse(): void

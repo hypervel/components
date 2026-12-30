@@ -85,7 +85,7 @@ class FreshDatabaseCleanupTest extends TestCase
         $this->path = workbench_path('database/migrations');
         $this->app->make('events')->listen(DatabaseRefreshed::class, function (DatabaseRefreshed $event): void {
             if ($event->database === 'secondary') {
-                $this->realArtisan('migrate:fresh', ['--database' => 'testing']);
+                $this->artisan('migrate:fresh', ['--database' => 'testing'])->assertSuccessful();
             }
         });
 

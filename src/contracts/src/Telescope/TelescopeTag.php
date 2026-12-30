@@ -12,7 +12,6 @@ namespace Hypervel\Contracts\Telescope;
 enum TelescopeTag: string
 {
     case Ai = 'ai';
-    case Algolia = 'algolia';
     case ApiClient = 'api-client';
     case Broadcasting = 'broadcasting';
     case Image = 'image';
@@ -26,7 +25,6 @@ enum TelescopeTag: string
     case Scout = 'scout';
     case SlackNotification = 'slack-notification';
     case Socialite = 'socialite';
-    case Turbopuffer = 'turbopuffer';
     case Typesense = 'typesense';
 
     /**
@@ -39,7 +37,6 @@ enum TelescopeTag: string
     {
         return match ($this) {
             self::Ai => 'AI provider requests and remote file downloads.',
-            self::Algolia => 'Scout Algolia driver.',
             self::ApiClient => 'Requests sent through the API Client.',
             self::Broadcasting => 'Pusher and Reverb broadcast API requests.',
             self::Image => 'Remote image downloads.',
@@ -53,7 +50,6 @@ enum TelescopeTag: string
             self::Scout => 'Hypervel Scout — full-text search package.',
             self::SlackNotification => 'Slack notifications sent through the API or a webhook.',
             self::Socialite => 'Socialite provider requests.',
-            self::Turbopuffer => 'Scout Turbopuffer driver.',
             self::Typesense => 'Scout Typesense driver.',
         };
     }

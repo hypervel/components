@@ -7,10 +7,18 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
+use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Horizon\Supervisor;
+use Hypervel\Passport\Guards\TokenGuard;
+use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Testbench\Contracts\TestCase;
+use Hypervel\Testing\CommandResult;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -30,7 +38,12 @@ use function array_any;
 #[RegisteredRule(level: 0)]
 class RemovedMethodRule implements Rule
 {
+    private const string ARTISAN = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
+
+    private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
+
     private const array FUNCTIONS = [
+        'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
         'throw_if' => 'Use an if statement and throw the exception directly.',
@@ -47,6 +60,34 @@ class RemovedMethodRule implements Rule
         'selectors' => [[RedisConnections::class], 'Use RedisConnections::usage() to collect Redis dependencies from registered providers and active drivers.'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
+        'serialized' => [[EncryptCookies::class, PreventRequestForgery::class, TokenGuard::class], 'Cookies always contain strings.'],
+        'withcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
+        'withoutcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
+        'withcredentials' => [[TestCase::class, MakesHttpRequests::class], 'Remove this call. JSON requests send configured cookies.'],
+        'mockartisan' => [self::TEST_CASES, self::ARTISAN],
+        'realartisan' => [self::TEST_CASES, self::ARTISAN],
+        'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],
+        'expectsquestion' => [[CommandResult::class], 'Pass a ConsoleInput with answer() to artisan().'],
+        'expectsconfirmation' => [[CommandResult::class], 'Pass a ConsoleInput with confirm() and a boolean answer to artisan().'],
+        'expectschoice' => [[CommandResult::class], 'Pass a ConsoleInput with choice() to artisan().'],
+        'expectssearch' => [[CommandResult::class], 'Script answer() then choice() on the same ConsoleInput.'],
+        'expectsoutput' => [[CommandResult::class], 'Use assertLine(), assertLinesInOrder() or assertHasOutput().'],
+        'doesntexpectoutput' => [[CommandResult::class], 'Use assertMissingLine() or assertNoOutput().'],
+        'expectsoutputtocontain' => [[CommandResult::class], 'Use assertOutputContains().'],
+        'doesntexpectoutputtocontain' => [[CommandResult::class], 'Use assertOutputMissing().'],
+        'expectstable' => [[CommandResult::class], 'Use assertTable().'],
+        'expectspromptsinfo' => [[CommandResult::class], 'Use assertPromptsInfo().'],
+        'expectspromptswarning' => [[CommandResult::class], 'Use assertPromptsWarning().'],
+        'expectspromptserror' => [[CommandResult::class], 'Use assertPromptsError().'],
+        'expectspromptsalert' => [[CommandResult::class], 'Use assertPromptsAlert().'],
+        'expectspromptsintro' => [[CommandResult::class], 'Use assertPromptsIntro().'],
+        'expectspromptsoutro' => [[CommandResult::class], 'Use assertPromptsOutro().'],
+        'expectspromptstable' => [[CommandResult::class], 'Use assertPromptsTable().'],
+        'assertok' => [[CommandResult::class], 'Use assertSuccessful().'],
+        'run' => [[CommandResult::class], 'The command has already run. Read exitCode().'],
+        'execute' => [[CommandResult::class], 'The command has already run. Read exitCode().'],
+        'dd' => [[CommandResult::class], 'Keep the result and inspect exitCode() and output().'],
+        'tap' => [[CommandResult::class], 'Keep the result and inspect exitCode() and output().'],
     ];
 
     public function __construct(private readonly ReflectionProvider $reflectionProvider)
@@ -61,8 +102,12 @@ class RemovedMethodRule implements Rule
     public function processNode(Node $node, Scope $scope): array
     {
         if ($node instanceof FuncCall && $node->name instanceof Name) {
-            $name = $node->name->toLowerString();
-            $replacement = self::FUNCTIONS[$name] ?? null;
+            $name = $node->name;
+            $replacement = self::FUNCTIONS[$name->toLowerString()] ?? null;
+            if ($replacement === null && ($qualified = $name->getAttribute('namespacedName')) instanceof Name) {
+                $name = $qualified;
+                $replacement = self::FUNCTIONS[$name->toLowerString()] ?? null;
+            }
 
             if ($replacement === null || $this->reflectionProvider->hasFunction($node->name, $scope)) {
                 return [];
@@ -94,7 +139,9 @@ class RemovedMethodRule implements Rule
         }
 
         foreach ($classes as $class) {
-            if (! array_any($receivers, static fn (string $receiver): bool => $class->is($receiver)) || $class->hasMethod($method)) {
+            $matches = array_any($receivers, static fn (string $receiver): bool => $class->is($receiver) || isset($class->getTraits(true)[$receiver]));
+
+            if (! $matches || $class->hasMethod($method)) {
                 return [];
             }
         }

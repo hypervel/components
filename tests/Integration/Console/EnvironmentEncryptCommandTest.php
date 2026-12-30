@@ -8,6 +8,7 @@ use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use JMac\Testing\Double;
@@ -47,9 +48,10 @@ class EnvironmentEncryptCommandTest extends TestCase
 
     public function testItFailsWithInvalidCipherFails(): void
     {
-        $this->artisan('env:encrypt', ['--cipher' => 'invalid'])
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('Unsupported cipher')
+        $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
+
+        $this->artisan('env:encrypt', ['--cipher' => 'invalid'], input: $input)
+            ->assertOutputContains('Unsupported cipher')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -58,7 +60,7 @@ class EnvironmentEncryptCommandTest extends TestCase
     public function testItFailsUsingCipherWithInvalidKey(): void
     {
         $this->artisan('env:encrypt', ['--cipher' => 'aes-128-cbc', '--key' => 'invalid'])
-            ->expectsOutputToContain('incorrect key length')
+            ->assertOutputContains('incorrect key length')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -81,7 +83,7 @@ class EnvironmentEncryptCommandTest extends TestCase
         File::swap($filesystem);
 
         try {
-            $this->artisan('env:encrypt', ['--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])->execute();
+            (void) $this->artisan('env:encrypt', ['--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP']);
             $this->fail('Expected environment encryption to preserve cancellation.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
@@ -94,9 +96,10 @@ class EnvironmentEncryptCommandTest extends TestCase
     {
         $this->filesystem->files[base_path(".env.{$environment}")] = 'APP_NAME=Hypervel';
 
-        $this->artisan('env:encrypt', ['--env' => $environment])
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain(".env.{$environment}.encrypted")
+        $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
+
+        $this->artisan('env:encrypt', ['--env' => $environment], input: $input)
+            ->assertOutputContains(".env.{$environment}.encrypted")
             ->assertExitCode(0);
 
         $this->assertSame([base_path(".env.{$environment}.encrypted")], $this->filesystem->writes);
@@ -108,7 +111,7 @@ class EnvironmentEncryptCommandTest extends TestCase
     public function testBareOptionsCannotGenerateAKeyOrPruneTheDefaultFile(string $option): void
     {
         $this->artisan('env:encrypt', [$option => null, '--prune' => true, '--no-interaction' => true])
-            ->expectsOutputToContain($option)
+            ->assertOutputContains($option)
             ->assertFailed();
 
         $this->assertSame([], $this->filesystem->writes);
@@ -117,10 +120,9 @@ class EnvironmentEncryptCommandTest extends TestCase
 
     public function testItGeneratesTheCorrectFileWhenNotUsingEnvironment(): void
     {
-        $this->artisan('env:encrypt')
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('base64:')
-            ->expectsOutputToContain('.env.encrypted')
+        $this->artisan('env:encrypt', input: (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate'))
+            ->assertOutputContains('base64:')
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $this->assertSame([base_path('.env.encrypted')], $this->filesystem->writes);
@@ -133,8 +135,9 @@ class EnvironmentEncryptCommandTest extends TestCase
         $this->app->loadEnvironmentFrom('secrets/.env');
         $this->filesystem->files[base_path('secrets/.env.production')] = 'APP_NAME=Hypervel';
 
-        $this->artisan('env:encrypt', ['--env' => 'production'])
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
+        $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
+
+        $this->artisan('env:encrypt', ['--env' => 'production'], input: $input)
             ->assertExitCode(0);
 
         $this->assertSame([base_path('secrets/.env.production.encrypted')], $this->filesystem->writes);
@@ -146,7 +149,7 @@ class EnvironmentEncryptCommandTest extends TestCase
         unset($this->filesystem->files[base_path('.env')]);
 
         $this->artisan('env:encrypt')
-            ->expectsOutputToContain('Environment file not found.')
+            ->assertOutputContains('Environment file not found.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -156,9 +159,8 @@ class EnvironmentEncryptCommandTest extends TestCase
     {
         $this->filesystem->files[base_path('.env.encrypted')] = 'existing';
 
-        $this->artisan('env:encrypt')
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('Encrypted environment file already exists.')
+        $this->artisan('env:encrypt', input: (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate'))
+            ->assertOutputContains('Encrypted environment file already exists.')
             ->assertExitCode(1);
 
         $this->assertSame([], $this->filesystem->writes);
@@ -169,9 +171,10 @@ class EnvironmentEncryptCommandTest extends TestCase
     {
         $this->filesystem->files[base_path('.env.encrypted')] = 'existing';
 
-        $this->artisan('env:encrypt', ['--force' => true])
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('.env.encrypted')
+        $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
+
+        $this->artisan('env:encrypt', ['--force' => true], input: $input)
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $this->assertSame([base_path('.env.encrypted')], $this->filesystem->writes);
@@ -200,9 +203,9 @@ class EnvironmentEncryptCommandTest extends TestCase
     public function testItEncryptsWithGivenKeyWithoutDisplayingIt(): void
     {
         $this->artisan('env:encrypt', ['--key' => $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
-            ->expectsOutputToContain('Environment successfully encrypted')
-            ->doesntExpectOutputToContain($key)
-            ->expectsOutputToContain('.env.encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
+            ->assertOutputMissing($key)
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $encrypter = new Encrypter($key, 'AES-256-CBC');
@@ -214,9 +217,9 @@ class EnvironmentEncryptCommandTest extends TestCase
         $key = Encrypter::generateKey('AES-256-CBC');
 
         $this->artisan('env:encrypt', ['--key' => 'base64:' . base64_encode($key)])
-            ->expectsOutputToContain('Environment successfully encrypted')
-            ->doesntExpectOutputToContain(base64_encode($key))
-            ->expectsOutputToContain('.env.encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
+            ->assertOutputMissing(base64_encode($key))
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $encrypter = new Encrypter($key, 'AES-256-CBC');
@@ -228,7 +231,7 @@ class EnvironmentEncryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = "APP_NAME=Hypervel\nAPP_ENV=local";
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $lines = explode("\n", rtrim($this->filesystem->files[base_path('.env.encrypted')]));
@@ -243,7 +246,7 @@ class EnvironmentEncryptCommandTest extends TestCase
         $this->filesystem->files[base_path('.env')] = "# Comment\nAPP_NAME=Hypervel\n\nAPP_ENV=local";
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $lines = explode("\n", rtrim($this->filesystem->files[base_path('.env.encrypted')]));
@@ -271,7 +274,7 @@ ENV;
         $this->filesystem->files[base_path('.env')] = $originalContent;
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $key])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $encryptedOutput = $this->filesystem->files[base_path('.env.encrypted')];
@@ -304,7 +307,7 @@ ENV;
         $this->filesystem->files[base_path('.env')] = $originalContent;
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $key])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $encryptedOutput = $this->filesystem->files[base_path('.env.encrypted')];
@@ -339,7 +342,7 @@ ENV;
         $this->filesystem->files[base_path('.env')] = $originalContent;
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $key])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $encryptedOutput = $this->filesystem->files[base_path('.env.encrypted')];
@@ -372,7 +375,7 @@ ENV;
         $this->filesystem->files[base_path('.env')] = $originalContent;
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => $key])
-            ->expectsOutputToContain('Environment successfully encrypted')
+            ->assertOutputContains('Environment successfully encrypted')
             ->assertExitCode(0);
 
         $encryptedOutput = $this->filesystem->files[base_path('.env.encrypted')];
@@ -397,9 +400,10 @@ ENV;
 
     public function testItCanRemoveTheOriginalFile(): void
     {
-        $this->artisan('env:encrypt', ['--prune' => true])
-            ->expectsQuestion('What encryption key would you like to use?', 'generate')
-            ->expectsOutputToContain('.env.encrypted')
+        $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
+
+        $this->artisan('env:encrypt', ['--prune' => true], input: $input)
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $this->assertSame([base_path('.env.encrypted')], $this->filesystem->writes);
@@ -423,7 +427,7 @@ ENV;
             '--prune' => true,
             '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP',
         ])
-            ->doesntExpectOutputToContain('Environment successfully encrypted.')
+            ->assertOutputMissing('Environment successfully encrypted.')
             ->assertExitCode(1);
     }
 
@@ -443,7 +447,7 @@ ENV;
             '--prune' => true,
             '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP',
         ])
-            ->expectsOutputToContain('Environment successfully encrypted.')
+            ->assertOutputContains('Environment successfully encrypted.')
             ->assertSuccessful();
     }
 
@@ -472,8 +476,8 @@ ENV;
                 '--force' => true,
                 '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP',
             ])
-                ->expectsOutputToContain('publication failed')
-                ->doesntExpectOutputToContain('Environment successfully encrypted.')
+                ->assertOutputContains('publication failed')
+                ->assertOutputMissing('Environment successfully encrypted.')
                 ->assertExitCode(1);
 
             $this->assertSame($previousContents, $files->get($encryptedFile));
@@ -537,12 +541,14 @@ ENV;
 
     public function testItEncryptsWithInteractivelyGivenKeyWithoutDisplayingIt(): void
     {
-        $this->artisan('env:encrypt')
-            ->expectsQuestion('What encryption key would you like to use?', 'ask')
-            ->expectsQuestion('What is the encryption key?', $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP')
-            ->expectsOutputToContain('Environment successfully encrypted')
-            ->doesntExpectOutputToContain($key)
-            ->expectsOutputToContain('.env.encrypted')
+        $input = (new ConsoleInput)
+            ->answer('What encryption key would you like to use?', 'ask')
+            ->answer('What is the encryption key?', $key = 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP');
+
+        $this->artisan('env:encrypt', input: $input)
+            ->assertOutputContains('Environment successfully encrypted')
+            ->assertOutputMissing($key)
+            ->assertOutputContains('.env.encrypted')
             ->assertExitCode(0);
 
         $encrypter = new Encrypter($key, 'AES-256-CBC');

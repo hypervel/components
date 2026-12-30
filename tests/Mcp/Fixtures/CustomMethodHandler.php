@@ -12,13 +12,6 @@ use Hypervel\Mcp\Transport\JsonRpcResponse;
 class CustomMethodHandler implements Method
 {
     /**
-     * Create the custom method handler.
-     */
-    public function __construct()
-    {
-    }
-
-    /**
      * Return the custom method result.
      */
     public function handle(JsonRpcRequest $request, ServerContext $context): JsonRpcResponse

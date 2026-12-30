@@ -16,7 +16,6 @@ class CommandTest extends TestCase
     public function itCanShowExpectedOutput(): void
     {
         $this->artisan('sample:command')
-            ->expectsOutput('It works!')
-            ->run();
+            ->assertLine('It works!');
     }
 }

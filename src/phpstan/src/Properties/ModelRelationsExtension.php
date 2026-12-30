@@ -28,6 +28,7 @@ use PHPStan\Type\UnionType;
 use ReflectionException;
 
 use function array_key_exists;
+use function mb_check_encoding;
 use function str_ends_with;
 use function substr;
 
@@ -81,7 +82,7 @@ class ModelRelationsExtension implements PropertiesClassReflectionExtension
             return true;
         }
 
-        if (! str_ends_with($propertyName, '_count')) {
+        if (! str_ends_with($propertyName, '_count') || ! mb_check_encoding($propertyName, 'UTF-8')) {
             return false;
         }
 

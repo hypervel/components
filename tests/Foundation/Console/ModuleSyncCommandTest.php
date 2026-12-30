@@ -58,7 +58,7 @@ class ModuleSyncCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:sync')
-            ->expectsOutputToContain('All modules are in sync.')
+            ->assertOutputContains('All modules are in sync.')
             ->assertExitCode(0);
 
         $composer->unused();
@@ -132,10 +132,10 @@ class ModuleSyncCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:sync')
-            ->expectsOutputToContain('modules/cart')
-            ->expectsOutputToContain('INSTALLED')
-            ->expectsOutputToContain('modules/shop')
-            ->expectsOutputToContain('UPDATED')
+            ->assertOutputContains('modules/cart')
+            ->assertOutputContains('INSTALLED')
+            ->assertOutputContains('modules/shop')
+            ->assertOutputContains('UPDATED')
             ->assertExitCode(0);
 
         $rootComposer = json_decode($this->files->get($this->app->basePath('composer.json')), true, 512, JSON_THROW_ON_ERROR);
@@ -247,7 +247,7 @@ class ModuleSyncCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:sync')
-            ->expectsOutputToContain('Failed to sync modules with Composer.')
+            ->assertOutputContains('Failed to sync modules with Composer.')
             ->assertExitCode(1);
     }
 
@@ -262,7 +262,7 @@ class ModuleSyncCommandTest extends TestCase
         $this->app->instance('composer', $composer);
 
         $this->artisan('module:sync')
-            ->expectsOutputToContain('package discovery')
+            ->assertOutputContains('package discovery')
             ->assertExitCode(1);
 
         $composer->unused();

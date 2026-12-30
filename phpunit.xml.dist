@@ -22,6 +22,13 @@
             <!-- PHPStan analyzer tests run through phpunit.phpstan.xml.dist. -->
             <exclude>./tests/PHPStan</exclude>
         </testsuite>
+        <testsuite name="engine">
+            <directory>./tests/Integration/Engine</directory>
+            <directory>./tests/Integration/HttpServer</directory>
+            <directory>./tests/Integration/OpenTelemetry/Server</directory>
+            <directory>./tests/Integration/Saloon</directory>
+            <exclude>./tests/Integration/Saloon/Redis</exclude>
+        </testsuite>
         <testsuite name="database">
             <directory>./tests/Integration/Database</directory>
             <directory>./tests/Integration/*/Database</directory>

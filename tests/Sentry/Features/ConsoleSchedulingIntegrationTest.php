@@ -216,7 +216,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
         $command = 'echo ' . ConsoleApplication::formatCommandString('inspire');
         $this->getScheduler()->exec($command)->everyMinute()->sentryMonitor();
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $checkIn = $this->getCapturedSentryEventsOfType(EventType::checkIn())[0][0]->getCheckIn();
 
@@ -296,7 +296,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
         $this->getScheduler()->call(function (): void {
         })->everyMinute();
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $this->assertSentryTransactionCount(1);
 
@@ -310,7 +310,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
     {
         $this->getScheduler()->call(static fn (): false => false)->everyMinute();
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $this->assertSentryTransactionCount(1);
 
@@ -344,7 +344,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
             throw new RuntimeException('Scheduled closure failed.');
         })->everyMinute();
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $this->assertSentryTransactionCount(1);
 
@@ -362,7 +362,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
             throw new RuntimeException('Scheduled closure failed.');
         })->everyMinute()->sentryMonitor('throwing-monitor');
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         [$startCheckIn, $finishCheckIn] = $this->getCheckIns();
 
@@ -405,7 +405,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
     {
         $this->getScheduler()->job(ScheduledQueuedJob::class)->everyMinute();
 
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $this->assertSentryTransactionCount(1);
 
@@ -425,7 +425,7 @@ class ConsoleSchedulingIntegrationTest extends TestCase
             ->sentryMonitor('test-background-monitor');
 
         // Background tasks run in a coroutine forked by the scheduler, which starts and finishes the check-in
-        $this->artisan('schedule:run --once');
+        $this->artisan('schedule:run --once')->assertSuccessful();
 
         $this->assertSentryCheckInCount(2);
 

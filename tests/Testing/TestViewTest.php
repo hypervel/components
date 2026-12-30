@@ -49,6 +49,8 @@ class TestViewTest extends TestCase
     {
         return [
             'missing key' => [[], static fn (TestView $view): TestView => $view->assertViewHas('missing')],
+            'missing null' => [[], static fn (TestView $view): TestView => $view->assertViewHas(['missing' => null])],
+            'different type' => [['count' => 2], static fn (TestView $view): TestView => $view->assertViewHas('count', '2')],
             'different value' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewHas('foo', 'baz')],
             'rejected closure' => [['count' => 1], static fn (TestView $view): TestView => $view->assertViewHas('count', static fn (int $count): bool => $count > 1)],
             'missing list binding' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewHasAll(['foo', 'missing'])],

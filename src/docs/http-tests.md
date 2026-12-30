@@ -195,7 +195,7 @@ $response = $this->from('/dashboard')->post('/user');
 $response = $this->fromRoute('dashboard')->post('/user');
 ```
 
-If you would like the test client to follow redirects returned by your application, you may invoke the `followingRedirects` method before making your request:
+Call `followingRedirects()` before the request to follow [redirects](#assert-redirect). The client stops at a missing, blank or repeated `Location` and returns that response for inspection.
 
 ```php
 $response = $this->followingRedirects()->post('/login');
@@ -445,13 +445,7 @@ $this->assertTrue($response['created']);
 > [!NOTE]
 > The `assertJson` method converts the response to an array to verify that the given array exists within the JSON response returned by the application. So, if there are other properties in the JSON response, this test will still pass as long as the given fragment is present.
 
-If you would like JSON requests to include the cookies and authorization headers configured on the test client, you may invoke the `withCredentials` method before making the request:
-
-```php
-$response = $this->withCredentials()->postJson('/api/user', [
-    'name' => 'Sally',
-]);
-```
+JSON requests send the cookies and headers configured on the test client. Use `withCookie()` for encrypted cookies and `withUnencryptedCookie()` for plain values.
 
 <a name="verifying-exact-match"></a>
 #### Asserting Exact JSON Matches
@@ -1045,10 +1039,11 @@ $response->assertConflict();
 <a name="assert-cookie"></a>
 #### assertCookie
 
-Assert that the response contains the given cookie:
+Omit the value to check presence without decrypting. A string must match the decrypted value exactly. The assertion fails if the value was encrypted for another cookie name. Explicit `null` requires a present cookie with a null value. Use `getCookie($name, decrypt: false)` for the raw cookie.
 
 ```php
-$response->assertCookie($cookieName, $value = null);
+$response->assertCookie('session');
+$response->assertCookie('theme', 'dark');
 ```
 
 <a name="assert-cookie-expired"></a>
@@ -1117,16 +1112,10 @@ $response->assertDontSeeText($value, $escape = true);
 <a name="assert-download"></a>
 #### assertDownload
 
-Assert that the response is a "download". Typically, this means the invoked route that returned the response returned a `Response::download` response, `BinaryFileResponse`, or `Storage::download` response:
+Check for an attachment. Pass the original filename to verify it exactly. The decoded UTF-8 `filename*` takes precedence over the ASCII fallback.
 
 ```php
-$response->assertDownload();
-```
-
-If you wish, you may assert that the downloadable file was assigned a given file name:
-
-```php
-$response->assertDownload('image.jpg');
+$response->assertDownload('résumé 100%.txt');
 ```
 
 <a name="assert-exact-json"></a>
@@ -1188,16 +1177,16 @@ $response->assertGone();
 <a name="assert-header"></a>
 #### assertHeader
 
-Assert that the given header and value is present on the response:
+Header names ignore case. Omit the value to check presence. Pass a string to require one exact match. Null lines are omitted. An empty string is present. Use `assertHeaderMissing()` for absence and `$response->headers->all($name)` to inspect the raw list.
 
 ```php
-$response->assertHeader($headerName, $value = null);
+$response->assertHeader('Retry-After', '60');
 ```
 
 <a name="assert-header-contains"></a>
 #### assertHeaderContains
 
-Assert that the given header contains a given substring value:
+Check for a case-sensitive substring within any one header line.
 
 ```php
 $response->assertHeaderContains($headerName, $value);
@@ -1546,7 +1535,7 @@ $response->assertNotAcceptable();
 <a name="assert-location"></a>
 #### assertLocation
 
-Assert that the response has the given URI value in the `Location` header:
+Check one nonblank `Location` at any status, including `201 Created`. Relative URLs resolve against the application URL.
 
 ```php
 $response->assertLocation($uri);
@@ -1654,19 +1643,19 @@ $response->assertPermanentRedirect();
 <a name="assert-plain-cookie"></a>
 #### assertPlainCookie
 
-Assert that the response contains the given unencrypted cookie:
+Use the [cookie assertion rules](#assert-cookie) with the raw value of an unencrypted cookie.
 
 ```php
-$response->assertPlainCookie($cookieName, $value = null);
+$response->assertPlainCookie('language', 'en');
 ```
 
 <a name="assert-redirect"></a>
 #### assertRedirect
 
-Assert that the response is a redirect to the given URI:
+Require 301, 302, 303, 307 or 308 and one nonblank `Location`. Pass a URI to check the destination. To inspect it without asserting, `redirectTarget()` returns the header value or `null` if either check fails. Use `assertCreated()->assertLocation($uri)` for a newly created resource.
 
 ```php
-$response->assertRedirect($uri = null);
+$response->assertRedirect('/dashboard');
 ```
 
 <a name="assert-redirect-back"></a>
@@ -1728,10 +1717,10 @@ $response->assertRedirectToRoute($name, $parameters = []);
 <a name="assert-redirect-to-signed-route"></a>
 #### assertRedirectToSignedRoute
 
-Assert that the response is a redirect to the given [signed route](/docs/{{version}}/urls#signed-urls):
+Check a [signed redirect](/docs/{{version}}/urls#signed-urls) and its expiration. Supply the route name and parameters to check the destination too. Match the `absolute` option used to sign the URL.
 
 ```php
-$response->assertRedirectToSignedRoute($name = null, $parameters = [], $absolute = true);
+$response->assertRedirectToSignedRoute('invitation', ['id' => 42], absolute: false);
 ```
 
 <a name="assert-request-timeout"></a>
@@ -1827,10 +1816,11 @@ $response->assertSimilarJson(array $data);
 <a name="assert-session-has"></a>
 #### assertSessionHas
 
-Assert that the session contains the given piece of data:
+Omit the value to check that the key exists. Explicit `null` requires a present null. Scalars match strictly. Predicates run only for present keys.
 
 ```php
-$response->assertSessionHas($key, $value = null);
+$response->assertSessionHas('status');
+$response->assertSessionHas('selection', null);
 ```
 
 If needed, a closure can be provided as the second argument to the `assertSessionHas` method. The assertion will pass if the closure returns `true`:
@@ -1844,10 +1834,10 @@ $response->assertSessionHas($key, function (User $value) {
 <a name="assert-session-has-input"></a>
 #### assertSessionHasInput
 
-Assert that the session has a given value in the [flashed input array](/docs/{{version}}/responses#redirecting-with-flashed-session-data):
+Apply the [session assertion rules](#assert-session-has) to [flashed input](/docs/{{version}}/responses#redirecting-with-flashed-session-data).
 
 ```php
-$response->assertSessionHasInput($key, $value = null);
+$response->assertSessionHasInput('name', 'Taylor');
 ```
 
 If needed, a closure can be provided as the second argument to the `assertSessionHasInput` method. The assertion will pass if the closure returns `true`:
@@ -1863,13 +1853,7 @@ $response->assertSessionHasInput($key, function (string $value) {
 <a name="assert-session-has-all"></a>
 #### assertSessionHasAll
 
-Assert that the session contains a given array of key / value pairs:
-
-```php
-$response->assertSessionHasAll(array $data);
-```
-
-For example, if your application's session contains `name` and `status` keys, you may assert that both exist and have the specified values like so:
+List keys to check presence. Use keyed values for [comparisons](#assert-session-has), including explicit `null`.
 
 ```php
 $response->assertSessionHasAll([
@@ -1939,10 +1923,11 @@ $response->assertSessionDoesntHaveErrors($keys = [], $format = null, $errorBag =
 <a name="assert-session-missing"></a>
 #### assertSessionMissing
 
-Assert that the session does not contain the given key:
+Omit the value to require absence, even when a stored value is null. With a value or predicate, each listed key must be absent or fail to match.
 
 ```php
-$response->assertSessionMissing($key);
+$response->assertSessionMissing('draft');
+$response->assertSessionMissing(['draft', 'preview'], true);
 ```
 
 <a name="assert-session-missing-input"></a>
@@ -2068,10 +2053,10 @@ $response->assertOnlyInvalid(['name', 'email']);
 <a name="assert-view-has"></a>
 #### assertViewHas
 
-Assert that the response view contains a given piece of data:
+Omit the value to require a key. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
 
 ```php
-$response->assertViewHas($key, $value = null);
+$response->assertViewHas('user.name', 'Taylor');
 ```
 
 Passing a closure as the second argument to the `assertViewHas` method will allow you to inspect and make assertions against a particular piece of view data:

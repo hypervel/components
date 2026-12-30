@@ -68,6 +68,22 @@ class EncryptCookiesTest extends TestCase
         $this->assertSame('value', $cookies[4]->getValue());
     }
 
+    public function testEncryptionPreservesDeletionsAndEncryptsEmptyStrings(): void
+    {
+        $middleware = $this->container->make(EncryptCookiesTestMiddleware::class);
+        $response = new Response;
+        $response->headers->clearCookie('expired');
+        $response->headers->setCookie(new Cookie('empty', ''));
+
+        $middleware->handle(Request::create('/'), static fn (): Response => $response);
+        [$expired, $empty] = $response->headers->getCookies();
+        $this->assertNull($expired->getValue());
+
+        $request = Request::create('/', 'GET', [], ['empty' => $empty->getValue()]);
+        $middleware->handle($request, static fn (): Response => new Response);
+        $this->assertSame('', $request->cookies->get('empty'));
+    }
+
     public function testQueuedCookieEncryption(): void
     {
         $this->router->get($this->queueCookiePath, [
@@ -101,7 +117,12 @@ class EncryptCookiesTest extends TestCase
                 'array_cookie' => $this->getEncryptedCookieValue('encrypted[array_cookie]', 'value'),
                 'nested' => [
                     'array_cookie' => $this->getEncryptedCookieValue('encrypted[nested][array_cookie]', 'value'),
+                    'renamed' => $this->getEncryptedCookieValue('encrypted[renamed]', 'wrong path'),
                 ],
+            ],
+            'broken' => [
+                $this->getEncryptedCookieValue('broken[0]', 'first'),
+                'invalid ciphertext',
             ],
             'unencrypted_cookie' => 'value',
             'globally_unencrypted_cookie' => 'value',
@@ -111,7 +132,8 @@ class EncryptCookiesTest extends TestCase
             RequestContext::set(Request::create('/cookie/read', 'GET', [], $cookies)),
             function ($request) {
                 $cookies = $request->cookies->all();
-                $this->assertCount(5, $cookies);
+                $this->assertCount(6, $cookies);
+                $this->assertNull($cookies['broken']);
                 $jar = new CookieJar;
                 $this->assertSame('numbered', $jar->getDecrypted('42'));
                 $this->assertSame('value', $jar->getDecrypted(EncryptCookiesTestNameEnum::EncryptedCookie));
@@ -126,6 +148,7 @@ class EncryptCookiesTest extends TestCase
                 $this->assertArrayHasKey('nested', $cookies['encrypted']);
                 $this->assertArrayHasKey('array_cookie', $cookies['encrypted']['nested']);
                 $this->assertSame('value', $cookies['encrypted']['nested']['array_cookie']);
+                $this->assertNull($cookies['encrypted']['nested']['renamed']);
                 $this->assertArrayHasKey('unencrypted_cookie', $cookies);
                 $this->assertSame('value', $cookies['unencrypted_cookie']);
                 $this->assertArrayHasKey('globally_unencrypted_cookie', $cookies);
@@ -301,10 +324,7 @@ class EncryptCookiesTest extends TestCase
     {
         $encrypter = $this->container->make(EncrypterContract::class);
 
-        return $encrypter->encrypt(
-            CookieValuePrefix::create($key, $encrypter->getKey()) . $value,
-            false
-        );
+        return $encrypter->encryptString(CookieValuePrefix::create($key, $encrypter->getKey()) . $value);
     }
 }
 

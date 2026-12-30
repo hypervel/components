@@ -24,7 +24,6 @@ use JMac\Testing\Matching\Argument;
 
 use function hash_hkdf;
 use function http_build_query;
-use function Hypervel\Testbench\artisan;
 use function json_decode;
 use function parse_str;
 use function parse_url;
@@ -290,7 +289,7 @@ class RefreshTokenGrantTest extends PassportTestCase
         $accessToken->forceFill(['expires_at' => now()->subDays(8)])->save();
         $refreshToken->forceFill(['expires_at' => now()->addDays(30)])->save();
 
-        artisan($this, 'passport:purge');
+        $this->artisan('passport:purge')->assertSuccessful();
 
         $this->assertDatabaseHas('oauth_access_tokens', ['id' => $accessToken->getKey()]);
         $this->assertDatabaseHas('oauth_refresh_tokens', [

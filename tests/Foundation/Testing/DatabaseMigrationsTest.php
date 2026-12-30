@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing;
 
 use Hypervel\Config\Repository;
+use Hypervel\Console\OutputStyle;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
@@ -13,6 +14,8 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Testing\Fixtures\ConsoleKernelSpy;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use JMac\Testing\Matching\Argument;
+use RuntimeException;
 
 class DatabaseMigrationsTest extends TestCase
 {
@@ -27,13 +30,6 @@ class DatabaseMigrationsTest extends TestCase
     private bool $runSeeder = false;
 
     private string|false $seederClass = false;
-
-    public function setUp(): void
-    {
-        parent::setUp();
-
-        $this->withoutMockingConsoleOutput();
-    }
 
     public function tearDown(): void
     {
@@ -177,20 +173,23 @@ class DatabaseMigrationsTest extends TestCase
         $this->assertSame([null], $kernel->setArtisanCalls);
     }
 
-    public function testRunDatabaseMigrationsRunsUnmockedWhenMockConsoleOutputIsEnabled(): void
+    public function testFailedMigrationReportsCommandOutput(): void
     {
-        $this->mockConsoleOutput = true;
-
         $kernel = Double::for(KernelContract::class)->strict();
         $kernel->expects('call')
-            ->with('migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false])
-            ->returns(0);
-        $kernel->expects('setArtisan')->with(null);
+            ->with('migrate:fresh', ['--drop-views' => false, '--drop-types' => false, '--seed' => false], Argument::type(OutputStyle::class))
+            ->resolves(static function (string $command, array $parameters, OutputStyle $output): int {
+                $output->writeln('Refresh prohibited.');
+
+                return 1;
+            });
 
         $this->app = new Application;
         $this->app->singleton('config', fn () => new Repository(['database' => ['default' => 'default']]));
         $this->app->singleton(KernelContract::class, fn () => $kernel);
 
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIsOrContains("Setup command [migrate:fresh] exited with code 1.\nRefresh prohibited.");
         $this->runDatabaseMigrations();
     }
 }

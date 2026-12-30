@@ -14,6 +14,7 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\DefineDatabase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
 use Hypervel\Tests\Permission\TestCase;
@@ -128,9 +129,7 @@ class CommandTest extends TestCase
         Role::where('name', 'testRole2')->delete();
         Role::create(['name' => 'testRole_2']);
 
-        Artisan::call('permission:show');
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show')->assertSuccessful()->output();
 
         $this->assertStringContainsString('Guard: web', $output);
         $this->assertStringContainsString('Guard: admin', $output);
@@ -143,26 +142,20 @@ class CommandTest extends TestCase
         Role::findByName('testRole')->givePermissionTo('edit-articles');
         $this->reloadPermissions();
 
-        Artisan::call('permission:show');
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show')->assertSuccessful()->output();
 
         $this->assertMatchesRegularExpression('/\|\s+edit-articles\s+\|\s+✔\s+\|\s+·\s+\|/', $output);
 
         Role::findByName('testRole')->denyPermissionTo('edit-articles');
 
-        Artisan::call('permission:show');
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show')->assertSuccessful()->output();
 
         $this->assertMatchesRegularExpression('/\|\s+edit-articles\s+\|\s+✘\s+\|\s+·\s+\|/', $output);
     }
 
     public function testItCanShowPermissionsForGuard(): void
     {
-        Artisan::call('permission:show', ['guard' => 'web']);
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show', ['guard' => 'web'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Guard: web', $output);
         $this->assertStringNotContainsString('Guard: admin', $output);
@@ -172,8 +165,7 @@ class CommandTest extends TestCase
     {
         Permission::create(['name' => 'zero-permission', 'guard_name' => '0']);
 
-        Artisan::call('permission:show', ['guard' => '0']);
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show', ['guard' => '0'])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Guard: 0', $output);
         $this->assertStringNotContainsString('Guard: web', $output);
@@ -183,10 +175,9 @@ class CommandTest extends TestCase
     {
         config()->set('permission.teams', true);
 
-        $this->artisan('permission:setup-teams')
-            ->expectsOutputToContain('The teams feature setup is going to add a migration.')
-            ->expectsQuestion('Proceed with the migration creation?', 'yes')
-            ->expectsOutputToContain('Migration created successfully.')
+        $this->artisan('permission:setup-teams', input: (new ConsoleInput)->confirm('Proceed with the migration creation?', true))
+            ->assertOutputContains('The teams feature setup is going to add a migration.')
+            ->assertOutputContains('Migration created successfully.')
             ->assertExitCode(0);
 
         $matchingFiles = array_values(array_diff($this->teamsMigrations(), $this->existingTeamsMigrations));
@@ -220,7 +211,7 @@ class CommandTest extends TestCase
         config()->set('permission.teams', false);
 
         $this->artisan('permission:setup-teams')
-            ->expectsOutputToContain('Teams feature is disabled in your permission.php file.')
+            ->assertOutputContains('Teams feature is disabled in your permission.php file.')
             ->assertExitCode(1);
     }
 
@@ -228,8 +219,7 @@ class CommandTest extends TestCase
     {
         config()->set('permission.teams', true);
 
-        $this->artisan('permission:setup-teams')
-            ->expectsConfirmation('Proceed with the migration creation?', 'no')
+        $this->artisan('permission:setup-teams', input: (new ConsoleInput)->confirm('Proceed with the migration creation?', false))
             ->assertExitCode(0);
 
         $this->assertSame($this->existingTeamsMigrations, $this->teamsMigrations());
@@ -243,9 +233,8 @@ class CommandTest extends TestCase
         file_put_contents($existingMigration, '<?php');
         $migrations = $this->teamsMigrations();
 
-        $this->artisan('permission:setup-teams')
-            ->expectsOutputToContain('Setup teams migration already exists.')
-            ->expectsConfirmation('Proceed with the migration creation?', 'no')
+        $this->artisan('permission:setup-teams', input: (new ConsoleInput)->confirm('Proceed with the migration creation?', false))
+            ->assertOutputContains('Setup teams migration already exists.')
             ->assertExitCode(0);
 
         $this->assertSame($migrations, $this->teamsMigrations());
@@ -261,9 +250,8 @@ class CommandTest extends TestCase
         file_put_contents($existingMigration2, '<?php');
         $migrations = $this->teamsMigrations();
 
-        $this->artisan('permission:setup-teams')
-            ->expectsOutputToContain('Setup teams migrations already exist.')
-            ->expectsConfirmation('Proceed with the migration creation?', 'no')
+        $this->artisan('permission:setup-teams', input: (new ConsoleInput)->confirm('Proceed with the migration creation?', false))
+            ->assertOutputContains('Setup teams migrations already exist.')
             ->assertExitCode(0);
 
         $this->assertSame($migrations, $this->teamsMigrations());
@@ -276,9 +264,8 @@ class CommandTest extends TestCase
         // Root can write to read-only directories in CI. Use an unwritable destination even for root.
         $this->app->make(Kernel::class)->registerCommand(new InvalidDestinationUpgradeForTeamsCommand);
 
-        $this->artisan('permission:setup-teams')
-            ->expectsConfirmation('Proceed with the migration creation?', 'yes')
-            ->expectsOutputToContain("Couldn't create migration.")
+        $this->artisan('permission:setup-teams', input: (new ConsoleInput)->confirm('Proceed with the migration creation?', true))
+            ->assertOutputContains("Couldn't create migration.")
             ->assertExitCode(1);
 
         $this->assertSame($this->existingTeamsMigrations, $this->teamsMigrations());
@@ -290,9 +277,7 @@ class CommandTest extends TestCase
         Role::query()->delete();
         Role::create(['name' => 'testRole_Team', 'team_test_id' => 9]);
         Role::create(['name' => 'testRole_Team', 'team_test_id' => 5]);
-        Artisan::call('permission:show', ['guard' => 'web']);
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show', ['guard' => 'web'])->assertSuccessful()->output();
 
         $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|/', $output);
     }
@@ -305,9 +290,7 @@ class CommandTest extends TestCase
         // Non-sequential team ids, so the headers must show the ids rather than group positions.
         Role::create(['name' => 'testRole_Team', 'team_test_id' => 7]);
         Role::create(['name' => 'testRole_Team', 'team_test_id' => 42]); // same name different team
-        Artisan::call('permission:show');
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show')->assertSuccessful()->output();
 
         $this->assertMatchesRegularExpression('/\|\s+\|\s+Team ID: NULL\s+\|\s+Team ID: 7\s+\|\s+Team ID: 42\s+\|/', $output);
         $this->assertMatchesRegularExpression('/\|\s+\|\s+testRole\s+\|\s+testRole_2\s+\|\s+testRole_Team\s+\|\s+testRole_Team\s+\|/', $output);
@@ -321,9 +304,7 @@ class CommandTest extends TestCase
         Role::create(['name' => 'team-5-role', 'team_test_id' => 5])->givePermissionTo('edit-articles');
         Role::create(['name' => 'team-9-role', 'team_test_id' => 9]);
 
-        Artisan::call('permission:show', ['guard' => 'web']);
-
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show', ['guard' => 'web'])->assertSuccessful()->output();
 
         $this->assertMatchesRegularExpression('/^\|\s+\|\s+Team ID: NULL\s+\|\s+Team ID: 5\s+\|\s+Team ID: 9\s+\|$/m', $output);
         $this->assertMatchesRegularExpression('/^\|\s+\|\s+testRole\s+\|\s+testRole2\s+\|\s+team-5-role\s+\|\s+team-9-role\s+\|$/m', $output);
@@ -334,8 +315,8 @@ class CommandTest extends TestCase
     {
         app(PermissionRegistrar::class)->initializeCache();
 
-        Artisan::call('about');
-        $output = str_replace("\r\n", "\n", Artisan::output());
+        $result = $this->artisan('about')->assertSuccessful();
+        $output = str_replace("\r\n", "\n", $result->output());
 
         $pattern = '/Hypervel Permissions[ .\n]*Features Enabled[ .]*Default[ .\n]*Version/';
         $this->assertMatchesRegularExpression($pattern, $output);
@@ -347,8 +328,8 @@ class CommandTest extends TestCase
 
         config()->set('permission.teams', true);
 
-        Artisan::call('about');
-        $output = str_replace("\r\n", "\n", Artisan::output());
+        $result = $this->artisan('about')->assertSuccessful();
+        $output = str_replace("\r\n", "\n", $result->output());
 
         $pattern = '/Hypervel Permissions[ .\n]*Features Enabled[ .]*Teams[ .\n]*Version/';
         $this->assertMatchesRegularExpression($pattern, $output);
@@ -358,14 +339,12 @@ class CommandTest extends TestCase
     {
         $user = User::first();
 
-        Artisan::call('permission:assign-role', [
+        $output = $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => $user->id,
             'guard' => 'web',
             'userModelNamespace' => User::class,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Role `testRole` assigned to user ID ' . $user->id . ' successfully.', $output);
         $this->assertCount(1, Role::where('name', 'testRole')->get());
@@ -375,16 +354,12 @@ class CommandTest extends TestCase
 
     public function testItFailsToAssignRoleWhenUserNotFound(): void
     {
-        Artisan::call('permission:assign-role', [
+        $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => 99999,
             'guard' => 'web',
             'userModelNamespace' => User::class,
-        ]);
-
-        $output = Artisan::output();
-
-        $this->assertStringContainsString('User with ID 99999 not found.', $output);
+        ])->assertExitCode(1)->assertOutputContains('User with ID 99999 not found.');
     }
 
     public function testItFailsToAssignRoleWhenNamespaceInvalid(): void
@@ -393,30 +368,24 @@ class CommandTest extends TestCase
 
         $userModelClass = 'App\Models\NonExistentUser';
 
-        Artisan::call('permission:assign-role', [
+        $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => $user->id,
             'guard' => 'web',
             'userModelNamespace' => $userModelClass,
-        ]);
-
-        $output = Artisan::output();
-
-        $this->assertStringContainsString("User model class [{$userModelClass}] does not exist.", $output);
+        ])->assertExitCode(1)->assertOutputContains("User model class [{$userModelClass}] does not exist.");
     }
 
     public function testItFailsToAssignRoleWhenModelDoesNotUseHasRoles(): void
     {
         $user = UserWithoutHasRoles::create(['email' => 'plain@user.com']);
 
-        Artisan::call('permission:assign-role', [
+        $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => $user->id,
             'guard' => 'web',
             'userModelNamespace' => UserWithoutHasRoles::class,
-        ]);
-
-        $this->assertStringContainsString('must use the HasRoles trait', Artisan::output());
+        ])->assertExitCode(1)->assertOutputContains('must use the HasRoles trait');
     }
 
     #[TestWith([1])]
@@ -425,14 +394,12 @@ class CommandTest extends TestCase
     {
         $user = User::first();
 
-        Artisan::call('permission:assign-role', [
+        $output = $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => $user->id,
             'userModelNamespace' => User::class,
             '--team-id' => $teamId,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Teams feature disabled', $output);
     }
@@ -441,12 +408,10 @@ class CommandTest extends TestCase
     #[TestWith(['0'])]
     public function testItWarnsWhenCreatingARoleWithTeamIdButTeamsDisabled(int|string $teamId): void
     {
-        Artisan::call('permission:create-role', [
+        $output = $this->artisan('permission:create-role', [
             'name' => 'new-role',
             '--team-id' => $teamId,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Teams feature disabled, argument --team-id has no effect', $output);
         $this->assertCount(0, Role::where('name', 'new-role')->get());
@@ -468,12 +433,10 @@ class CommandTest extends TestCase
     {
         Artisan::call('permission:create-role', ['name' => 'new-role']);
 
-        Artisan::call('permission:create-role', [
+        $output = $this->artisan('permission:create-role', [
             'name' => 'new-role',
             '--team-id' => 1,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Role `new-role` already exists on the global team; argument --team-id has no effect', $output);
         $this->assertCount(1, Role::where('name', 'new-role')->get());

@@ -126,7 +126,7 @@ class PassportAuthenticationTest extends PassportTestCase
         $grants->grant($user, $owner);
         $grants->grant($user, $other);
         $cookie = $this->app->make(ApiTokenCookieFactory::class)->make($user->id, 'csrf', 'web');
-        $this->withCredentials()->withCookie(Passport::cookie(), $cookie->getValue())->withHeader('X-CSRF-TOKEN', 'csrf');
+        $this->withCookie(Passport::cookie(), $cookie->getValue())->withHeader('X-CSRF-TOKEN', 'csrf');
         $this->getJson('/user')->assertOk()->assertJsonPath('user', $user->id);
         $tenancy->setTenant($other);
         $this->getJson('/user')->assertUnauthorized();

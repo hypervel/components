@@ -28,7 +28,7 @@ class TestCommandTest extends TestCase
 
         try {
             $this->artisan('sentry:test')
-                ->expectsOutputToContain('SENTRY_HYPERVEL_DSN')
+                ->assertOutputContains('SENTRY_HYPERVEL_DSN')
                 ->assertExitCode(1);
 
             $this->assertSame(E_ERROR, error_reporting());
@@ -40,9 +40,9 @@ class TestCommandTest extends TestCase
     public function testInvalidExplicitDsnCannotFallBackToTheSdkDefault(): void
     {
         $this->artisan('sentry:test', ['--dsn' => 'bad://private@invalid.example/1'])
-            ->expectsOutputToContain('valid DSN')
-            ->doesntExpectOutputToContain('private')
-            ->doesntExpectOutputToContain('Sending test event')
+            ->assertOutputContains('valid DSN')
+            ->assertOutputMissing('private')
+            ->assertOutputMissing('Sending test event')
             ->assertFailed();
     }
 

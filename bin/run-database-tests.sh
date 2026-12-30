@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 
-# Run database integration tests for one Hypervel database connection.
+# Run isolated suites or one configured connection.
 #
 # Usage:
+#   ./bin/run-database-tests.sh all
+#   ./bin/run-database-tests.sh --isolated pgsql --filter=PostgresSchemaBuilderTest
 #   ./bin/run-database-tests.sh mysql
 #   ./bin/run-database-tests.sh pgsql -p 3 --filter=EloquentPrunableTest
 #
@@ -12,20 +14,47 @@
 
 set -euo pipefail
 
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+usage() {
+    echo "Usage: $0 <all | [--isolated] mysql|mariadb|pgsql|sqlite> [ParaTest options]" >&2
+    exit 2
+}
+
+if [[ ${1:-} == all || ${1:-} == --isolated ]]; then
+    if [[ $1 == all ]]; then
+        services=(pgsql mysql mariadb)
+    else
+        shift
+        case "${1:-}" in
+            mysql|mariadb|pgsql) services=("$1") ;;
+            sqlite) services=() ;;
+            *) usage ;;
+        esac
+    fi
+    if [[ ! -x vendor/bin/paratest ]]; then
+        echo 'Run composer install before starting the database suites.' >&2
+        exit 1
+    fi
+
+    compose=(docker compose --env-file /dev/null -p "hypervel-database-$$-$RANDOM" -f tests/Integration/Database/Fixtures/compose.yaml)
+    trap '"${compose[@]}" down --volumes --timeout 10' EXIT
+    if (( ${#services[@]} )); then
+        "${compose[@]}" up -d --wait --wait-timeout 90 "${services[@]}"
+    fi
+    "${compose[@]}" run --rm -T tests "$@"
+    exit
+fi
+
 case "${1:-}" in
     mysql) clients=(mysql mysqldump) ;;
     mariadb) clients=(mariadb mariadb-dump) ;;
     pgsql) clients=(psql pg_dump) ;;
     sqlite) clients=(sqlite3) ;;
-    *)
-        echo "Usage: $0 <mysql|mariadb|pgsql|sqlite> [ParaTest options]" >&2
-        exit 2
-        ;;
+    *) usage ;;
 esac
 export DB_CONNECTION="$1"
 shift
-
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 missing=()
 for client in "${clients[@]}"; do
@@ -40,4 +69,5 @@ if (( ${#missing[@]} )); then
     fi
 fi
 
+echo "Running database tests on $DB_CONNECTION"
 exec vendor/bin/paratest --testsuite="database,$DB_CONNECTION" "$@"

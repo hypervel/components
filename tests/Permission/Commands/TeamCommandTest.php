@@ -27,15 +27,13 @@ class TeamCommandTest extends TestCase
     {
         $user = User::first();
 
-        Artisan::call('permission:assign-role', [
+        $output = $this->artisan('permission:assign-role', [
             'name' => 'testRole',
             'userId' => $user->id,
             'guard' => 'web',
             'userModelNamespace' => User::class,
             '--team-id' => 1,
-        ]);
-
-        $output = Artisan::output();
+        ])->assertSuccessful()->output();
 
         $this->assertStringContainsString('Role `testRole` assigned to user ID ' . $user->id . ' successfully.', $output);
 

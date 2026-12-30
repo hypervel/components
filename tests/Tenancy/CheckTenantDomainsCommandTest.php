@@ -20,7 +20,7 @@ class CheckTenantDomainsCommandTest extends TestCase
     public function testReportsWhenNoCustomDomainsAreDue(): void
     {
         $this->artisan('tenants:domains:check')
-            ->expectsOutputToContain('Checked 0 custom tenant domains.')
+            ->assertOutputContains('Checked 0 custom tenant domains.')
             ->assertSuccessful();
     }
 
@@ -34,7 +34,7 @@ class CheckTenantDomainsCommandTest extends TestCase
         $this->app->instance(CustomDomainChecker::class, $domains->instance());
 
         $this->artisan('tenants:domains:check')
-            ->expectsOutputToContain('Checked 1 custom tenant domain.')
+            ->assertOutputContains('Checked 1 custom tenant domain.')
             ->assertSuccessful();
     }
 }

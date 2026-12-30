@@ -70,8 +70,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate', $this->migrateOptions());
-        $this->artisan('migrate:rollback', $this->migrateOptions());
+        $this->artisan('migrate', $this->migrateOptions())->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful();
 
         Event::assertDispatched(MigrationsStarted::class, 2);
         Event::assertDispatched(MigrationsEnded::class, 2);
@@ -98,8 +98,8 @@ class MigratorEventsTest extends TestCase
             });
         }
 
-        $this->artisan('migrate', $this->migrateOptions());
-        $this->artisan('migrate:rollback', $this->migrateOptions());
+        $this->artisan('migrate', $this->migrateOptions())->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful();
 
         $this->assertSame([], $observedEvents);
     }
@@ -108,8 +108,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate', $this->migrateOptions());
-        $this->artisan('migrate:rollback', $this->migrateOptions());
+        $this->artisan('migrate', $this->migrateOptions())->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful();
 
         Event::assertDispatched(MigrationsStarted::class, function ($event) {
             return $event->method === 'up'
@@ -141,8 +141,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate', $this->migrateOptions() + ['--pretend' => true]);
-        $this->artisan('migrate:rollback', $this->migrateOptions()); // doesn't support pretend
+        $this->artisan('migrate', $this->migrateOptions() + ['--pretend' => true])->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful(); // doesn't support pretend
 
         Event::assertDispatched(MigrationsStarted::class, function ($event) {
             return $event->method === 'up'
@@ -167,8 +167,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate', $this->migrateOptions());
-        $this->artisan('migrate:rollback', $this->migrateOptions());
+        $this->artisan('migrate', $this->migrateOptions())->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful();
 
         Event::assertDispatched(MigrationsStarted::class, function ($event) {
             return $event->method === 'up';
@@ -211,8 +211,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate', $this->migrateOptions());
-        $this->artisan('migrate:rollback', $this->migrateOptions());
+        $this->artisan('migrate', $this->migrateOptions())->assertSuccessful();
+        $this->artisan('migrate:rollback', $this->migrateOptions())->assertSuccessful();
 
         Event::assertDispatched(MigrationEnded::class, function (MigrationEnded $event): bool {
             return $event->method === 'up'
@@ -230,8 +230,8 @@ class MigratorEventsTest extends TestCase
     {
         Event::fake();
 
-        $this->artisan('migrate');
-        $this->artisan('migrate:rollback');
+        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('migrate:rollback')->assertSuccessful();
 
         Event::assertDispatched(NoPendingMigrations::class, function ($event) {
             return $event->method === 'up';
@@ -248,7 +248,7 @@ class MigratorEventsTest extends TestCase
         $this->artisan('migrate', [
             '--path' => realpath(__DIR__ . '/Fixtures/2014_10_13_000000_skipped_migration.php'),
             '--realpath' => true,
-        ]);
+        ])->assertSuccessful();
 
         Event::assertDispatched(MigrationSkipped::class, function (MigrationSkipped $event): bool {
             return $event->name === '2014_10_13_000000_skipped_migration';
@@ -260,7 +260,7 @@ class MigratorEventsTest extends TestCase
         Event::fake();
 
         try {
-            $this->artisan('migrate', [
+            (void) $this->artisan('migrate', [
                 '--path' => realpath(__DIR__ . '/Fixtures/FailingMigrations'),
                 '--realpath' => true,
             ]);
@@ -310,7 +310,7 @@ class MigratorEventsTest extends TestCase
 
         try {
             try {
-                $this->artisan('migrate', [
+                (void) $this->artisan('migrate', [
                     '--path' => realpath(__DIR__ . '/Fixtures/FailingMigrations'),
                     '--realpath' => true,
                 ]);

@@ -12,6 +12,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\DotenvManager;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -66,7 +67,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->app->useEnvironmentPath($this->envDir);
 
         $this->artisan('key:generate', ['--show' => true])
-            ->expectsOutputToContain('base64:')
+            ->assertOutputContains('base64:')
             ->assertSuccessful();
 
         // .env file should remain unchanged
@@ -82,7 +83,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->app->useEnvironmentPath($this->envDir);
 
         $this->artisan('key:generate')
-            ->expectsOutputToContain('Application key set successfully.')
+            ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
         $envContents = file_get_contents($this->envDir . '/.env');
@@ -99,7 +100,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->app->useEnvironmentPath($this->envDir);
 
         $this->artisan('key:generate')
-            ->expectsOutputToContain('Application key set successfully.')
+            ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
         $envContents = file_get_contents($this->envDir . '/.env');
@@ -116,7 +117,7 @@ class KeyGenerateCommandTest extends TestCase
         DotenvManager::reload([$this->envDir]);
 
         $this->artisan('key:generate', ['--force' => true])
-            ->expectsOutputToContain('Application key set successfully.')
+            ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
         $envContents = file_get_contents($this->envDir . '/.env');
@@ -135,8 +136,7 @@ class KeyGenerateCommandTest extends TestCase
         $path = $this->envDir . '/.env';
         file_put_contents($path, 'APP_KEY=' . $key);
 
-        $this->artisan('key:generate')
-            ->expectsConfirmation('Are you sure you want to run this command?', 'no')
+        $this->artisan('key:generate', input: (new ConsoleInput)->confirm('Are you sure you want to run this command?', false))
             ->assertFailed();
 
         $this->assertSame('APP_KEY=' . $key, file_get_contents($path));
@@ -165,7 +165,7 @@ class KeyGenerateCommandTest extends TestCase
 
         $this->withEnvironmentValue('APP_KEY', $key, function (): void {
             $this->artisan('key:generate', ['--force' => true])
-                ->expectsOutputToContain('APP_KEY is set outside')
+                ->assertOutputContains('APP_KEY is set outside')
                 ->assertFailed();
         });
 
@@ -183,7 +183,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->app->useEnvironmentPath($this->envDir);
 
         $this->artisan('key:generate')
-            ->expectsOutputToContain('Application key set successfully.')
+            ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
         // AES-256 needs a 32-byte key, which base64-encodes to 44 characters
@@ -202,7 +202,7 @@ class KeyGenerateCommandTest extends TestCase
         KeyGenerateCommand::prohibit();
 
         $this->artisan('key:generate')
-            ->expectsOutputToContain('This command is prohibited from running in this environment.')
+            ->assertOutputContains('This command is prohibited from running in this environment.')
             ->assertFailed();
 
         $this->assertSame('APP_KEY=', file_get_contents($path));
@@ -218,7 +218,7 @@ class KeyGenerateCommandTest extends TestCase
         file_put_contents($path, $line);
 
         $this->artisan('key:generate', ['--force' => true])
-            ->expectsOutputToContain('Application key set successfully.')
+            ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
         $contents = file_get_contents($path);
@@ -295,8 +295,8 @@ class KeyGenerateCommandTest extends TestCase
         file_put_contents($path, $contents);
 
         $this->artisan('key:generate', ['--force' => true])
-            ->expectsOutputToContain("Invalid environment entry at line 2 in [{$path}]")
-            ->doesntExpectOutputToContain('private value')
+            ->assertOutputContains("Invalid environment entry at line 2 in [{$path}]")
+            ->assertOutputMissing('private value')
             ->assertFailed();
 
         $this->assertSame($contents, file_get_contents($path));
@@ -310,7 +310,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->expectException(FileNotFoundException::class);
         $this->expectExceptionMessageIsOrContains('File does not exist at path');
 
-        $this->artisan('key:generate')->run();
+        (void) $this->artisan('key:generate');
     }
 
     public function testEnvironmentReadFailureRemainsAFileNotFoundException(): void
@@ -325,7 +325,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->expectException(FileNotFoundException::class);
         $this->expectExceptionMessageIs("Unable to read file at path {$path}.");
 
-        $this->artisan('key:generate')->run();
+        (void) $this->artisan('key:generate');
     }
 
     public function testEnvironmentReplacementFailureDoesNotPublishPartialState(): void
@@ -339,7 +339,7 @@ class KeyGenerateCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $filesystem);
 
         try {
-            $this->artisan('key:generate')->run();
+            (void) $this->artisan('key:generate');
 
             $this->fail('Expected the replacement failure to be thrown.');
         } catch (RuntimeException $exception) {

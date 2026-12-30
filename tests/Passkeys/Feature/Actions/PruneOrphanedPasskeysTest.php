@@ -55,8 +55,8 @@ class PruneOrphanedPasskeysTest extends TestCase
         User::query()->whereKey($user->getKey())->delete();
 
         $this->artisan('passkeys:prune-orphans', ['--dry-run' => true])
-            ->expectsOutputToContain($user->getMorphClass() . ': 1')
-            ->expectsOutputToContain('Found 1 orphaned passkeys.')
+            ->assertOutputContains($user->getMorphClass() . ': 1')
+            ->assertOutputContains('Found 1 orphaned passkeys.')
             ->assertExitCode(0);
 
         $this->assertDatabaseHas('passkeys', [
@@ -185,8 +185,8 @@ class PruneOrphanedPasskeysTest extends TestCase
         Relation::morphMap([], false);
 
         $this->artisan('passkeys:prune-orphans')
-            ->expectsOutputToContain('Skipping passkeys for unresolved owner type [passkey-users]. Register the morph map before pruning.')
-            ->expectsOutputToContain('Pruned 0 orphaned passkeys.')
+            ->assertOutputContains('Skipping passkeys for unresolved owner type [passkey-users]. Register the morph map before pruning.')
+            ->assertOutputContains('Pruned 0 orphaned passkeys.')
             ->assertExitCode(0);
 
         $this->assertDatabaseHas('passkeys', [

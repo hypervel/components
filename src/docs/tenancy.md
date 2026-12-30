@@ -2198,10 +2198,8 @@ Generated columns are not archived. The destination computes them from the
 restored columns, so a generated column may not be a table's `tenant_id`, its
 import identity, or the nullable reference that breaks a foreign-key cycle.
 
-Rebuild search indexes and other derived stores after import. For a shared
-Scout index, run one explicit global `scout:flush`, then use non-fresh
-`scout:import` inside `tenants:run`. Do not use `scout:import --fresh` on a
-tenant-scoped model because it would erase the shared index.
+Rebuild search indexes and other derived stores after import. Follow the
+[shared index rebuild steps](#scout) for tenant-scoped Scout models.
 
 <a name="independent-datasets"></a>
 #### Independent Datasets
@@ -3669,7 +3667,7 @@ directories or declare additional indexes beyond `indexableAs()` and
 
 Add any extra index names using their full effective names, including
 `scout.prefix` when configured. For engines that sync index settings through
-`scout:sync-index-settings` (such as Algolia and Meilisearch), a distinct
+`scout:sync-index-settings`, a distinct
 `searchableAs()` index must also include the prefix. The sync command composes
 missing tenant targets automatically when it runs without modifying your
 configuration.
@@ -3679,8 +3677,8 @@ model. When Scout searches, it combines the current tenant with any filters
 added by your application. Application hooks registered through
 `Scout::prepareBuilderUsing()`, `Scout::prepareSearchableDocumentUsing()`,
 `Scout::prepareIndexSettingsUsing()`, and `Scout::guardModelFlushUsing()` run
-first, and tenant isolation is enforced last. Algolia, Meilisearch, Typesense,
-and Turbopuffer all enforce these boundaries out of the box, while local
+first, and tenant isolation is enforced last. Meilisearch and Typesense
+enforce these boundaries automatically, while local
 engines (`database`, `collection`, and `null`) rely on Eloquent scoping. Custom
 external engines must implement `PreparesPartitionedSearch` (and independently
 `DeletesByFilter`, `ConfiguresFilterAttributes`, or `IssuesScopedSearchKeys`
@@ -3689,29 +3687,26 @@ for purge, settings configuration, or browser credentials).
 You may add filters through Scout's builder methods and `options()`. Low-level
 Scout search callbacks may replace the final search options, so they are
 not allowed on a tenant-scoped model unless you use `withoutTenantScope()`.
-Direct engine and SDK calls receive no tenant protection. If you configure
-Algolia promotion rules on a shared index, keep "Must match active filters"
-enabled so promoted hits respect the tenant filter.
+Direct engine and SDK calls receive no tenant protection.
 
-Calling `removeAllFromSearch()` would clear the shared index, so the
-integration rejects it unless it is forced or called inside
-`withoutTenantScope()`. The global `scout:flush` command forces this operation.
-Do not use `scout:import --fresh` with tenant-scoped models. To rebuild an
-index, run one global flush, then run normal `scout:import` commands through
-`tenants:run`.
+For tenant-scoped models on an external engine, Scout rejects
+`removeAllFromSearch()` unless forced or called inside `withoutTenantScope()`.
+To rebuild a shared index, run one global `scout:flush`, which forces the clear.
+Confirm it succeeded in the search service, then run `scout:import` through
+`tenants:run` for each tenant. Scout rejects `--fresh` here because it would
+clear every tenant's documents.
 
 Purging a tenant deletes only that tenant's documents from each discovered or
 declared model's primary write index (including soft-deleted documents, without
-applying model or application default search filters). Algolia replicas follow
-their primary index. If your application writes to another index itself, it
-must also prepare that index, configure its filters, and remove its tenant
-documents during purge.
+applying model or application default search filters). If your application
+writes to another index itself, it must also prepare that index, configure
+its filters, and remove its tenant documents during purge.
 
 For browser or mobile search, expose short-lived credentials through
 `Hypervel\Scout\Integrations\Tenancy\TenantSearchCredentialIssuer`. List the
 models browsers may query under `tenancy.credentials` in `config/scout.php` and
 set the matching search-only parent key environment variables for your driver
-(`ALGOLIA_SEARCH_KEY`, `MEILISEARCH_SEARCH_KEY` and
+(`MEILISEARCH_SEARCH_KEY` and
 `MEILISEARCH_SEARCH_KEY_UID`, or `TYPESENSE_SEARCH_KEY`):
 
 ```php
@@ -3730,10 +3725,9 @@ $credentials = $issuer->issue();
 return $credentials->toArray();
 ```
 
-The issuer returns a `ScopedSearchKey` containing an Algolia secured key,
-Meilisearch tenant token, or Typesense scoped search key (Turbopuffer does not
-issue browser credentials). Credentials are signed locally without a network
-request. Parent keys must allow searches only and must differ from the
+The issuer signs a Meilisearch tenant token or Typesense scoped search key
+locally and returns it as a `ScopedSearchKey` without a network request.
+Parent keys must allow searches only and must differ from the
 configured write or admin key. Restrict a Typesense parent key to the exact
 collections you expose, since a scoped key inherits its parent's collection
 permissions. Each exposed index must belong to one model, because a browser
@@ -4053,9 +4047,8 @@ $this->actingAs($user)
 
 Tests run in fresh coroutines. Tests using an external service should include
 the matching Hypervel testing trait, such as `InteractsWithRedis`,
-`InteractsWithMeilisearch`, `InteractsWithTypesense`, or
-`InteractsWithAlgolia`. These traits keep the service data isolated between
-ParaTest workers.
+`InteractsWithMeilisearch` or `InteractsWithTypesense`. These traits isolate
+service data between ParaTest workers.
 
 When testing code that creates a child coroutine, select the tenant before
 creating the child and assert that the child received its own copy. Test scope

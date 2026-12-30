@@ -21,7 +21,7 @@ abstract class MeilisearchScoutIntegrationTestCase extends MeilisearchIntegratio
 {
     use RefreshDatabase;
 
-    protected string $basePrefix = 'scout_int_';
+    protected string $basePrefix = 'scout_int';
 
     protected MeilisearchEngine $engine;
 

@@ -53,7 +53,7 @@ class JobWatcherTest extends FeatureTestCase
             'connection' => 'database',
             '--once' => true,
             '--queue' => 'on-demand',
-        ])->run();
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
 
@@ -73,7 +73,7 @@ class JobWatcherTest extends FeatureTestCase
             'connection' => 'database',
             '--once' => true,
             '--queue' => 'on-demand',
-        ])->run();
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
 
@@ -94,7 +94,7 @@ class JobWatcherTest extends FeatureTestCase
         $this->artisan('queue:work', [
             'connection' => 'database',
             '--once' => true,
-        ])->run();
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
 
@@ -167,7 +167,7 @@ class JobWatcherTest extends FeatureTestCase
         $this->artisan('queue:work', [
             'connection' => 'database',
             '--once' => true,
-        ]);
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
         $this->assertCount(1, $queueExceptions);
@@ -194,7 +194,7 @@ class JobWatcherTest extends FeatureTestCase
         $this->artisan('queue:work', [
             'connection' => 'database',
             '--once' => true,
-        ]);
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
         $this->assertSame(EntryType::JOB, $entry->type);
@@ -217,7 +217,7 @@ class JobWatcherTest extends FeatureTestCase
         $this->artisan('queue:work', [
             'connection' => 'database',
             '--once' => true,
-        ])->run();
+        ])->assertSuccessful();
 
         $entry = $this->loadTelescopeEntries()->first();
 

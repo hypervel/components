@@ -17,7 +17,6 @@ use Hypervel\Database\Eloquent\ModelInspector;
 use Hypervel\Database\Eloquent\Relations\BelongsTo;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Database\Schema\Blueprint;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
@@ -32,8 +31,6 @@ class ModelInspectorTest extends DatabaseTestCase
     {
         // Must be called before parent::setUp() so DatabaseMigrations
         // doesn't bind mock output during migrate:fresh
-        $this->withoutMockingConsoleOutput();
-
         parent::setUp();
     }
 
@@ -112,8 +109,7 @@ class ModelInspectorTest extends DatabaseTestCase
 
     public function testCommandReturnsJson(): void
     {
-        $this->artisan('model:show', ['model' => ModelInspectorTestModel::class, '--json' => true]);
-        $output = Artisan::output();
+        $output = $this->artisan('model:show', ['model' => ModelInspectorTestModel::class, '--json' => true])->assertSuccessful()->output();
         $this->assertJson($output);
         $modelInfo = json_decode($output, true);
         $this->assertModelInfo($modelInfo);
@@ -135,14 +131,13 @@ class ModelInspectorTest extends DatabaseTestCase
 
     public function testCommandPreservesAttributeDefaults(): void
     {
-        $this->artisan('model:show', ['model' => ModelInspectorTestModelWithDefault::class, '--json' => true]);
-        $modelInfo = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $modelInfo = $this->artisan('model:show', ['model' => ModelInspectorTestModelWithDefault::class, '--json' => true])->assertSuccessful()->json();
 
         $this->assertSame('<info>Pending</info> a\>b', $modelInfo['attributes'][2]['default']);
 
-        $this->artisan('model:show', ['model' => ModelInspectorTestModelWithDefault::class, '-v' => true]);
+        $result = $this->artisan('model:show', ['model' => ModelInspectorTestModelWithDefault::class, '-v' => true])->assertSuccessful();
 
-        $this->assertStringContainsString('default: <info>Pending</info> a\>b', Artisan::output());
+        $this->assertStringContainsString('default: <info>Pending</info> a\>b', $result->output());
     }
 
     /**

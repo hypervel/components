@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Foundation\Console;
 
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Testbench\TestCase;
 
@@ -15,14 +14,14 @@ class ChannelListCommandTest extends TestCase
     public function testDoesNotWarnAboutBroadcastServiceProvider(): void
     {
         $this->artisan('channel:list')
-            ->doesntExpectOutputToContain('BroadcastServiceProvider')
+            ->assertOutputMissing('BroadcastServiceProvider')
             ->assertSuccessful();
     }
 
     public function testItDisplaysAnErrorWhenThereAreNoChannels(): void
     {
         $this->artisan('channel:list')
-            ->expectsOutputToContain("Your application doesn't have any private broadcasting channels.")
+            ->assertOutputContains("Your application doesn't have any private broadcasting channels.")
             ->assertSuccessful();
     }
 
@@ -31,8 +30,8 @@ class ChannelListCommandTest extends TestCase
         Broadcast::channel('orders.{order}', fn (): bool => true);
 
         $this->artisan('channel:list')
-            ->expectsOutputToContain('orders.{order}')
-            ->expectsOutputToContain('Showing [1] private channels')
+            ->assertOutputContains('orders.{order}')
+            ->assertOutputContains('Showing [1] private channels')
             ->assertSuccessful();
     }
 
@@ -43,10 +42,10 @@ class ChannelListCommandTest extends TestCase
         Broadcast::channel('invokable.{order}', new ChannelListTestInvokableAuthorizer);
 
         $this->artisan('channel:list')
-            ->expectsOutputToContain(ChannelListTestAuthorizer::class . '@authorizeStatic')
-            ->expectsOutputToContain(ChannelListTestAuthorizer::class . '@authorizeInstance')
-            ->expectsOutputToContain(ChannelListTestInvokableAuthorizer::class)
-            ->expectsOutputToContain('Showing [3] private channels')
+            ->assertOutputContains(ChannelListTestAuthorizer::class . '@authorizeStatic')
+            ->assertOutputContains(ChannelListTestAuthorizer::class . '@authorizeInstance')
+            ->assertOutputContains(ChannelListTestInvokableAuthorizer::class)
+            ->assertOutputContains('Showing [3] private channels')
             ->assertSuccessful();
     }
 
@@ -63,8 +62,7 @@ class ChannelListCommandTest extends TestCase
             Broadcast::getChannels()->keys()->all(),
         );
 
-        $this->assertSame(0, Artisan::call('channel:list'));
-        $output = Artisan::output();
+        $output = $this->artisan('channel:list')->assertSuccessful()->output();
 
         $this->assertStringContainsString('orders.{order}', $output);
         $this->assertStringContainsString('status', $output);

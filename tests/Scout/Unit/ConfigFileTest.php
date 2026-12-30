@@ -18,29 +18,6 @@ use function dirname;
  */
 class ConfigFileTest extends TestCase
 {
-    public function testAlgoliaDefaultsArePresentInConfigFile(): void
-    {
-        $config = require dirname(__DIR__, 3) . '/src/scout/config/scout.php';
-
-        $this->assertIsArray($config);
-
-        $this->assertArrayHasKey('identify', $config);
-        $this->assertFalse($config['identify']);
-
-        $this->assertArrayHasKey('algolia', $config);
-        $this->assertIsArray($config['algolia']);
-        $this->assertArrayHasKey('id', $config['algolia']);
-        $this->assertArrayHasKey('secret', $config['algolia']);
-        $this->assertArrayHasKey('connect_timeout', $config['algolia']);
-        $this->assertNull($config['algolia']['connect_timeout']);
-        $this->assertArrayHasKey('read_timeout', $config['algolia']);
-        $this->assertNull($config['algolia']['read_timeout']);
-        $this->assertArrayHasKey('write_timeout', $config['algolia']);
-        $this->assertNull($config['algolia']['write_timeout']);
-        $this->assertArrayHasKey('index-settings', $config['algolia']);
-        $this->assertIsArray($config['algolia']['index-settings']);
-    }
-
     public function testQueuedJobDefaultsArePresentInConfigFile(): void
     {
         $config = require dirname(__DIR__, 3) . '/src/scout/config/scout.php';
@@ -115,7 +92,6 @@ class ConfigFileTest extends TestCase
             'queue' => ['SCOUT_QUEUE', 'queue.enabled'],
             'soft deletes' => ['SCOUT_SOFT_DELETE', 'soft_delete'],
             'after commit' => ['SCOUT_AFTER_COMMIT', 'after_commit'],
-            'identify' => ['SCOUT_IDENTIFY', 'identify'],
         ];
     }
 }

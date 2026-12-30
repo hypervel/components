@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Scout\Console;
 
-use Exception;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Scout\EngineManager;
@@ -59,16 +58,10 @@ class DeleteAllIndexesCommand extends Command
             return self::FAILURE;
         }
 
-        try {
-            $engine->deleteAllIndexes($prefix !== '' ? $prefix : null);
+        $result = $engine->deleteAllIndexes($prefix !== '' ? $prefix : null);
 
-            $this->info('All indexes deleted successfully.');
+        $this->info($result === [] ? 'No matching indexes.' : 'Requested deletion of matching indexes.');
 
-            return self::SUCCESS;
-        } catch (Exception $exception) {
-            $this->error($exception->getMessage());
-
-            return self::FAILURE;
-        }
+        return self::SUCCESS;
     }
 }

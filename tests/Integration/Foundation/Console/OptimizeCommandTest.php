@@ -42,7 +42,7 @@ class OptimizeCommandTest extends TestCase
     public function testCannotBuildForAnotherEnvironmentInTheCurrentProcess(string $command): void
     {
         $this->artisan($command, ['--env' => 'other-environment'])
-            ->expectsOutputToContain('separate process')
+            ->assertOutputContains('separate process')
             ->assertFailed();
 
         $this->assertFileDoesNotExist($this->app->getCachedConfigPath());
@@ -53,21 +53,21 @@ class OptimizeCommandTest extends TestCase
     {
         $this->artisan('optimize')
             ->assertSuccessful()
-            ->expectsOutputToContain('my package');
+            ->assertOutputContains('my package');
     }
 
     public function testCanExcludeCommandsByKey(): void
     {
         $this->artisan('optimize', ['--except' => 'my package'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my package');
+            ->assertOutputMissing('my package');
     }
 
     public function testCanExcludeCommandsByCommand(): void
     {
         $this->artisan('optimize', ['--except' => 'my_package:cache'])
             ->assertSuccessful()
-            ->doesntExpectOutputToContain('my_package:cache');
+            ->assertOutputMissing('my_package:cache');
     }
 }
 

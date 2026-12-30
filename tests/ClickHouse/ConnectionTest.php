@@ -554,6 +554,24 @@ class ConnectionTest extends TestCase
         }, ['settings' => ['update_sequential_consistency' => 0, 'lightweight_delete_mode' => 'lightweight_update', 'lightweight_deletes_sync' => 0]]);
     }
 
+    public function testAnUnansweredInsertOnAReusedConnectionIsNeverResent(): void
+    {
+        $requests = 0;
+        $this->withServer(static function (Request $request, Response $response) use (&$requests): void {
+            ++$requests;
+            $response->close();
+        }, function (Connection $connection) use (&$requests): void {
+            try {
+                $connection->insertResult('INSERT INTO events VALUES (42)');
+                $this->fail('A lost insert response must not be reported as success.');
+            } catch (QueryException $exception) {
+                $this->assertInstanceOf(AmbiguousWriteException::class, $exception->getPrevious());
+            }
+
+            $this->assertSame(1, $requests);
+        });
+    }
+
     #[DataProvider('sqlInsertFailures')]
     public function testSqlInsertsNeverReplayAndReportOnlyTheirTerminalFailure(bool $serverFailure, bool $deduplicated): void
     {

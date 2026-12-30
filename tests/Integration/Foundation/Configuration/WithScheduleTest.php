@@ -63,8 +63,8 @@ class WithScheduleTest extends TestCase
     {
         $this->artisan(ScheduleListCommand::class)
             ->assertSuccessful()
-            ->expectsOutputToContain('  0 * * * *  php artisan test:inspire .............. Next Due: 1 hour from now')
-            ->expectsOutputToContain('  * * * * *  php artisan schedule:clear-cache .... Next Due: 1 minute from now');
+            ->assertOutputContains('  0 * * * *  php artisan test:inspire .............. Next Due: 1 hour from now')
+            ->assertOutputContains('  * * * * *  php artisan schedule:clear-cache .... Next Due: 1 minute from now');
     }
 
     public function testScheduleCallbackRunsAfterConsoleRoutesAreLoaded(): void

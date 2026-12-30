@@ -44,8 +44,8 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(MasterSupervisorRepository::class, $masters);
 
         $this->artisan($command)
-            ->expectsOutputToContain($message)
-            ->doesntExpectOutputToContain('Process:')
+            ->assertOutputContains($message)
+            ->assertOutputMissing('Process:')
             ->assertExitCode(0);
     }
 
@@ -61,7 +61,7 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(SupervisorRepository::class, $supervisors);
 
         $this->artisan('horizon:supervisor-status', ['name' => 'mail'])
-            ->expectsOutputToContain('mail is running')
+            ->assertOutputContains('mail is running')
             ->assertExitCode(0);
     }
 
@@ -77,12 +77,11 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(MasterSupervisorRepository::class, $masters);
 
         $this->artisan('horizon:terminate')
-            ->doesntExpectOutputToContain('2147483645')
-            ->expectsOutputToContain('FAIL')
-            ->expectsOutputToContain('2147483646')
-            ->expectsOutputToContain('2147483647')
-            ->assertExitCode(1)
-            ->run();
+            ->assertOutputMissing('2147483645')
+            ->assertOutputContains('FAIL')
+            ->assertOutputContains('2147483646')
+            ->assertOutputContains('2147483647')
+            ->assertExitCode(1);
 
         $this->assertIsInt(cache(Queue::protocol()->restartSignalKey));
     }
@@ -101,7 +100,7 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(SupervisorRepository::class, $supervisors);
 
         $this->artisan($command, ['name' => 'mail'])
-            ->expectsOutputToContain('2147483647')
+            ->assertOutputContains('2147483647')
             ->assertExitCode(1);
     }
 
@@ -116,7 +115,7 @@ class ProcessSignalCommandsTest extends TestCase
         $this->app->instance(SupervisorRepository::class, $supervisors);
 
         $this->artisan($command, ['name' => 'supervisor-1'])
-            ->expectsOutputToContain('Failed to find a supervisor with this name')
+            ->assertOutputContains('Failed to find a supervisor with this name')
             ->assertExitCode(1);
     }
 }

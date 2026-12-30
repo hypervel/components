@@ -87,7 +87,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, FailingHorizonInstallCommand::class);
 
         $this->artisan('horizon:install')
-            ->expectsOutputToContain('Unable to publish Horizon Service Provider.')
+            ->assertOutputContains('Unable to publish Horizon Service Provider.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 
@@ -96,7 +96,7 @@ class InstallCommandTest extends TestCase
         $this->app->singleton(InstallCommand::class, MissingProviderHorizonInstallCommand::class);
 
         $this->artisan('horizon:install')
-            ->expectsOutputToContain('HorizonServiceProvider file was not published.')
+            ->assertOutputContains('HorizonServiceProvider file was not published.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();
@@ -109,7 +109,7 @@ class InstallCommandTest extends TestCase
         unlink($this->app->getBootstrapProvidersPath());
 
         $this->artisan('horizon:install')
-            ->expectsOutputToContain('Unable to register HorizonServiceProvider in bootstrap/providers.php.')
+            ->assertOutputContains('Unable to register HorizonServiceProvider in bootstrap/providers.php.')
             ->assertExitCode(HypervelCommand::FAILURE);
     }
 
@@ -141,7 +141,7 @@ class InstallCommandTest extends TestCase
             }
 
             $this->artisan('horizon:install')
-                ->expectsOutputToContain('Unable to read the HorizonServiceProvider file.')
+                ->assertOutputContains('Unable to read the HorizonServiceProvider file.')
                 ->assertExitCode(HypervelCommand::FAILURE);
 
             $providers = require $this->app->getBootstrapProvidersPath();
@@ -164,7 +164,7 @@ class InstallCommandTest extends TestCase
         $this->app->instance(Filesystem::class, $files);
 
         $this->artisan('horizon:install')
-            ->expectsOutputToContain('Unable to update the HorizonServiceProvider namespace.')
+            ->assertOutputContains('Unable to update the HorizonServiceProvider namespace.')
             ->assertExitCode(HypervelCommand::FAILURE);
 
         $providers = require $this->app->getBootstrapProvidersPath();

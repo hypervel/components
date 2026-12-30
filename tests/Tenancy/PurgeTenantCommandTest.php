@@ -13,6 +13,7 @@ use Hypervel\Tenancy\Database\Purge\TenantPurgePlanTable;
 use Hypervel\Tenancy\Enums\PurgeStrategy;
 use Hypervel\Tenancy\Enums\TenantStatus;
 use Hypervel\Tenancy\Models\Tenant;
+use Hypervel\Testing\ConsoleInput;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -49,7 +50,7 @@ class PurgeTenantCommandTest extends TestCase
             'tenant' => Tenant::LANDLORD_SLUG,
             '--plan' => true,
         ])
-            ->expectsTable(
+            ->assertTable(
                 [
                     'Tenant Key',
                     'Status',
@@ -63,7 +64,7 @@ class PurgeTenantCommandTest extends TestCase
                     'no',
                 ]],
             )
-            ->expectsTable(
+            ->assertTable(
                 [
                     'Table',
                     'Strategy',
@@ -100,7 +101,7 @@ class PurgeTenantCommandTest extends TestCase
         $this->artisan('tenants:purge', [
             'tenant' => $tenant->slug,
         ])
-            ->expectsOutputToContain(
+            ->assertOutputContains(
                 "Tenant [{$tenant->id}] is not currently eligible for ordinary purge.",
             )
             ->assertFailed();
@@ -164,12 +165,8 @@ class PurgeTenantCommandTest extends TestCase
 
         $this->artisan('tenants:purge', [
             'tenant' => $tenant->slug,
-        ])
-            ->expectsConfirmation(
-                "Permanently purge tenant [{$tenant->id}] and all of its owned data?",
-                'yes',
-            )
-            ->expectsOutputToContain(
+        ], input: (new ConsoleInput)->confirm("Permanently purge tenant [{$tenant->id}] and all of its owned data?", true))
+            ->assertOutputContains(
                 "Started tenant purge operation [{$operationUuid}].",
             )
             ->assertSuccessful();

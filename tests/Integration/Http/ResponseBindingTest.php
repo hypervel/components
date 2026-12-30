@@ -70,13 +70,13 @@ class ResponseBindingTest extends TestCase
         Route::get('/test-stream-download', function (): StreamedResponse {
             return response()->streamDownload(function (): void {
                 echo 'download content';
-            }, 'example.txt');
+            }, 'résumé 100%.txt');
         });
 
         $response = $this->get('/test-stream-download');
 
         $response->assertOk();
-        $response->assertDownload('example.txt');
+        $response->assertDownload('résumé 100%.txt');
         $response->assertStreamedContent('download content');
     }
 

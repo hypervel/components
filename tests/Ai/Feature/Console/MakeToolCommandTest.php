@@ -25,7 +25,7 @@ class MakeToolCommandTest extends TestCase
             'name' => 'TestTool',
         ]);
 
-        $response->assertExitCode(0)->run();
+        $response->assertExitCode(0);
 
         $this->assertFileExists(app_path('Ai/Tools/TestTool.php'));
     }

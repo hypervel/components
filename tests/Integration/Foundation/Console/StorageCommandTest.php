@@ -46,7 +46,7 @@ class StorageCommandTest extends TestCase
     {
         $this->artisan('storage:link')
             ->assertSuccessful()
-            ->expectsOutputToContain('connected');
+            ->assertOutputContains('connected');
 
         $this->assertTrue(is_link($this->app->publicPath('storage')));
     }
@@ -56,7 +56,7 @@ class StorageCommandTest extends TestCase
         $this->artisan('storage:link')->assertSuccessful();
 
         $this->artisan('storage:link')
-            ->expectsOutputToContain('already exists');
+            ->assertOutputContains('already exists');
     }
 
     public function testStorageLinkRecreatesWithForce(): void
@@ -65,7 +65,7 @@ class StorageCommandTest extends TestCase
 
         $this->artisan('storage:link', ['--force' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('connected');
+            ->assertOutputContains('connected');
 
         $this->assertTrue(is_link($this->app->publicPath('storage')));
     }
@@ -74,7 +74,7 @@ class StorageCommandTest extends TestCase
     {
         $this->artisan('storage:link', ['--relative' => true])
             ->assertSuccessful()
-            ->expectsOutputToContain('connected');
+            ->assertOutputContains('connected');
 
         $linkPath = $this->app->publicPath('storage');
 
@@ -91,7 +91,7 @@ class StorageCommandTest extends TestCase
         symlink($this->app->storagePath('missing'), $link);
 
         $this->artisan('storage:link')
-            ->expectsOutputToContain('already exists')
+            ->assertOutputContains('already exists')
             ->assertSuccessful();
 
         $this->assertTrue(is_link($link));
@@ -105,7 +105,7 @@ class StorageCommandTest extends TestCase
         symlink($this->app->storagePath('missing'), $link);
 
         $this->artisan('storage:link', ['--force' => true])
-            ->expectsOutputToContain('connected')
+            ->assertOutputContains('connected')
             ->assertSuccessful();
 
         $this->assertTrue(is_link($link));
@@ -126,7 +126,7 @@ class StorageCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to delete the existing link [{$link}].");
 
-        $this->artisan('storage:link', ['--force' => true]);
+        (void) $this->artisan('storage:link', ['--force' => true]);
     }
 
     public function testStorageLinkAcceptsConcurrentDisappearanceDuringForcedRemoval(): void
@@ -145,7 +145,7 @@ class StorageCommandTest extends TestCase
         $this->app->instance('files', $files);
 
         $this->artisan('storage:link', ['--force' => true])
-            ->expectsOutputToContain('connected')
+            ->assertOutputContains('connected')
             ->assertSuccessful();
 
         $this->assertTrue(is_link($link));
@@ -162,7 +162,7 @@ class StorageCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to create a link from [{$link}] to [{$target}].");
 
-        $this->artisan('storage:link');
+        (void) $this->artisan('storage:link');
     }
 
     public function testStorageLinkAcceptsANullResultAfterAnOverrideCreatesTheLink(): void
@@ -180,7 +180,7 @@ class StorageCommandTest extends TestCase
         $this->app->instance('files', $files);
 
         $this->artisan('storage:link')
-            ->expectsOutputToContain('connected')
+            ->assertOutputContains('connected')
             ->assertSuccessful();
 
         $this->assertTrue(is_link($link));
@@ -197,7 +197,7 @@ class StorageCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to create a link from [{$link}] to [{$target}].");
 
-        $this->artisan('storage:link');
+        (void) $this->artisan('storage:link');
     }
 
     public function testStorageUnlinkRemovesSymlink(): void
@@ -207,7 +207,7 @@ class StorageCommandTest extends TestCase
 
         $this->artisan('storage:unlink')
             ->assertSuccessful()
-            ->expectsOutputToContain('deleted');
+            ->assertOutputContains('deleted');
 
         $this->assertFalse(is_link($this->app->publicPath('storage')));
     }
@@ -219,7 +219,7 @@ class StorageCommandTest extends TestCase
         symlink($this->app->storagePath('missing'), $link);
 
         $this->artisan('storage:unlink')
-            ->expectsOutputToContain('deleted')
+            ->assertOutputContains('deleted')
             ->assertSuccessful();
 
         $this->assertFalse(is_link($link));
@@ -238,7 +238,7 @@ class StorageCommandTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs("Unable to delete the link [{$link}].");
 
-        $this->artisan('storage:unlink');
+        (void) $this->artisan('storage:unlink');
     }
 
     public function testStorageUnlinkAcceptsConcurrentDisappearance(): void
@@ -256,7 +256,7 @@ class StorageCommandTest extends TestCase
         $this->app->instance('files', $files);
 
         $this->artisan('storage:unlink')
-            ->expectsOutputToContain('deleted')
+            ->assertOutputContains('deleted')
             ->assertSuccessful();
 
         $this->assertFalse(is_link($link));

@@ -128,7 +128,7 @@ class DataMakeCommandTest extends TestCase
         (new Filesystem)->put($path, 'sentinel');
 
         $this->artisan('make:data', $arguments)
-            ->expectsOutputToContain('Data already exists.');
+            ->assertOutputContains('Data already exists.');
         $this->assertSame('sentinel', (new Filesystem)->get($path));
 
         $this->artisan('make:data', [

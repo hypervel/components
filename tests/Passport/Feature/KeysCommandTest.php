@@ -24,8 +24,8 @@ class KeysCommandTest extends PassportTestCase
         ]);
 
         $this->artisan('passport:keys', ['--length' => 2048])
-            ->expectsOutputToContain('Encryption keys generated successfully.')
-            ->expectsOutputToContain('Restart the server')
+            ->assertOutputContains('Encryption keys generated successfully.')
+            ->assertOutputContains('Restart the server')
             ->assertSuccessful();
 
         $this->assertFileExists($this->keysDirectory . '/oauth-public.key');
@@ -44,7 +44,7 @@ class KeysCommandTest extends PassportTestCase
     {
         $this->artisan('passport:keys')
             ->assertFailed()
-            ->expectsOutputToContain('Encryption keys already exist. Use the --force option to overwrite them.');
+            ->assertOutputContains('Encryption keys already exist. Use the --force option to overwrite them.');
     }
 
     public function testForcedReplacementUsesTheIntendedFilePermissions(): void

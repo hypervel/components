@@ -466,7 +466,7 @@ Each entry is tagged with the destination host. You can also filter by the frame
 | `reverb-webhook` | Webhooks delivered by Reverb |
 | `saloon` | Requests sent by Saloon connectors |
 | `schedule-ping` | HTTP pings before or after scheduled tasks |
-| `scout` | Scout search service requests, also tagged with `algolia`, `meilisearch`, `turbopuffer`, or `typesense` |
+| `scout` | Scout search service requests, also tagged with `meilisearch` or `typesense` |
 | `slack-notification` | Slack notifications sent through the Slack API or an incoming webhook |
 | `socialite` | Socialite provider requests, including token exchanges and user profiles |
 

@@ -38,15 +38,13 @@ class SchemaBuilderTest extends DatabaseTestCase
 
     public function testDropAllTables(): void
     {
-        $this->expectNotToPerformAssertions();
-
         Schema::create('table', function (Blueprint $table) {
             $table->increments('id');
         });
 
         Schema::dropAllTables();
 
-        $this->artisan('migrate:install');
+        $this->artisan('migrate:install')->assertSuccessful();
 
         Schema::create('table', function (Blueprint $table) {
             $table->increments('id');
@@ -686,11 +684,11 @@ class SchemaBuilderTest extends DatabaseTestCase
         $this->assertFalse(Schema::hasIndex('index_facts', ['account_id'], 'unique'));
 
         $this->artisan('db:table', ['table' => 'index_facts'])
-            ->expectsOutputToContain('account_id, (expression)')
-            ->expectsOutputToContain('compound')
+            ->assertOutputContains('account_id, (expression)')
+            ->assertOutputContains('compound')
             ->assertExitCode(0);
         $this->artisan('db:table', ['table' => 'index_facts', '--json' => true])
-            ->expectsOutputToContain('"columns":[],"key_columns":["account_id",null]')
+            ->assertOutputContains('"columns":[],"key_columns":["account_id",null]')
             ->assertExitCode(0);
     }
 
@@ -973,7 +971,7 @@ class SchemaBuilderTest extends DatabaseTestCase
 
         Schema::dropAllTables();
 
-        $this->artisan('migrate:install');
+        $this->artisan('migrate:install')->assertSuccessful();
 
         DB::statement('create table `test` (`foo` int) WITH system versioning;');
     }

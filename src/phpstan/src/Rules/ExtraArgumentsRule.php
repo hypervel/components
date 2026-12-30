@@ -15,6 +15,7 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
@@ -38,7 +39,8 @@ use function sprintf;
 use function strtolower;
 
 /**
- * PHPStan treats func_num_args() as variadic even when it only guards against extra arguments.
+ * Check fixed signatures when native argument checking is off. PHPStan also treats
+ * func_num_args() as variadic even when it only guards against extra arguments.
  *
  * @implements Rule<CallLike>
  */
@@ -47,6 +49,12 @@ class ExtraArgumentsRule implements Rule
 {
     /** @var array<string, bool> */
     private array $readsExtraArguments = [];
+
+    public function __construct(
+        #[AutowiredParameter]
+        private readonly bool $checkExtraArguments,
+    ) {
+    }
 
     public function getNodeType(): string
     {
@@ -84,7 +92,8 @@ class ExtraArgumentsRule implements Rule
 
         $name = $node instanceof New_ ? null : $node->name->toString();
         $errors = [];
-        foreach ($receiver->getObjectClassReflections() as $class) {
+        $classes = $receiver->getObjectClassReflections();
+        foreach ($classes as $class) {
             $method = match (true) {
                 $node instanceof New_ => $this->constructor($node, $class, $scope),
                 $class->hasMethod($name) => $class->getMethod($name, $scope),
@@ -104,7 +113,7 @@ class ExtraArgumentsRule implements Rule
                 $acceptor = ParametersAcceptorSelector::selectFromArgs($scope, $arguments, $variants);
             }
 
-            if (! $acceptor->isVariadic()) {
+            if (! $acceptor->isVariadic() && ($this->checkExtraArguments || $method->getDeclaringClass()->isBuiltin())) {
                 continue;
             }
 
@@ -116,10 +125,16 @@ class ExtraArgumentsRule implements Rule
                 continue;
             }
 
-            $declaration = $method->getDeclaringClass()->getName() . '::' . $method->getName();
+            // Leave competing signatures on unions and intersections to PHPStan.
+            if (! $acceptor->isVariadic()
+                && array_any($classes, static fn (ClassReflection $other): bool => $other !== $class && $other->hasMethod($method->getName()))) {
+                continue;
+            }
+
+            $declaration = $method->getDeclaringClass()->getDisplayName(false) . '::' . $method->getName();
 
             $errors[$declaration] = RuleErrorBuilder::message(sprintf(
-                '%s() is called with %d arguments but takes at most %d. It cannot read the others, so they are dropped or the call throws.',
+                'Too many positional arguments for %s(). Got %d, maximum %d. Extra arguments may be silently ignored.',
                 $declaration,
                 count($arguments),
                 count($parameters),

@@ -20,74 +20,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  standalone:
+  redis:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    services:
-      redis:
-        image: ${{ matrix.server.image }}
-        options: >-
-          --health-cmd "${{ matrix.server.cli }} ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
-
+    timeout-minutes: ${{ matrix.target.timeout }}
     strategy:
       fail-fast: false
       matrix:
         php: ["8.5"]
-        server:
-          - { name: Redis 7.2, image: "redis:7.2", cli: redis-cli }
-          - { name: Redis 8.0, image: "redis:8.0", cli: redis-cli }
-          - { name: Redis 8, image: "redis:8", cli: redis-cli }
-          - { name: Valkey 8.0, image: "valkey/valkey:8.0", cli: valkey-cli }
-          - { name: Valkey 9.0, image: "valkey/valkey:9.0", cli: valkey-cli }
-          - { name: Valkey 9, image: "valkey/valkey:9", cli: valkey-cli }
+        target:
+          - { name: Redis 7.2, service: redis, redis: "7.2", timeout: 10 }
+          - { name: Redis 8.0, service: redis, redis: "8.0", timeout: 10 }
+          - { name: Redis 8, service: redis, redis: "8", timeout: 10 }
+          - { name: Redis Cluster, service: cluster, timeout: 30 }
+          - { name: Valkey 8.0, service: valkey, valkey: "8.0", timeout: 10 }
+          - { name: Valkey 9.0, service: valkey, valkey: "9.0", timeout: 10 }
+          - { name: Valkey 9, service: valkey, valkey: "9", timeout: 10 }
 
-    name: ${{ matrix.server.name }} (PHP ${{ matrix.php }})
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Log trigger context
-        uses: ./.github/actions/log-trigger-context
-
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Execute Redis integration tests
-        env:
-          REDIS_HOST: redis
-          REDIS_PORT: 6379
-          REDIS_DB: 0
-          REDIS_TEST_SECONDARY_DB: 1
-        run: bin/run-redis-tests.sh standalone
-
-  redis_cluster:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    # GitHub services cannot pass the startup command Redis Cluster requires,
-    # and cluster-enabled is immutable.
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ["8.5"]
-
-    name: Redis Cluster (PHP ${{ matrix.php }})
-
+    name: ${{ matrix.target.name }} (PHP ${{ matrix.php }})
     env:
-      REDIS_CLUSTER_HOSTS_AND_PORTS: 127.0.0.1:7000,127.0.0.1:7001,127.0.0.1:7002
+      PHP_VERSION: ${{ matrix.php }}
+      REDIS_TEST_VERSION: ${{ matrix.target.redis }}
+      VALKEY_TEST_VERSION: ${{ matrix.target.valkey }}
+      SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
 
     steps:
       - name: Checkout code
@@ -98,109 +52,5 @@ jobs:
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
 
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Install Redis
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends redis-server redis-tools
-
-      - name: Verify Redis version
-        run: |
-          # shellcheck disable=SC2016
-          php -r '
-          $output = shell_exec("redis-server --version");
-
-          if (! is_string($output) || preg_match("/\\bv=([0-9.]+)/", $output, $matches) !== 1) {
-              throw new RuntimeException("Unable to determine the installed Redis version.");
-          }
-
-          if (! version_compare($matches[1], "8.0.0", ">=")) {
-              throw new RuntimeException("Redis 8.0.0 or later is required; installed {$matches[1]}.");
-          }
-
-          echo "Redis {$matches[1]}\n";
-          '
-
-      - name: Start Redis Cluster
-        run: |
-          for port in 7000 7001 7002; do
-            redis-server \
-              --bind 127.0.0.1 \
-              --port "$port" \
-              --save "" \
-              --appendonly no \
-              --cluster-enabled yes \
-              --cluster-config-file "/tmp/redis-cluster-$port.conf" \
-              --cluster-node-timeout 5000 \
-              --logfile "/tmp/redis-cluster-$port.log" \
-              --daemonize yes
-          done
-
-          for port in 7000 7001 7002; do
-            ready=false
-
-            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-              if redis-cli -h 127.0.0.1 -p "$port" ping | grep -q '^PONG$'; then
-                ready=true
-                break
-              fi
-
-              sleep 1
-            done
-
-            if [ "$ready" != true ]; then
-              cat "/tmp/redis-cluster-$port.log"
-              exit 1
-            fi
-          done
-
-          redis-cli --cluster create \
-            127.0.0.1:7000 \
-            127.0.0.1:7001 \
-            127.0.0.1:7002 \
-            --cluster-replicas 0 \
-            --cluster-yes
-
-          for port in 7000 7001 7002; do
-            ready=false
-
-            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-              if redis-cli -h 127.0.0.1 -p "$port" cluster info | grep -q '^cluster_state:ok'; then
-                ready=true
-                break
-              fi
-
-              sleep 1
-            done
-
-            if [ "$ready" != true ]; then
-              redis-cli -h 127.0.0.1 -p "$port" cluster info
-              exit 1
-            fi
-          done
-
-          # shellcheck disable=SC2016
-          php -r '
-          $redis = new RedisCluster(null, explode(",", getenv("REDIS_CLUSTER_HOSTS_AND_PORTS")), 2, 2);
-          // These tags place one key in each of the three allocated slot ranges.
-          $keys = ["{cluster-ci-a}:ready", "{cluster-ci-c}:ready", "{cluster-ci-d}:ready"];
-
-          try {
-              if (count($redis->_masters()) !== 3) {
-                  throw new RuntimeException("Redis Cluster did not expose all three masters.");
-              }
-
-              foreach ($keys as $key) {
-                  if (! $redis->set($key, $key) || $redis->get($key) !== $key) {
-                      throw new RuntimeException("Redis Cluster keyed routing failed.");
-                  }
-              }
-          } finally {
-              $redis->del(...$keys);
-          }
-          '
-
-      - name: Execute Redis Cluster integration tests
-        run: bin/run-redis-tests.sh cluster
+      - name: Run integration tests
+        run: bin/run-redis-tests.sh --isolated ${{ matrix.target.service }}

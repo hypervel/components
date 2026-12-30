@@ -18,6 +18,7 @@ use Hypervel\Scout\Contracts\IssuesScopedSearchKeys;
 use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
+use Hypervel\Scout\Engines\Concerns\CompilesSearchFilters;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
@@ -27,10 +28,9 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\Unsupported;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use SensitiveParameter;
-use stdClass;
+use Stringable;
 use Typesense\Client as Typesense;
 use Typesense\Collection as TypesenseCollection;
 use Typesense\Documents;
@@ -67,16 +67,20 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_float;
+use function is_int;
+use function is_numeric;
 use function is_string;
-use function json_decode;
 use function max;
 use function method_exists;
 use function min;
 use function preg_match;
+use function preg_replace;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function trim;
 
 /**
@@ -86,6 +90,10 @@ use function trim;
  */
 class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch
 {
+    use CompilesSearchFilters;
+
+    private const int MAX_DELETE_FILTER_BYTES = 4096;
+
     /**
      * The maximum number of results that can be fetched per page.
      */
@@ -222,50 +230,30 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     }
 
     /**
-     * Import the given documents into the index.
-     *
-     * @param array<array<string, mixed>> $documents
-     * @return Collection<int, stdClass>
+     * @param array<int, array<string, mixed>> $documents
      * @throws TypesenseClientError
      */
-    protected function importDocuments(
-        TypesenseCollection $collectionIndex,
-        array $documents,
-        ?string $action = null
-    ): Collection {
-        $action = $action ?? $this->getConfig('typesense.import_action', 'upsert');
+    private function importDocuments(TypesenseCollection $collection, array $documents): void
+    {
+        $action = $this->getConfig('typesense.import_action', 'upsert');
 
-        /** @var array<array{success: false, error: string, code?: int, document?: string}|array{success: true, code?: int, document?: string}> $importedDocuments */
-        $importedDocuments = $collectionIndex->getDocuments()->import($documents, ['action' => $action]);
+        /** @var list<array{success: false, error: string}|array{success: true}> $results */
+        $results = $collection->getDocuments()->import($documents, ['action' => $action]);
+        $failures = 0;
+        $firstFailure = null;
 
-        $results = [];
-
-        foreach ($importedDocuments as $importedDocument) {
-            if (! $importedDocument['success']) {
-                throw new TypesenseClientError("Error importing document: {$importedDocument['error']}");
+        foreach ($results as $offset => $result) {
+            if ($result['success'] === true) {
+                continue;
             }
 
-            $results[] = $this->createImportSortingDataObject($importedDocument);
+            ++$failures;
+            $firstFailure ??= sprintf('First failure at document %d: %s', $offset + 1, $result['error']);
         }
 
-        return collect($results);
-    }
-
-    /**
-     * Create an import sorting data object for a given document.
-     *
-     * @param array{success: bool, error?: string, code?: int, document?: string} $document
-     */
-    protected function createImportSortingDataObject(array $document): stdClass
-    {
-        $data = new stdClass;
-
-        $data->code = $document['code'] ?? 0;
-        $data->success = $document['success'];
-        $data->error = $document['error'] ?? null;
-        $data->document = json_decode($document['document'] ?? '[]', true, 512, JSON_THROW_ON_ERROR);
-
-        return $data;
+        if ($firstFailure !== null) {
+            throw new TypesenseClientError("Typesense import failures: {$failures}. {$firstFailure}");
+        }
     }
 
     /**
@@ -276,36 +264,58 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     public function delete(EloquentCollection $models): void
     {
-        /** @var EloquentCollection<int, Model&SearchableInterface> $models */
-        $models->each(function (Model $model) use ($models): void {
-            $modelId = $models instanceof RemoveableScoutCollection
-                ? $model->getAttribute($model->getScoutKeyName())
-                : $model->getScoutKey();
+        $storedKeys = $models instanceof RemoveableScoutCollection;
+        $ids = [];
+        $index = '';
+        $filterBytes = 0;
 
-            $this->deleteDocument(
-                $this->collection($model->indexableAs()),
-                $modelId,
-            );
-        });
+        /** @var Model&SearchableInterface $model */
+        foreach ($models as $model) {
+            $id = (string) ($storedKeys
+                ? $model->getAttribute($model->getScoutKeyName())
+                : $model->getScoutKey());
+            $target = $model->indexableAs();
+            $canBatch = preg_match('/\A[A-Za-z0-9._-]+\z/', $id) === 1;
+
+            // The SDK URL-encodes id:=[] and each comma (%2C). Simple IDs pass through unchanged.
+            $nextBytes = $filterBytes + 3 + strlen($id);
+            if ($ids !== [] && (! $canBatch || $target !== $index || $nextBytes > self::MAX_DELETE_FILTER_BYTES)) {
+                $this->deleteDocuments($index, $ids);
+                $ids = [];
+            }
+
+            if (! $canBatch) {
+                $this->deleteDocuments($target, [$id]);
+                continue;
+            }
+
+            $index = $target;
+            $filterBytes = $ids === [] ? strlen('id%3A%3D%5B%5D') + strlen($id) : $nextBytes;
+            $ids[] = $id;
+        }
+
+        if ($ids !== []) {
+            $this->deleteDocuments($index, $ids);
+        }
     }
 
     /**
-     * Delete a document from the index.
-     *
-     * Returns an empty array if the document doesn't exist (idempotent delete).
-     * Other errors (network, auth, etc.) are allowed to bubble up.
-     *
-     * @return array<string, mixed>
-     * @throws TypesenseClientError
+     * @param non-empty-list<string> $ids
      */
-    protected function deleteDocument(TypesenseCollection $collectionIndex, mixed $modelId): array
+    private function deleteDocuments(string $index, array $ids): void
     {
-        $document = $collectionIndex->getDocuments()[(string) $modelId];
+        $documents = $this->collection($index)->getDocuments();
 
         try {
-            return $document->delete();
+            if (count($ids) === 1) {
+                $documents[$ids[0]]->delete();
+
+                return;
+            }
+
+            $documents->delete(['filter_by' => 'id:=[' . implode(',', $ids) . ']']);
         } catch (ObjectNotFound) {
-            return [];
+            // The document or collection is already absent.
         }
     }
 
@@ -489,12 +499,9 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
         $modelClass = get_class($builder->model);
         $modelSettings = $this->getConfig("typesense.model-settings.{$modelClass}.search-parameters", []);
 
-        $parameters = [
+        $parameters = $this->applyApplicationOptions($builder, [
             'q' => $builder->query,
             'query_by' => $modelSettings['query_by'] ?? '',
-            'filter_by' => '',
-            'per_page' => $perPage,
-            'page' => $page,
             'highlight_start_tag' => '<mark>',
             'highlight_end_tag' => '</mark>',
             'snippet_threshold' => 30,
@@ -505,15 +512,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             'enable_overrides' => true,
             'highlight_affix_num_tokens' => 4,
             'prefix' => $modelSettings['prefix'] ?? true,
-        ];
-
-        if (method_exists($builder->model, 'typesenseSearchParameters')) {
-            $parameters = array_merge($parameters, $builder->model->typesenseSearchParameters());
-        }
-
-        if (! empty($builder->options)) {
-            $parameters = array_merge($parameters, $builder->options);
-        }
+        ]);
 
         $parameters['filter_by'] = $this->combineFilters(
             $parameters['filter_by'] ?? '',
@@ -527,13 +526,27 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
                 $parameters['sort_by'] = '';
             }
 
-            $parameters['sort_by'] .= $this->parseOrderBy($builder->orders);
+            $parameters['sort_by'] .= implode(',', $this->buildSortFromOrderByClauses($builder));
         }
 
         $parameters['page'] = $page;
         $parameters['per_page'] = $perPage;
 
         return $this->applySemanticSearchParameters($builder, $parameters);
+    }
+
+    /**
+     * @param Builder<*> $builder
+     * @param array<string, mixed> $defaults
+     * @return array<string, mixed>
+     */
+    private function applyApplicationOptions(Builder $builder, array $defaults = []): array
+    {
+        $modelOptions = ! $builder->explicitFiltersOnly && method_exists($builder->model, 'typesenseSearchParameters')
+            ? $builder->model->typesenseSearchParameters()
+            : [];
+
+        return array_merge($defaults, $modelOptions, $builder->options);
     }
 
     /**
@@ -673,7 +686,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
         }
 
         if ($builder->minimumSimilarity !== null) {
-            $options[] = 'distance_threshold: ' . $this->distanceThreshold($builder->minimumSimilarity);
+            $options[] = 'distance_threshold: ' . (1 - $builder->minimumSimilarity);
         }
 
         if (empty($vector) && empty($options)) {
@@ -686,18 +699,6 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             implode(', ', $vector),
             empty($options) ? '' : ', ' . implode(', ', $options)
         );
-    }
-
-    /**
-     * Get the maximum vector distance for the given minimum similarity.
-     */
-    protected function distanceThreshold(float|int $similarity): float|int
-    {
-        if ($similarity < 0 || $similarity > 1) {
-            throw new ScoutException('The minimum similarity must be between 0 and 1.');
-        }
-
-        return 1 - $similarity;
     }
 
     /**
@@ -737,143 +738,77 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
      */
     protected function filters(Builder $builder): string
     {
-        $whereFilter = collect($builder->wheres)
-            ->map(fn (array $where): string => $this->parseWhereFilter(
-                $this->parseFilterValue($where['value']),
-                $where['field'],
-                $where['operator'],
-            ))
-            ->values()
-            ->implode(' && ');
+        $filters = [];
 
-        $whereInFilter = collect($builder->whereIns)
-            ->map(fn (array $value, string $key): string => $this->parseWhereInFilter($this->parseFilterValue($value), $key))
-            ->values()
-            ->implode(' && ');
+        foreach ($builder->wheres as ['field' => $field, 'operator' => $operator, 'value' => $value]) {
+            $this->validateFieldName($field);
+            if ($value === null) {
+                throw new InvalidArgumentException('Typesense cannot filter on null. Index a boolean field to track whether a value is present.');
+            }
 
-        $whereNotInFilter = collect($builder->whereNotIns)
-            ->map(fn (array $value, string $key): string => $this->parseWhereNotInFilter($this->parseFilterValue($value), $key))
-            ->values()
-            ->implode(' && ');
+            $value = $this->formatFilterValue($value);
 
-        return collect([$whereFilter, $whereInFilter, $whereNotInFilter])
-            ->filter()
-            ->implode(' && ');
-    }
+            if ($operator !== '=' && $operator !== '!=' && ! is_numeric($value)) {
+                throw new InvalidArgumentException('Typesense ordering comparisons require numeric values.');
+            }
 
-    /**
-     * Parse the given filter value.
-     *
-     * @param array<mixed>|BackedEnum|bool|float|int|string $value
-     * @return ($value is array ? array<mixed> : float|int|string)
-     */
-    protected function parseFilterValue(array|string|bool|int|float|BackedEnum $value): array|string|int|float
-    {
-        if (is_array($value)) {
-            return array_map([$this, 'parseFilterValue'], $value);
+            $filters[] = $field . ':' . $operator . $value;
         }
 
+        foreach (['=' => $builder->whereIns, '!=' => $builder->whereNotIns] as $operator => $clauses) {
+            foreach ($clauses as ['field' => $field, 'values' => $values]) {
+                $this->validateFieldName($field);
+                $items = [];
+                foreach ($values as $value) {
+                    $items[] = $this->formatFilterValue($value, inList: true);
+                }
+
+                $filters[] = $field . ':' . $operator . '[' . implode(', ', $items) . ']';
+            }
+        }
+
+        return implode(' && ', $filters);
+    }
+
+    protected function formatFilterValue(string|int|float|bool|BackedEnum|Stringable $value, bool $inList = false): string
+    {
         if ($value instanceof BackedEnum) {
-            return $value->value;
+            $value = $value->value;
+        } elseif ($value instanceof Stringable) {
+            $value = (string) $value;
         }
 
         if (is_bool($value)) {
             return $value ? 'true' : 'false';
         }
 
-        return $value;
-    }
+        if (is_float($value)) {
+            return $this->formatFilterFloat($value);
+        }
 
-    /**
-     * Wrap the given filter value in backticks if it contains any of the given characters.
-     *
-     * @param array<int, string> $characters
-     */
-    protected function quoteFilterValue(mixed $value, array $characters): mixed
-    {
-        if (! is_string($value) || ! Str::contains($value, $characters)) {
+        if (is_int($value)) {
+            return (string) $value;
+        }
+
+        if (preg_match('/\A[A-Za-z0-9._-]+\z/', $value) && ! str_contains($value, '..')) {
             return $value;
         }
 
-        return '`' . Str::remove('`', $value) . '`';
-    }
+        $trimmed = trim($value);
 
-    /**
-     * Create a "where" filter string.
-     *
-     * @param array<mixed>|float|int|string $value
-     */
-    protected function parseWhereFilter(
-        array|string|int|float $value,
-        string $key,
-        string $operator = '='
-    ): string {
-        $operator = match ($operator) {
-            // Arrays are filter expressions such as geo filters. Omit equality but keep explicit operators.
-            '=' => is_array($value) ? ':' : ':=',
-            '!=' => ':!=',
-            '<' => ':<',
-            '>' => ':>',
-            '<=' => ':<=',
-            '>=' => ':>=',
-            default => throw new InvalidArgumentException("Unsupported Typesense filter operator [{$operator}]."),
-        };
-
-        if (is_array($value)) {
-            return sprintf('%s%s%s', $key, $operator, collect($value)
-                ->map(fn (mixed $value): mixed => $this->quoteFilterValue($value, ['&&', '||', '`']))
-                ->implode(''));
+        if ($trimmed === $value && is_numeric($value)) {
+            return $value;
         }
 
-        $quotedValue = $this->quoteFilterValue($value, ['&&', '||', '`', '(', ')']);
-
-        // Typesense treats backticks as delimiters only in lists. Send quoted equality as a
-        // one-member list unless the value contains literal backticks, which a list would strip.
-        if (in_array($operator, [':=', ':!='], true) && is_string($value) && $quotedValue !== $value && ! str_contains($value, '`')) {
-            return sprintf('%s%s[%s]', $key, $operator, $quotedValue);
+        if ($trimmed === ''
+            || str_contains($value, '`')
+            || str_ends_with($trimmed, '*')
+            || (str_starts_with($trimmed, '"') && str_ends_with($trimmed, '"'))) {
+            throw new InvalidArgumentException('Typesense cannot represent this filter value as a single exact literal.');
         }
 
-        return sprintf('%s%s%s', $key, $operator, $quotedValue);
-    }
-
-    /**
-     * Create a "where in" filter string.
-     *
-     * @param array<mixed> $value
-     */
-    protected function parseWhereInFilter(array $value, string $key): string
-    {
-        return sprintf('%s:=[%s]', $key, collect($value)
-            ->map(fn (mixed $value): mixed => $this->quoteFilterValue($value, ['&&', '||', '`', '(', ')', ',']))
-            ->implode(', '));
-    }
-
-    /**
-     * Create a "where not in" filter string.
-     *
-     * @param array<mixed> $value
-     */
-    protected function parseWhereNotInFilter(array $value, string $key): string
-    {
-        return sprintf('%s:!=[%s]', $key, collect($value)
-            ->map(fn (mixed $value): mixed => $this->quoteFilterValue($value, ['&&', '||', '`', '(', ')', ',']))
-            ->implode(', '));
-    }
-
-    /**
-     * Parse the order by fields for the query.
-     *
-     * @param array<array{column: string, direction: string}> $orders
-     */
-    protected function parseOrderBy(array $orders): string
-    {
-        $orderBy = [];
-
-        foreach ($orders as $order) {
-            $orderBy[] = $order['column'] . ':' . $order['direction'];
-        }
-
-        return implode(',', $orderBy);
+        // Typesense recognizes backtick quoting only inside lists.
+        return $inList ? "`{$value}`" : "[`{$value}`]";
     }
 
     /**
@@ -980,12 +915,9 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     {
         Scout::prepareBuilder($builder, $this);
 
-        // Reuse search parameter assembly on ordinary deletes so model-level filters stay intact,
-        // while explicit-filter purges compile only Builder filters so model defaults cannot leave records behind.
-        /** @var string $filters */
-        $filters = $builder->explicitFiltersOnly
-            ? $this->combineFilters($builder->options['filter_by'] ?? '', $this->filters($builder))
-            : $this->buildSearchParameters($builder, 1, null)['filter_by'];
+        $rawFilter = $this->applyApplicationOptions($builder)['filter_by'] ?? '';
+        $this->validateDeleteFilter($rawFilter);
+        $filters = $this->combineFilters($rawFilter, $this->filters($builder));
 
         if (trim($filters) === '') {
             throw new InvalidArgumentException('Typesense filter deletion requires a non-empty filter.');
@@ -1007,6 +939,21 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             },
             index: $index,
         );
+    }
+
+    private function validateDeleteFilter(string $filter): void
+    {
+        if (! str_contains($filter, '*')) {
+            return;
+        }
+
+        // @TODO: Remove this guard once the minimum Typesense version fixes prefix expansion on delete.
+        // Only standalone ID wildcards bypass prefix expansion, including inside joins.
+        $remaining = preg_replace('~(?:^|\(|&&|\|\|)\s*id\s*:\s*=?\s*\*(?=\s*(?:$|\)|&&|\|\|))~', '', $filter);
+
+        if ($remaining === null || str_contains($remaining, '*')) {
+            throw new InvalidArgumentException('Typesense can delete the wrong records with prefix filters. Use exact filters or delete by ID.');
+        }
     }
 
     /**
@@ -1086,7 +1033,8 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             );
         }
 
-        $filter = $this->scopedSearchKeyFilter($filterField, $filterValue);
+        $this->validateFieldName($filterField);
+        $filter = $filterField . ':=' . $this->formatFilterValue($filterValue);
 
         $credential = $this->typesense->keys->generateScopedSearchKey(
             $searchKey,
@@ -1120,38 +1068,6 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
                 'nodes' => $nodes,
             ],
         );
-    }
-
-    /**
-     * Format one exact literal equality filter for a Typesense scoped search key.
-     */
-    protected function scopedSearchKeyFilter(string $filterField, string $filterValue): string
-    {
-        $trimmed = trim($filterValue);
-
-        if ($trimmed === '') {
-            throw new InvalidArgumentException(
-                'Typesense scoped search keys require a non-empty filter value.',
-            );
-        }
-
-        if (preg_match('/^[A-Za-z0-9._-]+$/', $filterValue) === 1 && ! str_contains($filterValue, '..')) {
-            return "{$filterField}:={$filterValue}";
-        }
-
-        // Typesense cannot escape backticks and still parses trailing `*` prefixes or surrounding `"..."`
-        // phrases inside backtick-quoted list values.
-        if (
-            str_contains($filterValue, '`')
-            || str_ends_with($trimmed, '*')
-            || (str_starts_with($trimmed, '"') && str_ends_with($trimmed, '"'))
-        ) {
-            throw new InvalidArgumentException(
-                'Typesense scoped search keys cannot represent the given filter value as a single exact literal.',
-            );
-        }
-
-        return sprintf('%s:=[`%s`]', $filterField, $filterValue);
     }
 
     /**

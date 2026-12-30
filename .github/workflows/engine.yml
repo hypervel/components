@@ -24,9 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    container:
-      image: ghcr.io/hypervel/components-ci:php${{ matrix.php }}-${{ inputs.swoole || 'swoole6.3.3' }}
-
     strategy:
       fail-fast: false
       matrix:
@@ -43,19 +40,8 @@ jobs:
       - name: Log trigger context
         uses: ./.github/actions/log-trigger-context
 
-      - name: Install dependencies
-        run: COMPOSER_MEMORY_LIMIT=-1 composer install --prefer-dist -n -o
-
-      - name: Start test servers
-        uses: ./.github/actions/start-test-servers
-        with:
-          group: engine
-
       - name: Execute integration tests
         env:
-          TEST_SERVER_HOST: 127.0.0.1
-        run: |
-          vendor/bin/paratest tests/Integration/Engine
-          vendor/bin/paratest tests/Integration/HttpServer
-          vendor/bin/paratest tests/Integration/OpenTelemetry/Server
-          vendor/bin/paratest tests/Integration/Saloon
+          PHP_VERSION: ${{ matrix.php }}
+          SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
+        run: bin/run-server-tests.sh engine

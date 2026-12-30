@@ -40,21 +40,21 @@ class ThrottleRequestsTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertContent('yes')
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '1');
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
 
         CarbonImmutable::setTestNow('2000-01-01 00:00:58');
 
         $this->get('/')
             ->assertTooManyRequests()
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 0)
-            ->assertHeader('Retry-After', 2)
-            ->assertHeader('X-RateLimit-Reset', CarbonImmutable::now()->addSeconds(2)->getTimestamp());
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '0')
+            ->assertHeader('Retry-After', '2')
+            ->assertHeader('X-RateLimit-Reset', (string) CarbonImmutable::now()->addSeconds(2)->getTimestamp());
 
         CarbonImmutable::setTestNow('2000-01-01 00:01:00');
 
@@ -95,8 +95,8 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 1)
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Limit', '1')
+            ->assertHeader('X-RateLimit-Remaining', '0');
 
         $this->assertTrue($manager->store('routes')->inspect($policy, 'uploads')->denied());
         $this->assertTrue($manager->store()->inspect($policy, 'uploads')->allowed());
@@ -216,13 +216,13 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 5)
-            ->assertHeader('X-RateLimit-Remaining', 2);
+            ->assertHeader('X-RateLimit-Limit', '5')
+            ->assertHeader('X-RateLimit-Remaining', '2');
 
         $this->get('/')
             ->assertTooManyRequests()
-            ->assertHeader('X-RateLimit-Limit', 5)
-            ->assertHeader('X-RateLimit-Remaining', 2);
+            ->assertHeader('X-RateLimit-Limit', '5')
+            ->assertHeader('X-RateLimit-Remaining', '2');
     }
 
     public function testLeakyBucketHeadersDescribeBurstCapacity(): void
@@ -234,17 +234,17 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 4)
-            ->assertHeader('X-RateLimit-Remaining', 2);
+            ->assertHeader('X-RateLimit-Limit', '4')
+            ->assertHeader('X-RateLimit-Remaining', '2');
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
 
         $this->get('/')
             ->assertTooManyRequests()
-            ->assertHeader('X-RateLimit-Limit', 4)
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Limit', '4')
+            ->assertHeader('X-RateLimit-Remaining', '0');
     }
 
     public function testSlidingWindowHeadersUseItsCapacityAndRetryDelay(): void
@@ -257,19 +257,19 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '1');
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
 
         $this->get('/')
             ->assertTooManyRequests()
-            ->assertHeader('X-RateLimit-Limit', 2)
-            ->assertHeader('X-RateLimit-Remaining', 0)
-            ->assertHeader('Retry-After', 3)
-            ->assertHeader('X-RateLimit-Reset', CarbonImmutable::now()->addSeconds(3)->getTimestamp());
+            ->assertHeader('X-RateLimit-Limit', '2')
+            ->assertHeader('X-RateLimit-Remaining', '0')
+            ->assertHeader('Retry-After', '3')
+            ->assertHeader('X-RateLimit-Reset', (string) CarbonImmutable::now()->addSeconds(3)->getTimestamp());
     }
 
     public function testResponseBasedLimitConsumesOnlyMatchingResponses(): void
@@ -286,10 +286,10 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Remaining', '1');
         $this->get('/?missing=yes')
             ->assertNotFound()
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Remaining', '0');
         $this->get('/')->assertTooManyRequests();
     }
 
@@ -316,7 +316,7 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Remaining', '1');
 
         $this->assertSame(1, $store->consumeCalls);
         $this->assertSame(0, $store->inspectCalls);
@@ -336,7 +336,7 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Remaining', 2);
+            ->assertHeader('X-RateLimit-Remaining', '2');
 
         $this->assertSame(0, $store->consumeCalls);
         $this->assertSame(1, $store->inspectCalls);
@@ -356,7 +356,7 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertNotFound()
-            ->assertHeader('X-RateLimit-Remaining', 1);
+            ->assertHeader('X-RateLimit-Remaining', '1');
 
         $this->assertSame(1, $store->consumeCalls);
         $this->assertSame(1, $store->inspectCalls);
@@ -378,8 +378,8 @@ class ThrottleRequestsTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertContent('yes')
-            ->assertHeader('X-RateLimit-Limit', 1)
-            ->assertHeader('X-RateLimit-Remaining', 0)
+            ->assertHeader('X-RateLimit-Limit', '1')
+            ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeaderMissing('Retry-After');
     }
 
@@ -491,12 +491,12 @@ class ThrottleRequestsTest extends TestCase
 
         Route::get('/', fn (): string => 'yes')->middleware(ThrottleRequests::using('mixed'));
 
-        $this->get('/')->assertOk()->assertHeader('X-RateLimit-Remaining', 1);
+        $this->get('/')->assertOk()->assertHeader('X-RateLimit-Remaining', '1');
         $this->assertSame(1, $manager->inspect($deferred, 'mixed')->remaining());
         $this->assertSame(1, $manager->inspect($ordinary, 'mixed')->remaining());
 
         $manager->consume($ordinary, 'mixed');
-        $this->get('/')->assertTooManyRequests()->assertHeader('X-RateLimit-Remaining', 0);
+        $this->get('/')->assertTooManyRequests()->assertHeader('X-RateLimit-Remaining', '0');
         $this->assertSame(1, $manager->inspect($deferred, 'mixed')->remaining());
     }
 
@@ -543,8 +543,8 @@ class ThrottleRequestsTest extends TestCase
         $this->get('/custom')
             ->assertTooManyRequests()
             ->assertContent('custom')
-            ->assertHeader('X-RateLimit-Limit', 1)
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Limit', '1')
+            ->assertHeader('X-RateLimit-Remaining', '0');
     }
 
     public function testApplicationProvidedLowerRemainingHeaderIsPreserved(): void
@@ -559,8 +559,8 @@ class ThrottleRequestsTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertHeader('X-RateLimit-Limit', 1)
-            ->assertHeader('X-RateLimit-Remaining', 0);
+            ->assertHeader('X-RateLimit-Limit', '1')
+            ->assertHeader('X-RateLimit-Remaining', '0');
     }
 
     private function countingStoreFor(string $name, AdmissionPolicy $policy): ThrottleRequestsCountingStore

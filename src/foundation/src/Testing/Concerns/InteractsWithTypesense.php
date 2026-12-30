@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing\Concerns;
 
 use GuzzleHttp\Client as GuzzleClient;
+use Hypervel\Foundation\Testing\SearchTestPrefix;
 use Hypervel\Support\Env;
 use Typesense\Client as TypesenseClient;
 
@@ -14,8 +15,7 @@ use function str_starts_with;
  * Add Typesense support to an integration test.
  *
  * Use this trait on a test case and set TYPESENSE_HOST and TYPESENSE_API_KEY.
- * TYPESENSE_PORT and TYPESENSE_PROTOCOL may also be configured. Test
- * collections are isolated and cleaned up using a TEST_TOKEN-based prefix.
+ * TYPESENSE_PORT and TYPESENSE_PROTOCOL may also be configured.
  */
 trait InteractsWithTypesense
 {
@@ -44,13 +44,17 @@ trait InteractsWithTypesense
             );
         }
 
-        if ($this->typesenseTestPrefix === '') {
+        $explicitPrefix = $this->typesenseTestPrefix !== '';
+        if (! $explicitPrefix) {
             $this->computeTypesenseTestPrefix();
         }
 
         $this->initializeTypesenseClient();
-        $this->typesense->health->retrieve();
-        $this->cleanupTypesenseCollections();
+        if ($explicitPrefix) {
+            $this->cleanupTypesenseCollections();
+        } else {
+            $this->typesense->collections->retrieve();
+        }
     }
 
     /**
@@ -108,11 +112,7 @@ trait InteractsWithTypesense
      */
     protected function computeTypesenseTestPrefix(): void
     {
-        $base = 'test_';
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the parallel test runner sets each process's token in its environment)
-        $token = Env::get('TEST_TOKEN', '');
-
-        $this->typesenseTestPrefix = $token !== '' ? "{$base}{$token}_" : $base;
+        $this->typesenseTestPrefix = SearchTestPrefix::generate();
     }
 
     /**

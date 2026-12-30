@@ -82,7 +82,7 @@ class TypesenseConfigIntegrationTest extends TypesenseScoutIntegrationTestCase
         $this->assertSame($model1->id, $results->first()->id);
     }
 
-    public function testMaxTotalResultsConfigLimitsPagination(): void
+    public function testMaxTotalResultsCapsGetWithoutHidingLaterPages(): void
     {
         $modelClass = ConfigBasedTypesenseModel::class;
 
@@ -116,7 +116,15 @@ class TypesenseConfigIntegrationTest extends TypesenseScoutIntegrationTestCase
         // Search without limit - should be capped at max_total_results
         $results = ConfigBasedTypesenseModel::search('')->get();
 
-        $this->assertLessThanOrEqual(3, $results->count());
+        $this->assertCount(3, $results);
+
+        $this->expectsDatabaseQueryCount(1);
+        $page = ConfigBasedTypesenseModel::search('')
+            ->query(fn ($query) => $query->select(['id', 'title']))
+            ->paginate(3, page: 2);
+
+        $this->assertCount(2, $page->items());
+        $this->assertSame(5, $page->total());
     }
 
     public function testImportActionConfigIsUsed(): void

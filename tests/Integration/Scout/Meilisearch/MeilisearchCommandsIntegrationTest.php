@@ -5,36 +5,48 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Scout\Meilisearch;
 
 use Hypervel\Tests\Scout\Fixtures\Models\SearchableModel;
-use Throwable;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Integration tests for Scout console commands with Meilisearch.
  */
 class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTestCase
 {
-    public function testImportCommandIndexesModels(): void
+    #[TestWith(['scout:import', 'Records scanned: 3.', ['--fresh' => true]])]
+    #[TestWith(['scout:queue-import', 'Queued import jobs for'])]
+    public function testImportCommandIndexesModels(string $command, string $message, array $options = []): void
     {
-        // Create models without triggering Scout indexing
         SearchableModel::withoutSyncingToSearch(function (): void {
             SearchableModel::create(['title' => 'First Document', 'body' => 'Content']);
             SearchableModel::create(['title' => 'Second Document', 'body' => 'Content']);
             SearchableModel::create(['title' => 'Third Document', 'body' => 'Content']);
         });
 
-        // Verify models exist in DB
         $this->assertCount(3, SearchableModel::all());
 
-        // Run the import command
-        $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->expectsOutputToContain('have been imported')
-            ->assertOk();
+        $this->artisan($command, ['model' => SearchableModel::class, ...$options])
+            ->assertOutputContains($message)
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
-        // Verify models are searchable
         $results = SearchableModel::search('Document')->get();
 
         $this->assertCount(3, $results);
+    }
+
+    public function testFreshImportClearsStaleDocumentsEvenWhenTheTableIsEmpty(): void
+    {
+        $index = $this->meilisearch->index((new SearchableModel)->indexableAs());
+        $task = $index->addDocuments([['id' => 1, 'title' => 'Stale document']], 'id');
+        $this->waitForMeilisearchTask($task['taskUid']);
+
+        $this->artisan('scout:import', ['model' => SearchableModel::class, '--fresh' => true])
+            ->assertSuccessful()
+            ->assertOutputContains('Requested a flush')
+            ->assertOutputContains('No records found');
+
+        $this->assertSame([], $index->search('')->getHits());
     }
 
     public function testFlushCommandRemovesModels(): void
@@ -46,7 +58,7 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -56,7 +68,7 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
 
         // Run the flush command
         $this->artisan('scout:flush', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -65,83 +77,51 @@ class MeilisearchCommandsIntegrationTest extends MeilisearchScoutIntegrationTest
         $this->assertCount(0, $results);
     }
 
-    public function testDeleteAllIndexesCommandRemovesAllIndexes(): void
+    #[TestWith(['scout:delete-index', 'Requested deletion of index'])]
+    #[TestWith(['scout:delete-all-indexes', 'Requested deletion of matching indexes'])]
+    public function testDeleteCommandRemovesIndex(string $command, string $message): void
     {
-        // Create models without triggering Scout indexing
         SearchableModel::withoutSyncingToSearch(function (): void {
             SearchableModel::create(['title' => 'First', 'body' => 'Content']);
         });
 
         $this->artisan('scout:import', ['model' => SearchableModel::class])
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
-        // Verify model is indexed
         $results = SearchableModel::search('')->get();
         $this->assertCount(1, $results);
 
-        // Run the delete-all-indexes command
-        $this->artisan('scout:delete-all-indexes')
-            ->expectsOutputToContain('All indexes deleted successfully')
-            ->assertOk();
+        $parameters = $command === 'scout:delete-index' ? ['name' => (new SearchableModel)->indexableAs()] : [];
+        $this->artisan($command, $parameters)
+            ->assertOutputContains($message)
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
-        // Searching should now fail or return empty because index is gone
-        // After deleting the index, Meilisearch will auto-create on next search
-        // so we just verify the command executed successfully
+        $this->assertSame([], $this->meilisearchIndexNames());
     }
 
     public function testScopedDeleteAllIndexesPreservesUnrelatedIndexes(): void
     {
-        // Real-wire regression test for the deleteAllIndexes scoping fix.
-        // Creates two prefixed indexes (will be deleted by scoped call) and
-        // one unprefixed index (must survive). Verifies only the prefixed
-        // ones are removed.
-        $unrelatedIndex = 'other_data_not_scope';
-
-        try {
-            // Two prefixed indexes — tracked for cleanup by the base class.
-            $this->createTestIndex('scoped_a');
-            $this->createTestIndex('scoped_b');
-
-            // One unprefixed index — create directly, clean up manually below.
-            $task = $this->meilisearch->createIndex($unrelatedIndex);
-
-            /** @var int $taskUid */
-            $taskUid = $task['taskUid'];
-            $this->waitForMeilisearchTask($taskUid);
-
-            $this->waitForMeilisearchTasks();
-
-            // Verify all three exist before the scoped delete.
-            $uids = collect($this->meilisearch->getIndexes()->getResults())
-                ->map(fn ($i) => $i->getUid())
-                ->all();
-            $this->assertContains($this->prefixedIndexName('scoped_a'), $uids);
-            $this->assertContains($this->prefixedIndexName('scoped_b'), $uids);
-            $this->assertContains($unrelatedIndex, $uids);
-
-            // Scoped delete — should remove only the prefixed indexes.
-            $this->engine->deleteAllIndexes($this->testPrefix);
-
-            $this->waitForMeilisearchTasks();
-
-            // Re-fetch and assert: unrelated index survives, prefixed ones gone.
-            $uids = collect($this->meilisearch->getIndexes()->getResults())
-                ->map(fn ($i) => $i->getUid())
-                ->all();
-            $this->assertNotContains($this->prefixedIndexName('scoped_a'), $uids);
-            $this->assertNotContains($this->prefixedIndexName('scoped_b'), $uids);
-            $this->assertContains($unrelatedIndex, $uids);
-        } finally {
-            // Clean up the unrelated index regardless of pass/fail.
-            try {
-                $this->meilisearch->deleteIndex($unrelatedIndex);
-            } catch (Throwable) {
-                // Ignore cleanup errors.
-            }
+        $names = [
+            $this->prefixedIndexName('scoped_a'),
+            $this->prefixedIndexName('scoped_b'),
+            $this->prefixedIndexName('unrelated'),
+        ];
+        foreach ($names as $name) {
+            $task = $this->meilisearch->createIndex($name);
+            $this->waitForMeilisearchTask($task['taskUid']);
         }
+
+        $this->assertEqualsCanonicalizing($names, $this->meilisearchIndexNames());
+
+        $tasks = $this->engine->deleteAllIndexes($this->prefixedIndexName('scoped_'));
+        foreach ($tasks as $task) {
+            $this->waitForMeilisearchTask($task['taskUid']);
+        }
+
+        $this->assertSame([$this->prefixedIndexName('unrelated')], $this->meilisearchIndexNames());
     }
 }

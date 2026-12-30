@@ -125,39 +125,32 @@ trait RefreshDatabase
      */
     protected function refreshTestDatabase(): void
     {
-        $shouldMockOutput = $this->mockConsoleOutput;
-        $this->mockConsoleOutput = false;
+        $migrateRefresh = property_exists($this, 'migrateRefresh') && (bool) $this->migrateRefresh;
+        if (
+            $migrateRefresh
+            || ! RefreshDatabaseState::$migrated
+            || $this->hasMissingInMemoryDatabaseForRefresh()
+        ) {
+            RefreshDatabaseState::$migrated = false;
+            RefreshDatabaseState::$migratedParallelDatabase = null;
 
-        try {
-            $migrateRefresh = property_exists($this, 'migrateRefresh') && (bool) $this->migrateRefresh;
-            if (
-                $migrateRefresh
-                || ! RefreshDatabaseState::$migrated
-                || $this->hasMissingInMemoryDatabaseForRefresh()
-            ) {
-                RefreshDatabaseState::$migrated = false;
-                RefreshDatabaseState::$migratedParallelDatabase = null;
-
-                if (isset(class_uses_recursive(static::class)[DatabaseTruncation::class])) {
-                    static::$allTables = [];
-                }
-
-                if ($this->shouldDispatchMigrationEvents()) {
-                    $this->migrateDatabases();
-                } else {
-                    $this->migrateDatabasesWithoutEvents();
-                }
-
-                $this->app->make(Kernel::class)->setArtisan(null);
-
-                $this->updateLocalCacheOfInMemoryDatabases();
-
-                if ($migrateRefresh) {
-                    $this->migrateRefresh = false;
-                }
+            if (isset(class_uses_recursive(static::class)[DatabaseTruncation::class])) {
+                static::$allTables = [];
             }
-        } finally {
-            $this->mockConsoleOutput = $shouldMockOutput;
+
+            if ($this->shouldDispatchMigrationEvents()) {
+                $this->migrateDatabases();
+            } else {
+                $this->migrateDatabasesWithoutEvents();
+            }
+
+            $this->app->make(Kernel::class)->setArtisan(null);
+
+            $this->updateLocalCacheOfInMemoryDatabases();
+
+            if ($migrateRefresh) {
+                $this->migrateRefresh = false;
+            }
         }
 
         // For coroutine tests, transaction handling happens in setUpRefreshDatabaseInCoroutine()
@@ -217,7 +210,7 @@ trait RefreshDatabase
      */
     protected function migrateDatabases(): void
     {
-        $this->artisan('migrate:fresh', $this->migrateFreshUsing());
+        $this->runSetupCommand('migrate:fresh', $this->migrateFreshUsing());
     }
 
     /**

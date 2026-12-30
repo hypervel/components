@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Generators;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Date;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
 use function glob;
@@ -209,8 +210,9 @@ class ModelMakeCommandTest extends TestCase
 
     public function testItGeneratesModelWithHasFactoryTraitWhenUsingAllOption(): void
     {
-        $this->artisan('make:model', ['name' => 'Foo', '--all' => true])
-            ->expectsQuestion('A App\Models\Foo model does not exist. Do you want to generate it?', false)
+        $input = (new ConsoleInput)->confirm('A App\Models\Foo model does not exist. Do you want to generate it?', false);
+
+        $this->artisan('make:model', ['name' => 'Foo', '--all' => true], input: $input)
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -337,10 +339,12 @@ class ModelMakeCommandTest extends TestCase
         $this->artisan('make:model', ['name' => 'Foo'])
             ->assertExitCode(0);
 
-        $this->artisan('make:model', ['name' => 'Foo'])
-            ->assertExitCode(0)
-            ->expectsConfirmation('Do you want to generate additional components for the model?', 'yes')
-            ->expectsQuestion('Would you like any of the following?', []);
+        $input = (new ConsoleInput)
+            ->confirm('Do you want to generate additional components for the model?', true)
+            ->answer('Would you like any of the following?', []);
+
+        $this->artisan('make:model', ['name' => 'Foo'], input: $input)
+            ->assertExitCode(0);
     }
 
     public function testItCanGenerateModelAndCompanionFilesForAModule(): void
@@ -362,8 +366,7 @@ class ModelMakeCommandTest extends TestCase
             '--all' => true,
             '--test' => true,
             '--module' => $module->name,
-        ])
-            ->expectsQuestion('A Modules\Shop\Models\Post model does not exist. Do you want to generate it?', false)
+        ], input: (new ConsoleInput)->confirm('A Modules\Shop\Models\Post model does not exist. Do you want to generate it?', false))
             ->assertExitCode(0);
 
         $modelContents = file_get_contents($module->sourcePath('Models/Post.php'));

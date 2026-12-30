@@ -30,8 +30,8 @@ class MeilisearchIndexSettingsIntegrationTest extends MeilisearchScoutIntegratio
 
         // Run the sync command
         $this->artisan('scout:sync-index-settings')
-            ->assertOk()
-            ->expectsOutputToContain('synced successfully');
+            ->assertSuccessful()
+            ->assertOutputContains('Submitted settings for index');
 
         $this->waitForMeilisearchTasks();
 
@@ -64,7 +64,7 @@ class MeilisearchIndexSettingsIntegrationTest extends MeilisearchScoutIntegratio
 
         // Run the sync command
         $this->artisan('scout:sync-index-settings')
-            ->assertOk();
+            ->assertSuccessful();
 
         $this->waitForMeilisearchTasks();
 
@@ -83,7 +83,7 @@ class MeilisearchIndexSettingsIntegrationTest extends MeilisearchScoutIntegratio
 
         // Run the sync command
         $this->artisan('scout:sync-index-settings')
-            ->assertOk()
-            ->expectsOutputToContain('No index settings found');
+            ->assertSuccessful()
+            ->assertOutputContains('No index settings found');
     }
 }

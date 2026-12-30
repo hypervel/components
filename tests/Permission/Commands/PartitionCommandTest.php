@@ -34,8 +34,7 @@ class PartitionCommandTest extends PartitionTestCase
             'permissions' => 'workspace-b-permission',
         ]);
         Artisan::call('permission:create-permission', ['name' => 'shared-permission']);
-        Artisan::call('permission:show');
-        $output = Artisan::output();
+        $output = $this->artisan('permission:show')->assertSuccessful()->output();
 
         $this->assertStringContainsString('workspace-b-role', $output);
         $this->assertStringContainsString('workspace-b-permission', $output);

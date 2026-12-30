@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Scout\Tenancy\ScoutIntegrationTest;
 
-use Algolia\AlgoliaSearch\Api\SearchClient;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -13,8 +12,8 @@ use Hypervel\Scout\Builder;
 use Hypervel\Scout\Contracts\ConfiguresFilterAttributes;
 use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\EngineManager;
-use Hypervel\Scout\Engines\AlgoliaEngine;
 use Hypervel\Scout\Engines\Engine;
+use Hypervel\Scout\Engines\MeilisearchEngine;
 use Hypervel\Scout\Engines\NullEngine;
 use Hypervel\Scout\Engines\TypesenseEngine;
 use Hypervel\Scout\Integrations\Tenancy\Exceptions\TenantScoutException;
@@ -37,9 +36,12 @@ use Hypervel\Tests\Scout\Fixtures\PartitionedSettingsEngine;
 use Hypervel\Tests\Tenancy\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use Meilisearch\Client as MeilisearchClient;
+use Meilisearch\Endpoints\Indexes as MeilisearchIndexes;
 use PHPUnit\Framework\Attributes\Group;
 use Typesense\Client as TypesenseClient;
 
+use function array_push;
 use function usort;
 
 class ScoutIntegrationTest extends TestCase
@@ -228,7 +230,7 @@ class ScoutIntegrationTest extends TestCase
     #[Group('tenancy-security-invariant-search-tenant-filter')]
     public function testUndeclaredExternalModelFailsLoudly(): void
     {
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
         ScoutIntegrationModel::$engine = $engine;
         $model = (new ScoutIntegrationModel)->setRawAttributes([
             'tenant_id' => self::TENANT_KEY,
@@ -260,7 +262,7 @@ class ScoutIntegrationTest extends TestCase
 
     public function testUnscopedExternalModelIsNotChanged(): void
     {
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
         ScoutUnscopedIntegrationModel::$engine = $engine;
         $model = new ScoutUnscopedIntegrationModel;
         $builder = (new Builder($model, 'release'))->where(
@@ -428,12 +430,21 @@ class ScoutIntegrationTest extends TestCase
         $this->assertSame(self::TENANT_KEY, $document[ScoutConfiguration::TENANT_FIELD]);
 
         Scout::prepareIndexSettingsUsing(static function (array $settings): array {
-            $settings['attributesForFaceting'] = ['category', ScoutConfiguration::TENANT_FIELD];
+            $settings['filterableAttributes'] = ['category', ScoutConfiguration::TENANT_FIELD];
 
             return $settings;
         });
         $settings = Scout::prepareIndexSettings([], $model, $engine, $model->indexableAs());
-        $this->assertSame(['category', 'filterOnly(__tenant_id)'], $settings['attributesForFaceting']);
+        $this->assertSame([
+            [
+                'attributePatterns' => [ScoutConfiguration::TENANT_FIELD],
+                'features' => [
+                    'facetSearch' => false,
+                    'filter' => ['equality' => true, 'comparison' => false],
+                ],
+            ],
+            'category',
+        ], $settings['filterableAttributes']);
 
         $appFlushSawModel = false;
         Scout::guardModelFlushUsing(static function () use (&$appFlushSawModel): void {
@@ -501,19 +512,19 @@ class ScoutIntegrationTest extends TestCase
             $indexed = [];
             $seenTenants = [];
             $tenancy = $this->app->make(TenancyManager::class);
-            $client = Double::for(SearchClient::class)->strict();
-            $client->expects('saveObjects')->times(2)->resolves(
-                static function (string $index, array $objects) use (&$indexed, &$seenTenants, $tenancy): array {
+            $client = Double::for(MeilisearchClient::class)->strict();
+            $index = Double::for(MeilisearchIndexes::class)->strict();
+            $client->expects('index')->times(2)->with('hypervel_scout_integration_models')->returns($index);
+            $index->expects('addDocuments')->times(2)->resolves(
+                static function (array $documents) use (&$indexed, &$seenTenants, $tenancy): array {
                     $seenTenants[] = $tenancy->tenantKey();
-                    foreach ($objects as $object) {
-                        $indexed[] = ['index' => $index, 'object' => $object];
-                    }
+                    array_push($indexed, ...$documents);
 
                     return [];
                 },
             );
 
-            ScoutIntegrationModel::$engine = new AlgoliaEngine($client);
+            ScoutIntegrationModel::$engine = new MeilisearchEngine($client);
             config()->set('scout.tenancy.models', [
                 ScoutIntegrationModel::class => [],
             ]);
@@ -525,29 +536,20 @@ class ScoutIntegrationTest extends TestCase
             ])->assertExitCode(0);
 
             $this->assertSame([self::TENANT_KEY, self::TENANT_KEY], $seenTenants);
-            $this->assertCount(2, $indexed);
-            usort($indexed, static fn (array $left, array $right): int => $left['object']['objectID'] <=> $right['object']['objectID']);
+            usort($indexed, static fn (array $left, array $right): int => $left['id'] <=> $right['id']);
 
             $this->assertSame([
                 [
-                    'index' => 'hypervel_scout_integration_models',
-                    'object' => [
-                        'id' => 1,
-                        'tenant_id' => self::TENANT_KEY,
-                        'name' => 'Alpha',
-                        'objectID' => 1,
-                        ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
-                    ],
+                    'id' => 1,
+                    'tenant_id' => self::TENANT_KEY,
+                    'name' => 'Alpha',
+                    ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
                 ],
                 [
-                    'index' => 'hypervel_scout_integration_models',
-                    'object' => [
-                        'id' => 3,
-                        'tenant_id' => self::TENANT_KEY,
-                        'name' => 'Beta',
-                        'objectID' => 3,
-                        ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
-                    ],
+                    'id' => 3,
+                    'tenant_id' => self::TENANT_KEY,
+                    'name' => 'Beta',
+                    ScoutConfiguration::TENANT_FIELD => self::TENANT_KEY,
                 ],
             ], $indexed);
         } finally {
@@ -575,7 +577,7 @@ class ScoutIntegrationTest extends TestCase
             ScoutIntegrationModel::$engine = $engine;
 
             try {
-                $this->artisan('scout:index', ['name' => ScoutIntegrationModel::class]);
+                (void) $this->artisan('scout:index', ['name' => ScoutIntegrationModel::class]);
                 $this->fail("scout:index created an index on unsupported driver [{$driver}].");
             } catch (TenantScoutException $exception) {
                 $this->assertStringContainsString($expectedMessage, $exception->getMessage());
@@ -586,9 +588,9 @@ class ScoutIntegrationTest extends TestCase
     /**
      * Initialize the integration with one declared external model.
      */
-    protected function initializeExternalScout(): AlgoliaEngine
+    protected function initializeExternalScout(): MeilisearchEngine
     {
-        $engine = new AlgoliaEngine(Double::for(SearchClient::class)->strict());
+        $engine = new MeilisearchEngine(Double::for(MeilisearchClient::class)->strict());
         ScoutIntegrationModel::$engine = $engine;
         config()->set('scout.tenancy.models', [
             ScoutIntegrationModel::class => [],
