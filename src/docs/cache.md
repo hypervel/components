@@ -412,6 +412,19 @@ Cache::put(CacheKey::Visits, 10, 600);
 $visits = Cache::get(CacheKey::Visits);
 ```
 
+<a name="reading-and-writing-batches"></a>
+#### Reading and Writing Batches
+
+For several keys, use `getMultiple()` and `putMany()` on an injected `Hypervel\Contracts\Cache\Repository`. This lets drivers with native batch support avoid a round trip per key.
+
+```php
+$cache->putMany(['stock:7' => 12, 'stock:9' => 4], 60);
+$stock = $cache->getMultiple(['stock:7', 'stock:9', 'stock:11'], default: 0);
+// ['stock:7' => 12, 'stock:9' => 4, 'stock:11' => 0]
+```
+
+`getMultiple()` reads the iterable's values as keys and returns an array keyed by them. Missing and null values use the default, which is `null` when omitted.
+
 <a name="retrieving-typed-values"></a>
 #### Retrieving Typed Values
 
@@ -971,19 +984,24 @@ Cache::lock('processing')->forceRelease();
 <a name="refreshing-locks"></a>
 ### Refreshing Locks
 
-The `redis`, `database`, `file`, `swoole`, and `array` cache lock drivers support atomic TTL refresh and remaining-lifetime inspection via the `Hypervel\Contracts\Cache\RefreshableLock` interface. This is useful for long-running work where you want to extend the lock as you go rather than acquiring a single conservative lock up front:
+The `redis`, `database`, `file`, `swoole`, and `array` drivers support atomic lock refresh. Stop work if `refresh()` returns false. The lock has expired or changed owners.
 
 ```php
+use Hypervel\Contracts\Cache\RefreshableLock;
 use RuntimeException;
 
 $lock = Cache::lock('processing', 60);
+
+if (! $lock instanceof RefreshableLock) {
+    throw new RuntimeException('Processing requires a refreshable lock.');
+}
 
 if ($lock->get()) {
     try {
         foreach ($items as $item) {
             $this->process($item);
 
-            if (! $lock->refresh()) {
+            if (! $lock->refresh(120)) {
                 throw new RuntimeException('Lost the lock while processing.');
             }
         }
@@ -993,24 +1011,9 @@ if ($lock->get()) {
 }
 ```
 
-The `refresh` method is atomic. If the lock has expired or has been acquired by another process, it will return `false` without modifying the lock. You may pass an explicit TTL to refresh the lock for a different duration:
+Pass positive seconds to change the duration for one refresh. A nonpositive argument throws `InvalidArgumentException`. Omit it to reuse the original duration. For locks acquired with zero seconds, `refresh()` checks ownership on permanent locks and extends the database driver's default timeout.
 
-```php
-$lock->refresh(120);
-```
-
-Calling `refresh` without arguments re-applies the duration used when the lock was acquired. For native-expiry drivers such as Redis, file, Swoole, and array, a lock acquired with `0` seconds is permanent, so `refresh()` verifies ownership and returns whether this process still owns the lock. Database locks cannot be truly permanent because the database has no native TTL cleanup; a lock acquired with `0` seconds uses the driver's default crash-safety timeout, and `refresh()` extends that timeout again.
-
-Calling `refresh` with a non-positive explicit TTL will throw an `InvalidArgumentException`.
-
-You may inspect the number of seconds remaining before a refreshable lock expires using the `getRemainingLifetime` method. This method returns `null` if the lock does not exist or has no expiration:
-
-```php
-$remaining = $lock->getRemainingLifetime();
-```
-
-> [!NOTE]
-> If your code may receive different lock implementations, check that the lock is an instance of `Hypervel\Contracts\Cache\RefreshableLock` before calling `refresh` or `getRemainingLifetime`. Non-refreshable lock drivers throw a `RuntimeException` for these methods.
+`getRemainingLifetime()` returns the seconds left, or `null` for a missing or permanent lock.
 
 <a name="flushing-locks"></a>
 ### Flushing Locks

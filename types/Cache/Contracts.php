@@ -34,6 +34,7 @@ function assertCacheContractTypes(
     assertType("'ok'", $repository->withoutOverlapping('key', static fn (): string => 'ok', lockFor: 5));
 
     // Repository and Store array/iterable parameters accept valid mixed/numeric-keyed inputs.
+    assertType('array<mixed>', $repository->getMultiple(['first' => CacheContractTypeFixtureKey::Alpha, 'beta']));
     $repository->many(['alpha', CacheContractTypeFixtureKey::Alpha, 'beta' => 123]);
     $store->many(['alpha', 'beta']);
     $repository->get(['alpha', 'beta' => 123]);

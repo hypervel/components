@@ -42,7 +42,7 @@ use Mockery\MockInterface;
  * @method static mixed get(array<array-key, mixed>|string|\UnitEnum $key, mixed $default = null)
  * @method static int|null getDefaultCacheTime()
  * @method static \Hypervel\Contracts\Events\Dispatcher|null getEventDispatcher()
- * @method static iterable<array-key, mixed> getMultiple(iterable<string|\UnitEnum> $keys, mixed $default = null)
+ * @method static array<array-key, mixed> getMultiple(iterable<string|\UnitEnum> $keys, mixed $default = null)
  * @method static string|null getName()
  * @method static \Hypervel\Contracts\Cache\Store getStore()
  * @method static bool has(array<array-key, mixed>|string|\UnitEnum $key)

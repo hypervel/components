@@ -134,16 +134,19 @@ class CacheRepositoryEnumTest extends TestCase
         $repo->string(CacheRepositoryEnumTestKeyIntBackedEnum::Counter);
     }
 
-    public function testGetMultiplePreservesNumericEnumIdentifiersAndDefaults(): void
+    public function testGetMultiplePreservesStringAndNumericEnumIdentifiersAndDefaults(): void
     {
         $repo = new Repository(new ArrayStore);
         $repo->put('1', 'stored', 60);
+        $repo->put('user-profile', 'profile', 60);
 
         $this->assertSame([
             1 => 'stored',
+            'user-profile' => 'profile',
             0 => 'fallback',
         ], $repo->getMultiple([
             CacheRepositoryEnumTestKeyIntBackedEnum::Counter,
+            CacheRepositoryEnumTestKeyBackedEnum::UserProfile,
             CacheRepositoryEnumTestKeyIntBackedEnum::Zero,
         ], 'fallback'));
     }

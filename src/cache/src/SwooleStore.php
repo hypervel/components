@@ -37,6 +37,8 @@ use function unserialize;
  */
 class SwooleStore implements CanFlushLocks, LockProvider, Store
 {
+    use RetrievesMultipleKeys;
+
     public const string EVICTION_POLICY_LRU = 'lru';
 
     public const string EVICTION_POLICY_LFU = 'lfu';
@@ -135,21 +137,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Retrieve multiple items from the cache by key.
-     * Items not found in the cache will have a null value.
-     */
-    public function many(array $keys): array
-    {
-        $results = [];
-
-        foreach ($keys as $key) {
-            $results[$key] = $this->get($key);
-        }
-
-        return $results;
-    }
-
-    /**
      * Store an item in the cache for a given number of seconds.
      */
     public function put(string $key, mixed $value, int $seconds): bool
@@ -159,20 +146,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
             serialize($value),
             $this->expiration($seconds),
         );
-    }
-
-    /**
-     * Store multiple items in the cache for a given number of seconds.
-     */
-    public function putMany(array $values, int $seconds): bool
-    {
-        $result = true;
-
-        foreach ($values as $key => $value) {
-            $result = $this->put((string) $key, $value, $seconds) && $result;
-        }
-
-        return $result;
     }
 
     /**

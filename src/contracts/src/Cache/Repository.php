@@ -96,9 +96,9 @@ interface Repository extends CacheInterface, LockProvider
      * Retrieve multiple items from the cache by key.
      *
      * @param iterable<string|UnitEnum> $keys
-     * @return iterable<array-key, mixed>
+     * @return array<array-key, mixed>
      */
-    public function getMultiple(iterable $keys, mixed $default = null): iterable;
+    public function getMultiple(iterable $keys, mixed $default = null): array;
 
     /**
      * Store multiple items in the cache.

@@ -380,6 +380,9 @@ class CacheSwooleStoreTest extends TestCase
         $this->assertSame((float) $expiration, $row['expiration']);
         $this->assertSame(123.0, $row['last_used_at']);
         $this->assertSame(8, $row['used_count']);
+
+        $this->assertSame(['foo' => 'bar'], $store->many(['foo', 'foo']));
+        $this->assertSame(9, $this->getLogicalRow($state, $store, 'foo')['used_count']);
     }
 
     public function testLruHitDoesNotRecreateADeletedRow(): void
