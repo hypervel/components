@@ -166,8 +166,8 @@ class AssertStructuredContentTest extends TestCase
         $response = BookingServer::tool(GetBookingTool::class);
 
         $response->assertStructuredContent([
-            'type' => 'booking',
             'id' => 123,
+            'type' => 'booking',
             'status' => 'confirmed',
         ]);
     }

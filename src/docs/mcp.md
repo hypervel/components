@@ -2816,8 +2816,10 @@ To assert that a JSON-RPC error response carries a specific error code and, opti
 
 ```php
 $response->assertErrorCode(-32602);
-$response->assertErrorCode(-32021, ['requiredCapabilities' => ['sampling' => []]]);
+$response->assertErrorCode(-32021, ['requiredCapabilities' => ['sampling' => (object) []]]);
 ```
+
+`assertErrorCode()`, `assertSentNotification()` and `assertStructuredContent()` compare JSON values. Object key order is irrelevant. List order and value types matter. Use `(object) []` for an empty object and `[]` for an empty list inside the payload. At the top level, `[]` for notification parameters or structured content expects an empty object.
 
 You may assert that a response does not contain an error using the `assertHasNoErrors` method:
 

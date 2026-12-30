@@ -23,6 +23,7 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Testing\AssertableJsonString;
 use Hypervel\Testing\Fluent\AssertableJson;
 use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Constraint\JsonMatches;
 use RuntimeException;
 use stdClass;
 
@@ -37,8 +38,6 @@ use function is_iterable;
 use function is_null;
 use function is_object;
 use function is_string;
-use function json_decode;
-use function json_encode;
 use function ksort;
 use function str_contains;
 use function ucfirst;
@@ -109,9 +108,9 @@ class TestResponse
         Assert::assertSame($code, $error['code'] ?? null, 'The response does not carry the expected error code.');
 
         if (! is_null($data)) {
-            Assert::assertSame(
-                $this->toJsonRepresentation($data),
-                $this->toJsonRepresentation($error['data'] ?? null),
+            Assert::assertJsonStringEqualsJsonString(
+                Json::encode($data),
+                Json::encode($error['data'] ?? null),
                 'The response does not carry the expected error data.',
             );
         }
@@ -142,7 +141,7 @@ class TestResponse
      */
     protected function result(): array
     {
-        return $this->response->toArray()['result'] ?? [];
+        return (array) ($this->response->toArray()['result'] ?? []);
     }
 
     /**
@@ -291,9 +290,8 @@ class TestResponse
      */
     public function assertStructuredContent(Closure|array $structuredContent): static
     {
-        $actual = $this->structuredContent();
-
         if ($structuredContent instanceof Closure) {
+            $actual = $this->structuredContent();
             Assert::assertNotNull($actual, 'The response does not contain any structured content.');
 
             $assertableJson = AssertableJson::fromArray($actual);
@@ -305,9 +303,9 @@ class TestResponse
             return $this;
         }
 
-        Assert::assertSame(
-            $this->toJsonRepresentation($structuredContent),
-            $actual,
+        Assert::assertJsonStringEqualsJsonString(
+            Json::encode($structuredContent === [] ? (object) [] : $structuredContent),
+            Json::encode($this->result()['structuredContent'] ?? null),
             'The expected structured content does not match the actual structured content.'
         );
 
@@ -571,17 +569,19 @@ class TestResponse
      */
     public function assertSentNotification(string $method, ?array $params = null): static
     {
+        $expected = $params === null ? null : new JsonMatches(Json::encode($params === [] ? (object) [] : $params));
+
         foreach ($this->notifications as $notification) {
             $content = $notification->toArray();
 
-            if ($content['method'] === $method && (is_array($params) === false || $this->toJsonRepresentation($content['params']) === $this->toJsonRepresentation($params))) {
+            if ($content['method'] === $method && ($expected === null || $expected->evaluate(Json::encode($content['params'] ?? null), '', true))) {
                 Assert::assertTrue(true); // @phpstan-ignore staticMethod.alreadyNarrowedType (counts a passed assertion)
 
                 return $this;
             }
         }
 
-        Assert::fail("The expected notification [{$method}], but it was not found.");
+        Assert::fail("The expected notification [{$method}] was not found.");
     }
 
     /**
@@ -920,14 +920,14 @@ class TestResponse
      */
     protected function structuredContent(): ?array
     {
-        $structuredContent = $this->response->toArray()['result']['structuredContent'] ?? null;
+        $structuredContent = $this->result()['structuredContent'] ?? null;
 
         if (! is_array($structuredContent) && ! $structuredContent instanceof stdClass) {
             return null;
         }
 
         /** @var array<string, mixed> $decoded */
-        $decoded = $this->toJsonRepresentation($structuredContent);
+        $decoded = Json::decode(Json::encode($structuredContent));
 
         return $decoded;
     }
@@ -937,7 +937,7 @@ class TestResponse
      */
     protected function assertableStructuredContent(): AssertableJsonString
     {
-        $structuredContent = $this->response->toArray()['result']['structuredContent'] ?? null;
+        $structuredContent = $this->result()['structuredContent'] ?? null;
 
         Assert::assertTrue(
             is_array($structuredContent) || $structuredContent instanceof stdClass,
@@ -946,17 +946,5 @@ class TestResponse
 
         // Pass encoded JSON so object() can still tell empty and numeric-key objects from arrays.
         return new AssertableJsonString(Json::encode($structuredContent));
-    }
-
-    /**
-     * Normalize a value through its JSON representation.
-     */
-    protected function toJsonRepresentation(mixed $value): mixed
-    {
-        return json_decode(
-            json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            associative: true,
-            flags: JSON_THROW_ON_ERROR,
-        );
     }
 }
