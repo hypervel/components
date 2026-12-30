@@ -17,7 +17,6 @@ use Hypervel\Mail\Mailables\Address;
 use Hypervel\Mail\MailManager;
 use Hypervel\Mail\PendingMail;
 use Hypervel\Mail\SentMessage;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Conditionable;
@@ -28,8 +27,6 @@ use UnitEnum;
 
 use function count;
 use function Hypervel\Support\enum_value;
-use function is_array;
-use function is_callable;
 use function is_int;
 use function is_null;
 use function is_string;
@@ -68,12 +65,7 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     ) {
     }
 
-    /**
-     * Assert if a mailable was sent based on a truth-test callback.
-     *
-     * @param null|array<array-key, string>|callable|int|string $callback
-     */
-    public function assertSent(Closure|string $mailable, array|callable|int|string|null $callback = null): void
+    public function assertSent(Closure|string $mailable, callable|int|null $callback = null): void
     {
         [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
 
@@ -83,19 +75,6 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         }
 
         $suggestion = count($this->queuedMailables) ? ' Did you mean to use assertQueued() instead?' : '';
-
-        if ($this->isRecipientAssertion($callback)) {
-            foreach (Arr::wrap($callback) as $address) {
-                $callback = fn ($mail) => $mail->hasTo($address);
-
-                PHPUnit::assertTrue(
-                    $this->sent($mailable, $callback)->isNotEmpty(),
-                    "The expected [{$mailable}] mailable was not sent to address [{$address}]." . $suggestion
-                );
-            }
-
-            return;
-        }
 
         PHPUnit::assertTrue(
             $this->sent($mailable, $callback)->isNotEmpty(),
@@ -138,28 +117,9 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         $this->assertNotQueued($mailable, $callback);
     }
 
-    /**
-     * Determine if a mailable was not sent based on a truth-test callback.
-     *
-     * @param null|array<array-key, string>|callable|string $callback
-     */
-    public function assertNotSent(Closure|string $mailable, array|callable|string|null $callback = null): void
+    public function assertNotSent(Closure|string $mailable, ?callable $callback = null): void
     {
         [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
-
-        if ($this->isRecipientAssertion($callback)) {
-            foreach (Arr::wrap($callback) as $address) {
-                $callback = fn ($mail) => $mail->hasTo($address);
-
-                PHPUnit::assertCount(
-                    0,
-                    $this->sent($mailable, $callback),
-                    "The unexpected [{$mailable}] mailable was sent to address [{$address}]."
-                );
-            }
-
-            return;
-        }
 
         PHPUnit::assertCount(
             0,
@@ -189,30 +149,12 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         PHPUnit::assertEmpty($this->mailables, "The following mailables were sent unexpectedly:\n\n- {$mailableNames}\n");
     }
 
-    /**
-     * Assert if a mailable was queued based on a truth-test callback.
-     *
-     * @param null|array<array-key, string>|callable|int|string $callback
-     */
-    public function assertQueued(Closure|string $mailable, array|callable|int|string|null $callback = null): void
+    public function assertQueued(Closure|string $mailable, callable|int|null $callback = null): void
     {
         [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
 
         if (is_int($callback)) {
             $this->assertQueuedTimes($mailable, $callback);
-            return;
-        }
-
-        if ($this->isRecipientAssertion($callback)) {
-            foreach (Arr::wrap($callback) as $address) {
-                $callback = fn ($mail) => $mail->hasTo($address);
-
-                PHPUnit::assertTrue(
-                    $this->queued($mailable, $callback)->isNotEmpty(),
-                    "The expected [{$mailable}] mailable was not queued to address [{$address}]."
-                );
-            }
-
             return;
         }
 
@@ -248,28 +190,9 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
         $this->assertQueuedTimes($mailable, 1);
     }
 
-    /**
-     * Determine if a mailable was not queued based on a truth-test callback.
-     *
-     * @param null|array<array-key, string>|callable|string $callback
-     */
-    public function assertNotQueued(Closure|string $mailable, array|callable|string|null $callback = null): void
+    public function assertNotQueued(Closure|string $mailable, ?callable $callback = null): void
     {
         [$mailable, $callback] = $this->prepareMailableAndCallback($mailable, $callback);
-
-        if ($this->isRecipientAssertion($callback)) {
-            foreach (Arr::wrap($callback) as $address) {
-                $callback = fn ($mail) => $mail->hasTo($address);
-
-                PHPUnit::assertCount(
-                    0,
-                    $this->queued($mailable, $callback),
-                    "The unexpected [{$mailable}] mailable was queued to address [{$address}]."
-                );
-            }
-
-            return;
-        }
 
         PHPUnit::assertCount(
             0,
@@ -600,30 +523,18 @@ class MailFake implements Factory, Fake, Mailer, MailQueue
     /**
      * Infer mailable class using reflection if a typehinted closure is passed to assertion.
      *
-     * @template TCallback of array<array-key, string>|callable|int|string|null
+     * @template TCallback of callable|int|null
      *
      * @param TCallback $callback
      * @return array{string, Closure|TCallback}
      */
-    protected function prepareMailableAndCallback(Closure|string $mailable, array|callable|int|string|null $callback): array
+    protected function prepareMailableAndCallback(Closure|string $mailable, callable|int|null $callback): array
     {
         if ($mailable instanceof Closure) {
             return [$this->firstClosureParameterType($mailable), $mailable];
         }
 
         return [$mailable, $callback];
-    }
-
-    /**
-     * Determine if the assertion specifies recipients, allowing callable arrays as predicates.
-     *
-     * @param null|array<array-key, string>|callable|string $callback
-     * @phpstan-assert-if-true =string|array<array-key, string> $callback
-     * @phpstan-assert-if-false =null|callable $callback
-     */
-    private function isRecipientAssertion(array|callable|string|null $callback): bool
-    {
-        return is_string($callback) || (is_array($callback) && ! is_callable($callback));
     }
 
     /**

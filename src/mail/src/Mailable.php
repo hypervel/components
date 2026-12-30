@@ -33,6 +33,7 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Traits\ReadsClassAttributes;
 use Hypervel\Support\Traits\Tappable;
 use Hypervel\Testing\Constraints\SeeInOrder;
+use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionClass;
 use ReflectionException;
@@ -56,7 +57,6 @@ use function is_int;
 use function is_null;
 use function is_object;
 use function is_string;
-use function json_encode;
 use function method_exists;
 use function str_starts_with;
 use function substr;
@@ -663,10 +663,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
-     *
-     * @param array<array-key, mixed>|object|string $address
      */
-    public function hasFrom(array|object|string $address, ?string $name = null): bool
+    public function hasFrom(object|string $address, ?string $name = null): bool
     {
         return $this->hasRecipient($address, $name, 'from');
     }
@@ -687,10 +685,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
-     *
-     * @param array<array-key, mixed>|object|string $address
      */
-    public function hasTo(array|object|string $address, ?string $name = null): bool
+    public function hasTo(object|string $address, ?string $name = null): bool
     {
         return $this->hasRecipient($address, $name, 'to');
     }
@@ -707,10 +703,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
-     *
-     * @param array<array-key, mixed>|object|string $address
      */
-    public function hasCc(array|object|string $address, ?string $name = null): bool
+    public function hasCc(object|string $address, ?string $name = null): bool
     {
         return $this->hasRecipient($address, $name, 'cc');
     }
@@ -727,10 +721,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given recipient is set on the mailable.
-     *
-     * @param array<array-key, mixed>|object|string $address
      */
-    public function hasBcc(array|object|string $address, ?string $name = null): bool
+    public function hasBcc(object|string $address, ?string $name = null): bool
     {
         return $this->hasRecipient($address, $name, 'bcc');
     }
@@ -748,10 +740,8 @@ class Mailable implements MailableContract, Renderable
 
     /**
      * Determine if the given replyTo is set on the mailable.
-     *
-     * @param array<array-key, mixed>|object|string $address
      */
-    public function hasReplyTo(array|object|string $address, ?string $name = null): bool
+    public function hasReplyTo(object|string $address, ?string $name = null): bool
     {
         return $this->hasRecipient($address, $name, 'replyTo');
     }
@@ -837,38 +827,47 @@ class Mailable implements MailableContract, Renderable
     /**
      * Determine if the given recipient is set on the mailable.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @param 'bcc'|'cc'|'from'|'replyTo'|'to' $property
      */
-    protected function hasRecipient(array|object|string $address, ?string $name = null, string $property = 'to'): bool
+    protected function hasRecipient(object|string $address, ?string $name = null, string $property = 'to'): bool
     {
-        if (empty($address)) {
+        if ($address === '') {
             return false;
         }
 
-        $expected = $this->normalizeRecipient(
-            $this->addressesToArray($address, $name)[0]
-        );
+        if ($address instanceof Collection) {
+            throw new InvalidArgumentException('Check one mail recipient at a time.');
+        }
 
-        $expected = [
-            'name' => $expected->name ?? null,
-            // @phpstan-ignore property.notFound (a recipient object exposes its email)
-            'address' => $expected->email,
-        ];
+        if (! is_string($address)) {
+            [$address, $name] = $this->recipientDetails($address, $name);
+        }
 
-        if ($this->hasEnvelopeRecipient($expected['address'], $expected['name'], $property)) {
+        if ($this->hasEnvelopeRecipient($address, $name, $property)) {
             return true;
         }
 
-        return (new Collection($this->{$property}))->contains(function ($actual) use ($expected) {
-            if (! isset($expected['name'])) {
-                return $actual['address'] === $expected['address'];
+        foreach ($this->{$property} as $actual) {
+            if ($actual['address'] === $address && ($name === null || ($actual['name'] ?? '') === $name)) {
+                return true;
             }
+        }
 
-            // Symfony addresses without a name report '', while other recipients store null.
-            return $actual['address'] === $expected['address']
-                && ($actual['name'] ?? '') === $expected['name'];
-        });
+        return false;
+    }
+
+    /** @return array{string, ?string} */
+    private function recipientDetails(object $address, ?string $name): array
+    {
+        $recipient = $this->normalizeRecipient($address);
+        $email = $recipient->email ?? null;
+        $name ??= $recipient->name ?? null;
+
+        if (! is_string($email) || ($name !== null && ! is_string($name))) {
+            throw new InvalidArgumentException('A mail recipient needs a string email and an optional string name.');
+        }
+
+        return [$email, $name];
     }
 
     /**
@@ -1216,156 +1215,121 @@ class Mailable implements MailableContract, Renderable
     /**
      * Assert that the mailable is from the given address.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
-    public function assertFrom(array|object|string $address, ?string $name = null): static
+    public function assertFrom(object|string $address, ?string $name = null): static
     {
         $this->renderForAssertions();
 
-        $expected = $this->formatAssertionRecipient($address, $name);
-        $actual = $this->formatActualRecipients($this->from);
-
-        PHPUnit::assertTrue(
+        return $this->assertRecipient(
             $this->hasFrom($address, $name),
-            "Email was not from expected address.\nExpected: [{$expected}]\nActual: [{$actual}]"
+            $address,
+            $name,
+            $this->from,
+            'Email was not from expected address.'
         );
-
-        return $this;
     }
 
     /**
      * Assert that the mailable has the given recipient.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
-    public function assertTo(array|object|string $address, ?string $name = null): static
+    public function assertTo(object|string $address, ?string $name = null): static
     {
         $this->renderForAssertions();
 
-        $expected = $this->formatAssertionRecipient($address, $name);
-        $actual = $this->formatActualRecipients($this->to);
-
-        PHPUnit::assertTrue(
+        return $this->assertRecipient(
             $this->hasTo($address, $name),
-            "Did not see expected recipient in email 'to' recipients.\nExpected: [{$expected}]\nActual: [{$actual}]"
+            $address,
+            $name,
+            $this->to,
+            "Did not see expected recipient in email 'to' recipients."
         );
-
-        return $this;
     }
 
     /**
      * Assert that the mailable has the given recipient.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
-    public function assertHasTo(array|object|string $address, ?string $name = null): static
-    {
-        return $this->assertTo($address, $name);
-    }
-
-    /**
-     * Assert that the mailable has the given recipient.
-     *
-     * @param array<array-key, mixed>|object|string $address
-     * @return $this
-     */
-    public function assertHasCc(array|object|string $address, ?string $name = null): static
+    public function assertHasCc(object|string $address, ?string $name = null): static
     {
         $this->renderForAssertions();
 
-        $expected = $this->formatAssertionRecipient($address, $name);
-        $actual = $this->formatActualRecipients($this->cc);
-
-        PHPUnit::assertTrue(
+        return $this->assertRecipient(
             $this->hasCc($address, $name),
-            "Did not see expected recipient in email 'cc' recipients.\nExpected: [{$expected}]\nActual: [{$actual}]"
+            $address,
+            $name,
+            $this->cc,
+            "Did not see expected recipient in email 'cc' recipients."
         );
-
-        return $this;
     }
 
     /**
      * Assert that the mailable has the given recipient.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
-    public function assertHasBcc(array|object|string $address, ?string $name = null): static
+    public function assertHasBcc(object|string $address, ?string $name = null): static
     {
         $this->renderForAssertions();
 
-        $expected = $this->formatAssertionRecipient($address, $name);
-        $actual = $this->formatActualRecipients($this->bcc);
-
-        PHPUnit::assertTrue(
+        return $this->assertRecipient(
             $this->hasBcc($address, $name),
-            "Did not see expected recipient in email 'bcc' recipients.\nExpected: [{$expected}]\nActual: [{$actual}]"
+            $address,
+            $name,
+            $this->bcc,
+            "Did not see expected recipient in email 'bcc' recipients."
         );
-
-        return $this;
     }
 
     /**
      * Assert that the mailable has the given "reply to" address.
      *
-     * @param array<array-key, mixed>|object|string $address
      * @return $this
      */
-    public function assertHasReplyTo(array|object|string $address, ?string $name = null): static
+    public function assertHasReplyTo(object|string $address, ?string $name = null): static
     {
         $this->renderForAssertions();
 
-        $expected = $this->formatAssertionRecipient($address, $name);
-        $actual = $this->formatActualRecipients($this->replyTo);
-
-        PHPUnit::assertTrue(
+        return $this->assertRecipient(
             $this->hasReplyTo($address, $name),
-            "Did not see expected address as email 'reply to' recipient.\nExpected: [{$expected}]\nActual: [{$actual}]"
+            $address,
+            $name,
+            $this->replyTo,
+            "Did not see expected address as email 'reply to' recipient."
         );
+    }
+
+    /**
+     * @param array<int, array{name: null|string, address: string}> $recipients
+     * @return $this
+     */
+    private function assertRecipient(bool $matches, object|string $address, ?string $name, array $recipients, string $message): static
+    {
+        if (! $matches) {
+            if (! is_string($address)) {
+                [$address, $name] = $this->recipientDetails($address, $name);
+            }
+
+            $expected = $this->formatRecipient($address, $name);
+            $actual = [];
+            foreach ($recipients as $recipient) {
+                $actual[] = $this->formatRecipient($recipient['address'], $recipient['name']);
+            }
+
+            $message .= "\nExpected: [{$expected}]\nActual: [" . ($actual === [] ? 'none' : implode(', ', $actual)) . ']';
+        }
+
+        PHPUnit::assertTrue($matches, $message);
 
         return $this;
     }
 
-    /**
-     * Format the mailable recipient for display in an assertion message.
-     *
-     * @param array<array-key, mixed>|object|string $address
-     */
-    private function formatAssertionRecipient(array|object|string $address, ?string $name = null): string
+    private function formatRecipient(string $address, ?string $name): string
     {
-        if (! is_string($address)) {
-            $address = json_encode($address, JSON_THROW_ON_ERROR);
-        }
-
-        if (filled($name)) {
-            $address .= ' (' . $name . ')';
-        }
-
-        return $address;
-    }
-
-    /**
-     * Format actual recipients for display in assertion messages.
-     *
-     * @param array<int, array{name: null|string, address: string}> $recipients
-     */
-    private function formatActualRecipients(array $recipients): string
-    {
-        if (empty($recipients)) {
-            return 'none';
-        }
-
-        return (new Collection($recipients))->map(function ($recipient) {
-            $formatted = $recipient['address'];
-            if (! empty($recipient['name'])) {
-                $formatted .= ' (' . $recipient['name'] . ')';
-            }
-
-            return $formatted;
-        })->implode(', ');
+        return $name === null || $name === '' ? $address : "{$address} ({$name})";
     }
 
     /**

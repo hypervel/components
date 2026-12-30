@@ -79,30 +79,31 @@ class SupportTestingMailFakeTest extends TestCase
 
     public function testAssertSentTo(): void
     {
+        $toTaylor = fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com');
+
         try {
-            $this->fake->assertSent(MailableStub::class, 'taylor@laravel.com');
+            $this->fake->assertSent(MailableStub::class, $toTaylor);
             $this->fail();
         } catch (ExpectationFailedException $e) {
-            $this->assertStringContainsString('The expected [Hypervel\Tests\Support\MailableStub] mailable was not sent to address [taylor@laravel.com].', $e->getMessage());
+            $this->assertStringContainsString('The expected [Hypervel\Tests\Support\MailableStub] mailable was not sent.', $e->getMessage());
         }
 
         $this->fake->to('taylor@laravel.com')->send($this->mailable);
 
-        $this->fake->assertSent(MailableStub::class, 'taylor@laravel.com');
+        $this->fake->assertSent(MailableStub::class, $toTaylor);
     }
 
     public function testAssertSentToMultiple(): void
     {
-        $this->fake->to('dries@laravel.com')->send($this->mailable);
-        $this->fake->to('taylor@laravel.com')->send($this->mailable);
-
-        $this->fake->to(['nuno@laravel.com', 'jess@laravel.com'])->send($this->mailable);
+        $this->fake->to('dries@laravel.com')->send(new MailableStub);
+        $this->fake->to('taylor@laravel.com')->send(new MailableStub);
+        $this->fake->to(['nuno@laravel.com', 'jess@laravel.com'])->send(new MailableStub);
 
         $this->fake->assertSent(MailableStub::class, 3);
-        $this->fake->assertSent(
-            MailableStub::class,
-            ['taylor@laravel.com', 'dries@laravel.com', 'nuno@laravel.com', 'jess@laravel.com']
-        );
+        $this->fake->assertSent(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('dries@laravel.com'));
+        $this->fake->assertSent(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com'));
+        $this->fake->assertSent(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('nuno@laravel.com') && $mail->hasTo('jess@laravel.com'));
+        $this->fake->assertNotSent(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('dries@laravel.com') && $mail->hasTo('taylor@laravel.com'));
     }
 
     public function testAssertSentWhenRecipientHasPreferredLocale(): void
@@ -173,26 +174,16 @@ class SupportTestingMailFakeTest extends TestCase
         $this->fake->assertNotSent($callback);
     }
 
-    public function testAssertNotSentWithString(): void
+    public function testAssertNotSentToEitherRecipient(): void
     {
-        $this->fake->assertNotSent(MailableStub::class, 'taylor@laravel.com');
-
-        $this->fake->to('taylor@laravel.com')->send($this->mailable);
-
-        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was sent to address [taylor@laravel.com].'));
-
-        $this->fake->assertNotSent(MailableStub::class, 'taylor@laravel.com');
-    }
-
-    public function testAssertNotSentWithArray(): void
-    {
-        $this->fake->assertNotSent(MailableStub::class, ['taylor@laravel.com', 'dries@laravel.com']);
+        $matches = fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com') || $mail->hasTo('dries@laravel.com');
+        $this->fake->assertNotSent(MailableStub::class, $matches);
 
         $this->fake->to('dries@laravel.com')->send($this->mailable);
 
-        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was sent to address [dries@laravel.com].'));
+        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was sent.'));
 
-        $this->fake->assertNotSent(MailableStub::class, ['taylor@laravel.com', 'dries@laravel.com']);
+        $this->fake->assertNotSent(MailableStub::class, $matches);
     }
 
     public function testAssertSentTimes(): void
@@ -241,30 +232,31 @@ class SupportTestingMailFakeTest extends TestCase
 
     public function testAssertQueuedTo(): void
     {
+        $toTaylor = fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com');
+
         try {
-            $this->fake->assertQueued(MailableStub::class, 'taylor@laravel.com');
+            $this->fake->assertQueued(MailableStub::class, $toTaylor);
             $this->fail();
         } catch (ExpectationFailedException $e) {
-            $this->assertStringContainsString('The expected [Hypervel\Tests\Support\MailableStub] mailable was not queued to address [taylor@laravel.com].', $e->getMessage());
+            $this->assertStringContainsString('The expected [Hypervel\Tests\Support\MailableStub] mailable was not queued.', $e->getMessage());
         }
 
         $this->fake->to('taylor@laravel.com')->queue($this->mailable);
 
-        $this->fake->assertQueued(MailableStub::class, 'taylor@laravel.com');
+        $this->fake->assertQueued(MailableStub::class, $toTaylor);
     }
 
     public function testAssertQueuedToMultiple(): void
     {
-        $this->fake->to('dries@laravel.com')->queue($this->mailable);
-        $this->fake->to('taylor@laravel.com')->queue($this->mailable);
-
-        $this->fake->to(['nuno@laravel.com', 'jess@laravel.com'])->queue($this->mailable);
+        $this->fake->to('dries@laravel.com')->queue(new MailableStub);
+        $this->fake->to('taylor@laravel.com')->queue(new MailableStub);
+        $this->fake->to(['nuno@laravel.com', 'jess@laravel.com'])->queue(new MailableStub);
 
         $this->fake->assertQueued(MailableStub::class, 3);
-        $this->fake->assertQueued(
-            MailableStub::class,
-            ['taylor@laravel.com', 'dries@laravel.com', 'nuno@laravel.com', 'jess@laravel.com']
-        );
+        $this->fake->assertQueued(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('dries@laravel.com'));
+        $this->fake->assertQueued(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com'));
+        $this->fake->assertQueued(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('nuno@laravel.com') && $mail->hasTo('jess@laravel.com'));
+        $this->fake->assertNotQueued(MailableStub::class, fn (MailableStub $mail): bool => $mail->hasTo('dries@laravel.com') && $mail->hasTo('taylor@laravel.com'));
     }
 
     public function testAssertQueuedTimes(): void
@@ -329,26 +321,16 @@ class SupportTestingMailFakeTest extends TestCase
         $this->fake->assertQueuedTimes(MailableStub::class, 2);
     }
 
-    public function testAssertNotQueuedWithString(): void
+    public function testAssertNotQueuedToEitherRecipient(): void
     {
-        $this->fake->assertNotQueued(MailableStub::class, 'taylor@laravel.com');
-
-        $this->fake->to('taylor@laravel.com')->queue($this->mailable);
-
-        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was queued to address [taylor@laravel.com].'));
-
-        $this->fake->assertNotQueued(MailableStub::class, 'taylor@laravel.com');
-    }
-
-    public function testAssertNotQueuedWithArray(): void
-    {
-        $this->fake->assertNotQueued(MailableStub::class, ['taylor@laravel.com', 'dries@laravel.com']);
+        $matches = fn (MailableStub $mail): bool => $mail->hasTo('taylor@laravel.com') || $mail->hasTo('dries@laravel.com');
+        $this->fake->assertNotQueued(MailableStub::class, $matches);
 
         $this->fake->to('dries@laravel.com')->queue($this->mailable);
 
-        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was queued to address [dries@laravel.com].'));
+        $this->expectExceptionObject(new ExpectationFailedException('The unexpected [' . MailableStub::class . '] mailable was queued.'));
 
-        $this->fake->assertNotQueued(MailableStub::class, ['taylor@laravel.com', 'dries@laravel.com']);
+        $this->fake->assertNotQueued(MailableStub::class, $matches);
     }
 
     public function testAssertQueuedCount(): void
