@@ -98,7 +98,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
 
       - name: Commit version change
-        uses: stefanzweifel/git-auto-commit-action@v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@v7.3.1
         with:
           commit_message: "Update version to v${{ steps.version.outputs.version }}"
 
@@ -116,7 +116,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
 
       - name: Create release notes
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.1.0
         with:
           generate_release_notes: true
           name: v${{ steps.version.outputs.version }}
