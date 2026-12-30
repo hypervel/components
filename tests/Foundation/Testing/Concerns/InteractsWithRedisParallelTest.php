@@ -389,6 +389,7 @@ class InteractsWithRedisParallelTest extends TestCase
             'nodes' => ['redis-sentinel:26379'],
             'master_name' => 'primary',
         ]);
+        $config->set('database.redis.cache.base', $config->array('database.redis.default'));
 
         $harness = $this->harness();
         $harness->runSetUp();
@@ -396,7 +397,7 @@ class InteractsWithRedisParallelTest extends TestCase
         foreach (['default', 'cache', 'session', 'queue', 'reverb'] as $connectionName) {
             $connection = $config->array("database.redis.{$connectionName}");
 
-            foreach (['url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
+            foreach (['base', 'url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
                 $this->assertArrayNotHasKey($member, $connection);
             }
 
@@ -479,12 +480,14 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->assertSame(1, $harness->flushRedisCalls);
     }
 
-    public function testSetupRejectsUrlConfiguredConnections(): void
+    #[TestWith(['url'])]
+    #[TestWith(['base.url'])]
+    public function testSetupRejectsUrlConfiguredConnections(string $setting): void
     {
         $this->setRedisEnvironmentValue('REDIS_HOST', '127.0.0.1');
         $this->setRedisEnvironmentValue('REDIS_DB', '7');
         $this->app->make('config')->set('database.redis.default.database', 2);
-        $this->app->make('config')->set('database.redis.cache.url', 'redis://127.0.0.1:6379/4');
+        $this->app->make('config')->set("database.redis.cache.{$setting}", 'redis://127.0.0.1:6379/4');
         $harness = $this->harness();
 
         $this->expectException(RuntimeException::class);

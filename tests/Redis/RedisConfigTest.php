@@ -643,6 +643,53 @@ class RedisConfigTest extends TestCase
         $this->assertSame('one%23', $connection['options']['prefix']);
     }
 
+    #[TestWith(['host', 'other'])]
+    #[TestWith(['port', 6381])]
+    #[TestWith(['scheme', 'tcp'])]
+    #[TestWith(['cluster', ['enabled' => true, 'seeds' => ['other:6380']]])]
+    #[TestWith(['sentinel', ['enabled' => true, 'nodes' => ['discovery:26379'], 'master_name' => 'other']])]
+    public function testInheritedUrlCannotMoveCredentialsToAnotherEndpoint(string $field, string|int|array $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('database.redis.jobs.url');
+        RedisConfig::parseConnection('jobs', ['jobs' => [
+            'base' => ['url' => 'rediss://user:secret@host:6380/0'],
+            $field => $value,
+        ]]);
+    }
+
+    public function testSentinelTuningKeepsTheInheritedDiscoveryTarget(): void
+    {
+        $connection = RedisConfig::parseConnection('jobs', ['jobs' => [
+            'base' => ['url' => 'rediss://host?sentinel[enabled]=true&sentinel[nodes][]=discovery:26379&sentinel[master_name]=jobs'],
+            'sentinel' => ['timeout' => 2.5, 'password' => 'local'],
+        ]]);
+
+        $this->assertSame(['discovery:26379'], $connection['sentinel']['nodes']);
+        $this->assertSame('jobs', $connection['sentinel']['master_name']);
+        $this->assertSame(2.5, $connection['sentinel']['timeout']);
+        $this->assertSame('local', $connection['sentinel']['password']);
+    }
+
+    public function testChildUrlReplacesAllInheritedUrlSettingsAndKeepsDiscreteDefaults(): void
+    {
+        $connection = RedisConfig::parseConnection('jobs', ['jobs' => [
+            'base' => [
+                'url' => 'rediss://user:secret@host:6380/0?options[prefix]=prod:',
+                'port' => 6379,
+            ],
+            'database' => 2,
+            'url' => 'redis://other/3',
+        ]]);
+
+        $this->assertSame('other', $connection['host']);
+        $this->assertSame('tcp', $connection['scheme']);
+        $this->assertSame('3', $connection['database']);
+        $this->assertSame(6379, $connection['port']);
+        $this->assertArrayNotHasKey('password', $connection);
+        $this->assertArrayNotHasKey('options', $connection);
+    }
+
     public function testUrlReplacesRecordMembersWithoutDroppingUnrelatedSettings(): void
     {
         $connection = RedisConfig::parseConnection('jobs', ['jobs' => [

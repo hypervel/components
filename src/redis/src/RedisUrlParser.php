@@ -28,15 +28,56 @@ use function trim;
  */
 class RedisUrlParser extends ConfigurationUrlParser
 {
+    public function __construct(private readonly string $name)
+    {
+    }
+
     public function parseConfiguration(#[SensitiveParameter] array|string $config): array
     {
-        if (is_string($config) || ! isset($config['url']) || $config['url'] === '') {
-            return parent::parseConfiguration($config);
+        if (is_string($config)) {
+            $config = ['url' => $config];
         }
 
-        $overrides = parent::parseConfiguration(['url' => $config['url']]);
+        $url = $config['url'] ?? '';
         unset($config['url']);
 
+        if (array_key_exists('base', $config)) {
+            $base = $config['base'];
+            unset($config['base']);
+            if (! is_array($base) || array_key_exists('base', $base)) {
+                throw new InvalidArgumentException("Redis connection [{$this->name}] requires a single base record.");
+            }
+
+            $inheritedUrl = $base['url'] ?? '';
+            unset($base['url']);
+            if ($url === '' && $inheritedUrl !== '') {
+                if (array_key_exists('host', $config)
+                    || array_key_exists('port', $config)
+                    || array_key_exists('scheme', $config)
+                    || isset($config['cluster']['enabled'])
+                    || isset($config['cluster']['seeds'])
+                    || isset($config['sentinel']['enabled'])
+                    || isset($config['sentinel']['nodes'])
+                    || isset($config['sentinel']['master_name'])) {
+                    throw new InvalidArgumentException("Set database.redis.{$this->name}.url or remove base before changing the inherited Redis endpoint.");
+                }
+
+                $base = $this->mergeSettings($base, parent::parseConfiguration(['url' => $inheritedUrl]));
+            }
+
+            $config = $this->mergeSettings($base, $config);
+        }
+
+        return $url === '' ? $config : $this->mergeSettings($config, parent::parseConfiguration(['url' => $url]));
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    private function mergeSettings(#[SensitiveParameter] array $config, #[SensitiveParameter] array $overrides): array
+    {
         // Replace whole lists such as Cluster seeds, never individual list positions.
         foreach (['options', 'pool', 'cluster', 'sentinel', 'context'] as $key) {
             if (! array_key_exists($key, $overrides)) {
@@ -46,7 +87,7 @@ class RedisUrlParser extends ConfigurationUrlParser
             $local = array_key_exists($key, $config) ? $config[$key] : [];
             $incoming = $overrides[$key];
             if (! is_array($local) || ! is_array($incoming)) {
-                throw new InvalidArgumentException("Redis {$key} must be an array in both the configuration and the URL.");
+                throw new InvalidArgumentException("Redis {$key} must be an array in the base, connection and URL.");
             }
 
             $overrides[$key] = array_replace($local, $incoming);

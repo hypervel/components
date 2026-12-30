@@ -193,7 +193,7 @@ class RedisConfig
             throw new InvalidArgumentException("The redis connection [{$name}] must be an array.");
         }
 
-        $connection = (new RedisUrlParser)->parseConfiguration($connection);
+        $connection = (new RedisUrlParser($name))->parseConfiguration($connection);
         if (array_key_exists('options', $connection) && ! is_array($connection['options'])) {
             throw new InvalidArgumentException(sprintf('The redis connection [%s] options must be an array.', $name));
         }

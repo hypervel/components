@@ -198,7 +198,7 @@ These URLs typically follow a standard schema convention:
 driver://username:password@host:port/database?options
 ```
 
-For convenience, Hypervel supports these URLs as an alternative to configuring your database with multiple configuration options. If the `url` (or corresponding `DB_URL` environment variable) configuration option is present, it will be used to extract the database connection and credential information.
+The connection's `url` overrides the individual settings it supplies, including credentials. The shipped direct connections read `DB_URL`. PostgreSQL poolers use `DB_POOLED_URL`.
 
 <a name="read-and-write-connections"></a>
 ### Read and Write Connections
@@ -430,7 +430,7 @@ If your `read` configuration contains a list of connection records, Hypervel cho
 
 Heartbeat and max lifetime recycling apply to Hypervel's worker pool whether the connection points directly at the database or through a proxy / pooler. They help long-running workers avoid stale sockets and rotate old idle connection generations before those connections are used by a request.
 
-Hypervel's default database configuration also includes a `pgsql-pooled` connection. This connection is intended for PostgreSQL transaction poolers such as PgBouncer and uses separate `DB_POOLED_*` environment variables. It also sets `migrations_connection` to `pgsql`, allowing your application to use the pooled connection at runtime while migration commands use the direct PostgreSQL connection.
+For PostgreSQL transaction poolers such as PgBouncer, select `pgsql-pooled`. Set `DB_POOLED_URL` or supply `DB_POOLED_HOST` or `DB_HOST`. The pooler port defaults to 6432. Set `DB_POOLED_PORT` to change it. The pooler ignores `DB_URL` and `DB_PORT`. Migrations use the direct `pgsql` connection through `migrations_connection`.
 
 You may use `migrations_connection` on any database connection to instruct migration commands to run against another configured connection. This is useful when a runtime connection points at a database pooler that does not support every operation required by migrations.
 

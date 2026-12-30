@@ -108,11 +108,14 @@ class HorizonConfigTest extends TestCase
         $this->assertSame('jobs:', $config->get('database.redis.horizon.options.prefix'));
     }
 
-    public function testDottedSourceUsesTheClusterModeFromItsUrl(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testDottedSourceUsesTheClusterModeFromItsUrl(bool $inherited): void
     {
+        $source = ['url' => 'redis://host:6379?cluster[enabled]=true&cluster[seeds][]=host:6379&options[prefix]=other:'];
         $config = new ConfigRepository([
             'database' => ['redis' => [
-                'jobs.primary' => ['url' => 'redis://host:6379?cluster[enabled]=true&cluster[seeds][]=host:6379'],
+                'jobs.primary' => $inherited ? ['base' => $source] : $source,
                 'jobs' => ['primary' => ['host' => 'other']],
             ]],
             'horizon' => ['prefix' => 'jobs:'],
@@ -125,6 +128,7 @@ class HorizonConfigTest extends TestCase
 
         $this->assertSame('{jobs:}', $config->string('horizon.prefix'));
         $this->assertSame('host', $config->string('database.redis.horizon.host'));
+        $this->assertSame('{jobs:}', $config->string('database.redis.horizon.options.prefix'));
     }
 
     #[TestWith(['', 'cannot be empty'])]

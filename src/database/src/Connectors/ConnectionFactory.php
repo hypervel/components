@@ -406,8 +406,9 @@ class ConnectionFactory
     {
         $hosts = Arr::wrap($config['host']);
 
-        if (empty($hosts)) {
-            throw new InvalidArgumentException('Database hosts array is empty.');
+        if ($hosts === []) {
+            $name = isset($config['name']) ? " [{$config['name']}]" : '';
+            throw new InvalidArgumentException("Database connection{$name} requires a host. Set its host or supply a URL with a host.");
         }
 
         return $hosts;
