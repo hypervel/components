@@ -100,9 +100,7 @@ class CacheWatcher extends Watcher
      */
     private function formatValue(mixed $event): mixed
     {
-        return (! $this->shouldHideValue($event))
-            ? $event->value
-            : Telescope::REDACTED_VALUE;
+        return $this->shouldHideValue($event) ? Telescope::REDACTED_VALUE : self::maskPayload($event->value);
     }
 
     /**

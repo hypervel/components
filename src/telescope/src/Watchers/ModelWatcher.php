@@ -77,7 +77,7 @@ class ModelWatcher extends Watcher
                     $changes[$key] = Telescope::REDACTED_VALUE;
                 }
             }
-            $changes = $this->hideParameters($changes);
+            $changes = self::hideParameters($changes);
         }
 
         Telescope::recordModelEvent(IncomingEntry::make(array_filter([

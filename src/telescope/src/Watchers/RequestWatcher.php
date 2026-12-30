@@ -9,16 +9,14 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\View\View;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response as HypervelResponse;
 use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
-use Hypervel\Telescope\FormatModel;
+use Hypervel\Telescope\ExtractProperties;
 use Hypervel\Telescope\IncomingEntry;
-use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -39,9 +37,9 @@ use function is_object;
 use function is_scalar;
 use function is_string;
 use function json_decode;
+use function json_encode;
 use function json_last_error;
 use function memory_get_peak_usage;
-use function method_exists;
 use function round;
 use function str_replace;
 use function str_starts_with;
@@ -80,7 +78,7 @@ class RequestWatcher extends Watcher
 
         Telescope::recordRequest(IncomingEntry::make([
             'ip_address' => $event->request->ip(),
-            'uri' => $this->hideQueryParameters(str_replace($event->request->root(), '', $event->request->fullUrl()) ?: '/'),
+            'uri' => self::hideQueryParameters(str_replace($event->request->root(), '', $event->request->fullUrl()) ?: '/'),
             'method' => $event->request->method(),
             'controller_action' => $event->request->route()?->getActionName(),
             // Closure middleware would otherwise be stored as an empty JSON object.
@@ -150,7 +148,7 @@ class RequestWatcher extends Watcher
             return $this->contentWithinLimits($payload) ? $payload : Telescope::PURGED_VALUE;
         }
 
-        return $this->hideParameters($payload, request: true);
+        return self::hideParameters($payload, request: true);
     }
 
     /**
@@ -167,11 +165,11 @@ class RequestWatcher extends Watcher
         $session = $request->session()->all();
 
         $url = $session['url']['intended'] ?? null;
-        if (is_string($url) && ($masked = $this->hideQueryParameters($url)) !== $url) {
+        if (is_string($url) && ($masked = self::hideQueryParameters($url)) !== $url) {
             $session = array_replace($session, ['url' => array_replace($session['url'], ['intended' => $masked])]);
         }
 
-        return $this->hideParameters($session);
+        return self::hideParameters($session);
     }
 
     /**
@@ -212,7 +210,7 @@ class RequestWatcher extends Watcher
     protected function response(Response $response): array|string
     {
         if ($response instanceof RedirectResponse) {
-            return 'Redirected to ' . $this->hideQueryParameters($response->getTargetUrl());
+            return 'Redirected to ' . self::hideQueryParameters($response->getTargetUrl());
         }
 
         if ($response->headers->hasCacheControlDirective('no-store')) {
@@ -240,7 +238,7 @@ class RequestWatcher extends Watcher
             $jsonError = json_last_error();
 
             if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
-                return $this->hideParameters($decoded);
+                return self::hideParameters($decoded);
             }
 
             if ($jsonError === JSON_ERROR_DEPTH) {
@@ -275,30 +273,18 @@ class RequestWatcher extends Watcher
     /** @return array<array-key, mixed>|string */
     protected function extractDataFromView(View $view): array|string
     {
-        $remainingBytes = (int) (($this->options['size_limit'] ?? 64) * 1024) - 2;
+        $remainingBytes = (int) (($this->options['size_limit'] ?? 64) * 1024);
         $data = [];
         foreach ($view->getData() as $key => $value) {
-            $remainingBytes -= strlen(Json::encode((string) $key, JSON_INVALID_UTF8_SUBSTITUTE)) + ($data === [] ? 1 : 2);
-            if ($remainingBytes < 0) {
-                return Telescope::PURGED_VALUE;
-            }
-
-            if ($value instanceof Model) {
-                $value = FormatModel::given($value);
-            } elseif (is_object($value)) {
-                $value = [
-                    'class' => get_class($value),
-                    'properties' => method_exists($value, 'formatForTelescope') ? $value->formatForTelescope() : $value,
-                ];
-            }
-
-            $data[$key] = JsonNormalizer::normalize($value, $remainingBytes);
+            $data[$key] = ExtractProperties::value($key, $value, $remainingBytes);
             if ($remainingBytes < 0) {
                 return Telescope::PURGED_VALUE;
             }
         }
 
-        return $this->hideParameters($data);
+        $encoded = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return $encoded !== false && $this->contentWithinLimits($encoded) ? $data : Telescope::PURGED_VALUE;
     }
 
     /**

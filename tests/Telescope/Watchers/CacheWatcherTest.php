@@ -49,6 +49,15 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame('laravel', $entry->content['value']);
     }
 
+    public function testCacheValueFieldsAreMaskedWithoutChangingTheCachedObject(): void
+    {
+        $repository = $this->app->make(Repository::class);
+        $repository->put('oauth', (object) ['access_token' => 'private'], 60);
+        $this->assertSame('private', $repository->get('oauth')->access_token);
+
+        $this->assertSame(['********', '********'], $this->loadTelescopeEntries()->pluck('content.value.access_token')->all());
+    }
+
     public function testCacheWatcherRegistersHitEntries(): void
     {
         $repository = $this->app->make(Repository::class);

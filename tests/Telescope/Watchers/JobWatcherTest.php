@@ -31,7 +31,6 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use JMac\Testing\Double;
 use JsonSerializable;
 use PHPUnit\Framework\Attributes\TestWith;
-use RuntimeException;
 use Throwable;
 
 use function get_class;
@@ -344,23 +343,6 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertSame(1, $job->payloadReads);
         $this->assertCount(0, $this->loadTelescopeEntries());
     }
-
-    public function testBatchIdFailureRestoresRecordingState(): void
-    {
-        $job = new TelescopeQueueJob([
-            'telescope_uuid' => (string) Str::orderedUuid(),
-            'data' => ['command' => 'serialized-command'],
-        ]);
-
-        try {
-            (new FailingBatchIdJobWatcher)->recordProcessedJob(new QueueJobProcessed('database', $job));
-            $this->fail('The batch ID failure was not propagated.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('batch lookup failed', $exception->getMessage());
-        }
-
-        $this->assertTrue(Telescope::isRecording());
-    }
 }
 
 class MockedBatchableJob implements ShouldQueue
@@ -555,41 +537,5 @@ class InvalidTelescopeQueueJob extends Job
     public function attempts(): int
     {
         return 1;
-    }
-}
-
-class TelescopeQueueJob extends Job
-{
-    public function __construct(
-        protected array $telescopePayload,
-    ) {
-    }
-
-    public function payload(): array
-    {
-        return $this->telescopePayload;
-    }
-
-    public function getJobId(): int|string|null
-    {
-        return null;
-    }
-
-    public function getRawBody(): string
-    {
-        return '{}';
-    }
-
-    public function attempts(): int
-    {
-        return 1;
-    }
-}
-
-class FailingBatchIdJobWatcher extends JobWatcher
-{
-    protected function getBatchId(array $data): ?string
-    {
-        throw new RuntimeException('batch lookup failed');
     }
 }

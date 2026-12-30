@@ -48,7 +48,7 @@ class NotificationWatcher extends Watcher
             'queued' => in_array(ShouldQueue::class, class_implements($event->notification)),
             'notifiable' => $this->formatNotifiable($event->notifiable),
             'channel' => $event->channel,
-            'response' => $event->response,
+            'response' => self::maskPayload($event->response),
         ])->tags($this->tags($event)));
     }
 

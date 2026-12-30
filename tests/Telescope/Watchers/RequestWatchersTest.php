@@ -27,6 +27,7 @@ use Hypervel\Tests\Telescope\FeatureTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
+use function array_fill;
 use function parse_str;
 use function parse_url;
 use function str_repeat;
@@ -522,6 +523,20 @@ class RequestWatchersTest extends FeatureTestCase
         ]));
 
         $this->get('/large-view')->assertSuccessful();
+
+        $this->assertSame(Telescope::PURGED_VALUE, $this->loadTelescopeEntries()->sole()->content['response']['data']);
+    }
+
+    #[WithConfig('telescope.watchers', [RequestWatcher::class => ['enabled' => true, 'size_limit' => 2]])]
+    public function testViewSizeLimitIncludesMasking(): void
+    {
+        View::addNamespace('tests', __DIR__ . '/../Fixtures/views');
+        Route::get('/masked-view', fn () => View::make('tests::fake-view', [
+            'items' => [],
+            'form' => array_fill(0, 100, ['password' => 'x']),
+        ]));
+
+        $this->get('/masked-view')->assertSuccessful();
 
         $this->assertSame(Telescope::PURGED_VALUE, $this->loadTelescopeEntries()->sole()->content['response']['data']);
     }

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Telescope\Watchers;
 
 use Closure;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Auth\User;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Telescope;
@@ -70,11 +71,27 @@ class EventWatcherTest extends FeatureTestCase
         $this->assertSame(['text'], $this->loadTelescopeEntries()->sole()->content['payload']);
     }
 
+    public function testStringEventFormatsModelsAndObjectsConsistentlyAcrossArgumentPositions(): void
+    {
+        $user = (new User)->forceFill(['id' => 42, 'email' => 'private@example.com']);
+        $object = new DummyObject;
+        Event::dispatch('user.updated', [$user, $object, 'user' => $user, 'object' => $object]);
+
+        $payload = $this->loadTelescopeEntries()->sole()->content['payload'];
+        $this->assertSame(User::class . ':42', $payload[0]);
+        $this->assertSame($payload[0], $payload['user']);
+        $this->assertSame(['Telescope', 'Laravel', 'PHP'], $payload[1]['properties']);
+        $this->assertSame($payload[1], $payload['object']);
+    }
+
     public function testEventCredentialsAreMaskedInStorage(): void
     {
-        Event::dispatch('account.updated', [['current_password' => 'private']]);
+        Telescope::hideFields(['credentials.pin']);
+        Event::dispatch('account.updated', [['current_password' => 'private'], (object) ['credentials' => ['pin' => '1234']]]);
 
-        $this->assertSame([['current_password' => '********']], $this->loadTelescopeEntries()->sole()->content['payload']);
+        $payload = $this->loadTelescopeEntries()->sole()->content['payload'];
+        $this->assertSame(['current_password' => '********'], $payload[0]);
+        $this->assertSame('********', $payload[1]['properties']['credentials']['pin']);
     }
 
     public function testEventWatcherWithObjectPropertyCallsFormatForTelescopeMethodIfItExists(): void

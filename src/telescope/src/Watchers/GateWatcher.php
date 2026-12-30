@@ -9,13 +9,13 @@ use Hypervel\Auth\Access\Response;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
 use function is_object;
+use function is_string;
 use function method_exists;
 
 class GateWatcher extends Watcher
@@ -104,16 +104,24 @@ class GateWatcher extends Watcher
      */
     private function formatArguments(array $arguments): array
     {
-        return Collection::make($arguments)->map(function ($argument) {
+        $formatted = [];
+        foreach ($arguments as $key => $argument) {
+            if (is_string($key) && self::isHiddenField($key)) {
+                $formatted[$key] = Telescope::REDACTED_VALUE;
+                continue;
+            }
+
             if (is_object($argument) && method_exists($argument, 'formatForTelescope')) {
-                return $argument->formatForTelescope();
+                $argument = $argument->formatForTelescope();
+            } elseif ($argument instanceof Model) {
+                $argument = FormatModel::given($argument);
             }
 
-            if ($argument instanceof Model) {
-                return FormatModel::given($argument);
-            }
+            $formatted[$key] = is_string($key)
+                ? self::hideParameters([$key => $argument])[$key]
+                : self::maskPayload($argument);
+        }
 
-            return $argument;
-        })->toArray();
+        return $formatted;
     }
 }

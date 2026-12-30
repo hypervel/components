@@ -14,6 +14,8 @@ use function method_exists;
 
 class ExtractProperties
 {
+    use MasksFields;
+
     /**
      * Extract the properties for the given object in array form.
      *
@@ -34,25 +36,31 @@ class ExtractProperties
             }
 
             $name = $property->getName();
-
-            if (array_key_exists($name, $properties)) {
-                $name = $property->class . '::$' . $name;
-            }
-
-            $value = $property->getValue($target);
-
-            $properties[$name] = match (true) {
-                $value instanceof Model => FormatModel::given($value),
-                is_object($value) => [
-                    'class' => $value::class,
-                    'properties' => method_exists($value, 'formatForTelescope')
-                        ? $value->formatForTelescope()
-                        : JsonNormalizer::normalize($value),
-                ],
-                default => JsonNormalizer::normalize($value),
-            };
+            $key = array_key_exists($name, $properties) ? $property->class . '::$' . $name : $name;
+            $properties[$key] = self::value($name, $property->getValue($target));
         }
 
         return $properties;
+    }
+
+    /** A positional argument has no name, so dotted paths start inside its value. */
+    public static function value(string|int|null $name, mixed $value, ?int &$remainingBytes = null): mixed
+    {
+        if ($name !== null && self::isHiddenField($name)) {
+            return Telescope::REDACTED_VALUE;
+        }
+
+        if ($value instanceof Model) {
+            return FormatModel::given($value);
+        }
+
+        $object = is_object($value);
+        $raw = $object && method_exists($value, 'formatForTelescope') ? $value->formatForTelescope() : $value;
+
+        $masked = $name === null
+            ? self::maskPayload($raw)
+            : self::hideParameters([$name => JsonNormalizer::normalize($raw, $remainingBytes)])[$name];
+
+        return $object ? ['class' => $value::class, 'properties' => $masked] : $masked;
     }
 }

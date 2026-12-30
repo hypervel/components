@@ -50,13 +50,13 @@ class ExceptionWatcher extends Watcher
             'file' => $exception->getFile(),
             'line' => $exception->getLine(),
             'message' => $exception->getMessage(),
-            'context' => $context === [] ? null : $this->hideParameters($context),
+            'context' => $context === [] ? null : self::hideParameters($context),
             'trace' => $trace,
             'line_preview' => ExceptionContext::get($exception),
         ];
 
         if ($event->extra) {
-            $content['extra'] = $this->hideParameters($event->extra);
+            $content['extra'] = self::hideParameters($event->extra);
         }
 
         Telescope::recordException(

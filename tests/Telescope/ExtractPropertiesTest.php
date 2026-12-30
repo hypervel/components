@@ -87,7 +87,9 @@ class ExtractPropertiesTest extends TestCase
 
         $this->assertSame([
             'value' => 'child',
+            'password' => Telescope::REDACTED_VALUE,
             PrivatePropertyParentTarget::class . '::$value' => 'parent',
+            PrivatePropertyParentTarget::class . '::$password' => Telescope::REDACTED_VALUE,
             'parentOnly' => 'parent only',
         ], $properties);
     }
@@ -129,12 +131,16 @@ class PrivatePropertyParentTarget
 {
     private string $value = 'parent';
 
+    private string $password = 'private';
+
     private string $parentOnly = 'parent only';
 }
 
 class PrivatePropertyChildTarget extends PrivatePropertyParentTarget
 {
     private string $value = 'child';
+
+    private string $password = 'private';
 }
 
 class ThrowingJsonSerializable implements JsonSerializable

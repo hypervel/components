@@ -9,13 +9,16 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Arr;
 use Hypervel\Telescope\IncomingEntry;
+use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use Psr\Log\LogLevel;
+use Stringable;
 use Throwable;
 
-use function is_object;
+use function array_key_exists;
+use function array_replace;
 use function is_scalar;
-use function method_exists;
+use function str_contains;
 use function strtr;
 
 class LogWatcher extends Watcher
@@ -52,39 +55,46 @@ class LogWatcher extends Watcher
             return;
         }
 
-        $context = $this->hideParameters(Arr::except($event->context, ['telescope']));
+        $context = Arr::except($event->context, ['telescope']);
+        $message = $event->message;
+        $interpolate = str_contains($message, '{');
+        $snapshots = [];
+        if ($interpolate) {
+            foreach ($context as $key => $value) {
+                if ($value instanceof Stringable && $key !== 'url' && ! self::isHiddenField($key)
+                    && str_contains($message, '{' . $key . '}')) {
+                    $snapshots[$key] = JsonNormalizer::normalize($value);
+                }
+            }
+        }
+
+        $masked = self::hideParameters($snapshots === [] ? $context : array_replace($context, $snapshots));
+        if ($interpolate) {
+            $replace = [];
+            foreach ($masked as $key => $value) {
+                // An object's text could reintroduce a field masked in its snapshot.
+                if (array_key_exists($key, $snapshots) && $value === $snapshots[$key] && $value !== Telescope::PURGED_VALUE) {
+                    $replace['{' . $key . '}'] = $context[$key];
+                } elseif (is_scalar($value)) {
+                    $replace['{' . $key . '}'] = $value;
+                }
+            }
+            $message = strtr($message, $replace);
+        }
 
         $content = [
             'level' => $event->level,
-            'message' => $this->interpolate($event->message, $context),
-            'context' => $context,
+            'message' => $message,
+            'context' => $masked,
         ];
 
         if ($event->extra) {
-            $content['extra'] = $this->hideParameters($event->extra);
+            $content['extra'] = self::hideParameters($event->extra);
         }
 
         Telescope::recordLog(
             IncomingEntry::make($content)->tags($this->tags($event))
         );
-    }
-
-    /**
-     * Interpolate the given message with the given context values.
-     *
-     * @param array<array-key, mixed> $context
-     */
-    private function interpolate(string $message, array $context): string
-    {
-        $replace = [];
-
-        foreach ($context as $key => $val) {
-            if (is_scalar($val) || (is_object($val) && method_exists($val, '__toString'))) {
-                $replace['{' . $key . '}'] = $val;
-            }
-        }
-
-        return strtr($message, $replace);
     }
 
     /**

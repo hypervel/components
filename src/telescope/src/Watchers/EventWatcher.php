@@ -14,7 +14,6 @@ use Hypervel\Support\Str;
 use Hypervel\Telescope\ExtractProperties;
 use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingEntry;
-use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use ReflectionFunction;
 
@@ -62,7 +61,7 @@ class EventWatcher extends Watcher
 
         Telescope::recordEvent(IncomingEntry::make([
             'name' => $event,
-            'payload' => $formattedPayload === [] ? null : $this->hideParameters($formattedPayload),
+            'payload' => $formattedPayload === [] ? null : $formattedPayload,
             'listeners' => $this->formatListeners($event),
             'broadcast' => class_exists($event)
                 ? in_array(ShouldBroadcast::class, class_implements($event), true)
@@ -82,13 +81,12 @@ class EventWatcher extends Watcher
             return ExtractProperties::from($payload[0]);
         }
 
-        // Native encoding captures event object state instead of its published representation.
-        return Collection::make($payload)->map(function ($value) {
-            return is_object($value) ? [
-                'class' => get_class($value),
-                'properties' => JsonNormalizer::normalize($value),
-            ] : $value;
-        })->all();
+        $data = [];
+        foreach ($payload as $key => $value) {
+            $data[$key] = ExtractProperties::value(is_string($key) ? $key : null, $value);
+        }
+
+        return $data;
     }
 
     /**

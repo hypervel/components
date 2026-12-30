@@ -126,7 +126,7 @@ class ClientRequestWatcher extends Watcher
         $request = $stats?->getRequest() ?? $request;
         $content = [
             'method' => $request->getMethod(),
-            'uri' => $this->hideQueryParameters((string) $request->getUri()),
+            'uri' => self::hideQueryParameters((string) $request->getUri()),
             'headers' => $this->headers($request->getHeaders()),
             'payload' => $this->buildPayload($request, $options),
         ];
@@ -208,7 +208,7 @@ class ClientRequestWatcher extends Watcher
         foreach ($data as $part) {
             $name = $part['name'];
             $value = $part['contents'];
-            if ($this->isHiddenField((string) $name)) {
+            if (self::isHiddenInput((string) $name)) {
                 $value = Telescope::REDACTED_VALUE;
             } elseif ($value instanceof UploadedFile || $value instanceof StreamInterface || (is_string($value) && ! mb_check_encoding($value, 'UTF-8'))) {
                 $size = is_string($value) ? strlen($value) : $value->getSize();
@@ -256,7 +256,7 @@ class ClientRequestWatcher extends Watcher
      */
     protected function formatStructuredPayload(array $payload, int $sizeLimit, bool $request = false): array|string
     {
-        $masked = $this->hideParameters($payload, $request);
+        $masked = self::hideParameters($payload, $request);
 
         // One container of the storage limit is reserved for the entry-content root.
         $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
@@ -386,7 +386,7 @@ class ClientRequestWatcher extends Watcher
         try {
             $statusCode = $response->getStatusCode();
             if ($statusCode >= 300 && $statusCode < 400) {
-                return 'Redirected to ' . $this->hideQueryParameters($response->getHeaderLine('Location'));
+                return 'Redirected to ' . self::hideQueryParameters($response->getHeaderLine('Location'));
             }
 
             $sizeLimit = ($this->options['response_size_limit'] ?? 64) * 1024;

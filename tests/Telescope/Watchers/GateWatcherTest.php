@@ -12,6 +12,7 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Auth\Access\AuthorizesRequests;
 use Hypervel\Support\Facades\Gate;
 use Hypervel\Telescope\EntryType;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\Watchers\GateWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
@@ -74,6 +75,17 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame('potato', $entry->content['ability']);
         $this->assertSame('allowed', $entry->content['result']);
         $this->assertEmpty($entry->content['arguments']);
+    }
+
+    public function testEachGateArgumentIsMaskedAtItsOwnRoot(): void
+    {
+        Telescope::hideFields(['credentials.pin']);
+        Gate::define('verify', static fn (User $user, array $profile, string $token): bool => true);
+        Gate::forUser(new User('allow'))->check('verify', [['credentials' => ['pin' => '1234']], 'token' => 'private']);
+
+        $arguments = $this->loadTelescopeEntries()->sole()->content['arguments'];
+        $this->assertSame('********', $arguments[0]['credentials']['pin']);
+        $this->assertSame('********', $arguments['token']);
     }
 
     public function testGateWatcherRegistersDeniedEntries(): void
