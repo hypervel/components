@@ -934,6 +934,10 @@ public function broadcastWith(): array
 <a name="broadcast-queue"></a>
 ### Broadcast Queue
 
+Implement `Hypervel\Contracts\Queue\ShouldBeEncrypted` on the event to [encrypt the queued job](/docs/{{version}}/queues#encrypted-jobs). Subscribers still receive the broadcast payload. Use `broadcastWith()` to choose what they see.
+
+Queued broadcasts honor `retryUntil()` or `#[RetryFor]` for the retry deadline. Use `#[FailOnTimeout]` to fail on timeout and `#[CountCrashesAsExceptions]` to count worker crashes against the exception limit. These attributes live in `Hypervel\Queue\Attributes`.
+
 By default, each broadcast event is placed on the default queue for the default queue connection specified in your `queue.php` configuration file. You may customize the queue connection and name used by the broadcaster by using the `Connection` and `Queue` attributes on your event class:
 
 ```php

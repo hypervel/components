@@ -652,7 +652,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     }
 
     /**
-     * @internal also used by Telescope before the job is serialized
+     * @internal shared with Horizon and Telescope to keep job data out of metadata
      */
     public static function jobShouldBeEncrypted(object $job): bool
     {

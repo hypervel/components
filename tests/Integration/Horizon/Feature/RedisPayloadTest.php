@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Hypervel\Broadcasting\BroadcastEvent;
+use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Mail\Mailable;
+use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Events\CallQueuedListener;
 use Hypervel\Horizon\Contracts\Silenced;
@@ -250,6 +252,30 @@ class RedisPayloadTest extends IntegrationTestCase
         $JobPayload->prepare($job);
 
         $this->assertEquals(['mytag', FakeModel::class . ':42'], $JobPayload->decoded['tags']);
+    }
+
+    public function testEncryptedJobsKeepEnvelopeTagsWithoutInspectingTheCommand(): void
+    {
+        config(['horizon.silenced_tags' => ['import', FakeModel::class . ':42']]);
+        $event = new class(42) extends FakeEventWithModel implements ShouldBroadcast, ShouldBeEncrypted {
+            public function broadcastOn(): string
+            {
+                return 'updates';
+            }
+        };
+        $payload = (new JobPayload('{"id":"1"}'))->prepare(new BroadcastEvent($event));
+        $this->assertSame([], $payload->tags());
+        $this->assertFalse($payload->isSilenced());
+
+        $job = new class implements ShouldBeEncrypted {
+            public function tags(): never
+            {
+                throw new RuntimeException('Encrypted tag callback ran.');
+            }
+        };
+        $payload = (new JobPayload('{"id":"2","tags":["import"]}'))->prepareForQueueing($job);
+        $this->assertSame(['import'], $payload->tags());
+        $this->assertTrue($payload->isSilenced());
     }
 
     public function testJobsCanHaveTagsMethodToOverrideAutoTagging(): void

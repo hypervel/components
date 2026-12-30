@@ -11,6 +11,7 @@ use Hypervel\Horizon\Contracts\Silenced;
 use Hypervel\Mail\SendQueuedMailable;
 use Hypervel\Notifications\SendQueuedNotifications;
 use Hypervel\Queue\InvalidPayloadException;
+use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
 use JsonException;
 
@@ -21,6 +22,7 @@ use function count;
 use function in_array;
 use function is_a;
 use function is_array;
+use function is_object;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -188,10 +190,11 @@ class JobPayload implements ArrayAccess
      */
     protected function determineTags(mixed $job): array
     {
-        $tags = array_merge(
-            $this->decoded['tags'] ?? [],
-            ! $job || is_string($job) ? [] : Tags::for($job)
-        );
+        $tags = $this->decoded['tags'] ?? [];
+
+        if (is_object($job) && ! Queue::jobShouldBeEncrypted($job)) {
+            $tags = array_merge($tags, Tags::for($job));
+        }
 
         if (($tenancy = Horizon::tenancyIntegration()) !== null) {
             return $tenancy->appendTag($tags, $this->decoded);

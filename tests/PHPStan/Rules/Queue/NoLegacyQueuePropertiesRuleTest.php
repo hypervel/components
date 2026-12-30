@@ -44,7 +44,9 @@ class NoLegacyQueuePropertiesRuleTest extends RuleTestCase
             ['Queue property ' . $data . 'InvoiceMail::$tries should be replaced by attribute #[Tries(3)].' . $tip, 155],
             ['Queue property ' . $data . 'InvoicePaid::$timeout should be replaced by attribute #[Timeout(60)].' . $tip, 167],
             ['Queue property ' . $data . 'OrderShipped::$queue should be replaced by attribute #[Queue(\'broadcasts\')].' . $tip, 177],
-            ['Queue property ' . $data . 'SendDigest::$tries should be replaced by attribute #[Tries(4)].' . $tip, 205],
+            ['Queue property ' . $data . 'OrderShipped::$failOnTimeout should be replaced by attribute #[FailOnTimeout].' . $tip, 179],
+            ['Queue property ' . $data . 'OrderShipped::$countCrashesAsExceptions should be replaced by attribute #[CountCrashesAsExceptions].' . $tip, 181],
+            ['Queue property ' . $data . 'SendDigest::$tries should be replaced by attribute #[Tries(4)].' . $tip, 209],
         ]);
     }
 
