@@ -59,6 +59,11 @@ class HttpTelemetryAttributes
             'api_key',
             'apikey',
             'awsaccesskeyid',
+            'code',
+            'code_verifier',
+            'x-amz-security-token',
+            'id_token',
+            'refresh_token',
             'password',
             'passwd',
             'secret',
@@ -72,6 +77,9 @@ class HttpTelemetryAttributes
         $this->sensitiveHeaders = $this->set(array_merge([
             'authorization',
             'proxy-authorization',
+            'dpop',
+            'x-csrf-token',
+            'x-xsrf-token',
             'php-auth-pw',
             'cookie',
             'set-cookie',
@@ -174,6 +182,10 @@ class HttpTelemetryAttributes
             $uri = str_contains($userInfo, ':')
                 ? $uri->withUserInfo('REDACTED', 'REDACTED')
                 : $uri->withUserInfo('REDACTED');
+        }
+
+        if (str_contains($uri->getFragment(), '=')) {
+            $uri = $uri->withFragment($this->query($uri->getFragment()) ?? '');
         }
 
         return (string) $uri->withQuery($this->query($uri->getQuery()) ?? '');

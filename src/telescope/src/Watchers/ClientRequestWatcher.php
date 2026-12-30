@@ -26,20 +26,22 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
 use UnitEnum;
 
-use function array_combine;
-use function array_keys;
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function floor;
 use function Hypervel\Support\enum_value;
-use function implode;
 use function in_array;
 use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function json_last_error;
+use function mb_check_encoding;
+use function mb_strcut;
 use function parse_str;
 use function str_contains;
+use function str_starts_with;
 use function strlen;
 use function strspn;
 use function strtolower;
@@ -201,34 +203,34 @@ class ClientRequestWatcher extends Watcher
      */
     protected function formatMultipartData(array $data): array
     {
-        return collect($data)->mapWithKeys(function (array $part) {
-            if ($part['contents'] instanceof UploadedFile) {
+        $payload = [];
+        $repeated = [];
+        foreach ($data as $part) {
+            $name = $part['name'];
+            $value = $part['contents'];
+            if ($this->isHiddenField((string) $name)) {
+                $value = Telescope::REDACTED_VALUE;
+            } elseif ($value instanceof UploadedFile || $value instanceof StreamInterface || (is_string($value) && ! mb_check_encoding($value, 'UTF-8'))) {
+                $size = is_string($value) ? strlen($value) : $value->getSize();
                 $value = [
-                    'name' => $part['filename'] ?? $part['contents']->getClientOriginalName(),
-                    'size' => ($part['contents']->getSize() / 1000) . 'KB',
-                    'headers' => $part['headers'] ?? [],
-                ];
-            } elseif ($part['contents'] instanceof StreamInterface) {
-                // The HTTP client wraps attached resources in streams so retries can resend them.
-                $size = $part['contents']->getSize();
-
-                $value = [
-                    'name' => $part['filename'] ?? null,
+                    'name' => $part['filename'] ?? ($value instanceof UploadedFile ? $value->getClientOriginalName() : null),
                     'size' => $size !== null ? ($size / 1000) . 'KB' : null,
-                    'headers' => $part['headers'] ?? [],
+                    'headers' => $this->headers($part['headers'] ?? []),
                 ];
-            } elseif (json_encode($part['contents']) === false) {
-                $value = [
-                    'name' => $part['filename'] ?? null,
-                    'size' => (strlen($part['contents']) / 1000) . 'KB',
-                    'headers' => $part['headers'] ?? [],
-                ];
-            } else {
-                $value = $part['contents'];
             }
 
-            return [$part['name'] => $value];
-        })->toArray();
+            if (! array_key_exists($name, $payload)) {
+                $payload[$name] = $value;
+            } else {
+                if (! isset($repeated[$name])) {
+                    $payload[$name] = [$payload[$name]];
+                    $repeated[$name] = true;
+                }
+                $payload[$name][] = $value;
+            }
+        }
+
+        return $payload;
     }
 
     /**
@@ -241,8 +243,8 @@ class ClientRequestWatcher extends Watcher
     {
         return $this->formatStructuredPayload(
             $payload,
-            Telescope::$hiddenRequestParameters,
             ($this->options['request_size_limit'] ?? self::DEFAULT_REQUEST_SIZE_LIMIT) * 1024,
+            request: true,
         );
     }
 
@@ -250,12 +252,11 @@ class ClientRequestWatcher extends Watcher
      * Format a structured payload for entry storage.
      *
      * @param array<array-key, mixed> $payload
-     * @param array<int, string> $hidden
      * @return array<array-key, mixed>|string
      */
-    protected function formatStructuredPayload(array $payload, array $hidden, int $sizeLimit): array|string
+    protected function formatStructuredPayload(array $payload, int $sizeLimit, bool $request = false): array|string
     {
-        $masked = $this->hideParameters($payload, $hidden);
+        $masked = $this->hideParameters($payload, $request);
 
         // One container of the storage limit is reserved for the entry-content root.
         $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
@@ -281,6 +282,11 @@ class ClientRequestWatcher extends Watcher
      */
     protected function getRequestPayload(RequestInterface $request): array|string
     {
+        $contentType = strtolower($request->getHeaderLine('content-type'));
+        if (str_starts_with($contentType, 'multipart/')) {
+            return Telescope::PURGED_VALUE;
+        }
+
         $stream = $request->getBody();
         $truncate = $this->options['truncate_oversized'] ?? false;
 
@@ -296,7 +302,10 @@ class ClientRequestWatcher extends Watcher
             }
 
             $content = $stream->getContents();
-            $contentType = strtolower($request->getHeaderLine('content-type'));
+            if (! $truncate && strlen($content) >= $sizeLimit) {
+                return Telescope::PURGED_VALUE;
+            }
+
             $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
             $decoded = json_decode($content, true, $maximumContainers + 1);
             $jsonError = json_last_error();
@@ -304,8 +313,8 @@ class ClientRequestWatcher extends Watcher
             if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
                 return $this->formatStructuredPayload(
                     $decoded,
-                    Telescope::$hiddenRequestParameters,
                     $sizeLimit,
+                    request: true,
                 );
             }
 
@@ -314,8 +323,8 @@ class ClientRequestWatcher extends Watcher
 
                 return $this->formatStructuredPayload(
                     $form,
-                    Telescope::$hiddenRequestParameters,
                     $sizeLimit,
+                    request: true,
                 );
             }
 
@@ -330,13 +339,9 @@ class ClientRequestWatcher extends Watcher
                 return Telescope::PURGED_VALUE;
             }
 
-            if (strlen($content) >= $sizeLimit) {
-                return $truncate
-                    ? substr($content, 0, $sizeLimit) . ' (truncated...)'
-                    : Telescope::PURGED_VALUE;
-            }
-
-            return $content;
+            return strlen($content) >= $sizeLimit
+                ? mb_strcut($content, 0, $sizeLimit, 'UTF-8') . ' (truncated...)'
+                : $content;
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -372,9 +377,7 @@ class ClientRequestWatcher extends Watcher
     protected function getResponsePayload(ResponseInterface $response): array|string
     {
         $stream = $response->getBody();
-        if ($stream->isSeekable()) {
-            $stream->rewind();
-        } else {
+        if (! $stream->isSeekable()) {
             return 'Streamed Response';
         }
 
@@ -387,7 +390,18 @@ class ClientRequestWatcher extends Watcher
             }
 
             $sizeLimit = ($this->options['response_size_limit'] ?? 64) * 1024;
+            $contentType = strtolower($response->getHeaderLine('content-type'));
+            $size = $truncate ? null : $stream->getSize();
+            if ($size !== null && $size >= $sizeLimit) {
+                return str_starts_with($contentType, 'text/html') ? 'HTML Response' : Telescope::PURGED_VALUE;
+            }
+
+            $stream->rewind();
             $content = $stream->getContents();
+            if (! $truncate && $size === null && strlen($content) >= $sizeLimit) {
+                return str_starts_with($contentType, 'text/html') ? 'HTML Response' : Telescope::PURGED_VALUE;
+            }
+
             $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
             $decoded = json_decode($content, true, $maximumContainers + 1);
             $jsonError = json_last_error();
@@ -395,7 +409,6 @@ class ClientRequestWatcher extends Watcher
             if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
                 return $this->formatStructuredPayload(
                     $decoded,
-                    Telescope::$hiddenResponseParameters,
                     $sizeLimit,
                 );
             }
@@ -404,19 +417,13 @@ class ClientRequestWatcher extends Watcher
                 return Telescope::PURGED_VALUE;
             }
 
-            $contentType = strtolower($response->getHeaderLine('content-type'));
-
             // Scalar JSON such as 0, false or null is shown as sent instead of being labeled empty or HTML.
             if (Str::startsWith($contentType, 'text/plain')
                 || ($jsonError === JSON_ERROR_NONE && Str::contains($contentType, ['/json', '+json']))
             ) {
-                if (strlen($content) >= $sizeLimit) {
-                    return $truncate
-                        ? substr($content, 0, $sizeLimit) . ' (truncated...)'
-                        : Telescope::PURGED_VALUE;
-                }
-
-                return $content;
+                return strlen($content) >= $sizeLimit
+                    ? mb_strcut($content, 0, $sizeLimit, 'UTF-8') . ' (truncated...)'
+                    : $content;
             }
 
             if ($content === '') {
@@ -435,38 +442,6 @@ class ClientRequestWatcher extends Watcher
         }
 
         return 'HTML Response';
-    }
-
-    /**
-     * Format the given headers.
-     *
-     * @param array<array-key, array<int, string>> $headers
-     * @return array<array-key, string>
-     */
-    protected function headers(array $headers): array
-    {
-        $headerNames = array_map(
-            fn (string $headerName) => strtolower($headerName),
-            array_keys($headers)
-        );
-
-        $headerValues = array_map(
-            fn (array $header) => implode(', ', $header),
-            $headers
-        );
-
-        $headers = array_combine($headerNames, $headerValues);
-
-        foreach (['location', 'referer'] as $header) {
-            if (isset($headers[$header])) {
-                $headers[$header] = $this->hideQueryParameters($headers[$header]);
-            }
-        }
-
-        return $this->hideParameters(
-            $headers,
-            Telescope::$hiddenRequestHeaders
-        );
     }
 
     /**

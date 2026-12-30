@@ -41,6 +41,12 @@ class DevTools
         'secret',
         'client_secret',
         'api_key',
+        'apikey',
+        'secret_key',
+        'secretkey',
+        'code_verifier',
+        'id_token',
+        'recovery_code',
     ];
 
     /**
@@ -53,6 +59,7 @@ class DevTools
         'set-cookie',
         'authorization',
         'proxy-authorization',
+        'dpop',
         'x-xsrf-token',
         'x-csrf-token',
     ];

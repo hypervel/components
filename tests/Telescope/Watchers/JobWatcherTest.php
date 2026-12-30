@@ -185,6 +185,7 @@ class JobWatcherTest extends FeatureTestCase
         ['command' => 'backup:run', 'commandName' => 'backup:run', 'batchId' => ['external' => 42]],
     ], 'caller metadata names')]
     #[TestWith(['', ['']], 'default string data')]
+    #[TestWith([['credentials' => ['token' => 'private']], ['credentials' => ['token' => '********']]], 'nested credentials')]
     #[TestWith([new PushedJobData, ['command' => 'backup:run']], 'JSON serializable data')]
     public function testStringJobsPreserveCallerDataWithoutInterpretingItAsMetadata(mixed $data, array $expectedData): void
     {
@@ -232,6 +233,7 @@ class JobWatcherTest extends FeatureTestCase
 
     public function testJobRegistersProcessingEntryWithBatchFamilyHash(): void
     {
+        Telescope::hideFields(['batchId']);
         $batch = Double::for(Batch::class)->strict();
         $batch->expects('loadMissingJobCounts')->returns($batch);
         $batch->expects('toArray')->returns(['foo' => 'bar']);
@@ -248,6 +250,7 @@ class JobWatcherTest extends FeatureTestCase
 
         $this->assertSame(EntryType::JOB, $entry->type);
         $this->assertSame('batch-id', $entry->family_hash);
+        $this->assertSame('********', $entry->content['data']['batchId']);
         $this->assertSame('processed', $entry->content['status']);
         $this->assertSame('sync', $entry->content['connection']);
         $this->assertSame('default', $entry->content['queue']);
@@ -265,7 +268,7 @@ class JobWatcherTest extends FeatureTestCase
 
         $this->assertIsArray($entry->content['context']);
         $this->assertSame(['trace_id' => 'abc-123'], $entry->content['context']['data']);
-        $this->assertSame(['api_key' => 'secret'], $entry->content['context']['hidden']);
+        $this->assertSame(['api_key' => Telescope::REDACTED_VALUE], $entry->content['context']['hidden']);
     }
 
     public function testJobProcessedUpdateOverwritesDispatchTimeContext(): void
@@ -310,7 +313,7 @@ class JobWatcherTest extends FeatureTestCase
 
         $this->assertIsArray($entry->content['context']);
         $this->assertSame([], $entry->content['context']['data']);
-        $this->assertSame(['secret_key' => 'secret_value'], $entry->content['context']['hidden']);
+        $this->assertSame(['secret_key' => Telescope::REDACTED_VALUE], $entry->content['context']['hidden']);
     }
 
     public function testJobPreservesFalsyFields(): void

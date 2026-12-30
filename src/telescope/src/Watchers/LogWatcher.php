@@ -52,7 +52,7 @@ class LogWatcher extends Watcher
             return;
         }
 
-        $context = Arr::except($event->context, ['telescope']);
+        $context = $this->hideParameters(Arr::except($event->context, ['telescope']));
 
         $content = [
             'level' => $event->level,
@@ -61,7 +61,7 @@ class LogWatcher extends Watcher
         ];
 
         if ($event->extra) {
-            $content['extra'] = $event->extra;
+            $content['extra'] = $this->hideParameters($event->extra);
         }
 
         Telescope::recordLog(

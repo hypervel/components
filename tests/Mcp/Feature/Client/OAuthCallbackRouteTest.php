@@ -64,7 +64,7 @@ class OAuthCallbackRouteTest extends TestCase
 
         return [$key => [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',

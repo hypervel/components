@@ -64,7 +64,6 @@ try {
     $session = (new ReflectionMethod($requestWatcher, 'sessionVariables'))->getClosure($requestWatcher);
     $hide = (new ReflectionMethod($requestWatcher, 'hideParameters'))->getClosure($requestWatcher);
     $values = $request->headers->all();
-    $hidden = Telescope::$hiddenRequestParameters;
 
     $scenarios = [];
     foreach ([
@@ -75,9 +74,9 @@ try {
         'method' => static fn () => $method($event),
         'headers' => static fn () => $headers($values),
         'session' => static fn () => $session($request),
-        'empty' => static fn () => $hide([], $hidden),
-        'plain' => static fn () => $hide(['q' => 'book'], $hidden),
-        'nested' => static fn () => $hide(['profile' => ['name' => 'Taylor']], ['profile.name']),
+        'empty' => static fn () => $hide([]),
+        'plain' => static fn () => $hide(['q' => 'book']),
+        'nested' => static fn () => $hide(['profile' => ['password' => 'secret']]),
     ] as $name => $operation) {
         $scenarios[$name] = static function (int $operations) use ($operation): void {
             for ($index = 0; $index < $operations; ++$index) {

@@ -240,13 +240,16 @@ class LogWatcherTest extends FeatureTestCase
     public function testLogWatcherStoresExtraWhenContextFacadeUsed(): void
     {
         ContextRepository::getInstance()->add('trace_id', 'abc-123');
+        ContextRepository::getInstance()->add('token', 'sensitive');
 
         $logger = $this->app->make(LoggerInterface::class);
-        $logger->error('test message');
+        $logger->error('Rejected {password}', ['password' => 'sensitive']);
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertArrayHasKey('extra', $entry->content);
+        $this->assertSame('Rejected ********', $entry->content['message']);
+        $this->assertSame('********', $entry->content['context']['password']);
+        $this->assertSame('********', $entry->content['extra']['token']);
         $this->assertSame('abc-123', $entry->content['extra']['trace_id']);
     }
 

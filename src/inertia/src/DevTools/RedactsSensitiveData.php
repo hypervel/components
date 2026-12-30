@@ -19,6 +19,7 @@ use function is_object;
 use function is_resource;
 use function is_string;
 use function json_encode;
+use function preg_replace;
 use function preg_split;
 use function rawurlencode;
 use function str_contains;
@@ -34,7 +35,7 @@ trait RedactsSensitiveData
     /**
      * The headers whose value is a URL, so their sensitive query parameters are redacted.
      */
-    protected const array URL_HEADERS = ['location', 'referer', 'x-inertia-location'];
+    protected const array URL_HEADERS = ['location', 'referer', 'x-inertia-location', 'x-inertia-redirect'];
 
     /**
      * Redact the values of the given keys throughout the data.
@@ -120,7 +121,7 @@ trait RedactsSensitiveData
     protected function redactHeaders(array $headers): array
     {
         $sensitive = $this->normalizeSensitiveKeys(config()->array('inertia.devtools.redact.headers', DevTools::DEFAULT_REDACT_HEADERS));
-        $keys = config()->array('inertia.devtools.redact.keys', DevTools::DEFAULT_REDACT_KEYS);
+        $keys = $this->normalizeSensitiveKeys(config()->array('inertia.devtools.redact.keys', DevTools::DEFAULT_REDACT_KEYS));
 
         return collect($headers)
             ->map(function (mixed $value, int|string $name) use ($sensitive, $keys): string {
@@ -167,16 +168,20 @@ trait RedactsSensitiveData
      */
     protected function redactUrls(array $data, array $keys): array
     {
-        $lowered = $this->normalizeSensitiveKeys($keys);
+        return $this->redactNestedUrls($data, $this->normalizeSensitiveKeys($keys));
+    }
 
-        if ($lowered === []) {
-            return $data;
-        }
-
+    /**
+     * @param array<array-key, mixed> $data
+     * @param array<int, string> $lowered
+     * @return array<array-key, mixed>
+     */
+    private function redactNestedUrls(array $data, array $lowered): array
+    {
         return collect($data)
             ->map(function (mixed $value, int|string $key) use ($lowered): mixed {
                 if (is_array($value)) {
-                    return $this->redactUrls($value, $lowered);
+                    return $this->redactNestedUrls($value, $lowered);
                 }
 
                 if (is_string($value) && is_string($key) && in_array(strtolower($key), ['url', 'redirectlocation'], true)) {
@@ -195,29 +200,39 @@ trait RedactsSensitiveData
      * query is not parsed and rebuilt, so every other byte of the URL is kept as recorded,
      * and relative or malformed URLs are redacted the same way.
      *
-     * @param array<array-key, mixed> $keys
+     * @param array<int, string> $keys
      */
     protected function redactUrl(string $url, array $keys): string
     {
-        $lowered = $this->normalizeSensitiveKeys($keys);
-        $urlParts = explode('#', $url, 2);
-
-        if ($lowered === [] || ! str_contains($urlParts[0], '?')) {
-            return $url;
+        if (str_contains($url, '@')) {
+            $url = preg_replace('~^((?:[a-z][a-z0-9+.-]*:)?//)[^/?#]*@~i', '$1' . self::REDACTED . '@', $url) ?? self::REDACTED;
         }
 
-        [$location, $query] = explode('?', $urlParts[0], 2);
+        $parts = explode('#', $url, 2);
+        if (isset($parts[1]) && str_contains($parts[1], '=')) {
+            $parts[1] = $this->redactParameters($parts[1], $keys);
+        }
+        if (str_contains($parts[0], '?')) {
+            [$location, $query] = explode('?', $parts[0], 2);
+            $parts[0] = $location . '?' . $this->redactParameters($query, $keys);
+        }
 
+        return implode('#', $parts);
+    }
+
+    /** @param array<int, string> $lowered */
+    private function redactParameters(string $query, array $lowered): string
+    {
         $parameters = array_map(function (string $parameter) use ($lowered): string {
             $parameterParts = explode('=', $parameter, 2);
             $segments = preg_split('/[\[\]]+/', strtolower(urldecode($parameterParts[0])), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-            return isset($parameterParts[1]) && array_intersect($segments, $lowered) !== []
+            return isset($parameterParts[1]) && (($segments[0] ?? null) === 'code' || array_intersect($segments, $lowered) !== [])
                 ? $parameterParts[0] . '=' . rawurlencode(self::REDACTED)
                 : $parameter;
         }, explode('&', $query));
 
-        return $location . '?' . implode('&', $parameters) . (isset($urlParts[1]) ? '#' . $urlParts[1] : '');
+        return implode('&', $parameters);
     }
 
     /**

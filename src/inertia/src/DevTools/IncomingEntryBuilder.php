@@ -285,19 +285,17 @@ class IncomingEntryBuilder
 
         $redactKeys = $this->redactKeys();
 
-        if ($request->isJson()) {
-            $body = (array) $request->json()->all();
-
-            return $body === [] ? ['status' => 'empty'] : $this->captureBodyValue($this->redact($body, $redactKeys));
+        $json = $request->isJson();
+        $input = $json ? $request->json()->all() : $request->all();
+        if ($input === []) {
+            return $json ? ['status' => 'empty'] : $this->captureBodyString($request->getContent() ?: null);
         }
 
-        $input = $request->all();
-
-        if ($input !== []) {
-            return $this->captureBodyValue($this->redact($this->summarizeUploads($input), $redactKeys));
+        if (array_key_exists('code', $input)) {
+            $input['code'] = self::REDACTED;
         }
 
-        return $this->captureBodyString($request->getContent() ?: null);
+        return $this->captureBodyValue($this->redact($json ? $input : $this->summarizeUploads($input), $redactKeys));
     }
 
     /**
@@ -367,6 +365,10 @@ class IncomingEntryBuilder
      */
     protected function captureRawResponseBody(SymfonyResponse $response): array
     {
+        if ($response->headers->hasCacheControlDirective('no-store')) {
+            return ['status' => 'omitted', 'reason' => 'no-store'];
+        }
+
         $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
 
         if (! $this->isTextualContentType($contentType)) {

@@ -9,7 +9,6 @@ use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
-use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\InvalidPayloadException;
@@ -81,9 +80,10 @@ class JobWatcher extends Watcher
             return null;
         }
 
+        $data = $this->data($payload);
         $content = array_merge([
             'status' => 'pending',
-        ], $this->defaultJobData($connection, $queue, $payload, $this->data($payload)));
+        ], $this->defaultJobData($connection, $queue, $payload, $this->hideParameters($data)));
 
         // Store dispatch-time context so pending jobs have visibility.
         // Overwritten with runtime context in recordProcessedJob/recordFailedJob.
@@ -91,7 +91,7 @@ class JobWatcher extends Watcher
 
         Telescope::recordJob(
             $entry = IncomingEntry::make($content)
-                ->withFamilyHash($hasJobObject ? ($content['data']['batchId'] ?? null) : null)
+                ->withFamilyHash($hasJobObject ? ($data['batchId'] ?? null) : null)
                 ->tags($this->tags($payload))
         );
 
@@ -171,35 +171,6 @@ class JobWatcher extends Watcher
         )->addTags(['failed']));
 
         $this->updateBatch($event->job->payload());
-    }
-
-    /**
-     * Get the current facade context for the job entry.
-     *
-     * Returns both visible and hidden context since jobs receive both,
-     * and "hidden" only means hidden from log output, not from Telescope.
-     * Returns null when no context exists.
-     *
-     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
-     */
-    protected function facadeContext(): ?array
-    {
-        if (! ContextRepository::hasInstance()) {
-            return null;
-        }
-
-        $repository = ContextRepository::getInstance();
-        $data = $repository->all();
-        $hidden = $repository->allHidden();
-
-        if (! $data && ! $hidden) {
-            return null;
-        }
-
-        return [
-            'data' => $data,
-            'hidden' => $hidden,
-        ];
     }
 
     /**

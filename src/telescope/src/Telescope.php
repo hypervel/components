@@ -19,6 +19,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Js;
+use Hypervel\Support\SensitiveFields;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Contracts\TerminableRepository;
@@ -27,9 +28,9 @@ use RuntimeException;
 use Throwable;
 
 use function array_all;
+use function array_fill_keys;
+use function array_map;
 use function array_merge;
-use function array_unique;
-use function array_values;
 use function call_user_func;
 use function in_array;
 
@@ -40,43 +41,59 @@ class Telescope
     use ListensForStorageOpportunities;
     use RegistersWatchers;
 
-    protected const array DEFAULT_HIDDEN_REQUEST_HEADERS = [
-        'authorization',
-        'php-auth-pw',
-        'api-key',
-        'x-api-key',
-        'x-goog-api-key',
-        'xi-api-key',
-        'x-algolia-api-key',
-        'x-typesense-api-key',
-        'x-amz-security-token',
-        'x-amz-sso_bearer_token',
+    protected const array DEFAULT_HIDDEN_HEADERS = [
+        'authorization' => true,
+        'php-auth-pw' => true,
+        'api-key' => true,
+        'x-api-key' => true,
+        'x-goog-api-key' => true,
+        'xi-api-key' => true,
+        'x-algolia-api-key' => true,
+        'x-typesense-api-key' => true,
+        'x-amz-security-token' => true,
+        'x-amz-sso_bearer_token' => true,
+        'cookie' => true,
+        'set-cookie' => true,
+        'x-csrf-token' => true,
+        'x-xsrf-token' => true,
+        'proxy-authorization' => true,
+        'dpop' => true,
     ];
 
-    protected const array DEFAULT_HIDDEN_REQUEST_PARAMETERS = [
-        'password',
-        'password_confirmation',
-        'client_secret',
-        'refresh_token',
-        'clientSecret',
-        'refreshToken',
-        'WebIdentityToken',
-        'access_token',
-        'signature',
-        'X-Amz-Signature',
-        'X-Amz-Security-Token',
-    ];
-
-    protected const array DEFAULT_HIDDEN_RESPONSE_PARAMETERS = [
-        'access_token',
-        'refresh_token',
-        'id_token',
-        'accessToken',
-        'refreshToken',
-        'SecretAccessKey',
-        'Token',
-        'roleCredentials.secretAccessKey',
-        'roleCredentials.sessionToken',
+    protected const array DEFAULT_HIDDEN_FIELDS = [
+        'names' => [
+            'password' => true,
+            'password_confirmation' => true,
+            'client_secret' => true,
+            'refresh_token' => true,
+            'clientSecret' => true,
+            'refreshToken' => true,
+            'WebIdentityToken' => true,
+            'access_token' => true,
+            'signature' => true,
+            'X-Amz-Signature' => true,
+            'X-Amz-Security-Token' => true,
+            '_token' => true,
+            'token' => true,
+            'current_password' => true,
+            'id_token' => true,
+            'accessToken' => true,
+            'SecretAccessKey' => true,
+            'Token' => true,
+            'secret' => true,
+            'secretKey' => true,
+            'secret_key' => true,
+            'apiKey' => true,
+            'api_key' => true,
+            'recovery_code' => true,
+            'code_verifier' => true,
+        ],
+        'paths' => [
+            '_old_input' => ['code' => true],
+            'roleCredentials.secretAccessKey' => true,
+            'roleCredentials.sessionToken' => true,
+            'roleCredentials' => ['secretAccessKey' => true, 'sessionToken' => true],
+        ],
     ];
 
     public const string PURGED_VALUE = 'Purged By Telescope';
@@ -122,26 +139,11 @@ class Telescope
      */
     public static array $tagUsing = [];
 
-    /**
-     * The list of hidden request headers.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenRequestHeaders = self::DEFAULT_HIDDEN_REQUEST_HEADERS;
+    /** @var array<string, true> */
+    public private(set) static array $hiddenHeaders = self::DEFAULT_HIDDEN_HEADERS;
 
-    /**
-     * The list of hidden request parameters.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenRequestParameters = self::DEFAULT_HIDDEN_REQUEST_PARAMETERS;
-
-    /**
-     * The list of hidden response parameters.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenResponseParameters = self::DEFAULT_HIDDEN_RESPONSE_PARAMETERS;
+    /** @var array{names: array<array-key, true>, paths: array<array-key, array<array-key, mixed>|true>} */
+    public private(set) static array $hiddenFields = self::DEFAULT_HIDDEN_FIELDS;
 
     /**
      * Indicates if Telescope should ignore events fired by Hypervel.
@@ -834,60 +836,25 @@ class Telescope
     }
 
     /**
-     * Hide the given request header.
+     * Header names apply to every request and response in the worker.
      *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded request across all coroutines.
-     *
-     * @param array<int, string> $headers
+     * @param list<string> $headers
      */
     #[BootOnly]
-    public static function hideRequestHeaders(array $headers): static
+    public static function hideHeaders(array $headers): void
     {
-        static::$hiddenRequestHeaders = array_values(array_unique(array_merge(
-            static::$hiddenRequestHeaders,
-            $headers
-        )));
-
-        return new static;
+        self::$hiddenHeaders += array_fill_keys(array_map('strtolower', $headers), true);
     }
 
     /**
-     * Hide the given request parameters.
+     * Field names and paths apply across all recordings in the worker.
      *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded request across all coroutines.
-     *
-     * @param array<int, string> $attributes
+     * @param list<string> $fields
      */
     #[BootOnly]
-    public static function hideRequestParameters(array $attributes): static
+    public static function hideFields(array $fields): void
     {
-        static::$hiddenRequestParameters = array_merge(
-            static::$hiddenRequestParameters,
-            $attributes
-        );
-
-        return new static;
-    }
-
-    /**
-     * Hide the given response parameters.
-     *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded response across all coroutines.
-     *
-     * @param array<int, string> $attributes
-     */
-    #[BootOnly]
-    public static function hideResponseParameters(array $attributes): static
-    {
-        static::$hiddenResponseParameters = array_values(array_unique(array_merge(
-            static::$hiddenResponseParameters,
-            $attributes
-        )));
-
-        return new static;
+        self::$hiddenFields = SensitiveFields::add(self::$hiddenFields, $fields);
     }
 
     /**
@@ -1023,9 +990,8 @@ class Telescope
         static::$afterRecordingHook = null;
         static::$afterStoringHooks = [];
         static::$tagUsing = [];
-        static::$hiddenRequestHeaders = self::DEFAULT_HIDDEN_REQUEST_HEADERS;
-        static::$hiddenRequestParameters = self::DEFAULT_HIDDEN_REQUEST_PARAMETERS;
-        static::$hiddenResponseParameters = self::DEFAULT_HIDDEN_RESPONSE_PARAMETERS;
+        static::$hiddenHeaders = self::DEFAULT_HIDDEN_HEADERS;
+        static::$hiddenFields = self::DEFAULT_HIDDEN_FIELDS;
         static::$ignoreFrameworkEvents = true;
         static::$useDarkTheme = false;
         static::$started = false;

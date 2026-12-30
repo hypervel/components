@@ -70,7 +70,7 @@ class HttpTelemetryAttributesTest extends TestCase
         );
         $this->assertSame(
             'https://REDACTED@example.test/users',
-            $attributes->fullUrl(new Uri('https://alice@example.test/users')),
+            $attributes->fullUrl(new Uri('https://alice@example.test/users#access_token=secret')),
         );
     }
 
@@ -79,8 +79,8 @@ class HttpTelemetryAttributesTest extends TestCase
         $attributes = new HttpTelemetryAttributes(true, [], [], [], []);
 
         $this->assertSame(
-            'https://example.test/users?q=hello&Signature=REDACTED',
-            $attributes->fullUrl(new Uri('https://example.test/users?q=hello&Signature=secret')),
+            'https://example.test/users?q=hello&Signature=REDACTED#id_token=REDACTED',
+            $attributes->fullUrl(new Uri('https://example.test/users?q=hello&Signature=secret#id_token=private')),
         );
     }
 

@@ -13,9 +13,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response as HypervelResponse;
 use Hypervel\HttpServer\Events\RequestHandled;
-use Hypervel\Log\Context\Repository as ContextRepository;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
@@ -23,10 +20,12 @@ use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_map;
+use function array_replace;
 use function array_replace_recursive;
 use function array_values;
 use function array_walk_recursive;
@@ -34,7 +33,6 @@ use function count;
 use function floor;
 use function get_class;
 use function get_debug_type;
-use function implode;
 use function in_array;
 use function is_array;
 use function is_object;
@@ -46,6 +44,7 @@ use function memory_get_peak_usage;
 use function method_exists;
 use function round;
 use function str_replace;
+use function str_starts_with;
 use function strlen;
 use function strtolower;
 
@@ -91,7 +90,7 @@ class RequestWatcher extends Watcher
             ),
             'headers' => $this->headers($event->request->headers->all()),
             'payload' => $this->payload($this->input($event->request)),
-            'session' => $this->payload($this->sessionVariables($event->request)),
+            'session' => $this->sessionVariables($event->request),
             'response_headers' => $this->headers($event->response->headers->all()),
             'response_status' => $event->response->getStatusCode(),
             'response' => $this->response($event->response),
@@ -140,30 +139,6 @@ class RequestWatcher extends Watcher
     }
 
     /**
-     * Format the given headers.
-     *
-     * @param array<array-key, list<null|string>> $headers
-     * @return array<array-key, string>
-     */
-    protected function headers(array $headers): array
-    {
-        foreach ($headers as $name => $values) {
-            $headers[$name] = implode(', ', $values);
-        }
-
-        foreach (['location', 'referer'] as $header) {
-            if (isset($headers[$header])) {
-                $headers[$header] = $this->hideQueryParameters($headers[$header]);
-            }
-        }
-
-        return $this->hideParameters(
-            $headers,
-            Telescope::$hiddenRequestHeaders
-        );
-    }
-
-    /**
      * Format the given payload.
      *
      * @param array<array-key, mixed>|string $payload
@@ -172,13 +147,10 @@ class RequestWatcher extends Watcher
     protected function payload(array|string $payload): array|string
     {
         if (is_string($payload)) {
-            return $payload;
+            return $this->contentWithinLimits($payload) ? $payload : Telescope::PURGED_VALUE;
         }
 
-        return $this->hideParameters(
-            $payload,
-            Telescope::$hiddenRequestParameters
-        );
+        return $this->hideParameters($payload, request: true);
     }
 
     /**
@@ -194,15 +166,12 @@ class RequestWatcher extends Watcher
 
         $session = $request->session()->all();
 
-        foreach (['_previous.url', 'url.intended'] as $key) {
-            $url = Arr::get($session, $key);
-
-            if (is_string($url)) {
-                Arr::set($session, $key, $this->hideQueryParameters($url));
-            }
+        $url = $session['url']['intended'] ?? null;
+        if (is_string($url) && ($masked = $this->hideQueryParameters($url)) !== $url) {
+            $session = array_replace($session, ['url' => array_replace($session['url'], ['intended' => $masked])]);
         }
 
-        return $session;
+        return $this->hideParameters($session);
     }
 
     /**
@@ -217,8 +186,15 @@ class RequestWatcher extends Watcher
         }
 
         $files = $request->files->all();
+        if ($files === []) {
+            return $request->input();
+        }
 
-        array_walk_recursive($files, function (&$file) {
+        array_walk_recursive($files, static function (?UploadedFile &$file): void {
+            if ($file === null) {
+                return;
+            }
+
             $file = [
                 'name' => $file->getClientOriginalName(),
                 'size' => $file->isFile() ? ($file->getSize() / 1000) . 'KB' : '0',
@@ -235,36 +211,12 @@ class RequestWatcher extends Watcher
      */
     protected function response(Response $response): array|string
     {
-        $content = $response->getContent();
-
-        if (is_string($content)) {
-            // One container of the storage limit is reserved for the entry-content root.
-            $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
-            $decoded = json_decode($content, true, $maximumContainers + 1);
-            $jsonError = json_last_error();
-
-            if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
-                return $this->contentWithinLimits($content)
-                    ? $this->hideParameters($decoded, Telescope::$hiddenResponseParameters)
-                    : Telescope::PURGED_VALUE;
-            }
-
-            if ($jsonError === JSON_ERROR_DEPTH) {
-                return Telescope::PURGED_VALUE;
-            }
-
-            $contentType = strtolower($response->headers->get('Content-Type') ?? '');
-
-            // Scalar JSON such as 0, false or null is shown as sent instead of being labeled empty or HTML.
-            if (Str::startsWith($contentType, 'text/plain')
-                || ($jsonError === JSON_ERROR_NONE && Str::contains($contentType, ['/json', '+json']))
-            ) {
-                return $this->contentWithinLimits($content) ? $content : Telescope::PURGED_VALUE;
-            }
-        }
-
         if ($response instanceof RedirectResponse) {
             return 'Redirected to ' . $this->hideQueryParameters($response->getTargetUrl());
+        }
+
+        if ($response->headers->hasCacheControlDirective('no-store')) {
+            return Telescope::PURGED_VALUE;
         }
 
         if ($response instanceof HypervelResponse && $response->getOriginalContent() instanceof View) {
@@ -272,6 +224,35 @@ class RequestWatcher extends Watcher
                 'view' => $response->getOriginalContent()->getPath(),
                 'data' => $this->extractDataFromView($response->getOriginalContent()),
             ];
+        }
+
+        $content = $response->getContent();
+
+        if (is_string($content)) {
+            $contentType = strtolower($response->headers->get('Content-Type') ?? '');
+            if (! $this->contentWithinLimits($content)) {
+                return str_starts_with($contentType, 'text/html') ? 'HTML Response' : Telescope::PURGED_VALUE;
+            }
+
+            // One container of the storage limit is reserved for the entry-content root.
+            $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
+            $decoded = json_decode($content, true, $maximumContainers + 1);
+            $jsonError = json_last_error();
+
+            if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
+                return $this->hideParameters($decoded);
+            }
+
+            if ($jsonError === JSON_ERROR_DEPTH) {
+                return Telescope::PURGED_VALUE;
+            }
+
+            // Scalar JSON such as 0, false or null is shown as sent instead of being labeled empty or HTML.
+            if (Str::startsWith($contentType, 'text/plain')
+                || ($jsonError === JSON_ERROR_NONE && Str::contains($contentType, ['/json', '+json']))
+            ) {
+                return $content;
+            }
         }
 
         if ($content === '') {
@@ -291,57 +272,33 @@ class RequestWatcher extends Watcher
         return strlen($content) <= $limit * 1024;
     }
 
-    /**
-     * Extract the data from the given view in array form.
-     *
-     * @return array<string, mixed>
-     */
-    protected function extractDataFromView(View $view): array
+    /** @return array<array-key, mixed>|string */
+    protected function extractDataFromView(View $view): array|string
     {
-        // Native encoding captures view object state instead of its published representation.
-        return Collection::make($view->getData())->map(function ($value) {
-            if ($value instanceof Model) {
-                return FormatModel::given($value);
+        $remainingBytes = (int) (($this->options['size_limit'] ?? 64) * 1024) - 2;
+        $data = [];
+        foreach ($view->getData() as $key => $value) {
+            $remainingBytes -= strlen(Json::encode((string) $key, JSON_INVALID_UTF8_SUBSTITUTE)) + ($data === [] ? 1 : 2);
+            if ($remainingBytes < 0) {
+                return Telescope::PURGED_VALUE;
             }
-            if (is_object($value)) {
-                return [
+
+            if ($value instanceof Model) {
+                $value = FormatModel::given($value);
+            } elseif (is_object($value)) {
+                $value = [
                     'class' => get_class($value),
-                    'properties' => method_exists($value, 'formatForTelescope')
-                        ? $value->formatForTelescope()
-                        : JsonNormalizer::normalize($value),
+                    'properties' => method_exists($value, 'formatForTelescope') ? $value->formatForTelescope() : $value,
                 ];
             }
 
-            return JsonNormalizer::normalize($value);
-        })->toArray();
-    }
-
-    /**
-     * Get the current facade context for the request.
-     *
-     * Returns both visible and hidden context. Returns null
-     * when no context exists to avoid showing an empty tab.
-     *
-     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
-     */
-    protected function facadeContext(): ?array
-    {
-        if (! ContextRepository::hasInstance()) {
-            return null;
+            $data[$key] = JsonNormalizer::normalize($value, $remainingBytes);
+            if ($remainingBytes < 0) {
+                return Telescope::PURGED_VALUE;
+            }
         }
 
-        $repository = ContextRepository::getInstance();
-        $data = $repository->all();
-        $hidden = $repository->allHidden();
-
-        if (! $data && ! $hidden) {
-            return null;
-        }
-
-        return [
-            'data' => $data,
-            'hidden' => $hidden,
-        ];
+        return $this->hideParameters($data);
     }
 
     /**

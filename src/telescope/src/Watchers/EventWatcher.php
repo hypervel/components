@@ -62,7 +62,7 @@ class EventWatcher extends Watcher
 
         Telescope::recordEvent(IncomingEntry::make([
             'name' => $event,
-            'payload' => empty($formattedPayload) ? null : $formattedPayload,
+            'payload' => $formattedPayload === [] ? null : $this->hideParameters($formattedPayload),
             'listeners' => $this->formatListeners($event),
             'broadcast' => class_exists($event)
                 ? in_array(ShouldBroadcast::class, class_implements($event), true)

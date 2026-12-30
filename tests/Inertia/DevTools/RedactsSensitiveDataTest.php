@@ -47,15 +47,15 @@ class RedactsSensitiveDataTest extends TestCase
         $redacted = $this->redactor->exposeRedactUrls([
             '__meta' => [
                 'url' => 'https://app.test/users?Token=abc&safe=1&filter[CLIENT_SECRET]=xyz#section',
-                'redirectLocation' => '/next?api_key=key-1',
+                'redirectLocation' => '/next#access_token=secret&api_key=key-1',
             ],
-        ], ['token', 'client_secret', 'api_key']);
+        ], ['token', 'access_token', 'client_secret', 'api_key']);
 
         $this->assertSame(
             'https://app.test/users?Token=%5BREDACTED%5D&safe=1&filter[CLIENT_SECRET]=%5BREDACTED%5D#section',
             $redacted['__meta']['url'],
         );
-        $this->assertSame('/next?api_key=%5BREDACTED%5D', $redacted['__meta']['redirectLocation']);
+        $this->assertSame('/next#access_token=%5BREDACTED%5D&api_key=%5BREDACTED%5D', $redacted['__meta']['redirectLocation']);
     }
 
     public function testRelativeAndMalformedUrlsAreRedacted(): void
@@ -66,6 +66,13 @@ class RedactsSensitiveDataTest extends TestCase
                 'redirectLocation' => 'http://[invalid/?token=abc',
             ],
         ], ['password', 'token']);
+
+        $links = $this->redactor->exposeRedactUrls([
+            'url' => '//user:pass@host/path@name',
+            'redirectLocation' => '/callback?code=secret&address[code]=1',
+        ], []);
+        $this->assertSame('//[REDACTED]@host/path@name', $links['url']);
+        $this->assertSame('/callback?code=%5BREDACTED%5D&address[code]=1', $links['redirectLocation']);
 
         $this->assertSame('/search?password=%5BREDACTED%5D&q=hi', $redacted['__meta']['url']);
         $this->assertSame('http://[invalid/?token=%5BREDACTED%5D', $redacted['__meta']['redirectLocation']);
@@ -124,6 +131,7 @@ class RedactsSensitiveDataTest extends TestCase
                 ],
                 'responseHeaders' => [
                     'location' => ['/reset?token=abc'],
+                    'x-inertia-redirect' => ['/reset?token=abc'],
                     'x-inertia-location' => ['/elsewhere'],
                     'content-location' => ['/reset?token=abc'],
                 ],
@@ -132,6 +140,7 @@ class RedactsSensitiveDataTest extends TestCase
 
         $this->assertSame('https://app.test/reset?token=%5BREDACTED%5D&step=2', $redacted['http']['requestHeaders']['referer']);
         $this->assertSame('/reset?token=%5BREDACTED%5D', $redacted['http']['responseHeaders']['location']);
+        $this->assertSame('/reset?token=%5BREDACTED%5D', $redacted['http']['responseHeaders']['x-inertia-redirect']);
         // A header configured as sensitive is redacted whole.
         $this->assertSame('[REDACTED]', $redacted['http']['responseHeaders']['x-inertia-location']);
         $this->assertSame('/reset?token=abc', $redacted['http']['responseHeaders']['content-location']);

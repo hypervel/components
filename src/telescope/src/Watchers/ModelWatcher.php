@@ -69,6 +69,16 @@ class ModelWatcher extends Watcher
         $modelClass = FormatModel::given($data[0]);
 
         $changes = $data[0]->getChanges();
+        if ($changes !== []) {
+            $hidden = $data[0]->getHidden();
+            $visible = $data[0]->getVisible();
+            foreach ($changes as $key => $value) {
+                if (in_array($key, $hidden, true) || ($visible !== [] && ! in_array($key, $visible, true))) {
+                    $changes[$key] = Telescope::REDACTED_VALUE;
+                }
+            }
+            $changes = $this->hideParameters($changes);
+        }
 
         Telescope::recordModelEvent(IncomingEntry::make(array_filter([
             'action' => $action,

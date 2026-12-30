@@ -44,20 +44,19 @@ class ExceptionWatcher extends Watcher
             return Arr::only($item, ['file', 'line']);
         })->all();
 
+        $context = Arr::except($event->context, ['exception', 'telescope']);
         $content = [
             'class' => get_class($exception),
             'file' => $exception->getFile(),
             'line' => $exception->getLine(),
             'message' => $exception->getMessage(),
-            'context' => transform(Arr::except($event->context, ['exception', 'telescope']), function ($context) {
-                return ! empty($context) ? $context : null;
-            }),
+            'context' => $context === [] ? null : $this->hideParameters($context),
             'trace' => $trace,
             'line_preview' => ExceptionContext::get($exception),
         ];
 
         if ($event->extra) {
-            $content['extra'] = $event->extra;
+            $content['extra'] = $this->hideParameters($event->extra);
         }
 
         Telescope::recordException(

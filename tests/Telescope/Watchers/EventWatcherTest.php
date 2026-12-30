@@ -70,6 +70,13 @@ class EventWatcherTest extends FeatureTestCase
         $this->assertSame(['text'], $this->loadTelescopeEntries()->sole()->content['payload']);
     }
 
+    public function testEventCredentialsAreMaskedInStorage(): void
+    {
+        Event::dispatch('account.updated', [['current_password' => 'private']]);
+
+        $this->assertSame([['current_password' => '********']], $this->loadTelescopeEntries()->sole()->content['payload']);
+    }
+
     public function testEventWatcherWithObjectPropertyCallsFormatForTelescopeMethodIfItExists(): void
     {
         Event::listen(DummyEventWithObject::class, function ($payload) {

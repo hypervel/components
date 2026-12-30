@@ -175,6 +175,52 @@ class RequestWatchersTest extends FeatureTestCase
         $this->assertSame($maskedUrl, $entry->content['session']['_previous']['url']);
     }
 
+    public function testOneTimeLinksAreMaskedAcrossRequestSessionContextAndViewData(): void
+    {
+        View::addNamespace('tests', __DIR__ . '/../Fixtures/views');
+        $url = '/reset?token=private-value&code=private-value';
+        Route::get('/reset', function (Request $request) use ($url) {
+            $request->session()->put('form', ['current_password' => 'private-value', 'code_verifier' => 'private-value']);
+            ContextRepository::getInstance()->add('form', ['password' => 'private-value', 'code' => 403]);
+            ContextRepository::getInstance()->addHidden('token', 'private-value');
+
+            return View::make('tests::fake-view', [
+                'items' => [],
+                'page' => ['url' => $url, 'props' => ['token' => $request->query('token')]],
+            ]);
+        })->middleware('web');
+
+        $this->withHeaders(['Referer' => $url, 'X-XSRF-Token' => 'private-value'])
+            ->get($url)
+            ->assertViewHas('page', ['url' => $url, 'props' => ['token' => 'private-value']])
+            ->assertSessionHas('form.current_password', 'private-value');
+
+        $content = $this->loadTelescopeEntries()->sole()->content;
+        $this->assertSame(403, $content['context']['data']['form']['code']);
+        $this->assertSame('/reset?token=********&code=********', $content['response']['data']['page']['url']);
+        $this->assertSame('********', $content['session']['_token']);
+        $this->assertSame('********', $content['context']['hidden']['token']);
+        $this->assertStringNotContainsString('private-value', Json::encode($content));
+    }
+
+    public function testNoStoreResponseBodyIsOmitted(): void
+    {
+        Route::get('/codes', fn () => response()->json(['private'])->header('Cache-Control', 'no-store'));
+
+        $this->get('/codes')->assertExactJson(['private']);
+
+        $this->assertSame(Telescope::PURGED_VALUE, $this->loadTelescopeEntries()->sole()->content['response']);
+    }
+
+    public function testOversizedPlainTextInputIsPurged(): void
+    {
+        Route::post('/plain', fn () => 'ok');
+        $this->call('POST', '/plain', server: ['CONTENT_TYPE' => 'text/plain'], content: str_repeat('a', 65537))
+            ->assertSuccessful();
+
+        $this->assertSame(Telescope::PURGED_VALUE, $this->loadTelescopeEntries()->sole()->content['payload']);
+    }
+
     public function testIntendedSignedUrlIsHiddenInTheRecordedSession(): void
     {
         Route::get('/login', fn () => 'Login')->name('login')->middleware('web');
@@ -203,7 +249,8 @@ class RequestWatchersTest extends FeatureTestCase
 
     public function testDottedNamesMaskLiteralAndNestedFieldsWithoutCreatingMissingPaths(): void
     {
-        Telescope::hideResponseParameters(['title.en', 'summary.en', 'author.name.first']);
+        Telescope::hideFields(['title.en', 'summary.en', 'author.name.first']);
+
         Route::get('/titles', static fn () => response()->json([
             'title.en' => 'A',
             'title' => ['en' => 'B', 'fr' => 'C'],
@@ -223,19 +270,18 @@ class RequestWatchersTest extends FeatureTestCase
 
     public function testRequestWatcherHidesNestedFalseySecrets(): void
     {
-        Telescope::hideRequestHeaders(['x-zero']);
-        Telescope::hideRequestParameters(['secret.zero', 'secret.false', 'secret.empty', 'secret.null']);
-        Telescope::hideResponseParameters(['secret.zero', 'secret.false', 'secret.empty', 'secret.null']);
+        Telescope::hideHeaders(['x-zero']);
+        Telescope::hideFields(['profile.zero', 'profile.false', 'profile.empty', 'profile.null']);
 
         Route::post('/falsey-secrets', function (Request $request) {
-            $request->session()->put('secret', [
+            $request->session()->put('profile', [
                 'zero' => 0,
                 'false' => false,
                 'empty' => '',
                 'null' => null,
             ]);
 
-            return response()->json(['secret' => [
+            return response()->json(['profile' => [
                 'zero' => 0,
                 'false' => false,
                 'empty' => '',
@@ -244,7 +290,7 @@ class RequestWatchersTest extends FeatureTestCase
         })->middleware(StartSession::class);
 
         $this->post('/falsey-secrets', [
-            'secret' => [
+            'profile' => [
                 'zero' => 0,
                 'false' => false,
                 'empty' => '',
@@ -261,9 +307,9 @@ class RequestWatchersTest extends FeatureTestCase
         ];
 
         $this->assertSame('********', $entry->content['headers']['x-zero']);
-        $this->assertSame($masked, $entry->content['payload']['secret']);
-        $this->assertSame($masked, $entry->content['session']['secret']);
-        $this->assertSame($masked, $entry->content['response']['secret']);
+        $this->assertSame($masked, $entry->content['payload']['profile']);
+        $this->assertSame($masked, $entry->content['session']['profile']);
+        $this->assertSame($masked, $entry->content['response']['profile']);
     }
 
     public function testRequestWatcherPurgesDeepProgrammaticPayloadAndSessionWithoutLosingTheEntry(): void
@@ -315,6 +361,21 @@ class RequestWatchersTest extends FeatureTestCase
         $this->assertSame(EntryType::REQUEST, $entry->type);
         $this->assertSame('first, second', $entry->content['headers']['x-bar']);
         $this->assertSame('third, fourth', $entry->content['response_headers']['x-foo']);
+    }
+
+    public function testUnselectedUploadIsRecordedAsNull(): void
+    {
+        Route::post('/upload', static function (Request $request): string {
+            $request->files->set('avatar', [
+                'name' => '', 'tmp_name' => '', 'type' => '', 'size' => 0, 'error' => UPLOAD_ERR_NO_FILE,
+            ]);
+
+            return 'ok';
+        });
+
+        $this->post('/upload')->assertOk();
+
+        $this->assertSame(['avatar' => null], $this->loadTelescopeEntries()->first()->content['payload']);
     }
 
     #[RequiresPhpExtension('gd')]
@@ -451,6 +512,20 @@ class RequestWatchersTest extends FeatureTestCase
         $this->assertEquals(['Telescope', 'Laravel', 'PHP'], $entry->content['response']['data']['items']['properties']);
     }
 
+    public function testViewDataSharesOneSizeLimit(): void
+    {
+        View::addNamespace('tests', __DIR__ . '/../Fixtures/views');
+        Route::get('/large-view', fn () => View::make('tests::fake-view', [
+            'items' => [],
+            'first' => str_repeat('a', 33000),
+            'second' => (object) ['value' => str_repeat('b', 33000)],
+        ]));
+
+        $this->get('/large-view')->assertSuccessful();
+
+        $this->assertSame(Telescope::PURGED_VALUE, $this->loadTelescopeEntries()->sole()->content['response']['data']);
+    }
+
     public function testRequestWatcherNormalizesUnsafeViewData(): void
     {
         View::addNamespace('tests', __DIR__ . '/../Fixtures/views');
@@ -500,7 +575,7 @@ class RequestWatchersTest extends FeatureTestCase
 
         $this->assertIsArray($entry->content['context']);
         $this->assertSame(['trace_id' => 'abc-123'], $entry->content['context']['data']);
-        $this->assertSame(['api_key' => 'secret'], $entry->content['context']['hidden']);
+        $this->assertSame(['api_key' => Telescope::REDACTED_VALUE], $entry->content['context']['hidden']);
     }
 
     public function testRepositoryEncodingFailureDoesNotInterruptTheRequestOrPublishTheDiagnosticBatch(): void

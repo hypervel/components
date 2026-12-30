@@ -99,7 +99,7 @@ class OAuthClient
 
         Session::put($this->sessionKey(), [
             'state' => $state,
-            'verifier' => $pkce->verifier,
+            'code_verifier' => $pkce->verifier,
             'client_id' => $clientId,
             'client_secret' => $clientSecret,
             'token_endpoint' => $metadata->tokenEndpoint,
@@ -251,7 +251,7 @@ class OAuthClient
                 'grant_type' => 'authorization_code',
                 'code' => $code,
                 'redirect_uri' => (string) $stored['redirect_uri'],
-                'code_verifier' => (string) $stored['verifier'],
+                'code_verifier' => (string) $stored['code_verifier'],
                 'resource' => (string) $stored['resource'],
             ],
             $clientId,

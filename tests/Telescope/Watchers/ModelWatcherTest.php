@@ -42,6 +42,19 @@ class ModelWatcherTest extends FeatureTestCase
         $this->assertSame(UserEloquent::class . ':1', $entry->content['model']);
     }
 
+    public function testChangesRespectVisibilityAndHiddenFields(): void
+    {
+        $user = $this->createUser();
+        $user->setVisible(['name', 'email', 'password'])->setHidden(['email']);
+        $user->update(['name' => 'Ada', 'email' => 'ada@example.org', 'password' => 'private', 'remember_token' => 'private']);
+
+        $changes = $this->loadTelescopeEntries()->last()->content['changes'];
+        $this->assertSame('Ada', $changes['name']);
+        foreach (['email', 'password', 'remember_token'] as $key) {
+            $this->assertSame(Telescope::REDACTED_VALUE, $changes[$key]);
+        }
+    }
+
     public function testModelWatcherCanRestrictEvents(): void
     {
         $user = UserEloquent::query()
@@ -165,9 +178,9 @@ class ModelWatcherTest extends FeatureTestCase
         $this->assertSame(1, Telescope::getEntriesQueue()[0]->content['count']);
     }
 
-    protected function createUser()
+    protected function createUser(): UserEloquent
     {
-        UserEloquent::create([
+        return UserEloquent::create([
             'name' => 'Telescope',
             'email' => Str::random(),
             'password' => 1,
