@@ -17,6 +17,8 @@ use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
+use Hypervel\Testing\TestResponse;
+use Hypervel\Testing\TestView;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -59,6 +61,9 @@ class RemovedMethodRule implements Rule
         'withcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
         'withoutcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
         'withcredentials' => [[TestCase::class, MakesHttpRequests::class], 'Remove this call. JSON requests send configured cookies.'],
+        'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
+        'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
+        'collect' => [[TestResponse::class], 'Read the value with json().'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],

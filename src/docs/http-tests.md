@@ -798,7 +798,7 @@ class ExampleTest extends TestCase
 }
 ```
 
-The `TestView` class provides the following assertion methods: `assertSee`, `assertSeeHtml`, `assertSeeInOrder`, `assertSeeHtmlInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeHtml`, `assertDontSeeText`, `assertViewHas`, `assertViewHasAll`, `assertViewMissing`, and `assertViewEmpty`.
+The `TestView` class provides the following assertion methods: `assertSee`, `assertSeeHtml`, `assertSeeInOrder`, `assertSeeHtmlInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeHtml`, `assertDontSeeText`, `assertViewHas`, `assertViewMissing`, and `assertViewEmpty`.
 
 The `assertSeeText`, `assertSeeTextInOrder`, and `assertDontSeeText` methods compare visible text. HTML tags are removed, entities are decoded, and consecutive whitespace is treated as a single space.
 
@@ -976,7 +976,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertSimilarJson](#assert-similar-json)
 [assertSessionHas](#assert-session-has)
 [assertSessionHasInput](#assert-session-has-input)
-[assertSessionHasAll](#assert-session-has-all)
 [assertSessionHasErrors](#assert-session-has-errors)
 [assertSessionHasErrorsIn](#assert-session-has-errors-in)
 [assertSessionHasNoErrors](#assert-session-has-no-errors)
@@ -994,7 +993,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertValid](#assert-valid)
 [assertInvalid](#assert-invalid)
 [assertViewHas](#assert-view-has)
-[assertViewHasAll](#assert-view-has-all)
 [assertViewIs](#assert-view-is)
 [assertViewMissing](#assert-view-missing)
 
@@ -1816,19 +1814,13 @@ $response->assertSimilarJson(array $data);
 <a name="assert-session-has"></a>
 #### assertSessionHas
 
-Omit the value to check that the key exists. Explicit `null` requires a present null. Scalars match strictly. Predicates run only for present keys.
+Omit the value to require presence. Explicit `null` requires a present null. Scalars match strictly. Predicates run only for present keys.
+
+In a nonempty array, list keys to check presence and pair keys with expected values to compare them.
 
 ```php
-$response->assertSessionHas('status');
-$response->assertSessionHas('selection', null);
-```
-
-If needed, a closure can be provided as the second argument to the `assertSessionHas` method. The assertion will pass if the closure returns `true`:
-
-```php
-$response->assertSessionHas($key, function (User $value) {
-    return $value->name === 'John Doe';
-});
+$response->assertSessionHas(['status', 'selection' => null]);
+$response->assertSessionHas('user', static fn (User $user): bool => $user->name === 'Taylor');
 ```
 
 <a name="assert-session-has-input"></a>
@@ -1848,18 +1840,6 @@ use Hypervel\Support\Facades\Crypt;
 $response->assertSessionHasInput($key, function (string $value) {
     return Crypt::decryptString($value) === 'secret';
 });
-```
-
-<a name="assert-session-has-all"></a>
-#### assertSessionHasAll
-
-List keys to check presence. Use keyed values for [comparisons](#assert-session-has), including explicit `null`.
-
-```php
-$response->assertSessionHasAll([
-    'name' => 'John Doe',
-    'status' => 'active',
-]);
 ```
 
 <a name="assert-session-has-errors"></a>
@@ -1923,7 +1903,7 @@ $response->assertSessionDoesntHaveErrors($keys = [], $format = null, $errorBag =
 <a name="assert-session-missing"></a>
 #### assertSessionMissing
 
-Omit the value to require absence, even when a stored value is null. With a value or predicate, each listed key must be absent or fail to match.
+Pass a key or a nonempty list of keys. Omit the value to require absence, even when a stored value is null. With a value or predicate, each key must be absent or fail to match.
 
 ```php
 $response->assertSessionMissing('draft');
@@ -1933,13 +1913,7 @@ $response->assertSessionMissing(['draft', 'preview'], true);
 <a name="assert-session-missing-input"></a>
 #### assertSessionMissingInput
 
-Assert that the session is missing one or more keys from the [flashed input array](/docs/{{version}}/responses#redirecting-with-flashed-session-data):
-
-```php
-$response->assertSessionMissingInput($key);
-
-$response->assertSessionMissingInput(['name', 'email']);
-```
+Require a key or a nonempty list of keys to be absent from [flashed input](/docs/{{version}}/responses#redirecting-with-flashed-session-data).
 
 <a name="assert-status"></a>
 #### assertStatus
@@ -2053,60 +2027,13 @@ $response->assertOnlyInvalid(['name', 'email']);
 <a name="assert-view-has"></a>
 #### assertViewHas
 
-Omit the value to require a key. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
+Pass a key or a nonempty array. List keys to require presence and pair keys with expected values or predicates. Explicit `null` requires a present null. Scalars match strictly. Models match by instance or stored identity, including at each key in a model collection.
 
 ```php
-$response->assertViewHas('user.name', 'Taylor');
+$response->assertViewHas(['user.name', 'count' => 2]);
 ```
 
-Passing a closure as the second argument to the `assertViewHas` method will allow you to inspect and make assertions against a particular piece of view data:
-
-```php
-$response->assertViewHas('user', function (User $user) {
-    return $user->name === 'John';
-});
-```
-
-In addition, view data may be accessed as array variables on the response, allowing you to conveniently inspect it:
-
-```php
-$this->assertSame('John', $response['name']);
-```
-
-You may also retrieve all view data or a single piece of view data using the `viewData` method:
-
-```php
-$data = $response->viewData();
-
-$name = $response->viewData('name');
-```
-
-<a name="assert-view-has-all"></a>
-#### assertViewHasAll
-
-Assert that the response view has a given list of data:
-
-```php
-$response->assertViewHasAll(array $data);
-```
-
-This method may be used to assert that the view simply contains data matching the given keys:
-
-```php
-$response->assertViewHasAll([
-    'name',
-    'email',
-]);
-```
-
-Or, you may assert that the view data is present and has specific values:
-
-```php
-$response->assertViewHasAll([
-    'name' => 'John Doe',
-    'email' => 'john@example.com',
-]);
-```
+Use `viewData()` for all bindings or `viewData('user')` for one top-level key.
 
 <a name="assert-view-is"></a>
 #### assertViewIs

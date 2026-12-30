@@ -30,6 +30,10 @@ abstract class Assert extends PHPUnit
     public static function assertViewBindings(array $data, array|string $key, mixed $value, bool $compare): void
     {
         if (is_array($key)) {
+            if ($key === []) {
+                self::fail('Provide at least one view key.');
+            }
+
             foreach ($key as $name => $expected) {
                 if (is_int($name)) {
                     if (! is_string($expected)) {

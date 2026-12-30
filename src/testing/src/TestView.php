@@ -52,22 +52,13 @@ class TestView implements Stringable
     }
 
     /**
-     * @param array<array-key, mixed> $bindings
-     * @return $this
-     */
-    public function assertViewHasAll(array $bindings): static
-    {
-        return $this->assertViewHas($bindings);
-    }
-
-    /**
      * Assert that the response view is missing a piece of bound data.
      *
      * @return $this
      */
     public function assertViewMissing(string $key): static
     {
-        PHPUnit::assertFalse(Arr::has($this->view->gatherData(), $key));
+        PHPUnit::assertFalse(Arr::has($this->view->gatherData(), $key), "View has unexpected key [{$key}].");
 
         return $this;
     }

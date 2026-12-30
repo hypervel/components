@@ -1263,16 +1263,6 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Get the decoded JSON body of the response as a collection.
-     *
-     * @return Collection<array-key, mixed>
-     */
-    public function collect(?string $key = null): Collection
-    {
-        return new Collection($this->json($key));
-    }
-
-    /**
      * Assert that the response view equals the given value.
      *
      * @return $this
@@ -1301,15 +1291,6 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * @param array<array-key, mixed> $bindings
-     * @return $this
-     */
-    public function assertViewHasAll(array $bindings): static
-    {
-        return $this->assertViewHas($bindings);
-    }
-
-    /**
      * Get a piece of data from the original view.
      */
     public function viewData(?string $key = null): mixed
@@ -1334,7 +1315,7 @@ class TestResponse implements ArrayAccess
     {
         $this->ensureResponseHasView();
 
-        PHPUnit::withResponse($this)->assertFalse(Arr::has($this->original->gatherData(), $key));
+        PHPUnit::withResponse($this)->assertFalse(Arr::has($this->original->gatherData(), $key), "View has unexpected key [{$key}].");
 
         return $this;
     }
@@ -1491,15 +1472,6 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * @param array<array-key, mixed> $bindings
-     * @return $this
-     */
-    public function assertSessionHasAll(array $bindings): static
-    {
-        return $this->assertSessionHas($bindings);
-    }
-
-    /**
      * @param array<array-key, mixed>|string $key
      * @return $this
      */
@@ -1516,6 +1488,10 @@ class TestResponse implements ArrayAccess
     private function assertSessionValues(Closure $read, array|string $key, mixed $value, bool $compare): static
     {
         $assert = PHPUnit::withResponse($this);
+        if ($key === []) {
+            $assert->fail('Provide at least one session key.');
+        }
+
         $missing = new stdClass;
         $expectedScalars = $actualScalars = [];
         $expectedStructures = $actualStructures = [];
@@ -1681,9 +1657,12 @@ class TestResponse implements ArrayAccess
      */
     private function assertMissingSessionValues(Closure $read, array|string $key, mixed $value = null, bool $compare = false): static
     {
-        $missing = new stdClass;
         $assert = PHPUnit::withResponse($this);
+        if ($key === []) {
+            $assert->fail('Provide at least one session key.');
+        }
 
+        $missing = new stdClass;
         foreach ((array) $key as $index => $name) {
             if (! is_int($index) || ! is_string($name)) {
                 $assert->fail('Pass a list of string keys. For session value checks, use assertSessionMissing($key, $value).');

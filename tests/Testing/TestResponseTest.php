@@ -223,14 +223,14 @@ class TestResponseTest extends TestCase
         $response->assertViewHas(['foo' => 'bar']);
     }
 
-    public function testAssertViewHasAll(): void
+    public function testAssertViewHasWithNullBinding(): void
     {
         $response = $this->makeMockResponse([
             'render' => 'hello world',
             'gatherData' => ['foo' => 'bar', 'empty' => null],
         ]);
 
-        $response->assertViewHasAll([
+        $response->assertViewHas([
             'foo' => 'bar',
             'empty' => null,
         ]);
@@ -269,6 +269,10 @@ class TestResponseTest extends TestCase
         ]);
 
         $response->assertViewMissing('foo.baz');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('[foo.nested]');
+        $response->assertViewMissing('foo.nested');
     }
 
     public function testViewData(): void
@@ -2853,48 +2857,13 @@ EOT,
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
 
+        $this->assertSame(['foobar_foo' => 'foo', 'foobar_bar' => 'bar'], $response->json('foobar'));
         $this->assertSame('foo', $response->json('foobar.foobar_foo'));
+        $this->assertNull($response->json('missing_key'));
         $this->assertEquals(
             json_decode($response->getContent(), true),
             $response->json()
         );
-    }
-
-    public function testResponseCanBeReturnedAsCollection(): void
-    {
-        $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
-
-        $this->assertInstanceOf(Collection::class, $response->collect());
-        $this->assertEquals(collect([
-            'foo' => 'bar',
-            'foobar' => [
-                'foobar_foo' => 'foo',
-                'foobar_bar' => 'bar',
-            ],
-            '0' => ['foo'],
-            'bars' => [
-                ['bar' => 'foo 0', 'foo' => 'bar 0'],
-                ['bar' => 'foo 1', 'foo' => 'bar 1'],
-                ['bar' => 'foo 2', 'foo' => 'bar 2'],
-            ],
-            'baz' => [
-                ['foo' => 'bar 0', 'bar' => ['foo' => 'bar 0', 'bar' => 'foo 0']],
-                ['foo' => 'bar 1', 'bar' => ['foo' => 'bar 1', 'bar' => 'foo 1']],
-            ],
-            'barfoo' => [
-                ['bar' => ['bar' => 'foo 0']],
-                ['bar' => ['bar' => 'foo 0', 'foo' => 'foo 0']],
-                ['bar' => ['foo' => 'bar 0', 'bar' => 'foo 0', 'rab' => 'rab 0']],
-            ],
-            'numeric_keys' => [
-                2 => ['bar' => 'foo 0', 'foo' => 'bar 0'],
-                3 => ['bar' => 'foo 1', 'foo' => 'bar 1'],
-                4 => ['bar' => 'foo 2', 'foo' => 'bar 2'],
-            ],
-        ]), $response->collect());
-        $this->assertEquals(collect(['foobar_foo' => 'foo', 'foobar_bar' => 'bar']), $response->collect('foobar'));
-        $this->assertEquals(collect(['bar']), $response->collect('foobar.foobar_bar'));
-        $this->assertEquals(collect(), $response->collect('missing_key'));
     }
 
     public function testItCanBeTapped(): void
@@ -3249,29 +3218,43 @@ EOT,
         $response->assertSessionHas(['foo', 'bar']);
     }
 
-    public function testAssertSessionHasAllWithValues(): void
+    #[TestWith(['assertSessionHas'])]
+    #[TestWith(['assertSessionHasInput'])]
+    #[TestWith(['assertSessionMissing'])]
+    #[TestWith(['assertSessionMissingInput'])]
+    public function testSessionAssertionsRejectEmptyBatches(string $method): void
+    {
+        $response = new TestResponseWithSession(new Response, new Store('test', new ArraySessionHandler(1)));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}([]);
+    }
+
+    public function testAssertSessionHasWithValues(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
         $store->put('foo', 'apple');
         $store->put('bar', 'banana');
         $store->put('count', 2);
+        $store->put('items', []);
         $store->put('settings', (object) ['enabled' => true]);
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'foo' => 'apple',
             'bar' => 'banana',
             'count' => 2,
+            'items' => [],
             'settings' => (object) ['enabled' => true],
         ]);
 
         $this->expectException(AssertionFailedError::class);
-        $response->assertSessionHasAll(['count' => '2', 'settings' => (object) ['enabled' => true]]);
+        $response->assertSessionHas(['count' => '2', 'settings' => (object) ['enabled' => true]]);
     }
 
-    public function testAssertSessionHasAllShowsAllMismatches(): void
+    public function testSessionDiffShowsAllMismatches(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3281,7 +3264,7 @@ EOT,
         $response = TestResponse::fromBaseResponse(new Response);
 
         try {
-            $response->assertSessionHasAll([
+            $response->assertSessionHas([
                 'foo' => 'apple',
                 'bar' => 'banana',
             ]);
@@ -3298,7 +3281,7 @@ EOT,
         $this->fail('Expected both session values to differ.');
     }
 
-    public function testAssertSessionHasAllWithMixedKeys(): void
+    public function testAssertSessionHasWithMixedKeys(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3308,14 +3291,14 @@ EOT,
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'baz',
             'foo' => 'apple',
             'bar' => 'banana',
         ]);
     }
 
-    public function testAssertSessionHasAllWithClosures(): void
+    public function testAssertSessionHasWithClosures(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3324,7 +3307,7 @@ EOT,
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'foo' => fn ($value) => $value === 'apple',
             'bar' => 'banana',
         ]);
@@ -3866,17 +3849,17 @@ EOT,
         $response->assertSessionMissingInput('present');
     }
 
-    public function testSessionHasAllRejectsNonNullValueExpectedAsNull(): void
+    public function testSessionHasRejectsNonNullValueExpectedAsNull(): void
     {
         $store = new Store('test-session', new ArraySessionHandler(1));
         $store->put('present', 'value');
         $response = new TestResponseWithSession(new Response, $store);
 
         $this->expectException(AssertionFailedError::class);
-        $response->assertSessionHasAll(['present' => null]);
+        $response->assertSessionHas(['present' => null]);
     }
 
-    public function testSessionHasAllRejectsAnAbsentKeyExpectedAsNull(): void
+    public function testSessionHasRejectsAnAbsentKeyExpectedAsNull(): void
     {
         $store = new Store('test-session', new ArraySessionHandler(1));
         $response = new TestResponseWithSession(new Response, $store);
@@ -3884,7 +3867,7 @@ EOT,
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('Session is missing expected key [missing].');
 
-        $response->assertSessionHasAll(['missing' => null]);
+        $response->assertSessionHas(['missing' => null]);
     }
 
     public function testNullSessionValuesArePresent(): void
@@ -3896,7 +3879,7 @@ EOT,
 
         $response->assertSessionHas('present')
             ->assertSessionHas('present', null)
-            ->assertSessionHasAll(['present' => null])
+            ->assertSessionHas(['present' => null])
             ->assertSessionHasInput('present')
             ->assertSessionHasInput(['present' => null]);
     }

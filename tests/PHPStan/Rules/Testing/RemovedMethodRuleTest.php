@@ -33,6 +33,16 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testSuggestsReplacementsOnlyForRemovedResponseMethods(): void
+    {
+        $this->analyse([__DIR__ . '/data/response-assertions.php'], [
+            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 13],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 14],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 15],
+            ['collect() was removed. Read the value with json().', 16],
+        ]);
+    }
+
     public static function getAdditionalConfigFiles(): array
     {
         return [dirname(__DIR__, 4) . '/src/phpstan/tests.neon'];
