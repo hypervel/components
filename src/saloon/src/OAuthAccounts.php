@@ -68,6 +68,8 @@ class OAuthAccounts
 
     protected int $cacheTtl;
 
+    protected string $cachePrefix;
+
     protected ?CacheRepository $renewalCache = null;
 
     protected string $renewalStore;
@@ -567,6 +569,7 @@ class OAuthAccounts
             throw new InvalidArgumentException('The OAuth account cache TTL must be a positive integer.');
         }
 
+        $this->cachePrefix = $this->config->string('saloon.oauth_accounts.cache.prefix', self::DEFAULT_CACHE_PREFIX);
         $this->cacheTtl = $ttl;
 
         return $this->cache = $cache;
@@ -596,7 +599,7 @@ class OAuthAccounts
      */
     protected function cacheKey(OAuthAccountIdentity $identity): string
     {
-        return $this->config->string('saloon.oauth_accounts.cache.prefix', self::DEFAULT_CACHE_PREFIX) . $identity->key;
+        return $this->cachePrefix . $identity->key;
     }
 
     /**

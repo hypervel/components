@@ -295,11 +295,8 @@ class PersonalAccessToken extends Model implements HasAbilities
     protected static function getCache(): CacheRepository
     {
         $cacheManager = Container::getInstance()->make('cache');
-        $store = config()->nullableString('sanctum.cache.store', null);
 
-        return $store !== null && $store !== ''
-            ? $cacheManager->store($store)
-            : $cacheManager->store();
+        return $cacheManager->store(config()->nullableString('sanctum.cache.store', null));
     }
 
     /**

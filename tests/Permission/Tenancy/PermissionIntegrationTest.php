@@ -733,7 +733,7 @@ class PermissionIntegrationTest extends TestCase
     #[DataProvider('tenantCacheStoreProvider')]
     public function testRejectsTenantCacheDriverInPermissionCacheConfiguration(
         array $cacheConfig,
-        string $permissionStore,
+        ?string $permissionStore,
     ): void {
         $this->app->make('config')->set([
             'cache.default' => $cacheConfig['default'],
@@ -748,7 +748,7 @@ class PermissionIntegrationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{array{default: string, stores: array<string, mixed>}, string}>
+     * @return iterable<string, array{array{default: string, stores: array<string, mixed>}, null|string}>
      */
     public static function tenantCacheStoreProvider(): iterable
     {
@@ -762,12 +762,22 @@ class PermissionIntegrationTest extends TestCase
             ],
             'tenant',
         ];
-        yield 'default sentinel resolving to tenant store' => [
+        yield 'application default resolving to tenant store' => [
             [
                 'default' => 'tenant',
                 'stores' => [
                     'array' => ['driver' => 'array'],
                     'tenant' => ['driver' => 'tenant', 'store' => 'array'],
+                ],
+            ],
+            null,
+        ];
+        yield 'literal default store' => [
+            [
+                'default' => 'array',
+                'stores' => [
+                    'array' => ['driver' => 'array'],
+                    'default' => ['driver' => 'tenant', 'store' => 'array'],
                 ],
             ],
             'default',

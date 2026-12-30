@@ -8,6 +8,7 @@ use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Foundation\MaintenanceModeManager;
 use Hypervel\Support\Facades\MaintenanceMode;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 
 class SupportMaintenanceModeTest extends TestCase
 {
@@ -22,7 +23,7 @@ class SupportMaintenanceModeTest extends TestCase
         $this->assertInstanceOf(TestMaintenanceMode::class, $driver);
     }
 
-    public function testCacheDriverPreservesZeroStoreAndEmptyFallback(): void
+    public function testCacheDriverPreservesZeroStoreAndRejectsEmptyNames(): void
     {
         config([
             'app.maintenance.driver' => 'cache',
@@ -40,12 +41,17 @@ class SupportMaintenanceModeTest extends TestCase
         );
 
         $this->app->make('cache')->store('array')->put('hypervel:foundation:down', ['store' => 'default']);
-        config(['app.maintenance.store' => '']);
+        config(['app.maintenance.store' => 'array']);
 
         $this->assertSame(
             ['store' => 'default'],
             (new MaintenanceModeManager($this->app))->driver()->data(),
         );
+
+        config(['app.maintenance.store' => '']);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Cache store names cannot be empty');
+        (new MaintenanceModeManager($this->app))->driver()->data();
     }
 }
 

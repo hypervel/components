@@ -324,6 +324,10 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
 
         // Remote client keys use the store and prefix even when token caching is disabled.
         $store = $config->nullableString('passport.cache.store', null);
+        if ($store === '') {
+            throw new InvalidArgumentException('passport.cache.store cannot be empty. Use null for the default store.');
+        }
+
         $config->string('passport.cache.prefix', Passport::DEFAULT_CACHE_PREFIX);
 
         if ($config->integer('passport.client_keys.ttl') <= 0 || $config->integer('passport.client_keys.refresh_interval') <= 0) {
@@ -374,7 +378,7 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
         }
 
         $this->app->make(ModelCacheStoreValidator::class)->validate(
-            $this->app->make(CacheManager::class)->store($store === '' ? null : $store),
+            $this->app->make(CacheManager::class)->store($store),
             'Passport token and client cache',
         );
     }

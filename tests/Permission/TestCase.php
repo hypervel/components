@@ -435,10 +435,8 @@ abstract class TestCase extends TestbenchTestCase
     protected function flushPermissionState(): void
     {
         Guard::flushState();
-        $cacheStore = config()->string('permission.cache.store', 'default');
-
         $this->app->make(CacheManager::class)
-            ->memo($cacheStore === 'default' ? null : $cacheStore)
+            ->memo(config()->nullableString('permission.cache.store', null))
             ->clear();
         $this->app->forgetInstance(PermissionRegistrar::class);
 

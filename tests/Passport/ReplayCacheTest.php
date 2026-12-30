@@ -21,6 +21,7 @@ use Hypervel\Foundation\Testing\DatabaseTransactionsManager;
 use Hypervel\Passport\ReplayCache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
@@ -70,8 +71,16 @@ class ReplayCacheTest extends TestCase
         });
     }
 
+    public function testAnEmptyReplayStoreCannotClaimOnTheDefaultStore(): void
+    {
+        config(['passport.replay.store' => '']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Cache store names cannot be empty');
+        $this->app->make(ReplayCache::class)->consume('assertion', time() + 300);
+    }
+
     #[TestWith([null])]
-    #[TestWith([''])]
     #[TestWith(['replay'])]
     public function testClaimsAreConsumedOnceUntilTheirAcceptanceWindowEnds(?string $store): void
     {

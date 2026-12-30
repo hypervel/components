@@ -402,7 +402,7 @@ PASSPORT_CACHE_TTL=300
 
 Caching is disabled by default. Each member of `cache` is optional. Omitting `enabled` disables token and client caching. The default `ttl` is 300 seconds.
 
-Remote client keys use the same `store` and `prefix` even when token and client caching is disabled. Passport checks both types at startup. Use a string for the store name. A null, empty or omitted `store` selects the default cache store. The `prefix` must be a string and defaults to `passport`.
+Remote client keys use the same `store` and `prefix` even when token and client caching is disabled. Passport checks both at startup. Use a nonempty store name. Omit `store` or set it to null for the default cache store. The `prefix` must be a string and defaults to `passport`.
 
 JWT signatures and expiration are checked on every request. The user lookup is separate and may be cached through your [Eloquent user provider](/docs/{{version}}/authentication#user-lookup-cache).
 
@@ -515,7 +515,7 @@ $response = Http::asForm()->post($tokenUrl, [
 ]);
 ```
 
-Configure `passport.replay.store` to use a shared Redis or database cache store. A null or empty value uses the default store. Local stores, stack stores and failover stores cannot preserve a shared replay history and are rejected. Redis must use `noeviction`; a separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
+Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the default store. An empty name is invalid. Local stores, stack stores and failover stores cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
 
 A database replay store cannot share an active application transaction, since rolling back that transaction would restore a used assertion. Use a separate cache connection when wrapping requests in transactions. Redis is recommended for high-volume assertion authentication, avoiding a database write per assertion.
 

@@ -65,10 +65,11 @@ class TenancyIntegration
         }
 
         $storeName = $this->config->nullableString('jwt.blacklist_store');
-        $storeName = ($storeName === null || $storeName === '')
-            ? $this->config->string('cache.default')
-            : $storeName;
+        if ($storeName === '') {
+            throw MisconfigurationException::because('jwt.blacklist_store cannot be empty. Use null for the default store.');
+        }
 
+        $storeName ??= $this->config->string('cache.default');
         if ($this->config->nullableString("cache.stores.{$storeName}.driver", null) === 'tenant') {
             throw MisconfigurationException::because(
                 "jwt.blacklist_store [{$storeName}] cannot use the [tenant] driver. Blacklist checks run before tenant resolution on token-resolved routes; configure a shared non-tenant cache store.",

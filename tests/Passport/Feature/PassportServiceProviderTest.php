@@ -206,6 +206,10 @@ class PassportServiceProviderTest extends PassportTestCase
             ['passport.cache.enabled' => 'yes'],
             'Configuration value for key [passport.cache.enabled] must be a boolean, string given.',
         ];
+        yield 'empty client key store with token caching disabled' => [
+            ['passport.cache.enabled' => false, 'passport.cache.store' => ''],
+            'passport.cache.store cannot be empty. Use null for the default store.',
+        ];
         yield 'invalid client key store with token caching disabled' => [
             ['passport.cache.enabled' => false, 'passport.cache.store' => []],
             'Configuration value for key [passport.cache.store] must be a string or null, array given.',

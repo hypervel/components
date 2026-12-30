@@ -312,9 +312,7 @@ class PassportCache
      */
     protected function getCache(): CacheRepository
     {
-        $store = $this->config->nullableString('passport.cache.store', null);
-
-        return $this->cache->store($store === '' ? null : $store);
+        return $this->cache->store($this->config->nullableString('passport.cache.store', null));
     }
 
     /**

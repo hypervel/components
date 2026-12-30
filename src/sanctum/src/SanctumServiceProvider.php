@@ -176,7 +176,7 @@ class SanctumServiceProvider extends ServiceProvider implements ReportsRedisUsag
         }
 
         $this->app->make(ModelCacheStoreValidator::class)->validate(
-            $cache->store($store === '' ? null : $store),
+            $cache->store($store),
             'Sanctum token cache',
         );
     }

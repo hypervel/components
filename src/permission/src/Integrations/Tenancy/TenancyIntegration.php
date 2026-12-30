@@ -109,8 +109,7 @@ class TenancyIntegration implements TenantCacheInvalidator
             );
         }
 
-        $configuredStore = $this->config->string('permission.cache.store', 'default');
-        $rootStore = $configuredStore === 'default' ? null : $configuredStore;
+        $rootStore = $this->config->nullableString('permission.cache.store', null);
         $cache = $this->app->make(CacheManager::class);
         $tenantStores = $cache->getStoreNamesForDriver('tenant', $rootStore);
 
