@@ -235,6 +235,7 @@ class SentryServiceProvider extends ServiceProvider
         $this->app->bind(ClientBuilder::class, function () use ($configRoot): ClientBuilder {
             $basePath = base_path();
             $userConfig = $this->getUserConfig();
+            $userConfig['data_collection'] = $this->app->make(SentryConfig::class)->dataCollection($userConfig);
 
             foreach (static::HYPERVEL_SPECIFIC_OPTIONS as $optionName) {
                 unset($userConfig[$optionName]);

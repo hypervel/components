@@ -491,6 +491,7 @@ class HttpClientIntegrationTest extends TestCase
 
     public function testRequestOptionsAppliedByGuzzleAreRecorded(): void
     {
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['url_query_params' => ['mode' => 'allowList', 'terms' => ['page']]]]);
         $transaction = $this->startTransaction();
         $client = $this->makeClient([new Response(200, [], 'OK')]);
 

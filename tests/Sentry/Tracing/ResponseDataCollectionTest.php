@@ -22,7 +22,7 @@ class ResponseDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingResponse'], 'cookies' => ['mode' => 'denyList'], 'http_headers' => ['response' => ['mode' => 'denyList']]],
         ]);
 
         $sessionCookie = config()->string('session.cookie');
@@ -57,7 +57,7 @@ class ResponseDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingResponse']],
         ]);
 
         $data = $this->getTransactionDataForResponse(static function (): string {
@@ -71,7 +71,7 @@ class ResponseDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingResponse']],
         ]);
 
         $data = $this->getTransactionDataForResponse(static function (): StreamedResponse {
@@ -106,11 +106,10 @@ class ResponseDataCollectionTest extends TestCase
         $this->assertSame([], $this->getResponseDataKeys($data));
     }
 
-    public function testResponseDataIsNotCollectedWithoutDataCollection(): void
+    public function testResponseDataIsNotCollectedByDefault(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.send_default_pii' => true,
         ]);
 
         $data = $this->getTransactionDataForResponse(static function (): JsonResponse {

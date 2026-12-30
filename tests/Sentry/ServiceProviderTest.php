@@ -252,9 +252,9 @@ class ServiceProviderTest extends TestCase
     public static function userInfoCollectionProvider(): array
     {
         return [
-            'send default pii' => [['sentry.send_default_pii' => true], true],
-            'data collection defaults' => [['sentry.send_default_pii' => false, 'sentry.data_collection' => []], true],
-            'user info disabled' => [['sentry.send_default_pii' => true, 'sentry.data_collection' => ['user_info' => false]], false],
+            'user info enabled' => [['sentry.data_collection' => ['user_info' => true]], true],
+            'data collection defaults' => [['sentry.data_collection' => []], false],
+            'user info disabled' => [['sentry.data_collection' => ['user_info' => false]], false],
         ];
     }
 

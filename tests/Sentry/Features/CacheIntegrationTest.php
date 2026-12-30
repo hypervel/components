@@ -509,24 +509,10 @@ class CacheIntegrationTest extends TestCase
         $this->assertEquals('some-key', $span->getDescription());
     }
 
-    public function testRedisParametersAreRecordedWhenPIIShouldBeSent(): void
+    public function testRedisParametersAreNotRecordedByDefault(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.tracing.redis_commands' => true,
-            'sentry.send_default_pii' => true,
-        ]);
-
-        $span = $this->executeRedisCommandAndReturnSpan();
-
-        $this->assertSame('SET foo', $span->getDescription());
-        $this->assertSame(['foo', 'bar'], $span->getData()['db.redis.parameters']);
-    }
-
-    public function testRedisParametersAreNotRecordedWhenPIIShouldNotBeSent(): void
-    {
-        $this->resetApplicationWithConfig([
-            'sentry.tracing.redis_commands' => true,
-            'sentry.send_default_pii' => false,
         ]);
 
         $span = $this->executeRedisCommandAndReturnSpan();
@@ -538,12 +524,12 @@ class CacheIntegrationTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.tracing.redis_commands' => true,
-            'sentry.send_default_pii' => false,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $span = $this->executeRedisCommandAndReturnSpan();
 
+        $this->assertSame('SET foo', $span->getDescription());
         $this->assertSame(['foo', 'bar'], $span->getData()['db.redis.parameters']);
     }
 
@@ -551,7 +537,6 @@ class CacheIntegrationTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.tracing.redis_commands' => true,
-            'sentry.send_default_pii' => true,
             'sentry.data_collection' => [
                 'database_query_data' => false,
             ],
@@ -650,9 +635,9 @@ class CacheIntegrationTest extends TestCase
         $this->assertEquals('GET {sessionKey}', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
     }
 
-    public function testRedisParametersRequirePiiConsentAndRedactSessionKey(): void
+    public function testRedisParametersRedactSessionKey(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['database_query_data' => true]]);
         $this->registerObservedRedisPool();
         $this->startSession();
         $sessionId = $this->app->make('session')->getId();

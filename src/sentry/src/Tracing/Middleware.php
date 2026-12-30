@@ -244,8 +244,10 @@ class Middleware
     {
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        // The legacy options only collected the request data on the event
-        if ($policy->isLegacyMode()) {
+        $collection = $policy->getDataCollection();
+        if ($collection === null || ($collection->getHttpHeaders()['request']->isOff()
+            && $collection->getCookies()->isOff()
+            && $policy->getHttpBodyLimit(HttpMessageType::incomingRequest()) === null)) {
             return [];
         }
 
@@ -279,23 +281,29 @@ class Middleware
     {
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        // The legacy options never collected any response data
-        if ($policy->isLegacyMode()) {
+        $collection = $policy->getDataCollection();
+        if ($collection === null) {
             return [];
         }
 
         $type = HttpMessageType::outgoingResponse();
-
-        $cookies = [];
-        foreach ($response->headers->getCookies() as $cookie) {
-            $cookies[] = [$cookie->getName(), SensitiveCookieFilter::filterValue($cookie->getName(), $cookie->getValue())];
+        $data = [];
+        if (! $collection->getHttpHeaders()['response']->isOff()) {
+            // @phpstan-ignore argument.type (the collector joins the values, and a response has no Referer header for it to parse)
+            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $response->headers->all());
+        }
+        if (! $collection->getCookies()->isOff()) {
+            $cookies = [];
+            foreach ($response->headers->getCookies() as $cookie) {
+                $cookies[] = [$cookie->getName(), SensitiveCookieFilter::filterValue($cookie->getName(), $cookie->getValue())];
+            }
+            $data += HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies);
+        }
+        if ($collection->shouldCollectHttpBody($type)) {
+            $data += HttpSpanDataCollector::collectBody($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type', ''));
         }
 
-        // Streamed and file responses have no content (`false`), which the collector skips
-        // @phpstan-ignore argument.type (the collector joins the values, and a response has no Referer header for it to parse)
-        return HttpSpanDataCollector::collectHeaders($policy, $type, $response->headers->all())
-            + HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies)
-            + HttpSpanDataCollector::collectBody($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type', ''));
+        return $data;
     }
 
     /**

@@ -9,18 +9,14 @@ use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
 use InvalidArgumentException;
 use Nyholm\Psr7\ServerRequest;
-use Nyholm\Psr7\UploadedFile;
 use Psr\Http\Message\ServerRequestInterface;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\DataCollection\HttpMessageType;
 use Sentry\Integration\RequestFetcherInterface;
 use Sentry\SentrySdk;
-use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 
 use function explode;
-use function is_array;
 use function is_numeric;
-use function json_decode;
 use function strtolower;
 use function trim;
 
@@ -57,23 +53,35 @@ class HypervelRequestFetcher implements RequestFetcherInterface
         }
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
-        $length = $request->headers->get('Content-Length');
-        $canCollectLegacyBody = $this->canCollectLegacyBody((int) $length, $policy);
         $bodyLimit = $policy->getHttpBodyLimit(HttpMessageType::incomingRequest());
-        $canCollectBody = $canCollectLegacyBody
-            || ($bodyLimit !== null && (! is_numeric($length) || (int) $length <= $bodyLimit));
+        $collection = $policy->getDataCollection();
+        $length = $bodyLimit === null ? null : $request->headers->get('Content-Length');
+        $canCollectBody = $bodyLimit !== null && (! is_numeric($length) || (int) $length <= $bodyLimit);
         $body = $canCollectBody ? $request->getContent() : '';
+        $method = $request->getMethod();
+        $uri = $request->getSchemeAndHttpHost() . $request->getBaseUrl() . $request->getPathInfo();
+        if ($collection !== null && ! $collection->getUrlQueryParams()->isOff()) {
+            $query = $request->server->getString('QUERY_STRING');
+            if ($query !== '') {
+                $uri .= '?' . $query;
+            }
+        }
 
-        // Convert to PSR-7 on demand. A worker-wide binding would retain the request.
-        // Symfony's PSR-7 bridge is not used because it decodes every JSON body, which
-        // Sentry only reads for legacy error events with bodies within the size limit.
+        $server = $policy->shouldCollectUserInfo() ? ['REMOTE_ADDR' => $request->server->get('REMOTE_ADDR')] : [];
+        $headers = [];
+        if ($collection !== null && ! $collection->getHttpHeaders()['request']->isOff()) {
+            $headers = $request->headers->all();
+        } elseif ($canCollectBody && ($contentType = $request->headers->all('Content-Type')) !== []) {
+            $headers['Content-Type'] = $contentType;
+        }
+
         try {
             // Set valid headers together instead of cloning the request for each header.
-            $serverRequest = $this->createServerRequest($request, $request->headers->all(), $body);
+            $serverRequest = new ServerRequest($method, $uri, $headers, $body, serverParams: $server);
         } catch (InvalidArgumentException) {
-            $serverRequest = $this->createServerRequest($request, [], $body);
+            $serverRequest = new ServerRequest($method, $uri, [], $body, serverParams: $server);
 
-            foreach ($request->headers->all() as $name => $values) {
+            foreach ($headers as $name => $values) {
                 try {
                     // @phpstan-ignore argument.type (PSR-7 rejects a null header value and the catch skips it)
                     $serverRequest = $serverRequest->withHeader((string) $name, $values);
@@ -83,81 +91,17 @@ class HypervelRequestFetcher implements RequestFetcherInterface
             }
         }
 
-        $cookies = [];
-
-        foreach ($request->cookies->all() as $name => $value) {
-            $cookies[$name] = SensitiveCookieFilter::filterValue($name, $value);
-        }
-
-        // Only the legacy body collector reads uploaded files
-        if ($canCollectLegacyBody && ($files = $request->files->all()) !== []) {
-            $serverRequest = $serverRequest->withUploadedFiles($this->convertUploadedFiles($files));
-        }
-
-        if ($cookies !== []) {
+        if ($collection !== null && ! $collection->getCookies()->isOff()) {
+            $cookies = [];
+            foreach ($request->cookies->all() as $name => $value) {
+                $cookies[$name] = SensitiveCookieFilter::filterValue($name, $value);
+            }
             $serverRequest = $serverRequest->withCookieParams($cookies);
         }
 
-        $parsed = $this->parsedBody($request, $canCollectLegacyBody, $body);
-
-        return $parsed === null ? $serverRequest : $serverRequest->withParsedBody($parsed);
-    }
-
-    /**
-     * Create the PSR-7 request with the given headers.
-     *
-     * @param array<array-key, list<null|string>> $headers
-     */
-    private function createServerRequest(Request $request, array $headers, string $body): ServerRequest
-    {
-        $queryString = $request->server->getString('QUERY_STRING');
-
-        // The URI uses the query string as it was received
-        return new ServerRequest(
-            $request->getMethod(),
-            $request->getSchemeAndHttpHost() . $request->getBaseUrl() . $request->getPathInfo() . ($queryString !== '' ? '?' . $queryString : ''),
-            $headers,
-            $body,
-            serverParams: $request->server->all(),
-        );
-    }
-
-    /**
-     * Determine if the legacy body collector can read the request body.
-     *
-     * It only reads bodies with a known length within its limit, and it is the only reader of
-     * uploaded files and of the parsed bodies of requests that are not forms.
-     */
-    private function canCollectLegacyBody(int $length, DataCollectionPolicy $policy): bool
-    {
-        $limit = $policy->getLegacyRequestBodyLimit();
-
-        return $limit !== null && $length > 0 && ($limit === -1 || $length <= $limit);
-    }
-
-    /**
-     * Get the parsed body of the given request.
-     *
-     * Only form requests use their parsed body with data collection, so all other bodies are read
-     * raw. An empty parsed body would also hide the raw body from the legacy body collector.
-     *
-     * @return null|array<array-key, mixed>
-     */
-    private function parsedBody(Request $request, bool $canCollectLegacyBody, string $content): ?array
-    {
-        if ($this->isFormRequest($request)) {
-            return $request->request->all();
-        }
-
-        if (! $canCollectLegacyBody) {
-            return null;
-        }
-
-        $body = $request->getContentTypeFormat() === 'json'
-            ? json_decode($content, true, flags: JSON_BIGINT_AS_STRING)
-            : $request->request->all();
-
-        return is_array($body) && $body !== [] ? $body : null;
+        return $canCollectBody && $this->isFormRequest($request)
+            ? $serverRequest->withParsedBody($request->request->all())
+            : $serverRequest;
     }
 
     /**
@@ -174,35 +118,5 @@ class HypervelRequestFetcher implements RequestFetcherInterface
         $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
 
         return $mediaType === 'application/x-www-form-urlencoded' || $mediaType === 'multipart/form-data';
-    }
-
-    /**
-     * Convert the given uploaded files to PSR-7 uploaded files.
-     *
-     * Sentry only reads their metadata, so the files are not opened.
-     *
-     * @param array<array-key, mixed> $files
-     * @return array<array-key, mixed>
-     */
-    private function convertUploadedFiles(array $files): array
-    {
-        $uploadedFiles = [];
-
-        foreach ($files as $key => $file) {
-            $uploadedFiles[$key] = match (true) {
-                $file === null => new UploadedFile('', 0, UPLOAD_ERR_NO_FILE),
-                $file instanceof SymfonyUploadedFile => new UploadedFile(
-                    $file->getPathname(),
-                    // An upload the application moved no longer exists at its temporary path
-                    $file->isFile() ? (int) $file->getSize() : 0,
-                    $file->getError(),
-                    $file->getClientOriginalName(),
-                    $file->getClientMimeType(),
-                ),
-                default => $this->convertUploadedFiles($file),
-            };
-        }
-
-        return $uploadedFiles;
     }
 }

@@ -38,6 +38,7 @@ use function in_array;
 use function microtime;
 use function Sentry\getBaggage;
 use function Sentry\getTraceparent;
+use function str_contains;
 use function str_starts_with;
 use function trim;
 
@@ -185,6 +186,9 @@ class HttpClientIntegration extends Feature
     {
         $request = $stats?->getRequest() ?? $request;
         $uri = $request->getUri();
+        if (str_contains($uri->getFragment(), '=')) {
+            $uri = $uri->withFragment('');
+        }
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
         $data = [
             'url' => self::buildPartialUri($uri),
@@ -254,9 +258,8 @@ class HttpClientIntegration extends Feature
      */
     private static function collectUrlData(DataCollectionPolicy $policy, UriInterface $uri): array
     {
-        // The legacy options always collected the query string, even when it is empty
-        if ($policy->isLegacyMode()) {
-            return ['http.query' => $uri->getQuery()];
+        if ($policy->getDataCollection() === null) {
+            return [];
         }
 
         $data = [];

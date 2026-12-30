@@ -20,14 +20,14 @@ class LogEventsTest extends TestCase
         $this->dispatchHypervelEvent(new MessageLogged(
             $level = 'debug',
             $message = 'test message',
-            $context = ['1']
+            ['password' => 'private-password', 'email' => 'private-email']
         ));
 
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
-        $this->assertEquals($level, $lastBreadcrumb->getLevel());
-        $this->assertEquals($message, $lastBreadcrumb->getMessage());
-        $this->assertEquals($context, $lastBreadcrumb->getMetadata());
+        $this->assertSame($level, $lastBreadcrumb->getLevel());
+        $this->assertSame($message, $lastBreadcrumb->getMessage());
+        $this->assertSame([], $lastBreadcrumb->getMetadata());
     }
 
     public function testHypervelLogsAreRecordedWhenDisabled(): void

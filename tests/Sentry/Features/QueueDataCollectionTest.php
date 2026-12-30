@@ -41,7 +41,7 @@ class QueueDataCollectionTest extends TestCase
     public function testArrayPayloadIsCollected(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
         $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1, 'password' => 'secret']);
@@ -53,7 +53,7 @@ class QueueDataCollectionTest extends TestCase
     public function testSerializedJobIsNotCollected(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
         $transaction = $this->pushJob(new QueueDataCollectionTestJob('secret'));
@@ -76,12 +76,8 @@ class QueueDataCollectionTest extends TestCase
         $this->assertArrayNotHasKey('messaging.message.body.data', $this->getSpanData($transaction, 'queue.process'));
     }
 
-    public function testArrayPayloadIsNotCollectedWithoutDataCollection(): void
+    public function testArrayPayloadIsNotCollectedByDefault(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.send_default_pii' => true,
-        ]);
-
         $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1]);
 
         $this->assertArrayNotHasKey('messaging.message.body.data', $this->getSpanData($transaction, 'queue.publish'));
@@ -91,7 +87,7 @@ class QueueDataCollectionTest extends TestCase
     public function testSyncQueueRecordsTheProcessPayloadWithoutAPublishSpan(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
         $transaction = $this->startTransaction();

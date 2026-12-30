@@ -47,11 +47,6 @@ class EventHandler
     private readonly bool $traceSqlQueries;
 
     /**
-     * Indicates if we should add query bindings to query spans.
-     */
-    private readonly bool $traceSqlBindings;
-
-    /**
      * Indicates if we should add SQL query origin data to query spans.
      */
     private readonly bool $traceSqlQueryOrigin;
@@ -69,7 +64,6 @@ class EventHandler
     public function __construct(array $config)
     {
         $this->traceSqlQueries = $config['sql_queries'] === true;
-        $this->traceSqlBindings = $config['sql_bindings'] === true;
         $this->traceSqlQueryOrigin = $config['sql_origin'] === true;
         $this->traceSqlQueryOriginThresholdMs = $config['sql_origin_threshold_ms'];
     }
@@ -179,13 +173,6 @@ class EventHandler
         }
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
-
-        // The data collection options replace the `sql_bindings` option
-        if ($this->traceSqlBindings && $policy->isLegacyMode()) {
-            $context->setData(array_merge($context->getData(), [
-                'db.sql.bindings' => $query->bindings,
-            ]));
-        }
 
         $context->setData(array_merge($context->getData(), DatabaseDataCollector::collectQueryData($policy, $query->bindings)));
 

@@ -69,11 +69,6 @@ class EventHandler
     private readonly bool $recordSqlQueries;
 
     /**
-     * Indicates if we should add query bindings to the breadcrumbs.
-     */
-    private readonly bool $recordSqlBindings;
-
-    /**
      * Indicates if we should add SQL transactions to the breadcrumbs.
      */
     private readonly bool $recordSqlTransactions;
@@ -95,7 +90,6 @@ class EventHandler
         $breadcrumbs = $config['breadcrumbs'];
 
         $this->recordSqlQueries = $breadcrumbs['sql_queries'] === true;
-        $this->recordSqlBindings = $breadcrumbs['sql_bindings'] === true;
         $this->recordSqlTransactions = $breadcrumbs['sql_transactions'] === true;
         $this->recordLogs = $breadcrumbs['logs'] === true;
     }
@@ -194,11 +188,6 @@ class EventHandler
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        // The data collection options replace the `sql_bindings` option
-        if ($this->recordSqlBindings && $policy->isLegacyMode()) {
-            $data['bindings'] = $query->bindings;
-        }
-
         $data += DatabaseDataCollector::collectQueryData($policy, $query->bindings);
 
         Integration::addBreadcrumb(new Breadcrumb(
@@ -234,8 +223,7 @@ class EventHandler
             $this->logLevelToBreadcrumbLevel($logEntry->level),
             Breadcrumb::TYPE_DEFAULT,
             'log.' . $logEntry->level,
-            $logEntry->message,
-            $logEntry->context
+            $logEntry->message
         ));
     }
 
