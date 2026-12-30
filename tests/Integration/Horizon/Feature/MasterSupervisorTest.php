@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Horizon\Feature;
 
 use Exception;
+use Hypervel\Cache\Events\ForgettingKey;
 use Hypervel\Horizon\Contracts\HorizonCommandQueue;
 use Hypervel\Horizon\Contracts\MasterSupervisorRepository;
 use Hypervel\Horizon\Events\MasterSupervisorLooped;
@@ -15,6 +16,7 @@ use Hypervel\Horizon\SupervisorOptions;
 use Hypervel\Horizon\SupervisorProcess;
 use Hypervel\Horizon\WorkerCommandString;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Commands\FakeMasterCommand;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\EternalSupervisor;
@@ -275,6 +277,27 @@ class MasterSupervisorTest extends IntegrationTestCase
 
         // Assert that the supervisor is removed...
         $this->assertNull(resolve(MasterSupervisorRepository::class)->find($master->name));
+    }
+
+    public function testFailedWaitFlagCleanupDoesNotBlockFastTermination(): void
+    {
+        config(['horizon.fast_termination' => true]);
+        $master = new class extends MasterSupervisor {
+            public ?int $exitStatus = null;
+        };
+        $exceptions = Exceptions::fake();
+        $failure = new Exception('Cannot delete the wait flag.');
+        Event::listen(ForgettingKey::class, static function (ForgettingKey $event) use ($failure): void {
+            if ($event->key === 'horizon:terminate:wait') {
+                throw $failure;
+            }
+        });
+
+        $master->requestTermination();
+        $master->loop();
+
+        $exceptions->assertReported(fn (Exception $reported) => $reported === $failure);
+        $this->assertSame(0, $master->exitStatus);
     }
 
     public function testSupervisorContinuesTerminationIfSupervisorsTakeTooLong(): void
