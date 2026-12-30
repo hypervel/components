@@ -471,12 +471,7 @@ abstract class TestCommandBase extends Command
             return;
         }
 
-        $variables = self::getEnvironmentVariables($path, $this->hypervel->environmentFile());
-
-        // The immutable dotenv writer refuses to clear keys it did not load, so
-        // delete directly from every adapter after rebuilding the adapter list.
-        Env::getRepository();
-        Env::deleteMany($variables);
+        Env::deleteMany(self::getEnvironmentVariables($path, $this->hypervel->environmentFile()));
     }
 
     /**

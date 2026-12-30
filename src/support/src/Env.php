@@ -69,20 +69,12 @@ class Env
     public static function enablePutenv(): void
     {
         static::$putenv = true;
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
-     * Flush the environment repository.
-     *
-     * Clears the worker-wide repository cache; concurrent env lookups may
-     * rebuild with different adapter state.
-     *
-     * Clears the cached repository so the next getRepository() call creates
-     * a fresh instance with a new ImmutableWriter. This is required before
-     * reloading env files — the ImmutableWriter tracks which keys it loaded
-     * and refuses to overwrite "externally defined" keys. Flushing creates
-     * a clean writer that treats all keys as writable.
+     * Rebuild the worker's repository on the next read. The new immutable
+     * writer treats existing variables as externally defined.
      */
     #[BootOrTestsOnly]
     public static function flushRepository(): void
@@ -92,19 +84,18 @@ class Env
     }
 
     /**
-     * Delete the given environment variable keys from all adapters.
-     *
-     * Bypasses the repository's ImmutableWriter and deletes directly
-     * from each adapter. This is used during env reload to clear
-     * previously loaded values before re-reading the env file.
-     *
-     * Also clears the keys from the default adapter superglobals
-     * ($_SERVER, $_ENV) which are always present via createWithDefaultAdapters().
+     * Delete even externally defined values from every configured adapter.
      *
      * @param array<array-key, non-empty-string> $keys
      */
     public static function deleteMany(array $keys): void
     {
+        if ($keys === []) {
+            return;
+        }
+
+        static::getRepository();
+
         foreach ($keys as $key) {
             unset($_SERVER[$key], $_ENV[$key]);
         }
@@ -126,7 +117,7 @@ class Env
     public static function disablePutenv(): void
     {
         static::$putenv = false;
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
@@ -146,7 +137,7 @@ class Env
             static::$customAdapters[] = $callback;
         }
 
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
@@ -326,8 +317,7 @@ class Env
     public static function flushState(): void
     {
         static::$putenv = true;
-        static::$repository = null;
-        static::$adapters = [];
+        static::flushRepository();
         static::$customAdapters = [];
     }
 }
