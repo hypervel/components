@@ -2393,6 +2393,17 @@ EOT,
         $response->assertJsonMissingValidationErrors('name');
     }
 
+    #[TestWith([null])]
+    #[TestWith([[]])]
+    #[TestWith([['']])]
+    #[TestWith([[123]])]
+    public function testFieldOnlyValidationChecksRequireAnErrorMessage(mixed $error): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => $error]]));
+        $this->expectException(AssertionFailedError::class);
+        $response->assertInvalid(['email']);
+    }
+
     public function testMessageComparisonsRequireStringErrors(): void
     {
         $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => [123]]]));

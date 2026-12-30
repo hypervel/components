@@ -1348,15 +1348,16 @@ class TestResponse implements ArrayAccess
             if ($only) {
                 $fields[$field] = true;
             }
-            if (is_int($key)) {
-                continue;
+            $messages = Arr::wrap($actual[$field]);
+            $assert->assertNotEmpty($messages, "Expected a validation error for [{$field}].");
+            foreach ($messages as $message) {
+                if (! is_string($message) || $message === '') {
+                    $assert->fail("Expected a nonempty string validation error for [{$field}].");
+                }
             }
 
-            $messages = Arr::wrap($actual[$field]);
-            foreach ($messages as $message) {
-                if (! is_string($message)) {
-                    $assert->fail("Expected a string validation error for [{$field}].");
-                }
+            if (is_int($key)) {
+                continue;
             }
 
             $fragments = Arr::wrap($value);

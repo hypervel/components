@@ -2050,7 +2050,7 @@ $response->assertValid(['email']);
 <a name="validation-assert-invalid"></a>
 #### assertInvalid
 
-List field names or pair them with message fragments. Dots in field names are literal. JSON checks require at least one field. For a session response, `assertInvalid()` alone requires at least one error in the selected bag.
+List field names or pair them with message fragments. Each listed field must have a nonempty string or a nonempty set of nonempty string messages. Dots in field names are literal. JSON checks require at least one field. For a session response, `assertInvalid()` alone requires at least one error in the selected bag.
 
 ```php
 $response->assertInvalid(['users.0.email' => 'required'], responseKey: 'data.errors');
