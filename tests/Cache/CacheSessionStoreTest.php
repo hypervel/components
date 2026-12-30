@@ -163,9 +163,21 @@ class CacheSessionStoreTest extends TestCase
     {
         $store = new SessionStore(self::getSession());
         $store->put('foo', 'I am string', 10);
-        $result = $store->increment('foo');
-        $this->assertEquals(1, $result);
-        $this->assertEquals(1, $store->get('foo'));
+        $this->assertFalse($store->increment('foo'));
+        $this->assertSame('I am string', $store->get('foo'));
+    }
+
+    public function testTouchRetainsStoredNullAndDoesNotReviveItAfterExpiry(): void
+    {
+        $store = new SessionStore(self::getSession());
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        $store->put('key', null, 1);
+        $this->assertTrue($store->touch('key', 10));
+        CarbonImmutable::setTestNow($now->addSeconds(2));
+        $this->assertFalse($store->increment('key'));
+        $this->assertNull($store->all()['key']['value']);
+        CarbonImmutable::setTestNow($now->addSeconds(10));
+        $this->assertFalse($store->touch('key', 10));
     }
 
     public function testNonExistingKeysCanBeIncremented(): void
@@ -212,7 +224,7 @@ class CacheSessionStoreTest extends TestCase
         $store->put('foo', 'bar', 10);
         $this->assertTrue($store->forget('foo'));
         $this->assertNull($store->get('foo'));
-        $this->assertFalse($store->forget('foo'));
+        $this->assertTrue($store->forget('foo'));
     }
 
     public function testItemsCanBeFlushed(): void

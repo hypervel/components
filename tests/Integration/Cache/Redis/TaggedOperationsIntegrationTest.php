@@ -398,6 +398,13 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertEquals(15, Cache::tags(['counters'])->get('views'));
     }
 
+    public function testAllModeRejectedDecrementDoesNotIndexAMissingCounter(): void
+    {
+        $this->setTagMode(TagMode::All);
+        $this->assertFalse(Cache::tags(['counters'])->decrement('count', PHP_INT_MIN));
+        $this->assertSame([], $this->getAllModeTagEntries('counters'));
+    }
+
     #[DataProvider('counterMethods')]
     public function testAllModeFailedCountersPreserveValuesAndMemberships(string $method): void
     {
@@ -417,6 +424,21 @@ class TaggedOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     public static function counterMethods(): array
     {
         return [['increment'], ['decrement']];
+    }
+
+    public function testAnyModeInvalidCounterDoesNotChangeValueOrTags(): void
+    {
+        $this->setTagMode(TagMode::Any);
+        $original = Cache::tags(['old']);
+        $replacement = Cache::tags(['new']);
+        $original->put('count', '01', 60);
+        $this->assertFalse($replacement->increment('count'));
+        $this->assertSame('01', Cache::get('count'));
+        $original->put('count', PHP_INT_MAX, 60);
+        $this->assertFalse($replacement->increment('count'));
+        $this->assertFalse($replacement->decrement('count', PHP_INT_MIN));
+        $this->assertSame((string) PHP_INT_MAX, Cache::get('count'));
+        $this->assertSame(['old'], $this->getAnyModeReverseIndex('count'));
     }
 
     public function testAnyModeIncrementMaintainsTagStructure(): void

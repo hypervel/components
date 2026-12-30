@@ -883,18 +883,15 @@ class PermissionRegistrar
         $tokenKey = $this->partitionedCacheKey($this->modelCacheTokenKey, $partition);
 
         $cache = $this->cacheRepository();
-        $unconfirmed = [];
+        $catalogEvicted = $this->modelCacheCoordinator->invalidate($cache, $catalogKey);
+        $tokenEvicted = $cache->forget($tokenKey);
 
-        if (! $this->modelCacheCoordinator->invalidate($cache, $catalogKey)) {
-            $unconfirmed[] = $catalogKey;
-        }
-
-        if (! $cache->forget($tokenKey)) {
-            $unconfirmed[] = $tokenKey;
-        }
-
-        if ($unconfirmed !== []) {
-            $this->ensureKeysEvicted($this->configuredCacheRepository(), $unconfirmed);
+        if (! $catalogEvicted || ! $tokenEvicted) {
+            throw new RuntimeException(sprintf(
+                'Unable to evict permission cache key [%s] from store [%s].',
+                $catalogEvicted ? $tokenKey : $catalogKey,
+                $cache->getName() ?? $this->cacheStoreName ?? 'default',
+            ));
         }
     }
 
@@ -962,7 +959,7 @@ class PermissionRegistrar
     }
 
     /**
-     * Evict a list of keys from a backing cache repository and confirm none survive.
+     * Evict a list of keys from a backing cache repository.
      *
      * @param list<string> $keys
      */
@@ -972,28 +969,10 @@ class PermissionRegistrar
         ?string $storeLabel = null,
     ): void {
         if (! $cache->deleteMultiple($keys)) {
-            $this->ensureKeysEvicted($cache, $keys, $storeLabel);
-        }
-    }
-
-    /**
-     * Confirm that ambiguous cache deletion results did not leave entries readable.
-     *
-     * @param list<string> $keys
-     */
-    protected function ensureKeysEvicted(
-        Repository $cache,
-        array $keys,
-        ?string $storeLabel = null,
-    ): void {
-        foreach ($cache->many($keys) as $key => $value) {
-            if ($value !== null) {
-                throw new RuntimeException(sprintf(
-                    'Unable to evict permission cache key [%s] from store [%s].',
-                    $key,
-                    $cache->getName() ?? $storeLabel ?? $this->cacheStoreName ?? 'default',
-                ));
-            }
+            throw new RuntimeException(sprintf(
+                'Unable to evict permission cache keys from store [%s].',
+                $cache->getName() ?? $storeLabel ?? $this->cacheStoreName ?? 'default',
+            ));
         }
     }
 

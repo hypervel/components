@@ -169,9 +169,13 @@ class CacheStackStoreTest extends TestCase
         $this->createStores();
 
         $this->swoole->expects('get')->with('foo')->returns(null);
-        $this->redis->expects('get')->with('foo')->returns(['expiration' => 123]);
+        $this->redis->expects('get')->with('foo')->times(3)->returns(['expiration' => PHP_INT_MAX]);
+        $this->swoole->expects('forever')->with('foo', ['value' => 1])->returns(true);
+        $this->redis->expects('forever')->with('foo', ['value' => 1])->returns(true);
 
         $this->assertNull($this->store->get('foo'));
+        $this->assertFalse($this->store->touch('foo', 60));
+        $this->assertSame(1, $this->store->increment('foo'));
     }
 
     public function testReadRepairExceptionPropagates(): void
@@ -682,7 +686,7 @@ class CacheStackStoreTest extends TestCase
             'forever' => 'forever',
             'missing' => null,
             'malformed' => null,
-        ], (new StackStore([$top, $middle, $bottom]))->many(['top', 'middle', 'bottom', 'shorter', 'forever', 'missing', 'malformed']));
+        ], (new StackStore([$top, $middle, $bottom]))->many(['top', 'middle', 'bottom', 'top', 'shorter', 'forever', 'missing', 'missing', 'malformed']));
 
         $this->assertSame(['middle', 'top'], $sequence);
     }
@@ -715,7 +719,7 @@ class CacheStackStoreTest extends TestCase
         );
     }
 
-    public function testReadForgetsUpperLayerInsteadOfRestoringRecordThatExpiredDuringLowerRead(): void
+    public function testReadLeavesUpperLayerUntouchedWhenRecordExpiresDuringLowerRead(): void
     {
         $this->createStores();
 
@@ -727,7 +731,7 @@ class CacheStackStoreTest extends TestCase
 
             return $record;
         });
-        $this->swoole->expects('forget')->with('foo')->returns(true);
+        $this->swoole->expects('forget')->never();
         $this->swoole->expects('put')->never();
 
         $this->assertSame('bar', $this->store->get('foo'));
@@ -932,8 +936,7 @@ class CacheStackStoreTest extends TestCase
 
         $key = 'foo';
 
-        $this->swoole->expects('get')->times(2)->with($key)->returns(null, ['value' => 1]);
-        $this->redis->expects('get')->with($key)->returns(null);
+        $this->redis->expects('get')->times(2)->with($key)->returns(null, ['value' => 1]);
         $this->swoole->expects('forever')->with($key, ['value' => 1])->returns(true);
         $this->redis->expects('forever')->with($key, ['value' => 1])->returns(true);
         $this->swoole->expects('forever')->with($key, ['value' => 3])->returns(true);
@@ -945,29 +948,30 @@ class CacheStackStoreTest extends TestCase
 
     public function testIncrementWithTTL(): void
     {
+        CarbonImmutable::setTestNow(CarbonImmutable::now());
         $this->createStores();
 
         $key = 'foo';
         $ttl = 100;
         $expiration = CarbonImmutable::now()->getTimestamp() + $ttl;
 
-        $this->swoole->expects('get')->with($key)->returns(['value' => 1, 'expiration' => $expiration]);
+        $this->redis->expects('get')->with($key)->returns(['value' => 1, 'expiration' => $expiration]);
         $this->swoole->expects('put')->with($key, ['value' => 2, 'expiration' => $expiration], $ttl)->returns(true);
         $this->redis->expects('put')->with($key, ['value' => 2, 'expiration' => $expiration], $ttl)->returns(true);
 
         $this->assertSame(2, $this->store->increment($key));
     }
 
-    public function testIncrementDoesNotTreatFailedRepairAsMissingAndPreservesLowerValue(): void
+    public function testFailedIncrementPreservesLowerValueWithoutBackfillingFirst(): void
     {
         $this->createStores();
 
         $record = ['value' => 5];
         $incrementedRecord = ['value' => 6];
 
-        $this->swoole->expects('get')->times(2)->with('counter')->returns(null);
+        $this->swoole->expects('get')->with('counter')->returns(null);
         $this->redis->expects('get')->times(2)->with('counter')->returns($record);
-        $this->swoole->expects('forever')->times(2)->with('counter', $record)->returns(false);
+        $this->swoole->expects('forever')->with('counter', $record)->returns(false);
 
         $this->swoole->expects('forever')->with('counter', $incrementedRecord)->returns(true);
         $this->redis->expects('forever')->with('counter', $incrementedRecord)->returns(false);
@@ -983,8 +987,7 @@ class CacheStackStoreTest extends TestCase
 
         $key = 'foo';
 
-        $this->swoole->expects('get')->times(2)->with($key)->returns(null, ['value' => -1]);
-        $this->redis->expects('get')->with($key)->returns(null);
+        $this->redis->expects('get')->times(2)->with($key)->returns(null, ['value' => -1]);
         $this->swoole->expects('forever')->with($key, ['value' => -1])->returns(true);
         $this->redis->expects('forever')->with($key, ['value' => -1])->returns(true);
         $this->swoole->expects('forever')->with($key, ['value' => -3])->returns(true);
@@ -996,13 +999,14 @@ class CacheStackStoreTest extends TestCase
 
     public function testDecrementWithTTL(): void
     {
+        CarbonImmutable::setTestNow(CarbonImmutable::now());
         $this->createStores();
 
         $key = 'foo';
         $ttl = 100;
         $expiration = CarbonImmutable::now()->getTimestamp() + $ttl;
 
-        $this->swoole->expects('get')->with($key)->returns(['value' => 2, 'expiration' => $expiration]);
+        $this->redis->expects('get')->with($key)->returns(['value' => 2, 'expiration' => $expiration]);
         $this->swoole->expects('put')->with($key, ['value' => 1, 'expiration' => $expiration], $ttl)->returns(true);
         $this->redis->expects('put')->with($key, ['value' => 1, 'expiration' => $expiration], $ttl)->returns(true);
 
@@ -1245,21 +1249,23 @@ class CacheStackStoreTest extends TestCase
         $value = 'bar';
         $record = ['value' => $value, 'ttl' => 30];
 
-        $this->swoole->expects('get')->with($key)->returns($record);
+        $this->redis->expects('get')->with($key)->returns($record);
         $this->swoole->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
         $this->redis->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
 
         $this->assertTrue($this->store->touch($key, 60));
     }
 
-    public function testTouchReturnsFalseWhenKeyDoesNotExist(): void
+    public function testTouchOfMissingKeyOnlySucceedsForDeletion(): void
     {
         $this->createStores();
 
-        $this->swoole->expects('get')->with('nonexistent')->returns(null);
         $this->redis->expects('get')->with('nonexistent')->returns(null);
+        $this->redis->expects('forget')->with('nonexistent')->returns(true);
+        $this->swoole->expects('forget')->with('nonexistent')->returns(true);
 
         $this->assertFalse($this->store->touch('nonexistent', 60));
+        $this->assertTrue($this->store->touch('nonexistent', 0));
     }
 
     public function testTouchProxyCapsMaxTTL(): void
@@ -1279,7 +1285,7 @@ class CacheStackStoreTest extends TestCase
             new StackStoreProxy($redis),
         ]);
 
-        $swoole->expects('get')->with($key)->returns($record);
+        $redis->expects('get')->with($key)->returns($record);
         $swoole->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), $maxTTL)->returns(true);
         $redis->expects('put')->with($key, Argument::satisfies(fn ($r) => $r['value'] === $value && isset($r['expiration'])), 60)->returns(true);
 

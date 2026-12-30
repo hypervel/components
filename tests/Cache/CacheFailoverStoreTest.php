@@ -769,11 +769,11 @@ class FailoverTestSwitchableStore extends ArrayStore
     /**
      * Remove a cache item, unless the store is unreachable.
      */
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
         $this->ensureReachable();
 
-        return parent::forgetCacheItem($key);
+        parent::forgetCacheItem($key);
     }
 
     /**

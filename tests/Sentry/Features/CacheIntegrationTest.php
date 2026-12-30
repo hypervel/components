@@ -383,7 +383,7 @@ class CacheIntegrationTest extends TestCase
         $this->assertSame(SpanStatus::internalError(), $span->getStatus());
     }
 
-    public function testCacheForgetFalseResultFinishesItsSpanWithoutErrorStatus(): void
+    public function testCacheForgetFalseResultFinishesItsSpanWithErrorStatus(): void
     {
         $store = Double::for(Store::class)->strict();
         $store->expects('forget')->with('foo')->returns(false);
@@ -392,7 +392,7 @@ class CacheIntegrationTest extends TestCase
             fn (): bool => $this->repository($store)->forget('foo'),
         );
 
-        $this->assertNull($span->getStatus());
+        $this->assertEquals(SpanStatus::internalError(), $span->getStatus());
     }
 
     public function testCacheSpanReplacesSessionKeyWithPlaceholder(): void

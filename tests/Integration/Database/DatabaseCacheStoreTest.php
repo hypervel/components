@@ -326,6 +326,20 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
         ]);
     }
 
+    public function testTouchDistinguishesUnchangedExpiryFromMissingAndExpiredRows(): void
+    {
+        $this->freezeSecond();
+        $store = $this->getStore();
+        $store->put('live', null, 30);
+        $this->insertToCacheTable('expired', 1, 0);
+        $queries = in_array($this->driver, ['mysql', 'mariadb'], true) ? 2 : 1;
+
+        $this->assertSame(1, $this->countQueries(fn () => $this->assertTrue($store->touch('live', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertTrue($store->touch('live', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertFalse($store->touch('expired', 60))));
+        $this->assertSame($queries, $this->countQueries(fn () => $this->assertFalse($store->touch('missing', 60))));
+    }
+
     public function testGetOperationReturnNullIfExpired(): void
     {
         $store = $this->getStore();

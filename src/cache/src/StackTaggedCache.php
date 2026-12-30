@@ -174,7 +174,7 @@ class StackTaggedCache extends AnyModeTaggedCache
      */
     public function decrement(UnitEnum|string $key, int $value = 1): bool|int
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**

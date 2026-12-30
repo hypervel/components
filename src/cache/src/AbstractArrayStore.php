@@ -90,39 +90,36 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
         // When backed by WorkerArrayStore, this read/modify/write path is shared across coroutines; keep it non-yielding.
         $item = $this->getCacheItem($key);
-        $existing = null;
-        $currentTimestamp = null;
+        $now = $item === null || $item['expiresAt'] === 0.0 ? null : $this->currentPreciseTimestamp();
 
-        if ($item !== null) {
-            $currentTimestamp = $item['expiresAt'] === 0.0 ? null : $this->currentPreciseTimestamp();
-            $existing = $this->valueFromItem($key, $item, $currentTimestamp);
+        if ($item === null || ($now !== null && $this->isCacheItemExpired($item, $now))) {
+            return $this->forever($key, $value) ? $value : false;
         }
 
-        if ($existing !== null) {
-            $incremented = ((int) $existing) + $value;
+        $current = $this->serializesValues ? unserialize($item['value'], ['allowed_classes' => false]) : $item['value'];
+        $incremented = Counter::increment($current, $value);
 
-            $item['value'] = $this->serializesValues ? serialize($incremented) : $incremented;
-            $this->reclaimExpiredRecords($currentTimestamp);
-            $this->putCacheItem($key, $item);
-
-            return $incremented;
+        if ($incremented === false) {
+            return false;
         }
 
-        $this->forever($key, $value);
+        $item['value'] = $this->serializesValues ? serialize($incremented) : $incremented;
+        $this->reclaimExpiredRecords($now);
+        $this->putCacheItem($key, $item);
 
-        return $value;
+        return $incremented;
     }
 
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -168,7 +165,9 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     public function forget(string $key): bool
     {
-        return $this->forgetCacheItem($key);
+        $this->forgetCacheItem($key);
+
+        return true;
     }
 
     /**
@@ -289,7 +288,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Remove the cached item for the given key.
      */
-    abstract protected function forgetCacheItem(string $key): bool;
+    abstract protected function forgetCacheItem(string $key): void;
 
     /**
      * Remove all cached items.
@@ -315,10 +314,10 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      *
      * @param array{value: mixed, expiresAt: float} $item
      */
-    protected function valueFromItem(string $key, array $item, ?float $currentTimestamp = null): mixed
+    protected function valueFromItem(string $key, array $item): mixed
     {
         if ($item['expiresAt'] !== 0.0
-            && $this->isCacheItemExpired($item, $currentTimestamp ?? $this->currentPreciseTimestamp())) {
+            && $this->isCacheItemExpired($item, $this->currentPreciseTimestamp())) {
             $this->forget($key);
 
             return null;

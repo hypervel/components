@@ -103,18 +103,16 @@ class ArrayStore extends AbstractArrayStore
     /**
      * Remove the cached item for the given key.
      */
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
         $items = $this->getCacheItems();
 
         if (! array_key_exists($key, $items)) {
-            return false;
+            return;
         }
 
         unset($items[$key]);
         CoroutineContext::set($this->storageContextKey, $items);
-
-        return true;
     }
 
     /**

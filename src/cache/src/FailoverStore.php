@@ -266,14 +266,7 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function forget(string $key): bool
     {
-        // First-success invalidation lets stale values reappear from lower-priority stores.
-        [$results, $exception] = $this->attemptOnEveryStore(__FUNCTION__, func_get_args());
-
-        if ($results === []) {
-            throw $exception ?? new RuntimeException('All failover cache stores failed.');
-        }
-
-        return $exception === null;
+        return $this->invalidateEveryStore(static fn (RepositoryContract $store): bool => $store->forget($key));
     }
 
     /**
@@ -281,8 +274,14 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function flush(): bool
     {
+        return $this->invalidateEveryStore(static fn (RepositoryContract $store): bool => $store->flush());
+    }
+
+    /** @param Closure(RepositoryContract): bool $invalidate */
+    private function invalidateEveryStore(Closure $invalidate): bool
+    {
         // First-success invalidation lets stale values reappear from lower-priority stores.
-        [$results, $exception] = $this->attemptOnEveryStore(__FUNCTION__, func_get_args());
+        [$results, $exception] = $this->attemptOnEveryStoreWith($invalidate);
 
         if ($results === []) {
             throw $exception ?? new RuntimeException('All failover cache stores failed.');
@@ -387,19 +386,6 @@ class FailoverStore extends TaggableStore implements AuthoritativeRawReadable, C
         }
 
         throw $lastException ?? new RuntimeException('All failover cache stores failed.');
-    }
-
-    /**
-     * Attempt the given method on every store.
-     *
-     * @param array<int, mixed> $arguments
-     * @return array{0: list<mixed>, 1: ?Throwable}
-     */
-    protected function attemptOnEveryStore(string $method, array $arguments): array
-    {
-        return $this->attemptOnEveryStoreWith(
-            static fn (RepositoryContract $repository): mixed => $repository->{$method}(...$arguments),
-        );
     }
 
     /**

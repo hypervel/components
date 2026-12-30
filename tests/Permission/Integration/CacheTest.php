@@ -8,7 +8,6 @@ use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Permission\Contracts\Role;
 use Hypervel\Permission\Exceptions\PermissionDoesNotExist;
@@ -392,9 +391,7 @@ class CacheTest extends TestCase
         $registrar = Double::for($this->registrar)->passthru();
         $registrar->expects('forgetCachedPermissions')->returns(false);
 
-        $cacheRepository = Double::for(Repository::class)->strict();
-        $cacheRepository->allows('has')->with($registrar->cacheKey)->returns(true);
-        $registrar->expects('getCacheRepository')->returns($cacheRepository);
+        $registrar->expects('getCacheRepository')->never();
 
         $this->app->instance(PermissionRegistrar::class, $registrar);
 
@@ -406,19 +403,12 @@ class CacheTest extends TestCase
 
     public function testCacheResetCommandSucceedsWhenCacheKeyIsAbsent(): void
     {
-        $registrar = Double::for($this->registrar)->passthru();
-        $registrar->expects('forgetCachedPermissions')->returns(false);
-
-        $cacheRepository = Double::for(Repository::class)->strict();
-        $cacheRepository->allows('has')->with($registrar->cacheKey)->returns(false);
-        $registrar->expects('getCacheRepository')->returns($cacheRepository);
-
-        $this->app->instance(PermissionRegistrar::class, $registrar);
+        $this->registrar->forgetCachedPermissions();
 
         $exitCode = Artisan::call('permission:cache-reset');
 
         $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertStringNotContainsString('Unable to flush cache.', Artisan::output());
+        $this->assertStringContainsString('Permission cache flushed.', Artisan::output());
     }
 
     public function testAssignmentTokenRotationFailureThrowsImmediatelyAndAfterCommit(): void
@@ -557,7 +547,7 @@ class CacheTest extends TestCase
             }
 
             $this->assertInstanceOf(RuntimeException::class, $caught);
-            $this->assertStringContainsString('Unable to evict permission cache key [standalone.recover.roles]', $caught->getMessage());
+            $this->assertStringContainsString('Unable to evict permission cache keys', $caught->getMessage());
             $this->assertStringContainsString('[recoverable-standalone-migration]', $caught->getMessage());
 
             foreach ($tables as $tableName) {

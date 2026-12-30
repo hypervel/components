@@ -819,7 +819,7 @@ class CacheFileStoreTest extends TestCase
         $cache_dir = substr($hash, 0, 2) . '/' . substr($hash, 2, 2);
         $files->expects($this->once())->method('exists')->with(__DIR__ . '/' . $cache_dir . '/' . $hash)->willReturn(false);
         $store = new FileStore($files, __DIR__);
-        $store->forget('foobull');
+        $this->assertTrue($store->forget('foobull'));
     }
 
     public function testRemoveDeletesFile(): void
@@ -936,7 +936,7 @@ class CacheFileStoreTest extends TestCase
         $store = new FileStore($this->filesystem, $this->tempDir);
         $store->put('other', 'unrelated', 60);
 
-        $this->assertFalse($store->forget('foo'));
+        $this->assertTrue($store->forget('foo'));
         $this->assertFileExists($store->path('other'));
 
         $store->put('foo', 'value', 60);

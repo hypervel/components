@@ -820,7 +820,6 @@ class PermissionIntegrationTest extends TestCase
 
         $emptyPartition = new PermissionPartition('tenant_id', (string) Str::uuid7());
 
-        // Cold partitions return false from forget()/deleteMultiple() with no surviving keys and must succeed.
         $registrar->evictPartitionCache($emptyPartition);
         $registrar->evictPartitionCaches([$emptyPartition]);
 
@@ -828,7 +827,7 @@ class PermissionIntegrationTest extends TestCase
         $catalogKey = $registrar->cacheKey . ':partition:' . $survivingPartition->cacheSegment();
         $tokenKey = PermissionRegistrar::MODEL_CACHE_TOKEN_KEY . ':partition:' . $survivingPartition->cacheSegment();
 
-        $store->blockForgets = true;
+        $store->blockedKey = $catalogKey;
         $registrar->getCacheRepository()->put($catalogKey, ['__hypervel_model_cache' => 'present', 'value' => []], 3600);
 
         try {
@@ -838,9 +837,8 @@ class PermissionIntegrationTest extends TestCase
             $this->assertStringContainsString($catalogKey, $exception->getMessage());
         }
 
-        $store->blockForgets = false;
+        $store->blockedKey = $tokenKey;
         $registrar->getCacheRepository()->forget($catalogKey);
-        $store->blockForgets = true;
         $registrar->getCacheRepository()->forever($tokenKey, 'stale-token');
 
         $singleException = null;
@@ -863,7 +861,8 @@ class PermissionIntegrationTest extends TestCase
         }
 
         $this->assertInstanceOf(RuntimeException::class, $batchException);
-        $this->assertStringContainsString("Unable to evict permission cache key [{$tokenKey}]", $batchException->getMessage());
+        $this->assertStringContainsString('Unable to evict permission cache keys from store [surviving_forget]', $batchException->getMessage());
+        $this->assertSame('stale-token', $store->get($tokenKey));
     }
 
     public function testTeamsUpgradeRejectsIncompletePartialSchemaAndAllowsRetryAfterCompletedDdl(): void
@@ -1280,11 +1279,11 @@ class MethodOverrideStringKeyPermissionRole extends Role
 
 class SurvivingForgetArrayStore extends ArrayStore
 {
-    public bool $blockForgets = false;
+    public ?string $blockedKey = null;
 
     public function forget(string $key): bool
     {
-        if ($this->blockForgets) {
+        if ($key === $this->blockedKey) {
             return false;
         }
 

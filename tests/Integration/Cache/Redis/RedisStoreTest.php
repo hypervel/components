@@ -496,8 +496,7 @@ class RedisStoreTest extends TestCase
             yield 'foo';
         })();
 
-        // The repeated key no longer exists when it is deleted the second time...
-        $this->assertFalse($store->deleteMultiple($keys));
+        $this->assertTrue($store->deleteMultiple($keys));
 
         $this->assertSame(['foo' => null, 'fizz' => null, 'norf' => 'quz'], $store->many(['foo', 'fizz', 'norf']));
         $this->assertTrue($store->deleteMultiple(['norf']));
@@ -597,13 +596,13 @@ class RedisStoreTest extends TestCase
             },
         );
 
-        $this->assertFalse($store->deleteMultiple(['foo', 'missing']));
+        $this->assertTrue($store->deleteMultiple(['foo', 'missing']));
 
         $this->assertSame([
             [ForgettingKey::class, 'foo'],
             [KeyForgotten::class, 'foo'],
             [ForgettingKey::class, 'missing'],
-            [KeyForgetFailed::class, 'missing'],
+            [KeyForgotten::class, 'missing'],
         ], $events);
         $this->assertNull($store->get('foo'));
     }

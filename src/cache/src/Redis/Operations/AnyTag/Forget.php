@@ -51,15 +51,18 @@ class Forget
                 return false;
             }
 
+            $success = true;
             foreach ($tags as $tag) {
-                $connection->hdel($this->context->tagHashKey((string) $tag), $key);
+                if ($connection->hdel($this->context->tagHashKey((string) $tag), $key) === false) {
+                    $success = false;
+                }
             }
 
-            if (! empty($tags)) {
-                $connection->del($tagsKey);
+            if ($success && $tags !== [] && $connection->del($tagsKey) === false) {
+                $success = false;
             }
 
-            return (bool) $connection->del($this->context->prefix() . $key);
+            return $connection->del($this->context->prefix() . $key) !== false && $success;
         });
     }
 
@@ -80,7 +83,7 @@ class Forget
                 $this->context->tagHashSuffix(),
             ];
 
-            return (bool) $connection->evalWithShaCache($this->forgetWithTagsScript(), $keys, $args);
+            return $connection->evalWithShaCache($this->forgetWithTagsScript(), $keys, $args) !== false;
         });
     }
 

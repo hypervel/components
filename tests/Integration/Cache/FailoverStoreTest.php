@@ -283,7 +283,7 @@ class FailoverStoreTest extends TestCase
             'fallback' => $fallback,
         ]);
 
-        $this->assertTrue($store->forget('key'));
+        $this->assertFalse($store->forget('key'));
         $this->assertTrue($store->flush());
     }
 

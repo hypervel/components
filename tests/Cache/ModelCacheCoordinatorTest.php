@@ -995,13 +995,11 @@ class ContendedCoordinatorWorkerArrayStore extends WorkerArrayStore
         $this->operations[] = $operation;
     }
 
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
-        $forgotten = parent::forgetCacheItem($key);
+        parent::forgetCacheItem($key);
 
         $this->operations[] = 'forget';
-
-        return $forgotten;
     }
 }
 

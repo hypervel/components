@@ -267,7 +267,7 @@ class CacheStackStoreTagsTest extends TestCase
         $this->assertSame(3, $stack->tags(['tag'])->increment('counter', 2));
     }
 
-    public function testTaggedIncrementForgetsRecordThatExpiredDuringItsRead(): void
+    public function testTaggedIncrementLeavesKeyAloneWhenRecordExpiredDuringItsRead(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
 
@@ -279,15 +279,15 @@ class CacheStackStoreTagsTest extends TestCase
 
             return $record;
         });
-        $taggable->expects('forget')->with('counter')->returns(true);
+        $taggable->expects('forget')->never();
         $taggable->expects('tags')->never();
 
         $stack = new StackStore([$taggable]);
 
-        $this->assertSame(2, $stack->tags(['tag'])->increment('counter'));
+        $this->assertFalse($stack->tags(['tag'])->increment('counter'));
     }
 
-    public function testTaggedIncrementDoesNotTreatFailedRepairAsMissingAndPreservesLowerValue(): void
+    public function testFailedTaggedIncrementPreservesLowerValueWithoutBackfillingFirst(): void
     {
         $plain = $this->nonTaggableStore();
         $taggable = $this->anyModeTaggableStore();
@@ -295,9 +295,9 @@ class CacheStackStoreTagsTest extends TestCase
         $record = ['value' => 5];
         $incrementedRecord = ['value' => 6];
 
-        $plain->expects('get')->times(2)->with('counter')->returns(null);
+        $plain->expects('get')->with('counter')->returns(null);
         $taggable->expects('get')->times(2)->with('counter')->returns($record);
-        $plain->expects('forever')->times(2)->with('counter', $record)->returns(false);
+        $plain->expects('forever')->with('counter', $record)->returns(false);
 
         $plain->expects('forever')->with('counter', $incrementedRecord)->returns(true);
         $taggable->expects('tags')->with(['tag'])->returns($taggedCache);

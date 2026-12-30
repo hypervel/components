@@ -155,7 +155,7 @@ class CacheEventsTest extends TestCase
         $this->assertEventDispatched(RetrievingKey::class, ['storeName' => 'array', 'key' => 'foo']);
         $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo']);
 
-        $this->assertSame(['foo' => null, 'bar' => null], $repository->get(['foo', 'bar']));
+        $this->assertSame(['foo' => null, 'bar' => null], $repository->get(['foo', 'bar', 'foo']));
         $this->assertEventDispatched(RetrievingManyKeys::class, ['storeName' => 'array', 'keys' => ['foo', 'bar']]);
         $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'foo']);
         $this->assertEventDispatched(CacheMissed::class, ['storeName' => 'array', 'key' => 'bar']);

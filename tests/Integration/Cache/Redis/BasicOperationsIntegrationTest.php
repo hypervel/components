@@ -227,7 +227,8 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         Cache::tags(['posts'])->put('post:1', 'content', 60);
         $this->assertSame('content', Cache::tags(['posts'])->get('post:1'));
 
-        Cache::tags(['posts'])->forget('post:1');
+        $this->assertTrue(Cache::tags(['posts'])->forget('post:1'));
+        $this->assertTrue(Cache::tags(['posts'])->forget('post:1'));
         $this->assertNull(Cache::tags(['posts'])->get('post:1'));
     }
 
@@ -297,7 +298,8 @@ class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('content', Cache::get('post:1'));
 
         // In any mode, can forget directly (without tags)
-        Cache::forget('post:1');
+        $this->assertTrue(Cache::forget('post:1'));
+        $this->assertTrue(Cache::forget('post:1'));
         $this->assertNull(Cache::get('post:1'));
     }
 

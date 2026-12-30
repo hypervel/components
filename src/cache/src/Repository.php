@@ -181,9 +181,11 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         $resolvedKeys = [];
 
         foreach ($keys as $key => $value) {
-            $resolvedKeys[] = is_string($key) ? $key : (string) ($value instanceof UnitEnum ? enum_value($value) : $value);
+            $name = is_string($key) ? $key : (string) ($value instanceof UnitEnum ? enum_value($value) : $value);
+            $resolvedKeys[$name] = $name;
         }
 
+        $resolvedKeys = array_values($resolvedKeys);
         $results = [];
 
         foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
@@ -204,11 +206,11 @@ class Repository implements ArrayAccess, AuthoritativeRawReadable, CacheContract
         $resolvedKeys = [];
 
         foreach ($keys as $key) {
-            $resolvedKeys[] = $key instanceof UnitEnum
-                ? (string) enum_value($key)
-                : (string) $key;
+            $name = (string) ($key instanceof UnitEnum ? enum_value($key) : $key);
+            $resolvedKeys[$name] = $name;
         }
 
+        $resolvedKeys = array_values($resolvedKeys);
         $results = [];
 
         foreach ($this->manyRaw($resolvedKeys) as $key => $value) {

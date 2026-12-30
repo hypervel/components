@@ -222,7 +222,7 @@ use Hypervel\Cache\SwooleStore;
 ],
 ```
 
-The available eviction policy constants are `EVICTION_POLICY_LRU`, `EVICTION_POLICY_LFU`, `EVICTION_POLICY_TTL`, and `EVICTION_POLICY_NOEVICTION`.
+`EVICTION_POLICY_LRU` tracks reads and value writes. `EVICTION_POLICY_LFU` counts reads and updates to live counters. Overwriting a value preserves its count. A successful `add()` or a new counter starts at zero. Other options are `EVICTION_POLICY_TTL` and `EVICTION_POLICY_NOEVICTION`.
 
 The `eviction_interval` option controls how often stale records are pruned and memory-pressure eviction runs. The `interval_refresh_interval` option controls how often registered interval caches are checked and refreshed by the first Swoole worker.
 
@@ -279,7 +279,7 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 
 This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
 
-When retrieving data, if there is a cache hit in the `swoole` layer, the data will be returned immediately and the Redis cache will not be queried. If there is a cache miss in the `swoole` layer, the stack driver will check the Redis layer. If Redis contains the value, the value will be returned and backfilled into the Swoole layer for future requests.
+Reads stop at the first hit and copy it to the layers that missed. If it expires before a copy, the read still returns that value and leaves the destination untouched. A concurrent update can race a live copy and leave stale data indefinitely for permanent entries without a layer TTL.
 
 If a later layer rejects a write or throws an exception, Hypervel removes the value from the earlier layers that were already written. A failed backfill does not hide a valid value from a lower layer. However, exceptions raised while backfilling are still thrown so configuration and service failures remain visible.
 
@@ -423,7 +423,7 @@ $stock = $cache->getMultiple(['stock:7', 'stock:9', 'stock:11'], default: 0);
 // ['stock:7' => 12, 'stock:9' => 4, 'stock:11' => 0]
 ```
 
-`getMultiple()` reads the iterable's values as keys and returns an array keyed by them. Missing and null values use the default, which is `null` when omitted.
+`getMultiple()` reads each distinct key from the iterable's values once and returns a keyed array in first-seen order. Missing and null values use the default, which is `null` when omitted.
 
 <a name="retrieving-typed-values"></a>
 #### Retrieving Typed Values
@@ -473,7 +473,9 @@ Cache::decrement('key');
 Cache::decrement('key', $amount);
 ```
 
-If the item does not exist or has expired, these methods start from zero and store the new value indefinitely.
+Missing and expired counters start at zero and use the store’s `forever()` lifetime. Updates preserve the deadline. Use integers or their exact decimal strings, such as `'0'` or `'-12'`. Invalid values, overflow and decrementing by `PHP_INT_MIN` return `false` without changing the counter. Check with `=== false` because zero is a valid result.
+
+Stacks read the bottom layer before changing a counter or its expiry. Updates across layers are not atomic. Use a single atomic store such as Redis for shared counters.
 
 When using a Redis cache store, atomic counters require disabling both PhpRedis serialization and compression or enabling the PhpRedis 6.2+ `pack_ignore_numbers` option. See the [PhpRedis serialization documentation](/docs/{{version}}/redis#phpredis-serialization) for configuration details.
 
@@ -592,7 +594,7 @@ Cache::add('key', 'value', $seconds);
 <a name="extending-item-lifetime"></a>
 ### Extending Item Lifetime
 
-The `touch` method allows you to extend the lifetime (TTL) of an existing cache item. The `touch` method will return `true` if the cache item exists and its expiration time was successfully extended. If the item does not exist in the cache, the method will return `false`:
+`touch()` sets a live entry’s expiry without changing its value, including null. It succeeds even if the expiry stays the same. A positive lifetime returns `false` for a missing or expired key. Storage disks read and rewrite the entry separately, so a concurrent write can be lost.
 
 ```php
 Cache::touch('key', 3600);
@@ -604,7 +606,7 @@ You may provide an integer number of seconds, a `DateInterval`, or a `DateTimeIn
 Cache::touch('key', now()->plus(hours: 2));
 ```
 
-Providing a zero or negative number of seconds, or an expiration time in the past, removes the item from the cache.
+An elapsed deadline or nonpositive lifetime uses the [deletion rules](#removing-items-from-the-cache).
 
 <a name="storing-items-forever"></a>
 #### Storing Items Forever
@@ -621,25 +623,7 @@ Cache::forever('key', 'value');
 <a name="removing-items-from-the-cache"></a>
 ### Removing Items From the Cache
 
-You may remove items from the cache using the `forget` method:
-
-```php
-Cache::forget('key');
-```
-
-You may pass an array of keys to remove multiple items. The method returns `true` only if every removal succeeds:
-
-```php
-Cache::forget(['first', 'second']);
-```
-
-You may also remove items by providing a zero or negative number of expiration seconds:
-
-```php
-Cache::put('key', 'value', 0);
-
-Cache::put('key', 'value', -5);
-```
+`forget()` accepts a key or an array of keys. `deleteMultiple()` accepts an iterable. Both succeed for absent keys. A `false` result means at least one deletion failed. Some keys may already be gone. The same rules apply to `put()` and `touch()` with a nonpositive lifetime.
 
 Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 

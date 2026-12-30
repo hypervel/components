@@ -364,11 +364,9 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function forget(string $key): bool
     {
-        if ($this->files->exists($file = $this->path($key))) {
-            return $this->files->delete($file);
-        }
+        $path = $this->path($key);
 
-        return false;
+        return $this->files->delete($path) || ! $this->files->exists($path);
     }
 
     /**

@@ -10,7 +10,6 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
 
 use function array_key_exists;
-use function is_null;
 
 class SessionStore implements Store
 {
@@ -94,18 +93,21 @@ class SessionStore implements Store
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int
+    public function increment(string $key, int $value = 1): int|false
     {
-        if (! is_null($existing = $this->get($key))) {
-            $incremented = ((int) $existing) + $value;
-            $items = $this->all();
-            $items[$key]['value'] = $incremented;
-            $this->session->put($this->key, $items);
+        $items = $this->all();
+        if (! isset($items[$key]) || $this->isExpired($items[$key]['expiresAt'])) {
+            $items[$key] = ['value' => $value, 'expiresAt' => 0.0];
+        } else {
+            $value = Counter::increment($items[$key]['value'], $value);
+            if ($value === false) {
+                return false;
+            }
 
-            return $incremented;
+            $items[$key]['value'] = $value;
         }
 
-        $this->forever($key, $value);
+        $this->session->put($this->key, $items);
 
         return $value;
     }
@@ -113,9 +115,9 @@ class SessionStore implements Store
     /**
      * Decrement the value of an item in the cache.
      */
-    public function decrement(string $key, int $value = 1): int
+    public function decrement(string $key, int $value = 1): int|false
     {
-        return $this->increment($key, $value * -1);
+        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**
@@ -131,13 +133,13 @@ class SessionStore implements Store
      */
     public function touch(string $key, int $seconds): bool
     {
-        $value = $this->get($key);
-
-        if (is_null($value)) {
+        $items = $this->all();
+        if (! isset($items[$key]) || $this->isExpired($items[$key]['expiresAt'])) {
             return false;
         }
 
-        $this->put($key, $value, $seconds);
+        $items[$key]['expiresAt'] = $this->toTimestamp($seconds);
+        $this->session->put($this->key, $items);
 
         return true;
     }
@@ -150,7 +152,7 @@ class SessionStore implements Store
         $items = $this->all();
 
         if (! array_key_exists($key, $items)) {
-            return false;
+            return true;
         }
 
         unset($items[$key]);

@@ -77,7 +77,7 @@ interface Repository extends CacheInterface, LockProvider
     public function set(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
 
     /**
-     * Remove an item from the cache.
+     * Remove the key. An absent key succeeds.
      */
     public function delete(UnitEnum|string $key): bool;
 
@@ -108,7 +108,7 @@ interface Repository extends CacheInterface, LockProvider
     public function setMultiple(iterable $values, DateInterval|DateTimeInterface|int|null $ttl = null): bool;
 
     /**
-     * Remove multiple items from the cache by key.
+     * Remove the keys. Absent keys succeed. Return false if any deletion fails.
      *
      * @param iterable<string|UnitEnum> $keys
      */
@@ -318,7 +318,7 @@ interface Repository extends CacheInterface, LockProvider
     public function funnel(UnitEnum|string $name): ConcurrencyLimiterBuilder;
 
     /**
-     * Remove an item from the cache.
+     * Remove the keys. Absent keys succeed. Return false if any deletion fails.
      *
      * @param array<array-key, string|UnitEnum>|string|UnitEnum $key
      */

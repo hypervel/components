@@ -18,6 +18,7 @@ use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Tests\Cache\Fixtures\CanceledDeserialization;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -436,8 +437,10 @@ class CacheDatabaseStoreTest extends TestCase
     }
 
     #[TestWith(['bar'])]
-    #[TestWith([new stdClass])]
-    public function testIncrementWithNonNumericValue(mixed $value): void
+    #[TestWith([new CanceledDeserialization(false)])]
+    #[TestWith(['01'])]
+    #[TestWith([PHP_INT_MAX])]
+    public function testIncrementRejectsInvalidValuesAndOverflow(mixed $value): void
     {
         [$store, $table, $connection] = $this->getStore();
         $cache = new stdClass;

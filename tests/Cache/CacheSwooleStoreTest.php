@@ -34,7 +34,6 @@ use ReflectionMethod;
 use RuntimeException;
 use stdClass;
 use Swoole\Table;
-use TypeError;
 
 use function array_merge;
 use function error_reporting;
@@ -467,13 +466,8 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'counter', new SwooleStoreWakeupProbe, time() + 100);
 
-        $this->expectException(TypeError::class);
-
-        try {
-            $store->increment('counter');
-        } finally {
-            $this->assertSame(0, SwooleStoreWakeupProbe::$wakeups);
-        }
+        $this->assertFalse($store->increment('counter'));
+        $this->assertSame(0, SwooleStoreWakeupProbe::$wakeups);
     }
 
     public function testForeverStoresValueIndefinitely(): void
@@ -513,7 +507,7 @@ class CacheSwooleStoreTest extends TestCase
 
         $store->put('foo', 'bar', 5);
         $this->assertTrue($store->forget('foo'));
-
+        $this->assertTrue($store->forget('foo'));
         $this->assertNull($store->get('foo'));
     }
 
@@ -763,10 +757,15 @@ class CacheSwooleStoreTest extends TestCase
             2 / $state->table()->getSize()
         );
 
-        $this->setLogicalRow($state, $store, 'oldest', 'value', time() + 100, ['last_used_at' => 10.0]);
-        $this->setLogicalRow($state, $store, 'older', 'value', time() + 100, ['last_used_at' => 20.0]);
-        $this->setLogicalRow($state, $store, 'newer', 'value', time() + 100, ['last_used_at' => 30.0]);
-        $this->setLogicalRow($state, $store, 'newest', 'value', time() + 100, ['last_used_at' => 40.0]);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
+        $store->forever('oldest', 'value');
+        $store->put('newest', 0, 60);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:01');
+        $store->put('older', 'value', 60);
+        $this->assertSame($this->getCurrentTimestamp(), $this->getLogicalRow($state, $store, 'older')['last_used_at']);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:02');
+        $store->add('newer', 'value', 60);
+        $store->increment('newest');
 
         $this->assertSame(2, $store->removeOnePolicyBatch());
         $this->assertFalse($this->getLogicalRow($state, $store, 'oldest'));
@@ -785,10 +784,18 @@ class CacheSwooleStoreTest extends TestCase
             2 / $state->table()->getSize()
         );
 
-        $this->setLogicalRow($state, $store, 'least', 'value', time() + 100, ['used_count' => 1]);
-        $this->setLogicalRow($state, $store, 'less', 'value', time() + 100, ['used_count' => 2]);
-        $this->setLogicalRow($state, $store, 'more', 'value', time() + 100, ['used_count' => 3]);
-        $this->setLogicalRow($state, $store, 'most', 'value', time() + 100, ['used_count' => 4]);
+        foreach (['least', 'less', 'more', 'most'] as $key) {
+            $store->put($key, 1, 60);
+            $store->get($key);
+        }
+        $store->forever('most', 1);
+        $store->put('more', 2, 60);
+        $store->increment('most');
+        $this->assertSame(2, $this->getLogicalRow($state, $store, 'most')['used_count']);
+        $this->setLogicalRow($state, $store, 'least', 1, 0, ['used_count' => 4]);
+        $this->setLogicalRow($state, $store, 'less', 1, 0, ['used_count' => 3]);
+        $store->add('least', 2, 60);
+        $store->increment('less');
 
         $this->assertSame(2, $store->removeOnePolicyBatch());
         $this->assertFalse($this->getLogicalRow($state, $store, 'least'));

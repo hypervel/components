@@ -339,11 +339,11 @@ class TagConsistencyIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertNull(Cache::get('plain-key'));
     }
 
-    public function testAnyModePlainForgetOfMissingKeyReturnsFalse(): void
+    public function testAnyModePlainForgetSucceedsForMissingKey(): void
     {
         $this->setTagMode(TagMode::Any);
 
-        $this->assertFalse(Cache::forget('missing-key'));
+        $this->assertTrue(Cache::forget('missing-key'));
     }
 
     public function testAllModeForgetLeavesOrphanedTagEntries(): void

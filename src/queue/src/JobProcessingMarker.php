@@ -40,7 +40,7 @@ class JobProcessingMarker
             }
 
             try {
-                if (! $this->cache->forget($this->key) && $this->cache->has($this->key)) {
+                if (! $this->cache->forget($this->key)) {
                     throw new RuntimeException("Unable to clear the job processing marker [{$this->key}].");
                 }
 

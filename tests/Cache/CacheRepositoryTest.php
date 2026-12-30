@@ -1072,7 +1072,7 @@ class CacheRepositoryTest extends TestCase
             'key3' => StoredValue::NULL_SENTINEL,
         ]);
 
-        $keys = new ArrayIterator(['first' => 'key1', 'key2', 'key3']);
+        $keys = new ArrayIterator(['first' => 'key1', 'key2', 'key1', 'key3', 'key2']);
         $calls = 0;
         $values = $repo->getMultiple($keys, static function () use (&$calls): int {
             return ++$calls;
@@ -1111,7 +1111,7 @@ class CacheRepositoryTest extends TestCase
             {
                 $this->batches[] = $keys;
 
-                return array_map($this->forget(...), $keys);
+                return array_map(fn (string $key): bool => $key !== 'blocked' && $this->forget($key), $keys);
             }
         };
         $repository = new Repository($store);
@@ -1119,7 +1119,8 @@ class CacheRepositoryTest extends TestCase
 
         $keys = (function () use ($store) {
             yield 'foo';
-            yield from array_map(static fn (int $index): string => "missing-{$index}", range(1, 999));
+            yield 'blocked';
+            yield from array_map(static fn (int $index): string => "missing-{$index}", range(1, 998));
             $this->assertCount(1, $store->batches);
             yield 'foo';
         })();

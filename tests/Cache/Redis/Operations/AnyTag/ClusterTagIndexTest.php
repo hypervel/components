@@ -70,6 +70,16 @@ class ClusterTagIndexTest extends RedisCacheTestCase
         };
     }
 
+    public function testFailedMembershipDeletionKeepsTheReverseIndexButDeletesTheValue(): void
+    {
+        [$store, $client] = $this->createClusterStore(tagMode: 'any');
+        $client->expects('smembers')->returns(['users']);
+        $client->expects('hdel')->returns(false);
+        $client->expects('del')->with('prefix:key')->returns(1);
+
+        $this->assertFalse($store->forget('key'));
+    }
+
     public function testTouchAndForgetFailWhenRedisCannotReadTheTags(): void
     {
         [$store, $client] = $this->createClusterStore(tagMode: 'any');
