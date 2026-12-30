@@ -259,22 +259,6 @@ class Exceptions
     }
 
     /**
-     * Indicate that the given attributes should never be flashed to the session on validation errors.
-     *
-     * On the application's worker-shared handler, the attributes are omitted from
-     * every subsequent validation redirect in the worker.
-     *
-     * @param array<int, string>|string $attributes
-     * @return $this
-     */
-    public function dontFlash(array|string $attributes): static
-    {
-        $this->handler->dontFlash($attributes);
-
-        return $this;
-    }
-
-    /**
      * Register the callable that determines if the exception handler response should be JSON.
      *
      * On the application's worker-shared handler, the callable replaces the JSON

@@ -35,6 +35,7 @@ use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Redirector;
 use Hypervel\Routing\ResponseFactory;
+use Hypervel\Session\ArraySessionHandler;
 use Hypervel\Session\Store;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Auth;
@@ -839,12 +840,7 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testInvalidLeavesNamedInputsOutOfFlashedInputAtAnyDepth(): void
     {
-        $flashed = null;
-
-        $session = Double::for(Store::class)->strict();
-        $session->allows('get')->with('errors', Argument::type(ViewErrorBag::class))->returns(new MessageBag);
-        $session->expects('flash')->with('errors', Argument::type(ViewErrorBag::class));
-        $session->expects('flashInput')->with(Argument::capture($flashed));
+        $session = new Store('test', new ArraySessionHandler(60), dontFlash: ['token', 'billing.card']);
         CoroutineContext::set(Store::CONTEXT_KEY, $session);
         $this->container->instance(SessionContract::class, $session);
 
@@ -857,8 +853,6 @@ class FoundationExceptionsHandlerTest extends TestCase
 
             return $redirector;
         });
-
-        $this->handler->dontFlash(['token', 'billing.card']);
 
         $request = Request::create('/', 'POST', [
             'name' => 'Taylor',
@@ -883,7 +877,7 @@ class FoundationExceptionsHandlerTest extends TestCase
             'users' => [['name' => 'First']],
             'billing' => ['name' => 'Taylor'],
             'shipping' => ['card' => 'kept'],
-        ], $flashed);
+        ], $session->getOldInput());
     }
 
     public function testInvalidUsesErrorBagWhenStringAndFallsBackWhenNotString(): void

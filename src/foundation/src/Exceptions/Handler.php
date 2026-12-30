@@ -82,7 +82,6 @@ use function is_callable;
 use function is_null;
 use function is_string;
 use function method_exists;
-use function str_contains;
 use function substr;
 
 class Handler implements ExceptionHandlerContract
@@ -213,17 +212,6 @@ class Handler implements ExceptionHandlerContract
         RequestExceptionInterface::class,
         TokenMismatchException::class,
         ValidationException::class,
-    ];
-
-    /**
-     * A list of the inputs that are never flashed for validation exceptions.
-     *
-     * @var array<int, string>
-     */
-    protected array $dontFlash = [
-        'current_password',
-        'password',
-        'password_confirmation',
     ];
 
     /**
@@ -468,26 +456,6 @@ class Handler implements ExceptionHandlerContract
         }
 
         return false;
-    }
-
-    /**
-     * Indicate that the given attributes should never be flashed to the session on validation errors.
-     *
-     * The attributes persist on the shared handler and are omitted from every
-     * subsequent validation redirect in the worker. A name without a dot is
-     * omitted at any depth of the input; a name with a dot is one exact path.
-     *
-     * @param array<int, string>|string $attributes
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function dontFlash(array|string $attributes): static
-    {
-        $this->dontFlash = array_values(array_unique(
-            array_merge($this->dontFlash, Arr::wrap($attributes))
-        ));
-
-        return $this;
     }
 
     /**
@@ -1113,57 +1081,11 @@ class Handler implements ExceptionHandlerContract
         if (CoroutineContext::get(Store::CONTEXT_KEY)) {
             $errorBag = $request->input('_error_bag');
 
-            $redirect->withInput($this->inputToFlash($request->input()))
+            $redirect->withInput($request->input())
                 ->withErrors($exception->errors(), is_string($errorBag) ? $errorBag : $exception->errorBag);
         }
 
         return $redirect;
-    }
-
-    /**
-     * Get the input to flash to the session for a validation redirect.
-     *
-     * A "dontFlash" name without a dot matches at any depth, including nested
-     * fields such as "account[password]".
-     *
-     * @param array<array-key, mixed> $input
-     * @return array<array-key, mixed>
-     */
-    protected function inputToFlash(array $input): array
-    {
-        $names = [];
-        $paths = [];
-
-        foreach ($this->dontFlash as $attribute) {
-            if (str_contains($attribute, '.')) {
-                $paths[] = $attribute;
-            } else {
-                $names[$attribute] = true;
-            }
-        }
-
-        return $this->withoutInputNamed(Arr::except($input, $paths), $names);
-    }
-
-    /**
-     * Remove the named inputs from the array at any depth.
-     *
-     * @param array<array-key, mixed> $input
-     * @param array<string, true> $names
-     * @return array<array-key, mixed>
-     */
-    private function withoutInputNamed(array $input, array $names): array
-    {
-        foreach ($input as $key => $value) {
-            // List positions are integers and never name a field.
-            if (is_string($key) && isset($names[$key])) {
-                unset($input[$key]);
-            } elseif (is_array($value)) {
-                $input[$key] = $this->withoutInputNamed($value, $names);
-            }
-        }
-
-        return $input;
     }
 
     /**

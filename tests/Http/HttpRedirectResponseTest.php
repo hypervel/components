@@ -17,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 use function parse_url;
 
@@ -91,13 +92,28 @@ class HttpRedirectResponseTest extends TestCase
     public function testInputOnRedirect(): void
     {
         $response = new RedirectResponse('foo.bar');
-        $response->setRequest(Request::create('/', 'GET', ['name' => 'Taylor', 'age' => 26]));
+        $response->setRequest(Request::create('/', 'POST', ['name' => 'Taylor', 'age' => 26, 'password' => 'secret']));
         $session = new Store('test', new NullSessionHandler);
         $response->setSession($session);
         $response->withInput();
 
         $this->assertSame(['name' => 'Taylor', 'age' => 26], $session->getOldInput());
         $this->assertContains('_old_input', $session->get('_flash.new', []));
+
+        $user = [
+            'current_password' => 'secret',
+            'password_confirmation' => 'secret',
+            'recovery_code' => 'secret',
+            'photo' => new UploadedFile(__FILE__, 'photo.jpg', test: true),
+        ];
+        $profile = ['code' => 'ABC'];
+        $response->withInput(['user' => &$user, 'profile' => &$profile]);
+        $this->assertArrayHasKey('current_password', $user);
+        $user['password'] = 'changed';
+        $profile['password'] = 'changed';
+        $this->assertSame(['user' => [], 'profile' => ['code' => 'ABC']], $session->getOldInput());
+        $response->withInput([]);
+        $this->assertSame([], $session->getOldInput());
     }
 
     public function testWithCookies(): void

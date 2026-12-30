@@ -403,12 +403,15 @@ class SessionManagerTest extends TestCase
             'session.cookie' => 'session',
             'session.encrypt' => true,
             'session.serialization' => 'json',
+            'session.dont_flash' => ['items.0.secret'],
         ]));
 
         $store = $manager->driver();
 
         $this->assertInstanceOf(EncryptedStore::class, $store);
         $this->assertSame('json', $this->serializationFromStore($store));
+        $store->flashInput(['items.0.secret' => 'literal', 'items' => [['secret' => 1], ['secret' => 2]]]);
+        $this->assertSame(['items' => [[], ['secret' => 2]]], $store->getOldInput());
     }
 
     public function testBlockingConfigurationUsesDeclaredValues(): void

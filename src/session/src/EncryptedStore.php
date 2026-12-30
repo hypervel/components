@@ -13,18 +13,17 @@ use function serialize;
 class EncryptedStore extends Store
 {
     /**
-     * The encrypter instance.
+     * @param list<string> $dontFlash
      */
-    protected EncrypterContract $encrypter;
-
-    /**
-     * Create a new session instance.
-     */
-    public function __construct(string $name, SessionHandlerInterface $handler, EncrypterContract $encrypter, ?string $id = null, string $serialization = 'php')
-    {
-        $this->encrypter = $encrypter;
-
-        parent::__construct($name, $handler, $id, $serialization);
+    public function __construct(
+        string $name,
+        SessionHandlerInterface $handler,
+        protected EncrypterContract $encrypter,
+        ?string $id = null,
+        string $serialization = 'php',
+        array $dontFlash = [],
+    ) {
+        parent::__construct($name, $handler, $id, $serialization, $dontFlash);
     }
 
     /**

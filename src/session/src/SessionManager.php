@@ -16,6 +16,8 @@ use InvalidArgumentException;
 use SessionHandlerInterface;
 use UnitEnum;
 
+use function array_all;
+use function array_is_list;
 use function Hypervel\Support\enum_value;
 use function in_array;
 use function is_int;
@@ -158,7 +160,8 @@ class SessionManager extends Manager
                 $this->config->string('session.cookie'),
                 $handler,
                 null,
-                $this->config->string('session.serialization')
+                $this->config->string('session.serialization'),
+                $this->excludedInputFields(),
             );
     }
 
@@ -173,7 +176,19 @@ class SessionManager extends Manager
             $this->container->make(Encrypter::class),
             null,
             $this->config->string('session.serialization'),
+            $this->excludedInputFields(),
         );
+    }
+
+    /** @return list<string> */
+    private function excludedInputFields(): array
+    {
+        $fields = $this->config->array('session.dont_flash', []);
+        if (! array_is_list($fields) || ! array_all($fields, static fn (mixed $field): bool => is_string($field))) {
+            throw new InvalidArgumentException('session.dont_flash must be a list of field names or dotted paths.');
+        }
+
+        return $fields;
     }
 
     /**
