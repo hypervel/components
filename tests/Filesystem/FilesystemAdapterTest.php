@@ -54,6 +54,7 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresFunction;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -1887,6 +1888,16 @@ class FilesystemAdapterTest extends TestCase
         $filesystemAdapter = new FilesystemAdapter($this->filesystem, $this->adapter);
 
         $this->assertFalse($filesystemAdapter->providesTemporaryUploadUrls());
+    }
+
+    #[TestWith(['assertExists'])]
+    #[TestWith(['assertMissing'])]
+    public function testFilesystemAssertionsRejectEmptyPathLists(string $method): void
+    {
+        $disk = new FilesystemAdapter($this->filesystem, $this->adapter);
+
+        $this->expectException(AssertionFailedError::class);
+        $disk->{$method}([]);
     }
 
     public function testAssertEmpty(): void

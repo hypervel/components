@@ -33,6 +33,7 @@ use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnableToReadFile;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -204,6 +205,22 @@ class FilesystemPoolProxyTest extends TestCase
 
         $this->assertSame(1, $releaseCalls);
         $this->assertSame(0, $this->pools->get('filesystem:driver')->getBorrowedCount());
+    }
+
+    #[TestWith([null, 'Omit the content'])]
+    #[TestWith(['', 'Unexpected content'])]
+    public function testScopedPooledDiskPreservesOmittedAndExplicitContent(?string $content, string $message): void
+    {
+        $disk = new ScopedFilesystemProxy(
+            $this->proxy(fn (): FilesystemAdapter => $this->filesystem()),
+            static fn (): string => 'tenant',
+        );
+        $this->driver->write('tenant/report.txt', 'Ready');
+        $disk->assertExists('report.txt');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains($message);
+        $disk->assertExists('report.txt', $content);
     }
 
     public function testAssertEmptyReturnsTheProxyAndReleasesTheDriver(): void
