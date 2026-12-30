@@ -41,7 +41,7 @@ interface EmbeddingProvider extends Provider
     public function defaultEmbeddingsModel(): string;
 
     /**
-     * Get the default dimensions of the default embeddings model.
+     * Resolve the requested width, returning null for the model's native width.
      */
-    public function defaultEmbeddingsDimensions(): int;
+    public function resolveEmbeddingDimensions(string $model, ?int $dimensions): ?int;
 }

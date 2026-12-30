@@ -229,7 +229,7 @@ For endpoints that require usage to be requested explicitly when streaming, add 
 <a name="openai-compatible-embeddings"></a>
 #### OpenAI-Compatible Embeddings
 
-Since arbitrary endpoints have no known models, you must configure a default embeddings model to use `embeddings()` with an OpenAI-compatible provider. You may also configure a fixed dimensions value; if omitted, the request is sent without a `dimensions` parameter and the model's native dimensions are used.
+For an OpenAI-compatible endpoint, set `models.embeddings.default` or pass the model explicitly. Set `models.embeddings.dimensions` only with a default model. That size applies to the default model even when you name it explicitly. Other models use their native size unless you pass `dimensions()`.
 
 ```php
 'local' => [
@@ -2534,7 +2534,7 @@ use Hypervel\Ai\Embeddings;
 
 $embeddings = Embeddings::for($chunks)
     ->withHeaders(['cf-aig-metadata' => json_encode(['team' => $team->id])])
-    ->withProviderOptions(['dimensions' => 1024])
+    ->dimensions(1024)
     ->generate();
 ```
 
@@ -3199,7 +3199,9 @@ $response->embeddings; // [[0.123, 0.456, ...], [0.789, 0.012, ...]]
 
 Request one numeric vector per input. The SDK rejects missing vectors, base64 strings and multi-format maps before caching the response.
 
-Pass a positive size to `dimensions()` or `toEmbeddings(dimensions: ...)`. Omit it to use the provider default. Ollama and OpenAI-compatible endpoints use the model's native size when no default is configured.
+Pass a positive size to `dimensions()` or `toEmbeddings(dimensions: ...)`. The provider's configured size belongs to its default model, even when you name it explicitly. When you select a different model, specify its size. Ollama and OpenAI-compatible endpoints can instead use that model's native size.
+
+For fixed-size models, pass the width the model returns. The SDK checks each vector against the resolved width before caching it. Packed binary vectors can contain one integer per eight dimensions. When the endpoint chooses the native width, the SDK checks the coordinates only.
 
 ```php
 $response = Embeddings::for(['Napa Valley has great wine.'])

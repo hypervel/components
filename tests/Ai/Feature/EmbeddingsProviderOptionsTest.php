@@ -29,6 +29,7 @@ class EmbeddingsProviderOptionsTest extends TestCase
         $app->make('config')->set([
             'ai.providers.cohere.key' => 'test-key',
             'ai.providers.openai.key' => 'test-key',
+            'ai.providers.cohere.models.embeddings.dimensions' => 3,
             'ai.caching.embeddings.store' => 'array',
         ]);
     }
@@ -107,7 +108,7 @@ class EmbeddingsProviderOptionsTest extends TestCase
     {
         Http::fake([
             'api.cohere.com/*' => Http::response([
-                'embeddings' => ['float' => [[0.1]]],
+                'embeddings' => ['float' => [[0.1, 0.2, 0.3]]],
                 'meta' => ['billed_units' => ['input_tokens' => 1]],
             ]),
             'api.openai.com/*' => Http::response([
@@ -155,7 +156,7 @@ class EmbeddingsProviderOptionsTest extends TestCase
     {
         Http::fake([
             'api.cohere.com/*' => Http::response([
-                'embeddings' => ['float' => [[0.1]]],
+                'embeddings' => ['float' => [[0.1, 0.2, 0.3]]],
                 'meta' => ['billed_units' => ['input_tokens' => 1]],
             ]),
         ]);
@@ -182,7 +183,7 @@ class EmbeddingsProviderOptionsTest extends TestCase
     {
         Http::fake([
             'api.cohere.com/*' => Http::response([
-                'embeddings' => ['float' => [[0.1]]],
+                'embeddings' => ['float' => [[0.1, 0.2, 0.3]]],
                 'meta' => ['billed_units' => ['input_tokens' => 1]],
             ]),
         ]);

@@ -53,6 +53,7 @@ class EmbeddingsCacheTest extends TestCase
     {
         $app->make('config')->set([
             'ai.providers.cohere' => ['driver' => 'cohere', 'key' => 'test-key'],
+            'ai.providers.cohere.models.embeddings.dimensions' => 2,
             'ai.providers.cache-test' => ['driver' => 'cache-test', 'key' => 'test-key'],
             'ai.default_for_embeddings' => 'cohere',
             'ai.caching.embeddings.store' => 'array',
@@ -103,6 +104,16 @@ class EmbeddingsCacheTest extends TestCase
         Embeddings::for(['Hello'])->generate(provider: 'cohere', model: 'embed-v4.0');
 
         $this->assertCount(1, Http::recorded());
+    }
+
+    public function testAnotherModelCannotReuseACachedVectorByInheritingTheDefaultWidth(): void
+    {
+        Embeddings::for(['Hello'])->dimensions(2)->cache()->generate('cohere', 'embed-english-v3.0');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('dimensions()');
+
+        Embeddings::for(['Hello'])->cache()->generate('cohere', 'embed-english-v3.0');
     }
 
     public function testConfiguredLifetimeIsCheckedBeforeServingACacheHit(): void
@@ -430,7 +441,7 @@ class EmbeddingsCacheTest extends TestCase
             $provider->allows('providerCredentials')->returns(['key' => $config['key']]);
             $provider->allows('additionalConfiguration')->returns(array_diff_key($config, array_flip(['name', 'driver', 'key'])));
             $provider->allows('defaultEmbeddingsModel')->returns('embedding-model');
-            $provider->allows('defaultEmbeddingsDimensions')->returns(1);
+            $provider->allows('resolveEmbeddingDimensions')->returns(1);
             $provider->allows('withHeaders');
             $provider->allows('embeddings')->resolves($generate);
 

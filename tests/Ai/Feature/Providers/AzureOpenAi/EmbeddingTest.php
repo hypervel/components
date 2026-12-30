@@ -14,6 +14,7 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_fill;
 use function json_decode;
 use function str_contains;
 
@@ -31,12 +32,13 @@ class EmbeddingTest extends TestCase
             'url' => 'https://my-resource.cognitiveservices.azure.com',
             'deployment' => 'gpt-4o',
             'embedding_deployment' => 'text-embedding-3-small',
+            'models' => ['embeddings' => ['dimensions' => 3]],
         ]);
     }
 
     public function testEmbeddingsRequestIncludesModelInputAndDimensions(): void
     {
-        Http::fake(['*' => $this->fakeAzureEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeAzureEmbeddingsResponse(1536)]);
 
         Embeddings::for(['Hello world'])->dimensions(1536)->generate(provider: 'azure', model: 'text-embedding-3-small');
 
@@ -194,14 +196,14 @@ class EmbeddingTest extends TestCase
     /**
      * Build an embeddings response.
      */
-    private function fakeAzureEmbeddingsResponse(): PromiseInterface
+    private function fakeAzureEmbeddingsResponse(int $dimensions = 3): PromiseInterface
     {
         return Http::response([
             'id' => 'embd-123',
             'object' => 'list',
             'model' => 'text-embedding-3-small',
             'data' => [
-                ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
+                ['object' => 'embedding', 'index' => 0, 'embedding' => array_fill(0, $dimensions, 0.1)],
             ],
             'usage' => ['prompt_tokens' => 10],
         ]);

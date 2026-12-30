@@ -48,7 +48,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => $this->fakeJinaBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         Http::assertSent(fn (Request $r): bool => $r->url() === 'http://localhost:8080/v1/embeddings');
     }
@@ -77,7 +77,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => $this->fakeJinaBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         Http::assertSent(fn (Request $r): bool => $r->url() === 'https://api.jina.ai/v1/embeddings');
     }

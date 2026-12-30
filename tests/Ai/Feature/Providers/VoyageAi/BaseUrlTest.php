@@ -51,7 +51,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => fakeVoyageBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'voyageai', model: 'voyage-4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         Http::assertSent(fn (Request $r): bool => $r->url() === 'http://localhost:8080/v1/embeddings');
     }
@@ -80,7 +80,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => fakeVoyageBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'voyageai', model: 'voyage-4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'voyageai', model: 'voyage-4');
 
         Http::assertSent(fn (Request $r): bool => $r->url() === 'https://api.voyageai.com/v1/embeddings');
     }

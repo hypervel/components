@@ -22,6 +22,7 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Ai\TestCase;
 use InvalidArgumentException;
 
+use function array_fill;
 use function array_key_exists;
 use function array_map;
 use function base64_encode;
@@ -29,21 +30,6 @@ use function count;
 use function file_put_contents;
 use function json_decode;
 use function str_contains;
-
-/**
- * Create an embedding response.
- */
-function fakeGeminiEmbeddingsResponse(): PromiseInterface
-{
-    return Http::response([
-        'embeddings' => [
-            ['values' => [0.1, 0.2, 0.3]],
-        ],
-        'usageMetadata' => [
-            'promptTokenCount' => 10,
-        ],
-    ]);
-}
 
 /**
  * Create a batch embedding response.
@@ -66,15 +52,16 @@ class EmbeddingTest extends TestCase
     protected function defineEnvironment(Application $app): void
     {
         $app->make('config')->set('ai.providers.gemini.key', 'test-key');
+        $app->make('config')->set('ai.providers.gemini.models.embeddings.dimensions', 3);
     }
 
     public function testEmbeddingsRequestPostsToBatchEmbedContentsEndpoint(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse(),
         ]);
 
-        Embeddings::for(['Hello world'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello world'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-embedding-001:batchEmbedContents'));
     }
@@ -82,10 +69,10 @@ class EmbeddingTest extends TestCase
     public function testEmbeddingsRequestWrapsEachInputInARequestObject(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse([array_fill(0, 3072, 0.1)]),
         ]);
 
-        Embeddings::for(['Hello world'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello world'])->dimensions(3072)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
@@ -100,10 +87,10 @@ class EmbeddingTest extends TestCase
     public function testEmbeddingsResponseIsCorrectlyParsed(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse(),
         ]);
 
-        $response = Embeddings::for(['Hello world'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        $response = Embeddings::for(['Hello world'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         $this->assertCount(1, $response->embeddings);
         $this->assertSame([0.1, 0.2, 0.3], $response->embeddings[0]);
@@ -124,7 +111,7 @@ class EmbeddingTest extends TestCase
             ]),
         ]);
 
-        $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        $response = Embeddings::for(['Hello', 'World'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
@@ -160,7 +147,7 @@ class EmbeddingTest extends TestCase
     public function testExplicitDimensionsAreSentAsOutputDimensionality(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse([array_fill(0, 768, 0.1)]),
         ]);
 
         Embeddings::for(['Hello world'])->dimensions(768)->generate(provider: 'gemini', model: 'gemini-embedding-001');
@@ -178,7 +165,7 @@ class EmbeddingTest extends TestCase
         $this->expectExceptionMessage('gemini-embedding-2');
         Embeddings::for([
             Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
-        ])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        ])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testBase64ImageEmbeddingsAreSentAsInlineData(): void
@@ -209,7 +196,7 @@ class EmbeddingTest extends TestCase
         Embeddings::for([
             'Hello world',
             Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
-        ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
+        ])->dimensions(1)->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
@@ -307,7 +294,7 @@ class EmbeddingTest extends TestCase
 
         Embeddings::for([
             Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
-        ])->generate(provider: 'gemini', model: 'gemini-embedding-2-preview');
+        ])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-2-preview');
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && str_contains($request->url(), 'models/gemini-embedding-2-preview:batchEmbedContents'));
@@ -336,7 +323,7 @@ class EmbeddingTest extends TestCase
         ]);
 
         $this->expectException(EmbeddingsCountMismatchException::class);
-        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testMissingUsageMetadataInResponseReturnsZeroTokens(): void
@@ -347,7 +334,7 @@ class EmbeddingTest extends TestCase
             ]),
         ]);
 
-        $response = Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        $response = Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         $this->assertSame(0, $response->usage->inputTokens);
     }
@@ -359,7 +346,7 @@ class EmbeddingTest extends TestCase
             'generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'Rate limit exceeded']], 429),
         ]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testOverloadedResponseThrowsProviderOverloadedException(): void
@@ -375,7 +362,7 @@ class EmbeddingTest extends TestCase
             ], 503),
         ]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testHttpErrorResponseThrowsRequestException(): void
@@ -385,16 +372,16 @@ class EmbeddingTest extends TestCase
             'generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'Unauthorized']], 401),
         ]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
     }
 
     public function testRequestSendsXGoogApiKeyHeader(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse(),
         ]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'gemini', model: 'gemini-embedding-001');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('x-goog-api-key', 'test-key'));
     }
@@ -407,7 +394,7 @@ class EmbeddingTest extends TestCase
 
         Embeddings::for(['Hello', 'World'])
             ->withProviderOptions(['taskType' => 'RETRIEVAL_QUERY', 'title' => 'doc'])
-            ->generate(provider: 'gemini', model: 'gemini-embedding-001');
+            ->dimensions(1)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
@@ -433,7 +420,7 @@ class EmbeddingTest extends TestCase
     public function testGeminiProviderOptionsCannotOverrideFrameworkControlledPerRequestKeys(): void
     {
         Http::fake([
-            'generativelanguage.googleapis.com/*' => fakeGeminiEmbeddingsResponse(),
+            'generativelanguage.googleapis.com/*' => fakeGeminiBatchEmbeddingsResponse([array_fill(0, 3072, 0.1)]),
         ]);
 
         Embeddings::for(['Hello'])
@@ -443,7 +430,7 @@ class EmbeddingTest extends TestCase
                 'outputDimensionality' => 1,
                 'output_dimensionality' => 1,
             ])
-            ->generate(provider: 'gemini', model: 'gemini-embedding-001');
+            ->dimensions(3072)->generate(provider: 'gemini', model: 'gemini-embedding-001');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);

@@ -183,7 +183,7 @@ class PendingEmbeddingsGeneration
 
             $model ??= $provider->defaultEmbeddingsModel();
 
-            $dimensions = $this->dimensions ?? $provider->defaultEmbeddingsDimensions();
+            $dimensions = $seconds === null ? $this->dimensions : $provider->resolveEmbeddingDimensions($model, $this->dimensions);
 
             [$providerOptions, $headers] = $this->resolveProviderOptionsAndHeaders($provider);
 
@@ -218,7 +218,7 @@ class PendingEmbeddingsGeneration
      * @param array<string, mixed> $providerOptions
      * @param array{prefix: string, fingerprint: string} $identity
      */
-    protected function generateWithSharedCaching(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
+    protected function generateWithSharedCaching(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
     {
         $key = $this->cacheKey($identity);
         $cache = $this->cacheStore();
@@ -247,7 +247,7 @@ class PendingEmbeddingsGeneration
      *
      * @throws EmbeddingsCountMismatchException if the provider returns an embedding count that does not match the input count
      */
-    protected function generateWithIndividualCaching(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
+    protected function generateWithIndividualCaching(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions, array $identity, int $seconds): EmbeddingsResponse
     {
         $keys = [];
         $missing = [];
@@ -296,7 +296,7 @@ class PendingEmbeddingsGeneration
      * @param array<string, mixed> $providerOptions
      * @throws EmbeddingsCountMismatchException
      */
-    private function generateForCache(EmbeddingProvider $provider, array $inputs, string $model, int $dimensions, array $providerOptions): EmbeddingsResponse
+    private function generateForCache(EmbeddingProvider $provider, array $inputs, string $model, ?int $dimensions, array $providerOptions): EmbeddingsResponse
     {
         $response = $provider->embeddings($inputs, $dimensions, $model, $this->timeout, $providerOptions);
 
@@ -313,7 +313,7 @@ class PendingEmbeddingsGeneration
      * @param array<string, mixed> $providerOptions
      * @return array{prefix: string, fingerprint: string}
      */
-    protected function cacheIdentity(EmbeddingProvider $provider, string $model, int $dimensions, array $providerOptions): array
+    protected function cacheIdentity(EmbeddingProvider $provider, string $model, ?int $dimensions, array $providerOptions): array
     {
         $manager = Container::getInstance()->make(AiManager::class);
         $scope = $manager->embeddingsCacheScope();

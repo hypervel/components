@@ -12,6 +12,7 @@ use Hypervel\Http\Client\RequestException;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
 
+use function array_fill;
 use function array_reverse;
 use function json_decode;
 use function strlen;
@@ -28,7 +29,7 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsRequestIncludesModelInputAndDimensions(): void
     {
-        Http::fake(['*' => $this->fakeJinaEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeJinaEmbeddingsResponse(array_fill(0, 1024, 0.1))]);
 
         Embeddings::for(['Hello world'])->dimensions(1024)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
@@ -47,7 +48,7 @@ class EmbeddingTest extends TestCase
     {
         Http::fake(['*' => $this->fakeJinaEmbeddingsResponse()]);
 
-        $response = Embeddings::for(['Hello world'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
+        $response = Embeddings::for(['Hello world'])->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         $this->assertCount(1, $response->embeddings);
         $this->assertSame([0.1, 0.2, 0.3], $response->embeddings[0]);
@@ -60,7 +61,7 @@ class EmbeddingTest extends TestCase
     {
         Http::fake(['*' => $this->fakeJinaEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer test-key'));
     }
@@ -69,7 +70,7 @@ class EmbeddingTest extends TestCase
     {
         Http::fake(['*' => $this->fakeJinaEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'jina');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'jina');
 
         Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'jina-embeddings-v4');
     }
@@ -94,7 +95,7 @@ class EmbeddingTest extends TestCase
             ],
         ])]);
 
-        $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
+        $response = Embeddings::for(['Hello', 'World'])->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         $this->assertCount(2, $response->embeddings);
         $this->assertSame([0.4, 0.5, 0.6], $response->embeddings[1]);
@@ -115,6 +116,7 @@ class EmbeddingTest extends TestCase
         });
 
         $generate = static fn (array $texts): array => Embeddings::for($texts)
+            ->dimensions(2)
             ->withProviderOptions(static fn (): array => ['late_chunking' => true])
             ->cache(individually: true)
             ->generate('jina')->embeddings;
@@ -128,7 +130,7 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsDefaultTo2048DimensionsWhenNoneSpecified(): void
     {
-        Http::fake(['*' => $this->fakeJinaEmbeddingsResponse()]);
+        Http::fake(['*' => $this->fakeJinaEmbeddingsResponse(array_fill(0, 2048, 0.1))]);
 
         Embeddings::for(['Hello'])->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
@@ -141,7 +143,7 @@ class EmbeddingTest extends TestCase
 
         Embeddings::for(['Hello'])
             ->withProviderOptions(['task' => 'retrieval.query', 'late_chunking' => true])
-            ->generate(provider: 'jina', model: 'jina-embeddings-v4');
+            ->dimensions(3)->generate(provider: 'jina', model: 'jina-embeddings-v4');
 
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
@@ -155,14 +157,14 @@ class EmbeddingTest extends TestCase
     /**
      * Create an embeddings response.
      */
-    protected function fakeJinaEmbeddingsResponse(): PromiseInterface
+    protected function fakeJinaEmbeddingsResponse(array $vector = [0.1, 0.2, 0.3]): PromiseInterface
     {
         return Http::response([
             'model' => 'jina-embeddings-v4',
             'object' => 'list',
             'usage' => ['total_tokens' => 10],
             'data' => [
-                ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
+                ['object' => 'embedding', 'index' => 0, 'embedding' => $vector],
             ],
         ]);
     }

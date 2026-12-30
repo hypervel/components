@@ -18,7 +18,9 @@ use Hypervel\Http\Client\Response;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Ai\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_fill;
 use function json_decode;
 
 class EmbeddingTest extends TestCase
@@ -33,7 +35,7 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsRequestIncludesModelInputAndDimensions(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiEmbeddingResponse()]);
+        Http::fake(['*' => $this->fakeOpenAiEmbeddingResponse(array_fill(0, 768, 0.1))]);
 
         Embeddings::for(['Hello world'])->dimensions(768)->generate(provider: 'openai', model: 'text-embedding-3-small');
 
@@ -49,9 +51,9 @@ class EmbeddingTest extends TestCase
 
     public function testEmbeddingsResponseIsCorrectlyParsed(): void
     {
-        Http::fake(['*' => $this->fakeOpenAiEmbeddingResponse()]);
+        Http::fake(['*' => $this->fakeOpenAiEmbeddingResponse([0.1, 0.2, 0.3])]);
 
-        $response = Embeddings::for(['Hello world'])->generate(provider: 'openai', model: 'text-embedding-3-small');
+        $response = Embeddings::for(['Hello world'])->dimensions(3)->generate(provider: 'openai', model: 'text-embedding-3-small');
 
         $this->assertCount(1, $response->embeddings);
         $this->assertSame([0.1, 0.2, 0.3], $response->embeddings[0]);
@@ -60,25 +62,29 @@ class EmbeddingTest extends TestCase
         $this->assertSame('text-embedding-3-small', $response->meta->model);
     }
 
-    public function testEncodedVectorFailsBeforeSuccessEventAndCacheWrite(): void
+    #[TestWith(['AACAPw=='])]
+    #[TestWith([[1.0, null]])]
+    #[TestWith([[0, 0.25], 16, 'dimensions'])]
+    public function testInvalidVectorFailsBeforeSuccessEventAndCacheWrite(array|string $vector, int $dimensions = 2, string $message = 'numeric'): void
     {
         config(['ai.caching.embeddings.store' => 'array']);
         Event::fake([EmbeddingsFailed::class, EmbeddingsGenerated::class]);
+        $valid = array_fill(0, $dimensions, 0.25);
         Http::fakeSequence()
-            ->push(['data' => [['embedding' => 'AACAPw==']]])
-            ->push(['data' => [['embedding' => [1.0]]]]);
+            ->push(['data' => [['embedding' => $vector]]])
+            ->push(['data' => [['embedding' => $valid]]]);
 
-        $request = Embeddings::for(['Hello'])->cache();
+        $request = Embeddings::for(['Hello'])->dimensions($dimensions)->cache();
         try {
             $request->generate('openai');
-            $this->fail('An encoded string cannot be used as an embedding vector.');
+            $this->fail('Expected the invalid vector to be rejected.');
         } catch (AiException $exception) {
-            $this->assertStringContainsString('numeric', $exception->getMessage());
+            $this->assertStringContainsString($message, $exception->getMessage());
         }
 
         Event::assertDispatchedTimes(EmbeddingsFailed::class, 1);
         Event::assertNotDispatched(EmbeddingsGenerated::class);
-        $this->assertEquals([1.0], $request->generate('openai')->first());
+        $this->assertSame($valid, $request->generate('openai')->first());
     }
 
     public function testEmbeddingsExposeTheRawHttpResponse(): void
@@ -102,7 +108,7 @@ class EmbeddingTest extends TestCase
             'usage' => ['prompt_tokens' => 20],
         ])]);
 
-        $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'openai', model: 'text-embedding-3-small');
+        $response = Embeddings::for(['Hello', 'World'])->dimensions(3)->generate(provider: 'openai', model: 'text-embedding-3-small');
 
         $this->assertCount(2, $response->embeddings);
         $this->assertSame([0.4, 0.5, 0.6], $response->embeddings[1]);
@@ -120,7 +126,7 @@ class EmbeddingTest extends TestCase
             'usage' => ['prompt_tokens' => 30],
         ])]);
 
-        $response = Embeddings::for(['Hello', 'World', 'Again'])->generate(provider: 'openai', model: 'text-embedding-3-small');
+        $response = Embeddings::for(['Hello', 'World', 'Again'])->dimensions(3)->generate(provider: 'openai', model: 'text-embedding-3-small');
 
         $this->assertSame([
             [0.1, 0.2, 0.3],
@@ -223,11 +229,11 @@ class EmbeddingTest extends TestCase
     /**
      * Create an embedding response.
      */
-    private function fakeOpenAiEmbeddingResponse(): PromiseInterface
+    private function fakeOpenAiEmbeddingResponse(?array $vector = null): PromiseInterface
     {
         return Http::response([
             'object' => 'list',
-            'data' => [['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]]],
+            'data' => [['object' => 'embedding', 'index' => 0, 'embedding' => $vector ?? array_fill(0, 1536, 0.1)]],
             'usage' => ['prompt_tokens' => 10],
         ]);
     }
