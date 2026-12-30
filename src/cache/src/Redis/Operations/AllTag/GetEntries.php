@@ -40,7 +40,7 @@ class GetEntries
                     $entries = $context->withConnection(
                         function (RedisConnection $connection) use ($context, $prefix, $tagId, &$cursor): array {
                             return $context->scanPage($connection, static function () use ($connection, $prefix, $tagId, &$cursor): mixed {
-                                return $connection->zscan($prefix . $tagId, $cursor, '*', 1000);
+                                return $connection->zscan($prefix . $tagId, $cursor, null, 1000);
                             });
                         }
                     );

@@ -239,7 +239,7 @@ class RedisClusterIntegrationTest extends TestCase
     {
         $redis = Redis::connection($this->createRedisConnectionWithOptions(
             'test_cluster_data_structure_scans',
-            ['prefix' => ''],
+            ['prefix' => 'cluster:', 'scan_prefix' => true],
         ));
         $hashKey = '{cluster-scans}:hash';
         $setKey = '{cluster-scans}:set';
@@ -251,7 +251,7 @@ class RedisClusterIntegrationTest extends TestCase
 
         $cursor = null;
         $hash = [];
-        while (($chunk = $redis->hscan($hashKey, $cursor, '*')) !== false) {
+        while (($chunk = $redis->hscan($hashKey, $cursor)) !== false) {
             [$cursor, $fields] = $chunk;
             $hash = array_merge($hash, $fields);
         }

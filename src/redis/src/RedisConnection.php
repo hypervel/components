@@ -33,7 +33,6 @@ use Throwable;
 
 use function array_is_list;
 use function array_map;
-use function array_merge;
 use function array_pop;
 use function array_values;
 use function count;
@@ -54,7 +53,6 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function swoole_clear_error;
-use function swoole_last_error;
 use function ucfirst;
 
 /**
@@ -1654,8 +1652,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     }
 
     /**
-     * Get the Redis scan options.
-     *
      * @param array<array-key, mixed> $arguments
      * @return array<string, mixed>
      */
@@ -1663,167 +1659,98 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         return is_array($arguments[0] ?? null)
             ? $arguments[0]
-            : [
-                'match' => $arguments[0] ?? '*',
-                'count' => $arguments[1] ?? 10,
-            ];
+            : ['match' => $arguments[0] ?? null, 'count' => $arguments[1] ?? 10];
     }
 
-    /**
-     * Scan all keys based on options.
-     */
     public function scan(mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->runScan('scan', array_merge([&$cursor], $arguments));
+        return $this->__call('scan', [&$cursor, ...$arguments]);
     }
 
-    /**
-     * Execute the transformed SCAN command.
-     */
     protected function callScan(mixed &$cursor, mixed ...$arguments): mixed
     {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->scan(
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given set for all values based on options.
-     *
-     * @param string $key
-     */
-    public function zscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('zScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed ZSCAN command.
-     */
-    protected function callZscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->zscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given hash for all values based on options.
-     *
-     * @param string $key
-     */
-    public function hscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('hScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed HSCAN command.
-     */
-    protected function callHscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->hscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given set for all values based on options.
-     *
-     * @param string $key
-     */
-    public function sscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('sScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed SSCAN command.
-     */
-    protected function callSscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->sscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Format a scan page while preserving a refusal on a later page.
-     *
-     * @return array{mixed, mixed}|false
-     */
-    private function formatScanResult(mixed $cursor, mixed $result): array|false
-    {
-        if ($cursor === 0 && empty($result)) {
+        if ($cursor === 0 || $cursor === '0') {
             return false;
         }
 
-        if ($result === false) {
-            // On error PhpRedis keeps the previous cursor, hiding the refusal from __call().
-            PhpRedisClient::throwIfClientLimitReached($this->connection, $this->connection->getLastError());
-            $result = [];
-        }
+        $options = $this->getScanOptions($arguments);
+        $this->connection->clearLastError();
+        $result = $this->connection->scan($cursor, $options['match'] ?? '*', $options['count'] ?? 10);
 
-        return [$cursor, $result];
+        return $this->formatScanResult($cursor, $result);
+    }
+
+    public function zscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('zScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callZscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('zscan', $key, $cursor, $arguments);
+    }
+
+    public function hscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('hScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callHscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('hscan', $key, $cursor, $arguments);
+    }
+
+    public function sscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('sScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callSscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('sscan', $key, $cursor, $arguments);
     }
 
     /**
-     * Detect interrupted reads even when a transformed scan returns an empty page.
-     *
      * @param array<array-key, mixed> $arguments
+     * @return array{mixed, mixed}|false
      */
-    private function runScan(string $method, array $arguments): mixed
+    private function scanCollection(string $method, mixed $key, mixed &$cursor, array $arguments): array|false
     {
-        $result = $this->__call($method, $arguments);
-
-        // @TODO Remove once the minimum PhpRedis closes on partial reply headers (#2941, #2961).
-        // A timeout partway through the header can leave the rest of the reply on the socket.
-        $emptyPage = $this->shouldTransform && is_array($result) && ($result[1] ?? null) === [];
-        if (! $this->connection instanceof Redis || ($result !== false && ! $emptyPage)) {
-            return $result;
+        if ($cursor === 0 || $cursor === '0') {
+            return false;
         }
 
-        $canceled = RedisCancellation::socketWasCanceled();
-        if ((! $canceled && swoole_last_error() !== SOCKET_ETIMEDOUT) || static::hasMacro($method)) {
-            return $result;
+        $options = $this->getScanOptions($arguments);
+        $pattern = $options['match'] ?? null;
+        $count = $options['count'] ?? 10;
+        $this->connection->clearLastError();
+
+        // PhpRedis also prefixes MATCH on fields and members. Omit MATCH for unfiltered pages.
+        $result = $pattern === null
+            ? $this->connection->{$method}($key, $cursor, null, $count)
+            : $this->withoutScanPrefix(function () use ($method, $key, &$cursor, $pattern, $count) {
+                return $this->connection->{$method}($key, $cursor, $pattern, $count);
+            });
+
+        return $this->formatScanResult($cursor, $result);
+    }
+
+    /** @return array{mixed, mixed}|false */
+    protected function formatScanResult(mixed $cursor, mixed $result): array|false
+    {
+        if ($result === false) {
+            $this->throwScanFailure();
         }
 
-        $connection = $this->connection;
-        $this->markInvalid();
-        if ($connection->isConnected()) {
-            $connection->close();
-        }
+        return ($cursor === 0 || $cursor === '0') && $result === [] ? false : [$cursor, $result];
+    }
 
-        throw $canceled
-            ? new CanceledException('Scanning Redis was canceled.')
-            : new RedisException('Redis scan timed out.');
+    protected function throwScanFailure(): never
+    {
+        $error = $this->connection->getLastError();
+        PhpRedisClient::throwIfClientLimitReached($this->connection, $error);
+
+        throw new RedisException($error ?? 'Redis scan failed.');
     }
 
     /**

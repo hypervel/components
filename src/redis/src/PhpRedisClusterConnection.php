@@ -117,7 +117,12 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     protected function callScan(mixed &$cursor, mixed ...$arguments): mixed
     {
+        if ($cursor === 0 || $cursor === '0') {
+            return false;
+        }
+
         $options = $this->getScanOptions($arguments);
+        $this->connection->clearLastError();
 
         if (isset($options['node'])) {
             $result = $this->connection->scan(
@@ -127,11 +132,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
                 $options['count'] ?? 10
             );
 
-            if ($result === false) {
-                $result = [];
-            }
-
-            return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+            return $this->formatScanResult($cursor, $result);
         }
 
         $masters = $this->masters();
@@ -181,7 +182,11 @@ class PhpRedisClusterConnection extends PhpRedisConnection
                 $options['count'] ?? 10
             );
 
-            if ((string) $nodeCursor === '0') {
+            if ($result === false) {
+                $this->throwScanFailure();
+            }
+
+            if ($nodeCursor === 0 || $nodeCursor === '0') {
                 $scanned[] = $node;
                 $node = null;
             }

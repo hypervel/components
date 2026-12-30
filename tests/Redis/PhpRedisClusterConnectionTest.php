@@ -318,18 +318,39 @@ class PhpRedisClusterConnectionTest extends TestCase
         }
     }
 
-    public function testItReturnsFalseWhenCursorIsZeroAndResultIsEmpty(): void
+    #[TestWith([0])]
+    #[TestWith(['0'])]
+    public function testFinishedScansSkipMasterDiscoveryAndNativeCalls(int|string $cursor): void
     {
         $master = ['127.0.0.1', 6379];
         $client = new FakeRedisClusterClient(masters: [$master]);
 
         $connection = new PhpRedisClusterConnectionStub;
         $connection->setActiveConnection($client)->shouldTransform();
-        $cursor = 0;
 
         $this->assertFalse($connection->scan($cursor));
-        $this->assertSame(0, $cursor);
-        $this->assertSame([['iterator' => 0, 'node' => $master, 'pattern' => '*', 'count' => 10]], $client->getScanCalls());
+        $this->assertFalse($connection->scan($cursor, ['node' => $master]));
+        $this->assertSame(0, $client->mastersRequested);
+        $this->assertSame([], $client->getScanCalls());
+    }
+
+    #[TestWith([false, null])]
+    #[TestWith([true, 42])]
+    public function testFailedScansCannotCompleteOrAdvanceToAnotherMaster(bool $explicit, ?int $cursor): void
+    {
+        $masters = [['127.0.0.1', 6379], ['127.0.0.2', 6379]];
+        $client = new FakeRedisClusterClient(masters: $masters, scanResults: [
+            '127.0.0.1:6379' => [['keys' => false, 'iterator' => $cursor ?? 0]],
+        ]);
+        $connection = new PhpRedisClusterConnectionStub;
+        $connection->setActiveConnection($client)->shouldTransform();
+
+        $this->expectException(RedisException::class);
+        try {
+            $connection->scan($cursor, $explicit ? ['node' => $masters[0]] : []);
+        } finally {
+            $this->assertSame([$masters[0]], array_column($client->getScanCalls(), 'node'));
+        }
     }
 
     public function testItScansEveryMasterInTurn(): void
@@ -360,8 +381,8 @@ class PhpRedisClusterConnectionTest extends TestCase
         ), $client->getScanCalls());
         $this->assertSame(0, $cursor);
         $this->assertFalse($connection->scan($cursor));
-        $this->assertSame([null, null, null, 0, 0, 0], array_column($client->getScanCalls(), 'iterator'));
-        $this->assertSame([...$masters, ...$masters], array_column($client->getScanCalls(), 'node'));
+        $this->assertSame([null, null, null], array_column($client->getScanCalls(), 'iterator'));
+        $this->assertSame($masters, array_column($client->getScanCalls(), 'node'));
     }
 
     #[DataProvider('firstScanPages')]

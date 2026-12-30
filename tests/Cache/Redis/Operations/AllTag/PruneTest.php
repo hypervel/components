@@ -335,7 +335,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(2, $result['orphans_removed']);
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_all:tag:users:entries'],
-            ['zscan', 'prefix:_all:tag:users:entries', null, '*', 1000],
+            ['zscan', 'prefix:_all:tag:users:entries', null, null, 1000],
             ['exists', 'prefix:live'],
             ['exists', 'prefix:orphan1'],
             ['exists', 'prefix:orphan2'],
@@ -361,7 +361,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(0, $result['orphans_removed']);
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_all:tag:users:entries'],
-            ['zscan', 'prefix:_all:tag:users:entries', null, '*', 1000],
+            ['zscan', 'prefix:_all:tag:users:entries', null, null, 1000],
             ['exists', 'prefix:raced'],
             ['zrem', 'prefix:_all:tag:users:entries', 'raced'],
             ['exists', 'prefix:raced'],

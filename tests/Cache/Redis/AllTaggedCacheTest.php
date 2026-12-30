@@ -320,7 +320,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $this->assertTrue($store->tags(['people'])->flush());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:people:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:people:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
         $calls = $client->getEvalShaCalls();
         $this->assertCount(1, $calls);
@@ -342,7 +342,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $this->assertTrue($store->tags(['people'])->clear());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:people:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:people:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
         $calls = $client->getEvalShaCalls();
         $this->assertCount(1, $calls);
@@ -1326,7 +1326,7 @@ class AllTaggedCacheTest extends RedisCacheTestCase
 
         $this->assertTrue($tagged->flush());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
         $this->assertSame([], $client->getEvalShaCalls());
         $this->assertSame([CacheFlushing::class, CacheFlushed::class], array_map(get_class(...), $captured));

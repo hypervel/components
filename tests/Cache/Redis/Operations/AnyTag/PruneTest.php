@@ -63,7 +63,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame(0, $result['empty_hashes_deleted']);
         $this->assertSame(0, $result['orphaned_tags_removed']);
         $this->assertSame([
-            ['key' => $tagKey, 'iterator' => null, 'pattern' => '*', 'count' => 37],
+            ['key' => $tagKey, 'iterator' => null, 'pattern' => null, 'count' => 37],
         ], $client->getHScanCalls());
         $calls = $client->getEvalShaCalls();
         $this->assertCount(2, $calls);
@@ -127,7 +127,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
             ['zscan', 'prefix:_any:tag:registry'],
-            ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
+            ['hscan', 'prefix:_any:tag:users:entries', null, null, 1000],
             ['exists', 'prefix:live'],
             ['sismember', 'prefix:live:_any:tags', 'users'],
             ['exists', 'prefix:orphan1'],
@@ -153,7 +153,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
             ['zscan', 'prefix:_any:tag:registry'],
-            ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
+            ['hscan', 'prefix:_any:tag:users:entries', null, null, 1000],
             ['exists', 'prefix:raced'],
             ['hDel', 'prefix:_any:tag:users:entries', 'raced'],
             ['exists', 'prefix:raced'],
@@ -228,7 +228,7 @@ class PruneTest extends RedisCacheTestCase
         $this->assertSame([
             ['zRemRangeByScore', 'prefix:_any:tag:registry'],
             ['zscan', 'prefix:_any:tag:registry'],
-            ['hscan', 'prefix:_any:tag:users:entries', null, '*', 1000],
+            ['hscan', 'prefix:_any:tag:users:entries', null, null, 1000],
             ['hLen', 'prefix:_any:tag:users:entries'],
             ['zrem', 'prefix:_any:tag:registry', 'users'],
             ['hLen', 'prefix:_any:tag:users:entries'],

@@ -107,7 +107,7 @@ class Prune
 
         do {
             $members = $this->context->scanPage($connection, static function () use ($connection, $tagKey, &$iterator, $scanCount): mixed {
-                return $connection->zScan($tagKey, $iterator, '*', $scanCount);
+                return $connection->zScan($tagKey, $iterator, null, $scanCount);
             });
 
             if ($members === []) {

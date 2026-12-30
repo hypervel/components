@@ -47,6 +47,7 @@ use Symfony\Component\Process\Process;
 use Throwable;
 use TypeError;
 
+use function array_column;
 use function array_replace;
 use function array_replace_recursive;
 use function array_shift;
@@ -2378,6 +2379,7 @@ class RedisConnectionTest extends TestCase
         $exception = new RedisException('Connection lost');
         $redis = Double::for(Redis::class)->strict();
         $redis->expects('getMode')->returns(Redis::ATOMIC);
+        $redis->expects('clearLastError')->returns(true);
         $redis->expects('scan')->with(null, '*', 10)->throws($exception);
         $redis->expects('getLastError')->returns(null);
         $connection = new PhpRedisConnectionStub($this->getContainer(), $this->getMockedPool());
@@ -2400,23 +2402,42 @@ class RedisConnectionTest extends TestCase
         $client = new FakeRedisClient(scanResults: [['keys' => ['key1', 'key2'], 'iterator' => 0]]);
         $connection = $this->mockRedisConnection(transform: true);
         $connection->setActiveConnection($client);
-        $cursor = 0;
+        $cursor = null;
 
         $result = $connection->scan($cursor, 'prefix:*', 20);
 
         $this->assertSame([0, ['key1', 'key2']], $result);
-        $this->assertSame([['iterator' => 0, 'pattern' => 'prefix:*', 'count' => 20]], $client->getScanCalls());
+        $this->assertSame([['iterator' => null, 'pattern' => 'prefix:*', 'count' => 20]], $client->getScanCalls());
     }
 
-    public function testScanWithEmptyResult(): void
+    public function testAnEmptyPageEndsTheScanOnlyOnTheFinalCursor(): void
+    {
+        $client = new FakeRedisClient(scanResults: [
+            ['keys' => [], 'iterator' => 42],
+            ['keys' => [], 'iterator' => 0],
+        ]);
+        $connection = $this->mockRedisConnection(transform: true);
+        $connection->setActiveConnection($client);
+        $cursor = null;
+
+        $this->assertSame([42, []], $connection->scan($cursor));
+        $this->assertFalse($connection->scan($cursor));
+        $this->assertSame(0, $cursor);
+        $this->assertSame([null, 42], array_column($client->getScanCalls(), 'iterator'));
+    }
+
+    #[TestWith([0])]
+    #[TestWith(['0'])]
+    public function testFinishedCursorsDoNotScan(int|string $cursor): void
     {
         $client = new FakeRedisClient;
         $connection = $this->mockRedisConnection(transform: true);
         $connection->setActiveConnection($client);
-        $cursor = 0;
 
         $this->assertFalse($connection->scan($cursor, '*', 10));
-        $this->assertSame([['iterator' => 0, 'pattern' => '*', 'count' => 10]], $client->getScanCalls());
+        $this->assertFalse($connection->hscan('hash', $cursor));
+        $this->assertSame([], $client->getScanCalls());
+        $this->assertSame([], $client->getHScanCalls());
     }
 
     public function testZscan(): void
@@ -2430,7 +2451,7 @@ class RedisConnectionTest extends TestCase
 
         $this->assertSame([0, ['member1' => 1.0, 'member2' => 2.0]], $result);
         $this->assertSame(0, $cursor);
-        $this->assertSame([['key' => 'sortedset', 'iterator' => 5, 'pattern' => '*', 'count' => 10]], $client->getZScanCalls());
+        $this->assertSame([['key' => 'sortedset', 'iterator' => 5, 'pattern' => null, 'count' => 10]], $client->getZScanCalls());
     }
 
     public function testHscan(): void
@@ -2444,7 +2465,7 @@ class RedisConnectionTest extends TestCase
 
         $this->assertSame([0, ['field1' => 'value1', 'field2' => 'value2']], $result);
         $this->assertSame(0, $cursor);
-        $this->assertSame([['key' => 'hash', 'iterator' => 5, 'pattern' => '*', 'count' => 10]], $client->getHScanCalls());
+        $this->assertSame([['key' => 'hash', 'iterator' => 5, 'pattern' => null, 'count' => 10]], $client->getHScanCalls());
     }
 
     public function testSscan(): void
@@ -2458,7 +2479,7 @@ class RedisConnectionTest extends TestCase
 
         $this->assertSame([0, ['member1', 'member2']], $result);
         $this->assertSame(0, $cursor);
-        $this->assertSame([['key' => 'set', 'iterator' => 5, 'pattern' => '*', 'count' => 10]], $client->getSScanCalls());
+        $this->assertSame([['key' => 'set', 'iterator' => 5, 'pattern' => null, 'count' => 10]], $client->getSScanCalls());
     }
 
     public function testEvalsha(): void
@@ -3924,12 +3945,12 @@ class RedisConnectionTest extends TestCase
         $client = new FakeRedisClient(scanResults: [['keys' => ['key1', 'key2'], 'iterator' => 0]]);
         $connection = $this->mockRedisConnection(transform: true);
         $connection->setActiveConnection($client);
-        $cursor = 0;
+        $cursor = null;
 
         $result = $connection->scan($cursor, ['match' => 'prefix:*', 'count' => 20]);
 
         $this->assertSame([0, ['key1', 'key2']], $result);
-        $this->assertSame([['iterator' => 0, 'pattern' => 'prefix:*', 'count' => 20]], $client->getScanCalls());
+        $this->assertSame([['iterator' => null, 'pattern' => 'prefix:*', 'count' => 20]], $client->getScanCalls());
     }
 
     /**

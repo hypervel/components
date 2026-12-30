@@ -91,7 +91,7 @@ Configure Redis in `config/database.php`. Put shared client settings under `redi
 ],
 ```
 
-Hypervel's default configuration also includes `cache`, `session`, `queue`, and `reverb` Redis connections. Each connection follows the same standalone shape as the `default` connection shown above.
+The shipped `cache`, `session`, `queue` and `reverb` connections share the settings shown above through a `base` array. Each connection can override individual fields. The base contains settings directly. It cannot refer to another connection or contain another base.
 
 Each connection can use a standalone server, Sentinel or Cluster. Credentials, `context`, `pool` and local `options` are optional. Standalone and Sentinel connections default to database zero.
 
@@ -99,12 +99,16 @@ An omitted or null `name` disables `CLIENT SETNAME`. An omitted or null `timeout
 
 URL parameters override matching settings. For example, `?options[read_timeout]=2.5` preserves the local prefix. The same one-level merge applies to `pool`, `cluster`, `sentinel` and TLS `context`. Supply complete lists such as Cluster seeds. Prefixes are literal strings, including `0`.
 
-You may define a single URL for a standalone connection instead of configuring its endpoint and credentials separately. Set the URL through the corresponding environment variable:
+Within a record, the URL wins over individual fields. A connection's own fields override the shared URL. For example, these settings select database 1 for cache and database 0 for the other connections.
 
 ```ini
 REDIS_URL="tcp://127.0.0.1:6379?database=0"
-REDIS_CACHE_URL="tls://user:password@127.0.0.1:6380?database=0"
+REDIS_CACHE_DB=1
 ```
+
+To change the endpoint when using `REDIS_URL`, set the connection's own URL, such as `REDIS_CACHE_URL`, or remove its `base` and configure it independently. A connection's own URL replaces the entire shared URL, including its credentials and query settings. Separate defaults such as `REDIS_PASSWORD` still apply.
+
+An inherited URL fixes the host, port, scheme, Cluster and Sentinel modes, seeds, Sentinel nodes and master name. Changing these could send credentials to another server or drop TLS. You can still override Sentinel credentials and timeouts. Without a URL, override the host and port independently.
 
 Use a nonempty connection name. Omit the name or pass `null` for the default. Names such as `jobs.primary` are literal keys in `database.redis`. The names `client`, `options` and `clusters` are reserved. Set `events`, `cluster.enabled` and `sentinel.enabled` to booleans. They default to false.
 
@@ -162,7 +166,7 @@ Keep the connection timeout, name and TLS context on the connection. Set client 
 | --- | --- |
 | `read_timeout` | Nonnegative seconds, applied when opening the data socket. Zero uses PHP's `default_socket_timeout`. Sentinel discovery has its own [timeout](#sentinel). |
 | `tcp_keepalive` | Zero disables keepalive. A positive integer enables it. Set zero on Cluster connections and Unix sockets to override a shared positive value. |
-| `scan_retry`, `scan_prefix` | Independent booleans controlling retries on empty scan pages and prefixing of match patterns. See [scanning keys](#advanced-helpers). |
+| `scan_retry`, `scan_prefix` | Independent booleans controlling retries on empty scan pages and prefixing of key match patterns. See [scanning keys](#advanced-helpers). |
 | `prefix` | A string applied to keys and subscriber channels. An empty string disables a shared prefix. |
 | `reply_literal`, `null_multibulk_as_null`, `pack_ignore_numbers` | Booleans for literal status replies, null array replies and leaving numbers unencoded. |
 
@@ -689,7 +693,9 @@ PhpRedis does not support pipelining on Redis Cluster connections. Pipelining re
 <a name="advanced-helpers"></a>
 ### Advanced Helpers
 
-When calling `Redis::scan()`, `hscan()`, `sscan()`, or `zscan()`, pass the cursor returned in each result to the next call and stop when the result is `false`; the cursor argument is not updated by reference.
+Start `Redis::scan()`, `hscan()`, `sscan()` or `zscan()` with a `null` cursor. Pass the cursor from each `[$cursor, $items]` result to the next call. The proxy takes it by value. Process the items even when the returned cursor is zero. Stop on `false`. An empty page can have a continuation. Failed scans throw.
+
+`scan()` matches keys and defaults to `*`. Enable `options.scan_prefix` to prefix its pattern. On Cluster it visits all masters unless you specify a `node` in the scan options. The other scans match fields or members directly, without a key prefix. Omit the pattern or pass `null` for all fields or members.
 
 Use `safeScan` to stream keys while holding a pooled connection. Pass a logical key pattern as you would to `get`. The method adds the connection prefix exactly once, even with `options.scan_prefix` enabled, and removes it from returned keys.
 
@@ -702,7 +708,7 @@ $keys = Redis::withConnection(function (RedisConnection $connection): array {
 }, transform: false);
 ```
 
-The `options.scan_prefix` setting also prefixes hash-field and set-member patterns. To scan these without prefixing the pattern, wrap the scan calls in `$connection->withoutScanPrefix($callback)` inside `withConnection`. Key prefixing is unchanged, and scan options are restored when the callback finishes.
+On a raw connection (`transform: false`), PhpRedis updates the cursor by reference and applies `options.scan_prefix` to every explicit pattern. Use `$connection->withoutScanPrefix($callback)` for a raw field or member pattern. This preserves key prefixing and restores the scan options when the callback finishes.
 
 The `evalWithShaCache` method executes a Lua script using `evalSha` and automatically falls back to `eval` when Redis has not cached the script yet:
 

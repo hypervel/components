@@ -187,7 +187,7 @@ class FlushTest extends RedisCacheTestCase
         $operation->execute(['_all:tag:users:entries']);
 
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
         $calls = $client->getEvalShaCalls();
         $this->assertCount(2, $calls);

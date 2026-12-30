@@ -13,8 +13,11 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis as PhpRedis;
 use RedisCluster;
+use RedisClusterException;
+use RedisException;
 
 use function array_column;
 use function array_filter;
@@ -699,6 +702,40 @@ class RedisConnectionTest extends TestCase
 
             $redis->flushdb();
         }
+    }
+
+    #[TestWith([null])]
+    #[TestWith([42])]
+    public function testARefusedHashScanIsNotAnEmptyPage(?int $cursor): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithOptions('scan_failure', []));
+        $redis->set('string', 'value');
+
+        if ($this->usingRedisCluster()) {
+            $this->expectException(RedisClusterException::class);
+            $this->expectExceptionMessage('SCAN');
+        } else {
+            $this->expectException(RedisException::class);
+            $this->expectExceptionMessage('WRONGTYPE');
+        }
+        $redis->hscan('string', $cursor);
+    }
+
+    public function testScanPrefixAppliesToKeysButNotFieldsOrMembers(): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithOptions('prefixed_scans', [
+            'prefix' => 'tenant:',
+            'scan_prefix' => true,
+            'scan_retry' => true,
+        ]));
+        $redis->hset('hash', 'field', 'value');
+        $redis->sadd('set', 'member');
+        $redis->zadd('scores', 1, 'first');
+
+        $this->assertSame([0, ['field' => 'value']], $redis->hscan('hash', null));
+        $this->assertSame([0, ['member']], $redis->sscan('set', null, 'mem*'));
+        $this->assertSame([0, ['first' => 1.0]], $redis->zscan('scores', null, ['match' => 'fir*']));
+        $this->assertSame(['tenant:hash'], $redis->scan(null, 'hash')[1]);
     }
 
     public function testItHscansForKeys(): void

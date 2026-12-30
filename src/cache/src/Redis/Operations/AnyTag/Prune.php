@@ -70,7 +70,7 @@ class Prune
 
                     do {
                         $fields = $this->context->scanPage($connection, static function () use ($connection, $tagHash, &$iterator, $scanCount): mixed {
-                            return $connection->hScan($tagHash, $iterator, '*', $scanCount);
+                            return $connection->hScan($tagHash, $iterator, null, $scanCount);
                         });
 
                         if ($fields === []) {
