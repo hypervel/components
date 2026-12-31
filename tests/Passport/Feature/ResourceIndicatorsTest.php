@@ -132,8 +132,8 @@ class ResourceIndicatorsTest extends PassportTestCase
     {
         $client = ClientFactory::new()->create();
         $presentation = $this->presentation($client, [self::FIRST]);
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $presentation['authToken'], 'permissions' => $permissions])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $presentation['authToken'], 'permissions' => $permissions]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('access_denied', $parameters['error']);
         $this->assertDatabaseCount('oauth_auth_codes', 0);
         $this->assertDatabaseCount('oauth_consents', 0);
@@ -145,8 +145,8 @@ class ResourceIndicatorsTest extends PassportTestCase
         $response = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'redirect_uri' => $client->redirect_uris[0],
             'response_type' => 'code', 'resource' => 'https://unknown.example/api',
-        ]))->assertRedirect();
-        $location = $response->headers->get('Location');
+        ]));
+        $location = $response->redirectTarget();
         $this->assertStringStartsWith($client->redirect_uris[0] . '?', $location);
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $this->assertSame('invalid_target', $parameters['error']);
@@ -162,8 +162,8 @@ class ResourceIndicatorsTest extends PassportTestCase
             'response_type' => 'code', 'scope' => '', 'prompt' => 'none',
         ]);
 
-        $response = $this->get($silentRequest)->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->get($silentRequest);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('consent_required', $parameters['error'] ?? null);
         $this->assertDatabaseCount('oauth_auth_codes', 1);
         $this->assertNull(Consent::sole()->scopes);
@@ -171,8 +171,8 @@ class ResourceIndicatorsTest extends PassportTestCase
         $this->approve($this->presentation($client, null, '')['authToken']);
         $this->approve($this->presentation($client, [self::SECOND])['authToken']);
         $this->assertSame([], Consent::sole()->scopes);
-        $response = $this->get($silentRequest)->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->get($silentRequest);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertArrayHasKey('code', $parameters);
         $this->assertDatabaseCount('oauth_auth_codes', 4);
     }
@@ -313,8 +313,8 @@ class ResourceIndicatorsTest extends PassportTestCase
      */
     protected function approve(string $authToken, array $selection = []): string
     {
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken, ...$selection])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken, ...$selection]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return $parameters['code'];
     }

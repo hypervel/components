@@ -94,10 +94,10 @@ class PublishCommandTest extends TestCase
 
         $this->assertTrue($method->invoke($command, [
             'SENTRY_HYPERVEL_DSN' => 'https://public@sentry.test/1',
-            'SENTRY_SEND_DEFAULT_PII' => 'true',
+            'SENTRY_ENABLE_LOGS' => 'true',
         ]));
         $this->assertSame(
-            "SENTRY_HYPERVEL_DSN=\"https://public@sentry.test/1\"\nSENTRY_SEND_DEFAULT_PII=true\n",
+            "SENTRY_HYPERVEL_DSN=\"https://public@sentry.test/1\"\nSENTRY_ENABLE_LOGS=true\n",
             $this->filesystem->get($environmentFile)
         );
     }
@@ -107,13 +107,11 @@ class PublishCommandTest extends TestCase
         $environmentFile = $this->app->environmentFilePath();
         $this->filesystem->put($environmentFile, implode("\n", [
             'SENTRY_HYPERVEL_DSN = https://public@sentry.test/1',
-            'export SENTRY_SEND_DEFAULT_PII = true',
-            'SENTRY_TRACES_SAMPLE_RATE = 1.0',
+            'export SENTRY_TRACES_SAMPLE_RATE = 1.0',
             '',
         ]));
 
         $input = (new ConsoleInput)
-            ->confirm("Do you want to include information such as request headers, IP address and the authenticated user to events collected by the SDK?\n You can read more about this on https://docs.sentry.io/platforms/php/guides/laravel/data-management/data-collected/", false)
             ->confirm('Enable Performance Monitoring?', false)
             ->confirm('Do you want to send a test event to Sentry?', false);
 
@@ -123,8 +121,7 @@ class PublishCommandTest extends TestCase
 
         $this->assertSame(implode("\n", [
             'SENTRY_HYPERVEL_DSN = https://public@sentry.test/1',
-            'export SENTRY_SEND_DEFAULT_PII=false',
-            'SENTRY_TRACES_SAMPLE_RATE=0',
+            'export SENTRY_TRACES_SAMPLE_RATE=0',
             '',
         ]), $this->filesystem->get($environmentFile));
         $this->assertFileExists($this->app->configPath('sentry.php'));

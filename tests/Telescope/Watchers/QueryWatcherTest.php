@@ -10,6 +10,7 @@ use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Telescope\Watchers\QueryWatcher;
@@ -350,7 +351,7 @@ TEXT;
 
     public function testQueryWatcherUsesConfiguredPackageAndPathStackFilters(): void
     {
-        $watcher = new class(['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends QueryWatcher {
+        $watcher = new class($this->app->make(Redactor::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends QueryWatcher {
             public function stackTraceIgnoredPaths(): array
             {
                 return $this->ignoredPaths();
@@ -378,7 +379,7 @@ TEXT;
         // This repository keeps framework sources in src/, where applications have vendor/.
         $repositoryPath = dirname(__DIR__, 3);
         $sourceFile = (new ReflectionClass(ProxyFrameQueryWatcher::class))->getFileName();
-        $watcher = new ProxyFrameQueryWatcher([
+        $watcher = new ProxyFrameQueryWatcher($this->app->make(Redactor::class), [
             'ignore_paths' => [
                 $repositoryPath . '/src',
                 $repositoryPath . '/vendor',

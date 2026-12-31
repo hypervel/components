@@ -22,7 +22,6 @@ use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\HttpServer\Events\ResponseSent;
 use Hypervel\Session\SessionState;
 use Hypervel\Session\Store as SessionStore;
-use Hypervel\Support\Collection;
 use Hypervel\Testing\LoggedExceptionCollection;
 use Hypervel\Testing\TestResponse;
 use SensitiveParameter;
@@ -38,14 +37,13 @@ use function base64_encode;
 use function is_array;
 use function is_null;
 use function json_encode;
-use function mb_strlen;
 use function method_exists;
 use function spl_object_id;
 use function str_starts_with;
+use function strlen;
 use function strtoupper;
 use function strtr;
 use function substr;
-use function trim;
 
 trait MakesHttpRequests
 {
@@ -70,16 +68,6 @@ trait MakesHttpRequests
     protected array $serverVariables = [];
 
     /**
-     * Indicates whether redirects should be followed.
-     */
-    protected bool $followRedirects = false;
-
-    /**
-     * Indicates whether cookies should be encrypted.
-     */
-    protected bool $encryptCookies = true;
-
-    /**
      * The coroutine waiter for test requests.
      */
     protected static ?Waiter $waiter = null;
@@ -92,7 +80,9 @@ trait MakesHttpRequests
      */
     public function withHeaders(array $headers): static
     {
-        $this->defaultHeaders = array_merge($this->defaultHeaders, $headers);
+        foreach ($headers as $name => $value) {
+            $this->defaultHeaders[$this->formatServerHeaderKey($name)] = $value;
+        }
 
         return $this;
     }
@@ -104,7 +94,7 @@ trait MakesHttpRequests
      */
     public function withHeader(string $name, string $value): static
     {
-        $this->defaultHeaders[$name] = $value;
+        $this->defaultHeaders[$this->formatServerHeaderKey($name)] = $value;
 
         return $this;
     }
@@ -116,7 +106,7 @@ trait MakesHttpRequests
      */
     public function withoutHeader(string $name): static
     {
-        unset($this->defaultHeaders[$name]);
+        unset($this->defaultHeaders[$this->formatServerHeaderKey($name)]);
 
         return $this;
     }
@@ -241,7 +231,9 @@ trait MakesHttpRequests
      */
     public function withCookies(array $cookies): static
     {
-        $this->defaultCookies = array_replace($this->defaultCookies, $cookies);
+        foreach ($cookies as $name => $value) {
+            $this->withCookie((string) $name, $value);
+        }
 
         return $this;
     }
@@ -253,6 +245,7 @@ trait MakesHttpRequests
      */
     public function withCookie(string $name, string $value): static
     {
+        unset($this->unencryptedCookies[$name]);
         $this->defaultCookies[$name] = $value;
 
         return $this;
@@ -266,7 +259,10 @@ trait MakesHttpRequests
      */
     public function withUnencryptedCookies(array $cookies): static
     {
-        $this->unencryptedCookies = array_replace($this->unencryptedCookies, $cookies);
+        foreach ($cookies as $name => $value) {
+            unset($this->defaultCookies[$name]);
+            $this->unencryptedCookies[$name] = $value;
+        }
 
         return $this;
     }
@@ -278,31 +274,8 @@ trait MakesHttpRequests
      */
     public function withUnencryptedCookie(string $name, string $value): static
     {
+        unset($this->defaultCookies[$name]);
         $this->unencryptedCookies[$name] = $value;
-
-        return $this;
-    }
-
-    /**
-     * Automatically follow any redirects returned from the response.
-     *
-     * @return $this
-     */
-    public function followingRedirects(): static
-    {
-        $this->followRedirects = true;
-
-        return $this;
-    }
-
-    /**
-     * Disable automatic encryption of cookie values.
-     *
-     * @return $this
-     */
-    public function disableCookieEncryption(): static
-    {
-        $this->encryptCookies = false;
 
         return $this;
     }
@@ -558,7 +531,7 @@ trait MakesHttpRequests
         $content = json_encode($data, $options | JSON_THROW_ON_ERROR);
 
         $headers = array_merge([
-            'CONTENT_LENGTH' => mb_strlen($content, '8bit'),
+            'CONTENT_LENGTH' => (string) strlen($content),
             'CONTENT_TYPE' => 'application/json',
             'Accept' => 'application/json',
         ], $headers);
@@ -599,7 +572,7 @@ trait MakesHttpRequests
     ): TestResponse {
         $parentTransactions = DatabaseTransactionState::current();
 
-        $response = $this->getWaiter()->wait(function () use ($method, $uri, $parameters, $cookies, $files, $server, $content, $parentTransactions): TestResponse {
+        return $this->getWaiter()->wait(function () use ($method, $uri, $parameters, $cookies, $files, $server, $content, $parentTransactions): TestResponse {
             $transactions = DatabaseTransactionState::current();
             $resolver = $this->app->make('db.resolver');
             $synchronizer = new RequestContextSynchronizer;
@@ -670,14 +643,6 @@ trait MakesHttpRequests
                 }
             }
         }, 10.0, copyContext: true);
-
-        // Follow redirects from the test coroutine, so each followed request syncs its
-        // session, authentication and request state back to the test.
-        if ($this->followRedirects) {
-            return $this->followRedirects($response);
-        }
-
-        return $response;
     }
 
     /**
@@ -691,7 +656,7 @@ trait MakesHttpRequests
             $uri = substr($uri, 1);
         }
 
-        return trim(url($uri), '/');
+        return url($uri);
     }
 
     /**
@@ -791,11 +756,19 @@ trait MakesHttpRequests
      */
     protected function transformHeadersToServerVars(array $headers): array
     {
-        return (new Collection(array_merge($this->defaultHeaders, $headers)))->mapWithKeys(function ($value, $name) {
-            $name = strtr(strtoupper($name), '-', '_');
+        $server = $this->defaultHeaders;
+        foreach ($headers as $name => $value) {
+            $server[$this->formatServerHeaderKey($name)] = $value;
+        }
 
-            return [$this->formatServerHeaderKey($name) => $value];
-        })->all();
+        if (isset($server['HTTP_CONTENT_TYPE'])) {
+            $server['CONTENT_TYPE'] = $server['HTTP_CONTENT_TYPE'];
+        }
+        if (isset($server['HTTP_CONTENT_LENGTH'])) {
+            $server['CONTENT_LENGTH'] = $server['HTTP_CONTENT_LENGTH'];
+        }
+
+        return $server;
     }
 
     /**
@@ -803,11 +776,9 @@ trait MakesHttpRequests
      */
     protected function formatServerHeaderKey(string $name): string
     {
-        if (! str_starts_with($name, 'HTTP_') && $name !== 'CONTENT_TYPE' && $name !== 'REMOTE_ADDR') {
-            return 'HTTP_' . $name;
-        }
+        $name = strtr(strtoupper($name), '-', '_');
 
-        return $name;
+        return $name === 'REMOTE_ADDR' || str_starts_with($name, 'HTTP_') ? $name : 'HTTP_' . $name;
     }
 
     /**
@@ -845,33 +816,14 @@ trait MakesHttpRequests
             return $this->unencryptedCookies;
         }
 
-        if ($this->encryptCookies) {
-            $encrypter = $this->app->make(Encrypter::class);
-            $key = $encrypter->getKey();
+        $encrypter = $this->app->make(Encrypter::class);
+        $key = $encrypter->getKey();
 
-            foreach ($cookies as $name => $value) {
-                $cookies[$name] = $encrypter->encryptString(CookieValuePrefix::create((string) $name, $key) . $value);
-            }
+        foreach ($cookies as $name => $value) {
+            $cookies[$name] = $encrypter->encryptString(CookieValuePrefix::create((string) $name, $key) . $value);
         }
 
-        return array_replace($cookies, $this->unencryptedCookies);
-    }
-
-    /**
-     * Follow a redirect chain until a non-redirect is received.
-     *
-     * @param TestResponse<SymfonyResponse> $response
-     * @return TestResponse<SymfonyResponse>
-     */
-    protected function followRedirects($response): TestResponse
-    {
-        $this->followRedirects = false;
-
-        while (($location = $response->redirectTarget()) !== null) {
-            $response = $this->get($location);
-        }
-
-        return $response;
+        return $cookies + $this->unencryptedCookies;
     }
 
     /**

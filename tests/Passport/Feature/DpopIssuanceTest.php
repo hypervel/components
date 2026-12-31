@@ -480,7 +480,7 @@ class DpopIssuanceTest extends PassportTestCase
         ];
         $decision = $this->get(self::ORIGIN . '/oauth/authorize?' . http_build_query($parameters))->assertOk()->json('authToken');
         $location = $this->post(self::ORIGIN . '/oauth/authorize/consent', ['auth_token' => $decision])
-            ->assertRedirect()->headers->get('Location');
+            ->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $result);
 
         return $result['code'];

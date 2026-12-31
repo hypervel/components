@@ -26,6 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 use function array_map;
+use function func_num_args;
 use function is_array;
 use function is_callable;
 use function is_string;
@@ -78,7 +79,7 @@ class ScopedFilesystemProxy implements Filesystem
         $paths = is_array($path)
             ? array_map(fn (string $item): string => $this->applyPrefix($prefix, $item), $path)
             : $this->applyPrefix($prefix, $path);
-        $this->call(__FUNCTION__, [$paths, $content]);
+        $this->call(__FUNCTION__, func_num_args() === 1 ? [$paths] : [$paths, $content]);
 
         return $this;
     }

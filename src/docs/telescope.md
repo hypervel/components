@@ -287,8 +287,6 @@ use Hypervel\Telescope\Telescope;
  */
 public function register(): void
 {
-    $this->hideSensitiveRequestDetails();
-
     Telescope::filter(function (IncomingEntry $entry) {
         if ($this->app->environment('local')) {
             return true;
@@ -318,8 +316,6 @@ use Hypervel\Telescope\Telescope;
  */
 public function register(): void
 {
-    $this->hideSensitiveRequestDetails();
-
     Telescope::filterBatch(function (Collection $entries) {
         if ($this->app->environment('local')) {
             return true;
@@ -351,8 +347,6 @@ use Hypervel\Telescope\Telescope;
  */
 public function register(): void
 {
-    $this->hideSensitiveRequestDetails();
-
     Telescope::tag(function (IncomingEntry $entry) {
         return $entry->type === EntryType::REQUEST
             ? ['status:'.$entry->content['response_status']]
@@ -480,15 +474,9 @@ For a Guzzle client used directly, set the `telescope_enabled` option to `false`
 $client = new \GuzzleHttp\Client(['telescope_enabled' => false]);
 ```
 
-Telescope hides common credential headers, OAuth token fields, AWS credentials and URL signatures by default. Hidden request parameters are also masked in query strings in recorded URLs and redirects. Masking only affects recorded entries; the original requests, responses and sessions are unchanged.
+Telescope applies the [shared field and header rules](/docs/{{version}}/sensitive-data#field-names) even in local development. These protect recorded copies of HTTP input and output, sessions, view data, Context, model changes, logs, exceptions, jobs, events, gate arguments, cache values and notification responses. Telescope skips response bodies marked `Cache-Control: no-store` for incoming and outgoing requests.
 
-To hide additional fields, call the following methods from your `TelescopeServiceProvider`'s `boot` method. Header names should be lowercase, and nested body fields may use dot notation. Query parameters are matched the same way: a name such as `access_token` or a dot-notation path such as `credentials.secret` also hides its nested keys, such as `credentials[secret][id]`. Exact bracketed names such as `credentials[secret]` are matched as written:
-
-```php
-Telescope::hideRequestHeaders(['x-service-secret']);
-Telescope::hideRequestParameters(['credentials.secret', 'service_token']);
-Telescope::hideResponseParameters(['credentials.secret']);
-```
+Exclude hosts with private plain-text bodies and [disable watchers](/docs/{{version}}/sensitive-data#diagnostics) that expose private data. Mail previews and downloads contain the full message.
 
 You may ignore specific hosts or limit the recorded request and response payload sizes using the watcher's configuration options:
 
@@ -506,7 +494,7 @@ You may ignore specific hosts or limit the recorded request and response payload
 ],
 ```
 
-By default, oversized payloads are replaced with `Purged By Telescope`. Telescope reads response bodies and masks structured payloads before checking their recorded size. If `truncate_oversized` is enabled, Telescope records the payload up to the configured size limit after masking known fields.
+By default, Telescope skips known oversized bodies before reading them and records `Purged By Telescope`. With `truncate_oversized` enabled, Telescope reads the full body to mask structured fields before truncating. Raw multipart bodies are always omitted. Use the Hypervel HTTP client for structured multipart entries.
 
 <a name="job-watcher"></a>
 ### Job Watcher
@@ -534,7 +522,7 @@ By default, Telescope will only record logs at the `error` level and above. Howe
 <a name="mail-watcher"></a>
 ### Mail Watcher
 
-The mail watcher allows you to view an in-browser preview of [emails](/docs/{{version}}/mail) sent by your application along with their associated data. You may also download the email as an `.eml` file.
+The mail watcher stores complete [emails](/docs/{{version}}/mail) for browser previews and `.eml` downloads. Anyone with access can read one-time links such as password resets. Disable `MailWatcher` where Telescope users must not see those messages.
 
 <a name="model-watcher"></a>
 ### Model Watcher
@@ -586,7 +574,7 @@ The query watcher records the raw SQL, bindings, and execution time for all quer
 <a name="redis-watcher"></a>
 ### Redis Watcher
 
-The Redis watcher records all [Redis](/docs/{{version}}/redis) commands executed by your application. If you are using Redis for caching, cache commands will also be recorded by the Redis watcher.
+The Redis watcher records the [Redis](/docs/{{version}}/redis) command and recognized keys, including cache keys. It omits command values. Keep secrets out of key names.
 
 <a name="reverb-watcher"></a>
 ### Reverb Watcher
@@ -618,7 +606,7 @@ The `message_size_limit` option is measured in kilobytes and limits the payload 
 <a name="request-watcher"></a>
 ### Request Watcher
 
-The request watcher records the request, headers, session, and response data associated with any requests handled by the application. Hypervel also records the current [Context](/docs/{{version}}/context) data and low-level [coroutine context](/docs/{{version}}/coroutine-context) for the request, which are shown on the request detail view. The coroutine context holds credentials such as the session ID, so Telescope records a description of each string, array, and object, such as `string(40)`, instead of the value. The `Worker memory peak` value is the highest memory usage observed by the worker process, not memory used only by that request. You may limit your recorded response data via the `size_limit` (in kilobytes) option:
+The request watcher records the request, headers, session, and response data associated with any requests handled by the application. Hypervel also records the current [Context](/docs/{{version}}/context) data and low-level [coroutine context](/docs/{{version}}/coroutine-context) for the request, which are shown on the request detail view. The coroutine context holds credentials such as the session ID, so Telescope records a description of each string, array, and object, such as `string(40)`, instead of the value. The `Worker memory peak` value is the highest memory usage observed by the worker process, not memory used only by that request. The `size_limit` option limits plain-text request bodies and recorded response bodies in kilobytes. JSON responses must fit both before decoding and after masking. Telescope measures the masked JSON as stored, with Unicode and slashes unescaped.
 
 ```php
 'watchers' => [
@@ -634,7 +622,7 @@ The request watcher records the request, headers, session, and response data ass
 
 You may also use the `ignore_http_methods` and `ignore_status_codes` options to skip recording requests by HTTP method or response status code.
 
-The [credential masking settings](#http-client-watcher) also apply to incoming request entries, including signed URLs in redirects, referrer headers and the session's previous or intended URL.
+The [sensitive data rules](/docs/{{version}}/sensitive-data#field-names) also apply to incoming request entries, including signed URLs in redirects, referrer headers and the session's previous or intended URL.
 
 <a name="schedule-watcher"></a>
 ### Schedule Watcher

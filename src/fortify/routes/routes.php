@@ -76,7 +76,7 @@ Route::group(['middleware' => $middleware], function () use ($usesTenancy) {
                 ->middleware(['guest'])
                 ->name('password.request');
 
-            Route::get(RoutePath::for('password.reset', '/reset-password/{token}'), [NewPasswordController::class, 'create'])
+            Route::get(RoutePath::for('password.reset', '/reset-password'), [NewPasswordController::class, 'create'])
                 ->middleware(['guest'])
                 ->name('password.reset');
         }

@@ -84,10 +84,9 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $this->assertSame(collect(Passport::scopesFor(['create', 'read']))->toArray(), $json['scopes']);
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        $response->assertRedirect();
         $response->assertSessionMissing('passport.authorizations.' . $json['authToken']);
 
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -136,10 +135,9 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->delete('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        $response->assertRedirect();
         $response->assertSessionMissing('passport.authorizations.' . $json['authToken']);
 
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -165,7 +163,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -184,9 +182,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         ]);
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -211,7 +207,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -230,9 +226,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         ]);
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -257,7 +251,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -348,9 +342,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         ]);
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -376,12 +368,13 @@ class AuthorizationCodeGrantTest extends PassportTestCase
 
         $response = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->getKey(), 'response_type' => 'code', 'scope' => $scope, 'state' => ' original ',
-        ]))->assertRedirect();
+        ]));
 
+        $location = $response->redirectTarget();
         if ($expected === null) {
             $response->assertSessionMissing('passport.authorizations');
-            $this->assertStringStartsWith('https://client.example/callback?', $response->headers->get('Location'));
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            $this->assertStringStartsWith('https://client.example/callback?', $location);
+            parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
             $this->assertSame('invalid_scope', $parameters['error']);
             $this->assertSame(' original ', $parameters['state']);
             $this->assertSame([], $seenScopes);
@@ -393,7 +386,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $response->assertSessionHas('passport.authorizations', static fn (array $pending): bool => count($pending) === 1
             && array_values($pending)[0]['scopes'] === $expected);
         $presentation = $this->actingAs(UserFactory::new()->create(), 'web')
-            ->get($response->headers->get('Location'))->assertOk()->json();
+            ->get($location)->assertOk()->json();
         $this->assertSame($expected, array_column($presentation['scopes'], 'id'));
     }
 
@@ -410,7 +403,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         ]);
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $resumeUrl = $response->assertRedirect()->headers->get('Location');
+        $resumeUrl = $response->redirectTarget();
         $this->get($resumeUrl)->assertRedirectToRoute('login')->assertSessionHas('url.intended', $resumeUrl);
     }
 
@@ -428,9 +421,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
 
         $this->actingAs(UserFactory::new()->create(), 'web');
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -452,9 +443,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         ]);
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -482,7 +471,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -575,10 +564,9 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $this->actingAs(UserFactory::new()->create(), 'web');
 
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
         $response->assertSessionMissing('passport.authorizations');
 
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -613,7 +601,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $json = $this->get('/oauth/authorize?' . $query)->json();
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -659,9 +647,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
 
         $this->actingAs(UserFactory::new()->create(), 'web');
         $response = $this->get('/oauth/authorize?' . $query);
-        $response->assertRedirect();
-
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -686,9 +672,8 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $this->actingAs($user, 'web');
 
         $response = $this->get('/oauth/authorize?' . $query)
-            ->assertRedirect()
             ->assertSessionMissing('passport.authorizations');
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $json);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $json);
 
         $this->assertSame('unauthorized_client', $json['error']);
         $this->assertSame(
@@ -716,8 +701,8 @@ class AuthorizationCodeGrantTest extends PassportTestCase
             ->assertOk()
             ->json('authToken');
 
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $params);
 
         $json = $this->post('/oauth/token', [
             'grant_type' => 'authorization_code',
@@ -793,8 +778,7 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         if (in_array($change, ['revoked', 'redirect'], true)) {
             $response->assertUnauthorized()->assertHeaderMissing('Location')->assertJsonPath('error', $error);
         } else {
-            $response->assertRedirect();
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
             $this->assertSame($error, $parameters['error']);
         }
         $this->assertDatabaseCount('oauth_auth_codes', 0);
@@ -867,9 +851,9 @@ class AuthorizationCodeGrantTest extends PassportTestCase
             'response_type' => 'code',
             'prompt' => 'none',
             'state' => 'original-state',
-        ]))->assertRedirect();
+        ]));
 
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame($error, $parameters['error']);
         $this->assertSame('original-state', $parameters['state']);
         $this->assertDatabaseCount('oauth_auth_codes', 0);
@@ -893,9 +877,9 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $response = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'response_type' => 'code',
             'prompt' => $authenticated ? 'login select_account' : 'select_account', 'state' => 'original-state',
-        ]))->assertRedirect();
+        ]));
 
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('account_selection_required', $parameters['error']);
         $this->assertSame('original-state', $parameters['state']);
         $this->assertDatabaseCount('oauth_auth_codes', 0);
@@ -946,8 +930,8 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         $response = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->getKey(),
             'response_type' => 'code',
-        ]))->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        ]));
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('invalid_request', $parameters['error']);
         $this->assertDatabaseCount('oauth_auth_codes', 0);
     }
@@ -992,10 +976,11 @@ class AuthorizationCodeGrantTest extends PassportTestCase
         }
 
         $authToken = $this->get('/oauth/authorize?' . http_build_query($query))->assertOk()->json('authToken');
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
 
-        $this->assertStringStartsWith($destination . '?', $response->headers->get('Location'));
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $location = $response->redirectTarget();
+        $this->assertStringStartsWith($destination . '?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $this->assertArrayHasKey('code', $parameters);
         $this->assertArrayNotHasKey('error', $parameters);
     }

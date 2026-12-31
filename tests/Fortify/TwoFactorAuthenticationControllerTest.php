@@ -16,12 +16,14 @@ use Hypervel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use OTPHP\TOTP;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
 use function base64_decode;
@@ -272,7 +274,7 @@ class TwoFactorAuthenticationControllerTest extends TestCase
 
         $response = $this->withoutExceptionHandling()->actingAs($user)->postJson(
             '/user/confirmed-two-factor-authentication',
-            ['code' => $validOtp],
+            ['one_time_password' => $validOtp],
         );
 
         $response->assertStatus(200);
@@ -291,7 +293,9 @@ class TwoFactorAuthenticationControllerTest extends TestCase
     }
 
     #[DefineEnvironment('withConfirmedTwoFactorAuthentication')]
-    public function testTwoFactorAuthenticationCanNotBeConfirmedWithInvalidCode(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTwoFactorAuthenticationCanNotBeConfirmedWithInvalidCode(bool $json): void
     {
         Event::fake();
 
@@ -305,18 +309,42 @@ class TwoFactorAuthenticationControllerTest extends TestCase
             'two_factor_confirmed_at' => null,
         ]);
 
-        $response = $this->withExceptionHandling()->actingAs($user)->postJson(
-            '/user/confirmed-two-factor-authentication',
-            ['code' => 'invalid-otp'],
-        );
+        if (! $json) {
+            Exceptions::shouldRenderJsonWhen(static fn (): bool => true);
+        }
 
-        $response->assertStatus(422);
+        $this->actingAs($user);
+        $url = '/user/confirmed-two-factor-authentication';
+        $input = ['one_time_password' => 'invalid-otp'];
+        $response = $json ? $this->postJson($url, $input) : $this->post($url, $input);
+
+        $response->assertStatus(422)->assertJsonValidationErrors('one_time_password');
 
         Event::assertNotDispatched(TwoFactorAuthenticationConfirmed::class);
 
         $user = $user->fresh();
 
         $this->assertNull($user->two_factor_confirmed_at);
+    }
+
+    #[DefineEnvironment('withConfirmedTwoFactorAuthentication')]
+    #[TestWith([['one_time_password' => 'invalid-otp'], 'confirmTwoFactorAuthentication'])]
+    #[TestWith([[], 'confirmTwoFactorAuthentication'])]
+    #[TestWith([['_error_bag' => 'settings', 'one_time_password' => 123456], 'settings'])]
+    public function testFailedConfirmationNeverFlashesTheCode(array $input, string $bag): void
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_secret' => encrypt(TOTP::generate(new FactoryImmutable)->getSecret()),
+        ]);
+
+        $this->actingAs($user)->post('/user/confirmed-two-factor-authentication', $input)
+            ->assertRedirect()
+            ->assertSessionHasErrorsIn($bag, ['one_time_password'])
+            ->assertSessionHas('two_factor_confirmation_failed', true)
+            ->assertSessionMissingInput('one_time_password');
     }
 
     public function testTwoFactorAuthenticationCanBeDisabled(): void

@@ -99,22 +99,7 @@ class DatabaseIntegrationTest extends TestCase
     public function testSqlBindingsAreRecordedWhenEnabled(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.tracing.sql_bindings' => true,
-        ]);
-
-        $span = $this->executeQueryAndRetrieveSpan(
-            $query = 'SELECT %',
-            $bindings = ['1']
-        );
-
-        $this->assertEquals($query, $span->getDescription());
-        $this->assertEquals($bindings, $span->getData()['db.sql.bindings']);
-    }
-
-    public function testSqlBindingsAreRecordedWhenDisabled(): void
-    {
-        $this->resetApplicationWithConfig([
-            'sentry.tracing.sql_bindings' => false,
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $span = $this->executeQueryAndRetrieveSpan(
@@ -123,10 +108,10 @@ class DatabaseIntegrationTest extends TestCase
         );
 
         $this->assertEquals($query, $span->getDescription());
-        $this->assertFalse(isset($span->getData()['db.sql.bindings']));
+        $this->assertSame('1', $span->getData()['db.query.parameter.0']);
     }
 
-    public function testSqlBindingsAreNotRecordedWhenConfigKeyIsMissing(): void
+    public function testSqlBindingsAreOmittedByDefault(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.tracing' => [
@@ -140,14 +125,13 @@ class DatabaseIntegrationTest extends TestCase
         );
 
         $this->assertEquals($query, $span->getDescription());
-        $this->assertFalse(isset($span->getData()['db.sql.bindings']));
+        $this->assertArrayNotHasKey('db.query.parameter.0', $span->getData());
     }
 
     public function testSqlQueryDataIsRecordedWithDataCollection(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.tracing.sql_bindings' => false,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $span = $this->executeQueryAndRetrieveSpan(
@@ -163,32 +147,33 @@ class DatabaseIntegrationTest extends TestCase
     public function testSensitiveSqlQueryDataIsFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $span = $this->executeQueryAndRetrieveSpan(
             'SELECT %',
-            ['email' => 'foo@example.com', 'api_token' => 'secret']
+            ['email' => 'foo@example.com', 'api_token' => 'secret', 'code_verifier' => 'secret']
         );
 
         $this->assertSame('foo@example.com', $span->getData()['db.query.parameter.email']);
         $this->assertSame('[Filtered]', $span->getData()['db.query.parameter.api_token']);
+        $this->assertSame('REDACTED', $span->getData()['db.query.parameter.code_verifier']);
     }
 
     public function testSqlQueryDataIsNotRecordedWhenDisabled(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.tracing.sql_bindings' => true,
             'sentry.data_collection' => [
                 'database_query_data' => false,
             ],
         ]);
 
         $span = $this->executeQueryAndRetrieveSpan(
-            'SELECT %',
+            $query = 'SELECT %',
             ['1']
         );
 
+        $this->assertEquals($query, $span->getDescription());
         $this->assertArrayNotHasKey('db.query.parameter.0', $span->getData());
         $this->assertArrayNotHasKey('db.sql.bindings', $span->getData());
     }

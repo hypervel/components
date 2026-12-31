@@ -592,8 +592,8 @@ class TokenExtensionsTest extends PassportTestCase
             'scope' => 'read offline_access',
             'nonce' => 'original-nonce',
         ]))->assertOk()->json('authToken');
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return [...$request, 'grant_type' => 'authorization_code', 'redirect_uri' => $redirect, 'code' => $parameters['code']];
     }

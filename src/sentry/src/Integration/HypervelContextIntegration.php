@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Sentry\Integration;
 
 use Hypervel\Log\Context\Repository;
+use Hypervel\Support\Redactor;
 use Sentry\Event;
 use Sentry\EventHint;
 use Sentry\EventType;
@@ -19,6 +20,10 @@ use function in_array;
  */
 class HypervelContextIntegration implements IntegrationInterface
 {
+    public function __construct(private readonly Redactor $redactor)
+    {
+    }
+
     /**
      * Register the event processor that adds the context data.
      */
@@ -36,7 +41,7 @@ class HypervelContextIntegration implements IntegrationInterface
             }
 
             if (Repository::hasInstance()) {
-                $event->setContext('hypervel', Repository::getInstance()->all());
+                $event->setContext('hypervel', $self->redactor->fields(Repository::getInstance()->all()));
             }
 
             return $event;

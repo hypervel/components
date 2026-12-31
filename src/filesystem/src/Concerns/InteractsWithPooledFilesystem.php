@@ -32,6 +32,7 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+use function func_get_args;
 use function in_array;
 use function is_resource;
 use function method_exists;
@@ -56,7 +57,7 @@ trait InteractsWithPooledFilesystem
      */
     public function assertExists(array|string $path, ?string $content = null): static
     {
-        $this->invoke(__FUNCTION__, [$path, $content]);
+        $this->invoke(__FUNCTION__, func_get_args());
 
         return $this;
     }

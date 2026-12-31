@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Http;
 
+use ArgumentCountError;
 use BadMethodCallException;
 use Hypervel\Contracts\Support\MessageBag as MessageBagContract;
 use Hypervel\Contracts\Support\MessageProvider;
@@ -14,10 +15,9 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\ViewErrorBag;
-use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
-use function func_get_args;
+use function func_num_args;
 use function is_array;
 use function str_starts_with;
 use function substr;
@@ -31,12 +31,12 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     /**
      * The request instance.
      */
-    protected ?Request $request = null;
+    protected Request $request;
 
     /**
      * The session store instance.
      */
-    protected ?SessionStore $session = null;
+    protected SessionStore $session;
 
     /**
      * Flash a piece of data to the session.
@@ -49,71 +49,45 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         $key = is_array($key) ? $key : [$key => $value];
 
         foreach ($key as $sessionKey => $sessionValue) {
-            // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
             $this->session->flash((string) $sessionKey, $sessionValue);
         }
 
         return $this;
     }
 
-    /**
-     * Flash an array of input to the session.
-     *
-     * @param null|array<array-key, mixed> $input
-     * @return $this
-     */
-    public function withInput(?array $input = null): static
+    public function withInput(): static
     {
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
-        $this->session->flashInput($this->removeFilesFromInput(
-            // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
-            $input ?? $this->request->input()
-        ));
+        if (func_num_args() !== 0) {
+            throw new ArgumentCountError('withInput() flashes the request input. Use session()->flashInput() for explicit values.');
+        }
+
+        $this->session->flashInput($this->request->input());
 
         return $this;
     }
 
-    /**
-     * Remove all uploaded files from the given input array.
-     *
-     * @param array<array-key, mixed> $input
-     * @return array<array-key, mixed>
-     */
-    protected function removeFilesFromInput(array $input): array
+    /** @param array<int, string>|string $keys */
+    public function onlyInput(array|string $keys): static
     {
-        foreach ($input as $key => $value) {
-            if (is_array($value)) {
-                $input[$key] = $this->removeFilesFromInput($value);
-            }
-
-            if ($value instanceof SymfonyUploadedFile) {
-                unset($input[$key]);
-            }
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to onlyInput().');
         }
 
-        return $input;
+        $this->session->flashInput($this->request->only($keys));
+
+        return $this;
     }
 
-    /**
-     * Flash only the specified input keys to the session.
-     *
-     * @return $this
-     */
-    public function onlyInput(): static
+    /** @param array<int, string>|string $keys */
+    public function exceptInput(array|string $keys): static
     {
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
-        return $this->withInput($this->request->only(func_get_args()));
-    }
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to exceptInput().');
+        }
 
-    /**
-     * Flash all input except the specified keys to the session.
-     *
-     * @return $this
-     */
-    public function exceptInput(): static
-    {
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
-        return $this->withInput($this->request->except(func_get_args()));
+        $this->session->flashInput($this->request->except($keys));
+
+        return $this;
     }
 
     /**
@@ -126,14 +100,12 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
     {
         $value = $this->parseErrors($provider);
 
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $errors = $this->session->get('errors', new ViewErrorBag);
 
         if (! $errors instanceof ViewErrorBag) {
             $errors = new ViewErrorBag;
         }
 
-        // @phpstan-ignore method.nonObject (the redirector gives the response its session and request)
         $this->session->flash(
             'errors',
             $errors->put($key, $value)
@@ -185,7 +157,6 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         bool $validateScheme = true,
         bool $validatePort = true,
     ): static {
-        // @phpstan-ignore method.nonObject (the redirector supplies the request)
         $url = $this->request->sameOriginUrl($this->targetUrl, $validateScheme, $validatePort);
 
         return $this->setTargetUrl($url ?? $fallback);
@@ -204,7 +175,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
      */
     public function getRequest(): ?Request
     {
-        return $this->request;
+        return $this->request ?? null;
     }
 
     /**
@@ -224,7 +195,7 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
      */
     public function getSession(): ?SessionStore
     {
-        return $this->session;
+        return $this->session ?? null;
     }
 
     /**

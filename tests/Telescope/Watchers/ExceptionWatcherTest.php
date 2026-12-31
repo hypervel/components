@@ -132,13 +132,14 @@ class ExceptionWatcherTest extends FeatureTestCase
     public function testExceptionWatcherStoresExtraWhenContextFacadeUsed(): void
     {
         ContextRepository::getInstance()->add('tenant_id', 42);
+        ContextRepository::getInstance()->add('auth', ['access_token' => 'sensitive']);
 
         $handler = $this->app->make(ExceptionHandler::class);
         $handler->report(new BananaException('Error with context'));
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertArrayHasKey('extra', $entry->content);
+        $this->assertSame('REDACTED', $entry->content['extra']['auth']['access_token']);
         $this->assertSame(42, $entry->content['extra']['tenant_id']);
     }
 

@@ -16,6 +16,7 @@ require $options['root'] . '/vendor/autoload.php';
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Http\Request;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Sentry\ClientBuilder;
@@ -23,6 +24,7 @@ use Sentry\Event;
 use Sentry\Integration\RequestIntegration;
 use Sentry\SentrySdk;
 
+Container::getInstance()->alias('config', ConfigRepository::class);
 Container::getInstance()->instance('config', new Repository(['session' => ['cookie' => 'session']]));
 
 /**
@@ -65,7 +67,13 @@ printf(
     ini_get('opcache.jit') ?: 'off',
 );
 
-foreach (['legacy' => null, 'data_collection' => []] as $mode => $dataCollection) {
+foreach (['off', 'denyList'] as $mode) {
+    $dataCollection = [
+        'cookies' => ['mode' => $mode],
+        'http_headers' => ['request' => ['mode' => $mode], 'response' => ['mode' => 'off']],
+        'url_query_params' => ['mode' => $mode],
+        'http_bodies' => $mode === 'off' ? [] : ['incomingRequest'],
+    ];
     $fetcher = new HypervelRequestFetcher;
     $integration = new RequestIntegration($fetcher);
     $client = ClientBuilder::create(['data_collection' => $dataCollection, 'integrations' => [$integration], 'default_integrations' => false])->getClient();
@@ -83,7 +91,7 @@ foreach (['legacy' => null, 'data_collection' => []] as $mode => $dataCollection
         $process($event, $client->getOptions());
 
         if ($fetched?->getMethod() !== ($bytes > 0 ? 'POST' : 'GET')
-            || ($event->getRequest()['url'] ?? null) !== 'https://example.com/api/orders?page=2'
+            || ($event->getRequest()['url'] ?? null) !== 'https://example.com/api/orders' . ($mode === 'off' ? '' : '?page=2')
             || ($event->getRequest()['method'] ?? null) !== $fetched->getMethod()
         ) {
             fwrite(STDERR, "{$mode} {$label}: unexpected request data " . json_encode($event->getRequest()) . PHP_EOL);

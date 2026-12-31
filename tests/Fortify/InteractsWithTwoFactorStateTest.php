@@ -202,7 +202,7 @@ class InteractsWithTwoFactorStateTest extends TestCase
         $this->assertFalse($formRequest->session()->has('two_factor_confirming_at'));
     }
 
-    public function testDoesNotDisableWhenCodeInOldInputIsPresent(): void
+    public function testOnlyFailedConfirmationKeepsTheSetupAlive(): void
     {
         $user = $this->createUser([
             'two_factor_secret' => encrypt('secret'),
@@ -210,13 +210,18 @@ class InteractsWithTwoFactorStateTest extends TestCase
         ]);
         $formRequest = $this->createFormRequestWithUser($user);
         $formRequest->session()->put('two_factor_confirming_at', time() - 10);
-        $formRequest->session()->flashInput(['code' => '123456']);
+        $formRequest->session()->flash('two_factor_confirmation_failed', true);
 
         $formRequest->ensureStateIsValid();
 
         $this->assertNotNull($user->two_factor_secret);
         $this->assertTrue($formRequest->session()->has('two_factor_empty_at'));
         $this->assertTrue($formRequest->session()->has('two_factor_confirming_at'));
+
+        $formRequest->session()->forget('two_factor_confirmation_failed');
+        $formRequest->session()->flashInput(['code' => 'coupon']);
+        $formRequest->ensureStateIsValid();
+        $this->assertNull($user->two_factor_secret);
     }
 
     public function testConfirmingAtTimestampIsCurrentTime(): void

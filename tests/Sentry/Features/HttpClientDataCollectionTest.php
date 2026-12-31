@@ -24,7 +24,11 @@ class HttpClientDataCollectionTest extends TestCase
     public function testSpanUrlHeadersAndCookiesAreFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => [
+                'url_query_params' => ['mode' => 'denyList'],
+                'cookies' => ['mode' => 'denyList'],
+                'http_headers' => ['request' => ['mode' => 'denyList'], 'response' => ['mode' => 'denyList']],
+            ],
         ]);
 
         $data = $this->executeRequestAndReturnSpan()->getData();
@@ -46,7 +50,11 @@ class HttpClientDataCollectionTest extends TestCase
     public function testBreadcrumbUrlIsFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => [
+                'url_query_params' => ['mode' => 'denyList'],
+                'cookies' => ['mode' => 'denyList'],
+                'http_headers' => ['request' => ['mode' => 'denyList'], 'response' => ['mode' => 'denyList']],
+            ],
         ]);
 
         $this->executeRequest();
@@ -64,7 +72,7 @@ class HttpClientDataCollectionTest extends TestCase
         $this->resetApplicationWithConfig([
             'sentry.data_collection' => [
                 'cookies' => ['mode' => 'off'],
-                'http_headers' => ['mode' => 'off'],
+                'http_headers' => ['request' => ['mode' => 'off'], 'response' => ['mode' => 'off']],
                 'url_query_params' => ['mode' => 'off'],
             ],
         ]);
@@ -76,26 +84,22 @@ class HttpClientDataCollectionTest extends TestCase
         $this->assertSame([], $this->getHeaderKeys($data));
     }
 
-    public function testLegacySpanAndBreadcrumbDataIsNotChanged(): void
+    public function testDefaultSpanAndBreadcrumbOmitCredentials(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.send_default_pii' => true,
-        ]);
-
         $data = $this->executeRequestAndReturnSpan()->getData();
 
         $this->assertSame('https://example.com/path', $data['url']);
-        $this->assertSame('token=secret&page=5', $data['http.query']);
-        $this->assertArrayNotHasKey('url.full', $data);
+        $this->assertArrayNotHasKey('http.query', $data);
+        $this->assertSame('https://[Filtered]:[Filtered]@example.com/path', $data['url.full']);
         $this->assertSame([], $this->getHeaderKeys($data));
 
         $metadata = $this->getLastSentryBreadcrumb()->getMetadata();
 
-        $this->assertSame('token=secret&page=5', $metadata['http.query']);
-        $this->assertArrayNotHasKey('url.full', $metadata);
+        $this->assertArrayNotHasKey('http.query', $metadata);
+        $this->assertSame('https://[Filtered]:[Filtered]@example.com/path', $metadata['url.full']);
     }
 
-    public function testLegacyDataKeepsAnEmptyQueryString(): void
+    public function testEmptyQueryStringIsOmitted(): void
     {
         $transaction = $this->startTransaction();
 
@@ -104,43 +108,74 @@ class HttpClientDataCollectionTest extends TestCase
         /** @var Span $span */
         $span = last($transaction->getSpanRecorder()->getSpans());
 
-        $this->assertSame('', $span->getData()['http.query']);
-        $this->assertSame('', $this->getLastSentryBreadcrumb()->getMetadata()['http.query']);
+        $this->assertArrayNotHasKey('http.query', $span->getData());
+        $this->assertArrayNotHasKey('http.query', $this->getLastSentryBreadcrumb()->getMetadata());
     }
 
     public function testSpanJsonBodiesAreFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'app.sensitive_fields' => ['pin'],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
             Http::fake([
-                'example.com/*' => Http::response(['token' => 'secret', 'id' => 1]),
-            ])->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret']);
+                'example.com/*' => Http::response(['token' => 'secret', 'id' => 1, 'pin' => '456', 'sid' => 'private']),
+            ])->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret', 'code' => '123']);
         })->getData();
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
-        $this->assertSame('{"token":"[Filtered]","id":1}', $data['http.response.body.data']);
+        $this->assertSame('{"username":"jane","password":"REDACTED","code":"REDACTED"}', $data['http.request.body.data']);
+        $this->assertSame('{"token":"REDACTED","id":1,"pin":"REDACTED","sid":"[Filtered]"}', $data['http.response.body.data']);
+    }
+
+    public function testNoStoreResponseAndSensitiveUrlAreProtected(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.data_collection' => [
+                'http_bodies' => ['incomingResponse'],
+                'url_query_params' => ['mode' => 'allowList', 'terms' => ['code', 'page']],
+                'http_headers' => ['response' => ['mode' => 'denyList']],
+            ],
+        ]);
+
+        $data = $this->executeCallbackAndReturnSpan(static function (): void {
+            Http::fake([
+                'example.com/*' => Http::response(['value' => 'private'], 200, [
+                    'Cache-Control' => 'private, no-store',
+                    'Location' => '/next?code=123&token=secret',
+                    'Link' => '</next?page=2&email=sample>; rel="next"',
+                    'Refresh' => '0; url=https://example.com/next?email=sample',
+                    'X-Note' => 'ready?',
+                ]),
+            ])->get('https://example.com/login?code=123');
+        })->getData();
+
+        $this->assertSame('ready?', $data['http.response.header.x-note']);
+        $this->assertSame('code=REDACTED', $data['http.query']);
+        $this->assertSame('/next?code=REDACTED&token=[Filtered]', $data['http.response.header.location']);
+        $this->assertSame('</next?page=2&email=[Filtered]>; rel="next"', $data['http.response.header.link']);
+        $this->assertSame('0; url=https://example.com/next?email=[Filtered]', $data['http.response.header.refresh']);
+        $this->assertArrayNotHasKey('http.response.body.data', $data);
     }
 
     public function testSpanFormBodyIsFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
             Http::fake()->asForm()->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret']);
         })->getData();
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
+        $this->assertSame('{"username":"jane","password":"REDACTED"}', $data['http.request.body.data']);
     }
 
     public function testSpanRawBodiesAreReplaced(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
@@ -156,7 +191,7 @@ class HttpClientDataCollectionTest extends TestCase
     public function testSpanBodiesAreNotConsumed(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $response = null;
@@ -178,7 +213,7 @@ class HttpClientDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.max_request_body_size' => 'none',
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
@@ -209,12 +244,8 @@ class HttpClientDataCollectionTest extends TestCase
         $this->assertArrayNotHasKey('http.response.body.data', $data);
     }
 
-    public function testLegacySpanHasNoBodies(): void
+    public function testDefaultSpanHasNoBodies(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.send_default_pii' => true,
-        ]);
-
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
             Http::fake([
                 'example.com/*' => Http::response(['id' => 1]),

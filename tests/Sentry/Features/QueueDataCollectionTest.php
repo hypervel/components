@@ -41,19 +41,20 @@ class QueueDataCollectionTest extends TestCase
     public function testArrayPayloadIsCollected(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'app.sensitive_fields' => ['pin'],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
-        $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1, 'password' => 'secret']);
+        $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1, 'pin' => '1234', 'password' => 'secret']);
 
-        $this->assertSame('{"user_id":1,"password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.publish')['messaging.message.body.data']);
-        $this->assertSame('{"user_id":1,"password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.process')['messaging.message.body.data']);
+        $this->assertSame('{"user_id":1,"pin":"REDACTED","password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.publish')['messaging.message.body.data']);
+        $this->assertSame('{"user_id":1,"pin":"REDACTED","password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.process')['messaging.message.body.data']);
     }
 
     public function testSerializedJobIsNotCollected(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
         $transaction = $this->pushJob(new QueueDataCollectionTestJob('secret'));
@@ -76,12 +77,8 @@ class QueueDataCollectionTest extends TestCase
         $this->assertArrayNotHasKey('messaging.message.body.data', $this->getSpanData($transaction, 'queue.process'));
     }
 
-    public function testArrayPayloadIsNotCollectedWithoutDataCollection(): void
+    public function testArrayPayloadIsNotCollectedByDefault(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.send_default_pii' => true,
-        ]);
-
         $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1]);
 
         $this->assertArrayNotHasKey('messaging.message.body.data', $this->getSpanData($transaction, 'queue.publish'));
@@ -91,7 +88,7 @@ class QueueDataCollectionTest extends TestCase
     public function testSyncQueueRecordsTheProcessPayloadWithoutAPublishSpan(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['queues' => true],
         ]);
 
         $transaction = $this->startTransaction();

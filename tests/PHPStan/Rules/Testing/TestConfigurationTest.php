@@ -37,17 +37,19 @@ class TestConfigurationTest extends PHPStanTestCase
         }
     }
 
-    public function testReportsDiscardedResultsRemovedCallsAndExtraArguments(): void
+    public function testReportsDiscardedResultsRemovedCallsAndArgumentErrors(): void
     {
         $errors = $this->analyseFixture('test-configuration.php', withExtension: false);
 
-        $this->assertCount(3, $errors);
+        $this->assertCount(5, $errors);
         $this->assertSame('method.resultDiscarded', $errors[0]->getIdentifier());
-        $this->assertSame(16, $errors[0]->getLine());
+        $this->assertSame(17, $errors[0]->getLine());
         $this->assertSame('hypervel.removedMethod', $errors[1]->getIdentifier());
         $this->assertStringContainsString('Hypervel\Testbench\artisan()', $errors[1]->getMessage());
         $this->assertSame('hypervel.extraArguments', $errors[2]->getIdentifier());
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
+        $this->assertSame('arguments.count', $errors[3]->getIdentifier());
+        $this->assertSame('argument.missing', $errors[4]->getIdentifier());
     }
 
     public function testTestAnalysisReportsRemovedCallsAndFiltersUnrelatedSourceRules(): void

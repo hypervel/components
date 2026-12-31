@@ -103,6 +103,7 @@ use Hypervel\Support\DateFactory;
 use Hypervel\Support\Defer\DeferredCallback;
 use Hypervel\Support\Defer\DeferredCallbackCollection;
 use Hypervel\Support\Facades\URL;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Uri;
 use Hypervel\Testing\LoggedExceptionCollection;
@@ -160,6 +161,8 @@ class FoundationServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->instance(Redactor::class, new Redactor($this->config->array('app.sensitive_fields')));
+
         $this->app->singleton('composer', fn ($app) => new Composer(
             $app->make('files'),
             $app->basePath()
@@ -465,6 +468,7 @@ class FoundationServiceProvider extends ServiceProvider
                 $errorRenderer,
                 $this->app->make(BladeMapper::class),
                 $this->app->basePath(),
+                $this->app->make(Redactor::class),
             );
         });
 

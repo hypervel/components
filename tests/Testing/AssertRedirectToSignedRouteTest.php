@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Testing;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Http\RedirectResponse;
+use Hypervel\Http\Request;
 use Hypervel\Routing\UrlGenerator;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestResponse;
@@ -49,14 +50,14 @@ class AssertRedirectToSignedRouteTest extends TestCase
         $app->make('config')->set(['app.key' => 'AckfSECXIvnK5r28GVIWUAxmbBSjTsmF']);
     }
 
-    public function testAssertRedirectToSignedRouteWithoutRouteName(): void
+    public function testRedirectTargetCanBeCheckedForAValidSignature(): void
     {
         $this->router->get('test-route', function (): RedirectResponse {
             return new RedirectResponse($this->urlGenerator->signedRoute('signed-route'));
         });
 
-        $this->get('test-route')
-            ->assertRedirectToSignedRoute();
+        $target = $this->get('test-route')->redirectTarget();
+        $this->assertTrue($this->urlGenerator->hasValidSignature(Request::create($target)));
     }
 
     public function testAssertRedirectToSignedRouteWithRouteName(): void

@@ -29,5 +29,5 @@
         </x-hypervel-exceptions-renderer::badge>
     </div>
 
-    <x-hypervel-exceptions-renderer::request-url :$exception :request="$exception->request()" class="relative z-50" />
+    <x-hypervel-exceptions-renderer::request-url :$exception :url="$exception->requestUrl()" class="relative z-50" />
 </div>

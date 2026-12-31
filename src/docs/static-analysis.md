@@ -149,7 +149,7 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist` for Double modes, [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`.
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist` for missing required constructor arguments, Double modes, [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`.
 
 <a name="runtime-requirements"></a>
 ### Runtime Requirements

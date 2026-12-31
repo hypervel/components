@@ -614,6 +614,7 @@ class OAuthTwoTest extends TestCase
         );
         $provider->stateless();
         $provider->setConfig([
+            'authorization_endpoint' => 'https://id.test/authorize?p=signin',
             'client_id' => 'tenant_id',
             'client_secret' => 'tenant_secret',
             'redirect' => 'tenant_redirect',
@@ -622,7 +623,7 @@ class OAuthTwoTest extends TestCase
         $response = $provider->redirect();
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
-        $this->assertStringContainsString('client_id=tenant_id', $response->getTargetUrl());
+        $this->assertStringStartsWith('https://id.test/authorize?p=signin&client_id=tenant_id&', $response->getTargetUrl());
         $this->assertStringContainsString('redirect_uri=tenant_redirect', $response->getTargetUrl());
         $this->assertStringNotContainsString('original_id', $response->getTargetUrl());
         $this->assertStringNotContainsString('original_redirect', $response->getTargetUrl());

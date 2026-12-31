@@ -33,6 +33,32 @@ class RemovedMethodRuleTest extends RuleTestCase
         ]);
     }
 
+    public function testSuggestsReplacementsForRemovedHttpMailAndPrivacyMethods(): void
+    {
+        $this->analyse([__DIR__ . '/data/response-assertions.php'], [
+            ['assertSessionHasAll() was removed. Pass the array to assertSessionHas().', 19],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 20],
+            ['assertViewHasAll() was removed. Pass the array to assertViewHas().', 21],
+            ['collect() was removed. Read the value with json().', 22],
+            ['decodeResponseJson() was removed. Use json() or the JSON assertions on the response.', 24],
+            ['assertHasTo() was removed. Use assertTo() for one recipient.', 29],
+            ['disableCookieEncryption() was removed. Set plain values with withUnencryptedCookie() or withUnencryptedCookies().', 34],
+            ['followingRedirects() was removed. Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.', 35],
+            ['hasAll() was removed. Call has() for each property.', 40],
+            ['missingAll() was removed. Call missing() for each property.', 41],
+            ['whereAll() was removed. Call where() for each property.', 42],
+            ['whereAllType() was removed. Call whereType() for each property.', 43],
+            ['dontFlash() was removed. Configure app.sensitive_fields in config/app.php.', 48],
+            ['hideRequestHeaders() was removed. Configure app.sensitive_fields in config/app.php.', 49],
+            ['hideRequestParameters() was removed. Configure app.sensitive_fields in config/app.php.', 50],
+            ['hideResponseParameters() was removed. Configure app.sensitive_fields in config/app.php.', 51],
+            ['dontTruncateRequestExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 52],
+            ['truncateExceptionsAt() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 57],
+            ['dontTruncateExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 58],
+            ['truncate() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 59],
+        ]);
+    }
+
     public function testCacheReplacementsDoNotAffectStoreMethods(): void
     {
         $this->analyse([__DIR__ . '/data/cache-calls.php'], [

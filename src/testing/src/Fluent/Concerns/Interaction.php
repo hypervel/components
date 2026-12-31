@@ -7,9 +7,10 @@ namespace Hypervel\Testing\Fluent\Concerns;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Assert as PHPUnit;
 
-use function array_diff;
+use function array_diff_key;
+use function array_fill_keys;
+use function array_key_exists;
 use function array_keys;
-use function in_array;
 use function sprintf;
 
 trait Interaction
@@ -17,7 +18,7 @@ trait Interaction
     /**
      * The list of interacted properties.
      *
-     * @var list<array-key>
+     * @var array<array-key, true>
      */
     protected array $interacted = [];
 
@@ -26,11 +27,8 @@ trait Interaction
      */
     protected function interactsWith(string|int $key): void
     {
-        $prop = Str::before((string) $key, '.');
-
-        if (! in_array($prop, $this->interacted, true)) {
-            $this->interacted[] = $prop;
-        }
+        $property = array_key_exists($key, $this->prop()) ? $key : Str::before((string) $key, '.');
+        $this->interacted[$property] = true;
     }
 
     /**
@@ -40,8 +38,8 @@ trait Interaction
     {
         PHPUnit::assertSame(
             [],
-            array_diff(array_keys($this->prop()), $this->interacted),
-            $this->path
+            array_keys(array_diff_key($this->prop(), $this->interacted)),
+            $this->path !== null
                 ? sprintf('Unexpected properties were found in scope [%s].', $this->path)
                 : 'Unexpected properties were found on the root level.'
         );
@@ -54,7 +52,7 @@ trait Interaction
      */
     public function etc(): static
     {
-        $this->interacted = array_keys($this->prop());
+        $this->interacted = array_fill_keys(array_keys($this->prop()), true);
 
         return $this;
     }

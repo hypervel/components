@@ -212,6 +212,8 @@ trait InteractsWithInput
 
     /**
      * Retrieve an input item from the request.
+     *
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     public function input(?string $key = null, mixed $default = null): mixed
     {

@@ -31,8 +31,7 @@ class ApiResponseTest extends TestCase
                 ++$decodeCount;
 
                 return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
-            })
-            ->truncateExceptionsAt(5);
+            });
         $response->cookies = new CookieJar;
         $response->transferStats = new TransferStats(
             new Psr7Request('GET', 'https://api.example.com/final'),

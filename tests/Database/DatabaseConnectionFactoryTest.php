@@ -105,7 +105,6 @@ class DatabaseConnectionFactoryTest extends TestCase
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'mask_bindings_in_exception_messages' => false,
         ], $this->db->getConnection('url-config')->getConfig());
     }
 

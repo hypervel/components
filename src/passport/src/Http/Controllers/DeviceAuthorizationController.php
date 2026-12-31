@@ -60,8 +60,9 @@ class DeviceAuthorizationController
         $client = $deviceCode ? $this->clients->findActive($deviceCode->getClient()->getIdentifier()) : null;
 
         if (! $deviceCode || ! $client || ! $client->supportsProvider($this->getApprovingProvider())) {
+            $request->session()->flashInput(['user_code' => $userCode]);
+
             return to_route('passport.device')
-                ->withInput(['user_code' => $userCode])
                 ->withErrors([
                     'user_code' => 'Incorrect code.',
                 ]);

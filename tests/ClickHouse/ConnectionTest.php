@@ -942,37 +942,32 @@ class ConnectionTest extends TestCase
 
     public function testQueryExceptionMaskingPreservesBindingsAndResolvedDiagnostics(): void
     {
-        foreach ([false, true] as $maskBindings) {
-            $this->withServer(static function (Request $request, Response $response): void {
-                $response->end('{"exception":"Code: 159. Execution timed out."}' . "\n");
-            }, function (Connection $connection) use ($maskBindings): void {
-                foreach (['select', 'selectStream'] as $method) {
-                    $sql = 'SELECT {value:String}';
-                    $bindings = ['value' => 'private-value'];
-                    $thrown = null;
+        $this->withServer(static function (Request $request, Response $response): void {
+            $response->end('{"exception":"Code: 159. Execution timed out."}' . "\n");
+        }, function (Connection $connection): void {
+            foreach (['select', 'selectStream'] as $method) {
+                $sql = 'SELECT {value:String}';
+                $bindings = ['value' => 'private-value'];
+                $thrown = null;
 
-                    try {
-                        $result = $connection->{$method}($sql, $bindings);
+                try {
+                    $result = $connection->{$method}($sql, $bindings);
 
-                        if ($method === 'selectStream') {
-                            iterator_to_array($result);
-                        }
-                    } catch (QueryException $exception) {
-                        $thrown = $exception;
+                    if ($method === 'selectStream') {
+                        iterator_to_array($result);
                     }
-
-                    $this->assertInstanceOf(QueryException::class, $thrown);
-                    $this->assertSame($sql, $thrown->getSql());
-                    $this->assertSame($bindings, $thrown->getBindings());
-                    $this->assertStringContainsString('private-value', $thrown->getRawSql());
-                    $this->assertStringContainsString('SQL: ' . ($maskBindings ? $sql : $thrown->getRawSql()) . ')', $thrown->getMessage());
-
-                    if ($maskBindings) {
-                        $this->assertStringNotContainsString('private-value', $thrown->getMessage());
-                    }
+                } catch (QueryException $exception) {
+                    $thrown = $exception;
                 }
-            }, ['mask_bindings_in_exception_messages' => $maskBindings]);
-        }
+
+                $this->assertInstanceOf(QueryException::class, $thrown);
+                $this->assertSame($sql, $thrown->getSql());
+                $this->assertSame($bindings, $thrown->getBindings());
+                $this->assertStringContainsString('private-value', $thrown->getRawSql());
+                $this->assertStringContainsString('SQL: ' . $sql . ')', $thrown->getMessage());
+                $this->assertStringNotContainsString('private-value', $thrown->getMessage());
+            }
+        });
     }
 
     public function testCompletionListenerFailuresAreNotDatabaseFailures(): void
@@ -1245,7 +1240,7 @@ class ConnectionTest extends TestCase
                 $value->value = 'mutated';
                 $connection->disconnect();
                 $this->assertSame("SELECT 'original'", $exception->getRawSql());
-                $this->assertStringContainsString("SELECT 'original'", $exception->getMessage());
+                $this->assertStringContainsString('Query ID: twice, SQL: SELECT ?)', $exception->getMessage());
                 $this->assertSame(1, $value->calls);
             }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Watchers;
 
 use Hypervel\Log\Context\Repository as ContextRepository;
+use Hypervel\Support\CarbonImmutable;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Watchers\LogWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
@@ -14,6 +15,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use stdClass;
 
+use function compact;
 use function in_array;
 
 #[WithConfig('logging.default', 'null')]
@@ -189,9 +191,9 @@ class LogWatcherTest extends FeatureTestCase
     public static function interpolationProvider()
     {
         $stringableObject = new class {
-            public function __toString()
+            public function __toString(): string
             {
-                return 'Stringable Object';
+                return 'private';
             }
         };
 
@@ -219,7 +221,12 @@ class LogWatcherTest extends FeatureTestCase
             'stringable object value' => [
                 'Object: {obj}.',
                 ['obj' => $stringableObject],
-                'Object: Stringable Object.',
+                'Object: ' . $stringableObject::class . '.',
+            ],
+            'date includes its offset' => [
+                'Expires at {at}',
+                ['at' => new CarbonImmutable('2026-12-30 12:00:00', 'UTC')],
+                'Expires at 2026-12-30T12:00:00.000000+00:00',
             ],
             'no placeholders present in context' => [
                 'Message with {unprovided} placeholder.',
@@ -237,16 +244,45 @@ class LogWatcherTest extends FeatureTestCase
     #[WithConfig('telescope.watchers', [
         LogWatcher::class => true,
     ])]
+    public function testLogContextCapturesMaskedObjectsBeforeTheyChange(): void
+    {
+        $profile = (object) ['name' => 'Alex'];
+        $credentials = new class {
+            public string $password = 'private';
+
+            public function __toString(): string
+            {
+                return $this->password;
+            }
+        };
+        $url = '/reset?token=private';
+        $clean = ['name' => 'Sam'];
+        $this->app->make(LoggerInterface::class)->info('User {credentials} at {url}', compact('profile', 'credentials', 'url') + ['row' => &$clean]);
+        $profile->name = 'changed';
+        $clean['password'] = 'private';
+
+        $content = $this->loadTelescopeEntries()->sole()->content;
+        $this->assertSame('Alex', $content['context']['profile']['name']);
+        $this->assertSame(['name' => 'Sam'], $content['context']['row']);
+        $this->assertSame('REDACTED', $content['context']['credentials']);
+        $this->assertSame('/reset?token=REDACTED', $content['context']['url']);
+        $this->assertSame('User REDACTED at /reset?token=REDACTED', $content['message']);
+    }
+
+    #[WithConfig('telescope.watchers', [LogWatcher::class => true])]
     public function testLogWatcherStoresExtraWhenContextFacadeUsed(): void
     {
         ContextRepository::getInstance()->add('trace_id', 'abc-123');
+        ContextRepository::getInstance()->add('token', 'sensitive');
 
         $logger = $this->app->make(LoggerInterface::class);
-        $logger->error('test message');
+        $logger->error('Rejected {password}', ['password' => 'sensitive']);
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertArrayHasKey('extra', $entry->content);
+        $this->assertSame('Rejected REDACTED', $entry->content['message']);
+        $this->assertSame('REDACTED', $entry->content['context']['password']);
+        $this->assertSame('REDACTED', $entry->content['extra']['token']);
         $this->assertSame('abc-123', $entry->content['extra']['trace_id']);
     }
 

@@ -42,7 +42,7 @@ class RequestExceptionTest extends TestCase
         $this->assertInstanceOf(InternalServerErrorException::class, $exception);
         $this->assertInstanceOf(ServerException::class, $exception);
         $this->assertSame(
-            sprintf("HTTP request returned status code 500:\n%s\n", $response->body()),
+            sprintf('HTTP request returned status code 500 (GET %s:%d)', $this->getServerHost(), $this->getServerPort()),
             $exception->getMessage(),
         );
         $this->assertNull($exception->getPrevious());

@@ -146,27 +146,19 @@ class DatabaseQueryExceptionTest extends TestCase
         $this->assertSame($connectionInfo, $exception->getConnectionDetails());
     }
 
-    public function testBackwardCompatibilityWithoutConnectionInfo(): void
+    public function testMessageWithoutConnectionDetails(): void
     {
         $pdoException = new PDOException('Mock SQL error');
         $exception = new QueryException('mysql', 'SELECT * FROM users WHERE id = ?', [1], $pdoException);
 
-        $this->assertSame('Mock SQL error (Connection: mysql, SQL: SELECT * FROM users WHERE id = 1)', $exception->getMessage());
+        $this->assertSame('Mock SQL error (Connection: mysql, SQL: SELECT * FROM users WHERE id = ?)', $exception->getMessage());
         $this->assertSame([], $exception->getConnectionDetails());
     }
 
-    public function testBindingsAreEmbeddedInTheMessageByDefault(): void
+    public function testMessagePreservesPlaceholders(): void
     {
         $pdoException = new PDOException('Mock SQL error');
         $exception = new QueryException('mysql', 'SELECT * FROM users WHERE email = ? AND balance = ?', ['foo@example.com', 1.234567890123456], $pdoException);
-
-        $this->assertSame('Mock SQL error (Connection: mysql, SQL: SELECT * FROM users WHERE email = foo@example.com AND balance = 1.234567890123456)', $exception->getMessage());
-    }
-
-    public function testBindingsCanBeMaskedInTheMessage(): void
-    {
-        $pdoException = new PDOException('Mock SQL error');
-        $exception = new QueryException('mysql', 'SELECT * FROM users WHERE email = ? AND balance = ?', ['foo@example.com', 1.234567890123456], $pdoException, [], null, true);
 
         $this->assertSame('Mock SQL error (Connection: mysql, SQL: SELECT * FROM users WHERE email = ? AND balance = ?)', $exception->getMessage());
     }
@@ -174,7 +166,7 @@ class DatabaseQueryExceptionTest extends TestCase
     public function testMaskingBindingsDoesNotAffectTheAccessors(): void
     {
         $pdoException = new PDOException('Mock SQL error');
-        $exception = new QueryException('mysql', 'SELECT * FROM users WHERE email = ?', ['foo@example.com'], $pdoException, [], null, true);
+        $exception = new QueryException('mysql', 'SELECT * FROM users WHERE email = ?', ['foo@example.com'], $pdoException);
 
         $this->assertSame(['foo@example.com'], $exception->getBindings());
         $this->assertSame('SELECT * FROM users WHERE email = ?', $exception->getSql());

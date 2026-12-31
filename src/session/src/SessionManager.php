@@ -12,6 +12,7 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Session\Contracts\CanManageUserSessions;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Manager;
+use Hypervel\Support\Redactor;
 use InvalidArgumentException;
 use SessionHandlerInterface;
 use UnitEnum;
@@ -158,7 +159,8 @@ class SessionManager extends Manager
                 $this->config->string('session.cookie'),
                 $handler,
                 null,
-                $this->config->string('session.serialization')
+                $this->config->string('session.serialization'),
+                $this->container->make(Redactor::class),
             );
     }
 
@@ -173,6 +175,7 @@ class SessionManager extends Manager
             $this->container->make(Encrypter::class),
             null,
             $this->config->string('session.serialization'),
+            $this->container->make(Redactor::class),
         );
     }
 

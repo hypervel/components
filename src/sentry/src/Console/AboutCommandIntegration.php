@@ -6,7 +6,6 @@ namespace Hypervel\Sentry\Console;
 
 use Hypervel\Sentry\Version;
 use Sentry\Client;
-use Sentry\Options;
 use Sentry\State\HubInterface;
 
 use function number_format;
@@ -34,7 +33,6 @@ class AboutCommandIntegration
 
         // Note: order is not important since Hypervel orders these alphabetically
         return [
-            'Data Collection' => $options->getDataCollection() !== null ? '<fg=green;options=bold>ENABLED</>' : '<fg=yellow;options=bold>NOT SET</>',
             'Enabled' => $options->getDsn() ? '<fg=green;options=bold>YES</>' : '<fg=red;options=bold>MISSING DSN</>',
             'Environment' => $options->getEnvironment() ?: '<fg=yellow;options=bold>NOT SET</>',
             'Hypervel SDK Version' => Version::getSdkVersion(),
@@ -45,21 +43,7 @@ class AboutCommandIntegration
             'Sample Rate Errors' => $this->formatSampleRate($options->getSampleRate()),
             'Sample Rate Performance Monitoring' => $this->formatSampleRate($options->getTracesSampleRate(), $options->getTracesSampler() !== null),
             'Sample Rate Profiling' => $this->formatSampleRate($options->getProfilesSampleRate(), $options->getProfilesSampler() !== null),
-            'Send Default PII' => $this->formatSendDefaultPii($options),
         ];
-    }
-
-    /**
-     * Format the `send_default_pii` status.
-     */
-    private function formatSendDefaultPii(Options $options): string
-    {
-        // The data collection options replace `send_default_pii`
-        if ($options->getDataCollection() !== null) {
-            return '<fg=yellow;options=bold>IGNORED</>';
-        }
-
-        return $options->shouldSendDefaultPii() ? '<fg=green;options=bold>ENABLED</>' : '<fg=yellow;options=bold>DISABLED</>';
     }
 
     /**

@@ -13,9 +13,8 @@ use Hypervel\Telescope\Telescope;
 use Psr\Log\LogLevel;
 use Throwable;
 
-use function is_object;
 use function is_scalar;
-use function method_exists;
+use function str_contains;
 use function strtr;
 
 class LogWatcher extends Watcher
@@ -53,10 +52,20 @@ class LogWatcher extends Watcher
         }
 
         $context = Arr::except($event->context, ['telescope']);
+        $message = $event->message;
+        if (str_contains($message, '{')) {
+            $replace = [];
+            foreach ($context as $key => $value) {
+                if (is_scalar($value)) {
+                    $replace['{' . $key . '}'] = $value;
+                }
+            }
+            $message = strtr($message, $replace);
+        }
 
         $content = [
             'level' => $event->level,
-            'message' => $this->interpolate($event->message, $context),
+            'message' => $message,
             'context' => $context,
         ];
 
@@ -67,24 +76,6 @@ class LogWatcher extends Watcher
         Telescope::recordLog(
             IncomingEntry::make($content)->tags($this->tags($event))
         );
-    }
-
-    /**
-     * Interpolate the given message with the given context values.
-     *
-     * @param array<array-key, mixed> $context
-     */
-    private function interpolate(string $message, array $context): string
-    {
-        $replace = [];
-
-        foreach ($context as $key => $val) {
-            if (is_scalar($val) || (is_object($val) && method_exists($val, '__toString'))) {
-                $replace['{' . $key . '}'] = $val;
-            }
-        }
-
-        return strtr($message, $replace);
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Sentry\Tracing;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestCanceled;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Tracing\Middleware;
 use Hypervel\Tests\Sentry\TestCase;
 use JMac\Testing\Double;
@@ -162,7 +163,7 @@ class MiddlewareTest extends TestCase
     #[TestWith(['sent after a failure'])]
     public function testRequestCanceledFinishesTheTransactionWithTheKnownOutcome(string $case): void
     {
-        $middleware = new Middleware(false, true);
+        $middleware = new Middleware($this->app->make(HttpData::class), false, true);
         $request = Request::create('/test', 'GET');
         $middleware->handle($request, static fn (): Response => new Response('OK'));
         $transaction = SentrySdk::getCurrentHub()->getTransaction();
@@ -206,7 +207,7 @@ class MiddlewareTest extends TestCase
             'sentry.profiles_sample_rate' => 1.0,
             'sentry.profiler_factory' => static fn (): ProfilerInterface => $profiler,
         ]);
-        $middleware = new Middleware(false);
+        $middleware = new Middleware($this->app->make(HttpData::class), false);
         $request = Request::create('/missing');
         $response = $middleware->handle($request, static fn (): Response => new Response('', 404));
         $hub = SentrySdk::getCurrentHub();
@@ -229,7 +230,7 @@ class MiddlewareTest extends TestCase
 
     public function testTerminateFinishesTransactionWhenAfterResponseTracingIsDisabled(): void
     {
-        $middleware = new Middleware(false, true);
+        $middleware = new Middleware($this->app->make(HttpData::class), false, true);
         $request = Request::create('/test', 'GET');
 
         $response = $middleware->handle($request, static fn (): Response => new Response('OK'));

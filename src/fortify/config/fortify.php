@@ -38,7 +38,7 @@ return [
         'logout' => null,
         'password' => [
             'request' => null,
-            'reset' => null,
+            'reset' => null, // The reset token belongs in the query string. Omit {token} from the path.
             'email' => null,
             'update' => null,
             'confirm' => null,

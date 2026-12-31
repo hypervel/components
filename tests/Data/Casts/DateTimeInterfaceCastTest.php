@@ -203,6 +203,18 @@ class DateTimeInterfaceCastTest extends TestCase
         }
     }
 
+    public function testSkipsFormatsThatRollOverInvalidDates(): void
+    {
+        [$properties, $context] = $this->operation(['!Y-m-d', '!Y-d-m']);
+        $cast = new DateTimeInterfaceCast;
+
+        foreach (['immutable', 'carbon', 'interface'] as $property) {
+            $date = $cast->cast($this->property($property), '2026-13-02', $properties, $context);
+
+            $this->assertSame('2026-02-13', $date->format('Y-m-d'));
+        }
+    }
+
     /**
      * Test interface declarations use Hypervel's configured date factory.
      */

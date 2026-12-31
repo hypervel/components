@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Log;
 
 use DateTimeImmutable;
-use Hypervel\Log\Context\ContextLogProcessor;
+use Hypervel\Contracts\Log\ContextLogProcessor;
 use Hypervel\Log\Context\Repository;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -16,19 +17,22 @@ use Monolog\Processor\ProcessorInterface;
 
 class ContextLogProcessorTest extends TestCase
 {
+    #[WithConfig('app.sensitive_fields', ['tax_number'])]
     public function testContextIsAddedToLogRecords(): void
     {
         Repository::getInstance()->add('trace_id', 'abc-123');
         Repository::getInstance()->add('user_id', 42);
+        Repository::getInstance()->add('tax_number', 'private');
 
         $handler = new TestHandler;
-        $logger = new Monolog('test', [$handler], [new ContextLogProcessor]);
+        $logger = new Monolog('test', [$handler], [$this->app->make(ContextLogProcessor::class)]);
 
         $logger->info('test message');
 
         $record = $handler->getRecords()[0];
         $this->assertSame('abc-123', $record->extra['trace_id']);
         $this->assertSame(42, $record->extra['user_id']);
+        $this->assertSame('REDACTED', $record->extra['tax_number']);
     }
 
     public function testContextPreservesNumericKeysInLogRecords(): void
@@ -43,7 +47,7 @@ class ContextLogProcessorTest extends TestCase
             extra: [123 => 'old', 456 => 'kept'],
         );
 
-        $record = (new ContextLogProcessor)($record);
+        $record = ($this->app->make(ContextLogProcessor::class))($record);
 
         $this->assertSame([123 => 'new', 456 => 'kept'], $record->extra);
     }
@@ -53,7 +57,7 @@ class ContextLogProcessorTest extends TestCase
         Repository::getInstance()->addHidden('secret', 'sensitive-data');
 
         $handler = new TestHandler;
-        $logger = new Monolog('test', [$handler], [new ContextLogProcessor]);
+        $logger = new Monolog('test', [$handler], [$this->app->make(ContextLogProcessor::class)]);
 
         $logger->info('test message');
 
@@ -66,7 +70,7 @@ class ContextLogProcessorTest extends TestCase
         Repository::getInstance()->add('request_id', 'propagated-value');
 
         $handler = new TestHandler;
-        $logger = new Monolog('test', [$handler], [new ContextLogProcessor]);
+        $logger = new Monolog('test', [$handler], [$this->app->make(ContextLogProcessor::class)]);
 
         $logger->info('test message', ['request_id' => 'message-value']);
 
@@ -78,7 +82,7 @@ class ContextLogProcessorTest extends TestCase
 
     public function testLogProcessorSkipsWhenNoContextExists(): void
     {
-        $processor = new ContextLogProcessor;
+        $processor = $this->app->make(ContextLogProcessor::class);
 
         $record = new LogRecord(
             datetime: new DateTimeImmutable,
@@ -100,7 +104,7 @@ class ContextLogProcessorTest extends TestCase
         Repository::getInstance();
         $this->assertTrue(Repository::hasInstance());
 
-        $processor = new ContextLogProcessor;
+        $processor = $this->app->make(ContextLogProcessor::class);
 
         $record = new LogRecord(
             datetime: new DateTimeImmutable,

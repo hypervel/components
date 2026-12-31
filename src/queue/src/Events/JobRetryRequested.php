@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Events;
 
+use Hypervel\Support\Attributes\Sensitive;
 use JsonException;
+use SensitiveParameter;
 use stdClass;
 
 use function json_decode;
@@ -16,12 +18,14 @@ class JobRetryRequested
      *
      * @var null|array<string, mixed>
      */
+    #[Sensitive]
     protected ?array $payload = null;
 
     /**
      * Create a new event instance.
      */
     public function __construct(
+        #[SensitiveParameter]
         public stdClass $job
     ) {
     }

@@ -369,7 +369,6 @@ class ExceptionHandlerTest extends TestCase
             '*' => Http::response('a really long message is being returned', status: 500),
         ]);
 
-        RequestException::truncateAt(8);
         try {
             Http::throw()->get('http://laravel.test');
         } catch (RequestException $requestException) {
@@ -378,7 +377,7 @@ class ExceptionHandlerTest extends TestCase
 
         $recordedLogs = Log::getLogger()->getHandlers()[0]->getRecords();
         $this->assertCount(1, $recordedLogs);
-        $this->assertStringContainsString('a really (truncated...)', $recordedLogs[0]['message']);
+        $this->assertSame('HTTP request returned status code 500 (GET laravel.test)', $recordedLogs[0]['message']);
     }
 
     #[DataProvider('exitCodesProvider')]

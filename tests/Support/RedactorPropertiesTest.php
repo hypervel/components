@@ -2,19 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Telescope;
+namespace Hypervel\Tests\Support;
 
-use Hypervel\Telescope\ExtractProperties;
-use Hypervel\Telescope\Telescope;
+use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\TestCase;
 use JsonSerializable;
 use RuntimeException;
+use SensitiveParameter;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
+use function is_array;
 use function trim;
 
-class ExtractPropertiesTest extends TestCase
+class RedactorPropertiesTest extends TestCase
 {
     public function testInspectionDoesNotInvokeGettersOrExposeMaskedBackingValues(): void
     {
@@ -36,7 +38,7 @@ class ExtractPropertiesTest extends TestCase
 
         $target->name = ' example ';
 
-        $this->assertSame(['name' => 'example'], ExtractProperties::from($target));
+        $this->assertSame(['name' => 'example'], (new Redactor)->properties($target));
     }
 
     public function testNestedObjectStateRoundTripsAtTheMaximumNestingDepth(): void
@@ -44,50 +46,56 @@ class ExtractPropertiesTest extends TestCase
         $nested = $this->nestedValue(511);
         $target = new PropertyTarget((object) ['nested' => $nested]);
 
-        $properties = ExtractProperties::from($target);
+        $properties = (new Redactor)->properties($target);
 
-        $this->assertSame($nested, $properties['value']['properties']['nested']);
+        $this->assertSame($nested, $properties['value']['nested']);
     }
 
-    public function testObservedValuesUsePartialOutputAndInvalidUtf8Substitution(): void
+    public function testSnapshotsDescribeNonFiniteNumbersAndLeaveEncodingToStorage(): void
     {
-        $properties = ExtractProperties::from(new PropertyTarget([
+        $properties = (new Redactor)->properties(new PropertyTarget([
             'number' => NAN,
             'text' => "invalid\xB1",
             'object' => (object) ['number' => INF],
         ]));
 
         $this->assertSame([
-            'number' => 0,
-            'text' => 'invalid�',
-            'object' => ['number' => 0],
+            'number' => 'NaN',
+            'text' => "invalid\xB1",
+            'object' => ['number' => 'INF'],
         ], $properties['value']);
     }
 
-    public function testValuesBeyondTheJsonNestingLimitArePurged(): void
+    public function testValuesBeyondTheJsonNestingLimitAreOmitted(): void
     {
-        $properties = ExtractProperties::from(new PropertyTarget($this->nestedValue(513)));
+        $properties = (new Redactor)->properties(new PropertyTarget($this->nestedValue(513)));
 
-        $this->assertSame(Telescope::PURGED_VALUE, $properties['value']);
+        $value = $properties['value'];
+        while (is_array($value)) {
+            $value = $value['value'];
+        }
+
+        $this->assertSame('OMITTED', $value);
     }
 
-    public function testThrowingSerializersArePurged(): void
+    public function testOpaqueObjectsAreSummarizedWithoutCallingSerializers(): void
     {
-        $properties = ExtractProperties::from(new PropertyTarget(new ThrowingJsonSerializable));
+        $properties = (new Redactor)->properties(new PropertyTarget(new ThrowingJsonSerializable));
 
-        $this->assertSame([
-            'class' => ThrowingJsonSerializable::class,
-            'properties' => Telescope::PURGED_VALUE,
-        ], $properties['value']);
+        $this->assertSame(ThrowingJsonSerializable::class, $properties['value']);
     }
 
     public function testParentPrivatePropertiesAreExtractedUnderTheirDeclaringClassWhenTheirNameIsTaken(): void
     {
-        $properties = ExtractProperties::from(new PrivatePropertyChildTarget);
+        $properties = (new Redactor)->properties(new PrivatePropertyChildTarget);
 
         $this->assertSame([
+            'label' => 'public label',
             'value' => 'child',
+            'password' => Redactor::REDACTED,
+            PrivatePropertyParentTarget::class . '::$label' => Redactor::REDACTED,
             PrivatePropertyParentTarget::class . '::$value' => 'parent',
+            PrivatePropertyParentTarget::class . '::$password' => Redactor::REDACTED,
             'parentOnly' => 'parent only',
         ], $properties);
     }
@@ -98,7 +106,16 @@ class ExtractPropertiesTest extends TestCase
         $caught = null;
 
         try {
-            ExtractProperties::from(new PropertyTarget(new ThrowingJsonSerializable($failure)));
+            (new Redactor)->properties(new PropertyTarget(new class($failure) extends Collection {
+                public function __construct(private Throwable $failure)
+                {
+                }
+
+                public function all(): array
+                {
+                    throw $this->failure;
+                }
+            }));
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -127,27 +144,30 @@ class PropertyTarget
 
 class PrivatePropertyParentTarget
 {
+    public function __construct(#[SensitiveParameter] private string $label = 'secret')
+    {
+    }
+
     private string $value = 'parent';
+
+    private string $password = 'private';
 
     private string $parentOnly = 'parent only';
 }
 
 class PrivatePropertyChildTarget extends PrivatePropertyParentTarget
 {
+    public string $label = 'public label';
+
     private string $value = 'child';
+
+    private string $password = 'private';
 }
 
 class ThrowingJsonSerializable implements JsonSerializable
 {
-    /**
-     * Supply a failure from an application's serializer.
-     */
-    public function __construct(private ?Throwable $failure = null)
-    {
-    }
-
     public function jsonSerialize(): mixed
     {
-        throw $this->failure ?? new RuntimeException('Serialization failed.');
+        throw new RuntimeException('Serialization failed.');
     }
 }

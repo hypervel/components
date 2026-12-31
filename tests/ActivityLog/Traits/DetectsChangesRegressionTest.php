@@ -29,6 +29,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Fluent;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\ActivityLog\Enums\NonBackedEnum;
 use Hypervel\Tests\ActivityLog\Enums\StringBackedEnum;
 use Hypervel\Tests\ActivityLog\Models\Article;
@@ -50,6 +51,25 @@ use function strtolower;
 
 class DetectsChangesRegressionTest extends TestCase
 {
+    #[WithConfig('app.sensitive_fields', ['pin'])]
+    public function testAutomaticSelectionsExcludeCredentialsWhileExplicitSelectionsRemainAuditable(): void
+    {
+        $article = new class extends Article {
+            use LogsActivity;
+
+            protected array $fillable = ['password', 'name', 'profile->pin', 'app->key'];
+
+            public function getActivityLogOptions(): LogOptions
+            {
+                return LogOptions::defaults()->logFillable()->logUnguarded()->logOnly(['*', 'api_key']);
+            }
+        };
+
+        $article->setRawAttributes(['name' => 'Example', 'password' => 'secret', 'pin' => '1234', 'signature' => 'signed', 'api_key' => 'chosen']);
+
+        $this->assertSame(['name', 'app->key', 'signature', 'api_key'], $article->attributesToBeLogged());
+    }
+
     public function testCreateAndUpdateUseEventSnapshotsWithoutSelectingTheSubject(): void
     {
         $articleClass = new class extends Article {

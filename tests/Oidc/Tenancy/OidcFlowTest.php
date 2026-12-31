@@ -173,14 +173,14 @@ class OidcFlowTest extends OidcTestCase
             'client_id' => $client->id, 'redirect_uri' => 'https://rp.example/callback',
             'response_type' => 'code', 'scope' => 'openid email',
         ]))->assertOk()->json('authToken');
-        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $pending])->assertRedirect();
+        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $pending]);
         $name = $this->app->make(BrowserSession::class)->cookieName('web');
 
         if (($cookie = $approval->getCookie($name, decrypt: false)) !== null) {
             $this->withUnencryptedCookie($name, $cookie->getValue());
         }
 
-        parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return $parameters['code'];
     }

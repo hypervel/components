@@ -7,6 +7,7 @@ namespace Hypervel\Telescope\Watchers;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\IncomingDumpEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\VarDumper\Cloner\VarCloner;
@@ -29,10 +30,11 @@ class DumpWatcher extends Watcher
      * @param array<string, mixed> $options
      */
     public function __construct(
+        Redactor $redactor,
         protected CacheFactory $cache,
         array $options = []
     ) {
-        parent::__construct($options);
+        parent::__construct($redactor, $options);
     }
 
     /**

@@ -10,7 +10,6 @@ use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Telescope\ExceptionContext;
-use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingExceptionEntry;
 use Hypervel\Telescope\Telescope;
 use Throwable;
@@ -44,14 +43,13 @@ class ExceptionWatcher extends Watcher
             return Arr::only($item, ['file', 'line']);
         })->all();
 
+        $context = Arr::except($event->context, ['exception', 'telescope']);
         $content = [
             'class' => get_class($exception),
             'file' => $exception->getFile(),
             'line' => $exception->getLine(),
             'message' => $exception->getMessage(),
-            'context' => transform(Arr::except($event->context, ['exception', 'telescope']), function ($context) {
-                return ! empty($context) ? $context : null;
-            }),
+            'context' => $context === [] ? null : $context,
             'trace' => $trace,
             'line_preview' => ExceptionContext::get($exception),
         ];
@@ -73,7 +71,7 @@ class ExceptionWatcher extends Watcher
     protected function tags(MessageLogged $event): array
     {
         return array_merge(
-            ExtractTags::from($event->context['exception']),
+            $this->extractTags->from($event->context['exception']),
             $event->context['telescope'] ?? []
         );
     }

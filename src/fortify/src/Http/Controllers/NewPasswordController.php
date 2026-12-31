@@ -23,6 +23,9 @@ use Hypervel\Support\Facades\Password;
 use Hypervel\Support\Str;
 use RuntimeException;
 
+use function is_string;
+use function trim;
+
 class NewPasswordController extends Controller
 {
     /**
@@ -39,6 +42,11 @@ class NewPasswordController extends Controller
      */
     public function create(Request $request): ResetPasswordViewResponse
     {
+        $token = $request->query('token');
+        if (! is_string($token) || trim($token) === '') {
+            abort(404);
+        }
+
         return $this->container->make(ResetPasswordViewResponse::class);
     }
 
@@ -54,7 +62,7 @@ class NewPasswordController extends Controller
         }
 
         $request->validate([
-            'token' => 'required',
+            'token' => ['required', 'string'],
             Fortify::email() => ['required', 'email'],
             'password' => 'required',
         ]);

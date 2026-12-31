@@ -209,6 +209,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sensitive Fields
+    |--------------------------------------------------------------------------
+    |
+    | Add field and header names to hide in diagnostics and omit from old
+    | input at every depth. Use names such as 'tax_number', without paths.
+    |
+    */
+
+    'sensitive_fields' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Encryption Key
     |--------------------------------------------------------------------------
     |

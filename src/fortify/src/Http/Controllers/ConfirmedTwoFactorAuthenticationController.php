@@ -10,6 +10,7 @@ use Hypervel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Hypervel\Fortify\Contracts\TwoFactorConfirmedResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
+use Hypervel\Validation\ValidationException;
 
 class ConfirmedTwoFactorAuthenticationController extends Controller
 {
@@ -21,7 +22,19 @@ class ConfirmedTwoFactorAuthenticationController extends Controller
         /** @var Authenticatable&Model $user */
         $user = $request->user();
 
-        $confirm($user, (string) $request->input('code'));
+        try {
+            $input = $request->validateWithBag('confirmTwoFactorAuthentication', [
+                'one_time_password' => ['required', 'string'],
+            ]);
+
+            $confirm($user, $input['one_time_password']);
+        } catch (ValidationException $exception) {
+            if ($request->hasSession()) {
+                $request->session()->flash('two_factor_confirmation_failed', true);
+            }
+
+            throw $exception;
+        }
 
         return app(TwoFactorConfirmedResponse::class);
     }

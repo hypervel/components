@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Watchers;
 
+use Hypervel\Mail\SentMessage;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification as BaseNotification;
 use Hypervel\Support\Facades\Notification;
@@ -11,9 +12,6 @@ use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Watchers\NotificationWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
-
-use function implode;
-use function is_array;
 
 #[WithConfig('mail.default', 'array')]
 #[WithConfig('telescope.watchers', [
@@ -44,9 +42,10 @@ class NotificationWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::NOTIFICATION, $entry->type);
         $this->assertSame(BoomerangNotification::class, $entry->content['notification']);
         $this->assertFalse($entry->content['queued']);
-        $this->assertStringContainsString(is_array($route) ? implode(',', $route) : $route, $entry->content['notifiable']);
+        $this->assertSame('Anonymous:' . $channel, $entry->content['notifiable']);
+        $this->assertSame(['Anonymous:' . $channel], $this->entryTags($entry->uuid));
         $this->assertSame($channel, $entry->content['channel']);
-        $this->assertEmpty($entry->content['response']);
+        $this->assertSame(SentMessage::class, $entry->content['response']);
     }
 }
 

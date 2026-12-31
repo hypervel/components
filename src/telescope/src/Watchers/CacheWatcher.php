@@ -11,6 +11,7 @@ use Hypervel\Cache\Events\KeyWritten;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Queue\Queue;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -100,9 +101,7 @@ class CacheWatcher extends Watcher
      */
     private function formatValue(mixed $event): mixed
     {
-        return (! $this->shouldHideValue($event))
-            ? $event->value
-            : Telescope::REDACTED_VALUE;
+        return $this->shouldHideValue($event) ? Redactor::REDACTED : $this->redactor->snapshot($event->value, $event->key);
     }
 
     /**

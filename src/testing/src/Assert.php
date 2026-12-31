@@ -23,6 +23,27 @@ use function is_string;
  */
 abstract class Assert extends PHPUnit
 {
+    /** @param list<string>|string $expected */
+    public static function assertSubstrings(string $content, array|string $expected, bool $escape, bool $negate = false): void
+    {
+        if ($expected === []) {
+            self::fail('Provide at least one substring.');
+        }
+
+        foreach ((array) $expected as $value) {
+            $substring = $escape ? e($value) : $value;
+            if ($substring === '') {
+                self::fail('Provide a nonempty substring.');
+            }
+
+            if ($negate) {
+                self::assertStringNotContainsString($substring, $content);
+            } else {
+                self::assertStringContainsString($substring, $content);
+            }
+        }
+    }
+
     /**
      * @param array<array-key, mixed> $data
      * @param array<array-key, mixed>|string $key
@@ -30,13 +51,20 @@ abstract class Assert extends PHPUnit
     public static function assertViewBindings(array $data, array|string $key, mixed $value, bool $compare): void
     {
         if (is_array($key)) {
+            if ($key === []) {
+                self::fail('Provide at least one view key.');
+            }
+            if ($compare) {
+                self::fail('Put expected view values in the array as key => value pairs.');
+            }
+
             foreach ($key as $name => $expected) {
                 if (is_int($name)) {
                     if (! is_string($expected)) {
                         self::fail('List view keys as strings or use key => value for comparisons.');
                     }
 
-                    self::assertViewBindings($data, $expected, $value, $compare);
+                    self::assertViewBindings($data, $expected, null, false);
                 } else {
                     self::assertViewBindings($data, $name, $expected, true);
                 }

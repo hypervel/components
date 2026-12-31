@@ -18,6 +18,7 @@ use Hypervel\Http\Request;
 use Hypervel\Routing\Events\PreparingResponse;
 use Hypervel\Routing\Events\ResponsePrepared;
 use Hypervel\Sentry\Tracing\EventHandler;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Sentry\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -51,7 +52,7 @@ class EventHandlerTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
 
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
 
         /* @noinspection PhpUndefinedMethodInspection */
         $handler->thisIsNotAHandlerAndShouldThrowAnException();
@@ -66,7 +67,7 @@ class EventHandlerTest extends TestCase
 
     public function testTransactionsAndQueriesAreOwnedByTheirExactConnection(): void
     {
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
         $transaction = $this->startTransaction();
         $firstConnection = $this->connection('first');
         $secondConnection = $this->connection('second');
@@ -207,7 +208,7 @@ class EventHandlerTest extends TestCase
 
     public function testResponseAndTransactionSpansUseIndependentOwnership(): void
     {
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
         $transaction = $this->startTransaction();
         $request = Request::create('/response');
         $connection = $this->connection('response');
@@ -236,7 +237,7 @@ class EventHandlerTest extends TestCase
         $tracingConfig = config()->array('sentry.tracing');
         $tracingConfig['sql_origin'] = true;
         $tracingConfig['sql_origin_threshold_ms'] = 0;
-        $handler = new EventHandler($tracingConfig);
+        $handler = new EventHandler($tracingConfig, $this->app->make(Redactor::class));
         $transaction = $this->startTransaction();
 
         $handler->queryExecuted(new QueryExecuted(
@@ -257,7 +258,7 @@ class EventHandlerTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getName')->returns('throwing');
         $connection->expects('getDatabaseName')->throws(new Error('broken instrumentation'));
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
 
         $handler->queryExecuted(new QueryExecuted('select 1', [], 1.0, $connection));
     }
@@ -265,7 +266,7 @@ class EventHandlerTest extends TestCase
     public function testPretendedQueriesDoNotRecordDatabaseSpans(): void
     {
         $events = new Dispatcher;
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
         $handler->subscribe($events);
 
         $transaction = $this->startTransaction();
@@ -305,7 +306,7 @@ class EventHandlerTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getName')->returns('canceled');
         $connection->expects('getDatabaseName')->throws($cancellation);
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
 
         $caught = null;
 
@@ -330,7 +331,7 @@ class EventHandlerTest extends TestCase
             Coroutine::defer(static function () use (&$observedRestoredSpan): void {
                 $observedRestoredSpan = SentrySdk::getCurrentHub()->getSpan();
             });
-            $handler = new EventHandler(config()->array('sentry.tracing'));
+            $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
             $connection = $this->connection('abandoned');
             $handler->responsePreparing(new PreparingResponse(Request::create('/abandoned'), 'payload'));
             $responseSpan = $hub->getSpan();
@@ -354,7 +355,7 @@ class EventHandlerTest extends TestCase
      */
     private function tryAllEventHandlerMethods(array $methods): void
     {
-        $handler = new EventHandler(config()->array('sentry.tracing'));
+        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
 
         $methods = array_map(static function (string $method): string {
             return "{$method}Handler";

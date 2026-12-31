@@ -63,7 +63,7 @@ trait InteractsWithTwoFactorState
      */
     protected function neverFinishedConfirmingTwoFactorAuthentication(int $currentTime): bool
     {
-        return ! $this->session()->hasOldInput('code')
+        return ! $this->session()->has('two_factor_confirmation_failed')
             // @phpstan-ignore property.nonObject (the two-factor settings request comes from an authenticated user)
             && is_null($this->user()->two_factor_confirmed_at)
             && (int) $this->session()->get('two_factor_confirming_at', 0) !== $currentTime;

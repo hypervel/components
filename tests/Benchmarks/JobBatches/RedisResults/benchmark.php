@@ -64,7 +64,7 @@ class CountingPdo extends PDO
     }
 }
 
-class BatchProgress
+class RedisBatchProgress
 {
     public function __invoke(Batch $batch): void
     {
@@ -260,7 +260,7 @@ function setup(PDO $pdo, string $engine, string $variant, string $case, int $job
     $failures = in_array($case, ['heavy', 'progress'], true) ? 5000 : 0;
     $options = ['allowFailures' => true];
     if ($case === 'progress') {
-        $options['progress'] = [new BatchProgress];
+        $options['progress'] = [new RedisBatchProgress];
     }
     $encoded = serialize($options);
     $parents = match ($case) {

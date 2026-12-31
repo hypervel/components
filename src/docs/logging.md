@@ -266,6 +266,10 @@ class UserController extends Controller
 <a name="contextual-information"></a>
 ### Contextual Information
 
+Use [structured context](/docs/{{version}}/sensitive-data#properties) for fields that need protection. Hypervel masks sensitive fields before formatting the message and sending it to handlers. Keep secrets out of free text and exception messages.
+
+Pass a string for custom message text. Hypervel inspects object messages without calling an arbitrary `__toString()`, so an opaque object can appear as its class name. When you pass an exception directly to `Log::error($exception)`, handlers receive its message and the throwable under `exception` in the context. An explicit `exception` entry takes precedence.
+
 An array of contextual data may be passed to the log methods. This contextual data will be formatted and displayed with the log message:
 
 ```php

@@ -590,7 +590,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testMessagesAreRecordedInTheTypeSafeFormat(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         $transaction = $this->startTransaction();
 
@@ -643,7 +643,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testZeroValuesAreKeptAndMissingConfidenceIsLeftOut(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         Http::fake([self::TYPESAFE_URL => Http::response([
             'model' => 'jev-1.13.0',
@@ -679,7 +679,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testFailedClassificationOnlyRecordsInputMessages(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         Http::fake([self::TYPESAFE_URL => Http::response(['error' => 'invalid API key'], 401)]);
 
@@ -713,9 +713,9 @@ class ClassificationIntegrationTest extends TestCase
         $this->assertSpanDataContainsNoClassificationContent($this->findEvaluateSpan($transaction)->getData());
     }
 
-    public function testDataCollectionRecordsMessagesByDefault(): void
+    public function testDataCollectionRecordsMessagesWhenEnabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false, 'sentry.data_collection' => []]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         $transaction = $this->startTransaction();
 
@@ -729,7 +729,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testDataCollectionGenAiInputsCanBeDisabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.data_collection' => ['gen_ai' => ['inputs' => false]]]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['outputs' => true]]]);
 
         $transaction = $this->startTransaction();
 
@@ -743,7 +743,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testDataCollectionGenAiOutputsCanBeDisabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.data_collection' => ['gen_ai' => ['outputs' => false]]]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true]]]);
 
         $transaction = $this->startTransaction();
 
@@ -757,7 +757,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testLongStateIsTruncated(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         $this->fakeTypeSafe();
 
@@ -775,7 +775,7 @@ class ClassificationIntegrationTest extends TestCase
 
     public function testCustomQuestionIsRecordedAsItsArray(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         $this->fakeTypeSafe();
 

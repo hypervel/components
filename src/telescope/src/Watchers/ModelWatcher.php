@@ -7,7 +7,7 @@ namespace Hypervel\Telescope\Watchers;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Telescope\FormatModel;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\RecordingState;
 use Hypervel\Telescope\Storage\EntryModel;
@@ -66,9 +66,21 @@ class ModelWatcher extends Watcher
             return;
         }
 
-        $modelClass = FormatModel::given($data[0]);
+        $modelClass = $this->redactor->model($data[0]);
 
-        $changes = $data[0]->getChanges();
+        $values = $data[0]->getChanges();
+        $changes = [];
+        if ($values !== []) {
+            $hidden = $data[0]->getHidden();
+            $visible = $data[0]->getVisible();
+            foreach ($values as $key => $value) {
+                if (in_array($key, $hidden, true) || ($visible !== [] && ! in_array($key, $visible, true))) {
+                    $changes[$key] = Redactor::REDACTED;
+                } else {
+                    $changes[$key] = $this->redactor->snapshot($value, $key);
+                }
+            }
+        }
 
         Telescope::recordModelEvent(IncomingEntry::make(array_filter([
             'action' => $action,

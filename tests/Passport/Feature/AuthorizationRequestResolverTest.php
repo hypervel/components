@@ -106,9 +106,9 @@ class AuthorizationRequestResolverTest extends PassportTestCase
                 ->assertSee('name="error" value="' . $error . '"', false)
                 ->assertSee('name="state" value="state&lt;&amp;"', false);
         } else {
-            $response->assertRedirect();
-            $this->assertStringStartsWith($destination . '&', $response->headers->get('Location'));
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $result);
+            $location = $response->redirectTarget();
+            $this->assertStringStartsWith($destination . '&', $location);
+            parse_str(parse_url($location, PHP_URL_QUERY), $result);
             $this->assertSame('calendar', $result['source']);
             $this->assertSame($error, $result['error']);
             $this->assertSame('state<&', $result['state']);

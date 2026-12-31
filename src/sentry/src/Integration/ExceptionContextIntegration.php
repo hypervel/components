@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Integration;
 
+use Hypervel\Support\Redactor;
 use Sentry\Event;
 use Sentry\EventHint;
 use Sentry\Integration\IntegrationInterface;
@@ -16,6 +17,10 @@ use function method_exists;
 
 class ExceptionContextIntegration implements IntegrationInterface
 {
+    public function __construct(private readonly Redactor $redactor)
+    {
+    }
+
     /**
      * Register the event processor that adds the exception context.
      */
@@ -39,7 +44,7 @@ class ExceptionContextIntegration implements IntegrationInterface
             $context = $hint->exception->context();
 
             if (is_array($context)) {
-                $event->setExtra(array_replace($event->getExtra(), ['exception_context' => $context]));
+                $event->setExtra(array_replace($event->getExtra(), ['exception_context' => $self->redactor->fields($context)]));
             }
 
             return $event;

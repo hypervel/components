@@ -152,7 +152,6 @@ The following options may be set on your connection in `config/database.php`. A 
 | `engine` | `MergeTree`, unless a table specifies its own engine expression. |
 | `migrations_engine` | `MergeTree`; independent of the normal table default. Clustered ledgers need replicated/shared storage. |
 | `settings` | Empty map; named scalar ClickHouse settings applied to requests. The driver overrides settings needed to preserve the operation's documented behavior. |
-| `mask_bindings_in_exception_messages` | `false`; enable to keep placeholders in exception messages. Explicit `getRawSql()` and `getBindings()` still expose their values. |
 | `cli` | Optional native-client configuration described below. |
 
 Hypervel's normal database `prefix`, pooling, and migration-connection options remain available; see its [database documentation](/docs/{{version}}/database). ClickHouse connections also take part in early release: while your code waits on other services, an idle connection returns its pool slot and borrows one again on its next query. Running queries, streams, and sessions keep their slot, as do connections that have written when the connection has more than one write host (see [Updates and Deletes](#updates-and-deletes)). Configure shared connections during application boot, not by changing global configuration for each tenant or request. Put tenant filters and query-specific settings on the individual builder.
@@ -931,7 +930,7 @@ Validation errors remain `InvalidArgumentException`; package-specific unsupporte
 
 Progress callback failures and cancellation of the calling coroutine propagate unchanged. If the response producer is canceled independently, the caller receives a `Hypervel\Coroutine\Exceptions\ChildCancellationException`. Use `getPrevious()` to inspect the original failure. Before retrying a write, check whether ClickHouse already applied it.
 
-Avoid logging sensitive bound values; enable `mask_bindings_in_exception_messages` when needed. Explicit SQL, query logs, and `getRawSql()` can still contain application data or credentials written into DDL. Prefer deployment-managed named collections for secret-bearing engine/dictionary configuration. Package events are created only when listeners exist, and query logging should remain off unless needed for diagnostics.
+ClickHouse exceptions keep SQL placeholders and the query ID. Driver messages, raw SQL, query logs, `getBindings()` and `getRawSql()` can expose [sensitive values](/docs/{{version}}/sensitive-data#diagnostics).
 
 <a name="materialized-views"></a>
 ## Materialized Views

@@ -262,7 +262,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Http\Client\Factory::class);
         $this->callIfLoaded(\Hypervel\Http\Client\PendingRequest::class);
         $this->callIfLoaded(\Hypervel\Http\Client\Request::class);
-        $this->callIfLoaded(\Hypervel\Http\Client\RequestException::class);
         $this->callIfLoaded(\Hypervel\Http\Client\Response::class);
         $this->callIfLoaded(\Hypervel\Http\Client\ResponseSequence::class);
         $this->callIfLoaded(\Hypervel\Http\JsonResponse::class);

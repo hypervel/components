@@ -304,11 +304,7 @@ class CacheIntegration extends Feature
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        $shouldCollectParameters = $policy->isLegacyMode()
-            ? $this->shouldSendDefaultPii()
-            : $policy->shouldCollectDatabaseQueryData();
-
-        if ($shouldCollectParameters) {
+        if ($policy->shouldCollectDatabaseQueryData()) {
             $data['db.redis.parameters'] = $this->replaceSessionKeys($event->parameters);
         }
 

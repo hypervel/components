@@ -11,9 +11,9 @@ use Hypervel\OpenTelemetry\OpenTelemetryManager;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
-use Hypervel\OpenTelemetry\Support\RedisQueryTextFormatter;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
+use Hypervel\Redis\RedisQueryTextFormatter;
 use OpenTelemetry\API\Behavior\LogsMessagesTrait;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
@@ -151,7 +151,7 @@ class RedisInstrumentation extends AbstractInstrumentation
     /**
      * Record one completed Redis operation.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function recordCommand(
         string $command,
@@ -251,7 +251,7 @@ class RedisInstrumentation extends AbstractInstrumentation
     /**
      * Resolve the bounded Redis query text.
      *
-     * @param array<int, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      */
     protected function queryText(
         string $command,

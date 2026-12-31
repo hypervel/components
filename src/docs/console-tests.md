@@ -25,7 +25,7 @@ $this->assertSame(25, $result->assertSuccessful()->json());
 | Zero or nonzero exit | `assertSuccessful()`, `assertFailed()` |
 | Specific status | `assertExitCode($code)`, `assertNotExitCode($code)` |
 | Any output or none | `assertHasOutput()`, `assertNoOutput()` |
-| Substring | `assertOutputContains($text)`, `assertOutputMissing($text)` |
+| Nonempty substring | `assertOutputContains($text)`, `assertOutputMissing($text)` |
 | Whole line including whitespace | `assertLine($line)`, `assertMissingLine($line)` |
 | Ordered lines, allowing gaps | `assertLinesInOrder(['Start', 'Done'])`. Repeated entries require separate lines. |
 | Console table | `assertTable($headers, $rows)` matches the rendered table as one block. Other output can precede or follow it. |

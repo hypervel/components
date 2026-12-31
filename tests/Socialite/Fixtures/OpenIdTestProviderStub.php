@@ -20,11 +20,6 @@ class OpenIdTestProviderStub extends OpenIdProvider
         return $this->getConfig('base_url', 'http://base.url');
     }
 
-    protected function getAuthUrl(?string $state, ?string $nonce = null): string
-    {
-        return $this->buildAuthUrlFromBase('http://auth.url', $state, $nonce);
-    }
-
     protected function getTokenUrl(): string
     {
         return 'http://token.url';

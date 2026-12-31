@@ -233,7 +233,7 @@ class AiIntegrationTest extends TestCase
     public function testPiiControlsMessageCapture(): void
     {
         // PII enabled: messages captured
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $spans = $this->runAgentFlow($this->makePromptAndResponse());
         $data = $spans[1]->getData();
         $input = \json_decode($data['gen_ai.input.messages'], true);
@@ -243,7 +243,7 @@ class AiIntegrationTest extends TestCase
         $output = \json_decode($data['gen_ai.output.messages'], true);
         $this->assertEquals('assistant', $output[0]['role']);
         // PII disabled: messages omitted
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => false, 'outputs' => false]]]);
         $spans = $this->runAgentFlow($this->makePromptAndResponse());
         $data = $spans[1]->getData();
         $this->assertArrayNotHasKey('gen_ai.input.messages', $data);
@@ -318,8 +318,8 @@ class AiIntegrationTest extends TestCase
         $this->assertEquals('gen_ai.chat', $spans[2]->getOp());
         $this->assertEquals('gen_ai.execute_tool', $spans[3]->getOp());
         $this->assertEquals('gen_ai.chat', $spans[4]->getOp());
-        $this->assertArrayHasKey('gen_ai.tool.definitions', $spans[1]->getData());
-        $this->assertArrayHasKey('gen_ai.tool.definitions', $spans[2]->getData());
+        $this->assertArrayNotHasKey('gen_ai.tool.definitions', $spans[1]->getData());
+        $this->assertArrayNotHasKey('gen_ai.tool.definitions', $spans[2]->getData());
         $chatSpans = $this->findAllSpansByOp($transaction, 'gen_ai.chat');
         $this->assertEquals('tool_calls', $chatSpans[0]->getData()['gen_ai.response.finish_reasons']);
         $this->assertEquals('stop', $chatSpans[1]->getData()['gen_ai.response.finish_reasons']);
@@ -328,7 +328,7 @@ class AiIntegrationTest extends TestCase
     public function testToolSpanCapturesMetadataAndPiiControl(): void
     {
         // With PII: arguments and result captured
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $transaction = $this->startTransaction();
         [$prompt, $response] = $this->makePromptAndResponse();
         $agent = new TestAgent;
@@ -349,7 +349,7 @@ class AiIntegrationTest extends TestCase
         $this->assertEquals('{"query":"weather in Paris"}', $data['gen_ai.tool.call.arguments']);
         $this->assertEquals('Sunny, 22C', $data['gen_ai.tool.call.result']);
         // Without PII: arguments and result omitted
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => false, 'outputs' => false]]]);
         $transaction = $this->startTransaction();
         [$prompt, $response] = $this->makePromptAndResponse();
         $this->dispatchHypervelEvent(new PromptingAgent('inv-t2', $prompt));
@@ -434,7 +434,7 @@ class AiIntegrationTest extends TestCase
     public function testEmbeddingsPiiControl(): void
     {
         // With PII: inputs captured
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.tracing.http_client_requests' => false]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]], 'sentry.tracing.http_client_requests' => false]);
         $transaction = $this->startTransaction();
         [$provider, $prompt, $response] = $this->makeEmbeddingsPromptAndResponse();
         $this->dispatchHypervelEvent(new GeneratingEmbeddings('emb-2', $provider, 'text-embedding-3-small', $prompt));
@@ -443,7 +443,7 @@ class AiIntegrationTest extends TestCase
         $this->assertCount(2, $inputs);
         $this->assertEquals('Napa Valley has great wine.', $inputs[0]);
         // Without PII: inputs omitted
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false, 'sentry.tracing.http_client_requests' => false]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => false, 'outputs' => false]], 'sentry.tracing.http_client_requests' => false]);
         $transaction = $this->startTransaction();
         [$provider, $prompt, $response] = $this->makeEmbeddingsPromptAndResponse();
         $this->dispatchHypervelEvent(new GeneratingEmbeddings('emb-3', $provider, 'text-embedding-3-small', $prompt));
@@ -453,7 +453,7 @@ class AiIntegrationTest extends TestCase
 
     public function testBinaryContentIsRedacted(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $dataUri = 'data:image/png;base64,' . \str_repeat('iVBORw0KGgoAAAANSUhEUgAA', 100);
         $spans = $this->runAgentFlow($this->makePromptAndResponse(60, 130, 0, 0, TestAgent::class, $dataUri));
         $input = \json_decode($this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData()['gen_ai.input.messages'], true);
@@ -471,7 +471,7 @@ class AiIntegrationTest extends TestCase
 
     public function testToolResultsThatAreNotRenderedYetAreOmitted(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
 
         $lazy = new class implements Stringable {
             public function __toString(): string
@@ -495,7 +495,7 @@ class AiIntegrationTest extends TestCase
 
     public function testAttachmentHandling(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         Http::preventStrayRequests();
         $transaction = $this->startTransaction();
         $agent = new TestAgent;
@@ -580,35 +580,35 @@ class AiIntegrationTest extends TestCase
         $this->assertSame($agentSpan, $this->getSentryHubFromContainer()->getSpan());
     }
 
-    public function testDataCollectionCollectsInputsAndOutputsByDefault(): void
+    public function testDataCollectionCollectsInputsAndOutputsWhenEnabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false, 'sentry.data_collection' => []]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $this->assertGenAiContent($this->runToolFlow('inv-dc1'), true, true);
     }
 
     public function testDataCollectionGenAiInputsCanBeDisabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.data_collection' => ['gen_ai' => ['inputs' => false]]]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['outputs' => true]]]);
         $this->assertGenAiContent($this->runToolFlow('inv-dc2'), false, true);
     }
 
     public function testDataCollectionGenAiOutputsCanBeDisabled(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.data_collection' => ['gen_ai' => ['outputs' => false]]]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true]]]);
         $this->assertGenAiContent($this->runToolFlow('inv-dc3'), true, false);
     }
 
     public function testDataCollectionGenAiInputsControlEmbeddings(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => false, 'sentry.data_collection' => []]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $this->assertArrayHasKey('gen_ai.embeddings.input', $this->runEmbeddingsFlow('emb-dc1')->getData());
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true, 'sentry.data_collection' => ['gen_ai' => ['inputs' => false]]]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['outputs' => true]]]);
         $this->assertArrayNotHasKey('gen_ai.embeddings.input', $this->runEmbeddingsFlow('emb-dc2')->getData());
     }
 
     public function testEmbeddingFilesContainMetadataWithoutBytesOrLocalPaths(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         Http::preventStrayRequests();
         $transaction = $this->startTransaction();
         [$provider, , $response] = $this->makeEmbeddingsPromptAndResponse();
@@ -632,7 +632,7 @@ class AiIntegrationTest extends TestCase
 
     public function testLongUnicodeMessagesRemainValidJson(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $spans = $this->runAgentFlow($this->makePromptAndResponse(promptText: \str_repeat('€', 10000)));
         $data = $this->findSpanByOpInSpans($spans, 'gen_ai.invoke_agent')->getData();
 
@@ -643,7 +643,7 @@ class AiIntegrationTest extends TestCase
 
     public function testOversizedMultipartMessagesAreOmittedInsteadOfCuttingJson(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         [$prompt, $response] = $this->makePromptAndResponse();
         $calls = [
             new ToolCall('one', 'WeatherLookup', ['value' => \str_repeat('a', 9000)]),
@@ -661,7 +661,7 @@ class AiIntegrationTest extends TestCase
 
     public function testChatHistoryRetainsTheNewestCompleteMessagesInOrder(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $transaction = $this->startTransaction();
         [$prompt, $response] = $this->makePromptAndResponse();
         $this->dispatchHypervelEvent(new PromptingAgent('history', $prompt));
@@ -713,7 +713,7 @@ class AiIntegrationTest extends TestCase
 
     public function testStructuredToolPayloadsAreBoundedWithoutCuttingTheirJson(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $transaction = $this->startTransaction();
         $agent = new TestAgent;
         $tool = new WeatherLookup;
@@ -738,7 +738,7 @@ class AiIntegrationTest extends TestCase
     #[TestWith([true], 'wrapped cancellation')]
     public function testToolSchemaCancellationEscapesTracing(bool $canceled): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $this->startTransaction();
         [$prompt] = $this->makePromptAndResponse();
         $failure = new RuntimeException('Schema failed.', previous: $canceled ? new CanceledException : null);
@@ -769,7 +769,7 @@ class AiIntegrationTest extends TestCase
 
     public function testResolvedStepMetadataIsCollectedOnceAndToolDefinitionsAreBounded(): void
     {
-        $this->resetApplicationWithConfig(['sentry.send_default_pii' => true]);
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['gen_ai' => ['inputs' => true, 'outputs' => true]]]);
         $transaction = $this->startTransaction();
         [$prompt, $response] = $this->makePromptAndResponse();
         $tool = new class extends WeatherLookup {

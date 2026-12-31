@@ -71,12 +71,12 @@ class CommandWatcherTest extends FeatureTestCase
 
         $this->assertSame('telescope:sensitive-input', $entry->content['command']);
         $this->assertSame(0, $entry->content['exit_code']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['arguments']['secret']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['arguments']['default-secret']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['arguments']['values']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['options']['innocuous']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['options']['default-credential']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['options']['tags']);
+        $this->assertSame('REDACTED', $entry->content['arguments']['secret']);
+        $this->assertSame('REDACTED', $entry->content['arguments']['default-secret']);
+        $this->assertSame('REDACTED', $entry->content['arguments']['values']);
+        $this->assertSame('REDACTED', $entry->content['options']['innocuous']);
+        $this->assertSame('REDACTED', $entry->content['options']['default-credential']);
+        $this->assertSame('REDACTED', $entry->content['options']['tags']);
         $this->assertNull($entry->content['options']['nullable']);
         $this->assertTrue($entry->content['options']['force']);
         $this->assertFalse($entry->content['options']['feature']);
@@ -112,7 +112,7 @@ class CommandWatcherTest extends FeatureTestCase
 
         $this->assertCount(1, $entries);
         $this->assertSame([], $entries[0]->content['arguments']);
-        $this->assertSame(Telescope::REDACTED_VALUE, $entries[0]->content['options']['unknown']);
+        $this->assertSame('REDACTED', $entries[0]->content['options']['unknown']);
     }
 
     public function testNestedCommandsStoreOnceAfterTheOuterCommandEntryIsRecorded(): void

@@ -75,17 +75,17 @@ class RedisWatcherTest extends FeatureTestCase
 
     public function testRedisWatcherRegistersEntries(): void
     {
-        $this->dispatchRedisCommand('command', ['foo', 'bar']);
+        $this->dispatchRedisCommand('set', ['foo', 'bar']);
 
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertSame(EntryType::REDIS, $entry->type);
-        $this->assertSame('command foo bar', $entry->content['command']);
+        $this->assertSame('set foo', $entry->content['command']);
         $this->assertSame('connection', $entry->content['connection']);
         $this->assertSame('0.01', $entry->content['time']);
     }
 
-    public function testRedisWatcherFormatsNestedScalarArrays(): void
+    public function testRedisWatcherOmitsNestedValues(): void
     {
         $this->dispatchRedisCommand('command', [
             ['first', 'named' => 'second', 'nested' => ['third', 'fourth']],
@@ -94,18 +94,18 @@ class RedisWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertSame(
-            'command first named second nested third fourth',
+            'command',
             $entry->content['command'],
         );
     }
 
-    public function testRedisWatcherFormatsNonScalarParametersWithoutInvokingUserCode(): void
+    public function testRedisWatcherNeverInvokesUserCodeForParameters(): void
     {
         $stream = fopen('php://memory', 'r+');
         $json = new RedisWatcherThrowingJsonSerializable;
 
         try {
-            $this->dispatchRedisCommand('command', [
+            $this->dispatchRedisCommand('DEL', [
                 $json,
                 ['nested' => $json],
                 static function (): void {},
@@ -118,11 +118,7 @@ class RedisWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertSame(
-            'command '
-            . RedisWatcherThrowingJsonSerializable::class
-            . ' nested '
-            . RedisWatcherThrowingJsonSerializable::class
-            . ' Closure resource (stream)',
+            'DEL',
             $entry->content['command'],
         );
     }
@@ -150,7 +146,7 @@ class RedisWatcherTest extends FeatureTestCase
         $app->expects('make')->never()
             ->with('redis');
 
-        $watcher = new RedisWatcher([]);
+        $watcher = $this->app->makeTransient(RedisWatcher::class);
 
         $watcher->register($app->instance());
     }

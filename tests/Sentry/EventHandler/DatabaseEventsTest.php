@@ -97,14 +97,12 @@ class DatabaseEventsTest extends TestCase
     public function testSqlBindingsAreRecordedWhenEnabled(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.breadcrumbs.sql_bindings' => true,
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
-
-        $this->assertTrue($this->app->make('config')->boolean('sentry.breadcrumbs.sql_bindings'));
 
         $this->dispatchHypervelEvent(new QueryExecuted(
             $query = 'SELECT * FROM breadcrumbs WHERE bindings = ?;',
-            $bindings = ['1'],
+            ['1'],
             10,
             $this->getMockedConnection()
         ));
@@ -112,13 +110,12 @@ class DatabaseEventsTest extends TestCase
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
         $this->assertEquals($query, $lastBreadcrumb->getMessage());
-        $this->assertEquals($bindings, $lastBreadcrumb->getMetadata()['bindings']);
         $this->assertSame('db.sql.query', $lastBreadcrumb->getCategory());
         $this->assertSame(Breadcrumb::LEVEL_INFO, $lastBreadcrumb->getLevel());
         $this->assertEquals([
             'connectionName' => 'test',
             'executionTimeMs' => 10,
-            'bindings' => $bindings,
+            'db.query.parameter.0' => '1',
         ], $lastBreadcrumb->getMetadata());
     }
 
@@ -140,14 +137,8 @@ class DatabaseEventsTest extends TestCase
         $this->assertEmpty($this->getCurrentSentryBreadcrumbs());
     }
 
-    public function testSqlBindingsAreRecordedWhenDisabled(): void
+    public function testSqlBindingsAreOmittedByDefault(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.breadcrumbs.sql_bindings' => false,
-        ]);
-
-        $this->assertFalse($this->app->make('config')->boolean('sentry.breadcrumbs.sql_bindings'));
-
         $this->dispatchHypervelEvent(new QueryExecuted(
             $query = 'SELECT * FROM breadcrumbs WHERE bindings <> ?;',
             ['1'],
@@ -158,7 +149,6 @@ class DatabaseEventsTest extends TestCase
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
         $this->assertEquals($query, $lastBreadcrumb->getMessage());
-        $this->assertFalse(isset($lastBreadcrumb->getMetadata()['bindings']));
         $this->assertEquals([
             'connectionName' => 'test',
             'executionTimeMs' => 10,
@@ -168,8 +158,7 @@ class DatabaseEventsTest extends TestCase
     public function testSqlQueryDataIsRecordedWithDataCollection(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.breadcrumbs.sql_bindings' => false,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['database_query_data' => true],
         ]);
 
         $this->dispatchHypervelEvent(new QueryExecuted(
@@ -189,7 +178,6 @@ class DatabaseEventsTest extends TestCase
     public function testSqlQueryDataIsNotRecordedWhenDisabled(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.breadcrumbs.sql_bindings' => true,
             'sentry.data_collection' => [
                 'database_query_data' => false,
             ],

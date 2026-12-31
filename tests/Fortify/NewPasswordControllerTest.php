@@ -29,10 +29,17 @@ class NewPasswordControllerTest extends TestCase
     {
         Fortify::resetPasswordView(fn (): string => 'hello world');
 
-        $response = $this->get('/reset-password/token');
+        $response = $this->get('/reset-password?token=token');
 
         $response->assertStatus(200);
         $response->assertSeeText('hello world');
+    }
+
+    public function testResetRequiresAStringToken(): void
+    {
+        $this->get('/reset-password')->assertNotFound();
+        $this->get('/reset-password?token[]=value')->assertNotFound();
+        $this->postJson('/reset-password', ['token' => ['value']])->assertInvalid(['token']);
     }
 
     public function testPasswordCanBeReset(): void
@@ -65,7 +72,7 @@ class NewPasswordControllerTest extends TestCase
     {
         User::forceCreate(UserFactory::new()->raw(['email' => 'taylor@hypervel.org']));
 
-        $response = $this->withoutExceptionHandling()->post('/reset-password', [
+        $response = $this->post('/reset-password', [
             'token' => 'token',
             'email' => 'taylor@hypervel.org',
             'password' => 'password',
@@ -73,7 +80,9 @@ class NewPasswordControllerTest extends TestCase
         ]);
 
         $response->assertStatus(302);
-        $response->assertSessionHasErrors('email');
+        $response->assertSessionHasErrors('email')
+            ->assertSessionHasInput('email', 'taylor@hypervel.org')
+            ->assertSessionMissingInput(['token', 'password', 'password_confirmation']);
     }
 
     public function testPasswordResetCanFailWithJson(): void

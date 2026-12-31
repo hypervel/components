@@ -140,7 +140,6 @@ class ConfigTest extends TestCase
             'SENTRY_BREADCRUMBS_CACHE_ENABLED',
             'SENTRY_BREADCRUMBS_STORAGE_ENABLED',
             'SENTRY_BREADCRUMBS_SQL_QUERIES_ENABLED',
-            'SENTRY_BREADCRUMBS_SQL_BINDINGS_ENABLED',
             'SENTRY_BREADCRUMBS_SQL_TRANSACTIONS_ENABLED',
             'SENTRY_BREADCRUMBS_QUEUE_INFO_ENABLED',
             'SENTRY_BREADCRUMBS_COMMAND_JOBS_ENABLED',
@@ -150,7 +149,6 @@ class ConfigTest extends TestCase
             'SENTRY_TRACE_QUEUE_ENABLED',
             'SENTRY_TRACE_QUEUE_JOBS_ENABLED',
             'SENTRY_TRACE_SQL_QUERIES_ENABLED',
-            'SENTRY_TRACE_SQL_BINDINGS_ENABLED',
             'SENTRY_TRACE_SQL_ORIGIN_ENABLED',
             'SENTRY_TRACE_SQL_ORIGIN_THRESHOLD_MS',
             'SENTRY_TRACE_VIEWS_ENABLED',
@@ -216,7 +214,6 @@ class ConfigTest extends TestCase
         $config = $this->withEnvironmentValues([
             'SENTRY_STRICT_TRACE_CONTINUATION' => '1',
             'SENTRY_ENABLE_METRICS' => '1',
-            'SENTRY_SEND_DEFAULT_PII' => '1',
             'SENTRY_BREADCRUMBS_SQL_QUERIES_ENABLED' => '1',
             'SENTRY_BREADCRUMBS_CACHE_ENABLED' => '1',
             'SENTRY_CRONS_MONITOR_SCHEDULED_TASKS' => '1',
@@ -230,7 +227,6 @@ class ConfigTest extends TestCase
 
         $this->assertTrue($config['strict_trace_continuation']);
         $this->assertTrue($config['enable_metrics']);
-        $this->assertTrue($config['send_default_pii']);
         $this->assertTrue($config['breadcrumbs']['sql_queries']);
         $this->assertTrue($config['breadcrumbs']['cache']);
         $this->assertTrue($config['crons']['monitor_scheduled_tasks']);

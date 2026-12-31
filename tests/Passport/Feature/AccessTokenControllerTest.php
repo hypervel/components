@@ -45,7 +45,7 @@ class AccessTokenControllerTest extends PassportTestCase
         $response->assertHeader('cache-control', 'no-store, private');
         $response->assertHeader('content-type', 'application/json; charset=UTF-8');
 
-        $decodedResponse = $response->decodeResponseJson()->json();
+        $decodedResponse = $response->json();
 
         $this->assertArrayHasKey('token_type', $decodedResponse);
         $this->assertArrayHasKey('expires_in', $decodedResponse);
@@ -78,7 +78,7 @@ class AccessTokenControllerTest extends PassportTestCase
         $response->assertHeader('cache-control', 'no-cache, private');
         $response->assertHeader('content-type', 'application/json');
 
-        $decodedResponse = $response->decodeResponseJson()->json();
+        $decodedResponse = $response->json();
 
         $this->assertArrayNotHasKey('token_type', $decodedResponse);
         $this->assertArrayNotHasKey('expires_in', $decodedResponse);
@@ -134,7 +134,7 @@ class AccessTokenControllerTest extends PassportTestCase
 
         $response->assertOk();
 
-        $decodedResponse = $response->decodeResponseJson()->json();
+        $decodedResponse = $response->json();
 
         $this->assertArrayHasKey('id_token', $decodedResponse);
         $this->assertSame('foo_bar_open_id_token', $decodedResponse['id_token']);

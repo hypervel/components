@@ -13,6 +13,7 @@ use Hypervel\Saloon\Http\Response;
 use Hypervel\Saloon\SaloonManager;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use PHPUnit\Framework\Assert as PHPUnit;
 use ReflectionFunction;
@@ -173,7 +174,8 @@ class MockClient
             return null;
         }
 
-        throw new NoMockResponseFoundException($pendingRequest);
+        $redactor = Container::getInstance()->make(Redactor::class);
+        throw new NoMockResponseFoundException($redactor->url((string) $pendingRequest->uri()));
     }
 
     /**

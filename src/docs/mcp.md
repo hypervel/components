@@ -2747,13 +2747,13 @@ You may assert that a response is successful using the `assertOk` method. This c
 $response->assertOk();
 ```
 
-You may assert that a response contains specific text using the `assertSee` method:
+Use `assertSee()` and `assertDontSee()` to check response text and errors. Pass one nonempty substring or a nonempty array of them. Matches cannot span messages.
 
 ```php
 $response->assertSee('The current weather in New York City is 72°F and sunny.');
 ```
 
-For tools that return [structured content](#structured-responses), you may assert counts, values at specific paths, and the structure of the response:
+Supply at least one expectation when checking registration, multiple paths or fragments. For tools that return [structured content](#structured-responses), you can check counts, values at specific paths and the structure of the response.
 
 ```php
 $response
@@ -2770,7 +2770,7 @@ $response
     ]);
 ```
 
-Paths support "dot" notation. The `assertStructuredContentPath` method also accepts a closure to determine if the value passes a given truth test:
+Use dot notation for nested paths. A literal key matching the rest of the path takes precedence at each level. Missing paths fail even when you expect `null`. A wildcard selects values for path checks. Array and object checks require at least one match and check the original JSON type on every branch.
 
 ```php
 $response->assertStructuredContentPath('data.0.temperature', fn (int $temperature): bool => $temperature > 70);
@@ -2783,16 +2783,16 @@ The following structured content assertions are available:
 | Method | Description |
 | --- | --- |
 | `assertExactStructuredContent($data)` | Assert that the structured content matches the given array exactly. |
-| `assertSimilarStructuredContent($data)` | Assert that the structured content matches the given array, ignoring order. |
+| `assertSimilarStructuredContent($data)` | Match the whole document, ignoring list order at every depth and preserving duplicates. |
 | `assertStructuredContentCount($count, $key = null)` | Assert the number of items, optionally at a given key. |
 | `assertStructuredContentPath($path, $expect)` | Assert the value at a given path. |
 | `assertStructuredContentPaths($paths)` | Assert multiple path / value pairs. |
-| `assertStructuredContentPathCanonicalizing($path, $expect)` | Assert the values at a given path, ignoring order. |
+| `assertStructuredContentPathCanonicalizing($path, $expect)` | Ignore order only in the selected list. |
 | `assertStructuredContentPathsCanonicalizing($paths)` | Assert multiple path / value pairs, ignoring order. |
-| `assertStructuredContentFragment($data)` | Assert that each key/value pair appears somewhere in the structured content. |
+| `assertStructuredContentFragment($data)` | Require all fields on one object. Nested values must match exactly. |
 | `assertStructuredContentFragments($data)` | Assert that each given fragment appears in the structured content. |
-| `assertStructuredContentMissing($data)` | Assert that a fragment does not appear in the structured content. |
-| `assertStructuredContentMissingExact($data)` | Assert that an exact fragment does not appear in the structured content. |
+| `assertStructuredContentMissing($data)` | Reject each field and value pair independently. |
+| `assertStructuredContentMissingExact($data)` | Reject an object containing all the given pairs together. |
 | `assertStructuredContentMissingPath($path)` | Assert that a path does not exist. |
 | `assertStructuredContentMissingPaths($paths)` | Assert that multiple paths do not exist. |
 | `assertStructuredContentStructure($structure)` | Assert that the given keys exist, allowing additional keys. |
@@ -2800,7 +2800,9 @@ The following structured content assertions are available:
 | `assertStructuredContentIsArray($key = null)` | Assert that the structured content, optionally at a given key, is a JSON array. |
 | `assertStructuredContentIsObject($key = null)` | Assert that the structured content, optionally at a given key, is a JSON object. |
 
-You may assert that a response contains an error using the `assertHasErrors` method:
+Pass at least one expected suggestion to `assertHasCompletions(['London'])`. Only the values matter. Use `assertCompletionValues([])` or `assertCompletionCount(0)` for an empty result.
+
+Use `assertHasErrors()` for any error or pass nonempty message substrings to check specific errors.
 
 ```php
 $response->assertHasErrors();
@@ -2814,8 +2816,10 @@ To assert that a JSON-RPC error response carries a specific error code and, opti
 
 ```php
 $response->assertErrorCode(-32602);
-$response->assertErrorCode(-32021, ['requiredCapabilities' => ['sampling' => []]]);
+$response->assertErrorCode(-32021, ['requiredCapabilities' => ['sampling' => (object) []]]);
 ```
+
+`assertErrorCode()`, `assertSentNotification()` and `assertStructuredContent()` compare JSON values. Object key order is irrelevant. List order and value types matter. Use `(object) []` for an empty object and `[]` for an empty list inside the payload. At the top level, `[]` for notification parameters or structured content expects an empty object.
 
 You may assert that a response does not contain an error using the `assertHasNoErrors` method:
 

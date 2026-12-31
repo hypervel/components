@@ -223,30 +223,6 @@ return [
         'middleware' => ['web'],
 
         'gate' => env('INERTIA_DEVTOOLS_GATE'),
-
-        'redact' => [
-            'keys' => [
-                'password',
-                'password_confirmation',
-                'current_password',
-                'token',
-                '_token',
-                'access_token',
-                'refresh_token',
-                'secret',
-                'client_secret',
-                'api_key',
-            ],
-
-            'headers' => [
-                'cookie',
-                'set-cookie',
-                'authorization',
-                'proxy-authorization',
-                'x-xsrf-token',
-                'x-csrf-token',
-            ],
-        ],
     ],
 
     /*

@@ -891,7 +891,7 @@ class ResponseFactoryTest extends TestCase
         $response->assertJson([
             'component' => 'User/Edit',
         ]);
-        $response->assertJsonMissing(['flash']);
+        $response->assertJsonMissingPath('flash');
     }
 
     public function testMultipleFlashCallsAreMerged(): void

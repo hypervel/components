@@ -4,480 +4,411 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing;
 
-use ArrayAccess;
 use Closure;
-use Countable;
-use Hypervel\Contracts\Support\Jsonable;
-use Hypervel\Support\Arr;
-use Hypervel\Support\Collection;
+use Generator;
 use Hypervel\Support\Json;
-use Hypervel\Support\Str;
 use Hypervel\Testing\Assert as PHPUnit;
 use JsonException;
-use JsonSerializable;
+use stdClass;
 
+use function array_is_list;
 use function array_key_exists;
-use function array_shift;
+use function array_key_first;
+use function array_key_last;
+use function array_keys;
+use function array_last;
+use function array_map;
+use function array_multisort;
+use function array_slice;
 use function count;
 use function data_get;
 use function explode;
+use function get_debug_type;
 use function Hypervel\Support\enum_value;
+use function implode;
+use function in_array;
 use function is_array;
-use function is_null;
+use function is_int;
 use function is_string;
-use function json_encode;
+use function iterator_to_array;
 use function ksort;
-use function str_contains;
+use function sort;
 
-/**
- * @implements ArrayAccess<array-key, mixed>
- */
-class AssertableJsonString implements ArrayAccess, Countable
+/** @internal */
+class AssertableJsonString
 {
-    /**
-     * The original encoded json.
-     *
-     * @var array<array-key, mixed>|Jsonable|JsonSerializable|string
-     */
-    public Jsonable|JsonSerializable|array|string $json;
+    private readonly mixed $decoded;
 
-    /**
-     * The decoded json contents.
-     */
-    protected mixed $decoded = null;
-
-    /**
-     * Create a new assertable JSON string instance.
-     *
-     * @param array<array-key, mixed>|Jsonable|JsonSerializable|string $jsonable
-     */
-    public function __construct(Jsonable|JsonSerializable|array|string $jsonable)
+    /** @throws JsonException */
+    public function __construct(public readonly string $json)
     {
-        $this->json = $jsonable;
-
-        if ($jsonable instanceof JsonSerializable) {
-            $this->decoded = $jsonable->jsonSerialize();
-        } elseif (is_array($jsonable)) {
-            $this->decoded = $jsonable;
-        } else {
-            $json = $jsonable instanceof Jsonable ? $jsonable->toJson() : $jsonable;
-
-            try {
-                $this->decoded = Json::decode($json);
-            } catch (JsonException) {
-                $this->decoded = null;
-            }
-        }
+        $this->decoded = Json::decode($json);
     }
 
-    /**
-     * Validate and return the decoded response JSON.
-     */
     public function json(?string $key = null): mixed
     {
-        return data_get($this->decoded, $key);
+        return $this->read($this->decoded, $key);
     }
 
-    /**
-     * Return the decoded JSON with objects as stdClass instances.
-     *
-     * Unlike json(), this keeps empty and numeric-key JSON objects distinct from arrays.
-     *
-     * @throws JsonException
-     */
+    /** @throws JsonException */
     public function object(?string $key = null): mixed
     {
-        $json = is_string($this->json) ? $this->json : Json::encode($this->json);
-
-        return data_get(Json::decode($json, false), $key);
+        return $this->read(Json::decode($this->json, false), $key);
     }
 
-    /**
-     * Assert that the response JSON has the expected count of items at the given key.
-     *
-     * @return $this
-     */
+    private function read(mixed $root, ?string $key): mixed
+    {
+        if ($key === null) {
+            return $root;
+        }
+
+        $segments = $this->segments($key);
+        $wildcard = array_last(array_keys($segments, '*', true));
+        if ($wildcard === null) {
+            return $this->matches($root, $key, $segments, required: false)->current();
+        }
+
+        $items = data_get($root, array_slice($segments, 0, $wildcard + 1));
+        if ($items === null || ! isset($segments[$wildcard + 1])) {
+            return $items;
+        }
+
+        return array_map(
+            fn (mixed $item) => $this->matches($item, $key, $segments, required: false, index: $wildcard + 1)->current(),
+            $items
+        );
+    }
+
     public function assertCount(int $count, ?string $key = null): static
     {
-        if (! is_null($key)) {
-            PHPUnit::assertCount(
-                $count,
-                data_get($this->decoded, $key),
-                "Failed to assert that the response count matched the expected {$count}"
-            );
-
-            return $this;
-        }
-
-        PHPUnit::assertCount(
-            $count,
-            $this->decoded,
-            "Failed to assert that the response count matched the expected {$count}"
-        );
+        $data = $key === null ? $this->decoded : $this->valueAt($key);
+        PHPUnit::assertIsArray($data, 'Expected a JSON array or object at [' . ($key ?? 'root') . '].');
+        PHPUnit::assertCount($count, $data, "Failed to assert that the response count matched the expected {$count}");
 
         return $this;
     }
 
-    /**
-     * Assert that the response has the exact given JSON.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertExact(array $data): static
+    public function assertIsArray(?string $key = null): static
     {
-        $actual = $this->reorderAssocKeys((array) $this->decoded);
-
-        $expected = $this->reorderAssocKeys($data);
-
-        PHPUnit::assertEquals(
-            json_encode($expected, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
-            json_encode($actual, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
-        );
-
-        return $this;
-    }
-
-    /**
-     * Assert that the response has the similar JSON as given.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertSimilar(array $data): static
-    {
-        $actual = json_encode(
-            Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE
-        );
-
-        PHPUnit::assertEquals(json_encode(Arr::sortRecursive($data), JSON_UNESCAPED_UNICODE), $actual);
-
-        return $this;
-    }
-
-    /**
-     * Assert that the response contains the given JSON fragment.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertFragment(array $data): static
-    {
-        $actual = json_encode(
-            Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-        );
-
-        foreach (Arr::sortRecursive($data) as $key => $value) {
-            $expected = $this->jsonSearchStrings($key, $value);
-
-            PHPUnit::assertTrue(
-                Str::contains($actual, $expected),
-                'Unable to find JSON fragment: ' . PHP_EOL . PHP_EOL
-                . '[' . json_encode([$key => $value], JSON_UNESCAPED_UNICODE) . ']' . PHP_EOL . PHP_EOL
-                . 'within' . PHP_EOL . PHP_EOL
-                . "[{$actual}]."
-            );
+        foreach ($this->matches($this->object(), $key, $this->segments($key)) as $value) {
+            PHPUnit::assertIsArray($value, 'Expected a JSON array at [' . ($key ?? 'root') . '], got ' . get_debug_type($value) . '.');
         }
 
         return $this;
     }
 
-    /**
-     * Assert that the response does not contain the given JSON fragment.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertMissing(array $data, bool $exact = false): static
+    public function assertIsObject(?string $key = null): static
     {
-        if ($exact) {
-            return $this->assertMissingExact($data);
-        }
-
-        $actual = json_encode(
-            Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-        );
-
-        foreach (Arr::sortRecursive($data) as $key => $value) {
-            $unexpected = $this->jsonSearchStrings($key, $value);
-
-            PHPUnit::assertFalse(
-                Str::contains($actual, $unexpected),
-                'Found unexpected JSON fragment: ' . PHP_EOL . PHP_EOL
-                . '[' . json_encode([$key => $value], JSON_UNESCAPED_UNICODE) . ']' . PHP_EOL . PHP_EOL
-                . 'within' . PHP_EOL . PHP_EOL
-                . "[{$actual}]."
-            );
+        foreach ($this->matches($this->object(), $key, $this->segments($key)) as $value) {
+            PHPUnit::assertInstanceOf(stdClass::class, $value, 'Expected a JSON object at [' . ($key ?? 'root') . '], got ' . get_debug_type($value) . '.');
         }
 
         return $this;
     }
 
-    /**
-     * Assert that the response does not contain the exact JSON fragment.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertMissingExact(array $data): static
-    {
-        $actual = json_encode(
-            Arr::sortRecursive((array) $this->decoded),
-            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-        );
-
-        foreach (Arr::sortRecursive($data) as $key => $value) {
-            $unexpected = $this->jsonSearchStrings($key, $value);
-
-            if (! Str::contains($actual, $unexpected)) {
-                return $this;
-            }
-        }
-
-        PHPUnit::fail(
-            'Found unexpected JSON fragment: ' . PHP_EOL . PHP_EOL
-            . '[' . json_encode($data, JSON_UNESCAPED_UNICODE) . ']' . PHP_EOL . PHP_EOL
-            . 'within' . PHP_EOL . PHP_EOL
-            . "[{$actual}]."
-        );
-    }
-
-    /**
-     * Assert that the response does not contain the given path.
-     *
-     * @return $this
-     */
     public function assertMissingPath(string $path): static
     {
-        if (! str_contains($path, '*')) {
-            PHPUnit::assertFalse(Arr::has($this->json(), $path));
-
-            return $this;
-        }
-
         PHPUnit::assertFalse(
-            $this->hasJsonPath($this->json(), explode('.', $path)),
+            $this->matches($this->decoded, $path, $this->segments($path), required: false)->valid(),
             "Found unexpected path [{$path}] within the response JSON."
         );
 
         return $this;
     }
 
+    public function assertPath(string $path, mixed $expect): static
+    {
+        $actual = $this->valueAt($path);
+
+        if ($expect instanceof Closure) {
+            PHPUnit::assertTrue($expect($actual), "Predicate failed for JSON path [{$path}].");
+        } else {
+            PHPUnit::assertSame($this->ordered($expect), $this->ordered($actual), "Unexpected value at JSON path [{$path}].");
+        }
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $expect */
+    public function assertPathCanonicalizing(string $path, array $expect): static
+    {
+        $actual = $this->valueAt($path);
+        PHPUnit::assertIsArray($actual, "Expected an array or object at [{$path}].");
+        PHPUnit::assertSame($this->ordered($expect, sortList: true), $this->ordered($actual, sortList: true), "Unexpected value at JSON path [{$path}].");
+
+        return $this;
+    }
+
+    private function valueAt(string $path): mixed
+    {
+        $segments = $this->segments($path);
+        $matches = $this->matches($this->decoded, $path, $segments);
+
+        return in_array('*', $segments, true) ? iterator_to_array($matches, false) : $matches->current();
+    }
+
+    /** @return list<string> */
+    private function segments(?string $path): array
+    {
+        if ($path === null || (is_array($this->decoded) && array_key_exists($path, $this->decoded))) {
+            return [];
+        }
+
+        return explode('.', $path);
+    }
+
     /**
-     * Determine whether a JSON path exists, where each wildcard matches any child at its level.
-     *
      * @param list<string> $segments
+     * @return Generator<int, mixed>
      */
-    protected function hasJsonPath(mixed $data, array $segments): bool
+    private function matches(mixed $value, ?string $path, array $segments, bool $required = true, int $index = 0): Generator
     {
         if ($segments === []) {
-            return true;
+            yield $path === null ? $value : ((array) $value)[$path];
+            return;
         }
 
-        if (! is_array($data)) {
-            return false;
+        while (isset($segments[$index])) {
+            $children = $value instanceof stdClass ? (array) $value : $value;
+            if (! is_array($children) || $children === []) {
+                break;
+            }
+
+            $segment = $segments[$index];
+            if ($segment === '*') {
+                foreach ($children as $child) {
+                    yield from $this->matches($child, $path, $segments, $required, $index + 1);
+                }
+
+                return;
+            }
+
+            if ($index > 0 && isset($segments[$index + 1])) {
+                $remaining = array_slice($segments, $index);
+                if (! in_array('*', $remaining, true) && array_key_exists($literal = implode('.', $remaining), $children)) {
+                    yield $children[$literal];
+                    return;
+                }
+            }
+
+            $key = match ($segment) {
+                '\*' => '*',
+                '\{first}' => '{first}',
+                '\{last}' => '{last}',
+                '{first}' => array_key_first($children),
+                '{last}' => array_key_last($children),
+                default => $segment,
+            };
+
+            if (! array_key_exists($key, $children)) {
+                break;
+            }
+
+            $value = $children[$key];
+            ++$index;
         }
 
-        $segment = array_shift($segments);
+        if (! isset($segments[$index])) {
+            yield $value;
+        } elseif ($required) {
+            PHPUnit::fail("Missing JSON path [{$path}].");
+        }
+    }
 
-        if ($segment === '*') {
-            foreach ($data as $value) {
-                if ($this->hasJsonPath($value, $segments)) {
+    /** @param array<array-key, mixed> $structure */
+    public function assertStructure(array $structure, bool $exact = false): static
+    {
+        $this->checkStructure($structure, $this->decoded, $exact);
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $structure */
+    private function checkStructure(array $structure, mixed $data, bool $exact): void
+    {
+        PHPUnit::assertIsArray($data, 'Expected a JSON array or object.');
+
+        $keys = [];
+        foreach ($structure as $key => $value) {
+            if ($key === '*' && is_array($value)) {
+                PHPUnit::assertNotEmpty($data, 'A wildcard structure requires at least one item.');
+                foreach ($data as $child) {
+                    $this->checkStructure($value, $child, $exact);
+                }
+
+                continue;
+            }
+
+            $field = is_array($value) ? $key : $value;
+            if (! is_string($field) && ! is_int($field)) {
+                PHPUnit::fail('List field names or supply a nested structure for each field.');
+            }
+
+            PHPUnit::assertArrayHasKey($field, $data);
+            if ($exact) {
+                $keys[] = (string) $field;
+            }
+            if (is_array($value)) {
+                $this->checkStructure($value, $data[$field], $exact);
+            }
+        }
+
+        if ($exact && (count($structure) !== 1 || ! is_array($structure['*'] ?? null))) {
+            $actual = array_map('strval', array_keys($data));
+            sort($actual, SORT_STRING);
+            sort($keys, SORT_STRING);
+            PHPUnit::assertSame($keys, $actual);
+        }
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertSubset(array $data): static
+    {
+        $expected = Json::encode($data, JSON_PRESERVE_ZERO_FRACTION);
+        $matches = $this->matchesValue($this->object(), Json::decode($expected, false), subset: true);
+        PHPUnit::assertTrue($matches, $matches ? '' : "Expected JSON subset {$expected} within {$this->json}.");
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertExact(array $data): static
+    {
+        $this->compareDocument($data, unordered: false);
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertSimilar(array $data): static
+    {
+        $this->compareDocument($data, unordered: true);
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    private function compareDocument(array $data, bool $unordered): void
+    {
+        $flags = JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE;
+        PHPUnit::assertSame(
+            Json::encode($this->ordered($data, $unordered, document: true), $flags),
+            Json::encode($this->ordered($this->object(), $unordered, document: true), $flags)
+        );
+    }
+
+    private function ordered(mixed $value, bool $sortList = false, bool $document = false): mixed
+    {
+        $object = $value instanceof stdClass;
+        if (! $object && ! is_array($value)) {
+            return enum_value($value);
+        }
+
+        $value = (array) $value;
+        foreach ($value as $key => $child) {
+            $value[$key] = $this->ordered($child, $document && $sortList, $document);
+        }
+
+        if ($object || ! array_is_list($value)) {
+            ksort($value, SORT_STRING);
+
+            // Sorting numeric object keys can turn a map into a PHP list.
+            return $document ? (object) $value : $value;
+        }
+
+        if ($sortList && count($value) > 1) {
+            $keys = array_map(static fn (mixed $item): string => Json::encode($item, JSON_PRESERVE_ZERO_FRACTION), $value);
+            array_multisort($keys, SORT_STRING, $value);
+        }
+
+        return $value;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertFragment(array $data): static
+    {
+        $found = $this->hasFragment($data);
+        PHPUnit::assertTrue($found, $found ? '' : 'Unable to find JSON fragment ' . Json::encode($data) . ' within ' . Json::encode($this->decoded) . '.');
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertMissing(array $data): static
+    {
+        $found = $this->hasFragment($data, any: true);
+        PHPUnit::assertFalse($found, $found ? 'Found an unexpected JSON field from ' . Json::encode($data) . '.' : '');
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function assertMissingExact(array $data): static
+    {
+        $found = $this->hasFragment($data);
+        PHPUnit::assertFalse($found, $found ? 'Found unexpected JSON fragment ' . Json::encode($data) . '.' : '');
+
+        return $this;
+    }
+
+    /** @param array<array-key, mixed> $data */
+    private function hasFragment(array $data, bool $any = false): bool
+    {
+        if (array_is_list($data)) {
+            PHPUnit::fail('Provide a nonempty JSON fragment with field names.');
+        }
+
+        $root = $this->object();
+        $fields = (array) Json::decode(Json::encode($data, JSON_PRESERVE_ZERO_FRACTION), false);
+
+        return (is_array($root) || $root instanceof stdClass) && $this->findFragment($root, $fields, $any);
+    }
+
+    /**
+     * @param array<array-key, mixed>|stdClass $node
+     * @param array<array-key, mixed> $fields
+     */
+    private function findFragment(array|stdClass $node, array $fields, bool $any): bool
+    {
+        $object = $node instanceof stdClass;
+        $remaining = $any ? 1 : count($fields);
+        foreach ((array) $node as $key => $child) {
+            if ($object && array_key_exists($key, $fields) && $this->matchesValue($child, $fields[$key])) {
+                if (--$remaining === 0) {
                     return true;
                 }
             }
 
+            if ((is_array($child) || $child instanceof stdClass) && $this->findFragment($child, $fields, $any)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function matchesValue(mixed $actual, mixed $expected, bool $subset = false): bool
+    {
+        if (! is_array($expected) && ! $expected instanceof stdClass) {
+            return $actual === $expected;
+        }
+
+        if (is_array($expected) ? ! is_array($actual) : ! $actual instanceof stdClass) {
             return false;
         }
 
-        return array_key_exists($segment, $data) && $this->hasJsonPath($data[$segment], $segments);
-    }
-
-    /**
-     * Assert that the expected value and type exists at the given path in the response.
-     *
-     * @return $this
-     */
-    public function assertPath(string $path, mixed $expect): static
-    {
-        if ($expect instanceof Closure) {
-            PHPUnit::assertTrue($expect($this->json($path)));
-        } else {
-            PHPUnit::assertSame(enum_value($expect), $this->json($path));
+        $fields = (array) $expected;
+        $children = (array) $actual;
+        if ((! $subset || $fields === []) && count($children) !== count($fields)) {
+            return false;
         }
 
-        return $this;
-    }
-
-    /**
-     * Assert that the given path in the response contains all of the expected values without looking at the order.
-     *
-     * @param array<array-key, mixed> $expect
-     * @return $this
-     */
-    public function assertPathCanonicalizing(string $path, array $expect): static
-    {
-        PHPUnit::assertEqualsCanonicalizing($expect, $this->json($path));
-
-        return $this;
-    }
-
-    /**
-     * Assert that the response has a given JSON structure.
-     *
-     * @param null|array<array-key, mixed> $structure
-     * @param null|array<array-key, mixed> $responseData
-     */
-    public function assertStructure(?array $structure = null, ?array $responseData = null, bool $exact = false): static
-    {
-        if (is_null($structure)) {
-            return $this->assertSimilar($this->decoded);
-        }
-
-        if (! is_null($responseData)) {
-            return (new static($responseData))->assertStructure($structure, null, $exact);
-        }
-
-        if ($exact) {
-            PHPUnit::assertIsArray($this->decoded);
-
-            $keys = (new Collection($structure))->map(fn ($value, $key) => is_array($value) ? $key : $value)->values();
-
-            if ($keys->all() !== ['*']) {
-                PHPUnit::assertEquals($keys->sort()->values()->all(), (new Collection($this->decoded))->keys()->sort()->values()->all());
+        foreach ($fields as $key => $value) {
+            if (! array_key_exists($key, $children) || ! $this->matchesValue($children[$key], $value, $subset)) {
+                return false;
             }
         }
 
-        foreach ($structure as $key => $value) {
-            if (is_array($value) && $key === '*') {
-                PHPUnit::assertIsArray($this->decoded);
-
-                foreach ($this->decoded as $responseDataItem) {
-                    $this->assertStructure($structure['*'], $responseDataItem, $exact);
-                }
-            } elseif (is_array($value)) {
-                PHPUnit::assertArrayHasKey($key, $this->decoded);
-
-                $this->assertStructure($structure[$key], $this->decoded[$key], $exact);
-            } else {
-                PHPUnit::assertArrayHasKey($value, $this->decoded);
-            }
-        }
-
-        return $this;
-    }
-
-    /**
-     * Assert that the response is a superset of the given JSON.
-     *
-     * @param array<array-key, mixed> $data
-     * @return $this
-     */
-    public function assertSubset(array $data, bool $strict = false): static
-    {
-        PHPUnit::assertArraySubset(
-            $data,
-            $this->decoded,
-            $strict,
-            $this->assertJsonMessage($data)
-        );
-
-        return $this;
-    }
-
-    /**
-     * Reorder associative array keys to make it easy to compare arrays.
-     *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
-     */
-    protected function reorderAssocKeys(array $data): array
-    {
-        $data = Arr::dot($data);
-        ksort($data);
-
-        $result = [];
-
-        foreach ($data as $key => $value) {
-            Arr::set($result, $key, $value);
-        }
-
-        return $result;
-    }
-
-    /**
-     * Get the assertion message for assertJson.
-     *
-     * @param array<array-key, mixed> $data
-     */
-    protected function assertJsonMessage(array $data): string
-    {
-        $expected = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        $actual = json_encode($this->decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        return 'Unable to find JSON: ' . PHP_EOL . PHP_EOL
-            . "[{$expected}]" . PHP_EOL . PHP_EOL
-            . 'within response JSON:' . PHP_EOL . PHP_EOL
-            . "[{$actual}]." . PHP_EOL . PHP_EOL;
-    }
-
-    /**
-     * Get the strings we need to search for when examining the JSON.
-     *
-     * @return list<string>
-     */
-    protected function jsonSearchStrings(string|int $key, mixed $value): array
-    {
-        $needle = Str::substr(json_encode([$key => $value], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 1, -1);
-
-        return [
-            $needle . ']',
-            $needle . '}',
-            $needle . ',',
-        ];
-    }
-
-    /**
-     * Get the total number of items in the underlying JSON array.
-     */
-    public function count(): int
-    {
-        return count($this->decoded);
-    }
-
-    /**
-     * Determine whether an offset exists.
-     */
-    public function offsetExists(mixed $offset): bool
-    {
-        return isset($this->decoded[$offset]);
-    }
-
-    /**
-     * Get the value at the given offset.
-     */
-    public function offsetGet(mixed $offset): mixed
-    {
-        return $this->decoded[$offset];
-    }
-
-    /**
-     * Set the value at the given offset.
-     */
-    public function offsetSet(mixed $offset, mixed $value): void
-    {
-        $this->decoded[$offset] = $value;
-    }
-
-    /**
-     * Unset the value at the given offset.
-     */
-    public function offsetUnset(mixed $offset): void
-    {
-        unset($this->decoded[$offset]);
+        return true;
     }
 }

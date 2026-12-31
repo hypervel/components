@@ -8,6 +8,7 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Events\CallQueuedListener;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Tags;
 use Hypervel\Tests\Horizon\UnitTestCase;
@@ -42,6 +43,33 @@ class TagsTest extends UnitTestCase
         } finally {
             $job::$previous = null;
         }
+    }
+
+    public function testQueuedListenerMergesDistinctTagsInOrder(): void
+    {
+        $listener = new class {
+            public function tags(): array
+            {
+                return ['id' => '1', '1', '01'];
+            }
+        };
+        $event = new class {
+            public function tags(): array
+            {
+                return ['01', 'id' => '2'];
+            }
+        };
+
+        $this->assertSame(['1', '01'], Tags::for($listener));
+        $this->assertSame(['1', '01', '2'], Tags::for(new CallQueuedListener($listener::class, 'handle', [$event])));
+
+        $otherEvent = new class {
+            public function tags(): string
+            {
+                return 'news,updates';
+            }
+        };
+        $this->assertSame(['1', '01'], Tags::for(new CallQueuedListener($listener::class, 'handle', [$otherEvent])));
     }
 
     public function testAutomaticTagsCompareExactKeysWithoutComparingRelations(): void

@@ -108,7 +108,7 @@ class PassportIntegrationTest extends PassportTestCase
         $authorization = $consent->viewData('authToken');
         $location = $this->post(route('passport.authorizations.approve'), [
             'auth_token' => $authorization, ...($scopes === null ? [] : ['scopes' => $scopes]),
-        ])->assertRedirect()->headers->get('Location');
+        ])->redirectTarget();
         $stored = Client::query()->sole();
         $this->assertFalse($stored->firstParty());
         $this->assertSame(['mcp:use'], $stored->scopes);
@@ -140,7 +140,7 @@ class PassportIntegrationTest extends PassportTestCase
             'code_challenge' => JWT::urlsafeB64Encode(hash('sha256', Str::random(64), true)), 'code_challenge_method' => 'S256',
         ]))->assertOk();
         $location = $this->delete(route('passport.authorizations.deny'), ['auth_token' => $consent->viewData('authToken')])
-            ->assertRedirect()->headers->get('Location');
+            ->redirectTarget();
         $this->assertStringStartsWith('https://client.example/callback?', $location);
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $this->assertSame('access_denied', $parameters['error']);

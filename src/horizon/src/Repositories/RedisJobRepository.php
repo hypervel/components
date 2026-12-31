@@ -13,6 +13,7 @@ use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use stdClass;
 use Throwable;
 
@@ -87,7 +88,8 @@ class RedisJobRepository implements JobRepository
      * Create a new repository instance.
      */
     public function __construct(
-        public Redis $redis
+        public Redis $redis,
+        private readonly Redactor $redactor,
     ) {
         $this->recentJobExpires = config()->integer('horizon.trim.recent', self::DEFAULT_RECENT_JOB_RETENTION);
         $this->pendingJobExpires = config()->integer('horizon.trim.pending', 60);
@@ -537,7 +539,9 @@ class RedisJobRepository implements JobRepository
             'status' => 'failed',
             'payload' => $payload->value,
             'exception' => (string) $exception,
-            'context' => method_exists($exception, 'context') ? json_encode($exception->context()) : null,
+            'context' => method_exists($exception, 'context')
+                ? json_encode($this->redactor->snapshot($exception->context()), JSON_INVALID_UTF8_SUBSTITUTE)
+                : null,
             'failed_at' => (string) microtime(true),
         ], $this->failedJobExpires);
     }

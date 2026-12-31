@@ -1605,7 +1605,7 @@ return (new SlackMessage)
 <a name="testing-slack-messages"></a>
 #### Testing Slack Messages
 
-`SlackMessage` provides assertion helpers to verify a message's channel, fallback text, and block text in tests:
+Check the channel and fallback text exactly. Use nonempty substrings to check the Slack message’s blocks.
 
 ```php
 $message = (new InvoicePaid($invoice))->toSlack($user);

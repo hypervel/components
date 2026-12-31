@@ -90,7 +90,6 @@ class Response extends HttpResponse
         $saloonResponse->decodedJson = $response->decodedJson;
         $saloonResponse->decodingFlags = $response->decodingFlags;
         $saloonResponse->decodeUsing = $response->decodeUsing;
-        $saloonResponse->truncateExceptionsAt = $response->truncateExceptionsAt;
         $saloonResponse->pendingRequest = $pendingRequest;
         $saloonResponse->psrRequest = $psrRequest;
 
@@ -251,7 +250,7 @@ class Response extends HttpResponse
             default => RequestException::class,
         };
 
-        return new $exception($this, $this->truncateExceptionsAt);
+        return new $exception($this);
     }
 
     /**

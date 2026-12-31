@@ -18,7 +18,7 @@ class OAuthTwoTestProviderStub extends AbstractProvider
 
     protected function getAuthUrl(?string $state): string
     {
-        return $this->buildAuthUrlFromBase('http://auth.url', $state);
+        return $this->buildAuthUrlFromBase($this->getConfig('authorization_endpoint', 'http://auth.url'), $state);
     }
 
     protected function getTokenUrl(): string

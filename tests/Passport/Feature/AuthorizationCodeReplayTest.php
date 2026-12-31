@@ -144,8 +144,8 @@ class AuthorizationCodeReplayTest extends PassportTestCase
             'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
             'code_challenge_method' => 'S256',
         ]))->assertOk()->json('authToken');
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return [
             'grant_type' => 'authorization_code',

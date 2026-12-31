@@ -131,7 +131,7 @@ class AgentStreamFailoverTest extends TestCase
 
     #[TestWith(['anthropic', 404, ['type' => 'error', 'error' => ['type' => 'not_found_error', 'code' => 'unknown_model', 'message' => 'Unknown model.']]])]
     #[TestWith(['openai', 400, ['error' => ['message' => 'This model does not support tools.', 'type' => 'invalid_request_error', 'code' => 'invalid_request']]])]
-    public function testStreamedErrorResponsesKeepTheProviderMessage(string $provider, int $status, array $body): void
+    public function testStreamedErrorsKeepTheProviderMessageOnTheResponse(string $provider, int $status, array $body): void
     {
         Http::fake(fn () => Create::promiseFor(new PsrResponse($status, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
 
@@ -140,7 +140,7 @@ class AgentStreamFailoverTest extends TestCase
 
             $this->fail('The rejected request did not throw.');
         } catch (RequestException $exception) {
-            $this->assertStringStartsWith("HTTP request returned status code {$status}:\n{", $exception->getMessage());
+            $this->assertSame("HTTP request returned status code {$status} (POST {$exception->response->effectiveUri()->getHost()})", $exception->getMessage());
             $this->assertSame($body, $exception->response->json());
             $this->assertNotNull($exception->response->effectiveUri());
         }
@@ -157,7 +157,10 @@ class AgentStreamFailoverTest extends TestCase
             iterator_to_array((new AssistantAgent)->stream('Hello', provider: 'openai'), false);
             $this->fail('The quota error was not thrown.');
         } catch (InsufficientCreditsException $exception) {
-            $this->assertStringContainsString('Balance exhausted', $exception->getPrevious()->getMessage());
+            $cause = $exception->getPrevious();
+            $this->assertInstanceOf(RequestException::class, $cause);
+            $this->assertSame('HTTP request returned status code 429 (POST api.openai.com)', $cause->getMessage());
+            $this->assertSame($body, $cause->response->json());
         }
 
         Http::assertSentCount(1);

@@ -103,12 +103,12 @@ class TenancyManager
 
         $router->group($attributes, static function (Registrar $router): void {
             $router->get(
-                '/_tenancy/handoff/{token}',
+                '/_tenancy/handoff',
                 ConsumeSessionHandoff::class,
             )->name(TenantSessionHandoff::ROUTE_NAME);
 
             $router->get(
-                '/_tenancy/impersonation/{token}',
+                '/_tenancy/impersonation',
                 ConsumeImpersonation::class,
             )->name(TenantImpersonation::ROUTE_NAME);
         });

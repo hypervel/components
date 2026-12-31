@@ -41,10 +41,18 @@ class RendererTest extends TestCase
     {
         $this->assertTrue($this->app->bound(Renderer::class));
 
-        $this->get('/failed')
+        $this->get('/failed?token=hiddenquery&category=books', [
+            'Authorization' => 'Bearer hiddentoken',
+            'Referer' => 'https://example.org/?code=hiddenreferer',
+        ])
             ->assertInternalServerError()
             ->assertSee('RuntimeException')
-            ->assertSee('Bad route!');
+            ->assertSee('Bad route!')
+            ->assertSee('category=books')
+            ->assertSee('token=REDACTED')
+            ->assertDontSee('hiddenquery')
+            ->assertDontSee('hiddentoken')
+            ->assertDontSee('hiddenreferer');
     }
 
     #[WithConfig('app.debug', false)]

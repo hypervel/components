@@ -144,6 +144,17 @@ class TelescopeTest extends FeatureTestCase
         $this->assertSame([], Telescope::getEntriesQueue());
     }
 
+    public function testRecordingMergesEntryAndCallbackTagsByValue(): void
+    {
+        $entry = IncomingEntry::make([])->tags(['id' => '1'])->tags(['id' => '01']);
+        Telescope::tag(static fn () => ['id' => '2']);
+        Telescope::tag(static fn () => ['01', 'id' => '3']);
+
+        Telescope::recordLog($entry);
+
+        $this->assertSame(['1', '01', '2', '3'], $entry->tags);
+    }
+
     public function testThrowingTagCallbackDoesNotPoisonLaterRecording(): void
     {
         Telescope::tag(fn () => throw new RuntimeException('tag failed'));

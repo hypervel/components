@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Redis\Events;
 
 use Hypervel\Redis\RedisConnection;
+use SensitiveParameter;
 
 class CommandExecuted
 {
@@ -21,6 +22,7 @@ class CommandExecuted
      */
     public function __construct(
         public string $command,
+        #[SensitiveParameter]
         public array $parameters,
         public float $time,
         public RedisConnection $connection,

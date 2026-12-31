@@ -15,6 +15,7 @@ use Hypervel\Contracts\Http\RequestCastable;
 use Hypervel\Foundation\Http\InvalidCastException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\DateFactory;
 use Hypervel\Support\Exceptions\MathException;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
@@ -516,8 +517,7 @@ trait HasCasts
         }
 
         if ($format !== null) {
-            // @phpstan-ignore return.type (Carbon throws for a date that does not match the format unless strict mode is off)
-            return Date::createFromFormat($format, $value);
+            return DateFactory::parseFormattedInput($format, $value);
         }
 
         if (is_int($value) || (is_string($value) && is_numeric($value))) {

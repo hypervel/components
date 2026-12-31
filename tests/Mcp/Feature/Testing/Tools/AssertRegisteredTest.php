@@ -9,6 +9,7 @@ use Hypervel\Mcp\Server;
 use Hypervel\Mcp\Server\Tool;
 use Hypervel\Tests\Mcp\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class GarageListToolsServer extends Server
 {
@@ -117,6 +118,16 @@ class AssertRegisteredTest extends TestCase
         OilChangeTool::$shouldRegister = true;
 
         parent::tearDown();
+    }
+
+    #[TestWith(['assertRegistered'])]
+    #[TestWith(['assertNotRegistered'])]
+    public function testRegistrationChecksRejectEmptyBatches(string $method): void
+    {
+        $tools = GarageListToolsServer::tools();
+
+        $this->expectException(AssertionFailedError::class);
+        $tools->{$method}([]);
     }
 
     public function testMayAssertThatToolsAreRegisteredOnAServer(): void

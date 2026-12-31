@@ -172,8 +172,8 @@ class PassportOAuthFlowTest extends PassportTestCase
             'redirect_uri' => $client->redirect_uris[0],
             'response_type' => 'code',
         ]))->assertOk()->json();
-        $redirect = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
-        parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $redirect = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']]);
+        parse_str(parse_url($redirect->redirectTarget(), PHP_URL_QUERY), $parameters);
         $code = TenantAuthCode::sole();
         $this->assertSame($tenant->id, $code->tenant_id);
         $this->assertSame('users', $code->provider);
@@ -257,8 +257,8 @@ class PassportOAuthFlowTest extends PassportTestCase
         $tenancy->forgetTenant();
         $presentation = $this->get('/owner/oauth/authorize?' . http_build_query(['client_id' => $client->id, 'response_type' => 'code']))
             ->assertOk()->json();
-        $response = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $presentation['authToken']])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $presentation['authToken']]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $tokens = $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
             'client_secret' => $client->plainSecret, 'code' => $parameters['code'],
@@ -307,16 +307,16 @@ class PassportOAuthFlowTest extends PassportTestCase
         $parameters = http_build_query(['client_id' => $client->id, 'response_type' => 'code', 'state' => ' exact + state '])
             . '&resource=https%3A%2F%2Fapi.example%2Ffirst&resource=https%3A%2F%2Fapi.example%2Fsecond';
         $entry = $this->call('POST', '/oauth/authorize', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: $parameters)
-            ->assertStatus(303)->headers->get('Location');
+            ->assertStatus(303)->redirectTarget();
         $this->assertStringContainsString('/owner/oauth/authorize?', $entry);
         $this->assertSame(2, substr_count($entry, 'resource='));
-        $resume = $this->get($entry)->assertRedirect()->headers->get('Location');
+        $resume = $this->get($entry)->redirectTarget();
         $this->assertStringContainsString('/owner/oauth/authorize/resume/', $resume);
         $this->get($resume)->assertRedirectToRoute('login', ['tenant' => 'owner']);
         $this->post('/owner/login', ['user_id' => $user->id])->assertRedirect($resume);
         $consent = $this->get($resume)->assertOk()->json();
-        $response = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $result);
+        $response = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $result);
         $this->assertSame(' exact + state ', $result['state']);
         $this->assertSame(['https://api.example/first' => [], 'https://api.example/second' => []], TenantAuthCode::sole()->resources);
         $this->post('/oauth/token', [
@@ -335,7 +335,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $parameters = ['client_id' => $client->id, 'response_type' => 'code', 'state' => ' original state '];
         $location = $this->call('POST', '/oauth/authorize', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: http_build_query($parameters))
             ->assertStatus(303)->assertHeader('Referrer-Policy', 'no-referrer')
-            ->assertHeader('Cache-Control', 'no-store, private')->headers->get('Location');
+            ->assertHeader('Cache-Control', 'no-store, private')->redirectTarget();
         $this->assertStringContainsString('/oauth/authorize?', $location);
         $this->get($location)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
             ->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['parameters' => $parameters, 'role' => 'oauth']);
@@ -344,9 +344,9 @@ class PassportOAuthFlowTest extends PassportTestCase
         $client->grantTenantAccess($tenant);
         $selected = $this->call('POST', '/choose-organization', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], content: http_build_query([
             ...$parameters, 'organization' => 'owner',
-        ]))->assertStatus(303)->headers->get('Location');
+        ]))->assertStatus(303)->redirectTarget();
         $this->assertStringContainsString('/owner/oauth/authorize?', $selected);
-        $resume = $this->get($selected)->assertRedirect()->headers->get('Location');
+        $resume = $this->get($selected)->redirectTarget();
         $this->assertStringContainsString('/owner/oauth/authorize/resume/', $resume);
     }
 
@@ -376,7 +376,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $tenant = $this->tenant('owner');
         $client->grantTenantAccess($tenant);
         $entry = $this->post('/choose-organization', ['organization' => 'owner', 'client_id' => $identifier, 'request_uri' => $pushed])
-            ->assertStatus(303)->headers->get('Location');
+            ->assertStatus(303)->redirectTarget();
         $this->assertSame(1, Passport::pushedAuthorizationRequest()->count());
         $this->get($entry)->assertOk()->assertSee('name="error" value="login_required"', false);
         $this->assertSame(0, Passport::pushedAuthorizationRequest()->count());
@@ -390,9 +390,10 @@ class PassportOAuthFlowTest extends PassportTestCase
         $response = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'response_type' => 'code',
             'request_uri' => 'https://app.example/request.jwt', 'state' => ' original state ',
-        ]))->assertRedirect();
-        $this->assertStringStartsWith('https://app.example/callback?', $response->headers->get('Location'));
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        ]));
+        $location = $response->redirectTarget();
+        $this->assertStringStartsWith('https://app.example/callback?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
         $this->assertSame('request_uri_not_supported', $parameters['error']);
         $this->assertSame(' original state ', $parameters['state']);
         $response->assertSessionMissing('passport.authorizations');
@@ -432,8 +433,8 @@ class PassportOAuthFlowTest extends PassportTestCase
             'response_type' => 'code',
         ]);
         $tenancy->forgetTenant();
-        $redirect = $this->get('/first' . $authorization)->assertRedirect();
-        parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $redirect = $this->get('/first' . $authorization);
+        parse_str(parse_url($redirect->redirectTarget(), PHP_URL_QUERY), $parameters);
         $code = TenantAuthCode::sole();
         $this->post('/second/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
@@ -443,10 +444,10 @@ class PassportOAuthFlowTest extends PassportTestCase
         $this->assertFalse($code->fresh()->revoked);
         $this->assertSame(1, TenantAuthCode::count());
         $consent = $this->get('/second' . $authorization)->assertOk()->json();
-        $denied = $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])
-            ->assertRedirect();
-        $this->assertStringStartsWith($client->redirect_uris[0] . '?', $denied->headers->get('Location'));
-        parse_str(parse_url($denied->headers->get('Location'), PHP_URL_QUERY), $error);
+        $denied = $this->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']]);
+        $location = $denied->redirectTarget();
+        $this->assertStringStartsWith($client->redirect_uris[0] . '?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $error);
         $this->assertSame('access_denied', $error['error']);
         $this->assertSame(1, TenantAuthCode::count());
         $tenancy->setTenant($second);
@@ -473,7 +474,7 @@ class PassportOAuthFlowTest extends PassportTestCase
         $entry = $this->get('/oauth/device?' . http_build_query([
             'user_code' => strtolower(implode('-', str_split($device['user_code'], 4))),
             'tenant' => 'other',
-        ]))->assertStatus(303)->headers->get('Location');
+        ]))->assertStatus(303)->redirectTarget();
         $this->assertStringContainsString('/owner/oauth/device/authorize?', $entry);
         $this->assertSame($code->getRawOriginal(), $code->fresh()->getRawOriginal());
         $this->actingAs($user, 'web');
@@ -583,8 +584,8 @@ class PassportOAuthFlowTest extends PassportTestCase
         $consent = $this->get('/owner/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'redirect_uri' => $client->redirect_uris[0], 'response_type' => 'code',
         ]))->assertOk()->json();
-        $redirect = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']])->assertRedirect();
-        parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $redirect = $this->post('/owner/oauth/authorize/consent', ['auth_token' => $consent['authToken']]);
+        parse_str(parse_url($redirect->redirectTarget(), PHP_URL_QUERY), $parameters);
         $tenancy->forgetTenant();
         $tokens = $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $client->id,
@@ -626,8 +627,8 @@ class PassportOAuthFlowTest extends PassportTestCase
         ]);
 
         // Non-member on second is rejected at captureAuthorization with no rows written.
-        $denied = $this->get('/second/oauth/authorize?' . $query)->assertRedirect();
-        parse_str(parse_url($denied->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $denied = $this->get('/second/oauth/authorize?' . $query);
+        parse_str(parse_url($denied->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('access_denied', $parameters['error']);
         $this->assertSame(0, TenantConsent::count());
         $this->assertSame(0, TenantAuthCode::count());
@@ -641,9 +642,8 @@ class PassportOAuthFlowTest extends PassportTestCase
 
         // Even when tenancy.access middleware is absent, the AuthorizationApproved listener still blocks issuance.
         $revoked = $this->withoutMiddleware(VerifyTenantAccess::class)
-            ->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']])
-            ->assertRedirect();
-        parse_str(parse_url($revoked->headers->get('Location'), PHP_URL_QUERY), $revokedParameters);
+            ->post('/first/oauth/authorize/consent', ['auth_token' => $consent['authToken']]);
+        parse_str(parse_url($revoked->redirectTarget(), PHP_URL_QUERY), $revokedParameters);
         $this->assertSame('access_denied', $revokedParameters['error']);
         $this->assertSame(0, TenantConsent::count());
         $this->assertSame(0, TenantAuthCode::count());
@@ -696,9 +696,8 @@ class PassportOAuthFlowTest extends PassportTestCase
             ->assertNotFound();
 
         // Account switch omits tenancy.access so non-members can sign out cleanly.
-        $switch = $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
-            ->assertRedirect();
-        $this->assertStringContainsString('/second/oauth/authorize/resume/', $switch->headers->get('Location'));
+        $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
+            ->assertRedirectContains('/second/oauth/authorize/resume/');
         $this->assertFalse(Auth::guard('web')->check());
     }
 

@@ -5,35 +5,24 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Bus\BatchRepository;
-use Hypervel\Contracts\Encryption\Encrypter;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\ModelNotFoundException;
-use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\Events\JobProcessed;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Jobs\JobName;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\EntryUpdate;
 use Hypervel\Telescope\ExceptionContext;
-use Hypervel\Telescope\ExtractProperties;
-use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingEntry;
-use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
-use RuntimeException;
 
 use function array_merge;
 use function get_class;
 use function in_array;
-use function is_array;
-use function is_null;
-use function preg_match;
-use function unserialize;
+use function is_string;
 
 class JobWatcher extends Watcher
 {
@@ -91,7 +80,7 @@ class JobWatcher extends Watcher
 
         Telescope::recordJob(
             $entry = IncomingEntry::make($content)
-                ->withFamilyHash($hasJobObject ? ($content['data']['batchId'] ?? null) : null)
+                ->withFamilyHash($this->batchId($payload))
                 ->tags($this->tags($payload))
         );
 
@@ -107,8 +96,8 @@ class JobWatcher extends Watcher
             return;
         }
 
-        $uuid = $event->job->payload()['telescope_uuid'] ?? null;
-
+        $payload = $event->job->payload();
+        $uuid = $payload['telescope_uuid'] ?? null;
         if (! $uuid) {
             return;
         }
@@ -128,7 +117,7 @@ class JobWatcher extends Watcher
             $update
         )->removeTags(['failed']));
 
-        $this->updateBatch($event->job->payload());
+        $this->updateBatch($payload);
     }
 
     /**
@@ -141,7 +130,8 @@ class JobWatcher extends Watcher
         }
 
         try {
-            $uuid = $event->job->payload()['telescope_uuid'] ?? null;
+            $payload = $event->job->payload();
+            $uuid = $payload['telescope_uuid'] ?? null;
         } catch (InvalidPayloadException) {
             return;
         }
@@ -170,36 +160,7 @@ class JobWatcher extends Watcher
             $update
         )->addTags(['failed']));
 
-        $this->updateBatch($event->job->payload());
-    }
-
-    /**
-     * Get the current facade context for the job entry.
-     *
-     * Returns both visible and hidden context since jobs receive both,
-     * and "hidden" only means hidden from log output, not from Telescope.
-     * Returns null when no context exists.
-     *
-     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
-     */
-    protected function facadeContext(): ?array
-    {
-        if (! ContextRepository::hasInstance()) {
-            return null;
-        }
-
-        $repository = ContextRepository::getInstance();
-        $data = $repository->all();
-        $hidden = $repository->allHidden();
-
-        if (! $data && ! $hidden) {
-            return null;
-        }
-
-        return [
-            'data' => $data,
-            'hidden' => $hidden,
-        ];
+        $this->updateBatch($payload);
     }
 
     /**
@@ -231,14 +192,10 @@ class JobWatcher extends Watcher
     {
         if (! JobName::hasJobObject($payload)) {
             // String handlers accept arbitrary JSON data; the entry's display contract requires an array.
-            return is_array($payload['data'])
-                ? $payload['data']
-                : Arr::wrap(JsonNormalizer::normalize($payload['data']));
+            return Arr::wrap($this->redactor->snapshot($payload['data']));
         }
 
-        return ExtractProperties::from(
-            $payload['data']['command']
-        );
+        return $this->redactor->properties($payload['data']['command']);
     }
 
     /**
@@ -253,80 +210,28 @@ class JobWatcher extends Watcher
             return [];
         }
 
-        return ExtractTags::fromJob(
-            $payload['data']['command']
-        );
+        return $this->extractTags->fromJob($payload['data']['command']);
     }
 
-    /**
-     * Update the batch.
-     *
-     * @param array<string, mixed> $payload
-     */
+    /** @param array<string, mixed> $payload */
+    private function batchId(array $payload): ?string
+    {
+        $id = JobName::hasJobObject($payload) ? ($payload['data']['batchId'] ?? null) : null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /** @param array<string, mixed> $payload */
     protected function updateBatch(array $payload): void
     {
-        if (! JobName::hasJobObject($payload)) {
+        $batchId = $this->batchId($payload);
+        if ($batchId === null) {
             return;
         }
 
-        $batchId = Telescope::withoutRecording(
-            fn () => $this->getBatchId($payload['data']),
-        );
-
-        if (! is_null($batchId)) {
-            $batch = app(BatchRepository::class)->find($batchId)?->loadMissingJobCounts();
-
-            if (is_null($batch)) {
-                return;
-            }
-
-            Telescope::recordUpdate(EntryUpdate::make(
-                $batchId,
-                EntryType::BATCH,
-                $batch->toArray()
-            ));
+        $batch = app(BatchRepository::class)->find($batchId)?->loadMissingJobCounts();
+        if ($batch !== null) {
+            Telescope::recordUpdate(EntryUpdate::make($batchId, EntryType::BATCH, $batch->toArray()));
         }
-    }
-
-    /**
-     * Get the command from the given payload.
-     *
-     * @param array{command: string, ...} $data
-     * @throws RuntimeException
-     */
-    protected function getCommand(array $data): mixed
-    {
-        if (Str::startsWith($data['command'], 'O:')) {
-            return unserialize($data['command']);
-        }
-
-        if (app()->has(Encrypter::class)) {
-            return unserialize(app(Encrypter::class)->decrypt($data['command']));
-        }
-
-        throw new RuntimeException('Unable to extract job payload.');
-    }
-
-    /**
-     * Get the batch ID from the given payload.
-     *
-     * @param array{command: string, ...} $data
-     * @throws RuntimeException
-     */
-    protected function getBatchId(array $data): ?string
-    {
-        try {
-            $command = $this->getCommand($data);
-
-            $properties = ExtractProperties::from($command);
-
-            return $properties['batchId'] ?? null;
-        } catch (ModelNotFoundException $e) {
-            if (preg_match('/"batchId";s:\d+:"([^"]+)"/', $data['command'], $matches)) {
-                return $matches[1];
-            }
-        }
-
-        return null;
     }
 }

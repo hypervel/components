@@ -7,10 +7,6 @@ namespace Hypervel\Reverb\Loggers;
 use Hypervel\Reverb\Contracts\Logger;
 use Hypervel\Support\Facades\Log;
 
-use function is_string;
-use function json_decode;
-use function json_encode;
-
 class StandardLogger implements Logger
 {
     /**
@@ -40,19 +36,7 @@ class StandardLogger implements Logger
      */
     public function message(string $message): void
     {
-        $message = json_decode($message, true);
-
-        if (isset($message['data']) && is_string($message['data'])) {
-            $message['data'] = json_decode($message['data'], true);
-        }
-
-        if (isset($message['data']['channel_data']) && is_string($message['data']['channel_data'])) {
-            $message['data']['channel_data'] = json_decode($message['data']['channel_data'], true);
-        }
-
-        $message = json_encode($message, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
-
-        Log::info($message);
+        Log::info('Reverb message', MessagePayload::decode($message));
     }
 
     /**

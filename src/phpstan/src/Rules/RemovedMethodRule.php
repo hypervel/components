@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
@@ -14,18 +15,31 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
+use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Horizon\Supervisor;
+use Hypervel\Http\Client\Factory as HttpFactory;
+use Hypervel\Http\Client\PendingRequest;
+use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\Client\Response;
+use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
+use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Session as SessionFacade;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
+use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\TestResponse;
+use Hypervel\Testing\TestView;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -51,6 +65,14 @@ class RemovedMethodRule implements Rule
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
+    private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
+
+    private const string HTTP_ERROR = 'Inspect the response on the request exception. HTTP error messages omit response bodies.';
+
+    private const string SENSITIVE_FIELDS = 'Configure app.sensitive_fields in config/app.php.';
+
+    private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
+
     private const array FUNCTIONS = [
         'cache' => 'Inject the cache repository or use store() on the cache factory.',
         'hypervel\testbench\artisan' => self::ARTISAN,
@@ -62,6 +84,17 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], self::SENSITIVE_FIELDS],
+        'truncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncateat' => [[RequestException::class], self::HTTP_ERROR],
+        'donttruncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncaterequestexceptionsat' => [[Exceptions::class], self::HTTP_ERROR],
+        'donttruncaterequestexceptions' => [[Exceptions::class], self::HTTP_ERROR],
+        'truncateexceptionsat' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
+        'donttruncateexceptions' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
         'clear' => [self::CACHE, 'Use flush().'],
         'delete' => [self::CACHE, 'Use forget().'],
@@ -94,7 +127,19 @@ class RemovedMethodRule implements Rule
         'serialized' => [[EncryptCookies::class, PreventRequestForgery::class, TokenGuard::class], 'Cookies always contain strings.'],
         'withcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
         'withoutcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
-        'withcredentials' => [[TestCase::class, MakesHttpRequests::class], 'Remove this call. JSON requests send configured cookies.'],
+        'withcredentials' => [self::HTTP_TESTS, 'Remove this call. JSON requests send configured cookies.'],
+        'disablecookieencryption' => [self::HTTP_TESTS, 'Set plain values with withUnencryptedCookie() or withUnencryptedCookies().'],
+        'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
+        'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
+        'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
+        'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
+        'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
+        'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],
+        'whereall' => [[AssertableJson::class], 'Call where() for each property.'],
+        'wherealltype' => [[AssertableJson::class], 'Call whereType() for each property.'],
+        'asserthasto' => [[Mailable::class], 'Use assertTo() for one recipient.'],
+        'collect' => [[TestResponse::class], 'Read the value with json().'],
+        'decoderesponsejson' => [[TestResponse::class], 'Use json() or the JSON assertions on the response.'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],

@@ -8,10 +8,9 @@ use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\Factory;
 use Hypervel\Reverb\Console\Components\Message;
 use Hypervel\Reverb\Contracts\Logger;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 
-use function is_string;
-use function json_decode;
 use function json_encode;
 
 class CliLogger implements Logger
@@ -24,7 +23,7 @@ class CliLogger implements Logger
     /**
      * Create a new CLI logger instance.
      */
-    public function __construct(protected OutputStyle $output)
+    public function __construct(protected OutputStyle $output, private readonly Redactor $redactor)
     {
         $this->components = new Factory($output);
     }
@@ -50,17 +49,8 @@ class CliLogger implements Logger
      */
     public function message(string $message): void
     {
-        $message = json_decode($message, true);
-
-        if (isset($message['data']) && is_string($message['data'])) {
-            $message['data'] = json_decode($message['data'], true);
-        }
-
-        if (isset($message['data']['channel_data']) && is_string($message['data']['channel_data'])) {
-            $message['data']['channel_data'] = json_decode($message['data']['channel_data'], true);
-        }
-
-        $message = json_encode($message, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+        $frame = $this->redactor->fields(MessagePayload::decode($message));
+        $message = json_encode($frame, JSON_PRETTY_PRINT) ?: Redactor::OMITTED;
 
         (new Message($this->output))->render(
             Str::limit($message, 200)

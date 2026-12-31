@@ -1044,7 +1044,6 @@ class Connection extends BaseConnection implements LeasableConnection
                 'database' => $transport?->getEndpoint()->database ?? $this->database,
             ],
             $this->readWriteType ?? $role,
-            $this->getConfig('mask_bindings_in_exception_messages'),
         );
     }
 

@@ -16,6 +16,7 @@ use Hypervel\Mcp\Server\Prompts\Argument;
 use Hypervel\Mcp\Server\Resource;
 use Hypervel\Mcp\Support\UriTemplate;
 use Hypervel\Tests\Mcp\TestCase;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\ExpectationFailedException;
 
@@ -335,16 +336,25 @@ class CompletionTest extends TestCase
         ];
     }
 
+    public function testHasCompletionsRequiresAnExpectedValue(): void
+    {
+        $response = TestCompletionServer::completion(LanguageCompletionPrompt::class, 'language', 'py');
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertHasCompletions([]);
+    }
+
     public function testFiltersByPrefixAndReturnsAllWhenEmpty(): void
     {
         TestCompletionServer::completion(LanguageCompletionPrompt::class, 'language', 'py')
-            ->assertHasCompletions(['python'])
+            ->assertHasCompletions([1 => 'python'])
             ->assertCompletionCount(1);
 
         TestCompletionServer::completion(LanguageCompletionPrompt::class, 'language', '')
             ->assertCompletionCount(6);
 
         TestCompletionServer::completion(LanguageCompletionPrompt::class, 'language', 'xyz')
+            ->assertCompletionValues([])
             ->assertCompletionCount(0);
     }
 

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Exceptions\Renderer;
 
 use Closure;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Bootstrap\HandleExceptions;
 use Hypervel\Http\Request;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
-use Hypervel\Support\Number;
-use Hypervel\Support\Str;
+use Hypervel\Support\Redactor;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 
 use function array_filter;
@@ -21,11 +19,9 @@ use function array_reverse;
 use function array_shift;
 use function array_values;
 use function count;
-use function gettype;
 use function implode;
 use function json_encode;
 use function realpath;
-use function str_replace;
 
 class Exception
 {
@@ -40,6 +36,7 @@ class Exception
         protected Request $request,
         protected Listener $listener,
         protected string $basePath,
+        protected Redactor $redactor,
     ) {
     }
 
@@ -91,7 +88,7 @@ class Exception
     public function previousExceptions(): Collection
     {
         return once(fn () => (new Collection($this->exception->getAllPrevious()))->map(
-            fn ($previous) => new static($previous, $this->request, $this->listener, $this->basePath),
+            fn ($previous) => new static($previous, $this->request, $this->listener, $this->basePath, $this->redactor),
         ));
     }
 
@@ -183,6 +180,11 @@ class Exception
         return $this->request;
     }
 
+    public function requestUrl(): string
+    {
+        return $this->redactor->url($this->request->getSchemeAndHttpHost() . $this->request->getRequestUri());
+    }
+
     /**
      * Get the request's headers.
      *
@@ -190,9 +192,7 @@ class Exception
      */
     public function requestHeaders(): array
     {
-        return array_map(function (array $header) {
-            return implode(', ', $header);
-        }, $this->request()->headers->all());
+        return $this->redactor->headers($this->request->headers->all());
     }
 
     /**
@@ -200,13 +200,7 @@ class Exception
      */
     public function requestBody(): ?string
     {
-        if (empty($payload = $this->request()->all())) {
-            return null;
-        }
-
-        $json = (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-
-        return str_replace('\\', '', $json);
+        return $this->formatFields($this->request->all(), httpInput: true);
     }
 
     /**
@@ -232,16 +226,20 @@ class Exception
      */
     public function applicationRouteParametersContext(): ?string
     {
-        $parameters = $this->request()->route()?->parameters();
+        return $this->formatFields($this->request->route()?->parameters() ?? []);
+    }
 
-        if (! $parameters) {
+    /** @param array<array-key, mixed> $fields */
+    private function formatFields(array $fields, bool $httpInput = false): ?string
+    {
+        if ($fields === []) {
             return null;
         }
 
-        return json_encode(array_map(
-            fn ($value) => $value instanceof Model ? $value->withoutRelations() : $value,
-            $parameters
-        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) ?: null;
+        return json_encode(
+            $this->redactor->fields($fields, $httpInput),
+            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE,
+        ) ?: null;
     }
 
     /**
@@ -251,20 +249,6 @@ class Exception
      */
     public function applicationQueries(): array
     {
-        return array_map(function (array $query): array {
-            $bindings = array_map(static fn (mixed $binding): string => match (gettype($binding)) {
-                'integer' => (string) $binding,
-                'double' => Number::toString($binding),
-                'NULL' => 'NULL',
-                default => "'{$binding}'",
-            }, $query['bindings']);
-
-            // Fill original placeholders so question marks inside values are not replaced again.
-            return [
-                'connectionName' => $query['connectionName'],
-                'time' => $query['time'],
-                'sql' => Str::replaceArray('?', $bindings, $query['sql']),
-            ];
-        }, $this->listener->queries());
+        return $this->listener->queries();
     }
 }

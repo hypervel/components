@@ -1250,16 +1250,16 @@ class Stringable implements JsonSerializable, ArrayAccess, BaseStringable, Trans
     /**
      * Get the underlying string value as a Carbon instance.
      *
-     * @return null|BaseCarbonImmutable
+     * @return BaseCarbonImmutable
      * @throws InvalidFormatException
      */
-    public function toDate(?string $format = null, ?string $tz = null): ?CarbonInterface
+    public function toDate(?string $format = null, ?string $tz = null): CarbonInterface
     {
         if (is_null($format)) {
             return Date::parse($this->value, $tz);
         }
 
-        return Date::createFromFormat($format, $this->value, $tz);
+        return DateFactory::parseFormattedInput($format, $this->value, $tz);
     }
 
     /**

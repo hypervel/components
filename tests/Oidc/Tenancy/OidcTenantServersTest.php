@@ -142,8 +142,8 @@ class OidcTenantServersTest extends OidcTestCase
             $pending = $this->get($issuer . '/oauth/authorize?' . http_build_query([
                 'client_id' => $client->id, 'redirect_uri' => 'https://rp.example/callback', 'response_type' => 'code', 'scope' => 'openid email',
             ]))->assertOk()->json('authToken');
-            $approval = $this->post($issuer . '/oauth/authorize/consent', ['auth_token' => $pending])->assertRedirect();
-            parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            $approval = $this->post($issuer . '/oauth/authorize/consent', ['auth_token' => $pending]);
+            parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $parameters);
             $tokens = $this->post($issuer . '/oauth/token', [
                 'grant_type' => 'authorization_code', 'client_id' => $client->id, 'client_secret' => $client->plainSecret,
                 'redirect_uri' => 'https://rp.example/callback', 'code' => $parameters['code'],

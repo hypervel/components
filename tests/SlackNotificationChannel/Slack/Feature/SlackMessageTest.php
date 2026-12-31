@@ -17,6 +17,7 @@ use Hypervel\Tests\SlackNotificationChannel\Slack\Fixtures\SlackChannelTestNotif
 use Hypervel\Tests\SlackNotificationChannel\Slack\TestCase;
 use JsonException;
 use LogicException;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\ExpectationFailedException;
 use RuntimeException;
 
@@ -610,6 +611,13 @@ class SlackMessageTest extends TestCase
         $this->expectException(ExpectationFailedException::class);
 
         (new SlackMessage)->headerBlock('Header')->assertSeeInBlocks('Other');
+    }
+
+    public function testBlockChecksRejectEmptySubstrings(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        (new SlackMessage)->headerBlock('Header')->assertSeeInBlocks('');
     }
 
     public function testItFailsWhenTheTextIsInTheBlocks(): void

@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Mail;
 use Hypervel\Mail\Mailable;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class MailMailableAssertionsTest extends TestCase
 {
@@ -83,6 +84,20 @@ class MailMailableAssertionsTest extends TestCase
         $this->expectException(AssertionFailedError::class);
 
         $mailable->assertDontSeeInHtml('<li>First Item</li>', false);
+    }
+
+    #[TestWith(['assertSeeInHtml'])]
+    #[TestWith(['assertSeeInText'])]
+    public function testMailChecksRejectEmptySubstrings(string $method): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        (new MailableAssertionsStub)->{$method}('');
+    }
+
+    public function testTextMailChecksMatchLiteralEntities(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        (new MailableAssertionsStub)->assertSeeInOrderInText(['Third Item', 'Fourth &amp; Fifth Item']);
     }
 
     public function testMailableAssertSeeInOrderTextPassesWhenPresentInOrder(): void
@@ -205,18 +220,13 @@ class MailMailableAssertionsTest extends TestCase
 
     public function testMailableAssertSeeInOrderInHtmlWithApostrophePassesWhenPresentInOrder(): void
     {
-        $mailable = new MailableAssertionsStub;
+        (new MailableAssertionsBladeEscapedStub)->assertSeeInOrderInHtml(["It's", 'a wonderful day']);
 
-        $mailable->assertSeeInOrderInHtml([
-            'First Item',
-            'Sixth Item',
-            'It\'s a wonderful day',
-        ]);
-
-        $mailable->assertSeeInOrderInHtml([
+        (new MailableAssertionsStub)->assertSeeInOrderInHtml([
             '<li>First Item</li>',
+            '<li>Sixth Item</li>',
             '<li>It\'s a wonderful day</li>',
-        ], false);
+        ], escape: false);
     }
 
     public function testMailableAssertSeeInOrderInHtmlWithApostropheFailsWhenAbsentInOrder(): void
@@ -230,7 +240,7 @@ class MailMailableAssertionsTest extends TestCase
             'It\'s a wonderful day',
             'First Item',
             'Sixth Item',
-        ]);
+        ], escape: false);
     }
 
     public function testMailableOrderedTextAssertionsDoNotSkipStringZero(): void

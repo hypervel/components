@@ -16,7 +16,6 @@ use Throwable;
  * @method static array<array-key, mixed> buildContextForException(Throwable $e)
  * @method static \Hypervel\Foundation\Exceptions\Handler buildContextUsing((\Closure(Throwable, array<array-key, mixed>): array<array-key, mixed>) $contextCallback)
  * @method static array<array-key, mixed> contextForException(Throwable $e)
- * @method static \Hypervel\Foundation\Exceptions\Handler dontFlash(array<int, string>|string $attributes)
  * @method static \Hypervel\Foundation\Exceptions\Handler dontReport(array<int, string>|string $exceptions)
  * @method static \Hypervel\Foundation\Exceptions\Handler dontReportDuplicates()
  * @method static \Hypervel\Foundation\Exceptions\Handler dontReportWhen((callable(Throwable): bool) $dontReportWhen)

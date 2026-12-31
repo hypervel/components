@@ -73,6 +73,10 @@ trait FakesInputOutput
      */
     public static function assertOutputContains(string $string): void
     {
+        if ($string === '') {
+            Assert::fail('Provide a nonempty output substring.');
+        }
+
         Assert::assertStringContainsString($string, static::content());
     }
 
@@ -89,6 +93,10 @@ trait FakesInputOutput
      */
     public static function assertStrippedOutputContains(string $string): void
     {
+        if ($string === '') {
+            Assert::fail('Provide a nonempty output substring.');
+        }
+
         Assert::assertStringContainsString($string, static::strippedContent());
     }
 

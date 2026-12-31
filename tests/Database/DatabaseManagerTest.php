@@ -568,7 +568,7 @@ class DatabaseManagerTest extends TestCase
         $connection = $manager->connection('read-extension::read');
 
         $this->assertSame([$expected], $receivedConfigurations);
-        $this->assertSame($expected + ['mask_bindings_in_exception_messages' => false], $connection->getConfig());
+        $this->assertSame($expected, $connection->getConfig());
         $connection->expects('replaceDriverResources')->with(Argument::type(Connection::class));
 
         $this->assertSame($connection, $manager->reconnect('read-extension::read'));

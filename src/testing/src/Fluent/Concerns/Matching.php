@@ -6,18 +6,24 @@ namespace Hypervel\Testing\Fluent\Concerns;
 
 use Closure;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Testing\Fluent\JsonType;
 use PHPUnit\Framework\Assert as PHPUnit;
+use UnitEnum;
 
-use function array_values;
-use function explode;
-use function gettype;
+use function array_any;
+use function array_column;
+use function array_is_list;
+use function get_debug_type;
 use function Hypervel\Support\enum_value;
 use function implode;
+use function in_array;
 use function is_array;
+use function is_scalar;
 use function ksort;
 use function sprintf;
-use function strtolower;
+use function var_export;
 
 trait Matching
 {
@@ -91,7 +97,7 @@ trait Matching
                 'Property [%s] contains a value that should be missing: [%s, %s]',
                 $this->dotPath($key),
                 $key,
-                $expected
+                is_scalar($expected) ? $expected : get_debug_type($expected)
             )
         );
 
@@ -143,99 +149,69 @@ trait Matching
     }
 
     /**
-     * Assert that all properties match their expected values.
-     *
-     * @param array<string, mixed> $bindings
      * @return $this
      */
-    public function whereAll(array $bindings): static
-    {
-        foreach ($bindings as $key => $value) {
-            $this->where($key, $value);
-        }
-
-        return $this;
-    }
-
-    /**
-     * Assert that the property is of the expected type.
-     *
-     * @param array<int, string>|string $expected
-     * @return $this
-     */
-    public function whereType(string $key, array|string $expected): static
+    public function whereType(string $key, JsonType $expected, JsonType ...$alternatives): static
     {
         $this->has($key);
 
-        $actual = $this->prop($key);
-
-        if (! is_array($expected)) {
-            $expected = explode('|', $expected);
-        }
+        $actual = get_debug_type($this->prop($key));
+        $types = array_column([$expected, ...$alternatives], 'value');
 
         PHPUnit::assertContains(
-            strtolower(gettype($actual)),
-            $expected,
-            sprintf('Property [%s] is not of expected type [%s].', $this->dotPath($key), implode('|', $expected))
+            $actual,
+            $types,
+            sprintf('Property [%s] has type [%s], expected [%s].', $this->dotPath($key), $actual, implode('|', $types))
         );
 
         return $this;
     }
 
     /**
-     * Assert that all properties are of their expected types.
-     *
-     * @param array<string, array<int, string>|string> $bindings
+     * @param null|array<array-key, mixed>|bool|Closure|float|int|string|UnitEnum $expected
      * @return $this
      */
-    public function whereAllType(array $bindings): static
+    public function whereContains(string $key, array|bool|Closure|float|int|string|UnitEnum|null $expected): static
     {
-        foreach ($bindings as $key => $value) {
-            $this->whereType($key, $value);
+        $props = $this->prop();
+        $path = $this->dotPath($key);
+        $expected = enum_value($expected);
+        $predicate = $expected instanceof Closure ? $expected : null;
+
+        if (is_array($expected)) {
+            $this->ensureSorted($expected);
+            $predicate = function (mixed $candidate) use ($expected): bool {
+                $this->ensureSorted($candidate);
+
+                return $candidate === $expected;
+            };
         }
 
-        return $this;
-    }
-
-    /**
-     * Assert that the property contains the expected values.
-     *
-     * @return $this
-     */
-    public function whereContains(string $key, mixed $expected): static
-    {
-        $actual = new Collection(
-            $this->prop($key) ?? $this->prop()
-        );
-
-        $missing = (new Collection($expected))
-            ->map(fn ($search) => enum_value($search))
-            ->reject(function ($search) use ($key, $actual) {
-                if ($actual->containsStrict($key, $search)) {
-                    return true;
+        if (array_is_list($props) && ! Arr::has($props, $key)) {
+            $matched = false;
+            foreach ($props as $index => $record) {
+                if (! is_array($record) || ! Arr::has($record, $key)) {
+                    continue;
                 }
 
-                return $actual->containsStrict($search);
-            });
-
-        if ($missing->contains(fn ($search) => $search instanceof Closure)) {
-            PHPUnit::assertEmpty(
-                $missing->toArray(),
-                sprintf(
-                    'Property [%s] does not contain a value that passes the truth test within the given closure.',
-                    $key,
-                )
-            );
+                $this->interactsWith($index);
+                if (! $matched) {
+                    $value = Arr::get($record, $key);
+                    $matched = $predicate !== null ? (bool) $predicate($value, $index) : $expected === $value;
+                }
+            }
         } else {
-            PHPUnit::assertEmpty(
-                $missing->toArray(),
-                sprintf(
-                    'Property [%s] does not contain [%s].',
-                    $key,
-                    implode(', ', array_values($missing->toArray()))
-                )
-            );
+            $this->has($key);
+            $actual = $this->prop($key);
+            PHPUnit::assertIsArray($actual, "Property [{$path}] must be an array. Use where() for scalar values.");
+            $matched = $predicate !== null ? array_any($actual, $predicate) : in_array($expected, $actual, true);
         }
+
+        PHPUnit::assertTrue($matched, match (true) {
+            $expected instanceof Closure => "Property [{$path}] does not contain a value matching the predicate.",
+            is_array($expected) => "Property [{$path}] does not contain the expected array as a single element.",
+            default => sprintf('Property [%s] does not contain [%s].', $path, var_export($expected, true)),
+        });
 
         return $this;
     }
@@ -249,11 +225,13 @@ trait Matching
             return;
         }
 
-        foreach ($value as &$arg) {
-            $this->ensureSorted($arg);
+        foreach ($value as &$item) {
+            $this->ensureSorted($item);
         }
 
-        ksort($value);
+        if (! array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
     }
 
     /**
@@ -261,12 +239,14 @@ trait Matching
      */
     abstract protected function dotPath(string $key = ''): string;
 
+    abstract protected function interactsWith(string|int $key): void;
+
     /**
      * Ensure that the given prop exists.
      *
      * @return $this
      */
-    abstract public function has(string|int $key, int|Closure|null $value = null, ?Closure $scope = null): static;
+    abstract public function has(string $key, int|Closure|null $length = null): static;
 
     /**
      * Retrieve a prop within the current scope using "dot" notation.

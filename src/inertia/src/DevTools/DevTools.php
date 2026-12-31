@@ -26,38 +26,6 @@ class DevTools
     public const array DEFAULT_EXCEPT = ['telescope*', 'horizon*', '_inertia/devtools*'];
 
     /**
-     * The prop and body keys redacted when the configuration omits them.
-     *
-     * @var array<int, string>
-     */
-    public const array DEFAULT_REDACT_KEYS = [
-        'password',
-        'password_confirmation',
-        'current_password',
-        'token',
-        '_token',
-        'access_token',
-        'refresh_token',
-        'secret',
-        'client_secret',
-        'api_key',
-    ];
-
-    /**
-     * The headers redacted when the configuration omits them.
-     *
-     * @var array<int, string>
-     */
-    public const array DEFAULT_REDACT_HEADERS = [
-        'cookie',
-        'set-cookie',
-        'authorization',
-        'proxy-authorization',
-        'x-xsrf-token',
-        'x-csrf-token',
-    ];
-
-    /**
      * Determine if DevTools recording is enabled.
      */
     public static function enabled(): bool

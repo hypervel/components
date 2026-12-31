@@ -1361,7 +1361,7 @@ Mail::to($request->user())->send(new OrderShipped($order));
 <a name="testing-mailable-content"></a>
 ### Testing Mailable Content
 
-Hypervel provides a variety of methods for inspecting your mailable's structure. In addition, Hypervel provides several convenient methods for testing that your mailable contains the content that you expect:
+Check one recipient per call on a mailable. Pass an email address with an optional name, or one recipient object. To check several addresses on the same message, call `assertTo()` for each address.
 
 ```php
 use App\Mail\InvoicePaid;
@@ -1399,6 +1399,8 @@ public function test_mailable_content(): void
 }
 ```
 
+Pass nonempty substrings to mail content assertions. HTML checks escape the expected text by default. Use `escape: false` for raw markup. Ordered checks compare the same bytes as single checks. Plain-text checks take HTML entities literally.
+
 As you might expect, the "HTML" assertions assert that the HTML version of your mailable contains a given string, while the "text" assertions assert that the plain-text version of your mailable contains a given string.
 
 Use `$mailable->assertHasNoAttachments()` when a message should not contain any attachments.
@@ -1432,15 +1434,6 @@ class ExampleTest extends TestCase
 
         // Assert that a mailable was sent...
         Mail::assertSent(OrderShipped::class);
-
-        // Assert a mailable was sent twice...
-        Mail::assertSent(OrderShipped::class, 2);
-
-        // Assert a mailable was sent to an email address...
-        Mail::assertSent(OrderShipped::class, 'example@hypervel.org');
-
-        // Assert a mailable was sent to multiple email addresses...
-        Mail::assertSent(OrderShipped::class, ['example@hypervel.org', '...']);
 
         // Assert a mailable was not sent...
         Mail::assertNotSent(AnotherMailable::class);
@@ -1477,13 +1470,17 @@ You can also assert the total number of mailables that have been sent or queued 
 Mail::assertOutgoingCount(3);
 ```
 
-You may pass a closure to the `assertSent`, `assertNotSent`, `assertQueued`, or `assertNotQueued` methods in order to assert that a mailable was sent that passes a given "truth test". If at least one mailable was sent that passes the given truth test then the assertion will be successful:
+For `assertSent()` and `assertQueued()`, pass a predicate after the mailable class. Join recipient checks with `&&` to require both addresses on the same message. Use separate assertions if different messages can satisfy each check.
 
 ```php
-Mail::assertSent(function (OrderShipped $mail) use ($order) {
-    return $mail->order->id === $order->id;
-});
+Mail::assertSent(OrderShipped::class, fn (OrderShipped $mail): bool =>
+    $mail->order->id === $order->id
+    && $mail->hasTo('alice@example.org')
+    && $mail->hasTo('bob@example.org')
+);
 ```
+
+For `assertNotSent()`, `assertNotQueued()` and `assertNotOutgoing()`, the predicate describes a message that must never match. Use `||` to reject a message addressed to either recipient.
 
 When calling the `Mail` facade's assertion methods, the mailable instance accepted by the provided closure exposes helpful methods for examining the mailable:
 
@@ -1531,7 +1528,7 @@ You may have noticed that there are two methods for asserting that mail was not 
 ```php
 Mail::assertNothingOutgoing();
 
-Mail::assertNotOutgoing(function (OrderShipped $mail) use ($order) {
+Mail::assertNotOutgoing(OrderShipped::class, function (OrderShipped $mail) use ($order): bool {
     return $mail->order->id === $order->id;
 });
 ```

@@ -13,7 +13,7 @@ use Hypervel\Support\Traits\Tappable;
 use Hypervel\Testing\AssertableJsonString;
 use PHPUnit\Framework\Assert as PHPUnit;
 
-use function array_keys;
+use function array_key_first;
 use function implode;
 use function is_null;
 use function rtrim;
@@ -58,6 +58,8 @@ class AssertableJson implements Arrayable
 
     /**
      * Retrieve a prop within the current scope using "dot" notation.
+     *
+     * @return ($key is null ? array<array-key, mixed> : mixed)
      */
     protected function prop(?string $key = null): mixed
     {
@@ -101,7 +103,7 @@ class AssertableJson implements Arrayable
             : sprintf('Cannot scope directly onto the first element of property [%s] because it is empty.', $path)
         );
 
-        $key = array_keys($props)[0];
+        $key = array_key_first($props);
 
         $this->interactsWith($key);
 
@@ -126,7 +128,7 @@ class AssertableJson implements Arrayable
             : sprintf('Cannot scope directly onto each element of property [%s] because it is empty.', $path)
         );
 
-        foreach (array_keys($props) as $key) {
+        foreach ($props as $key => $value) {
             $this->interactsWith($key);
 
             $this->scope($key, $callback);
@@ -150,7 +152,10 @@ class AssertableJson implements Arrayable
      */
     public static function fromAssertableJsonString(AssertableJsonString $json): static
     {
-        return static::fromArray($json->json());
+        $props = $json->json();
+        PHPUnit::assertIsArray($props, 'Fluent JSON assertions require an object or array.');
+
+        return static::fromArray($props);
     }
 
     /**

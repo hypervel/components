@@ -1011,7 +1011,7 @@ class Router implements BindingRegistrar, RegistrarContract
                 || is_array($response)) {
                 $response = new JsonResponse($response);
             } else {
-                $response = new Response((string) $response, 200, ['Content-Type' => 'text/html']);
+                $response = new Response($response, 200, ['Content-Type' => 'text/html']);
             }
         }
 

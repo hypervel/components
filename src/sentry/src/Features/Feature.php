@@ -98,20 +98,6 @@ abstract class Feature
     }
 
     /**
-     * Determine if default PII should be sent.
-     */
-    protected function shouldSendDefaultPii(): bool
-    {
-        $client = SentrySdk::getCurrentHub()->getClient();
-
-        if ($client === null) {
-            return false;
-        }
-
-        return $client->getOptions()->shouldSendDefaultPii();
-    }
-
-    /**
      * Determine whether AI inputs may be collected.
      */
     protected function shouldCollectGenAiInputs(): bool
@@ -136,12 +122,7 @@ abstract class Feature
     {
         $dataCollection = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub())->getDataCollection();
 
-        // The legacy options collect both inputs and outputs based on send_default_pii.
-        if ($dataCollection === null) {
-            return $this->shouldSendDefaultPii();
-        }
-
-        return $dataCollection->getGenAi()[$type];
+        return $dataCollection?->getGenAi()[$type] ?? false;
     }
 
     /**

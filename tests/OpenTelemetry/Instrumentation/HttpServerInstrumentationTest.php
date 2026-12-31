@@ -21,6 +21,7 @@ use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\RequestTelemetryState;
 use Hypervel\OpenTelemetry\Support\UserContextResolver;
 use Hypervel\Routing\Route;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\OpenTelemetry\Fixtures\CountsMetricDataPoints;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -497,6 +498,7 @@ class HttpServerInstrumentationTest extends TestCase
             $this->clock,
             $logContextScopes,
             $this->userContexts,
+            new Redactor,
         );
     }
 
@@ -515,8 +517,6 @@ class HttpServerInstrumentationTest extends TestCase
             'except_methods' => [],
             'user_context' => false,
             'url_query' => false,
-            'sensitive_query_parameters' => [],
-            'sensitive_headers' => [],
             'request_headers' => [],
             'response_headers' => [],
             'metrics' => [

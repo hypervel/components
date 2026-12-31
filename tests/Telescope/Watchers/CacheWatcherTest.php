@@ -49,6 +49,15 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame('laravel', $entry->content['value']);
     }
 
+    public function testCacheValueFieldsAreMaskedWithoutChangingTheCachedObject(): void
+    {
+        $repository = $this->app->make(Repository::class);
+        $repository->put('oauth', (object) ['access_token' => 'private'], 60);
+        $this->assertSame('private', $repository->get('oauth')->access_token);
+
+        $this->assertSame(['REDACTED', 'REDACTED'], $this->loadTelescopeEntries()->pluck('content.value.access_token')->all());
+    }
+
     public function testCacheWatcherRegistersHitEntries(): void
     {
         $repository = $this->app->make(Repository::class);
@@ -93,7 +102,7 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CACHE, $entry->type);
         $this->assertSame('set', $entry->content['type']);
         $this->assertSame('my-hidden-value-key', $entry->content['key']);
-        $this->assertSame('********', $entry->content['value']);
+        $this->assertSame('REDACTED', $entry->content['value']);
     }
 
     public function testCacheWatcherHidesHiddenValuesWhenRetrieved(): void
@@ -111,7 +120,7 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CACHE, $entry->type);
         $this->assertSame('hit', $entry->content['type']);
         $this->assertSame('my-hidden-value-key', $entry->content['key']);
-        $this->assertSame('********', $entry->content['value']);
+        $this->assertSame('REDACTED', $entry->content['value']);
     }
 
     public function testCacheWatcherSkipsRecordingIgnoredCacheKeys(): void

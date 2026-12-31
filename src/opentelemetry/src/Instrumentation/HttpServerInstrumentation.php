@@ -20,6 +20,7 @@ use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\RequestTelemetryState;
 use Hypervel\OpenTelemetry\Support\UserContextResolver;
 use Hypervel\Routing\Route;
+use Hypervel\Support\Redactor;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
 use OpenTelemetry\API\Metrics\MeterProviderInterface;
@@ -104,6 +105,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         protected ClockInterface $clock,
         protected LogContextScopeFactory $logContextScopes,
         protected UserContextResolver $userContexts,
+        private readonly Redactor $redactor,
     ) {
     }
 
@@ -138,10 +140,6 @@ class HttpServerInstrumentation extends AbstractInstrumentation
 
         /** @var list<string> $knownMethods */
         $knownMethods = $this->options->get('known_methods');
-        /** @var list<string> $sensitiveQueryParameters */
-        $sensitiveQueryParameters = $this->options->get('sensitive_query_parameters');
-        /** @var list<string> $sensitiveHeaders */
-        $sensitiveHeaders = $this->options->get('sensitive_headers');
         /** @var list<string> $requestHeaders */
         $requestHeaders = $this->options->get('request_headers');
         /** @var list<string> $responseHeaders */
@@ -150,8 +148,7 @@ class HttpServerInstrumentation extends AbstractInstrumentation
         $this->knownMethods = array_fill_keys($knownMethods, true);
         $this->httpAttributes = new HttpTelemetryAttributes(
             $this->options->enabled('url_query'),
-            $sensitiveQueryParameters,
-            $sensitiveHeaders,
+            $this->redactor,
             $requestHeaders,
             $responseHeaders,
         );

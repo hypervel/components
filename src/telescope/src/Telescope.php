@@ -15,12 +15,12 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Log\Events\MessageLogged;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Js;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Contracts\TerminableRepository;
@@ -29,10 +29,7 @@ use RuntimeException;
 use Throwable;
 
 use function array_all;
-use function array_map;
 use function array_merge;
-use function array_unique;
-use function array_values;
 use function call_user_func;
 use function in_array;
 
@@ -43,48 +40,9 @@ class Telescope
     use ListensForStorageOpportunities;
     use RegistersWatchers;
 
-    protected const array DEFAULT_HIDDEN_REQUEST_HEADERS = [
-        'authorization',
-        'php-auth-pw',
-        'api-key',
-        'x-api-key',
-        'x-goog-api-key',
-        'xi-api-key',
-        'x-algolia-api-key',
-        'x-typesense-api-key',
-        'x-amz-security-token',
-        'x-amz-sso_bearer_token',
-    ];
-
-    protected const array DEFAULT_HIDDEN_REQUEST_PARAMETERS = [
-        'password',
-        'password_confirmation',
-        'client_secret',
-        'refresh_token',
-        'clientSecret',
-        'refreshToken',
-        'WebIdentityToken',
-        'access_token',
-        'signature',
-        'X-Amz-Signature',
-        'X-Amz-Security-Token',
-    ];
-
-    protected const array DEFAULT_HIDDEN_RESPONSE_PARAMETERS = [
-        'access_token',
-        'refresh_token',
-        'id_token',
-        'accessToken',
-        'refreshToken',
-        'SecretAccessKey',
-        'Token',
-        'roleCredentials.secretAccessKey',
-        'roleCredentials.sessionToken',
-    ];
-
     public const string PURGED_VALUE = 'Purged By Telescope';
 
-    public const string REDACTED_VALUE = '********';
+    public const int CONTENT_JSON_FLAGS = JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 
     public const string SHOULD_RECORD_CONTEXT_KEY = '__telescope.should_record';
 
@@ -121,30 +79,9 @@ class Telescope
     /**
      * The callbacks that add tags to the record.
      *
-     * @var Closure[]
+     * @var list<Closure(IncomingEntry): iterable<string>>
      */
     public static array $tagUsing = [];
-
-    /**
-     * The list of hidden request headers.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenRequestHeaders = self::DEFAULT_HIDDEN_REQUEST_HEADERS;
-
-    /**
-     * The list of hidden request parameters.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenRequestParameters = self::DEFAULT_HIDDEN_REQUEST_PARAMETERS;
-
-    /**
-     * The list of hidden response parameters.
-     *
-     * @var list<string>
-     */
-    public static array $hiddenResponseParameters = self::DEFAULT_HIDDEN_RESPONSE_PARAMETERS;
 
     /**
      * Indicates if Telescope should ignore events fired by Hypervel.
@@ -185,7 +122,7 @@ class Telescope
 
         static::registerWatchers($app);
 
-        static::registerMailableTagExtractor();
+        static::registerMailableTagExtractor($app->make(ExtractTags::class));
 
         static::$started = true;
         static::$store = $app->make(EntriesRepository::class);
@@ -346,9 +283,17 @@ class Telescope
                 // Do nothing.
             }
 
-            $entry->type($type)->tags(static::$tagUsing === []
-                ? []
-                : Arr::collapse(array_map(static fn ($tagCallback) => $tagCallback($entry), static::$tagUsing)));
+            $entry->type($type);
+            if (static::$tagUsing !== []) {
+                $tags = [];
+                foreach (static::$tagUsing as $tagCallback) {
+                    foreach ($tagCallback($entry) as $tag) {
+                        $tags[] = $tag;
+                    }
+                }
+
+                $entry->tags($tags);
+            }
 
             if (static::$filterUsing === [] && static::$afterRecordingHook === null) {
                 $state->entries[] = $entry;
@@ -627,7 +572,7 @@ class Telescope
             $events->dispatch(new MessageLogged('error', $e->getMessage(), [
                 'exception' => $e,
                 'telescope' => $tags,
-            ]));
+            ], redactor: Container::getInstance()->make(Redactor::class)));
         }
     }
 
@@ -692,6 +637,8 @@ class Telescope
      *
      * The callback persists in a static property for the worker lifetime
      * and runs on every tag computation across all coroutines.
+     *
+     * @param Closure(IncomingEntry): iterable<string> $callback
      */
     #[BootOnly]
     public static function tag(Closure $callback): static
@@ -827,63 +774,6 @@ class Telescope
     }
 
     /**
-     * Hide the given request header.
-     *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded request across all coroutines.
-     *
-     * @param array<int, string> $headers
-     */
-    #[BootOnly]
-    public static function hideRequestHeaders(array $headers): static
-    {
-        static::$hiddenRequestHeaders = array_values(array_unique(array_merge(
-            static::$hiddenRequestHeaders,
-            $headers
-        )));
-
-        return new static;
-    }
-
-    /**
-     * Hide the given request parameters.
-     *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded request across all coroutines.
-     *
-     * @param array<int, string> $attributes
-     */
-    #[BootOnly]
-    public static function hideRequestParameters(array $attributes): static
-    {
-        static::$hiddenRequestParameters = array_merge(
-            static::$hiddenRequestParameters,
-            $attributes
-        );
-
-        return new static;
-    }
-
-    /**
-     * Hide the given response parameters.
-     *
-     * The list persists in a static property for the worker lifetime and
-     * applies to every recorded response across all coroutines.
-     *
-     * @param array<int, string> $attributes
-     */
-    #[BootOnly]
-    public static function hideResponseParameters(array $attributes): static
-    {
-        static::$hiddenResponseParameters = array_values(array_unique(array_merge(
-            static::$hiddenResponseParameters,
-            $attributes
-        )));
-
-        return new static;
-    }
-
-    /**
      * Specifies that Telescope should record events fired by Hypervel.
      *
      * The flag persists in a static property for the worker lifetime and
@@ -1016,9 +906,6 @@ class Telescope
         static::$afterRecordingHook = null;
         static::$afterStoringHooks = [];
         static::$tagUsing = [];
-        static::$hiddenRequestHeaders = self::DEFAULT_HIDDEN_REQUEST_HEADERS;
-        static::$hiddenRequestParameters = self::DEFAULT_HIDDEN_REQUEST_PARAMETERS;
-        static::$hiddenResponseParameters = self::DEFAULT_HIDDEN_RESPONSE_PARAMETERS;
         static::$ignoreFrameworkEvents = true;
         static::$useDarkTheme = false;
         static::$started = false;

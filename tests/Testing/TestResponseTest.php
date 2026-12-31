@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testing\TestResponseTest;
 
+use ArgumentCountError;
 use Exception;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Session\Session as SessionContract;
@@ -223,14 +224,22 @@ class TestResponseTest extends TestCase
         $response->assertViewHas(['foo' => 'bar']);
     }
 
-    public function testAssertViewHasAll(): void
+    public function testViewBatchRejectsASeparateValue(): void
+    {
+        $response = $this->makeMockResponse(['render' => '', 'gatherData' => ['foo' => 'bar']]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertViewHas(['foo' => 'bar'], null);
+    }
+
+    public function testAssertViewHasWithNullBinding(): void
     {
         $response = $this->makeMockResponse([
             'render' => 'hello world',
             'gatherData' => ['foo' => 'bar', 'empty' => null],
         ]);
 
-        $response->assertViewHasAll([
+        $response->assertViewHas([
             'foo' => 'bar',
             'empty' => null,
         ]);
@@ -269,18 +278,27 @@ class TestResponseTest extends TestCase
         ]);
 
         $response->assertViewMissing('foo.baz');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('[foo.nested]');
+        $response->assertViewMissing('foo.nested');
     }
 
     public function testViewData(): void
     {
+        $data = ['foo' => 'bar', 'user' => ['name' => 'Taylor'], 'user.id' => null];
         $response = $this->makeMockResponse([
             'render' => 'hello world',
-            'gatherData' => ['foo' => 'bar', 'baz' => 'qux'],
+            'gatherData' => $data,
         ]);
 
         $this->assertSame('bar', $response->viewData('foo'));
+        $this->assertNull($response->viewData('user.id'));
+        $this->assertSame($data, $response->viewData());
 
-        $this->assertEquals(['foo' => 'bar', 'baz' => 'qux'], $response->viewData());
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('[user.name]');
+        $response->viewData('user.name');
     }
 
     public function testAssertContent(): void
@@ -500,9 +518,9 @@ class TestResponseTest extends TestCase
                 ['id' => 1],
                 ['id' => 2],
             ]);
-            $this->fail('xxxx');
+            $this->fail('The path contains a third item.');
         } catch (AssertionFailedError $e) {
-            $this->assertSame('Failed asserting that two arrays are identical.', $e->getMessage());
+            $this->assertSame("Unexpected value at JSON path [data].\nFailed asserting that two arrays are identical.", $e->getMessage());
         }
 
         $response->assertJsonCount(3, 'data');
@@ -589,6 +607,28 @@ class TestResponseTest extends TestCase
 
         $response->assertSeeHtml('<li>item</li>');
         $response->assertSeeHtml(['<li>not</li>', '<li>found</li>']);
+    }
+
+    #[TestWith(['assertSee', ''])]
+    #[TestWith(['assertDontSee', []])]
+    #[TestWith(['assertSeeText', []])]
+    #[TestWith(['assertDontSeeText', ''])]
+    #[TestWith(['assertSeeInOrder', []])]
+    #[TestWith(['assertSeeInOrder', ['foo', '']])]
+    public function testOutputAssertionsRequireNonEmptySubstrings(string $method, string|array $expected): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('foo'));
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}($expected);
+    }
+
+    public function testOrderedEscapedContentDoesNotMatchRawMarkup(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('<script>raw</script>'));
+        $response->assertSeeHtmlInOrder(['<script>', 'raw']);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertSeeInOrder(['<script>', 'raw']);
     }
 
     public function testAssertSeeInOrder(): void
@@ -1405,6 +1445,16 @@ EOT,
         $response->assertHeader('X-Null', null);
     }
 
+    #[TestWith(['assertHeaderMissing'])]
+    #[TestWith(['assertCookieMissing'])]
+    public function testMissingChecksRejectBlankNames(string $method): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}(" \t");
+    }
+
     public function testAssertHeaderMissing(): void
     {
         $this->expectExceptionObject(new ExpectationFailedException('Unexpected header [Location] is present on response.'));
@@ -1451,6 +1501,30 @@ EOT,
         $response->assertJson($resource->jsonSerialize());
     }
 
+    #[TestWith([['id' => '1']])]
+    #[TestWith([['items' => []]])]
+    #[TestWith([['items' => [2, 1]]])]
+    #[TestWith([['item.id' => 1]])]
+    public function testJsonSubsetsRequireTypesLiteralKeysAndListPositions(array $expected): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['id' => 1, 'items' => [1, 2], 'item' => ['id' => 1]]));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJson($expected);
+    }
+
+    #[TestWith(['assertJson', true])]
+    #[TestWith(['assertJsonMissing', true])]
+    #[TestWith(['assertJsonStructure', ['id' => 1]])]
+    #[TestWith(['assertExactJsonStructure', ['id' => 1]])]
+    public function testJsonAssertionsRejectRemovedArguments(string $method, bool|array $argument): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['id' => 1]));
+
+        $this->expectException(ArgumentCountError::class);
+        $response->{$method}(['id'], $argument);
+    }
+
     public function testAssertJsonWithNull(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(null));
@@ -1470,6 +1544,15 @@ EOT,
             $json->where('0.foo', 'foo 0');
             $json->where('0.meta', []);
         });
+    }
+
+    public function testFluentJsonRequiresAnObjectOrList(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('true'));
+
+        $this->expectException(AssertionFailedError::class);
+
+        $response->assertJson(fn (AssertableJson $json) => $json->etc());
     }
 
     public function testAssertJsonWithFluentFailsWhenNotInteractingWithAllProps(): void
@@ -1501,7 +1584,7 @@ EOT,
         $this->expectExceptionObject(new AssertionFailedError('None of properties [data, errors, meta] exist.'));
 
         $response->assertJson(function (AssertableJson $json) {
-            $json->hasAny('data', 'errors', 'meta');
+            $json->hasAny(['data', 'errors', 'meta']);
         });
     }
 
@@ -1512,7 +1595,7 @@ EOT,
         ]));
 
         $response->assertJson(function (AssertableJson $json) {
-            $json->hasAny('data', 'errors', 'meta');
+            $json->hasAny(['data', 'errors', 'meta']);
         });
     }
 
@@ -1532,6 +1615,25 @@ EOT,
         $response->assertSimilarJson($expected);
     }
 
+    public function testSimilarJsonIgnoresListOrderAtEveryDepthAndPreservesObjectKeys(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('{"a.b":[[],{"ids":[2,"2",2]}],"a":{"b":0}}'));
+        $response->assertExactJson(['a' => ['b' => 0], 'a.b' => [[], ['ids' => [2, '2', 2]]]])
+            ->assertSimilarJson(['a.b' => [['ids' => ['2', 2, 2]], []], 'a' => ['b' => 0]]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertSimilarJson(['a.b' => [['ids' => ['2', '2', 2]], []], 'a' => ['b' => 0]]);
+    }
+
+    public function testExactJsonPreservesNumericObjectKeysWhenSorting(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('{"0":"a","1":"b"}'));
+        $response->assertExactJson([1 => 'b', 0 => 'a']);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertExactJson(['a', 'b']);
+    }
+
     public function testAssertExactJsonWithMixedWhenDataIsExactlySame(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
@@ -1545,7 +1647,7 @@ EOT,
 
     public function testAssertExactJsonWithMixedWhenDataIsSimilar(): void
     {
-        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two strings are equal.'));
+        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two strings are identical.'));
 
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
 
@@ -1561,8 +1663,6 @@ EOT,
     public function testAssertJsonPath(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableSingleResourceStub));
-
-        $response->assertJsonPath('0.foo', 'foo 0');
 
         $response->assertJsonPath('0.foo', 'foo 0');
         $response->assertJsonPath('0.bar', 'bar 0');
@@ -1589,6 +1689,40 @@ EOT,
         $response->assertJsonPath('0.id', 10);
         $response->assertJsonPath('1.id', 20);
         $response->assertJsonPath('2.id', 30);
+    }
+
+    public function testJsonPathsPreferLiteralKeysAndKeepNumericLookingObjectKeysDistinct(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('{"a.b":{"1":null,"01":2},"a":{"b":[]},"*":1,"\\\*":2}'));
+        $response->assertJsonPath('*', 1)->assertJsonPath('\*', 2);
+        $response->assertJsonPath('a.b', ['01' => 2, 1 => null])->assertJsonIsObject('a.b')->assertJsonCount(2, 'a.b');
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonPath('a.b', [1 => 2, '01' => null]);
+    }
+
+    #[TestWith(['assertJsonPaths'])]
+    #[TestWith(['assertJsonPathsCanonicalizing'])]
+    #[TestWith(['assertJsonMissingPaths'])]
+    #[TestWith(['assertJsonFragments'])]
+    #[TestWith(['assertJsonFragment'])]
+    #[TestWith(['assertJsonMissing'])]
+    #[TestWith(['assertJsonMissingExact'])]
+    public function testJsonAssertionsRequireExpectations(string $method): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['id' => 1]));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}([]);
+    }
+
+    public function testMissingJsonPathNeverReachesThePredicate(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('{"items":[{"id":null},{}]}'));
+        $response->assertJsonPath('items.0.id', null);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonPath('items.*.id', static fn () => throw new Exception('Predicate ran'));
     }
 
     public function testAssertJsonPathCanFail(): void
@@ -1653,11 +1787,20 @@ EOT,
         $response->assertJsonPathCanonicalizing('*.id', [30, 10, 20]);
     }
 
+    public function testCanonicalizingPreservesNestedListOrder(): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['items' => [[1, 2], [3]]]));
+        $response->assertJsonPathCanonicalizing('items', [[3], [1, 2]]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonPathCanonicalizing('items', [[3], [2, 1]]);
+    }
+
     public function testAssertJsonPathCanonicalizingCanFail(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableSingleResourceStub));
 
-        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two arrays are equal.'));
+        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two arrays are identical.'));
 
         $response->assertJsonPathCanonicalizing('*.foo', ['foo 0', 'foo 2', 'foo 3']);
     }
@@ -1682,7 +1825,7 @@ EOT,
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableSingleResourceStub));
 
-        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two arrays are equal.'));
+        $this->expectExceptionObject(new AssertionFailedError('Failed asserting that two arrays are identical.'));
 
         $response->assertJsonPathsCanonicalizing([
             '*.foo' => ['foo 0', 'foo 2', 'foo 3'],
@@ -1743,6 +1886,36 @@ EOT,
         $response->assertJsonFragment(['id' => 10]);
     }
 
+    public function testJsonAssertionsCompareTheEncodedValueOfSerializableFields(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('{"roles":["editor"]}'));
+        $fields = ['roles' => new Collection(['editor'])];
+
+        $response->assertJson($fields)->assertJsonFragment($fields);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonMissing($fields);
+    }
+
+    public function testJsonFragmentFieldsMustMatchOneRecord(): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse([['id' => 1], ['name' => 'A']]));
+        $fragment = ['id' => 1, 'name' => 'A'];
+        $response->assertJsonMissingExact($fragment);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonFragment($fragment);
+    }
+
+    public function testJsonMissingRejectsAnyMatchingPairAndPreservesNestedListOrder(): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['ids' => [1, 2]]));
+        $response->assertJsonMissing(['ids' => [2, 1]])->assertJsonMissingExact(['ids' => [1]]);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonMissing(['id' => 1, 'ids' => [1, 2]]);
+    }
+
     public function testAssertJsonFragments(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableSingleResourceStub));
@@ -1780,8 +1953,7 @@ EOT,
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
 
-        // Without structure
-        $response->assertJsonStructure();
+        $response->assertJsonIsObject();
 
         // At root
         $response->assertJsonStructure(['foo']);
@@ -1804,12 +1976,21 @@ EOT,
         $response->assertJsonStructure(['*' => ['foo', 'bar', 'foobar']]);
     }
 
+    #[TestWith([['child' => null], ['child' => ['child']]])]
+    #[TestWith([['child' => 0], ['child' => []]])]
+    #[TestWith([['children' => []], ['children' => ['*' => ['id']]]])]
+    #[TestWith([['children' => [null]], ['children' => ['*' => ['children']]]])]
+    public function testJsonStructureRequiresAnActualContainerAtEveryLevel(array $body, array $structure): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        TestResponse::fromBaseResponse(new JsonResponse($body))->assertJsonStructure($structure);
+    }
+
     public function testAssertExactJsonStructure(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
 
-        // Without structure
-        $response->assertExactJsonStructure();
+        $response->assertJsonIsObject();
 
         // At root
         try {
@@ -1821,7 +2002,7 @@ EOT,
 
         $this->assertTrue($failed);
 
-        $response->assertExactJsonStructure(['foo', 'foobar', 0, 'bars', 'baz', 'barfoo', 'numeric_keys']);
+        $response->assertExactJsonStructure(['foo', 'foobar', '0', 'bars', 'baz', 'barfoo', 'numeric_keys']);
 
         // Nested
         try {
@@ -1993,8 +2174,9 @@ EOT,
 
         $literalKeys = TestResponse::fromBaseResponse(new JsonResponse(['users' => [['password.hash' => 'value']]]));
         $literalKeys->assertJsonMissingPath('users.*.password');
-        $literalKeys->assertJsonMissingPath('users.*.password.hash');
-        $literalKeys->assertJsonMissingPath('users.0.password.hash');
+        $literalKeys->assertJsonPath('users.*.password.hash', ['value']);
+        $this->assertSame(['value'], $literalKeys->json('users.*.password.hash'));
+        $literalKeys->assertJsonPath('users.0.password.hash', 'value');
 
         TestResponse::fromBaseResponse(new JsonResponse(42))->assertJsonMissingPath('*');
         TestResponse::fromBaseResponse(new JsonResponse([]))->assertJsonMissingPath('*');
@@ -2027,6 +2209,7 @@ EOT,
         $response->assertJsonMissingPath('barfoo.*.bar.foo');
     }
 
+    #[TestWith([['errors' => ['users.0.email' => ['Required.']]], 'errors.users.0.email'])]
     #[TestWith([['present'], '*'])]
     #[TestWith([['' => ['value' => null]], '*.value'])]
     #[TestWith([['child' => []], '*'])]
@@ -2182,6 +2365,50 @@ EOT,
         );
 
         $testResponse->assertInvalid('foo');
+    }
+
+    #[TestWith(['Application/Vnd.Api+Json'])]
+    #[TestWith(['application/problem+json; charset=utf-8'])]
+    #[TestWith(['text/json'])]
+    public function testValidationChecksAndFailureDetailsRecognizeJsonMediaTypes(string $type): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response(
+            '{"data":{"errors":{"users.0.name":["Missing name"]}},"errors":{"email":["Invalid email"]}}',
+            422,
+            ['Content-Type' => $type],
+        ));
+
+        $response->assertOnlyInvalid(['users.0.name' => 'Missing'], responseKey: 'data.errors');
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('Invalid email');
+        $response->assertValid([]);
+    }
+
+    #[TestWith(['{"errors":{"name":null}}'])]
+    #[TestWith(['{"errors":false}'])]
+    public function testMalformedOrPresentNullJsonErrorsDoNotCountAsMissing(string $json): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response($json));
+        $this->expectException(AssertionFailedError::class);
+        $response->assertJsonMissingValidationErrors('name');
+    }
+
+    #[TestWith([null])]
+    #[TestWith([[]])]
+    #[TestWith([['']])]
+    #[TestWith([[123]])]
+    public function testFieldOnlyValidationChecksRequireAnErrorMessage(mixed $error): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => $error]]));
+        $this->expectException(AssertionFailedError::class);
+        $response->assertInvalid(['email']);
+    }
+
+    public function testMessageComparisonsRequireStringErrors(): void
+    {
+        $response = TestResponse::fromBaseResponse(new JsonResponse(['errors' => ['email' => [123]]]));
+        $this->expectException(AssertionFailedError::class);
+        $response->assertOnlyInvalid(['email' => '123']);
     }
 
     public function testAssertJsonValidationErrorsWithCharsetInContentType(): void
@@ -2726,6 +2953,16 @@ EOT,
         TestResponse::fromBaseResponse(new Response('{"data":{"first":[]}}'))->assertJsonIsArray('data.*');
     }
 
+    #[TestWith(['{"data":[]}'])]
+    #[TestWith(['{"data":[{"items":[]},{}]}'])]
+    #[TestWith(['{"data":[{"items":[]},{"items":{}}]}'])]
+    public function testJsonWildcardChecksTheShapeOfEveryMatch(string $json): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('data.*.items');
+        TestResponse::fromBaseResponse(new Response($json))->assertJsonIsArray('data.*.items');
+    }
+
     public function testAssertJsonIsObject(): void
     {
         $responseObject = TestResponse::fromBaseResponse(new Response([
@@ -2800,6 +3037,14 @@ EOT,
         $testResponse->assertDownload();
     }
 
+    public function testDownloadRejectsAnExplicitNullFilename(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 200, ['Content-Disposition' => 'attachment']));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertDownload(null);
+    }
+
     public function testDownloadRequiresOneDisposition(): void
     {
         $response = new Response('', 200, ['Content-Disposition' => ['attachment', 'inline']]);
@@ -2853,48 +3098,13 @@ EOT,
     {
         $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
 
+        $this->assertSame(['foobar_foo' => 'foo', 'foobar_bar' => 'bar'], $response->json('foobar'));
         $this->assertSame('foo', $response->json('foobar.foobar_foo'));
+        $this->assertNull($response->json('missing_key'));
         $this->assertEquals(
             json_decode($response->getContent(), true),
             $response->json()
         );
-    }
-
-    public function testResponseCanBeReturnedAsCollection(): void
-    {
-        $response = TestResponse::fromBaseResponse(new Response(new JsonSerializableMixedResourcesStub));
-
-        $this->assertInstanceOf(Collection::class, $response->collect());
-        $this->assertEquals(collect([
-            'foo' => 'bar',
-            'foobar' => [
-                'foobar_foo' => 'foo',
-                'foobar_bar' => 'bar',
-            ],
-            '0' => ['foo'],
-            'bars' => [
-                ['bar' => 'foo 0', 'foo' => 'bar 0'],
-                ['bar' => 'foo 1', 'foo' => 'bar 1'],
-                ['bar' => 'foo 2', 'foo' => 'bar 2'],
-            ],
-            'baz' => [
-                ['foo' => 'bar 0', 'bar' => ['foo' => 'bar 0', 'bar' => 'foo 0']],
-                ['foo' => 'bar 1', 'bar' => ['foo' => 'bar 1', 'bar' => 'foo 1']],
-            ],
-            'barfoo' => [
-                ['bar' => ['bar' => 'foo 0']],
-                ['bar' => ['bar' => 'foo 0', 'foo' => 'foo 0']],
-                ['bar' => ['foo' => 'bar 0', 'bar' => 'foo 0', 'rab' => 'rab 0']],
-            ],
-            'numeric_keys' => [
-                2 => ['bar' => 'foo 0', 'foo' => 'bar 0'],
-                3 => ['bar' => 'foo 1', 'foo' => 'bar 1'],
-                4 => ['bar' => 'foo 2', 'foo' => 'bar 2'],
-            ],
-        ]), $response->collect());
-        $this->assertEquals(collect(['foobar_foo' => 'foo', 'foobar_bar' => 'bar']), $response->collect('foobar'));
-        $this->assertEquals(collect(['bar']), $response->collect('foobar.foobar_bar'));
-        $this->assertEquals(collect(), $response->collect('missing_key'));
     }
 
     public function testItCanBeTapped(): void
@@ -3029,6 +3239,16 @@ EOT,
         $response->assertRedirect();
     }
 
+    public function testRedirectTargetReturnsTheOriginalLocationAndRejectsRepeatedLines(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 301, ['Location' => '/foo']));
+        $this->assertSame('/foo', $response->redirectTarget());
+
+        $response->headers->set('Location', ['/foo', '/bar']);
+        $this->expectException(ExpectationFailedException::class);
+        $response->redirectTarget();
+    }
+
     public function testAssertRedirectContainsFailsForARedirectWithoutALocation(): void
     {
         $response = TestResponse::fromBaseResponse(new Response('', 302));
@@ -3083,6 +3303,14 @@ EOT,
         $uri = Uri::of('https://url.com/bar');
         $response = TestResponse::fromBaseResponse($uri->redirect());
         $response->assertRedirect($uri);
+    }
+
+    public function testRedirectRejectsAnExplicitNullDestination(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response('', 302, ['Location' => '/posts']));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertRedirect(null);
     }
 
     public function testAssertRedirectBack(): void
@@ -3207,6 +3435,36 @@ EOT,
         $response->assertSessionDoesntHaveErrors(['foo']);
     }
 
+    #[TestWith([['name', 'missing']])]
+    #[TestWith([['name' => 'wrong']])]
+    #[TestWith([['name' => null]])]
+    #[TestWith([['name' => []]])]
+    #[TestWith([[]])]
+    public function testOnlyInvalidChecksEveryExpectedSessionFieldAndMessage(array $expected): void
+    {
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('errors', (new ViewErrorBag)->put('default', new MessageBag(['name' => ['required']])));
+        $response = new TestResponseWithSession(new Response, $store);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertOnlyInvalid($expected);
+    }
+
+    public function testEmptyValidationChecksUseTheSelectedBag(): void
+    {
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('errors', $bags = new ViewErrorBag);
+        $response = new TestResponseWithSession(new Response, $store);
+        $response->assertSessionHasNoErrors();
+
+        $bags->put('default', new MessageBag(['name' => []]));
+        $bags->put('profile', new MessageBag(['name' => ['required']]));
+        $response->assertSessionDoesntHaveErrors([])->assertValid([])->assertInvalid(errorBag: 'profile');
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertSessionHasNoErrors();
+    }
+
     public function testAssertSessionHasNoErrors(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
@@ -3229,6 +3487,7 @@ EOT,
 
         try {
             $response->assertSessionHasNoErrors();
+            $this->fail('Expected errors in both session bags.');
         } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('foo is required', $e->getMessage());
             $this->assertStringContainsString('bar is required', $e->getMessage());
@@ -3249,29 +3508,56 @@ EOT,
         $response->assertSessionHas(['foo', 'bar']);
     }
 
-    public function testAssertSessionHasAllWithValues(): void
+    #[TestWith(['assertSessionHas'])]
+    #[TestWith(['assertSessionHasInput'])]
+    #[TestWith(['assertSessionMissing'])]
+    #[TestWith(['assertSessionMissingInput'])]
+    public function testSessionAssertionsRejectEmptyBatches(string $method): void
+    {
+        $response = new TestResponseWithSession(new Response, new Store('test', new ArraySessionHandler(1)));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}([]);
+    }
+
+    #[TestWith(['assertSessionHas'])]
+    #[TestWith(['assertSessionHasInput'])]
+    public function testSessionBatchRejectsASeparateValue(string $method): void
+    {
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('count', 2);
+        $store->put('_old_input', ['count' => 2]);
+        $response = new TestResponseWithSession(new Response, $store);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->{$method}(['count' => 2], null);
+    }
+
+    public function testAssertSessionHasWithValues(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
         $store->put('foo', 'apple');
         $store->put('bar', 'banana');
         $store->put('count', 2);
+        $store->put('items', []);
         $store->put('settings', (object) ['enabled' => true]);
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'foo' => 'apple',
             'bar' => 'banana',
             'count' => 2,
+            'items' => [],
             'settings' => (object) ['enabled' => true],
         ]);
 
         $this->expectException(AssertionFailedError::class);
-        $response->assertSessionHasAll(['count' => '2', 'settings' => (object) ['enabled' => true]]);
+        $response->assertSessionHas(['count' => '2', 'settings' => (object) ['enabled' => true]]);
     }
 
-    public function testAssertSessionHasAllShowsAllMismatches(): void
+    public function testSessionDiffShowsAllMismatches(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3281,7 +3567,7 @@ EOT,
         $response = TestResponse::fromBaseResponse(new Response);
 
         try {
-            $response->assertSessionHasAll([
+            $response->assertSessionHas([
                 'foo' => 'apple',
                 'bar' => 'banana',
             ]);
@@ -3298,7 +3584,7 @@ EOT,
         $this->fail('Expected both session values to differ.');
     }
 
-    public function testAssertSessionHasAllWithMixedKeys(): void
+    public function testAssertSessionHasWithMixedKeys(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3308,14 +3594,14 @@ EOT,
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'baz',
             'foo' => 'apple',
             'bar' => 'banana',
         ]);
     }
 
-    public function testAssertSessionHasAllWithClosures(): void
+    public function testAssertSessionHasWithClosures(): void
     {
         app()->instance('session.store', $store = new Store('test-session', new ArraySessionHandler(1)));
 
@@ -3324,7 +3610,7 @@ EOT,
 
         $response = TestResponse::fromBaseResponse(new Response);
 
-        $response->assertSessionHasAll([
+        $response->assertSessionHas([
             'foo' => fn ($value) => $value === 'apple',
             'bar' => 'banana',
         ]);
@@ -3866,17 +4152,17 @@ EOT,
         $response->assertSessionMissingInput('present');
     }
 
-    public function testSessionHasAllRejectsNonNullValueExpectedAsNull(): void
+    public function testSessionHasRejectsNonNullValueExpectedAsNull(): void
     {
         $store = new Store('test-session', new ArraySessionHandler(1));
         $store->put('present', 'value');
         $response = new TestResponseWithSession(new Response, $store);
 
         $this->expectException(AssertionFailedError::class);
-        $response->assertSessionHasAll(['present' => null]);
+        $response->assertSessionHas(['present' => null]);
     }
 
-    public function testSessionHasAllRejectsAnAbsentKeyExpectedAsNull(): void
+    public function testSessionHasRejectsAnAbsentKeyExpectedAsNull(): void
     {
         $store = new Store('test-session', new ArraySessionHandler(1));
         $response = new TestResponseWithSession(new Response, $store);
@@ -3884,7 +4170,7 @@ EOT,
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('Session is missing expected key [missing].');
 
-        $response->assertSessionHasAll(['missing' => null]);
+        $response->assertSessionHas(['missing' => null]);
     }
 
     public function testNullSessionValuesArePresent(): void
@@ -3896,7 +4182,7 @@ EOT,
 
         $response->assertSessionHas('present')
             ->assertSessionHas('present', null)
-            ->assertSessionHasAll(['present' => null])
+            ->assertSessionHas(['present' => null])
             ->assertSessionHasInput('present')
             ->assertSessionHasInput(['present' => null]);
     }
@@ -3924,7 +4210,7 @@ EOT,
         $response->{$method}('missing', false);
     }
 
-    public function testDecodeResponseJsonAcceptsEveryJsonRootAndMemoizesTheWrapper(): void
+    public function testJsonAcceptsEveryJsonRoot(): void
     {
         foreach ([
             ['false', false],
@@ -3937,14 +4223,11 @@ EOT,
             ['{"id":1}', ['id' => 1]],
         ] as [$content, $expected]) {
             $response = TestResponse::fromBaseResponse(new Response($content));
-            $decoded = $response->decodeResponseJson();
-
-            $this->assertSame($expected, $decoded->json());
-            $this->assertSame($decoded, $response->decodeResponseJson());
+            $this->assertSame($expected, $response->json());
         }
     }
 
-    public function testDecodeResponseJsonAcceptsTheMaximumSupportedNestingDepth(): void
+    public function testJsonAcceptsTheMaximumSupportedNestingDepth(): void
     {
         $value = 'leaf';
 
@@ -3954,10 +4237,10 @@ EOT,
 
         $response = TestResponse::fromBaseResponse(new Response(Json::encode(['nested' => $value])));
 
-        $this->assertSame(['nested' => $value], $response->decodeResponseJson()->json());
+        $this->assertSame(['nested' => $value], $response->json());
     }
 
-    public function testDecodeResponseJsonRejectsOneLevelOverTheMaximumNestingDepth(): void
+    public function testJsonRejectsOneLevelOverTheMaximumNestingDepth(): void
     {
         $value = 'leaf';
 
@@ -3972,7 +4255,7 @@ EOT,
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIs('Invalid JSON was returned from the route.');
 
-        $response->decodeResponseJson();
+        $response->json();
     }
 
     public function testDumpDecodesJsonAsObjectsAndPreservesInvalidBytes(): void
@@ -3994,13 +4277,13 @@ EOT,
         $this->assertSame('{invalid', $dumped[1]);
     }
 
-    public function testDecodeResponseJsonRejectsNullLikeContentWithInvalidWhitespace(): void
+    public function testJsonRejectsNullLikeContentWithInvalidWhitespace(): void
     {
         foreach (["null\0", "\vnull"] as $content) {
             $response = TestResponse::fromBaseResponse(new Response($content));
 
             try {
-                $response->decodeResponseJson();
+                $response->json();
                 $this->fail('Invalid JSON was accepted.');
             } catch (AssertionFailedError $exception) {
                 $this->assertStringContainsString('Invalid JSON was returned from the route.', $exception->getMessage());
@@ -4008,30 +4291,30 @@ EOT,
         }
     }
 
-    public function testDecodeResponseJsonReportsInvalidJsonForAPlainSymfonyResponse(): void
+    public function testJsonReportsInvalidJsonForAPlainSymfonyResponse(): void
     {
         $response = TestResponse::fromBaseResponse(new SymfonyResponse('invalid'));
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIs('Invalid JSON was returned from the route.');
 
-        $response->decodeResponseJson();
+        $response->json();
     }
 
-    public function testDecodeResponseJsonPreservesTheStoredResponseException(): void
+    public function testJsonPreservesTheStoredResponseException(): void
     {
         $expected = new Exception('route failed');
         $response = TestResponse::fromBaseResponse((new Response('invalid'))->withException($expected));
 
         try {
-            $response->decodeResponseJson();
+            $response->json();
             $this->fail('Invalid JSON was accepted.');
         } catch (Exception $exception) {
             $this->assertSame($expected, $exception);
         }
     }
 
-    public function testDecodeResponseJsonAcceptsStreamedScalarContentAndMemoizesIt(): void
+    public function testJsonAcceptsStreamedScalarContentAndMemoizesIt(): void
     {
         $invocations = 0;
         $response = TestResponse::fromBaseResponse(new StreamedResponse(function () use (&$invocations): void {
@@ -4040,10 +4323,8 @@ EOT,
             echo 'false';
         }));
 
-        $decoded = $response->decodeResponseJson();
-
-        $this->assertFalse($decoded->json());
-        $this->assertSame($decoded, $response->decodeResponseJson());
+        $this->assertFalse($response->json());
+        $this->assertFalse($response->json());
         $this->assertSame(1, $invocations);
     }
 

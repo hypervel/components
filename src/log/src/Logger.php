@@ -12,6 +12,7 @@ use Hypervel\Contracts\Support\Jsonable;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Traits\Conditionable;
 use Monolog\Logger as Monolog;
 use Monolog\LogRecord;
@@ -19,12 +20,14 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use stdClass;
 use Stringable;
+use Throwable;
 use WeakMap;
 
 use function array_diff_key;
 use function array_flip;
 use function array_replace;
 use function is_array;
+use function is_string;
 use function method_exists;
 use function var_export;
 
@@ -51,6 +54,7 @@ class Logger implements LoggerInterface
         protected LoggerInterface $logger,
         protected ?Dispatcher $dispatcher = null,
         private readonly bool $shareContext = false,
+        private readonly Redactor $redactor = new Redactor,
     ) {
         $this->family = new stdClass;
 
@@ -195,14 +199,32 @@ class Logger implements LoggerInterface
                 return;
             }
 
+            if ($message instanceof Throwable) {
+                $context += ['exception' => $message];
+                $message = $message->getMessage();
+            }
+
             $message = $this->formatMessage($message);
             if ($state->context !== []) {
                 $context = $context === [] ? $state->context : array_replace($state->context, $context);
             }
 
-            $this->logger->{$level}($message, $context);
+            if (($this->logger instanceof LogManager && $this->logger->getEventDispatcher() !== null)
+                || ! $this->dispatcher?->hasListeners(MessageLogged::class)) {
+                $this->logger->{$level}($message, $this->redactor->logContext($context));
 
-            $this->fireLogEvent($level, $message, $context);
+                return;
+            }
+
+            $event = new MessageLogged(
+                $level,
+                $message,
+                $context,
+                ContextRepository::hasInstance() ? ContextRepository::getInstance()->all() : [],
+                $this->redactor,
+            );
+            $this->logger->{$level}($message, $event->context);
+            $this->dispatcher->dispatch($event);
         } finally {
             --$state->depth;
         }
@@ -348,43 +370,15 @@ class Logger implements LoggerInterface
     }
 
     /**
-     * Fire a log event.
-     *
-     * @param array<array-key, mixed> $context
-     */
-    protected function fireLogEvent(string $level, string $message, array $context = []): void
-    {
-        // Avoid dispatching the event multiple times if our logger instance is the LogManager...
-        if ($this->logger instanceof LogManager
-            && $this->logger->getEventDispatcher() !== null) {
-            return;
-        }
-
-        // If the event dispatcher is set, we will pass along the parameters to the
-        // log listeners. These are useful for building profilers or other tools
-        // that aggregate all of the log messages for a given "request" cycle.
-        if ($this->dispatcher?->hasListeners(MessageLogged::class)) {
-            $extra = ContextRepository::hasInstance()
-                ? ContextRepository::getInstance()->all()
-                : [];
-
-            $this->dispatcher->dispatch(new MessageLogged($level, $message, $context, $extra));
-        }
-    }
-
-    /**
      * Format the parameters for the logger.
      *
      * @param array<array-key, mixed>|Arrayable|Jsonable|string|Stringable $message
      */
     protected function formatMessage(Arrayable|Jsonable|Stringable|array|string $message): string
     {
-        return match (true) {
-            is_array($message) => var_export($message, true),
-            $message instanceof Jsonable => $message->toJson(),
-            $message instanceof Arrayable => var_export($message->toArray(), true),
-            default => (string) $message,
-        };
+        $snapshot = $this->redactor->snapshot($message);
+
+        return is_string($snapshot) ? $snapshot : var_export($snapshot, true);
     }
 
     /**

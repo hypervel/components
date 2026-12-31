@@ -118,7 +118,7 @@ class OAuthClientTest extends TestCase
         $this->assertSame($query['state'], $stored['state']);
         $this->assertSame('client-123', $stored['client_id']);
         $this->assertSame('/dashboard', $stored['return_to']);
-        $this->assertIsString($stored['verifier']);
+        $this->assertIsString($stored['code_verifier']);
     }
 
     public function testDiscoversAnAuthorizationServerWhoseIssuerHasATrailingSlash(): void
@@ -219,7 +219,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -275,7 +275,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($this->pendingSessionKey(), [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -309,7 +309,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($this->pendingSessionKey(), [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -481,7 +481,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'expected-state',
-            'verifier' => 'verifier',
+            'code_verifier' => 'verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -1349,7 +1349,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -1383,7 +1383,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -1415,7 +1415,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'client-123',
             'client_secret' => null,
             'token_endpoint' => 'https://auth.test/token',
@@ -2035,7 +2035,7 @@ class OAuthClientTest extends TestCase
 
         Session::put($key, [
             'state' => 'the-state',
-            'verifier' => 'the-verifier',
+            'code_verifier' => 'the-verifier',
             'client_id' => 'dcr-999',
             'client_secret' => 'dcr-secret',
             'token_endpoint' => 'https://auth.test/token',

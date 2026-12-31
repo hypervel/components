@@ -6,6 +6,7 @@ namespace Hypervel\Support;
 
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
 use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidFormatException;
 use Carbon\Factory;
 use Carbon\Language;
 use Carbon\Month;
@@ -14,6 +15,7 @@ use Closure;
 use DateTimeInterface;
 use DateTimeZone;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
 use ReflectionClass;
 use Symfony\Component\Uid\Ulid;
@@ -24,6 +26,8 @@ use UnexpectedValueException;
 use function get_debug_type;
 use function is_a;
 use function is_callable;
+use function is_float;
+use function is_int;
 use function is_string;
 use function method_exists;
 use function sprintf;
@@ -302,6 +306,48 @@ class DateFactory
         static::$callable = null;
     }
 
+    /** @internal */
+    public static function parseFormattedInput(
+        string $format,
+        mixed $value,
+        DateTimeZone|string|int|null $timezone = null,
+    ): BaseCarbonImmutable {
+        if (! is_string($value)) {
+            if (! is_int($value) && ! is_float($value)) {
+                throw new InvalidFormatException("Invalid date for format [{$format}].");
+            }
+
+            $value = Number::toString($value);
+        }
+
+        // A date callback can parse another value and overwrite Carbon's last errors.
+        $transform = static::$callable !== null
+            && ($factory = Date::getFacadeRoot()) instanceof self
+            && ! method_exists($factory, 'createFromFormat');
+        $date = $transform
+            ? CarbonImmutable::createFromFormat($format, $value, $timezone)
+            : Date::createFromFormat($format, $value, $timezone);
+
+        if ($date === null || $date::getLastErrors() !== false) {
+            throw new InvalidFormatException("Invalid date for format [{$format}].");
+        }
+
+        return $transform ? self::transformDate('createFromFormat', $date) : $date;
+    }
+
+    private static function transformDate(string $method, mixed $result): BaseCarbonImmutable
+    {
+        if (static::$callable !== null) {
+            $result = (static::$callable)($result);
+        }
+
+        if (! $result instanceof BaseCarbonImmutable) {
+            throw new UnexpectedValueException(sprintf('Date::%s() must return an immutable Carbon date, %s returned.', $method, get_debug_type($result)));
+        }
+
+        return $result;
+    }
+
     /**
      * Flush all static state.
      */
@@ -339,14 +385,6 @@ class DateFactory
             return $result;
         }
 
-        if (static::$callable !== null) {
-            $result = (static::$callable)($result);
-        }
-
-        if (! $result instanceof BaseCarbonImmutable) {
-            throw new UnexpectedValueException(sprintf('Date::%s() must return an immutable Carbon date, %s returned.', $method, get_debug_type($result)));
-        }
-
-        return $result;
+        return self::transformDate($method, $result);
     }
 }

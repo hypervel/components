@@ -18,6 +18,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Uri;
@@ -101,7 +102,8 @@ class Store implements Session
         protected string $name,
         protected SessionHandlerInterface $handler,
         ?string $id = null,
-        protected string $serialization = 'php'
+        protected string $serialization = 'php',
+        private readonly Redactor $redactor = new Redactor,
     ) {
         if (! in_array($serialization, self::SUPPORTED_SERIALIZATIONS, true)) {
             throw new InvalidArgumentException(sprintf(
@@ -692,7 +694,7 @@ class Store implements Session
      */
     public function flashInput(array $value): void
     {
-        $this->flash('_old_input', $value);
+        $this->flash('_old_input', $this->redactor->oldInput($value));
     }
 
     /**

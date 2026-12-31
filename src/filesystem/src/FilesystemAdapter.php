@@ -23,7 +23,6 @@ use Hypervel\Http\StreamWrapper;
 use Hypervel\Http\UploadedFile;
 use Hypervel\Image\Image;
 use Hypervel\Image\ImageException;
-use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
@@ -68,6 +67,7 @@ use function fread;
 use function fseek;
 use function ftell;
 use function func_get_args;
+use function func_num_args;
 use function in_array;
 use function is_array;
 use function is_null;
@@ -172,24 +172,23 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function assertExists(array|string $path, ?string $content = null): static
     {
+        if ($path === []) {
+            PHPUnit::fail('Provide at least one path.');
+        }
+        if (func_num_args() > 1 && $content === null) {
+            PHPUnit::fail('Omit the content to check only for existence.');
+        }
+
         clearstatcache();
 
-        $paths = Arr::wrap($path);
-
-        foreach ($paths as $path) {
+        foreach ((array) $path as $item) {
             PHPUnit::assertTrue(
-                $this->exists($path),
-                "Unable to find a file or directory at path [{$path}]."
+                $this->exists($item),
+                "Unable to find a file or directory at path [{$item}]."
             );
 
-            if (! is_null($content)) {
-                $actual = $this->get($path);
-
-                PHPUnit::assertSame(
-                    $content,
-                    $actual,
-                    "File or directory [{$path}] was found, but content [{$actual}] does not match [{$content}]."
-                );
+            if ($content !== null) {
+                PHPUnit::assertSame($content, $this->get($item), "Unexpected content at path [{$item}].");
             }
         }
 
@@ -224,14 +223,16 @@ class FilesystemAdapter implements CloudFilesystemContract, FlysystemFilesystem
      */
     public function assertMissing(array|string $path): static
     {
+        if ($path === []) {
+            PHPUnit::fail('Provide at least one path.');
+        }
+
         clearstatcache();
 
-        $paths = Arr::wrap($path);
-
-        foreach ($paths as $path) {
+        foreach ((array) $path as $item) {
             PHPUnit::assertFalse(
-                $this->exists($path),
-                "Found unexpected file or directory at path [{$path}]."
+                $this->exists($item),
+                "Found unexpected file or directory at path [{$item}]."
             );
         }
 

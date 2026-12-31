@@ -75,10 +75,9 @@ class AuthorizationCodeGrantWithPkceTest extends PassportTestCase
         $this->assertSame(collect(Passport::scopesFor(['create', 'read']))->toArray(), $json['scopes']);
 
         $response = $this->post('/oauth/authorize/consent', ['auth_token' => $json['authToken']]);
-        $response->assertRedirect();
         $response->assertSessionMissing('passport.authorizations.' . $json['authToken']);
 
-        $location = $response->headers->get('Location');
+        $location = $response->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 
         $this->assertStringStartsWith($redirect . '?', $location);
@@ -168,9 +167,9 @@ class AuthorizationCodeGrantWithPkceTest extends PassportTestCase
         $this->actingAs($user, 'web');
         $response = $this->get('/oauth/authorize?' . $query);
 
-        $response->assertRedirect();
-        $this->assertStringStartsWith($redirect . '?', $response->headers->get('Location'));
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        $location = $response->redirectTarget();
+        $this->assertStringStartsWith($redirect . '?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $params);
         $this->assertSame($state, $params['state']);
 
         $this->assertSame('invalid_request', $params['error']);
@@ -180,9 +179,9 @@ class AuthorizationCodeGrantWithPkceTest extends PassportTestCase
         $query .= '&code_challenge=foo&code_challenge_method=S256';
         $response = $this->get('/oauth/authorize?' . $query);
 
-        $response->assertRedirect();
-        $this->assertStringStartsWith($redirect . '?', $response->headers->get('Location'));
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        $location = $response->redirectTarget();
+        $this->assertStringStartsWith($redirect . '?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $params);
         $this->assertSame($state, $params['state']);
 
         $this->assertSame('invalid_request', $params['error']);
@@ -211,9 +210,9 @@ class AuthorizationCodeGrantWithPkceTest extends PassportTestCase
         $this->actingAs($user, 'web');
         $response = $this->get('/oauth/authorize?' . $query);
 
-        $response->assertRedirect();
-        $this->assertStringStartsWith($redirect . '?', $response->headers->get('Location'));
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
+        $location = $response->redirectTarget();
+        $this->assertStringStartsWith($redirect . '?', $location);
+        parse_str(parse_url($location, PHP_URL_QUERY), $params);
         $this->assertSame($state, $params['state']);
 
         $this->assertSame('invalid_request', $params['error']);

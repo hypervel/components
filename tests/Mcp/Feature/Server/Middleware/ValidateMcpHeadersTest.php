@@ -157,14 +157,14 @@ class ValidateMcpHeadersTest extends TestCase
         $this->postJson('test-mcp', $message)
             ->assertStatus(400)
             ->assertJsonPath('error.code', -32600)
-            ->assertJsonPath('id', null);
+            ->assertJsonMissingPath('id');
 
         unset($message['params']['_meta']);
 
         $this->postJson('test-mcp', $message, ['MCP-Protocol-Version' => 'unsupported'])
             ->assertStatus(400)
             ->assertJsonPath('error.code', -32600)
-            ->assertJsonPath('id', null);
+            ->assertJsonMissingPath('id');
     }
 
     /**

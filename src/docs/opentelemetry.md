@@ -262,7 +262,7 @@ OpenTelemetry::resolveUrlTemplateUsing(
 );
 ```
 
-URL queries and request/response headers are off by default. Captured URL credentials are always redacted. Authorization, proxy authorization, cookies, PHP authentication passwords, and set-cookie values remain redacted even if allowlisted. Sensitive query parameters use a built-in list that may be extended in configuration.
+URL queries and request/response headers are off by default. Outbound URL fragments containing `=` follow the query setting and redaction rules. Captured URL credentials are always redacted. Authorization, proxy authorization, cookies, PHP authentication passwords, and set-cookie values remain redacted even if allowlisted. Add private field and header names to [`app.sensitive_fields`](/docs/{{version}}/sensitive-data#field-names).
 
 Response propagation is experimental in OpenTelemetry and defaults to `none`. Installed propagation packages may register `servertiming` or `traceresponse` through `OTEL_EXPERIMENTAL_RESPONSE_PROPAGATORS`.
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Events;
 
 use Hypervel\Database\Connection;
+use SensitiveParameter;
 
 class QueryExecuted
 {
@@ -60,6 +61,7 @@ class QueryExecuted
      */
     public function __construct(
         string $sql,
+        #[SensitiveParameter]
         array $bindings,
         ?float $time,
         Connection $connection,

@@ -22,7 +22,6 @@ class ConsoleIntegrationTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.breadcrumbs.command_info' => true,
-            'sentry.send_default_pii' => true,
         ]);
 
         $this->assertTrue($this->app->make('config')->boolean('sentry.breadcrumbs.command_info'));
@@ -33,7 +32,7 @@ class ConsoleIntegrationTest extends TestCase
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
         $this->assertEquals('Starting Artisan command: test:command', $lastBreadcrumb->getMessage());
-        $this->assertEquals('--foo=bar', $lastBreadcrumb->getMetadata()['input']);
+        $this->assertArrayNotHasKey('input', $lastBreadcrumb->getMetadata());
 
         $unmatchedCommand = new ConsoleIntegrationCommand;
         $this->app->make(ConsoleIntegration::class)->afterExecute(new AfterExecute(
@@ -45,7 +44,7 @@ class ConsoleIntegrationTest extends TestCase
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
         $this->assertSame(12, $lastBreadcrumb->getMetadata()['exit']);
-        $this->assertSame('--foo=bar', $lastBreadcrumb->getMetadata()['input']);
+        $this->assertArrayNotHasKey('input', $lastBreadcrumb->getMetadata());
 
         $this->dispatchCommandFinishEvent($command, exitCode: 12, withValue: true);
 
@@ -53,42 +52,11 @@ class ConsoleIntegrationTest extends TestCase
         $this->assertSame([], $this->getCurrentSentryBreadcrumbs());
     }
 
-    public function testCommandBreadcrumbOmitsInputWhenPiiIsDisabled(): void
+    public function testCommandBreadcrumbOmitsArgumentsAndOptions(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.breadcrumbs.command_info' => true,
-            'sentry.send_default_pii' => false,
-        ]);
-
-        $baselineScope = $this->getCurrentSentryScope();
-        $this->dispatchCommandStartEvent($command = new ConsoleIntegrationCommand, true);
-
-        $this->assertArrayNotHasKey('input', $this->getLastSentryBreadcrumb()->getMetadata());
-
-        $unmatchedCommand = new ConsoleIntegrationCommand;
-        $this->app->make(ConsoleIntegration::class)->afterExecute(new AfterExecute(
-            $unmatchedCommand,
-            null,
-            $this->commandInput($unmatchedCommand, true),
-            12,
-        ));
-        $metadata = $this->getLastSentryBreadcrumb()->getMetadata();
-
-        $this->assertSame(12, $metadata['exit']);
-        $this->assertArrayNotHasKey('input', $metadata);
-
-        $this->dispatchCommandFinishEvent($command, exitCode: 12, withValue: true);
-
-        $this->assertSame($baselineScope, $this->getCurrentSentryScope());
-        $this->assertSame([], $this->getCurrentSentryBreadcrumbs());
-    }
-
-    public function testCommandBreadcrumbIncludesFilteredInputWithDataCollection(): void
-    {
-        $this->resetApplicationWithConfig([
-            'sentry.breadcrumbs.command_info' => true,
-            'sentry.send_default_pii' => false,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['user_info' => true],
         ]);
 
         $command = new DataCollectionConsoleIntegrationCommand;
@@ -99,27 +67,14 @@ class ConsoleIntegrationTest extends TestCase
         ]);
         $input->bind($command->getDefinition());
 
-        // Values equal to their defaults, such as the unused connection option, are left out
-        $expectedInput = [
-            'arguments' => ['name' => 'taylor', 'api_key' => '[Filtered]'],
-            'options' => [
-                'token' => '[Filtered]',
-                'secret' => '[Filtered]',
-                'password' => '[Filtered]',
-                'tag' => ['a', 'b'],
-                'alpha' => true,
-                'beta' => true,
-            ],
-        ];
-
         $this->dispatchHypervelEvent(new BeforeExecute($command, $input));
 
-        $this->assertSame(['input' => $expectedInput], $this->getLastSentryBreadcrumb()->getMetadata());
+        $this->assertSame([], $this->getLastSentryBreadcrumb()->getMetadata());
 
         // Another instance's completion leaves this command's scope, and so its breadcrumbs, in place
         $this->dispatchHypervelEvent(new AfterExecute(new DataCollectionConsoleIntegrationCommand, null, $input, 0));
 
-        $this->assertSame(['exit' => 0, 'input' => $expectedInput], $this->getLastSentryBreadcrumb()->getMetadata());
+        $this->assertSame(['exit' => 0], $this->getLastSentryBreadcrumb()->getMetadata());
 
         $this->dispatchHypervelEvent(new AfterExecute($command, null, $input, 0));
     }
