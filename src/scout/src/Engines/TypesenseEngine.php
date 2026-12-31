@@ -6,7 +6,6 @@ namespace Hypervel\Scout\Engines;
 
 use BackedEnum;
 use DateTimeInterface;
-use Hypervel\Ai\Embeddings;
 use Hypervel\Container\Container;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
@@ -19,6 +18,7 @@ use Hypervel\Scout\Contracts\PreparesPartitionedSearch;
 use Hypervel\Scout\Contracts\SearchableInterface;
 use Hypervel\Scout\Contracts\SupportsSemanticSearch;
 use Hypervel\Scout\Engines\Concerns\CompilesSearchFilters;
+use Hypervel\Scout\Engines\Concerns\ResolvesEmbeddings;
 use Hypervel\Scout\Exceptions\NotSupportedException;
 use Hypervel\Scout\Exceptions\ScoutException;
 use Hypervel\Scout\Jobs\RemoveableScoutCollection;
@@ -58,10 +58,8 @@ use function array_slice;
 use function array_sum;
 use function array_values;
 use function call_user_func;
-use function class_exists;
 use function count;
 use function explode;
-use function filter_var;
 use function get_class;
 use function implode;
 use function in_array;
@@ -91,6 +89,11 @@ use function trim;
 class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, DeletesByFilter, IssuesScopedSearchKeys, PreparesPartitionedSearch, SupportsSemanticSearch
 {
     use CompilesSearchFilters;
+    use ResolvesEmbeddings;
+
+    private const string NATIVE_EMBEDDING_DRIVER = 'typesense';
+
+    private const string EMBEDDING_FIELD = 'attribute';
 
     private const int MAX_DELETE_FILTER_BYTES = 4096;
 
@@ -1095,85 +1098,6 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
         } catch (ObjectAlreadyExists) {
             // Another process created the collection first.
         }
-    }
-
-    /**
-     * Get the configured settings for a model.
-     *
-     * @return array<string, mixed>
-     */
-    protected function modelSettings(Model $model): array
-    {
-        return $this->config['model-settings'][$model::class] ?? [];
-    }
-
-    /**
-     * Get the validated embedding settings for a model.
-     *
-     * @return array<string, mixed>
-     */
-    protected function embeddingSettings(Model $model): array
-    {
-        $settings = $this->modelSettings($model)['embedding'] ?? null;
-
-        if (! is_array($settings)) {
-            throw new ScoutException('No Typesense embedding settings have been configured for [' . $model::class . '].');
-        }
-
-        if (! isset($settings['attribute']) || ! is_string($settings['attribute']) || trim($settings['attribute']) === '') {
-            throw new ScoutException('Typesense embedding settings must contain an [attribute].');
-        }
-
-        $driver = $settings['driver'] ?? 'hypervel-ai';
-
-        if (! in_array($driver, ['hypervel-ai', 'typesense'], true)) {
-            throw new ScoutException("The [{$driver}] Typesense embedding driver is not supported.");
-        }
-
-        $settings['driver'] = $driver;
-
-        if ($this->usesNativeEmbeddings($settings)) {
-            return $settings;
-        }
-
-        if (! isset($settings['dimensions'])
-            || filter_var($settings['dimensions'], FILTER_VALIDATE_INT) === false
-            || $settings['dimensions'] < 1) {
-            throw new ScoutException('Typesense embedding settings must contain positive [dimensions].');
-        }
-
-        $settings['dimensions'] = (int) $settings['dimensions'];
-
-        return $settings;
-    }
-
-    /**
-     * Determine if Typesense should generate embeddings natively.
-     *
-     * @param array<string, mixed> $settings
-     */
-    protected function usesNativeEmbeddings(array $settings): bool
-    {
-        return ($settings['driver'] ?? null) === 'typesense';
-    }
-
-    /**
-     * Generate embeddings using the optional Hypervel AI SDK.
-     *
-     * @param array<int, string> $inputs
-     * @param array<string, mixed> $settings
-     * @return array<int, array<int, float|int>>
-     */
-    protected function generateEmbeddings(array $inputs, array $settings): array
-    {
-        if (! class_exists(Embeddings::class)) {
-            throw new ScoutException('Semantic search requires the Hypervel AI SDK. Please install the [hypervel/ai] package.');
-        }
-
-        return Embeddings::for(array_values($inputs))
-            ->dimensions($settings['dimensions'])
-            ->cache()
-            ->generate($settings['provider'] ?? null, $settings['model'] ?? null)->embeddings;
     }
 
     /**

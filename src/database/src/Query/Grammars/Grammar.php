@@ -453,6 +453,21 @@ class Grammar extends BaseGrammar
     }
 
     /**
+     * Compile a LIKE pattern whose literal wildcards were escaped with '!'.
+     *
+     * @internal
+     */
+    public function compileEscapedLike(Builder $query, string $column, string $pattern): string
+    {
+        return $this->whereLike($query, [
+            'column' => $column,
+            'value' => $pattern,
+            'caseSensitive' => false,
+            'not' => false,
+        ]) . " escape '!'";
+    }
+
+    /**
      * Compile a "where in" clause.
      *
      * @param array<string, mixed> $where

@@ -439,7 +439,9 @@ Searching further requires more database work and remains subject to pgvector's 
 
 #### Customizing Database Searching Strategies
 
-By default, the database engine will execute a `LIKE` query against every model attribute that you have [configured as searchable](#configuring-searchable-data). However, you can assign more efficient search strategies to specific columns. The `SearchUsingFullText` attribute will use your database's full-text index for that column, while `SearchUsingPrefix` will only match the beginning of strings (`example%`) instead of searching within the entire string (`%example%`).
+The database engine looks for the search text anywhere in each [searchable column](#configuring-searchable-data). Use `SearchUsingPrefix` to match only the start of a value. Both strategies treat `%`, `_`, `!` and backslashes literally, including on related models. A search for `john_doe` won't match `johnXdoe`. Use the query builder's `whereLike()` for SQL patterns.
+
+Use `SearchUsingFullText` to search a column through the database's full-text index.
 
 To define this behavior, assign PHP attributes to your model's `toSearchableArray` method. Any columns without an attribute will continue to use the default `LIKE` strategy:
 
@@ -596,7 +598,7 @@ The collection driver needs no index. You can start [searching](#searching) imme
 
 #### Differences From Database Engine
 
-While the database engine uses full-text indexes and `LIKE` clauses to find matching records efficiently, the collection engine pulls all records and filters them in PHP. The collection engine is the most portable option as it works across all relational databases supported by Hypervel (including SQLite); however, it is significantly less efficient than the database engine and should not be used with large datasets.
+The collection engine loads all records and checks searchable values in PHP with `Str::contains()` after lowercasing both strings. It matches literal substrings. Use it only for small datasets.
 
 <a name="null-engine"></a>
 ### Null Engine
@@ -806,7 +808,7 @@ To use semantic or hybrid search with Meilisearch, configure an embedder in the 
 ],
 ```
 
-The model's `toSearchableEmbedding` method may return source text, which Scout embeds using the [Hypervel AI SDK](/docs/{{version}}/ai-sdk), or a precomputed embedding array. After updating the configuration, run the `scout:sync-index-settings` command.
+Set `embedding.dimensions` to a positive integer or integer string matching the embedder's dimensions. The model's `toSearchableEmbedding` method may return source text, which Scout embeds using the [Hypervel AI SDK](/docs/{{version}}/ai-sdk), or a precomputed embedding array. After updating the configuration, run the `scout:sync-index-settings` command.
 
 Alternatively, you may use Meilisearch's native embeddings by setting the embedding `driver` to `meilisearch`. In this mode, Meilisearch generates document and query embeddings using the configured embedder, so the `dimensions` option and `toSearchableEmbedding` method are not required:
 
@@ -963,7 +965,7 @@ use App\Models\Article;
 ],
 ```
 
-Your model's `toSearchableEmbedding` method should return the source text that Scout should embed or a precomputed embedding array:
+Set `embedding.dimensions` to a positive integer or integer string matching the field's `num_dim`. Return source text or a precomputed vector from `toSearchableEmbedding()`.
 
 ```php
 public function toSearchableEmbedding(): string|array
