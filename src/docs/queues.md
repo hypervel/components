@@ -1903,7 +1903,7 @@ class ProcessPodcast implements ShouldQueue
 
 In this example, the job is released for ten seconds if the application is unable to obtain a Redis lock and will continue to be retried up to 25 times. However, the job will fail if three unhandled exceptions are thrown by the job.
 
-`MaxExceptions` tracks failures on your default cache store. Use a shared store with atomic counters. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
+`MaxExceptions` tracks failures on the [coordination store](/docs/{{version}}/cache#coordination-store). Use a shared store with atomic counters. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
 
 If the counter update throws, the worker reports the error. If `increment()` returns `false`, the failure goes uncounted. In both cases the worker checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
 
@@ -1926,7 +1926,7 @@ class ProcessPodcast implements ShouldQueue
 }
 ```
 
-When this attribute is present, the worker stores a marker in the cache while the job is processing. If the marker still exists when the job is next attempted, the previous attempt is counted as an exception. By default, workers use your default cache store, which must be shared by your workers and keep its data when they restart. Markers expire after 24 hours; an expired or removed marker cannot identify an interrupted attempt.
+When this attribute is present, the worker stores a marker in the cache while the job is processing. If the marker still exists when the job is next attempted, the previous attempt is counted as an exception. The [coordination store](/docs/{{version}}/cache#coordination-store) must retain markers across worker restarts. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
 
 You may also use this attribute on queued listeners, mailables, and notifications, or set their public `$countCrashesAsExceptions` property to `true`. A maximum exception count must be configured for crash counting to take effect.
 
@@ -3007,7 +3007,7 @@ php artisan queue:restart
 This command will instruct all queue workers to gracefully exit after they finish processing their current job so that no existing jobs are lost. Since the queue workers will exit when the `queue:restart` command is executed, you should be running a process manager such as [Supervisor](#supervisor-configuration) to automatically restart the queue workers.
 
 > [!NOTE]
-> The queue uses the [cache](/docs/{{version}}/cache) to store restart signals, so you should verify that a cache driver is properly configured for your application before using this feature.
+> Send restart signals through the same [coordination store](/docs/{{version}}/cache#coordination-store) the workers read. Choosing a queue connection does not select this store.
 
 <a name="reacting-to-worker-signals"></a>
 ### Reacting to Worker Signals
@@ -3179,7 +3179,7 @@ A worker process may also be paused as a whole by sending it the `SIGUSR2` signa
 <a name="worker-restart-and-pause-signals"></a>
 #### Worker Restart and Pause Signals
 
-By default, queue workers poll the cache driver for restart and pause signals on each job iteration. While this polling is essential for responding to `queue:restart` and `queue:pause` commands, it does introduce a small performance overhead.
+Workers validate the [coordination store](/docs/{{version}}/cache#coordination-store) before taking a job. By default they poll it for pause and restart signals on each iteration. On one host, processes can share a file cache or SQLite file. Across hosts, use a shared database or Redis.
 
 If you need to optimize performance and don't require these interruption features, you may disable this polling globally by calling the `withoutInterruptionPolling` method on the `Queue` facade. This should typically be done in the `boot` method of your `AppServiceProvider`:
 

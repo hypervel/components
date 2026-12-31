@@ -25,7 +25,6 @@ class WorkCommandTest extends TestCase
         $worker = Double::for(Worker::class)->strict();
         $worker->expects('setName')
             ->with('default');
-        $worker->expects('setCache');
         $worker->expects('runNextJob')
             ->with('sync', 'default', Argument::capture($options))
             ->returns(null);

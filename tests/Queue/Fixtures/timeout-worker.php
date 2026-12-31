@@ -25,6 +25,7 @@ use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use Swoole\Coroutine;
 use Swoole\Coroutine\CanceledException;
@@ -284,7 +285,7 @@ $exceptions->allows('report')->resolves(static function (Throwable $exception) u
 
     fwrite(STDERR, (string) $exception);
 });
-$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
+$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false, CoordinationCache::make());
 
 $run = static fn () => Coroutine\run(static function () use ($container, $events, $manager, $worker, $databasePath, $mode): void {
     if ($mode === 'blocked-pair') {

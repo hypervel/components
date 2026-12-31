@@ -20,15 +20,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Schedule Cache Store
+    | Coordination Store
     |--------------------------------------------------------------------------
     |
-    | This store coordinates scheduled tasks across processes and servers.
-    | Set it to null to use the default cache store.
+    | All processes must share one store for locks and worker signals.
+    | Leave this unset to use the default store, or select a shared
+    | store explicitly when the default is local or layered.
     |
     */
 
-    'schedule_store' => env('SCHEDULE_CACHE_STORE'),
+    'coordination_store' => env('CACHE_COORDINATION_STORE'),
 
     /*
     |--------------------------------------------------------------------------
@@ -82,6 +83,8 @@ return [
     */
 
     'stores' => [
+        'null' => ['driver' => 'null'],
+
         'array' => [
             'driver' => 'array',
             'serialize' => false,

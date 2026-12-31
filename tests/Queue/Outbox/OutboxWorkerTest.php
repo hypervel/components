@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Queue\Outbox;
 
 use Closure;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
@@ -20,6 +19,7 @@ use Hypervel\Queue\Outbox\OutboxWorker;
 use Hypervel\Queue\Outbox\OutboxWorkerOptions;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\Sleep;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -349,8 +349,7 @@ class OutboxWorkerTest extends TestCase
         $this->exceptions = Double::for(ExceptionHandler::class)->strict();
         $this->cache = Double::for(Cache::class)->strict();
         $this->cache->allows('get')->with('hypervel:queue:restart')->returns(null);
-        $cacheFactory = Double::for(CacheFactory::class)->strict();
-        $cacheFactory->allows('store')->returns($this->cache);
+        $cacheFactory = CoordinationCache::using($this->cache);
         $signals = Double::for(SignalRegistry::class)->strict();
         $signals->expects('register')->resolves(function (object $owner, array $signals, Closure $callback): void {
             $this->assertSame($owner, $callback);

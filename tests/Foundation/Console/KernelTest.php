@@ -7,8 +7,6 @@ namespace Hypervel\Tests\Foundation\Console;
 use Composer\Autoload\ClassLoader;
 use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\Command;
-use Hypervel\Console\Scheduling\CacheEventMutex;
-use Hypervel\Console\Scheduling\CacheSchedulingMutex;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Console\Application as ConsoleApplicationContract;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
@@ -176,24 +174,17 @@ class KernelTest extends TestCase
         $this->assertSame('Asia/Tokyo', $event->nextRunDate()->getTimezone()->getName());
     }
 
-    public function testNullScheduleCacheUsesTheDefaultStoreForBothMutexes(): void
+    public function testBothScheduleLocksUseTheCoordinationStore(): void
     {
-        $this->app->make('config')->set('cache.schedule_store', null);
+        $schedule = $this->app->make(KernelContract::class)->resolveConsoleSchedule();
+        $event = $schedule->exec('report')->withoutOverlapping()->onOneServer();
+        $store = $this->app->make('cache')->coordinationStore();
+        $time = now();
 
-        $this->app->make(KernelContract::class)->resolveConsoleSchedule();
-
-        $this->assertNull($this->app->make(CacheEventMutex::class)->store);
-        $this->assertNull($this->app->make(CacheSchedulingMutex::class)->store);
-    }
-
-    public function testConfiguredScheduleCacheUsesTheSelectedStoreForBothMutexes(): void
-    {
-        $this->app->make('config')->set('cache.schedule_store', 'scheduling');
-
-        $this->app->make(KernelContract::class)->resolveConsoleSchedule();
-
-        $this->assertSame('scheduling', $this->app->make(CacheEventMutex::class)->store);
-        $this->assertSame('scheduling', $this->app->make(CacheSchedulingMutex::class)->store);
+        $this->assertTrue($store->lock($event->mutexName(), 60)->acquire());
+        $this->assertTrue($event->hasOverlapLock());
+        $this->assertTrue($store->lock($event->mutexName() . $time->format('Hi'), 60)->acquire());
+        $this->assertFalse($schedule->serverShouldRun($event, $time));
     }
 
     public function testLoadIgnoresTestFiles(): void

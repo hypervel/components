@@ -74,9 +74,9 @@ class CacheSwooleStoreTest extends TestCase
     public function testMissingSwooleTableConfigThrowsTableNotDefinedException(): void
     {
         $config = Double::for(ConfigRepository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('cache.swoole_tables.missing', null)
-            ->returns(null);
+        $config->expects('array')
+            ->with('cache.swoole_tables', [])
+            ->returns([]);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')->with('config')->returns($config);
@@ -90,13 +90,13 @@ class CacheSwooleStoreTest extends TestCase
     public function testSealingRetainsExistingTablesAndRejectsLateCreation(): void
     {
         $config = Double::for(ConfigRepository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('cache.swoole_tables.first', null)
-            ->returns([
+        $config->expects('array')
+            ->with('cache.swoole_tables', [])
+            ->returns(['first' => [
                 'rows' => 64,
                 'bytes' => 1024,
                 'conflict_proportion' => 0.2,
-            ]);
+            ]]);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')->with('config')->returns($config);

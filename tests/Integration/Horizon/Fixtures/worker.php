@@ -32,6 +32,7 @@ Container::setInstance($app);
 $app->make(ConsoleApplicationContract::class);
 
 $config = $app->make('config');
+$config->set('cache.coordination_store', 'redis');
 $config->set('horizon.prefix', IntegrationTestCase::HORIZON_PREFIX);
 $config->set('queue', [
     'default' => 'redis',

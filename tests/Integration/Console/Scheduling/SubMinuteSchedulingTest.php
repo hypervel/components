@@ -4,24 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Console\Scheduling;
 
-use Hypervel\Cache\Repository;
-use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Console\Events\ScheduledTaskSkipped;
-use Hypervel\Console\Scheduling\CacheEventMutex;
-use Hypervel\Console\Scheduling\CacheSchedulingMutex;
-use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Console\Scheduling\SchedulingMutex;
-use Hypervel\Container\Container;
-use Hypervel\Contracts\Cache\Factory;
-use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use UnitEnum;
 
 class SubMinuteSchedulingTest extends TestCase
 {
@@ -33,37 +23,6 @@ class SubMinuteSchedulingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $cache = new class implements Factory {
-            public Repository $store;
-
-            /**
-             * Create a cache factory for scheduler mutexes.
-             */
-            public function __construct()
-            {
-                // Use worker-array because scheduling mutexes must survive across scheduler coroutines.
-                $this->store = new Repository(new WorkerArrayStore(true));
-            }
-
-            /**
-             * Get the shared cache store.
-             */
-            public function store(UnitEnum|string|null $name = null): Repository
-            {
-                return $this->store;
-            }
-
-            public function memo(UnitEnum|string|null $store = null): Repository
-            {
-                return $this->store;
-            }
-        };
-
-        $container = Container::getInstance();
-
-        $container->instance(EventMutex::class, new CacheEventMutex($cache));
-        $container->instance(SchedulingMutex::class, new CacheSchedulingMutex($cache));
 
         $this->schedule = $this->app->instance(Schedule::class, $this->app->make(Kernel::class)->resolveConsoleSchedule());
     }
@@ -188,7 +147,6 @@ class SubMinuteSchedulingTest extends TestCase
         })->everySecond();
 
         config(['app.maintenance.driver' => 'cache']);
-        config(['app.maintenance.store' => 'array']);
         CarbonImmutable::setTestNow(now()->startOfMinute());
         $startedAt = now();
         Sleep::fake();
@@ -219,7 +177,6 @@ class SubMinuteSchedulingTest extends TestCase
         })->everySecond()->evenInMaintenanceMode();
 
         config(['app.maintenance.driver' => 'cache']);
-        config(['app.maintenance.store' => 'array']);
         CarbonImmutable::setTestNow(now()->startOfMinute());
         $startedAt = now();
         Sleep::fake();
@@ -248,7 +205,7 @@ class SubMinuteSchedulingTest extends TestCase
 
         CarbonImmutable::setTestNow(now()->startOfMinute());
         $startedAt = now();
-        $cache = $this->app->make(CacheRepository::class);
+        $cache = $this->app->make('cache')->coordinationStore();
         Sleep::fake();
         Sleep::whenFakingSleep(function ($duration) use ($startedAt, $cache) {
             CarbonImmutable::setTestNow(now()->add($duration));
@@ -314,7 +271,7 @@ class SubMinuteSchedulingTest extends TestCase
 
         CarbonImmutable::setTestNow(now()->startOfMinute());
         $startedAt = now();
-        $cache = $this->app->make(CacheRepository::class);
+        $cache = $this->app->make('cache')->coordinationStore();
         Sleep::fake();
         Sleep::whenFakingSleep(function ($duration) use ($startedAt, $cache) {
             CarbonImmutable::setTestNow(now()->add($duration));

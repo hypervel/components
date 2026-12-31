@@ -13,11 +13,11 @@ use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Worker;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -308,8 +308,7 @@ class WorkCommandTest extends QueueTestCase
             ->with(['hypervel:queue:paused:database:default'])
             ->returns(['hypervel:queue:paused:database:default' => false]);
 
-        Cache::expects('store')->twice()->andReturn($cache);
-        Cache::shouldNotReceive('driver');
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         Queue::push(new FirstJob);
 
@@ -335,8 +334,7 @@ class WorkCommandTest extends QueueTestCase
 
         $cache->expects('get')->times(2)->with('hypervel:queue:restart')->returns(null);
 
-        Cache::expects('store')->andReturn($cache);
-        Cache::shouldNotReceive('driver');
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         Queue::push(new FirstJob);
 

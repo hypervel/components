@@ -17,6 +17,7 @@ use Hypervel\Queue\Events\WorkerStarting;
 use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Queue\Worker;
 use Hypervel\Queue\WorkerOptions;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use Swoole\Coroutine;
 use Swoole\Coroutine\Channel;
@@ -59,7 +60,7 @@ $exceptions->allows('shouldStopRetries')->returns(false);
 $exceptions->allows('report')->resolves(static function (Throwable $exception): void {
     fwrite(STDERR, (string) $exception);
 });
-$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false);
+$worker = new Worker($manager, $events, $exceptions, static fn (): bool => false, CoordinationCache::make());
 
 // Like the work command, start blocked-loop recovery before entering the coroutine runtime.
 $worker->withBlockedLoopRecovery(static fn () => Coroutine\run(static function () use ($argv, $container, $events, $manager, $worker): void {

@@ -541,11 +541,11 @@ Hypervel stores the bypass token in a `hypervel_maintenance` cookie.
 
 By default, Hypervel determines if your application is in maintenance mode using a file-based system. This means to activate maintenance mode, the `php artisan down` command has to be executed on each server hosting your application.
 
-Alternatively, Hypervel offers a cache-based method for handling maintenance mode. This method requires running the `php artisan down` command on just one server. To use this approach, modify the maintenance mode variables in your application's `.env` file. You should select a cache `store` that is accessible by all of your servers. This ensures the maintenance mode status is consistently maintained across every server:
+To run `php artisan down` once for all servers, use cache-based maintenance and point every server at the same [coordination store](/docs/{{version}}/cache#coordination-store). Clearing that store also clears maintenance mode.
 
 ```ini
 APP_MAINTENANCE_DRIVER=cache
-APP_MAINTENANCE_STORE=database
+CACHE_COORDINATION_STORE=database
 ```
 
 Workers cache maintenance mode state in memory for performance. When using the cache driver, workers on other servers will refresh their cached state within the configured maintenance refresh interval. You may customize this interval in seconds using the `APP_MAINTENANCE_REFRESH_INTERVAL` environment variable; setting it to `0` disables automatic refreshes.

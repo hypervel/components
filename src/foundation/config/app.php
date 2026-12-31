@@ -260,7 +260,6 @@ return [
 
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
-        'store' => env('APP_MAINTENANCE_STORE', 'database'),
         'refresh_interval' => (int) env('APP_MAINTENANCE_REFRESH_INTERVAL', 5),
     ],
 

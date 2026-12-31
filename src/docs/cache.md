@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Configuration](#configuration)
+    - [Coordination Store](#coordination-store)
     - [Array Cache Stores](#array-cache-stores)
     - [Serializable Cached Objects](#serializable-cached-objects)
     - [Driver Prerequisites](#driver-prerequisites)
@@ -49,9 +50,25 @@ Give each application a [distinct Redis prefix](/docs/{{version}}/redis#key-pref
 
 Choose the default store in `config/cache.php`. Hypervel supports Redis, relational databases, local files, Swoole tables, sessions, cache stacks, `array`, `worker-array` and `null`. Configure replication and failover within the backing service so all clients share the same data and locks.
 
-Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. The strings `'0'` and `'default'` select stores with those names.
+Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. Store and table names are literal, including dots, `'0'` and `'null'`. Match driver names exactly, including `worker-array`. A custom creator registered for a driver takes precedence.
 
 Set `cache.default` and configure named stores during boot before first use. Workers reuse each named repository. Use `Cache::store($name)` to select one for an operation or `Cache::build($config)` to build a separate repository. Repositories that point to the same backend and prefix can still share data.
+
+<a name="coordination-store"></a>
+### Coordination Store
+
+Command isolation, scheduler locks and signals, queue worker signals and exception counts, cache-based maintenance and Telescope controls use one shared store. Leave `CACHE_COORDINATION_STORE` unset to use the default. Set it explicitly when application data uses a local cache or a stack.
+
+```ini
+CACHE_STORE=stack
+CACHE_COORDINATION_STORE=redis
+```
+
+- On one host, all processes can use the same file cache directory or a database store backed by the same SQLite file.
+- Across hosts, use one shared Redis or database store. Read from the primary so replica lag cannot hide a signal. Match the prefix, connections and lock settings on every server. Use a dedicated prefix or separate storage. Clearing coordination data erases pause and maintenance signals, resets job exception counts and can stop workers that saw a restart timestamp at startup.
+- For single-process tests only, explicitly select `worker-array`. It shares state across coroutines in one application. Inheriting it from `cache.default` is invalid.
+
+Inject `Hypervel\Cache\CacheManager` and call `coordinationStore()` for shared control signals. The manager validates the store on first use. A custom driver must return an untagged repository over a shared `Hypervel\Contracts\Cache\CoordinationStore` with working locks and atomic timed adds. An empty store name, a stack, or a tenant, session, Swoole, `array` or `null` store cannot coordinate processes.
 
 <a name="array-cache-stores"></a>
 ### Array Cache Stores

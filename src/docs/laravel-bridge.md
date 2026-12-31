@@ -50,7 +50,7 @@ Use a dedicated queue for jobs that Hypervel will process. In this example, the 
 <a name="configuring-redis"></a>
 ### Configuring Redis
 
-Use the same queue and cache database settings in both applications. This example shares worker signals and job locks on standalone Redis with PhpRedis.
+Use the same queue and cache database settings in both applications. Match Hypervel's [coordination store](/docs/{{version}}/cache#coordination-store) to Laravel's signal store for pause and restart commands. Configure unique-job and overlap locks separately. This example uses standalone Redis with PhpRedis.
 
 ```ini
 REDIS_HOST=127.0.0.1

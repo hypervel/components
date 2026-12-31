@@ -10,6 +10,8 @@ use InvalidArgumentException;
 use LogicException;
 use Swoole\Table;
 
+use function is_array;
+
 class SwooleTableManager
 {
     /**
@@ -124,6 +126,12 @@ class SwooleTableManager
      */
     protected function getConfig(string $name): ?array
     {
-        return $name === 'null' ? null : $this->app->make('config')->nullableArray("cache.swoole_tables.{$name}", null);
+        $table = $this->app->make('config')->array('cache.swoole_tables', [])[$name] ?? null;
+
+        if ($table !== null && ! is_array($table)) {
+            throw new InvalidArgumentException("Configuration value for key [cache.swoole_tables.{$name}] must be an array or null.");
+        }
+
+        return $table;
     }
 }

@@ -86,14 +86,14 @@ class LaravelInteropTest extends TestCase
     {
         $this->assertSame('laravel-queue-overlap:', $this->app->make(WithoutOverlapping::class)->prefix);
         $this->artisan('queue:restart')->assertSuccessful();
-        $this->assertNotNull(Cache::get('illuminate:queue:restart'));
+        $this->assertNotNull($this->app->make('cache')->coordinationStore()->get('illuminate:queue:restart'));
 
         $manager = $this->app->make(QueueManager::class);
         $manager->pause('orders', 'redis');
-        $this->assertTrue(Cache::get('illuminate:queue:paused:redis:orders'));
+        $this->assertTrue($this->app->make('cache')->coordinationStore()->get('illuminate:queue:paused:redis:orders'));
         $this->assertSame(['orders'], $manager->getPausedQueues(['emails', 'orders'], 'redis'));
 
-        Cache::put('illuminate:queues:paused', true, ttl: null);
+        $this->app->make('cache')->coordinationStore()->put('illuminate:queues:paused', true, ttl: null);
         $this->assertTrue($manager->isPaused('emails', 'redis'));
         $manager->resumeAll();
         $this->assertFalse($manager->isPaused('emails', 'redis'));

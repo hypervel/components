@@ -4,24 +4,25 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Listeners;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Contracts\Container\Container;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Core\Events\AfterWorkerStart;
 use InvalidArgumentException;
 use Throwable;
 
 use function count;
+use function is_int;
 
-class RegisterSwooleMaintenanceTimers extends BaseListener
+final readonly class RegisterSwooleMaintenanceTimers extends BaseListener
 {
     public function __construct(
-        Container $container,
-        protected Timer $timer,
+        CacheManager $cache,
+        private Timer $timer,
         Repository $config,
     ) {
-        parent::__construct($container, $config);
+        parent::__construct($cache, $config);
     }
 
     /**
@@ -35,10 +36,10 @@ class RegisterSwooleMaintenanceTimers extends BaseListener
 
         $storeIntervals = [];
 
-        foreach ($this->swooleStores()->keys() as $name) {
+        foreach ($this->swooleStores() as $name => $config) {
             $storeIntervals[$name] = [
-                'eviction' => $this->intervalInSeconds("cache.stores.{$name}.eviction_interval"),
-                'refresh' => $this->intervalInSeconds("cache.stores.{$name}.interval_refresh_interval"),
+                'eviction' => $this->intervalInSeconds($config['eviction_interval'] ?? null, "cache.stores.{$name}.eviction_interval"),
+                'refresh' => $this->intervalInSeconds($config['interval_refresh_interval'] ?? null, "cache.stores.{$name}.interval_refresh_interval"),
             ];
         }
 
@@ -80,22 +81,20 @@ class RegisterSwooleMaintenanceTimers extends BaseListener
     /**
      * Get a Swoole cache store.
      */
-    protected function store(string $name): SwooleStore
+    private function store(string $name): SwooleStore
     {
         /** @var SwooleStore */
-        return $this->container->make('cache')->store($name)->getStore();
+        return $this->cache->store($name)->getStore();
     }
 
     /**
      * Get a configured maintenance interval in seconds.
      */
-    protected function intervalInSeconds(string $key): float
+    private function intervalInSeconds(mixed $milliseconds, string $key): float
     {
-        $milliseconds = $this->config->integer($key);
-
-        if ($milliseconds <= 0) {
+        if (! is_int($milliseconds) || $milliseconds <= 0) {
             throw new InvalidArgumentException(
-                "Configuration value for key [{$key}] must be greater than zero."
+                "Configuration value for key [{$key}] must be an integer greater than zero."
             );
         }
 

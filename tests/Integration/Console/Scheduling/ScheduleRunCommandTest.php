@@ -9,20 +9,17 @@ use Hypervel\Console\Events\ScheduledTaskFailed;
 use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskSkipped;
 use Hypervel\Console\Events\ScheduledTaskStarting;
-use Hypervel\Console\Scheduling\CacheSchedulingMutex;
 use Hypervel\Console\Scheduling\Event as ScheduledEvent;
-use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Console\Scheduling\ScheduledTaskSkipReason;
+use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Contracts\Container\BindingResolutionException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
-use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
 use ReflectionMethod;
 use ReflectionProperty;
 
@@ -192,13 +189,15 @@ class ScheduleRunCommandTest extends TestCase
 
     public function testOverlappingTaskFinishedEventIndicatesSkipped(): void
     {
+        $started = null;
+        Event::listen(ScheduledTaskStarting::class, function (ScheduledTaskStarting $event) use (&$started): void {
+            $started = $event->task;
+            $this->assertNotNull($started->mutex->acquire($started));
+        });
         Event::fake([
-            ScheduledTaskStarting::class,
             ScheduledTaskFinished::class,
             ScheduledTaskFailed::class,
         ]);
-
-        $this->app->instance(EventMutex::class, new FakeEventMutex);
 
         $ran = false;
         $schedule = $this->testSchedule();
@@ -208,9 +207,7 @@ class ScheduleRunCommandTest extends TestCase
 
         $this->runSchedule($task);
 
-        Event::assertDispatched(ScheduledTaskStarting::class, function (ScheduledTaskStarting $event) use ($task): bool {
-            return $event->task === $task;
-        });
+        $this->assertSame($task, $started);
         Event::assertDispatched(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event) use ($task): bool {
             return $event->task === $task
                    && $event->task->skippedBecauseOverlapping === true;
@@ -219,8 +216,6 @@ class ScheduleRunCommandTest extends TestCase
         $this->assertFalse($ran);
     }
 
-    // The array store is coroutine-local, so the other server's mutex would be invisible to the task's coroutine.
-    #[WithConfig('cache.default', 'worker-array')]
     public function testTaskSkippedEventIsDispatchedWhenTaskRanOnAnotherServer(): void
     {
         Event::fake([
@@ -237,7 +232,7 @@ class ScheduleRunCommandTest extends TestCase
             $ran = true;
         })->name('test')->onOneServer()->everyMinute();
 
-        $this->app->make(CacheSchedulingMutex::class)->create($task, CarbonImmutable::now());
+        $this->app->make(SchedulingMutex::class)->create($task, CarbonImmutable::now());
 
         $this->runSchedule($task);
 
@@ -345,7 +340,7 @@ class ScheduleRunCommandTest extends TestCase
     }
 
     /**
-     * Build a fixture schedule using the test's current mutex bindings.
+     * Build a fixture schedule for the command.
      */
     private function testSchedule(): Schedule
     {

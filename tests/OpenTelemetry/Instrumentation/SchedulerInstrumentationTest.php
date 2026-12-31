@@ -11,6 +11,7 @@ use Hypervel\Console\Events\ScheduledTaskFinished;
 use Hypervel\Console\Events\ScheduledTaskStarting;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Container\Container;
 use Hypervel\Events\Dispatcher;
 use Hypervel\OpenTelemetry\Context\CoroutineContextStorage;
@@ -19,7 +20,7 @@ use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\LogContextScopeFactory;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\OpenTelemetry\Fixtures\CapturingAlwaysOffSampler;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -182,7 +183,7 @@ class SchedulerInstrumentationTest extends TestCase
             executions: true,
         ));
         $described = (new SchedulerInstrumentationTask('reports:daily --force'))->description('daily reports');
-        $callback = new CallbackEvent(new FakeEventMutex, static fn (): null => null);
+        $callback = new CallbackEvent(new EventMutex(CoordinationCache::make()), static fn (): null => null);
         $process = new SchedulerInstrumentationTask('curl https://example.test', true);
 
         foreach ([$described, $callback, $process] as $task) {
@@ -272,6 +273,7 @@ class SchedulerInstrumentationTest extends TestCase
         $task = new SchedulerInstrumentationTask('reports:daily');
         $task->setTestExitCode(1);
         $task->withoutOverlapping();
+        $this->assertNotNull($task->mutex->acquire($task));
 
         $ambient = $this->tracerProvider->getTracer('test')->spanBuilder('ambient')->startSpan();
         $ambientScope = $ambient->activate();
@@ -544,7 +546,7 @@ class SchedulerInstrumentationTask extends Event
      */
     public function __construct(?string $command = null, bool $isSystem = false)
     {
-        parent::__construct(new FakeEventMutex, $command, isSystem: $isSystem);
+        parent::__construct(new EventMutex(CoordinationCache::make()), $command, isSystem: $isSystem);
     }
 
     /**

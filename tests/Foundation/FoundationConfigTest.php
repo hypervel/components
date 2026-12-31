@@ -86,30 +86,24 @@ class FoundationConfigTest extends TestCase
         $this->assertNull($config['channels']['papertrail']['handler_with']['port']);
     }
 
-    public function testCacheConfigReadsTheScheduleCacheStoreEnvironmentVariable(): void
+    public function testCacheConfigReadsTheCoordinationStoreEnvironmentVariable(): void
     {
         $config = $this->withEnvironmentValue(
-            'SCHEDULE_CACHE_STORE',
-            'scheduling',
+            'CACHE_COORDINATION_STORE',
+            'signals',
             fn (): array => $this->cacheConfig(),
         );
 
-        $this->assertSame('scheduling', $config['schedule_store']);
+        $this->assertSame('signals', $config['coordination_store']);
     }
 
-    public function testCacheConfigIgnoresTheLegacyScheduleCacheDriverEnvironmentVariable(): void
+    public function testCacheConfigDefaultsToTheApplicationStoreForCoordination(): void
     {
-        $config = $this->withEnvironmentValue(
-            'SCHEDULE_CACHE_DRIVER',
-            'legacy',
-            fn (): array => $this->withEnvironmentValue(
-                'SCHEDULE_CACHE_STORE',
-                null,
-                fn (): array => $this->cacheConfig(),
-            ),
-        );
+        $config = $this->withEnvironmentValues([
+            'CACHE_COORDINATION_STORE' => null,
+        ], fn (): array => $this->cacheConfig());
 
-        $this->assertNull($config['schedule_store']);
+        $this->assertNull($config['coordination_store']);
     }
 
     public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockSettings(): void
