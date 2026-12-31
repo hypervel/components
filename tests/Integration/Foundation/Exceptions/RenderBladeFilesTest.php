@@ -7,8 +7,11 @@ namespace Hypervel\Tests\Integration\Foundation\Exceptions;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Exceptions\Renderer\Exception;
+use Hypervel\Foundation\Exceptions\Renderer\Listener;
 use Hypervel\Foundation\Exceptions\Renderer\Mappers\BladeMapper;
 use Hypervel\Http\Request;
+use Hypervel\Support\Redactor;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -122,29 +125,26 @@ class RenderBladeFilesTest extends TestCase
 
     public function testRequestUrlIsRenderedSafelyInJavaScript(): void
     {
-        $url = "http://localhost/');alert(1);//";
-        $encodedUrl = 'http:\/\/localhost\/\u0027);alert(1);';
-
-        $request = Request::create($url);
-        $exception = new class {
-            /**
-             * Get the exception's HTTP status code.
-             */
-            public function httpStatusCode(): int
-            {
-                return 500;
-            }
-        };
+        $exception = new Exception(
+            FlattenException::createFromThrowable(new RuntimeException),
+            Request::create("http://localhost/');alert(1);//?token=private-token"),
+            new Listener,
+            __DIR__,
+            $this->app->make(Redactor::class),
+        );
+        $url = $exception->requestUrl();
+        $encodedUrl = 'http:\/\/localhost\/\u0027);alert(1);\/\/?token=REDACTED';
 
         $path = package_path('src/foundation/resources/exceptions/renderer/components/request-url.blade.php');
 
-        $html = (string) $this->app->make('view')->file($path, compact('exception', 'request'))->render();
+        $html = (string) $this->app->make('view')->file($path, compact('exception', 'url'))->render();
 
         $this->assertStringContainsString(
             "await window.copyToClipboard('{$encodedUrl}');",
             $html,
         );
-        $this->assertStringNotContainsString("await window.copyToClipboard('" . $request->fullUrl() . "');", $html);
+        $this->assertStringNotContainsString("await window.copyToClipboard('{$url}');", $html);
+        $this->assertStringNotContainsString('private-token', $html);
     }
 
     public function testRoutingTooltipRendersMultilineSafely(): void

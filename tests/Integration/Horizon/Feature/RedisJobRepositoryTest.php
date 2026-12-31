@@ -9,6 +9,7 @@ use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\Facades\Redis;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -73,7 +74,7 @@ class RedisJobRepositoryTest extends IntegrationTestCase
 
     public function testCustomJobIndexesAreUpdatedOnCompletion(): void
     {
-        $repository = new class($this->app->make('redis')) extends RedisJobRepository {
+        $repository = new class($this->app->make('redis'), $this->app->make(Redactor::class)) extends RedisJobRepository {
             protected function storeJobReference(mixed $pipe, string $key, JobPayload $payload): void
             {
                 parent::storeJobReference($pipe, 'custom:' . $key, $payload);
