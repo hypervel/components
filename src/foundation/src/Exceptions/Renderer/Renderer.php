@@ -8,6 +8,7 @@ use Hypervel\Contracts\View\Factory;
 use Hypervel\Foundation\Exceptions\Renderer\Mappers\BladeMapper;
 use Hypervel\Foundation\Vite;
 use Hypervel\Http\Request;
+use Hypervel\Support\Redactor;
 use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Throwable;
 
@@ -33,6 +34,7 @@ class Renderer
         protected HtmlErrorRenderer $htmlErrorRenderer,
         protected BladeMapper $bladeMapper,
         protected string $basePath,
+        protected Redactor $redactor,
     ) {
     }
 
@@ -45,7 +47,7 @@ class Renderer
             $this->htmlErrorRenderer->render($throwable),
         );
 
-        $exception = new Exception($flattenException, $request, $this->listener, $this->basePath);
+        $exception = new Exception($flattenException, $request, $this->listener, $this->basePath, $this->redactor);
 
         $exceptionAsMarkdown = $this->viewFactory->make('hypervel-exceptions-renderer::markdown', [
             'exception' => $exception,

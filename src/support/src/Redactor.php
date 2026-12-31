@@ -1,0 +1,514 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hypervel\Support;
+
+use BackedEnum;
+use DateTimeInterface;
+use Hypervel\Contracts\Pagination\CursorPaginator;
+use Hypervel\Contracts\Pagination\Paginator;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Data\Attributes\Hidden;
+use Hypervel\Data\Contracts\IncludeableData;
+use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\Relations\Pivot;
+use InvalidArgumentException;
+use League\Uri\Contracts\UriInterface;
+use PropertyHookType;
+use Psr\Http\Message\UriInterface as PsrUri;
+use SensitiveParameterValue;
+use stdClass;
+use Symfony\Component\Uid\AbstractUid;
+use Throwable;
+use UnitEnum;
+
+use function array_is_list;
+use function array_key_exists;
+use function explode;
+use function get_debug_type;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_nan;
+use function is_object;
+use function is_scalar;
+use function is_string;
+use function preg_match;
+use function preg_replace;
+use function preg_replace_callback;
+use function spl_object_id;
+use function str_contains;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strpbrk;
+use function strpos;
+use function strrpos;
+use function strtolower;
+use function strtr;
+use function substr;
+use function trim;
+use function urldecode;
+
+final readonly class Redactor
+{
+    public const string REDACTED = 'REDACTED';
+
+    public const string OMITTED = 'OMITTED';
+
+    // Depth alone doesn't bound a branching cycle of PHP array references.
+    private const int MAX_ITEMS = 100_000;
+
+    private const string CREDENTIAL = '/(?:password(?:confirmation|hash)?|passwd|pwd|passphrase|passcode|secret|token|credentials?|jwt|(?:recovery|backup)codes?|codeverifier|(?:api|access|secret|signing|encryption|master|app|session|client|private)key)\z/';
+
+    private const array URL_FIELDS = [
+        'url' => true, 'uri' => true, 'redirect' => true, 'location' => true, 'referer' => true,
+        'xinertialocation' => true, 'xinertiaredirect' => true, 'redirectlocation' => true,
+        'contentlocation' => true, 'intended' => true, 'url.intended' => true, 'url.previous' => true,
+    ];
+
+    private const array DIAGNOSTIC_NAMES = [
+        'cookie' => true, 'setcookie' => true, 'authorization' => true, 'proxyauthorization' => true,
+        'phpauthpw' => true, 'dpop' => true, 'signature' => true, 'mcpsessionid' => true,
+        'xamzsignature' => true, 'xgoogsignature' => true, 'xamzcredential' => true,
+        'awsaccesskeyid' => true, 'accesskeyid' => true, 'csrf' => true, 'xsrf' => true,
+    ];
+
+    /** @var array<array-key, true> */
+    private array $fields;
+
+    /** @param array<array-key, mixed> $fields */
+    public function __construct(array $fields = [])
+    {
+        if (! array_is_list($fields)) {
+            throw new InvalidArgumentException('app.sensitive_fields must be a list of field and header names.');
+        }
+
+        $names = [];
+        foreach ($fields as $field) {
+            if (! is_string($field) || trim($field) === '' || strpbrk($field, '.[]*') !== false) {
+                throw new InvalidArgumentException('Use nonblank field or header names in app.sensitive_fields, without paths or wildcards.');
+            }
+            $names[self::normalize($field)] = true;
+        }
+        $this->fields = $names;
+    }
+
+    private static function normalize(string $name): string
+    {
+        return strtolower(str_replace(['-', '_'], '', $name));
+    }
+
+    public function isCredential(string $name): bool
+    {
+        return $this->matches($name, diagnostic: false);
+    }
+
+    public function isSensitive(string $name, bool $httpInput = false): bool
+    {
+        return $this->matches($name, httpInput: $httpInput);
+    }
+
+    private function matches(string $name, bool $diagnostic = true, bool $httpInput = false, bool $explicitOnly = false): bool
+    {
+        if ($explicitOnly && $this->fields === []) {
+            return false;
+        }
+
+        if (strpbrk($name, '.[]') !== false) {
+            foreach (explode('.', strtr($name, '[]', '..')) as $index => $part) {
+                if ($this->matches($part, $diagnostic, $httpInput && $index === 0, $explicitOnly)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        $name = self::normalize($name);
+
+        return isset($this->fields[$name]) || (! $explicitOnly && (
+            ($diagnostic && isset(self::DIAGNOSTIC_NAMES[$name]))
+            || ($httpInput && $name === 'code')
+            || $name === 'devicecode' || $name === 'clientassertion' || $name === 'idtokenhint'
+            || preg_match(self::CREDENTIAL, $name) === 1
+        ));
+    }
+
+    /**
+     * @param array<array-key, mixed> $fields
+     * @return array<array-key, mixed>
+     */
+    public function fields(array $fields, bool $httpInput = false): array
+    {
+        if ($fields === []) {
+            return [];
+        }
+
+        $result = $this->snapshot($fields, httpInput: $httpInput);
+
+        return is_array($result) ? $result : [];
+    }
+
+    /**
+     * Only a top-level exception belongs to the log handlers.
+     *
+     * @param array<array-key, mixed> $context
+     * @return array<array-key, mixed>
+     */
+    public function logContext(array $context): array
+    {
+        $exception = $context['exception'] ?? null;
+        if (! $exception instanceof Throwable) {
+            return $this->fields($context);
+        }
+
+        unset($context['exception']);
+
+        return $this->fields($context) + ['exception' => $exception];
+    }
+
+    /**
+     * @param array<array-key, array<array-key, null|string>|string> $headers
+     * @return array<array-key, string>
+     */
+    public function headers(array $headers): array
+    {
+        $result = [];
+        foreach ($headers as $name => $values) {
+            $result[strtolower((string) $name)] = implode(', ', $this->headerValues((string) $name, (array) $values));
+        }
+
+        return $result;
+    }
+
+    /**
+     * @template TValue of string|null
+     * @param array<array-key, TValue> $values
+     * @return array<array-key, string|TValue>
+     */
+    public function headerValues(string $name, array $values, bool $includeQuery = true): array
+    {
+        if ($this->isSensitive($name)) {
+            return [self::REDACTED];
+        }
+
+        $url = isset(self::URL_FIELDS[self::normalize($name)]);
+        $result = [];
+        foreach ($values as $index => $value) {
+            $result[$index] = $value !== null && ($url || str_starts_with($value, '//') || str_contains($value, '://'))
+                ? $this->url($value, $includeQuery)
+                : $value;
+        }
+
+        return $result;
+    }
+
+    public function url(string $url, bool $includeQuery = true): string
+    {
+        if (str_contains($url, '@')) {
+            $url = preg_replace('~^((?:[a-z][a-z0-9+.-]*:)?//)[^/?#]*@~i', '$1' . self::REDACTED . '@', $url) ?? self::REDACTED;
+        }
+
+        if ($includeQuery && ! str_contains($url, '=')) {
+            return $url;
+        }
+
+        $fragment = strpos($url, '#');
+        $suffix = '';
+        if ($fragment !== false) {
+            $fragmentValue = substr($url, $fragment + 1);
+            if ($includeQuery || ! str_contains($fragmentValue, '=')) {
+                $suffix = '#' . $this->query($fragmentValue, fragment: true);
+            }
+            $url = substr($url, 0, $fragment);
+        }
+
+        $start = strpos($url, '?');
+
+        if ($start === false) {
+            return $url . $suffix;
+        }
+
+        $query = $includeQuery ? '?' . $this->query(substr($url, $start + 1)) : '';
+
+        return substr($url, 0, $start) . $query . $suffix;
+    }
+
+    public function query(string $query, bool $fragment = false): string
+    {
+        // A semicolon can start another parameter or be part of the secret itself.
+        $parts = explode('&', $query);
+        foreach ($parts as $index => $part) {
+            $offset = 0;
+            foreach (explode(';', $part) as $pair) {
+                $equals = strpos($pair, '=');
+                if ($equals === false) {
+                    $offset += strlen($pair) + 1;
+                    continue;
+                }
+                $name = substr($pair, 0, $equals);
+                if ($fragment && ($start = strrpos($name, '?')) !== false) {
+                    $name = substr($name, $start + 1);
+                }
+                $name = urldecode($name);
+                if ($this->isSensitive($name, httpInput: true) || self::normalize($name) === 'sig') {
+                    $parts[$index] = substr($part, 0, $offset + $equals + 1) . self::REDACTED;
+                    break;
+                }
+                $offset += strlen($pair) + 1;
+            }
+        }
+
+        return implode('&', $parts);
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>
+     */
+    public function oldInput(array $input): array
+    {
+        $names = [];
+        $remaining = self::MAX_ITEMS;
+
+        return $this->filterInput($input, $names, $remaining, Json::MAXIMUM_NESTING_DEPTH - 4);
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @param array<string, bool> $names
+     * @return array<array-key, mixed>
+     */
+    private function filterInput(array $input, array &$names, int &$remaining, int $depth): array
+    {
+        $result = [];
+        foreach ($input as $name => $value) {
+            if (--$remaining < 0) {
+                break;
+            }
+            if (is_string($name) && ($names[$name] ??= $this->isCredential($name))) {
+                continue;
+            }
+
+            if (is_object($value)) {
+                $value = match (true) {
+                    $value::class === stdClass::class => (array) $value,
+                    $value instanceof Collection => $value->all(),
+                    $value instanceof Stringable => $value->value(),
+                    default => $value,
+                };
+            }
+
+            if (is_float($value) && ! is_finite($value)) {
+                continue;
+            }
+            if (is_scalar($value) || $value === null) {
+                $result[$name] = $value;
+            } elseif (is_array($value) && $depth > 1) {
+                $result[$name] = $this->filterInput($value, $names, $remaining, $depth - 1);
+            }
+        }
+
+        return $result;
+    }
+
+    /** @param array<string, bool> $names */
+    private function masks(string $name, mixed $value, bool $httpInput, array &$names): bool
+    {
+        if ($value === null || is_bool($value)) {
+            return $this->matches($name, explicitOnly: true);
+        }
+
+        return $httpInput ? $this->matches($name, httpInput: true) : ($names[$name] ??= $this->matches($name));
+    }
+
+    private function scalar(mixed $value, ?string $name): mixed
+    {
+        if (is_string($value) && (str_contains($value, '=') || str_contains($value, '@'))) {
+            if (str_starts_with($value, '//') || ($name !== null && isset(self::URL_FIELDS[self::normalize($name)]))) {
+                return $this->url($value);
+            }
+            if (str_contains($value, '://')) {
+                // Retrying at every hyphen or dot in a long scheme candidate takes quadratic time without PCRE JIT.
+                return preg_replace_callback('~\b[a-z][a-z0-9+.-]*+(*SKIP)://[^\s"<>]+~i', fn (array $match) => $this->url($match[0]), $value) ?? self::OMITTED;
+            }
+        }
+        if (is_float($value) && ! is_finite($value)) {
+            return is_nan($value) ? 'NaN' : ($value > 0 ? 'INF' : '-INF');
+        }
+
+        return is_scalar($value) || $value === null ? $value : get_debug_type($value);
+    }
+
+    public function snapshot(mixed $value, ?string $name = null, bool $httpInput = false): mixed
+    {
+        if ($name !== null && $this->matches($name, httpInput: $httpInput, explicitOnly: $value === null || is_bool($value))) {
+            return self::REDACTED;
+        }
+        if (! is_array($value) && ! is_object($value)) {
+            return $this->scalar($value, $name);
+        }
+
+        $active = $names = [];
+        $remaining = self::MAX_ITEMS;
+        return $this->walk($value, $name, $httpInput, $active, $names, $remaining, Json::MAXIMUM_NESTING_DEPTH + 1);
+    }
+
+    /**
+     * Inspect the stored fields of a job or event, including private ones.
+     *
+     * @return array<string, mixed>
+     */
+    public function properties(object $object): array
+    {
+        if ($object instanceof SensitiveParameterValue) {
+            return [];
+        }
+
+        $active = [spl_object_id($object) => true];
+        $names = [];
+        $remaining = self::MAX_ITEMS;
+
+        return $this->readProperties($object, true, $active, $names, $remaining, Json::MAXIMUM_NESTING_DEPTH + 1);
+    }
+
+    /**
+     * @param array<int, true> $active
+     * @param array<string, bool> $names
+     */
+    private function walk(mixed $value, ?string $name, bool $httpInput, array &$active, array &$names, int &$remaining, int $depth): mixed
+    {
+        if ($depth <= 0 && (is_object($value) || is_array($value))) {
+            return self::OMITTED;
+        }
+
+        if (is_array($value)) {
+            $result = [];
+            foreach ($value as $key => $item) {
+                if (--$remaining < 0) {
+                    $result[$key] = self::OMITTED;
+                    break;
+                }
+                $field = is_string($key) ? $key : $name;
+                if (is_string($key) && $this->masks($key, $item, $httpInput, $names)) {
+                    $result[$key] = self::REDACTED;
+                } elseif (! is_array($item) && ! is_object($item)) {
+                    $result[$key] = $this->scalar($item, $field);
+                } else {
+                    $result[$key] = $this->walk($item, $field, $key === '_old_input', $active, $names, $remaining, $depth - 1);
+                }
+            }
+
+            return $result;
+        }
+
+        if (! is_object($value)) {
+            return $this->scalar($value, $name);
+        }
+
+        $id = spl_object_id($value);
+        if (isset($active[$id])) {
+            return self::OMITTED;
+        }
+        $active[$id] = true;
+        try {
+            $data = match (true) {
+                $value instanceof SensitiveParameterValue => self::REDACTED,
+                $value instanceof Model => $this->model($value),
+                $value instanceof BackedEnum => $value->value,
+                $value instanceof UnitEnum => $value->name,
+                $value instanceof AbstractUid => (string) $value,
+                $value instanceof DateTimeInterface => $value->format('Y-m-d\TH:i:s.uP'),
+                $value instanceof Uri, $value instanceof PsrUri, $value instanceof UriInterface => (string) $value,
+                $value instanceof Stringable => $value->value(),
+                $value instanceof MessageBag => $value->messages(),
+                $value instanceof Fluent => $value->getAttributes(),
+                $value instanceof Collection => $value->all(),
+                $value instanceof Paginator, $value instanceof CursorPaginator => $value->items(),
+                $value instanceof Throwable => ['class' => $value::class, 'message' => $value->getMessage(), 'file' => $value->getFile(), 'line' => $value->getLine()],
+                $value::class === stdClass::class => (array) $value,
+                default => $value,
+            };
+
+            if ($data === $value) {
+                return $this->readProperties($value, false, $active, $names, $remaining, $depth) ?: $value::class;
+            }
+
+            return $this->walk($data, $value instanceof Uri || $value instanceof PsrUri || $value instanceof UriInterface ? 'uri' : $name, $httpInput, $active, $names, $remaining, $depth);
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            return self::OMITTED;
+        } finally {
+            unset($active[$id]);
+        }
+    }
+
+    /**
+     * @param array<int, true> $active
+     * @param array<string, bool> $names
+     * @return array<string, mixed>
+     */
+    private function readProperties(object $object, bool $includePrivate, array &$active, array &$names, int &$remaining, int $depth): array
+    {
+        if ($object instanceof IncludeableData && $object->hasPartialsDefinition()) {
+            return [];
+        }
+
+        $marks = ClassMetadataCache::sensitiveProperties($object);
+        $data = [];
+        foreach (ClassMetadataCache::instanceProperties($object) as $storageKey => $property) {
+            if ((! $includePrivate && ! $property->isPublic()) || $property->hasHook(PropertyHookType::Get)
+                || ! $property->isInitialized($object) || ClassMetadataCache::hasPropertyAttribute($property, Hidden::class)) {
+                continue;
+            }
+            $name = $property->name;
+            $key = array_key_exists($name, $data) ? $property->class . '::$' . $name : $name;
+            if (--$remaining < 0) {
+                $data[$key] = self::OMITTED;
+                break;
+            }
+            if (isset($marks[$storageKey])) {
+                $data[$key] = self::REDACTED;
+                continue;
+            }
+            $value = $property->getRawValue($object);
+            $data[$key] = $this->masks($name, $value, false, $names)
+                ? self::REDACTED
+                : $this->walk($value, $name, false, $active, $names, $remaining, $depth - 1);
+        }
+
+        return $data;
+    }
+
+    public function model(Model $model): string
+    {
+        $names = $model instanceof Pivot && ! $model->incrementing
+            ? [$model->getForeignKey(), $model->getRelatedKey()]
+            : [$model->getKeyName()];
+        $keys = [];
+        foreach ($names as $name) {
+            if ($this->isSensitive($name) || in_array($name, $model->getHidden(), true)
+                || ($model->getVisible() !== [] && ! in_array($name, $model->getVisible(), true))) {
+                $keys[] = self::REDACTED;
+                continue;
+            }
+            $key = $model->getAttribute($name);
+            $keys[] = match (true) {
+                $key instanceof BackedEnum => $key->value,
+                $key instanceof AbstractUid => (string) $key,
+                is_scalar($key), $key === null => $key,
+                default => self::REDACTED,
+            };
+        }
+
+        return $model::class . ':' . implode('_', $keys);
+    }
+}

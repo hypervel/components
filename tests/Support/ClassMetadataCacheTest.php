@@ -12,6 +12,7 @@ use ReflectionClass;
 use ReflectionException;
 use ReflectionProperty;
 use RuntimeException;
+use SensitiveParameter;
 
 use function array_keys;
 use function array_map;
@@ -89,6 +90,11 @@ class ClassMetadataCacheTest extends TestCase
 
             public string $name = 'name';
 
+            public function __construct(#[SensitiveParameter] int $counter = 0)
+            {
+                self::$counter = $counter;
+            }
+
             public string $computed {
                 get => $this->name;
             }
@@ -104,6 +110,7 @@ class ClassMetadataCacheTest extends TestCase
             "\0" . ClassMetadataCachePrivateGrandparentFixture::class . "\0grandparent",
         ], array_keys($properties));
         $this->assertSame($properties, ClassMetadataCache::instanceProperties($target::class));
+        $this->assertSame([], ClassMetadataCache::sensitiveProperties($target));
     }
 
     public function testClassAttributeMetadataIsCached(): void

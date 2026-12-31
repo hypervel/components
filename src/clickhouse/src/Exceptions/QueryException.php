@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\ClickHouse\Exceptions;
 
 use Hypervel\Database\QueryException as BaseQueryException;
-use Throwable;
+use SensitiveParameter;
 
 class QueryException extends BaseQueryException
 {
@@ -19,31 +19,23 @@ class QueryException extends BaseQueryException
     public function __construct(
         ?string $connectionName,
         string $sql,
+        #[SensitiveParameter]
         array $bindings,
         ClickHouseException|ConnectionException $previous,
+        #[SensitiveParameter]
         protected readonly string $rawSql,
         public readonly string $queryId,
         array $connectionDetails = [],
         ?string $readWriteType = null,
-        bool $maskBindings = false,
     ) {
         $this->endpoint = $previous->endpoint;
 
-        parent::__construct($connectionName, $sql, $bindings, $previous, $connectionDetails, $readWriteType, $maskBindings);
+        parent::__construct($connectionName, $sql, $bindings, $previous, $connectionDetails, $readWriteType);
     }
 
-    /**
-     * Format the failure without converting caller-owned bindings a second time.
-     */
-    protected function formatMessage(
-        ?string $connectionName,
-        string $sql,
-        array $bindings,
-        Throwable $previous,
-        bool $maskBindings = false,
-    ): string {
-        return $previous->getMessage() . ' (Connection: ' . $connectionName . $this->formatConnectionDetails()
-            . ', Query ID: ' . $this->queryId . ', SQL: ' . ($maskBindings ? $sql : $this->rawSql) . ')';
+    protected function formatConnectionDetails(): string
+    {
+        return parent::formatConnectionDetails() . ', Query ID: ' . $this->queryId;
     }
 
     /**

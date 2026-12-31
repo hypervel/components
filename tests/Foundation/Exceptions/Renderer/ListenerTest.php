@@ -13,8 +13,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 use function array_column;
-use function array_fill;
-use function implode;
 use function mb_check_encoding;
 use function str_repeat;
 use function strlen;
@@ -45,29 +43,18 @@ class ListenerTest extends TestCase
 
         $listener->onQueryExecuted($event);
 
-        $queries = $listener->queries();
-
-        $this->assertIsArray($queries);
-        $this->assertCount(1, $queries);
-
-        $query = $queries[0];
-
-        $this->assertArrayHasKey('connectionName', $query);
-        $this->assertArrayHasKey('time', $query);
-        $this->assertArrayHasKey('sql', $query);
-        $this->assertArrayHasKey('bindings', $query);
-
-        $this->assertSame('testing', $query['connectionName']);
-        $this->assertSame(5.2, $query['time']);
-        $this->assertSame('select * from users where id = ?', $query['sql']);
-        $this->assertEquals(['foo'], $query['bindings']);
+        $this->assertSame([[
+            'connectionName' => 'testing',
+            'time' => 5.2,
+            'sql' => 'select * from users where id = ?',
+        ]], $listener->queries());
     }
 
     public function testAppendingAQueryPreservesEntriesProvidedByAnOverride(): void
     {
         $listener = Double::for(new Listener)->passthru();
         $listener->expects('queries')->returns([
-            ['connectionName' => 'testing', 'time' => 1.0, 'sql' => 'select 1', 'bindings' => []],
+            ['connectionName' => 'testing', 'time' => 1.0, 'sql' => 'select 1'],
         ]);
 
         $listener->onQueryExecuted(new QueryExecuted('select 2', [], 2.0, $this->getRealConnection()));
@@ -93,7 +80,7 @@ class ListenerTest extends TestCase
 
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getName')->times(150)->returns('testing');
-        $connection->expects('prepareBindings')->times(100)->resolves(fn (array $bindings): array => $bindings);
+        $connection->expects('prepareBindings')->never();
 
         for ($index = 0; $index < 150; ++$index) {
             $listener->onQueryExecuted(
@@ -120,99 +107,11 @@ class ListenerTest extends TestCase
         $this->assertLessThanOrEqual(2000, strlen($listener->queries()[0]['sql']));
     }
 
-    public function testBindingsMatchPlaceholderCountInTruncatedSql(): void
-    {
-        $listener = new Listener;
-
-        $connection = $this->getRealConnection();
-
-        // Build SQL with 1000 placeholders so truncation to 2000 bytes removes
-        // some placeholders and their corresponding bindings.
-        $placeholders = implode(', ', array_fill(0, 1000, '?'));
-        $sql = "INSERT INTO t (a) VALUES ({$placeholders})";
-        $bindings = array_fill(0, 1000, 'value');
-
-        $listener->onQueryExecuted(
-            new QueryExecuted($sql, $bindings, 1.0, $connection)
-        );
-
-        $storedQuery = $listener->queries()[0];
-        $storedPlaceholders = substr_count($storedQuery['sql'], '?');
-
-        $this->assertSame(2000, strlen($storedQuery['sql']));
-        $this->assertCount($storedPlaceholders, $storedQuery['bindings']);
-    }
-
-    public function testExcessBindingsAreTrimmedToMatchPlaceholders(): void
-    {
-        $listener = new Listener;
-
-        $connection = $this->getRealConnection();
-
-        // 1 placeholder but 1000 bindings — only 1 binding should be kept
-        $listener->onQueryExecuted(
-            new QueryExecuted('select ?', array_fill(0, 1000, 'v'), 1.0, $connection)
-        );
-
-        $this->assertCount(1, $listener->queries()[0]['bindings']);
-    }
-
-    public function testShortSqlAndBindingsAreNotModified(): void
-    {
-        $listener = new Listener;
-
-        $connection = $this->getRealConnection();
-
-        $sql = 'select * from users where name = ?';
-        $listener->onQueryExecuted(
-            new QueryExecuted($sql, ['John'], 1.0, $connection)
-        );
-
-        $this->assertEquals($sql, $listener->queries()[0]['sql']);
-        $this->assertEquals(['John'], $listener->queries()[0]['bindings']);
-    }
-
-    public function testQueryWithNoBindingsIsUnchanged(): void
-    {
-        $listener = new Listener;
-
-        $connection = $this->getRealConnection();
-
-        $listener->onQueryExecuted(
-            new QueryExecuted('select count(*) from users', [], 1.0, $connection)
-        );
-
-        $this->assertSame('select count(*) from users', $listener->queries()[0]['sql']);
-        $this->assertEmpty($listener->queries()[0]['bindings']);
-    }
-
-    public function testNormalQuerySkipsTruncation(): void
-    {
-        $listener = new Listener;
-
-        $connection = $this->getRealConnection();
-
-        $sql = 'select * from users where id = ? and name = ? and email = ?';
-        $bindings = [1, 'John', 'john@example.com'];
-
-        $listener->onQueryExecuted(
-            new QueryExecuted($sql, $bindings, 1.0, $connection)
-        );
-
-        $storedQuery = $listener->queries()[0];
-
-        // Nothing should be modified — SQL is short and bindings match placeholders
-        $this->assertEquals($sql, $storedQuery['sql']);
-        $this->assertEquals($bindings, $storedQuery['bindings']);
-    }
-
-    public function testLongQueriesAndBindingsAreBounded(): void
+    public function testLongQueriesAreBounded(): void
     {
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getName')->returns('testing');
-        $connection->expects('prepareBindings')
-            ->with(['first', 'second', 'third'])
-            ->returns(['first', 'second', 'third']);
+        $connection->expects('prepareBindings')->never();
 
         $listener = new Listener;
         $listener->onQueryExecuted(new QueryExecuted(
@@ -227,6 +126,5 @@ class ListenerTest extends TestCase
         $this->assertLessThanOrEqual(2000, strlen($query['sql']));
         $this->assertTrue(mb_check_encoding($query['sql'], 'UTF-8'));
         $this->assertSame(1, substr_count($query['sql'], '?'));
-        $this->assertSame(['first'], $query['bindings']);
     }
 }

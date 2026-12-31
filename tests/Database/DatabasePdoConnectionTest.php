@@ -974,37 +974,17 @@ class DatabasePdoConnectionTest extends TestCase
         $this->assertSame(42, $connection->withPinnedSession(fn () => $connection->scalar('select 42'), reconnect: false));
     }
 
-    public function testQueryExceptionEmbedsBindingsByDefault(): void
+    public function testQueryExceptionKeepsBoundValuesOutOfTheMessage(): void
     {
-        foreach ([[], ['mask_bindings_in_exception_messages' => null]] as $config) {
-            $connection = new PdoConnection($this->getFailingPdo(), '', '', $config);
+        $connection = new PdoConnection($this->getFailingPdo());
 
-            try {
-                $connection->statement('SELECT * FROM users WHERE email = ?', ['foo@example.com']);
-
-                $this->fail('A QueryException was not thrown.');
-            } catch (QueryException $e) {
-                $this->assertStringContainsString('SQL: SELECT * FROM users WHERE email = foo@example.com', $e->getMessage());
-            }
-        }
-    }
-
-    public function testQueryExceptionMasksBindingsWhenEnabledOnTheConnection(): void
-    {
-        foreach ([true, '1'] as $maskBindings) {
-            $connection = new PdoConnection($this->getFailingPdo(), '', '', [
-                'mask_bindings_in_exception_messages' => $maskBindings,
-            ]);
-
-            try {
-                $connection->statement('SELECT * FROM users WHERE email = ?', ['foo@example.com']);
-
-                $this->fail('A QueryException was not thrown.');
-            } catch (QueryException $e) {
-                $this->assertStringContainsString('SQL: SELECT * FROM users WHERE email = ?', $e->getMessage());
-                $this->assertStringNotContainsString('foo@example.com', $e->getMessage());
-                $this->assertSame(['foo@example.com'], $e->getBindings());
-            }
+        try {
+            $connection->statement('SELECT * FROM users WHERE email = ?', ['foo@example.com']);
+            $this->fail('A QueryException was not thrown.');
+        } catch (QueryException $e) {
+            $this->assertStringContainsString('SQL: SELECT * FROM users WHERE email = ?', $e->getMessage());
+            $this->assertStringNotContainsString('foo@example.com', $e->getMessage());
+            $this->assertSame(['foo@example.com'], $e->getBindings());
         }
     }
 

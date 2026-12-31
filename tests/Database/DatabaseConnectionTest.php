@@ -1846,24 +1846,20 @@ class DatabaseConnectionTest extends TestCase
 
     public function testStreamingQueryExceptionsHonorBindingMasking(): void
     {
-        foreach ([false, true] as $maskBindings) {
-            $connection = new NeutralConnectionForTest(config: [
-                'mask_bindings_in_exception_messages' => $maskBindings,
-            ]);
-            $failure = new RuntimeException('query failed');
-            $thrown = null;
+        $connection = new NeutralConnectionForTest;
+        $failure = new RuntimeException('query failed');
+        $thrown = null;
 
-            try {
-                iterator_to_array($this->runStreamingQuery($connection, static fn (): never => throw $failure));
-            } catch (QueryException $exception) {
-                $thrown = $exception;
-            }
-
-            $this->assertInstanceOf(QueryException::class, $thrown);
-            $this->assertStringContainsString('SQL: select ' . ($maskBindings ? '?' : '1') . ')', $thrown->getMessage());
-            $this->assertSame([1], $thrown->getBindings());
-            $this->assertSame($failure, $thrown->getPrevious());
+        try {
+            iterator_to_array($this->runStreamingQuery($connection, static fn (): never => throw $failure));
+        } catch (QueryException $exception) {
+            $thrown = $exception;
         }
+
+        $this->assertInstanceOf(QueryException::class, $thrown);
+        $this->assertStringContainsString('SQL: select ?)', $thrown->getMessage());
+        $this->assertSame([1], $thrown->getBindings());
+        $this->assertSame($failure, $thrown->getPrevious());
     }
 
     public function testDriversCanPropagateNonDatabaseExceptionsWithoutWrapping(): void
