@@ -127,7 +127,7 @@ class QueueServiceProvider extends ServiceProvider
                 }
 
                 $settings = SqsConnector::credentialCacheConfiguration(
-                    $connection['credential_cache'],
+                    $connection,
                     "queue.connections.{$name}.credential_cache",
                 );
 

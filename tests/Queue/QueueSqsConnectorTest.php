@@ -79,6 +79,20 @@ class QueueSqsConnectorTest extends TestCase
         parent::tearDown();
     }
 
+    #[TestWith([[], true])]
+    #[TestWith([['credentials' => 'ecs'], true])]
+    #[TestWith([['credentials' => ['provider' => 'instance']], true])]
+    #[TestWith([['key' => 'key', 'secret' => 'secret'], false])]
+    #[TestWith([['credentials' => 'getenv'], false])]
+    #[TestWith([['credentials' => ['key' => 'key', 'secret' => 'secret']], false])]
+    #[TestWith([['credentials' => false], false])]
+    public function testCredentialSharingRequiresAProviderThatUsesTheCache(array $settings, bool $expected): void
+    {
+        $cache = SqsConnector::credentialCacheConfiguration($settings + ['credential_cache' => ['enabled' => true]]);
+
+        $this->assertSame($expected, $cache['enabled']);
+    }
+
     public function testCredentialsAreWrappedWithASharedCacheProviderWhenCachingIsEnabled(): void
     {
         $config = $this->credentials([

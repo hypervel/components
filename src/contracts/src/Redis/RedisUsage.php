@@ -2,14 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Doctor\Support;
+namespace Hypervel\Contracts\Redis;
 
 use Hypervel\Contracts\Container\Transient;
 
-class RedisUsage implements Transient
+final class RedisUsage implements Transient
 {
     /** @var list<string> */
     public private(set) array $stores = [];
+
+    /** @var list<string> */
+    public private(set) array $queues = [];
 
     /** @var array<string, bool> */
     public private(set) array $settings = [];
@@ -24,6 +27,16 @@ class RedisUsage implements Transient
     {
         if ($store !== null && $store !== '') {
             $this->stores[] = $store;
+        }
+    }
+
+    /**
+     * Doctor already follows the default queue.
+     */
+    public function queueConnection(?string $connection): void
+    {
+        if ($connection !== null && $connection !== '') {
+            $this->queues[] = $connection;
         }
     }
 

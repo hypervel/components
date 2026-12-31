@@ -11,9 +11,9 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Saloon\Cache\Data\CachedResponse;
@@ -116,8 +116,16 @@ class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
+        $usage->cacheStore(Configured::string('saloon.cache.store'));
+        $accounts = Configured::string('saloon.oauth_accounts.cache.store');
+        $usage->cacheStore(Configured::string('saloon.oauth_accounts.lock_store') ?? $accounts);
         if (OAuthAccounts::cacheEnabled(config())) {
-            $usage->cacheStore(Configured::string('saloon.oauth_accounts.cache.store'));
+            $usage->cacheStore($accounts);
+        }
+
+        $limiter = Configured::string('saloon.rate_limiter.store');
+        if ($limiter !== null && Configured::string("rate-limiter.stores.{$limiter}.driver") === 'redis') {
+            $usage->connectionSetting("rate-limiter.stores.{$limiter}.connection");
         }
     }
 

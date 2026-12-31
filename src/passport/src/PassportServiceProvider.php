@@ -14,9 +14,9 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
 use Hypervel\Passport\Contracts\DeniedDeviceAuthorizationResponse as DeniedDeviceAuthorizationResponseContract;
@@ -245,9 +245,9 @@ class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsa
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        if (Passport::cacheEnabled(config())) {
-            $usage->cacheStore(Configured::string('passport.cache.store'));
-        }
+        // Remote client keys and replay protection are independent of token caching.
+        $usage->cacheStore(Configured::string('passport.cache.store'));
+        $usage->cacheStore(Configured::string('passport.replay.store'));
     }
 
     /**

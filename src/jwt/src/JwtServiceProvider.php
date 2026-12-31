@@ -6,6 +6,9 @@ namespace Hypervel\Jwt;
 
 use Hypervel\Auth\AuthManager;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Jwt\Console\JwtGenerateCertsCommand;
 use Hypervel\Jwt\Console\JwtSecretCommand;
 use Hypervel\Jwt\Contracts\BlacklistContract;
@@ -23,8 +26,16 @@ use function array_key_exists;
 use function array_map;
 use function is_int;
 
-class JwtServiceProvider extends ServiceProvider
+class JwtServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if ((Configured::array('jwt')['blacklist_enabled'] ?? false) === true
+            && Configured::string('jwt.providers.storage', CacheStorage::class) === CacheStorage::class) {
+            $usage->cacheStore(Configured::string('jwt.blacklist_store'));
+        }
+    }
+
     /**
      * Register the service provider.
      */

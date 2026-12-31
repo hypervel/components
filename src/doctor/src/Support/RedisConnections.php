@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Redis;
@@ -21,10 +23,31 @@ use function str_starts_with;
 
 final class RedisConnections
 {
-    public static function usage(): RedisUsage
+    private static function collectUsage(): RedisUsage
     {
         $usage = new RedisUsage;
         $usage->cacheStore(Configured::string('cache.default'));
+        $usage->cacheStore(Configured::string('cache.schedule_store'));
+        $usage->cacheStore(Configured::string('session.block_store'));
+
+        if (Configured::string('app.maintenance.driver') === 'cache') {
+            $usage->cacheStore(Configured::string('app.maintenance.store'));
+        }
+
+        $pruning = Configured::array('cache.pruning.stale_tags');
+        if (($pruning['enabled'] ?? false) === true && is_array($pruning['stores'] ?? null)) {
+            foreach ($pruning['stores'] as $store) {
+                if (is_string($store)) {
+                    $usage->cacheStore($store);
+                }
+            }
+        }
+
+        foreach (Configured::array('auth.passwords') ?? [] as $broker) {
+            if (is_array($broker) && ($broker['driver'] ?? null) === 'cache' && is_string($broker['store'] ?? null)) {
+                $usage->cacheStore($broker['store']);
+            }
+        }
 
         foreach (Configured::array('auth.providers') ?? [] as $provider) {
             if (! is_array($provider) || ($provider['driver'] ?? null) !== 'eloquent') {
@@ -47,10 +70,54 @@ final class RedisConnections
             $usage->connectionSetting("broadcasting.connections.{$broadcast}.connection", required: false);
         }
 
-        $queue = Configured::string('queue.default');
-        foreach ($queue === null ? [] : ActiveDrivers::queueConnections($queue) as $name) {
-            if ($name !== 'null' && Configured::string("queue.connections.{$name}.driver") === 'redis') {
-                $usage->connectionSetting("queue.connections.{$name}.connection", required: false);
+        $usage->queueConnection(Configured::string('queue.default'));
+        foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
+            $provider->reportRedisUsage($usage);
+        }
+
+        return $usage;
+    }
+
+    /**
+     * @return array<string, string> invalid queue settings by connection
+     */
+    private static function includeQueueDependencies(RedisUsage $usage): array
+    {
+        $failures = [];
+        $queues = [];
+        foreach (array_unique($usage->queues) as $root) {
+            try {
+                array_push($queues, ...ActiveDrivers::queueConnections($root));
+            } catch (InvalidArgumentException $exception) {
+                $failures["queue.connections.{$root}"] = $exception->getMessage();
+            }
+        }
+
+        foreach (array_unique($queues) as $name) {
+            if ($name === 'null') {
+                continue;
+            }
+
+            $key = "queue.connections.{$name}";
+            $config = Configured::array($key);
+            if (($config['driver'] ?? null) === 'redis') {
+                $usage->connectionSetting("{$key}.connection", required: false);
+            } elseif (($config['driver'] ?? null) === 'sqs') {
+                if ((Configured::array("{$key}.overflow")['enabled'] ?? false) === true) {
+                    $usage->cacheStore(Configured::string("{$key}.overflow.store"));
+                }
+
+                try {
+                    $cache = SqsConnector::credentialCacheConfiguration($config);
+                } catch (InvalidArgumentException $exception) {
+                    $failures[$key] = $exception->getMessage();
+                    continue;
+                }
+
+                if ($cache['enabled']) {
+                    $usage->cacheStore($cache['store']);
+                    $usage->cacheStore($cache['fallback_store']);
+                }
             }
         }
 
@@ -58,15 +125,7 @@ final class RedisConnections
             $usage->connectionSetting('queue.batching.redis_connection');
         }
 
-        if (Configured::string('session.driver') === 'redis') {
-            $usage->connectionSetting('session.connection', required: false);
-        }
-
-        foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
-            $provider->reportRedisUsage($usage);
-        }
-
-        return $usage;
+        return $failures;
     }
 
     /**
@@ -90,11 +149,21 @@ final class RedisConnections
      *
      * @return array{0: array<array-key, array<string, null|string>>, 1: array<string, string>}
      */
-    public static function resolve(RedisUsage $usage): array
+    public static function resolve(): array
     {
+        $usage = self::collectUsage();
+        $failures = self::includeQueueDependencies($usage);
+        if (Configured::string('session.driver') === 'redis') {
+            $usage->connectionSetting('session.connection', required: false);
+        }
+
         $stores = [];
         foreach (array_unique($usage->stores) as $root) {
-            array_push($stores, ...ActiveDrivers::cacheStores($root));
+            try {
+                array_push($stores, ...ActiveDrivers::cacheStores($root));
+            } catch (InvalidArgumentException $exception) {
+                $failures["cache.stores.{$root}"] = $exception->getMessage();
+            }
         }
 
         $settings = [];
@@ -114,7 +183,6 @@ final class RedisConnections
         }
 
         $connections = [];
-        $failures = [];
 
         foreach ($settings + $usage->settings as $key => $required) {
             try {

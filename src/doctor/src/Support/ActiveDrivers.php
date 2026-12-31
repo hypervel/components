@@ -171,7 +171,7 @@ final class ActiveDrivers
      */
     public static function redisConnections(): array
     {
-        [$connections, $failures] = RedisConnections::resolve(RedisConnections::usage());
+        [$connections, $failures] = RedisConnections::resolve();
 
         if ($failures !== []) {
             throw new InvalidArgumentException(Details::failures($failures));

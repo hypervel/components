@@ -24,6 +24,7 @@ use function array_key_exists;
 use function getenv;
 use function gethostname;
 use function hash;
+use function in_array;
 use function is_array;
 use function is_callable;
 use function is_string;
@@ -82,16 +83,18 @@ class SqsConnector implements ConnectorInterface
                 'connect_timeout' => 60,
                 ...($config['http'] ?? []),
             ],
-            'credential_cache' => self::credentialCacheConfiguration($config['credential_cache'] ?? null),
+            'credential_cache' => self::credentialCacheConfiguration($config),
         ];
     }
 
     /**
      * @internal
+     * @param array<array-key, mixed> $config
      * @return array{store: ?string, fallback_store: ?string, enabled: bool}
      */
-    public static function credentialCacheConfiguration(mixed $cache, string $key = 'credential_cache'): array
+    public static function credentialCacheConfiguration(#[SensitiveParameter] array $config, string $key = 'credential_cache'): array
     {
+        $cache = $config['credential_cache'] ?? null;
         if ($cache !== null && ! is_array($cache)) {
             throw new InvalidArgumentException("{$key} must be an array or null.");
         }
@@ -104,10 +107,15 @@ class SqsConnector implements ConnectorInterface
             throw new InvalidArgumentException("{$key}.enabled must be a boolean.");
         }
 
+        $credentials = $config['credentials'] ?? null;
+        $provider = self::credentialProvider($credentials);
+
         return [
             'store' => self::credentialCacheStore($cache['store'] ?? null, "{$key}.store"),
             'fallback_store' => self::credentialCacheStore($cache['fallback_store'] ?? null, "{$key}.fallback_store"),
-            'enabled' => true,
+            'enabled' => $credentials === null
+                ? empty($config['key']) && empty($config['secret'])
+                : ! is_callable($provider) && in_array($provider, ['ecs', 'instance'], true),
         ];
     }
 
@@ -180,6 +188,13 @@ class SqsConnector implements ConnectorInterface
         return $config;
     }
 
+    private static function credentialProvider(#[SensitiveParameter] mixed $credentials): mixed
+    {
+        return is_array($credentials) && ! is_callable($credentials)
+            ? ($credentials['provider'] ?? null)
+            : $credentials;
+    }
+
     /**
      * Resolve a credential provider from the given config.
      *
@@ -189,9 +204,7 @@ class SqsConnector implements ConnectorInterface
     protected function resolveCredentialProvider(#[SensitiveParameter] array $config): mixed
     {
         $credentials = $config['credentials'];
-        $provider = is_callable($credentials)
-            ? $credentials
-            : (is_array($credentials) ? ($credentials['provider'] ?? null) : $credentials);
+        $provider = self::credentialProvider($credentials);
 
         if (is_callable($provider)) {
             return new SerializedCredentialProvider($provider);

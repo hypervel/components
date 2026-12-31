@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Ssh;
 
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Ssh\Console\BenchmarkCommand;
 use Hypervel\Ssh\Console\SoakCommand;
 use Hypervel\Ssh\Contracts\Factory;

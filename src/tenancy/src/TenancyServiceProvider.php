@@ -27,6 +27,7 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
 use Hypervel\Contracts\Queue\Job;
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
@@ -39,7 +40,6 @@ use Hypervel\Database\Events\MigrationsStarted;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
@@ -887,10 +887,7 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
             $usage->connectionSetting("cache.stores.{$store}.{$key}", required: false);
         }
 
-        $queue = Configured::string('tenancy.data_operations.connection');
-        if ($queue !== null && Configured::string("queue.connections.{$queue}.driver") === 'redis') {
-            $usage->connectionSetting("queue.connections.{$queue}.connection", required: false);
-        }
+        $usage->queueConnection(Configured::string('tenancy.data_operations.connection'));
     }
 
     /**

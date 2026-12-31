@@ -204,9 +204,9 @@ Doctor ships with a focused suite of diagnostics that cover common configuration
 
 Platform checks read the root Composer manifest and installed package metadata. This includes dependency extension constraints, such as the framework's Swoole requirement, without keeping a second version list. Compatible Composer providers and replacements can satisfy extension requirements. Root development requirements apply only when the installed metadata records a development installation. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
 
-Run `php artisan doctor --only=redis` for both Redis checks. Doctor follows the default cache, queue, rate limiter and broadcaster, Redis sessions, Redis batch results and enabled Eloquent user caches. It checks cache stack layers, separate cache lock connections and members of failover queues.
+Run `php artisan doctor --only=redis` for both Redis checks. Doctor starts with the default drivers and follows explicitly selected stores and connections on enabled features. It follows cache stack layers, separate lock connections and failover queues. An active SQS queue can use Redis for overflow storage or shared credentials. Static keys and custom credential values bypass credential sharing.
 
-Registered providers also report Permission's named cache store, enabled Sanctum, Passport and Saloon OAuth account caches, Horizon's reserved connection, and positive SSH target or group concurrency and group rate limits. Reverb uses its scaling connection for built-in scaling and for configured apps with a webhook URL and batching enabled. Doctor does not run dynamic SSH policies or query custom Reverb app providers.
+Registered providers report their own dependencies. For example, disabling token caching leaves Passport’s remote keys and replay protection active. Saloon still needs its renewal lock store when account caching is off. Doctor reads configuration without invoking dynamic SSH policies or querying custom Reverb app providers.
 
 With Tenancy registered, the same checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Running only the `hypervel/tenancy` diagnostics skips the shared Redis checks.
 
@@ -465,11 +465,11 @@ Register diagnostics during provider boot. The registry is shared for the worker
 
 ### Report Redis use from a package
 
-Implement `ReportsRedisUsage` on your service provider to include Redis dependencies in the shared checks. Doctor asks registered providers on each check. Read configuration only. Opening a connection here can prevent Doctor from reporting other failures.
+Implement `ReportsRedisUsage` on your service provider to include Redis dependencies in the shared checks. Doctor asks registered providers on each check. Read configuration only. An exception stops the diagnostic, so use strict getters only for settings validated at boot, such as `reports.enabled` in this example. Leave connection attempts to Doctor.
 
 ```php
+use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
-use Hypervel\Doctor\Support\RedisUsage;
 use Hypervel\Support\ServiceProvider;
 
 class ReportsServiceProvider extends ServiceProvider implements ReportsRedisUsage
@@ -483,7 +483,7 @@ class ReportsServiceProvider extends ServiceProvider implements ReportsRedisUsag
 }
 ```
 
-Use `connectionSetting($key)` for a required string setting. Pass `required: false` when a missing or null value selects the default connection. Use `connection('reports', 'Report exports')` for a fixed connection with a label for errors. For a named cache, use `cacheStore($store)` so Doctor can follow its data and lock connections. The default cache is already included.
+Use `connectionSetting($key)` for a required string setting. Pass `required: false` when a missing or null value selects the default connection. Use `connection('reports', 'Report exports')` for a fixed connection with a label for errors. Report named caches with `cacheStore($store)` and named queues with `queueConnection($connection)`. Doctor already checks the default cache and queue.
 
 <a name="running-doctor-programmatically"></a>
 ## Running Doctor Programmatically

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Contracts\Redis;
 
-use Hypervel\Doctor\Support\RedisUsage;
-
 interface ReportsRedisUsage
 {
     /**

@@ -43,7 +43,7 @@ class RedisConnectionsAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        [$connections, $failures] = RedisConnections::resolve(RedisConnections::usage());
+        [$connections, $failures] = RedisConnections::resolve();
 
         if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');

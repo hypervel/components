@@ -195,6 +195,23 @@ class QueueServiceProviderTest extends TestCase
         $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('credentials'));
     }
 
+    #[DefineEnvironment('useStaticSqsCredentials')]
+    public function testStaticSqsCredentialsDoNotEnableCredentialDeserialization(): void
+    {
+        $store = $this->app->make('cache')->store('serialized');
+        $store->put('credentials', new Credentials('key', 'secret'), ttl: null);
+
+        $this->assertInstanceOf(__PHP_Incomplete_Class::class, $store->get('credentials'));
+    }
+
+    protected function useStaticSqsCredentials(Application $app): void
+    {
+        $this->useSerializingCacheStore($app);
+        $app->make('config')->set('queue.connections.sqs', [
+            'driver' => 'sqs', 'key' => 'key', 'secret' => 'secret', 'credential_cache' => ['enabled' => true],
+        ]);
+    }
+
     /**
      * Configure a serializing cache store under the shipped class policy.
      */
@@ -213,6 +230,8 @@ class QueueServiceProviderTest extends TestCase
     {
         $this->useSerializingCacheStore($app);
 
-        $app->make('config')->set('queue.connections.sqs.credential_cache', ['enabled' => true]);
+        $app->make('config')->set('queue.connections.sqs', [
+            'driver' => 'sqs', 'credentials' => 'ecs', 'credential_cache' => ['enabled' => true],
+        ]);
     }
 }
