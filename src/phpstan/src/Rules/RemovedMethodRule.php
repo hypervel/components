@@ -15,6 +15,7 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
+use Hypervel\Database\Console\DbCommand;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -71,6 +72,8 @@ class RemovedMethodRule implements Rule
 
     private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
 
+    private const array DATABASE_CLIENT = [[DbCommand::class], 'Register a client resolver with DatabaseCliManager::extend() during boot.'];
+
     private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
 
     private const string HTTP_ERROR = 'Inspect the response on the request exception. HTTP error messages omit response bodies.';
@@ -121,6 +124,9 @@ class RemovedMethodRule implements Rule
         'set' => [self::CACHE, 'Use put() with an explicit lifetime.'],
         'setdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
         'setmultiple' => [self::CACHE, 'Use putMany() with an array and an explicit lifetime.'],
+        'commandarguments' => self::DATABASE_CLIENT,
+        'commandenvironment' => self::DATABASE_CLIENT,
+        'getcommand' => self::DATABASE_CLIENT,
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
         'flexible' => [self::CACHE, 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
@@ -133,7 +139,7 @@ class RemovedMethodRule implements Rule
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
-        'selectors' => [[RedisConnections::class], 'Use RedisConnections::usage() to collect Redis dependencies from registered providers and active drivers.'],
+        'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
