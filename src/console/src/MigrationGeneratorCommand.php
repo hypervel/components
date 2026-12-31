@@ -6,10 +6,8 @@ namespace Hypervel\Console;
 
 use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Filesystem\Filesystem;
-use RuntimeException;
 use Symfony\Component\Console\Input\InputOption;
 
-use function array_values;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 
@@ -105,7 +103,7 @@ abstract class MigrationGeneratorCommand extends Command
      */
     protected function migrationExists(string $table): bool
     {
-        return $this->matchingMigrationFiles(
+        return $this->files->glob(
             join_paths(glob_quote($this->migrationPath()), '*_*_*_*_create_' . glob_quote($table) . '_table.php')
         ) !== [];
     }
@@ -117,21 +115,5 @@ abstract class MigrationGeneratorCommand extends Command
     {
         return $this->localModule()?->path('database/migrations')
             ?? $this->hypervel->databasePath('migrations');
-    }
-
-    /**
-     * Get migration files matching the given pattern.
-     *
-     * @return list<string>
-     */
-    protected function matchingMigrationFiles(string $pattern): array
-    {
-        $files = $this->files->glob($pattern);
-
-        if ($files === false) {
-            throw new RuntimeException("Unable to read migration files matching [{$pattern}].");
-        }
-
-        return array_values($files);
     }
 }

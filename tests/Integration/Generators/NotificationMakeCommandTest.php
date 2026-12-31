@@ -121,7 +121,7 @@ class NotificationMakeCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Notifications/FooNotification.php');
-        $this->assertFilenameDoesNotExists('resources/views/foo-notification.blade.php');
+        $this->assertFilenameNotExists('resources/views/foo-notification.blade.php');
     }
 
     public function testItCanGenerateNotificationFileWithMarkdownTemplateWithNoInitialInput(): void

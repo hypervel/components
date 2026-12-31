@@ -175,7 +175,7 @@ class MailMakeCommandTest extends TestCase
             ->assertExitCode(0);
 
         $this->assertFilenameExists('app/Mail/FooMail.php');
-        $this->assertFilenameDoesNotExists('resources/views/mail/foo-mail.blade.php');
+        $this->assertFilenameNotExists('resources/views/mail/foo-mail.blade.php');
     }
 
     public function testItCanGenerateMailWithViewWithNoInitialInput(): void

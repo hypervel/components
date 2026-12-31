@@ -1083,6 +1083,10 @@ Storage::disk('s3')->delete('path/file.jpg');
 <a name="directories"></a>
 ## Directories
 
+#### Match local paths with glob
+
+For a local pattern, inject `Hypervel\Filesystem\Filesystem $files` and call `$files->glob(\Hypervel\Filesystem\glob_quote($directory) . '/*.php')`. Quote only the literal part so brackets and other pattern characters in directory names match themselves. The default flags give you an empty list when nothing matches. If PHP reports a lookup failure, the method throws `RuntimeException`.
+
 <a name="get-all-files-within-a-directory"></a>
 #### Get All Files Within a Directory
 

@@ -36,6 +36,7 @@ use function class_exists;
 use function dirname;
 use function getmypid;
 use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Filesystem\join_paths;
 use function in_array;
@@ -636,7 +637,7 @@ abstract class TestCommandBase extends Command
 
         $tests = [];
 
-        foreach (glob(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') ?: [] as $path) {
+        foreach (glob_paths(glob_quote($directory) . DIRECTORY_SEPARATOR . 'profile-*.json') as $path) {
             /** @var array<int, array{name: string, duration: float}> $workerTests */
             $workerTests = json_decode((string) file_get_contents($path), associative: true, flags: JSON_THROW_ON_ERROR);
             $tests = array_merge($tests, $workerTests);

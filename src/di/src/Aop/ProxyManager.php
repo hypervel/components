@@ -15,7 +15,6 @@ use function array_keys;
 use function basename;
 use function explode;
 use function fgets;
-use function glob;
 use function hash;
 use function hash_equals;
 use function Hypervel\Filesystem\glob_quote;
@@ -278,8 +277,7 @@ class ProxyManager
     {
         $sources = [];
 
-        // @phpstan-ignore foreach.nonIterable (the pattern names the generator's own source files)
-        foreach (glob(glob_quote(__DIR__) . '/*.php') as $path) {
+        foreach ($this->filesystem->glob(glob_quote(__DIR__) . '/*.php') as $path) {
             $sources[basename($path)] = $this->filesystem->get($path);
         }
 

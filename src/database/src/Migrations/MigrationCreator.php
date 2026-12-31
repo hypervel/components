@@ -12,9 +12,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
-use RuntimeException;
 
-use function array_values;
 use function class_exists;
 use function dirname;
 use function Hypervel\Filesystem\glob_quote;
@@ -83,7 +81,7 @@ class MigrationCreator
     protected function ensureMigrationDoesntAlreadyExist(string $name, ?string $migrationPath = null): void
     {
         if (! empty($migrationPath)) {
-            $migrationFiles = $this->matchingFiles(glob_quote($migrationPath) . '/*.php');
+            $migrationFiles = $this->files->glob(glob_quote($migrationPath) . '/*.php');
 
             foreach ($migrationFiles as $migrationFile) {
                 $this->files->requireOnce($migrationFile);
@@ -207,27 +205,11 @@ class MigrationCreator
 
         $date = Date::now();
 
-        while ($this->matchingFiles(glob_quote($path) . '/' . $date->format('Y_m_d_His') . '_*.php')) {
+        while ($this->files->glob(glob_quote($path) . '/' . $date->format('Y_m_d_His') . '_*.php') !== []) {
             $date = $date->addSecond();
         }
 
         return $date->format('Y_m_d_His');
-    }
-
-    /**
-     * Get files matching the given pattern.
-     *
-     * @return list<string>
-     */
-    protected function matchingFiles(string $pattern): array
-    {
-        $files = $this->files->glob($pattern);
-
-        if ($files === false) {
-            throw new RuntimeException("Unable to read files matching [{$pattern}].");
-        }
-
-        return array_values($files);
     }
 
     /**

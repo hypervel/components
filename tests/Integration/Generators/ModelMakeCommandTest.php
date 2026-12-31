@@ -46,7 +46,7 @@ class ModelMakeCommandTest extends TestCase
             'class Foo extends Model',
         ], 'app/Models/Foo.php');
 
-        $this->assertFileDoesNotContains([
+        $this->assertFileNotContains([
             '{{ factoryImport }}',
             'use Hypervel\Database\Eloquent\Factories\HasFactory;',
             '{{ factory }}',

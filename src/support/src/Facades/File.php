@@ -29,7 +29,7 @@ use SensitiveParameter;
  * @method static void flushState()
  * @method static string get(string $path, bool $lock = false)
  * @method static mixed getRequire(string $path, array<string, mixed> $data = [])
- * @method static false|array<int, string> glob(string $pattern, int $flags = 0)
+ * @method static array<int, string> glob(string $pattern, int $flags = 0)
  * @method static string|null guessExtension(string $path)
  * @method static string|false hash(string $path, string $algorithm = 'xxh128')
  * @method static bool hasMacro(string $name)

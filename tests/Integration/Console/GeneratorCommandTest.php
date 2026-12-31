@@ -55,7 +55,7 @@ class GeneratorCommandTest extends TestCase
             ->assertOutputContains('fixtures.php/SomeTest.php] is not valid PHP')
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists('tests/Feature/fixtures.php/SomeTest.php');
+        $this->assertFilenameNotExists('tests/Feature/fixtures.php/SomeTest.php');
     }
 
     #[DataProvider('reservedNamesDataProvider')]
@@ -68,7 +68,7 @@ class GeneratorCommandTest extends TestCase
             ->assertOutputContains('The name "' . $given . '" is reserved by PHP.')
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists($path);
+        $this->assertFilenameNotExists($path);
     }
 
     /**
@@ -90,10 +90,10 @@ class GeneratorCommandTest extends TestCase
             ->assertOutputContains('The name "Class" is reserved by PHP.')
             ->assertExitCode(1);
 
-        $this->assertFilenameDoesNotExists('database/factories/ClassFactory.php');
-        $this->assertFilenameDoesNotExists('database/seeders/ClassSeeder.php');
-        $this->assertFilenameDoesNotExists('app/Http/Controllers/ClassController.php');
-        $this->assertFilenameDoesNotExists('app/Policies/ClassPolicy.php');
+        $this->assertFilenameNotExists('database/factories/ClassFactory.php');
+        $this->assertFilenameNotExists('database/seeders/ClassSeeder.php');
+        $this->assertFilenameNotExists('app/Http/Controllers/ClassController.php');
+        $this->assertFilenameNotExists('app/Policies/ClassPolicy.php');
         $this->assertMigrationFileNotExists('create_classes_table.php');
     }
 

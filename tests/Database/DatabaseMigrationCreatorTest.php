@@ -247,17 +247,6 @@ class DatabaseMigrationCreatorTest extends TestCase
         $this->assertFalse($hookCalled);
     }
 
-    public function testGlobFailureIsReported(): void
-    {
-        $creator = $this->getCreator([]);
-        $creator->getFilesystem()->expects('glob')->with('foo/*.php')->returns(false);
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIsOrContains('Unable to read files matching [foo/*.php].');
-
-        $creator->create('create_bar', 'foo');
-    }
-
     public function testDatePrefixUsesTheFrameworkClockWithoutAnActivePath(): void
     {
         $creator = new class(Double::for(Filesystem::class)->strict()) extends MigrationCreator {

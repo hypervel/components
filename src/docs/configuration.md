@@ -32,7 +32,7 @@ Hypervel ships framework configuration defaults with the framework itself. Your 
 <a name="the-about-command"></a>
 #### The `about` Command
 
-Hypervel can display an overview of your application's configuration, drivers, and environment via the `about` Artisan command.
+Run `about` to inspect application settings, drivers and cache status. If Hypervel cannot read the compiled view or AOP proxy directory, it reports `UNKNOWN` (`null` with `--json`).
 
 ```shell
 php artisan about

@@ -8,7 +8,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Collection;
 
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 
 class SyncTestbenchCachedRoutes
@@ -20,7 +20,7 @@ class SyncTestbenchCachedRoutes
     {
         /** @var Router $router */
         $router = $app->make('router');
-        $routeFiles = glob(glob_quote($app->basePath('routes')) . '/testbench-*.php') ?: [];
+        $routeFiles = glob_paths(glob_quote($app->basePath('routes')) . '/testbench-*.php');
 
         (new Collection($routeFiles))
             ->each(static function ($routeFile) use ($app, $router) {

@@ -13,7 +13,7 @@ use function array_reduce;
 use function basename;
 use function copy;
 use function count;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote_prefix;
 
 class UpgradeForTeamsCommand extends Command
@@ -112,11 +112,7 @@ class UpgradeForTeamsCommand extends Command
      */
     protected function alreadyExistingMigrations(): array
     {
-        $matchingFiles = glob(glob_quote_prefix($this->getMigrationPath('*'), database_path('migrations')));
-
-        if ($matchingFiles === false) {
-            return [];
-        }
+        $matchingFiles = glob_paths(glob_quote_prefix($this->getMigrationPath('*'), database_path('migrations')));
 
         return array_map(fn ($path) => basename($path), $matchingFiles);
     }

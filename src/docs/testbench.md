@@ -1261,23 +1261,14 @@ class CourierPublishCommandTest extends TestCase
 }
 ```
 
-Available file assertions include:
+Use existence assertions to check paths alone. Content assertions require the file to exist and a nonempty list of substrings. Use nonempty strings to check what a file contains.
 
-```php
-$this->assertFileContains([...], 'config/courier.php');
-$this->assertFileDoesNotContains([...], 'config/courier.php');
-$this->assertFilenameExists('config/courier.php');
-$this->assertFilenameDoesNotExists('config/courier.php');
-```
-
-Migration-specific assertions are also available:
-
-```php
-$this->assertMigrationFileContains([...], 'create_courier_tables.php');
-$this->assertMigrationFileDoesNotContains([...], 'create_courier_tables.php');
-$this->assertMigrationFileExists('create_courier_tables.php');
-$this->assertMigrationFileDoesNotExists('create_courier_tables.php');
-```
+| Check | File relative to the application root | Migration filename suffix |
+| --- | --- | --- |
+| Exists | `assertFilenameExists` | `assertMigrationFileExists` |
+| Missing | `assertFilenameNotExists` | `assertMigrationFileNotExists` |
+| Contains every substring | `assertFileContains` | `assertMigrationFileContains` |
+| Contains none of the substrings | `assertFileNotContains` | `assertMigrationFileNotContains` |
 
 Each migration assertion accepts an optional directory argument when the migration was published outside the default `database/migrations` directory:
 

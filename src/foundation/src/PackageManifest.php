@@ -160,7 +160,7 @@ class PackageManifest
      */
     public function uninstalledModules(string $path): array
     {
-        $files = $this->files->glob(glob_quote($path) . '/*/composer.json') ?: [];
+        $files = $this->files->glob(glob_quote($path) . '/*/composer.json');
 
         if ($files === []) {
             return [];

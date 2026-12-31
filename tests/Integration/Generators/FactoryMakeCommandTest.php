@@ -39,7 +39,7 @@ class FactoryMakeCommandTest extends TestCase
             '@extends Factory<\App\Models\Factory>',
             'class PlantFactory extends Factory',
         ], 'database/factories/PlantFactory.php');
-        $this->assertFileDoesNotContains([
+        $this->assertFileNotContains([
             'use App\Models\Factory;',
         ], 'database/factories/PlantFactory.php');
         $this->assertPhpFileCompiles('database/factories/PlantFactory.php');

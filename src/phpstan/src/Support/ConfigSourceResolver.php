@@ -76,7 +76,7 @@ use function count;
 use function dirname;
 use function explode;
 use function function_exists;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function Hypervel\Testbench\workbench_path;
 use function implode;
@@ -496,7 +496,7 @@ class ConfigSourceResolver
                 $configPath = $module->path('config');
                 $packageDirectories[] = $this->fileHelper->normalizePath($configPath);
 
-                foreach (glob(glob_quote($configPath) . '/*.php') ?: [] as $file) {
+                foreach (glob_paths(glob_quote($configPath) . '/*.php') as $file) {
                     $normalized = $this->fileHelper->normalizePath($file);
                     $mergedFiles[] = $normalized;
                     $merges[] = [

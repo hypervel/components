@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Filesystem;
 
+use RuntimeException;
+
 use function addcslashes;
+use function glob;
 use function implode;
 use function ltrim;
 use function rtrim;
@@ -29,6 +32,20 @@ function join_paths($basePath, ...$paths): string
     }
 
     return $basePath . implode('', $paths);
+}
+
+/**
+ * @internal
+ * @return list<string>
+ */
+function glob_paths(string $pattern, int $flags = 0): array
+{
+    $paths = @glob($pattern, $flags);
+    if ($paths === false) {
+        throw new RuntimeException("Unable to read paths matching [{$pattern}].");
+    }
+
+    return $paths;
 }
 
 /**

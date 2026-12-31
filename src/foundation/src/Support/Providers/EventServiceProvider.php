@@ -18,7 +18,7 @@ use Hypervel\Support\ServiceProvider;
 use function array_merge_recursive;
 use function array_unique;
 use function array_values;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote_prefix;
 use function in_array;
 use function is_dir;
@@ -206,10 +206,10 @@ class EventServiceProvider extends ServiceProvider
     {
         return (new LazyCollection($this->discoverEventsWithin()))
             ->flatMap(function ($directory) {
-                return is_dir($directory) ? [$directory] : (glob(
+                return is_dir($directory) ? [$directory] : glob_paths(
                     glob_quote_prefix($directory, $this->app->path(), $this->app->basePath()),
                     GLOB_ONLYDIR
-                ) ?: []);
+                );
             })
             ->pipe(fn ($directories) => DiscoverEvents::within(
                 $directories->all(),

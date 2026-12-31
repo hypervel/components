@@ -14,7 +14,7 @@ use Hypervel\View\Compilers\BladeCompiler;
 use LogicException;
 
 use function basename;
-use function glob;
+use function Hypervel\Filesystem\glob_paths;
 use function Hypervel\Filesystem\glob_quote;
 use function is_dir;
 use function is_file;
@@ -35,7 +35,7 @@ class ModulesServiceProvider extends ServiceProvider
         $owners = [];
 
         foreach ($this->app->make(ModuleRegistry::class)->enabled() as $module) {
-            foreach (glob(glob_quote($module->path('config')) . '/*.php') ?: [] as $file) {
+            foreach (glob_paths(glob_quote($module->path('config')) . '/*.php') as $file) {
                 $key = basename($file, '.php');
 
                 if (isset($owners[$key])) {
