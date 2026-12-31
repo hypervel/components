@@ -164,14 +164,32 @@ class DatabaseConnectionFactoryTest extends TestCase
         ], 'orders');
     }
 
+    #[TestWith(['mysql', ['port' => null], 'port'])]
+    #[TestWith(['mariadb', ['port' => 0], 'port'])]
+    #[TestWith(['pgsql', ['port' => '65536', 'connect_via_port' => null], 'port'])]
+    #[TestWith(['pgsql', ['host' => '/tmp', 'connect_via_port' => ''], 'connect_via_port'])]
+    #[TestWith(['pgsql', ['connect_via_database' => ' '], 'connect_via_database'])]
+    #[TestWith(['pgsql', ['sslmode' => ''], 'sslmode'])]
+    #[TestWith(['pgsql', ['sslrootcert' => false], 'sslrootcert'])]
+    public function testRejectsInvalidEndpointOptionsBeforeConnecting(string $driver, array $options, string $setting): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("[orders] requires a valid [{$setting}]");
+
+        (new ConnectionFactory(new Container))->make($options + [
+            'driver' => $driver, 'database' => 'orders', 'host' => 'server',
+        ], 'orders');
+    }
+
     public function testRoleOverridesAndSocketSelectionPrecedeHostValidation(): void
     {
         $factory = new ConnectionFactory(new Container);
         $endpoints = $factory->endpoints([
             'driver' => 'mysql',
             'host' => '',
+            'port' => 'unused',
             'write' => ['unix_socket' => '/tmp/mysql.sock'],
-            'read' => ['host' => '0'],
+            'read' => ['host' => '0', 'port' => '06379'],
         ]);
 
         $this->assertSame('/tmp/mysql.sock', $endpoints['write'][0]['unix_socket']);

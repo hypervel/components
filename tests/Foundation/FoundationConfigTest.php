@@ -519,6 +519,22 @@ class FoundationConfigTest extends TestCase
         $this->assertSame(16432, $config['connections']['pgsql-pooled']['port']);
     }
 
+    public function testDatabaseUrlCanOverrideAnInvalidEnvironmentPortButACastCannotTruncateIt(): void
+    {
+        $config = $this->withEnvironmentValues([
+            'DB_URL' => null,
+            'DB_PORT' => '3306x',
+            'DB_POOLED_PORT' => '',
+            'DB_POOLED_URL' => 'postgres://pooler:6432/orders',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $factory = $this->app->make('db.factory');
+        $this->assertSame(6432, $factory->endpoints($config['connections']['pgsql-pooled'])['write'][0]['port']);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[mysql] requires a valid [port]');
+        $factory->make($config['connections']['mysql'], 'mysql');
+    }
+
     public function testPooledPostgresDoesNotInheritTheDirectUrlOrPort(): void
     {
         $config = $this->withEnvironmentValues([

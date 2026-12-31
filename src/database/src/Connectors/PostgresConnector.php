@@ -24,7 +24,8 @@ class PostgresConnector extends Connector implements ConnectorInterface
 
     protected const string MINIMUM_VERSION = '17';
 
-    private const array SSL_OPTIONS = ['sslmode', 'sslcert', 'sslkey', 'sslrootcert'];
+    /** @internal */
+    public const array SSL_OPTIONS = ['sslmode', 'sslcert', 'sslkey', 'sslrootcert'];
 
     /**
      * The value of Pdo\Pgsql::ATTR_DISABLE_PREPARES.

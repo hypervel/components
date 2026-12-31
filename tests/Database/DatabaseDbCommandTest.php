@@ -12,7 +12,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Database\DatabaseCliManager;
-use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -31,7 +30,6 @@ use function array_replace;
 
 class DatabaseDbCommandTest extends TestCase
 {
-    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     public function testDbCommandReadAndWriteOptionsUsePooledConnectionBranches(): void
@@ -161,7 +159,7 @@ class DatabaseDbCommandTest extends TestCase
             'read' => ['host' => [], 'unix_socket' => '/tmp/read.sock'], 'write' => [],
         ]], ['--read' => true]);
 
-        $this->assertContains('--socket=/tmp/read.sock', (new DbCommand)->commandArguments($connection));
+        $this->assertSame('/tmp/read.sock', $connection['unix_socket']);
     }
 
     public function testUnknownConnectionUsesTheCommandSpecificError(): void
@@ -309,158 +307,6 @@ class DatabaseDbCommandTest extends TestCase
         $this->expectExceptionMessage('--read or --write');
 
         $this->getConnection(['mysql' => ['driver' => 'mysql', 'host' => 'primary']], ['--read' => true, '--write' => true]);
-    }
-
-    #[DataProvider('mysqlDrivers')]
-    public function testMysqlClientsUseTheExistingArguments(string $driver): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig(['driver' => $driver]);
-
-        $this->assertSame($driver, $command->getCommand($connection));
-        $this->assertSame([
-            '--host=write-host', '--port=3306', '--user=root', 'app',
-        ], $command->commandArguments($connection));
-        $this->assertSame([], $command->commandEnvironment($connection));
-    }
-
-    #[DataProvider('mysqlDrivers')]
-    public function testMysqlClientsIncludeConfiguredOptionalArguments(string $driver): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig([
-            'driver' => $driver,
-            'password' => 'secret',
-            'unix_socket' => '/tmp/mysql.sock',
-            'charset' => 'utf8mb4',
-        ]);
-
-        // Like the connector, the client connects through the socket rather than the TCP host.
-        $this->assertSame([
-            '--host=localhost', '--protocol=SOCKET', '--socket=/tmp/mysql.sock',
-            '--user=root', '--default-character-set=utf8mb4', 'app',
-        ], $command->commandArguments($connection));
-        $this->assertSame(['MYSQL_PWD' => 'secret'], $command->commandEnvironment($connection));
-    }
-
-    #[DataProvider('mysqlDrivers')]
-    public function testMysqlClientsPreserveZeroPassword(string $driver): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig(['driver' => $driver, 'password' => '0']);
-
-        $this->assertSame([
-            '--host=write-host', '--port=3306', '--user=root', 'app',
-        ], $command->commandArguments($connection));
-        $this->assertSame(['MYSQL_PWD' => '0'], $command->commandEnvironment($connection));
-    }
-
-    #[DataProvider('mysqlDrivers')]
-    public function testMysqlClientsOmitAbsentOptions(string $driver): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig(['driver' => $driver]);
-        unset($connection['port'], $connection['username'], $connection['password']);
-
-        $this->assertSame(['--host=write-host', 'app'], $command->commandArguments($connection));
-        $this->assertSame([], $command->commandEnvironment($connection));
-    }
-
-    /**
-     * Provide the drivers that share MySQL client argument formatting.
-     */
-    public static function mysqlDrivers(): array
-    {
-        return [['mysql'], ['mariadb']];
-    }
-
-    public function testPostgresUsesEnvironmentVariablesWithoutChangingArguments(): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig([
-            'driver' => 'pgsql', 'port' => 5432, 'password' => 'secret',
-        ]);
-
-        $this->assertSame('psql', $command->getCommand($connection));
-        $this->assertSame(['app'], $command->commandArguments($connection));
-        $this->assertSame([
-            'PGUSER' => 'root',
-            'PGHOST' => 'write-host',
-            'PGPORT' => 5432,
-            'PGPASSWORD' => 'secret',
-        ], $command->commandEnvironment($connection));
-        $this->assertSame(['app'], $command->commandArguments($connection));
-    }
-
-    public function testPostgresUsesThePoolerRouteAndTlsSettings(): void
-    {
-        $command = new DbCommand;
-        $connection = [
-            'driver' => 'pgsql', 'database' => 'app', 'port' => 5432,
-            'connect_via_database' => 'alias', 'connect_via_port' => 6432,
-            'sslmode' => 'verify-full', 'sslrootcert' => 'ca.pem',
-        ];
-
-        $this->assertSame(['alias'], $command->commandArguments($connection));
-        $this->assertSame([
-            'PGPORT' => 6432, 'PGSSLMODE' => 'verify-full', 'PGSSLROOTCERT' => 'ca.pem',
-        ], $command->commandEnvironment($connection));
-    }
-
-    public function testPostgresPreservesZeroCredentials(): void
-    {
-        $connection = $this->mysqlConfig([
-            'driver' => 'pgsql', 'port' => 5432, 'username' => '0', 'password' => '0',
-        ]);
-
-        $this->assertSame([
-            'PGUSER' => '0',
-            'PGHOST' => 'write-host',
-            'PGPORT' => 5432,
-            'PGPASSWORD' => '0',
-        ], (new DbCommand)->commandEnvironment($connection));
-    }
-
-    public function testPostgresAcceptsOmittedCredentials(): void
-    {
-        $connection = $this->mysqlConfig(['driver' => 'pgsql', 'port' => 5432]);
-        unset($connection['username'], $connection['password']);
-
-        $this->assertSame([
-            'PGHOST' => 'write-host',
-            'PGPORT' => 5432,
-        ], (new DbCommand)->commandEnvironment($connection));
-    }
-
-    public function testPostgresOmitsEmptyEnvironmentVariables(): void
-    {
-        $command = new DbCommand;
-        $connection = $this->mysqlConfig([
-            'driver' => 'pgsql', 'port' => null, 'username' => '',
-        ]);
-        unset($connection['host']);
-
-        $this->assertSame([], $command->commandEnvironment($connection));
-    }
-
-    public function testSqliteConfigurationDoesNotRequireAHost(): void
-    {
-        $command = new DbCommand;
-        $connection = ['driver' => 'sqlite', 'database' => '/tmp/app database.sqlite'];
-
-        $this->assertSame('sqlite3', $command->getCommand($connection));
-        $this->assertSame(['/tmp/app database.sqlite'], $command->commandArguments($connection));
-        $this->assertNull($command->commandEnvironment($connection));
-    }
-
-    public function testUnknownDriverHasATargetedExtensionError(): void
-    {
-        $failure = $this->assertTraceArgumentsHide('private-password', static fn () => (new DbCommand)->getCommand([
-            'driver' => 'custom', 'password' => 'private-password',
-        ]));
-
-        $this->assertInstanceOf(UnexpectedValueException::class, $failure);
-        $this->assertSame('Unsupported database CLI driver [custom]. Register a resolver using DatabaseCliManager::extend().', $failure->getMessage());
     }
 
     #[DataProvider('connectionsWithoutAnEndpoint')]

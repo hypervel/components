@@ -196,12 +196,12 @@ MySQL and MariaDB require a host or a Unix socket. Set `DB_SOCKET` to a nonblank
 
 Every TCP host must be a nonblank string. Hypervel checks every host in a list after applying URL and role overrides. A blank `DB_HOST` can send different clients to different destinations.
 
+Set `port` to an integer or decimal string from 1 to 65535. Omit it to use the client default. An explicit null or blank port fails validation. MySQL and MariaDB ignore the port when using a socket. PostgreSQL uses the port even for a socket and prefers a non-null `connect_via_port` over `port`.
+
 <a name="read-and-write-connections"></a>
 ### Read and Write Connections
 
-Sometimes you may wish to use one database connection for SELECT statements, and another for INSERT, UPDATE, and DELETE statements. Hypervel makes this a breeze, and the proper connections will always be used whether you are using raw queries, the query builder, or the Eloquent ORM.
-
-To see how read / write connections should be configured, let's look at this example:
+Set `read` and `write` on the same connection to route queries to different hosts. In `config/database.php`, use `Hypervel\Support\Number` to parse the port so a value like `3306x` cannot silently select port 3306.
 
 ```php
 'mysql' => [
@@ -220,7 +220,7 @@ To see how read / write connections should be configured, let's look at this exa
     ],
     'sticky' => true,
 
-    'port' => (int) env('DB_PORT', 3306),
+    'port' => Number::tryParseNonNegativeInteger(env('DB_PORT', 3306)),
     'database' => env('DB_DATABASE', 'hypervel'),
     'username' => env('DB_USERNAME', 'root'),
     'password' => env('DB_PASSWORD', ''),
@@ -1243,9 +1243,9 @@ php artisan db mysql --read
 
 Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching settings but cannot change the connection's declared driver. On a connection without a split, the command uses the first host. You can omit the role or select either one, but you cannot pass both flags.
 
-The built-in clients and schema tools use PostgreSQL's `connect_via_database` and `connect_via_port` when set. They pass `sslmode`, `sslcert`, `sslkey` and `sslrootcert` to the client. Use a direct migration connection when the pooler does not support schema operations.
+The built-in clients and schema tools use PostgreSQL's `connect_via_database` and `connect_via_port` when set. They pass `sslmode`, `sslcert`, `sslkey` and `sslrootcert` to the client. Supply nonblank strings for the database override and TLS settings or omit them. Use a direct migration connection when the pooler does not support schema operations.
 
-For MySQL and MariaDB, the command passes the password through `MYSQL_PWD`, so a password in a client option file such as `~/.my.cnf` takes precedence. When the connection requests TLS, the command checks the installed client's version to select its TLS flags. With the MariaDB client, enable certificate verification and configure a trusted CA.
+For MySQL and MariaDB, the command passes the password through `MYSQL_PWD`, so a password in a client option file such as `~/.my.cnf` takes precedence. When the connection requests TLS and the executable is `mysql`, Hypervel checks its version because it may be a MariaDB client with different TLS flags. With the MariaDB client, enable certificate verification and configure a trusted CA. Without explicit TLS settings, the client keeps its defaults.
 
 <a name="custom-database-clients"></a>
 ### Custom Database Clients
@@ -1276,7 +1276,7 @@ The resolver receives the connection configuration after URL parsing, read/write
 
 Pass arguments as separate list entries, not a shell command string. Use the environment map for credentials when the client supports it. Both arguments and environment variables default to empty arrays.
 
-Resolvers remain registered for the worker lifetime, so register them only during application boot. Registering a resolver for a built-in driver replaces its client configuration. Otherwise, built-in drivers continue through `DbCommand`'s existing argument and environment helpers, including any subclass overrides.
+Use `DatabaseCliManager::extend()` during boot to replace the complete client configuration for a built-in driver. Resolvers remain registered for the worker lifetime.
 
 <a name="inspecting-your-databases"></a>
 ## Inspecting Your Databases

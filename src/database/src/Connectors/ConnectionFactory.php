@@ -17,6 +17,7 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\ConfigurationUrlParser;
+use Hypervel\Support\Number;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
@@ -208,15 +209,36 @@ class ConnectionFactory
      * @internal
      * @param array<string, mixed> $config
      */
-    public static function validateHosts(#[SensitiveParameter] array $config, ?string $name, ?Container $container = null): void
+    public static function validateEndpoint(#[SensitiveParameter] array $config, ?string $name, ?Container $container = null): void
     {
         $driver = $config['driver'] ?? null;
         if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
             return;
         }
 
-        if ($driver === 'pgsql' ? ! array_key_exists('host', $config) : MySqlConnector::socketPath($config, $name) !== null) {
+        if ($driver !== 'pgsql' && MySqlConnector::socketPath($config, $name) !== null) {
             return;
+        }
+
+        $portKey = $driver === 'pgsql' && isset($config['connect_via_port']) ? 'connect_via_port' : 'port';
+        if (array_key_exists($portKey, $config)) {
+            $port = Number::tryParseNonNegativeInteger($config[$portKey]);
+            if ($port === null || $port < 1 || $port > 65535) {
+                $target = $name === null ? '' : " [{$name}]";
+                throw new InvalidArgumentException("Database connection{$target} requires a valid [{$portKey}] from 1 to 65535.");
+            }
+        }
+
+        if ($driver === 'pgsql') {
+            foreach (['connect_via_database', ...PostgresConnector::SSL_OPTIONS] as $key) {
+                if (isset($config[$key]) && (! is_string($config[$key]) || trim($config[$key]) === '')) {
+                    $target = $name === null ? '' : " [{$name}]";
+                    throw new InvalidArgumentException("Database connection{$target} requires a valid [{$key}]. Supply a nonblank string or omit it.");
+                }
+            }
+            if (! array_key_exists('host', $config)) {
+                return;
+            }
         }
 
         $hosts = Arr::wrap($config['host'] ?? null);
@@ -224,7 +246,8 @@ class ConnectionFactory
             return;
         }
 
-        // A custom PDO connector can supply its own transport. The built-in CLI cannot use it.
+        // A custom PDO connector can supply the host. Schema tools still read the
+        // driver's port and TLS settings, and the built-in CLI needs its own host.
         if ($container?->bound("db.connector.{$driver}")) {
             return;
         }
@@ -282,7 +305,7 @@ class ConnectionFactory
             return $this->createReadWriteConnection($config);
         }
 
-        self::validateHosts($config, $config['name'], $this->container);
+        self::validateEndpoint($config, $config['name'], $this->container);
 
         return $this->createSingleConnection($config);
     }
@@ -327,7 +350,7 @@ class ConnectionFactory
      */
     public function endpoints(#[SensitiveParameter] array $config, ?string $name = null): array
     {
-        return $this->resolveEndpoints($this->parseConfig($config, $name), validateHosts: true);
+        return $this->resolveEndpoints($this->parseConfig($config, $name), validate: true);
     }
 
     /**
@@ -339,21 +362,21 @@ class ConnectionFactory
      */
     public function configuredEndpoints(#[SensitiveParameter] array $config): array
     {
-        return $this->resolveEndpoints($config, validateHosts: false);
+        return $this->resolveEndpoints($config, validate: false);
     }
 
     /**
      * @param array<string, mixed> $config
      * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
      */
-    private function resolveEndpoints(#[SensitiveParameter] array $config, bool $validateHosts): array
+    private function resolveEndpoints(#[SensitiveParameter] array $config, bool $validate): array
     {
         $name = $config['name'];
         $extension = $this->getExtension($config, $name) !== null;
 
         if (! isset($config['read']) && ! isset($config['write'])) {
-            if ($validateHosts && ! $extension) {
-                self::validateHosts($config, $name, $this->container);
+            if ($validate && ! $extension) {
+                self::validateEndpoint($config, $name, $this->container);
             }
 
             return ['read' => [$config], 'write' => [$config]];
@@ -392,8 +415,8 @@ class ConnectionFactory
                     );
                 }
 
-                if ($validateHosts && ! $extension) {
-                    self::validateHosts($endpoint, $name, $this->container);
+                if ($validate && ! $extension) {
+                    self::validateEndpoint($endpoint, $name, $this->container);
                 }
 
                 $endpoints[$role][] = $endpoint;

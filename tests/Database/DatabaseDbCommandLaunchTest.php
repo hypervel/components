@@ -11,6 +11,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
@@ -22,64 +23,25 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
+use UnexpectedValueException;
 
 class DatabaseDbCommandLaunchTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     private DoubleInterface $application;
 
-    public function testBuiltInLaunchUsesThePublicAndProtectedOverrides(): void
+    public function testUnknownDriverHasATargetedExtensionError(): void
     {
-        $command = new class extends DbCommand {
-            /**
-             * Select the application's client executable.
-             */
-            public function getCommand(array $connection): string
-            {
-                return 'custom-' . parent::getCommand($connection);
-            }
-
-            /**
-             * Add an application-wide client argument.
-             */
-            public function commandArguments(array $connection): array
-            {
-                return [...parent::commandArguments($connection), '--interactive'];
-            }
-
-            /**
-             * Supply the application's client environment.
-             */
-            public function commandEnvironment(array $connection): ?array
-            {
-                return ['MYSQL_PWD' => 'application-secret'];
-            }
-
-            /**
-             * Customize the MySQL-specific client arguments.
-             */
-            protected function getMysqlArguments(array $connection): array
-            {
-                return [...parent::getMysqlArguments($connection), '--local-infile=0'];
-            }
-        };
-
-        $output = $this->prepareCommand($command, new DatabaseCliManager, [
-            'driver' => 'mysql',
-            'host' => 'database-host',
-            'port' => 3306,
-            'username' => 'root',
-            'password' => '',
-            'database' => 'app',
+        $command = new DbCommand;
+        $this->prepareCommand($command, new DatabaseCliManager, [
+            'driver' => 'custom', 'password' => 'private-password',
         ]);
-        $this->expectProcess([
-            'custom-mysql', '--host=database-host', '--port=3306', '--user=root',
-            'app', '--local-infile=0', '--interactive',
-        ], ['MYSQL_PWD' => 'application-secret']);
+        $failure = $this->assertTraceArgumentsHide('private-password', $command->handle(...));
 
-        $this->assertSame(0, $command->handle());
-        $this->assertSame('connected', $output->fetch());
+        $this->assertInstanceOf(UnexpectedValueException::class, $failure);
+        $this->assertSame('Unsupported database CLI driver [custom]. Register a resolver using DatabaseCliManager::extend().', $failure->getMessage());
     }
 
     #[TestWith(['custom'])]
@@ -144,8 +106,8 @@ class DatabaseDbCommandLaunchTest extends TestCase
         $this->assertStringContainsString('mysql not found in path.', $output->fetch());
     }
 
-    #[DataProvider('localConnections')]
-    public function testLocalConnectionsLaunchWithoutAHost(array $connection, array $arguments, array $environment): void
+    #[DataProvider('nativeConnections')]
+    public function testNativeClientLaunch(array $connection, array $arguments, array $environment): void
     {
         $command = new DbCommand;
         $output = $this->prepareCommand($command, new DatabaseCliManager, $connection);
@@ -155,12 +117,51 @@ class DatabaseDbCommandLaunchTest extends TestCase
         $this->assertSame('connected', $output->fetch());
     }
 
-    /**
-     * Provide connections that reach a local server without a host.
-     */
-    public static function localConnections(): array
+    public static function nativeConnections(): iterable
     {
-        return [
+        $mysql = ['host' => 'write-host', 'port' => 3306, 'username' => 'root', 'database' => 'app'];
+        foreach (['mysql', 'mariadb'] as $driver) {
+            $config = ['driver' => $driver] + $mysql;
+            $arguments = [$driver, '--host=write-host', '--port=3306', '--user=root', 'app'];
+            yield "{$driver} TCP" => [$config + ['password' => ''], $arguments, []];
+            yield "{$driver} zero password" => [$config + ['password' => '0'], $arguments, ['MYSQL_PWD' => '0']];
+            yield "{$driver} omitted options" => [
+                ['driver' => $driver, 'host' => 'write-host', 'database' => 'app'],
+                [$driver, '--host=write-host', 'app'], [],
+            ];
+            yield "{$driver} socket overrides TCP" => [
+                ['unix_socket' => '/tmp/mysql.sock', 'charset' => 'utf8mb4', 'password' => 'secret'] + $config,
+                [$driver, '--host=localhost', '--protocol=SOCKET', '--socket=/tmp/mysql.sock', '--user=root', '--default-character-set=utf8mb4', 'app'],
+                ['MYSQL_PWD' => 'secret'],
+            ];
+        }
+
+        $postgres = ['driver' => 'pgsql', 'host' => 'write-host', 'port' => 5432, 'database' => 'app'];
+        yield from [
+            'postgres TCP' => [
+                $postgres + ['username' => 'root', 'password' => 'secret'], ['psql', 'app'],
+                ['PGUSER' => 'root', 'PGHOST' => 'write-host', 'PGPORT' => 5432, 'PGPASSWORD' => 'secret'],
+            ],
+            'postgres zero credentials' => [
+                $postgres + ['username' => '0', 'password' => '0'], ['psql', 'app'],
+                ['PGUSER' => '0', 'PGHOST' => 'write-host', 'PGPORT' => 5432, 'PGPASSWORD' => '0'],
+            ],
+            'postgres omitted credentials' => [$postgres, ['psql', 'app'], ['PGHOST' => 'write-host', 'PGPORT' => 5432]],
+            'postgres empty credentials' => [
+                ['driver' => 'pgsql', 'database' => 'app', 'username' => '', 'password' => ''], ['psql', 'app'], [],
+            ],
+            'postgres pooler and TLS' => [
+                [
+                    'driver' => 'pgsql', 'database' => 'app', 'port' => 0,
+                    'connect_via_database' => 'alias', 'connect_via_port' => 6432,
+                    'sslmode' => 'verify-full', 'sslrootcert' => 'ca.pem',
+                ],
+                ['psql', 'alias'],
+                ['PGPORT' => 6432, 'PGSSLMODE' => 'verify-full', 'PGSSLROOTCERT' => 'ca.pem'],
+            ],
+            'sqlite' => [
+                ['driver' => 'sqlite', 'database' => '/tmp/app database.sqlite'], ['sqlite3', '/tmp/app database.sqlite'], [],
+            ],
             'mysql socket' => [
                 ['driver' => 'mysql', 'host' => [], 'unix_socket' => '/tmp/mysql.sock', 'username' => 'root', 'database' => 'app'],
                 ['mysql', '--host=localhost', '--protocol=SOCKET', '--socket=/tmp/mysql.sock', '--user=root', 'app'],
