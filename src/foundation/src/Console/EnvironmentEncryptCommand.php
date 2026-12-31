@@ -18,13 +18,11 @@ use SensitiveParameter;
 use function base64_decode;
 use function base64_encode;
 use function compact;
-use function explode;
 use function Hypervel\Prompts\password;
 use function Hypervel\Prompts\select;
 use function intval;
 use function is_string;
 use function ltrim;
-use function str_replace;
 use function str_starts_with;
 use function strpos;
 use function substr;
@@ -173,7 +171,7 @@ class EnvironmentEncryptCommand extends Command
             $previousOutput .= $entry['name'] . '=' . $entry['encrypted'] . "\n";
         }
 
-        foreach (Lines::process(explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))) as $entry) {
+        foreach (Lines::process($this->readableEnvironmentLines($contents)) as $entry) {
             $pos = strpos($entry, '=');
 
             if ($pos === false || $pos === 0) {
@@ -215,7 +213,7 @@ class EnvironmentEncryptCommand extends Command
 
         $entries = [];
 
-        foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $contents)) as $index => $line) {
+        foreach ($this->readableEnvironmentLines($contents) as $index => $line) {
             if (trim($line) === '' || str_starts_with(ltrim($line), '#')) {
                 continue;
             }

@@ -125,6 +125,19 @@ class EnvFileTest extends TestCase
         $this->assertSame($text, Dotenv::parse((string) file_get_contents($this->envPath))['COPY']);
     }
 
+    public function testMovingTheFirstAssignmentKeepsTheUtf8ByteOrderMarkAtTheStart(): void
+    {
+        file_put_contents($this->envPath, "\u{FEFF}export COPY=old\r\nHOST=old\r\n");
+
+        Env::writeVariables([
+            'HOST' => 'local',
+            'COPY' => new EnvTemplate('${HOST}'),
+        ], $this->envPath, overwrite: true);
+
+        $this->assertSame("\u{FEFF}HOST=local\r\nexport COPY=\"\${HOST}\"\r\n", file_get_contents($this->envPath));
+        $this->assertSame('local', Dotenv::createArrayBacked($this->tempDirectory)->load()['COPY']);
+    }
+
     public function testMovingATemplateCannotBreakAnExistingReference(): void
     {
         $original = implode("\n", [

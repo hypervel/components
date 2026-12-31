@@ -330,9 +330,9 @@ class EnvironmentDecryptCommandTest extends TestCase
         $key = 'abcdefghijklmnopabcdefghijklmnop';
         $encrypter = new Encrypter($key, 'AES-256-CBC');
 
-        // Create readable format encrypted content
-        $encryptedContent = 'APP_NAME=' . $encrypter->encryptString('Hypervel') . "\n"
-                           . 'APP_ENV=' . $encrypter->encryptString('local');
+        $encryptedContent = "\u{FEFF}# owner=qa\n"
+            . 'APP_NAME=' . $encrypter->encryptString('Hypervel') . "\n"
+            . 'APP_ENV=' . $encrypter->encryptString('local');
 
         $this->filesystem->files[base_path('.env.encrypted')] = $encryptedContent;
 

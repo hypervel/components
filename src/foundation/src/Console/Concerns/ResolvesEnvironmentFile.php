@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console\Concerns;
 
 use Hypervel\Support\Str;
+use SensitiveParameter;
 
 use function dirname;
+use function explode;
 use function is_string;
+use function str_replace;
+use function str_starts_with;
+use function substr;
 use function trim;
 
 trait ResolvesEnvironmentFile
@@ -21,6 +26,16 @@ trait ResolvesEnvironmentFile
         return $environment === null
             ? $file
             : Str::finish(dirname($file), DIRECTORY_SEPARATOR) . '.env.' . $environment;
+    }
+
+    /** @return list<string> */
+    private function readableEnvironmentLines(#[SensitiveParameter] string $contents): array
+    {
+        if (str_starts_with($contents, "\u{FEFF}")) {
+            $contents = substr($contents, 3);
+        }
+
+        return explode("\n", str_replace(["\r\n", "\r"], "\n", $contents));
     }
 
     private function environmentFileOption(string $name): ?string

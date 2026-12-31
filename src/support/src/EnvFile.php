@@ -41,6 +41,8 @@ use function substr_replace;
  */
 final readonly class EnvFile
 {
+    private string $byteOrderMark;
+
     private string $contents;
 
     /** @var array<array-key, Assignment> */
@@ -48,7 +50,9 @@ final readonly class EnvFile
 
     public function __construct(private Filesystem $files, private string $path)
     {
-        $this->contents = $files->get($path);
+        $contents = $files->get($path);
+        $this->byteOrderMark = str_starts_with($contents, "\u{FEFF}") ? "\u{FEFF}" : '';
+        $this->contents = substr($contents, strlen($this->byteOrderMark));
         $this->assignments = $this->parse($this->contents);
     }
 
@@ -73,7 +77,7 @@ final readonly class EnvFile
         }
 
         if ($contents !== $this->contents) {
-            $this->files->replace($this->path, $contents, self::fileMode($this->path));
+            $this->files->replace($this->path, $this->byteOrderMark . $contents, self::fileMode($this->path));
         }
     }
 

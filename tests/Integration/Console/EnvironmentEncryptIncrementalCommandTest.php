@@ -393,6 +393,7 @@ ENV;
     public static function baselineFormatting(): array
     {
         return [
+            'UTF-8 byte order mark' => ["\n", "\u{FEFF}", "\n"],
             'CRLF' => ["\r\n", '', "\r\n"],
             'CR' => ["\r", '', "\r"],
             'no final newline' => ["\n", '', ''],

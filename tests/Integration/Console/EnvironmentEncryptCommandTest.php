@@ -243,7 +243,7 @@ class EnvironmentEncryptCommandTest extends TestCase
 
     public function testItSkipsCommentsAndBlankLinesInReadableFormat(): void
     {
-        $this->filesystem->files[base_path('.env')] = "# Comment\nAPP_NAME=Hypervel\n\nAPP_ENV=local";
+        $this->filesystem->files[base_path('.env')] = "\u{FEFF}# owner=qa\nAPP_NAME=Hypervel\n\nAPP_ENV=local";
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
             ->assertOutputContains('Environment successfully encrypted')
@@ -251,7 +251,6 @@ class EnvironmentEncryptCommandTest extends TestCase
 
         $lines = explode("\n", rtrim($this->filesystem->files[base_path('.env.encrypted')]));
 
-        // Comments and blank lines are skipped
         $this->assertCount(2, $lines);
         $this->assertTrue(str_starts_with($lines[0], 'APP_NAME='));
         $this->assertTrue(str_starts_with($lines[1], 'APP_ENV='));

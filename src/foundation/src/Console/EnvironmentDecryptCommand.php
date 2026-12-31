@@ -19,12 +19,10 @@ use SensitiveParameter;
 use function base64_decode;
 use function basename;
 use function dirname;
-use function explode;
 use function Hypervel\Prompts\password;
 use function intval;
 use function is_string;
 use function ltrim;
-use function str_replace;
 use function strpos;
 use function substr;
 
@@ -146,7 +144,7 @@ class EnvironmentDecryptCommand extends Command
     {
         $result = '';
 
-        foreach (Lines::process(explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))) as $entry) {
+        foreach (Lines::process($this->readableEnvironmentLines($contents)) as $entry) {
             $pos = strpos($entry, '=');
 
             if ($pos === false) {
