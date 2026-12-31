@@ -200,6 +200,8 @@ Do not create a package-specific base solely for coroutine support. The framewor
 
 ### Test doubles
 
+**Test through supported boundaries.** Use real objects by default. Fake or double the dependency that controls the effect or failure. Do not open production code, add mirror interfaces or bypass `final` for tests. Double runs the real implementation of a `final` method even when it accepts a stub.
+
 Use Double for test doubles in new tests. When porting, convert direct Mockery mocks and spies to Double regardless of the upstream library; keep upstream PHPUnit doubles. Retain Mockery where required to use or test framework APIs backed by it, such as `$this->mock()`, facade expectations and `Sanctum::actingAs()`. Add `JMac\Testing\Integrations\PHPUnit\VerifiesDoubles` to each test class using Double; it owns verification and cleanup.
 
 Double is lenient by default. Use `expects('method')->never()` to forbid a call, or `unused()` after exercising the code to assert no calls occurred. `allows()->with(...)` neither requires a matching call nor rejects other arguments. `expects()->with(...)` requires the call and rejects unmatched arguments for that method. Use `strict()` unless the test deliberately ignores unrelated calls; this applies equally to tests ported from upstream. For an intentionally lenient double, use `@phpstan-ignore hypervel.implicitDoubleMode (reason)` for the factory call.
@@ -224,7 +226,7 @@ must not add their own `Mockery::close()` calls.
 
 ### Replacing native functions
 
-Prefer an injected collaborator or a protected method that a test can override. When a test must replace a native function by declaring it in the source namespace, such as in a child-process fixture, run `composer sync:native-functions` to exclude the name from imports, then remove each `use function` import or leading backslash for that name in the replacement's namespace. The sync reports each one as a bypassed replacement, because `composer lint:fix` never removes them; until they are gone, the replacement never runs. The exclusion applies to every call of that function in the repository, so never add one for a function the compiler optimizes, such as `count()`, `strlen()` or `function_exists()`. See `bin/native-functions/README.md`.
+Prefer an injected collaborator. When a test must replace a native function by declaring it in the source namespace, such as in a child-process fixture, run `composer sync:native-functions` to exclude the name from imports, then remove each `use function` import or leading backslash for that name in the replacement's namespace. The sync reports each one as a bypassed replacement, because `composer lint:fix` never removes them; until they are gone, the replacement never runs. The exclusion applies to every call of that function in the repository, so never add one for a function the compiler optimizes, such as `count()`, `strlen()` or `function_exists()`. See `bin/native-functions/README.md`.
 
 ### Stricter typing
 
