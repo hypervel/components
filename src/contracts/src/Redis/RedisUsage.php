@@ -8,7 +8,7 @@ use Hypervel\Contracts\Container\Transient;
 
 final class RedisUsage implements Transient
 {
-    /** @var list<string> */
+    /** @var array<array-key, bool> whether the store is used for data as well as locks */
     public private(set) array $stores = [];
 
     /** @var list<string> */
@@ -26,7 +26,14 @@ final class RedisUsage implements Transient
     public function cacheStore(?string $store): void
     {
         if ($store !== null && $store !== '') {
-            $this->stores[] = $store;
+            $this->stores[$store] = true;
+        }
+    }
+
+    public function cacheLockStore(?string $store): void
+    {
+        if ($store !== null && $store !== '') {
+            $this->stores[$store] ??= false;
         }
     }
 

@@ -880,13 +880,7 @@ class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsag
             $usage->connectionSetting("tenancy.redis.purge_connections.{$index}");
         }
 
-        $store = $config->string('tenancy.data_operations.lock_store');
-        $settings = $config->array("cache.stores.{$store}");
-        if (($settings['driver'] ?? null) === 'redis') {
-            $key = isset($settings['lock_connection']) ? 'lock_connection' : 'connection';
-            $usage->connectionSetting("cache.stores.{$store}.{$key}", required: false);
-        }
-
+        $usage->cacheLockStore(Configured::string('tenancy.data_operations.lock_store'));
         $usage->queueConnection(Configured::string('tenancy.data_operations.connection'));
     }
 

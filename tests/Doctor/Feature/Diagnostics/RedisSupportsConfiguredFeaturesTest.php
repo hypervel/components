@@ -12,12 +12,15 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Jwt\JwtServiceProvider;
 use Hypervel\Passport\PassportServiceProvider;
+use Hypervel\Pennant\PennantServiceProvider;
 use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisProxy;
+use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Saloon\SaloonServiceProvider;
 use Hypervel\Sanctum\SanctumServiceProvider;
 use Hypervel\Scout\ScoutServiceProvider;
+use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
@@ -77,6 +80,29 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         $this->assertStringContainsString('locks: cache.stores.ordinary.lock_connection — Hypervel requires Valkey >= 8.0.0 (installed: 7.2.0)', $result->details);
     }
 
+    public function testSessionLocksOnlyRequireTheLockServerAtTheBottomOfAStack(): void
+    {
+        config([
+            'session.driver' => 'redis',
+            'session.connection' => null,
+            'session.block_store' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'session', 'tag_mode' => 'any'],
+        ]);
+        $this->redisInfo(['session' => ['redis_version' => '7.2.0']]);
+        $this->assertSame('pass', (new RedisSupportsConfiguredFeatures)->check()->status->value);
+
+        config(['cache.default' => 'redis']);
+        $this->assertEqualsCanonicalizing(['cache', 'session'], ActiveDrivers::redisConnections());
+
+        config([
+            'cache.default' => 'array',
+            'session.driver' => 'file',
+            'session.block_store' => 'stack',
+            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['redis', 'database' => ['ttl' => 60]]],
+        ]);
+        $this->assertSame([], ActiveDrivers::redisConnections());
+    }
+
     protected function useUnrestrictedCacheClasses(Application $app): void
     {
         $app->make('config')->set([
@@ -115,6 +141,8 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'queue.connections.jobs' => ['driver' => 'failover', 'connections' => ['jobs']],
             'cache.schedule_store' => 'schedule',
             'cache.stores.schedule' => ['driver' => 'stack', 'stores' => ['schedule']],
+            'session.block_store' => 'blocking',
+            'cache.stores.blocking' => ['driver' => 'stack', 'stores' => []],
             'cache.default' => 'redis',
             'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'data'],
         ]);
@@ -124,6 +152,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
 
         $this->assertStringContainsString('queue.connections.jobs: Circular queue connection definition', $result->details);
         $this->assertStringContainsString('cache.stores.schedule: Circular cache store definition', $result->details);
+        $this->assertStringContainsString('cache.stores.blocking: Cache stack [blocking] requires at least one store layer.', $result->details);
         $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
     }
 
@@ -183,6 +212,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     protected function registerPackageDrivers(Application $app): void
     {
         $app->make('config')->set('telescope.enabled', false);
+        $app->register(PennantServiceProvider::class);
         $app->register(TelescopeServiceProvider::class);
         $app->register(ScoutServiceProvider::class);
         $app->register(AiServiceProvider::class);
@@ -232,6 +262,54 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
 
         config(['queue.connections.sqs.credentials' => ['key' => 'static', 'secret' => 'secret']]);
         $this->assertSame(['payloads'], ActiveDrivers::redisConnections());
+    }
+
+    public function testRegisteredJobRoutesAndQueueForwardsSelectTheirOwnConnections(): void
+    {
+        config([
+            'queue.connections.delivery' => ['driver' => 'redis', 'connection' => 'outgoing'],
+            'queue.connections.index' => ['driver' => 'failover', 'connections' => ['index-primary', 'database']],
+            'queue.connections.index-primary' => ['driver' => 'redis', 'connection' => 'search'],
+        ]);
+        Queue::route(WebhookDeliveryJob::class, connection: 'delivery');
+        Queue::forward('indexing', connection: 'index');
+
+        $this->assertEqualsCanonicalizing(['outgoing', 'search'], ActiveDrivers::redisConnections());
+    }
+
+    #[DefineEnvironment('registerPackageDrivers')]
+    public function testPennantDiscoversOnlyActiveCacheProfilesIncludingInvalidationTargets(): void
+    {
+        config([
+            'pennant.default' => 'array',
+            'pennant.stores.database.cache' => ['store' => 'flags'],
+            'pennant.stores.alias' => ['driver' => 'database', 'table' => 'features', 'cache' => ['store' => 'shared']],
+            'pennant.stores.unused' => ['driver' => 'database', 'table' => 'other', 'cache' => ['store' => 'unused']],
+        ]);
+        foreach (['flags', 'shared', 'unused'] as $store) {
+            config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
+        }
+        $this->assertSame([], ActiveDrivers::redisConnections());
+
+        config(['pennant.default' => 'database']);
+        $this->assertEqualsCanonicalizing(['flags', 'shared'], ActiveDrivers::redisConnections());
+    }
+
+    #[DefineEnvironment('registerPackageDrivers')]
+    public function testInvalidPennantCacheDoesNotHideIndependentRedisFailures(): void
+    {
+        config([
+            'pennant.default' => 'database',
+            'pennant.stores.database.cache' => ['ttl' => 60],
+            'cache.default' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'data'],
+        ]);
+        $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertStringContainsString('Pennant store [database]', $result->details);
+        $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
     }
 
     public function testFollowsMaintenanceAndOtherConfiguredCacheDestinations(): void

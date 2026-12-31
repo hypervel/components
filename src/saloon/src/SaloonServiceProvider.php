@@ -118,7 +118,7 @@ class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
     {
         $usage->cacheStore(Configured::string('saloon.cache.store'));
         $accounts = Configured::string('saloon.oauth_accounts.cache.store');
-        $usage->cacheStore(Configured::string('saloon.oauth_accounts.lock_store') ?? $accounts);
+        $usage->cacheLockStore(Configured::string('saloon.oauth_accounts.lock_store') ?? $accounts);
         if (OAuthAccounts::cacheEnabled(config())) {
             $usage->cacheStore($accounts);
         }

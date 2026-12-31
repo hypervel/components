@@ -30,7 +30,7 @@ final class ActiveDrivers
      * @param list<string> $seen
      * @return list<string>
      */
-    public static function cacheStores(string $store, array $seen = []): array
+    public static function cacheStores(string $store, array $seen = [], bool $locksOnly = false): array
     {
         if (($cycleStart = array_search($store, $seen, true)) !== false) {
             throw new InvalidArgumentException('Circular cache store definition detected: ' . implode(' -> ', [...array_slice($seen, $cycleStart), $store]) . '.');
@@ -46,14 +46,18 @@ final class ActiveDrivers
             return [$store];
         }
 
-        $active = [];
+        $layers = config()->array("cache.stores.{$store}.stores");
+        if ($layers === []) {
+            throw new InvalidArgumentException("Cache stack [{$store}] requires at least one store layer.");
+        }
 
-        foreach (config()->array("cache.stores.{$store}.stores") as $name => $configuration) {
+        $active = [];
+        foreach ($locksOnly ? array_slice($layers, -1, 1, true) : $layers as $name => $configuration) {
             $nested = is_array($configuration) ? (string) $name : $configuration;
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested ??= config()->string('cache.default');
 
-            array_push($active, ...self::cacheStores($nested, [...$seen, $store]));
+            array_push($active, ...self::cacheStores($nested, [...$seen, $store], $locksOnly));
         }
 
         return array_values(array_unique($active));

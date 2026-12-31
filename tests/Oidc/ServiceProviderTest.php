@@ -8,6 +8,7 @@ use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Oidc\AuthCode;
 use Hypervel\Oidc\Bridge\IdTokenResponse;
 use Hypervel\Oidc\Client;
@@ -69,6 +70,16 @@ class ServiceProviderTest extends TestCase
             'response' => Passport::useAuthorizationServerResponseType(new BearerTokenResponse),
             default => null,
         };
+    }
+
+    public function testDoctorIncludesTheBackChannelLogoutQueue(): void
+    {
+        config([
+            'oidc.logout_connection' => 'logout',
+            'queue.connections.logout' => ['driver' => 'redis', 'connection' => 'logout-jobs'],
+        ]);
+
+        $this->assertContains('logout-jobs', ActiveDrivers::redisConnections());
     }
 
     public function testCacheRestoresTheConfiguredPassportModels(): void

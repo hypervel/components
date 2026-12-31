@@ -10,6 +10,7 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Pennant\Contracts\CanListStoredFeatures;
@@ -600,6 +601,23 @@ class PennantIntegrationTest extends TestCase
         $this->expectException(MisconfigurationException::class);
         $this->expectExceptionMessage('does not match the default tenant database connection');
         $integration->initialize();
+    }
+
+    public function testDoctorIncludesEffectiveCacheStoresRotatedByTenantImportsAndPurges(): void
+    {
+        $manager = new OverriddenHookFeatureManager($this->app);
+        $this->app->instance(FeatureManager::class, $manager);
+        $this->app->make(TenancyIntegration::class)->register($manager);
+        config([
+            'pennant.default' => 'array',
+            'pennant.stores' => [
+                'array' => ['driver' => 'array'],
+                'flags' => ['driver' => 'database', 'cache' => ['store' => 'pennant-primary']],
+            ],
+            'cache.stores.pennant-alias' => ['driver' => 'redis', 'connection' => 'partition-cache'],
+        ]);
+
+        $this->assertContains('partition-cache', ActiveDrivers::redisConnections());
     }
 
     public function testFeatureManagerSubclassOverridesAreHonoredByPolicyDiscoveryAndTenantInvalidation(): void

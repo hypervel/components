@@ -31,10 +31,10 @@ class RedisConnectionsAreReachable extends Diagnostic
         return [
             'not-configured' => 'No active driver selects a Redis connection.',
             'unreachable' => Message::make(
-                summary: 'The application cannot reach every active Redis connection.',
+                summary: 'One or more Redis settings are invalid or a selected connection is unreachable.',
                 remediation: 'Check Redis host, port, credentials, and client configuration.',
             )->link(Link::docs('redis', 'configuration')),
-            'reachable' => 'The application can reach every active Redis connection.',
+            'reachable' => 'The application can reach every Redis connection selected by configuration or registered queue routes.',
         ];
     }
 

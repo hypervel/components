@@ -12,6 +12,8 @@ use UnitEnum;
 
 use function array_map;
 use function array_merge;
+use function array_unique;
+use function array_values;
 use function class_implements;
 use function class_parents;
 use function Hypervel\Support\enum_value;
@@ -123,6 +125,24 @@ class QueueRoutes
         return isset($this->forwards[$queue][0])
             ? $this->forwardedQueue($queue, $connection)
             : $queue;
+    }
+
+    /**
+     * @internal
+     * @return list<string>
+     */
+    public function registeredConnections(): array
+    {
+        $connections = [];
+        foreach ([$this->routes, $this->forwards] as $routes) {
+            foreach ($routes as $route) {
+                if (is_array($route) && $route[0] !== null && $route[0] !== '') {
+                    $connections[] = $route[0];
+                }
+            }
+        }
+
+        return array_values(array_unique($connections));
     }
 
     /**

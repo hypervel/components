@@ -27,8 +27,8 @@ final class RedisConnections
     {
         $usage = new RedisUsage;
         $usage->cacheStore(Configured::string('cache.default'));
-        $usage->cacheStore(Configured::string('cache.schedule_store'));
-        $usage->cacheStore(Configured::string('session.block_store'));
+        $usage->cacheLockStore(Configured::string('cache.schedule_store'));
+        $usage->cacheLockStore(Configured::string('session.block_store'));
 
         if (Configured::string('app.maintenance.driver') === 'cache') {
             $usage->cacheStore(Configured::string('app.maintenance.store'));
@@ -71,8 +71,10 @@ final class RedisConnections
         }
 
         $usage->queueConnection(Configured::string('queue.default'));
-        foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
-            $provider->reportRedisUsage($usage);
+        if (app()->bound('queue.routes')) {
+            foreach (app('queue.routes')->registeredConnections() as $connection) {
+                $usage->queueConnection($connection);
+            }
         }
 
         return $usage;
@@ -152,15 +154,26 @@ final class RedisConnections
     public static function resolve(): array
     {
         $usage = self::collectUsage();
-        $failures = self::includeQueueDependencies($usage);
+        $failures = [];
+        foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
+            try {
+                $provider->reportRedisUsage($usage);
+            } catch (InvalidArgumentException $exception) {
+                $failures[$provider::class] = $exception->getMessage();
+            }
+        }
+
+        $failures += self::includeQueueDependencies($usage);
         if (Configured::string('session.driver') === 'redis') {
             $usage->connectionSetting('session.connection', required: false);
         }
 
         $stores = [];
-        foreach (array_unique($usage->stores) as $root) {
+        foreach ($usage->stores as $root => $usesData) {
             try {
-                array_push($stores, ...ActiveDrivers::cacheStores($root));
+                foreach (ActiveDrivers::cacheStores((string) $root, locksOnly: ! $usesData) as $store) {
+                    $stores[$store] = $usesData || ($stores[$store] ?? false);
+                }
             } catch (InvalidArgumentException $exception) {
                 $failures["cache.stores.{$root}"] = $exception->getMessage();
             }
@@ -168,18 +181,19 @@ final class RedisConnections
 
         $settings = [];
         $dataStores = [];
-        foreach (array_unique($stores) as $store) {
+        foreach ($stores as $store => $usesData) {
             $configuration = Configured::array("cache.stores.{$store}");
             if ($store === 'null' || ($configuration['driver'] ?? null) !== 'redis') {
                 continue;
             }
 
-            $key = "cache.stores.{$store}.connection";
-            $settings[$key] = false;
-            $dataStores[$key] = $store;
-            if (isset($configuration['lock_connection'])) {
-                $settings["cache.stores.{$store}.lock_connection"] = false;
+            $key = "cache.stores.{$store}";
+            if ($usesData) {
+                $settings["{$key}.connection"] = false;
+                $dataStores["{$key}.connection"] = (string) $store;
             }
+            $lock = isset($configuration['lock_connection']) ? 'lock_connection' : 'connection';
+            $settings["{$key}.{$lock}"] = false;
         }
 
         $connections = [];
