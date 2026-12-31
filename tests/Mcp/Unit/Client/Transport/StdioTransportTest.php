@@ -8,7 +8,6 @@ use Generator;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Mcp\Client;
 use Hypervel\Mcp\Client\Exceptions\TimeoutException;
-use Hypervel\Mcp\Client\Transport\StdioInput;
 use Hypervel\Mcp\Client\Transport\StdioTransport;
 use Hypervel\Mcp\Enums\ProtocolVersion;
 use Hypervel\Mcp\Exceptions\ClientException;
@@ -20,6 +19,7 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -335,7 +335,7 @@ class StdioTransportTest extends TestCase
         $process->expects('isRunning')->returns(true);
         $process->expects('stop')->with(0.1, null)->ordered()->throws($cancellation);
         $process->expects('stop')->with(0.0, null)->ordered()->returns(0);
-        $input = new StdioInput;
+        $input = new InputStream;
         $transport = new InspectableStdioTransport('silent');
         $transport->installProcess($process, $input);
         $caught = null;
@@ -347,7 +347,7 @@ class StdioTransportTest extends TestCase
         }
 
         $this->assertSame($cancellation, $caught);
-        $this->assertFalse($input->valid());
+        $this->assertTrue($input->isClosed());
         $this->assertSame([null, null, '', ''], $transport->ownedState());
         $transport->disconnect();
     }
@@ -412,7 +412,7 @@ class InspectableStdioTransport extends StdioTransport
     /**
      * Install owned state for the cleanup regression.
      */
-    public function installProcess(Process $process, StdioInput $input): void
+    public function installProcess(Process $process, InputStream $input): void
     {
         $this->process = $process;
         $this->input = $input;

@@ -12,6 +12,7 @@ use Hypervel\Mcp\Client\Exceptions\TransportException;
 use Hypervel\Process\InvokedProcess;
 use Symfony\Component\Process\Exception\ExceptionInterface;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -26,7 +27,7 @@ class StdioTransport implements Transport
 
     protected ?Process $process = null;
 
-    protected ?StdioInput $input = null;
+    protected ?InputStream $input = null;
 
     protected string $buffer = '';
 
@@ -55,7 +56,7 @@ class StdioTransport implements Transport
 
         $this->buffer = '';
         $this->stderr = '';
-        $this->input = new StdioInput;
+        $this->input = new InputStream;
         $this->process = new Process([$this->command, ...$this->args], env: $this->env);
         $this->process->setInput($this->input);
         $this->process->setTimeout(null);
@@ -121,7 +122,8 @@ class StdioTransport implements Transport
 
         $this->input->write($message . "\n");
 
-        // Service the pipes after enqueueing so notifications do not wait for receive().
+        // Both calls service the pipes. The status check advances past an idle InputStream
+        // yield and the stderr read writes the notification even if no receive() follows.
         if (! $this->process->isRunning()) {
             throw new TransportException('Transport is not connected.');
         }
