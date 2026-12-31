@@ -11,6 +11,7 @@ use Hypervel\Support\Attributes\Sensitive;
 use Hypervel\Support\Collection;
 use Hypervel\Support\LazyCollection;
 use Hypervel\Support\Redactor;
+use Hypervel\Support\Stringable as FrameworkString;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JsonSerializable;
@@ -141,6 +142,24 @@ class RedactorTest extends TestCase
         };
         $this->assertSame(['flag' => 'REDACTED', 'value' => 'REDACTED'], $redactor->properties($event));
         $this->assertSame([], $redactor->properties(new SensitiveParameterValue('private')));
+    }
+
+    public function testMarkedWrapperValuesAreNotUnwrapped(): void
+    {
+        $text = new class('private') extends FrameworkString {
+            public function __construct(#[SensitiveParameter] string $value)
+            {
+                parent::__construct($value);
+            }
+        };
+        $rows = new class(['private']) extends Collection {
+            #[Sensitive]
+            protected array $items = [];
+        };
+
+        $redactor = new Redactor;
+        $this->assertSame([$text::class, $rows::class], $redactor->snapshot([$text, $rows]));
+        $this->assertSame([], $redactor->oldInput([$text, $rows]));
     }
 
     public function testCycleDetectionDoesNotSuppressRepeatedSiblings(): void

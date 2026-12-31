@@ -298,6 +298,7 @@ final readonly class Redactor
             if (is_object($value)) {
                 $value = match (true) {
                     $value::class === stdClass::class => (array) $value,
+                    ($value instanceof Collection || $value instanceof Stringable) && ClassMetadataCache::sensitiveProperties($value) !== [] => $value,
                     $value instanceof Collection => $value->all(),
                     $value instanceof Stringable => $value->value(),
                     default => $value,
@@ -425,13 +426,14 @@ final readonly class Redactor
                 $value instanceof AbstractUid => (string) $value,
                 $value instanceof DateTimeInterface => $value->format('Y-m-d\TH:i:s.uP'),
                 $value instanceof Uri, $value instanceof PsrUri, $value instanceof UriInterface => (string) $value,
+                $value instanceof Throwable => ['class' => $value::class, 'message' => $value->getMessage(), 'file' => $value->getFile(), 'line' => $value->getLine()],
+                $value::class === stdClass::class => (array) $value,
+                ClassMetadataCache::sensitiveProperties($value) !== [] => $value,
                 $value instanceof Stringable => $value->value(),
                 $value instanceof MessageBag => $value->messages(),
                 $value instanceof Fluent => $value->getAttributes(),
                 $value instanceof Collection => $value->all(),
                 $value instanceof Paginator, $value instanceof CursorPaginator => $value->items(),
-                $value instanceof Throwable => ['class' => $value::class, 'message' => $value->getMessage(), 'file' => $value->getFile(), 'line' => $value->getLine()],
-                $value::class === stdClass::class => (array) $value,
                 default => $value,
             };
 
