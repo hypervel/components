@@ -117,6 +117,35 @@ class RedactorTest extends TestCase
         $this->assertSame(['url' => $url], $redactor->oldInput(['url' => $url]));
     }
 
+    public function testRedirectTargetsKeepTheirBoundaries(): void
+    {
+        $redactor = new Redactor;
+        $refresh = ['0; url="https://u:p@host/reset?label=hello world&token=abc"', '0; url="/reset?token=abc'];
+        $this->assertSame(
+            ['0; url="https://REDACTED@host/reset?label=hello world&token=REDACTED"', '0; url="/reset?token=REDACTED'],
+            $redactor->headerValues('Refresh', $refresh)
+        );
+        $this->assertSame(['0; url="https://REDACTED@host/reset"', '0; url="/reset'], $redactor->headerValues('Refresh', $refresh, query: false));
+        $this->assertSame(['/reset'], $redactor->headerValues('X-Original-URL', ['/reset?email=alice'], query: false));
+        $this->assertSame(
+            '/jobs/5?token=REDACTED failed, see https://REDACTED@host/',
+            $redactor->snapshot('/jobs/5?token=abc failed, see https://u:p@host/')
+        );
+    }
+
+    public function testNestedUrlsCannotHideCredentialsOrConsumeTheNextParameter(): void
+    {
+        $redactor = new Redactor(['order?number']);
+        $this->assertSame(
+            'mobile?code=REDACTED&next=https://REDACTED@host/?token=REDACTED&order?number=REDACTED',
+            $redactor->query('mobile?code=abc&next=https://u:p@host/?token=abc&order?number=123')
+        );
+        $this->assertSame(
+            '/login?next=//host&token=REDACTED&email=a@b.test',
+            $redactor->url('/login?next=//host&token=a@secret&email=a@b.test')
+        );
+    }
+
     public function testSnapshotsAreDetachedAndDoNotInvokeSerializersOrResolveLazyValues(): void
     {
         $object = new class implements JsonSerializable, Stringable {

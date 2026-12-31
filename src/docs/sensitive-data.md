@@ -55,7 +55,9 @@ Configure whole names. A path or wildcard in the list fails at boot. Hypervel ch
 
 Hypervel recognizes credential names and endings such as `password`, `password_confirmation`, `secret`, `token`, `api_key`, `code_verifier` and `recovery_code`. This includes `plainTextToken` and paging tokens. Names like `max_tokens`, `public_key` and `password_changed_at` remain visible.
 
-Diagnostic fields also cover authorization, cookies, signatures and top-level HTTP input named `code`. Diagnostic URLs mask user information and sensitive query and fragment values. Headers can contain several URLs. Each target in a `Link` header is filtered separately, including relative links. Keep secrets out of path segments. Explicit marks and configured names mask even null and boolean values. Built-in name rules leave actual booleans and null readable in diagnostics.
+Diagnostic fields also cover authorization, cookies, signatures and top-level HTTP input named `code`. Explicit marks and configured names mask even null and boolean values. Built-in name rules leave actual booleans and null readable in diagnostics.
+
+Diagnostic URLs mask user information and sensitive query and fragment values. Hypervel filters each target in a `Link` header separately. Keep secrets out of path segments. If a parameter such as `next` carries a percent-encoded URL, add `next` to `app.sensitive_fields` to hide the entire value. Hypervel does not decode URLs inside parameter values.
 
 <a name="responses"></a>
 ## Omit a response body
