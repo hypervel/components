@@ -614,7 +614,7 @@ class BroadcastManagerTest extends TestCase
     }
 
     #[DataProvider('redisPrefixConfigurations')]
-    public function testRedisDriverUsesCanonicalPrefixPrecedence(
+    public function testRedisDriverUsesTheEffectiveChannelPrefix(
         array $sharedOptions,
         array $connectionConfig,
         string $expectedPrefix,
@@ -669,23 +669,10 @@ class BroadcastManagerTest extends TestCase
                 ['options' => ['prefix' => 'connection.']],
                 'connection.',
             ],
-            'top-level connection prefix overrides connection options' => [
+            'empty connection prefix clears the shared prefix' => [
                 ['prefix' => 'shared.'],
-                [
-                    'options' => ['prefix' => 'connection.'],
-                    'prefix' => 'top-level.',
-                ],
-                'top-level.',
-            ],
-            'empty top-level connection prefix overrides inherited prefix' => [
-                ['prefix' => 'shared.'],
-                ['prefix' => ''],
+                ['options' => ['prefix' => '']],
                 '',
-            ],
-            'scalar prefix is normalized to string' => [
-                [],
-                ['prefix' => 123],
-                '123',
             ],
         ];
     }

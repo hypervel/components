@@ -618,7 +618,7 @@ class BroadcastManager implements BroadcastingFactoryContract
             $this->app,
             $redis,
             $connectionName,
-            (string) ($redisConfig['options']['prefix'] ?? ''),
+            $redisConfig['options']['prefix'] ?? '',
         );
     }
 

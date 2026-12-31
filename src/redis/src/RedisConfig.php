@@ -57,7 +57,7 @@ class RedisConfig
     /**
      * Get a normalized Redis connection configuration.
      *
-     * @return array{options: array{serializer?: RedisSerializer, ...<string, mixed>}, pool: mixed, timeout: mixed, ...<string, mixed>}
+     * @return array{options: array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}, pool: mixed, timeout: mixed, ...<string, mixed>}
      */
     public function connectionConfig(string $name): array
     {
@@ -102,7 +102,7 @@ class RedisConfig
 
     /**
      * @param array<string, mixed> $connection
-     * @return array{serializer?: RedisSerializer, ...<string, mixed>}
+     * @return array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}
      */
     private function resolveOptions(string $name, #[SensitiveParameter] array $connection): array
     {
