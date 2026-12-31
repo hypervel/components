@@ -11,43 +11,52 @@ use Hypervel\Mail\SendQueuedMailable;
 use Hypervel\Notifications\SendQueuedNotifications;
 use Hypervel\Support\ClassMetadataCache;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use PropertyHookType;
 use ReflectionClass;
 use ReflectionException;
 use stdClass;
 
 use function array_keys;
+use function array_unique;
+use function array_values;
+use function is_iterable;
 use function is_object;
+use function is_string;
 use function method_exists;
 
 class ExtractTags
 {
+    public function __construct(private readonly Redactor $redactor)
+    {
+    }
+
     /**
      * Get the tags for the given object.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
-    public static function from(mixed $target): array
+    public function from(mixed $target): array
     {
-        if ($tags = static::explicitTags([$target])) {
+        if ($tags = $this->explicitTags([$target])) {
             return $tags;
         }
 
-        return self::modelTags(static::modelsFor([$target])->all());
+        return $this->modelTags($this->modelsFor([$target])->all());
     }
 
     /**
      * Determine the tags for the given job.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
-    public static function fromJob(mixed $job): array
+    public function fromJob(mixed $job): array
     {
-        if ($tags = static::extractExplicitTags($job)) {
+        if ($tags = $this->extractExplicitTags($job)) {
             return $tags;
         }
 
-        return self::modelTags(static::modelsFor(static::targetsFor($job))->all());
+        return $this->modelTags($this->modelsFor($this->targetsFor($job))->all());
     }
 
     /**
@@ -56,16 +65,20 @@ class ExtractTags
      * @param array<array-key, mixed> $data
      * @return list<string>
      */
-    public static function fromArray(array $data): array
+    public function fromArray(array $data): array
     {
         $models = [];
-        foreach ($data as $value) {
-            foreach (static::resolveValue($value) ?? [] as $model) {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && $this->redactor->isSensitive($key)) {
+                continue;
+            }
+
+            foreach ($this->resolveValue($value) ?? [] as $model) {
                 $models[] = $model;
             }
         }
 
-        return self::modelTags($models);
+        return $this->modelTags($models);
     }
 
     /**
@@ -74,11 +87,11 @@ class ExtractTags
      * @param array<int, Model> $models
      * @return list<string>
      */
-    private static function modelTags(array $models): array
+    private function modelTags(array $models): array
     {
         $tags = [];
         foreach ($models as $model) {
-            $tags[FormatModel::given($model)] = true;
+            $tags[$this->redactor->model($model)] = true;
         }
 
         return array_keys($tags);
@@ -87,40 +100,53 @@ class ExtractTags
     /**
      * Extract tags from job object.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
-    protected static function extractExplicitTags(mixed $job): array
+    protected function extractExplicitTags(mixed $job): array
     {
         return $job instanceof CallQueuedListener
-            ? static::tagsForListener($job)
-            : static::explicitTags(static::targetsFor($job));
+            ? $this->tagsForListener($job)
+            : $this->explicitTags($this->targetsFor($job));
     }
 
     /**
      * Determine tags for the given queued listener.
      *
-     * @return array<array-key, string>
+     * @return list<string>
      */
-    protected static function tagsForListener(mixed $job): array
+    protected function tagsForListener(mixed $job): array
     {
-        return Collection::make(
-            [static::extractListener($job), static::extractEvent($job)]
-        )->map(function ($job) {
-            return static::from($job);
-        })->collapse()->unique()->toArray();
+        return array_values(array_unique([
+            ...$this->from($this->extractListener($job)),
+            ...$this->from($this->extractEvent($job)),
+        ]));
     }
 
     /**
      * Determine tags for the given job.
      *
      * @param array<int, object> $targets
-     * @return array<array-key, string>
+     * @return list<string>
      */
-    protected static function explicitTags(array $targets): array
+    protected function explicitTags(array $targets): array
     {
-        return Collection::make($targets)->map(function ($target) {
-            return method_exists($target, 'tags') ? $target->tags() : [];
-        })->collapse()->unique()->all();
+        $tags = [];
+        foreach ($targets as $target) {
+            if (! method_exists($target, 'tags')) {
+                continue;
+            }
+
+            $values = $target->tags();
+            if (! is_iterable($values)) {
+                continue;
+            }
+
+            foreach ($values as $tag) {
+                $tags[] = $tag;
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 
     /**
@@ -128,13 +154,13 @@ class ExtractTags
      *
      * @return list<object>
      */
-    protected static function targetsFor(mixed $job): array
+    protected function targetsFor(mixed $job): array
     {
         switch (true) {
             case $job instanceof BroadcastEvent:
                 return [$job->event];
             case $job instanceof CallQueuedListener:
-                return [static::extractEvent($job)];
+                return [$this->extractEvent($job)];
             case $job instanceof SendQueuedMailable:
                 return [$job->mailable];
             case $job instanceof SendQueuedNotifications:
@@ -150,17 +176,19 @@ class ExtractTags
      * @param array<int, object> $targets
      * @return Collection<int, Model>
      */
-    protected static function modelsFor(array $targets): Collection
+    protected function modelsFor(array $targets): Collection
     {
         $models = [];
 
         foreach ($targets as $target) {
-            foreach (ClassMetadataCache::instanceProperties($target) as $property) {
-                if (! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {
+            $marks = ClassMetadataCache::sensitiveProperties($target);
+            foreach (ClassMetadataCache::instanceProperties($target) as $storageKey => $property) {
+                if (isset($marks[$storageKey]) || $this->redactor->isSensitive($property->name)
+                    || ! $property->isInitialized($target) || $property->hasHook(PropertyHookType::Get)) {
                     continue;
                 }
 
-                foreach (static::resolveValue($property->getValue($target)) ?? [] as $model) {
+                foreach ($this->resolveValue($property->getValue($target)) ?? [] as $model) {
                     $models[] = $model;
                 }
             }
@@ -174,7 +202,7 @@ class ExtractTags
      *
      * @throws ReflectionException
      */
-    protected static function extractListener(mixed $job): mixed
+    protected function extractListener(mixed $job): mixed
     {
         return (new ReflectionClass($job->class))->newInstanceWithoutConstructor();
     }
@@ -182,7 +210,7 @@ class ExtractTags
     /**
      * Extract the event from a queued job.
      */
-    protected static function extractEvent(mixed $job): mixed
+    protected function extractEvent(mixed $job): mixed
     {
         return isset($job->data[0]) && is_object($job->data[0])
             ? $job->data[0]
@@ -194,7 +222,7 @@ class ExtractTags
      *
      * @return null|Collection<int, Model>
      */
-    protected static function resolveValue(mixed $value): ?Collection
+    protected function resolveValue(mixed $value): ?Collection
     {
         switch (true) {
             case $value instanceof Model:

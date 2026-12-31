@@ -149,7 +149,7 @@ parameters:
         - tests
 ```
 
-Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist` for Double modes, [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`.
+Run `vendor/bin/phpstan analyse -c phpstan.tests.neon.dist` for missing required constructor arguments, Double modes, [removed APIs and extra arguments](#removed-apis) and discarded method results marked `#[NoDiscard]`.
 
 <a name="runtime-requirements"></a>
 ### Runtime Requirements
@@ -1181,10 +1181,12 @@ try {
 
 Use the same approach instead of `instanceof CanceledException` or storing a directly caught cancellation for later. If the value may be `null`, such as `getPrevious()`, check `instanceof Throwable` first. A `Throwable` catch that only rethrows is not reported, and neither is one that handles ordinary failures inside `if (! Coroutine::causedByCancellation($exception))` and then rethrows. Neither is a `try` block containing only waits that throw cancellation directly, such as channel waits or `Coroutine::join`.
 
-When you keep the first of several failures using `??=`, a later failure carrying cancellation is lost. Use `Coroutine::preferCancellation`, which keeps the first failure unless a later one carries this coroutine's cancellation:
+When you keep the first of several cleanup failures using `??=`, a later failure carrying cancellation is lost. Use `FailureReporter::preferCancellation()` to preserve cancellation and report the displaced error.
 
 ```php
-$failure = Coroutine::preferCancellation($failure, $exception);
+use Hypervel\Support\FailureReporter;
+
+$failure = FailureReporter::preferCancellation($failure, $exception);
 ```
 
 The check allows `??=` when no earlier failure can exist or the branch excludes cancellation. You may disable these checks using the `checkCancellationHandling` and `checkCancellationPrecedence` parameters.

@@ -68,11 +68,7 @@ trait HandlesFailoverErrors
             $status = $requestException->response->status();
 
             if ($this->isInvalidApiKey($requestException)) {
-                throw new InvalidApiKeyException(
-                    $providerName,
-                    $requestException->response,
-                    $requestException->truncateExceptionsAt
-                );
+                throw new InvalidApiKeyException($providerName, $requestException->response);
             }
 
             if ($this->isInsufficientCredits($requestException)) {
@@ -121,7 +117,7 @@ trait HandlesFailoverErrors
     }
 
     /**
-     * Read a streamed error body into memory so the exception can report what the provider said.
+     * Keep the provider response readable after checking the error for failover.
      */
     protected function withBufferedBody(RequestException $exception): RequestException
     {
@@ -142,7 +138,7 @@ trait HandlesFailoverErrors
         $response->cookies = $exception->response->cookies;
         $response->transferStats = $exception->response->transferStats;
 
-        return new RequestException($response, $exception->truncateExceptionsAt);
+        return new RequestException($response);
     }
 
     /**

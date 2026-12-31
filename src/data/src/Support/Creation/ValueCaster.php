@@ -14,7 +14,7 @@ use Hypervel\Data\Contracts\BaseData;
 use Hypervel\Data\Exceptions\CannotCastDate;
 use Hypervel\Data\Exceptions\CannotCastEnum;
 use Hypervel\Data\Support\DataProperty;
-use Hypervel\Support\Facades\Date;
+use Hypervel\Support\DateFactory;
 use RuntimeException;
 use Throwable;
 
@@ -151,16 +151,14 @@ class ValueCaster
         string $value,
         ?DateTimeZone $timeZone,
     ): DateTime|DateTimeImmutable|null {
-        $datetime = is_a($type, DateTime::class, true) || is_a($type, DateTimeImmutable::class, true)
-            ? $type::createFromFormat($format, $value, $timeZone)
-            : Date::createFromFormat($format, $value, $timeZone);
+        if (is_a($type, DateTime::class, true) || is_a($type, DateTimeImmutable::class, true)) {
+            $datetime = $type::createFromFormat($format, $value, $timeZone);
 
-        if ((! $datetime instanceof DateTime && ! $datetime instanceof DateTimeImmutable)
-            || ! $datetime instanceof $type
-        ) {
-            return null;
+            return $datetime instanceof $type && $datetime::getLastErrors() === false ? $datetime : null;
         }
 
-        return $datetime;
+        $datetime = DateFactory::parseFormattedInput($format, $value, $timeZone);
+
+        return $datetime instanceof $type ? $datetime : null;
     }
 }

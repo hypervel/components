@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 
+use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder;
@@ -19,6 +20,8 @@ use function ksort;
 abstract class TenantArchiveRowCodecTestCase extends TestCase
 {
     use InteractsWithTenancyDatabases;
+
+    private const string BINARY_VALUE = "portable\0binary";
 
     protected function assertArchiveRoundTrip(ConnectionInterface $source, ConnectionInterface $destination): void
     {
@@ -72,6 +75,8 @@ abstract class TenantArchiveRowCodecTestCase extends TestCase
                 $sourceNode,
                 (array) $sourceRow,
             );
+
+            $this->assertSame($codec->encodeBinary(self::BINARY_VALUE), $archiveRow['binary_value']);
 
             $destination->table($destinationTable)->insert(
                 $codec->importColumnBindings(
@@ -158,7 +163,7 @@ abstract class TenantArchiveRowCodecTestCase extends TestCase
             'uuid_value' => '550E8400-E29B-41D4-A716-446655440000',
             'ip_value' => '2001:0DB8:0000:0000:0000:0000:0000:0001',
             'mac_value' => '08-00-2B-01-02-03',
-            'binary_value' => "portable\0binary",
+            'binary_value' => new BinaryParameter(self::BINARY_VALUE),
             'string_value' => 'Tēnā koe',
             'text_value' => 'portable text',
             'nullable_value' => null,

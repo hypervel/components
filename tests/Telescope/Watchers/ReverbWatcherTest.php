@@ -28,6 +28,8 @@ use Swoole\Server;
 
 use function array_merge;
 use function array_replace;
+use function json_decode;
+use function json_encode;
 use function mb_check_encoding;
 use function str_repeat;
 use function strlen;
@@ -205,6 +207,22 @@ class ReverbWatcherTest extends FeatureTestCase
         $this->assertSame('{"event":"pusher:ping"}', $entry->content['message']);
     }
 
+    public function testSubscriptionIsMaskedBeforeTheFrameIsTruncated(): void
+    {
+        $this->registerWatcherWithEvents(['message_received'], ['message_size_limit' => 1]);
+        $message = json_encode(['event' => 'pusher:subscribe', 'data' => json_encode([
+            'auth' => str_repeat('private', 200),
+            'channel_data' => json_encode(['token' => 'private', 'id' => 1]),
+        ])]);
+
+        event(new MessageReceived(new FakeConnection, $message));
+
+        $this->assertSame([
+            'event' => 'pusher:subscribe',
+            'data' => ['auth' => 'REDACTED', 'channel_data' => ['token' => 'REDACTED', 'id' => 1]],
+        ], json_decode($this->loadTelescopeEntries()->sole()->content['message'], true));
+    }
+
     public function testDoesNotRecordMessageSentByDefault(): void
     {
         $connection = new FakeConnection;
@@ -343,14 +361,14 @@ class ReverbWatcherTest extends FeatureTestCase
         // watcher's startRecording() actually checks the pause cache key.
         Telescope::stopRecording();
 
-        $this->app->make(CacheFactory::class)->forever('telescope:pause-recording', true);
+        $this->app->make(CacheFactory::class)->store()->put('telescope:pause-recording', true, ttl: null);
 
         $connection = new FakeConnection;
 
         event(new ConnectionEstablished($connection));
 
         $this->app->make(CacheFactory::class)->forget('telescope:pause-recording');
-        Telescope::startRecording();
+        Telescope::startRecording($this->app->make('cache'));
 
         $entries = $this->loadTelescopeEntries();
 
@@ -380,7 +398,7 @@ class ReverbWatcherTest extends FeatureTestCase
      */
     protected function registerWatcherWithEvents(array $events, array $options = []): void
     {
-        $watcher = new ReverbWatcher;
+        $watcher = $this->app->makeTransient(ReverbWatcher::class);
         $watcher->setOptions(array_merge([
             'enabled' => true,
             'events' => $events,

@@ -30,8 +30,6 @@ use Hypervel\Tests\Saloon\Fixtures\Requests\UserRequest;
 use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
-use function sprintf;
-
 class RequestExceptionTest extends TestCase
 {
     #[DataProvider('statusExceptions')]
@@ -110,6 +108,6 @@ class RequestExceptionTest extends TestCase
      */
     protected static function message(Response $response): string
     {
-        return sprintf("HTTP request returned status code %d:\n%s\n", $response->status(), $response->body());
+        return "HTTP request returned status code {$response->status()}";
     }
 }

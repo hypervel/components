@@ -205,7 +205,7 @@ SENTRY_TRACES_SAMPLE_RATE=0.1
 
 The default configuration traces requests, database queries, HTTP client requests, cache operations, queued jobs, notifications, and views. The conventional `/up` health route path and the Horizon and Telescope routes are ignored by default.
 
-Cache spans and breadcrumbs follow cache repository events. Configured stores honor their `events` option, but the `failover` store defaults this option to `false`; enable it explicitly when failover operations should produce telemetry. `Cache::memo()` does not emit a second event for its memoization layer, while operations that reach the wrapped repository follow that store's setting.
+Cache spans and breadcrumbs follow the backing repository’s `events` setting. `Cache::memo()` emits no extra event for the memoization layer.
 
 HTTP client spans and breadcrumbs cover every Guzzle client, including the HTTP client and SDKs built on Guzzle, such as the AWS SDK. When a request takes longer than `SENTRY_TRACE_HTTP_CLIENT_REQUESTS_ORIGIN_THRESHOLD_MS` (250 milliseconds by default), its span also records the application code that sent it. You may disable this with `SENTRY_TRACE_HTTP_CLIENT_REQUESTS_ORIGIN_ENABLED=false`. To leave a client or a single request out entirely, set the `sentry_enabled` option to `false`:
 
@@ -355,16 +355,7 @@ Integration::setConversationId(null);
 
 A top-level agent's conversation remains selected for later AI operations in that coroutine. Nested agents restore the caller's selection when they finish. Child coroutines inherit the selected conversation, but selecting another conversation in a child does not change the parent's selection.
 
-Prompts, system instructions, attachments, responses, tool arguments and results, embedding inputs, and classification content follow the [sensitive data settings](#sensitive-data). With the default `data_collection: null`, they are omitted unless `send_default_pii` is enabled. The names and descriptions of tools that run are always sent, and tool definitions, including their schemas, are sent by default. If you configure `data_collection`, its `gen_ai.inputs` and `gen_ai.outputs` settings control this data instead, with tool definitions treated as inputs; both settings default to `true` when omitted:
-
-```php
-'data_collection' => [
-    'gen_ai' => [
-        'inputs' => false,
-        'outputs' => false,
-    ],
-],
-```
+The [sensitive data settings](#sensitive-data) omit AI inputs and outputs by default. Enable `gen_ai.inputs` to include prompts, instructions, attachments, tool definitions and arguments, embedding inputs and classification questions. Enable `gen_ai.outputs` for responses and tool results. Spans still identify tools that run. Keep secrets out of tool names and descriptions.
 
 Attachment telemetry contains declared metadata, remote URLs, or provider file IDs, never file contents or local storage paths. User credentials, query parameters and fragments are removed from URLs, but URL paths and filenames may still contain sensitive information. Long text is shortened, and message history leaves out the oldest messages first when it exceeds the size limit. Oversized structured fields are omitted rather than sent as incomplete JSON.
 
@@ -486,29 +477,31 @@ The integration preserves filesystem pooling, scoped prefixes, temporary URLs, s
 <a name="sensitive-data"></a>
 ## Sensitive Data
 
-By default, Sentry leaves out data that identifies your users, such as their IP addresses and account details. Other data it sends, such as request URLs and bodies, may still contain personal information. You may include identifying data using the `SENTRY_SEND_DEFAULT_PII` environment variable:
+Set `data_collection` in `config/sentry.php` to an array. Hypervel omits user details, IP addresses, cookies, headers, query parameters, HTTP bodies, SQL bindings, Redis parameters, queue payloads, AI content and stack variables by default. Five lines of source context remain enabled. Outbound URLs omit fragments containing `=` because they can hold credentials even when query collection is off. Command breadcrumbs include the command name and exit status. They omit arguments and options.
 
-```ini
-SENTRY_SEND_DEFAULT_PII=true
+Opt in separately to each category. For example, to include the request ID on exceptions and sampled transactions, use the following setting. Response headers and all other omitted categories stay off.
+
+```php
+'data_collection' => [
+    'http_headers' => [
+        'request' => ['mode' => 'allowList', 'terms' => ['x-request-id']],
+    ],
+],
 ```
 
-When this option is enabled, events also include cookies, the client's IP address, and the authenticated user's ID, email address, and username, including users authenticated with Sanctum tokens. Request headers are sent either way, but the values of sensitive headers, such as `Authorization`, `Cookie`, and `X-Forwarded-For`, are filtered unless this option is enabled.
+Use explicit `request` and `response` settings for headers. For each header direction, `cookies`, `url_query_params` and stack variable filters, choose `off`, `allowList` or `denyList`. `url_query_params` also applies to URLs inside collected headers, including each target in `Link`. Empty filters disable collection. Invalid settings stop application boot. Prefer an allowlist because a denylist can miss credentials with unfamiliar names.
 
-For finer control, you may set the `data_collection` option in `config/sentry.php`. It replaces `send_default_pii` and lets you collect or omit each category of data individually, such as headers, cookies, request bodies, the authenticated user, and query bindings. Categories you do not set use Sentry's defaults, which collect more than Sentry does when `send_default_pii` is disabled, so review them before enabling the option. See Sentry's [data collection reference](https://docs.sentry.io/platforms/php/guides/laravel/data-management/data-collection/) for the available categories. The `php artisan about` command shows whether the option is set.
+Use `user_info` for authenticated user details and IP addresses. The `database_query_data` switch covers SQL bindings and Redis command parameters together. The active session key stays redacted. The `http_bodies` list takes `incomingRequest`, `outgoingResponse`, `outgoingRequest` and `incomingResponse`. Request bodies also respect `max_request_body_size`.
 
-Command breadcrumbs omit command-line input unless `send_default_pii` is enabled. When enabled, the raw command arguments and options are sent to Sentry, so do not pass credentials on the command line.
+Hypervel applies [shared field rules](/docs/{{version}}/sensitive-data#field-names) to captured HTTP data, log context, exception context, named SQL bindings and queue arguments. Sentry can filter additional values. Positional SQL parameters have no field names. Responses with `Cache-Control: no-store` never contribute a body to HTTP traces.
 
-Once the `data_collection` option is set, command breadcrumbs instead include the arguments and options that differ from their defaults, as separate `input.arguments` and `input.options` arrays. Values whose names suggest secrets, such as `password` or `token`, are replaced with `[Filtered]`.
+Automatic log breadcrumbs include the level and message only. The [Sentry log channels](#logging) can send log context when you select them explicitly.
 
 Cache spans and breadcrumbs omit keys and tags by default, so you can group spans by operation but not by key. You still see timings, failures and single-key hits and misses. Redis span descriptions always contain only the command name. Failed commands report the exception class by default.
 
-To see individual cache keys, tags, Redis arguments and Redis error messages, enable `send_default_pii` or, when using `data_collection`, explicitly set `'database_query_data' => true` in that array. The SDK's implicit default does not opt you in. These fields can contain user identifiers, scripts and application data. Hypervel masks exact matches for the current session ID in cache keys, tags and Redis arguments, including key lists and maps. Avoid embedding secrets in keys.
+Explicitly enabling `database_query_data` also includes cache keys and tags and Redis error messages. Redis arguments can contain scripts and application data. Hypervel masks exact matches for the current session ID in cache keys, tags and Redis arguments, including key lists and maps.
 
-Filesystem telemetry includes file paths, but never file contents or the options passed to filesystem methods, which may contain secrets such as S3 encryption keys.
-
-SQL bindings are controlled separately using `SENTRY_BREADCRUMBS_SQL_BINDINGS_ENABLED` and `SENTRY_TRACE_SQL_BINDINGS_ENABLED`. Review these settings carefully before enabling them in production.
-
-When `data_collection` is set, the SDK's `database_query_data` setting controls SQL bindings. It defaults to true for SQL.
+Keep secrets out of URL paths, cache keys, raw SQL, log and exception messages, file paths and custom span data. These can appear even with the default settings. Filesystem instrumentation omits file contents and operation options.
 
 <a name="spotlight"></a>
 ## Spotlight

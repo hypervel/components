@@ -126,7 +126,9 @@ Supplying options to `Features::twoFactorAuthentication()` or `Features::passkey
 
 Fortify does not ship frontend views, but view routes are enabled by default. If `fortify.views` is `true`, Fortify registers view routes for login, registration, password reset, email verification, password confirmation, and two-factor challenge pages. Register view responses with the methods below, or set `fortify.views` to `false` when your application only uses JSON endpoints.
 
-If views are disabled while password resets remain enabled, define a route named `password.reset` or [customize the password reset URL](/docs/{{version}}/passwords#reset-link-customization) during boot with `ResetPassword::createUrlUsing()`.
+Keep `{token}` out of `fortify.paths.password.reset`. Read `$request->query('token')` in the reset view and submit it in a hidden field. A missing, blank or non-string query token returns 404.
+
+If views are disabled while password resets remain enabled, define a [`password.reset` route](/docs/{{version}}/passwords#the-password-reset-form) or [customize the password reset URL](/docs/{{version}}/passwords#reset-link-customization) during boot with `ResetPassword::createUrlUsing()`.
 
 Register view responses during boot:
 
@@ -442,7 +444,7 @@ The built-in two-factor routes include:
 <div class="content-list" markdown="1">
 
 - `POST /user/two-factor-authentication` enables two-factor authentication.
-- `POST /user/confirmed-two-factor-authentication` confirms a newly enabled two-factor configuration.
+- `POST /user/confirmed-two-factor-authentication` confirms setup. Send the authenticator code as a string in `one_time_password` to preserve leading zeros. Browser validation errors use the `confirmTwoFactorAuthentication` bag by default.
 - `GET /user/two-factor-qr-code` returns the QR code SVG.
 - `GET /user/two-factor-secret-key` returns the decrypted secret key.
 - `GET /user/two-factor-recovery-codes` returns the user's recovery codes.
@@ -465,9 +467,9 @@ public function boot(): void
 }
 ```
 
-The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Use a shared cache store with atomic `add` support across all workers; independent failover stores do not share replay history, and if the cache throws, verification fails. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
+The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Use a shared cache store with atomic `add` support across all workers. Verification fails if the cache throws. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
 
-During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. The challenge form should submit either a `code` field containing a TOTP code or a `recovery_code` field containing one of the user's recovery codes to `POST /two-factor-challenge`.
+During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. Send either `one_time_password` or `recovery_code` as a string to `POST /two-factor-challenge`. Validation errors use the same field names. Neither credential is saved in [old input](/docs/{{version}}/sensitive-data#old-input).
 
 Submitting `force=true` to the two-factor enable route rotates the user's secret and recovery codes. When two-factor confirmation is enabled, this also clears the previous confirmation so the new secret must be confirmed before it becomes active.
 

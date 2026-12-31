@@ -8,12 +8,14 @@ use Hypervel\Cache\DatabaseLock;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\QueryException;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Testbench\Attributes\RequiresDatabase;
 use Hypervel\Testbench\Attributes\WithMigration;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -34,37 +36,58 @@ class DatabaseLockTest extends DatabaseTestCase
         $config->set('cache.stores.database.lock_connection', 'test');
         $config->set('database.connections.test', $config->array('database.connections.testing'));
 
-        $this->assertSame('test', Cache::driver('database')->lock('foo')->getConnectionName());
+        $this->assertSame('test', Cache::store('database')->lock('foo')->getConnectionName());
     }
 
     public function testLockCanBeAcquired(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertTrue($lock->get());
 
-        $otherLock = Cache::driver('database')->lock('foo');
+        $otherLock = Cache::store('database')->lock('foo');
         $this->assertFalse($otherLock->get());
 
         $lock->release();
 
-        $otherLock = Cache::driver('database')->lock('foo');
+        $otherLock = Cache::store('database')->lock('foo');
         $this->assertTrue($otherLock->get());
 
         $otherLock->release();
     }
 
     #[RequiresDatabase(['mysql', 'mariadb'])]
-    public function testOverlongLockNamesFailWithoutLeavingATruncatedLock(): void
+    public function testOverlongLockNamesAndOwnersFailBeforePruningOrInserting(): void
     {
-        // INSERT IGNORE would silently truncate the lock name on MySQL and MariaDB.
-        try {
-            Cache::store('database')->lock(str_repeat('a', 300))->get();
-            $this->fail('The overlong lock name was accepted.');
-        } catch (QueryException $exception) {
-            $this->assertSame('22001', $exception->getCode());
+        DB::table('cache_locks')->insert(['key' => 'expired', 'owner' => 'worker', 'expiration' => 0]);
+        $oversized = str_repeat('a', 1021);
+
+        foreach ([[$oversized, 'worker'], ['reports', $oversized]] as [$name, $owner]) {
+            $lock = new DatabaseLock(app('db'), null, $name, 'cache_locks', 60, $owner, [1, 1]);
+            try {
+                $lock->acquire();
+                $this->fail('An overlong lock identifier was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('1021 bytes. Maximum is 1020.', $exception->getMessage());
+            }
         }
 
-        $this->assertSame(0, DB::table('cache_locks')->count());
+        $this->assertSame(['expired'], DB::table('cache_locks')->pluck('key')->all());
+    }
+
+    public function testLockOwnerMustMatchExactly(): void
+    {
+        $store = Cache::store('database');
+        $lock = $store->lock('reports', 60, 'Worker');
+        $this->assertTrue($lock->get());
+
+        foreach (['worker', 'Worker ', 'Wörker'] as $owner) {
+            $other = $store->restoreLock('reports', $owner);
+            $this->assertFalse($other->release());
+            $this->assertFalse($other->refresh(120));
+            $this->assertFalse($other->get());
+        }
+
+        $this->assertTrue($lock->release());
     }
 
     public function testOwnerCanAcquireItsLiveLockAgainWithinTheSameSecond(): void
@@ -72,11 +95,11 @@ class DatabaseLockTest extends DatabaseTestCase
         // A frozen clock gives the second acquisition the expiration the lock already has, so its update changes nothing.
         CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfSecond());
 
-        $lock = Cache::driver('database')->lock('foo', 10);
+        $lock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($lock->get());
         $this->assertTrue($lock->get());
 
-        $this->assertFalse(Cache::driver('database')->lock('foo', 10)->get());
+        $this->assertFalse(Cache::store('database')->lock('foo', 10)->get());
 
         $lock->release();
     }
@@ -85,7 +108,7 @@ class DatabaseLockTest extends DatabaseTestCase
     {
         CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfSecond());
 
-        $lock = Cache::driver('database')->lock('foo', 10);
+        $lock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($lock->get());
 
         $this->assertTrue($lock->refresh());
@@ -105,7 +128,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $config = $this->app->make('config');
         $config->set('database.connections.other', $config->array('database.connections.' . $config->string('database.default')));
         CarbonImmutable::setTestNow(CarbonImmutable::now()->startOfSecond());
-        $lock = Cache::driver('database')->lock('foo', 10);
+        $lock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($lock->get());
         $snapshotIsolation = $this->driver === 'mariadb'
             && (DB::selectOne("show variables like 'innodb_snapshot_isolation'")?->Value ?? 'OFF') === 'ON';
@@ -129,10 +152,10 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testLockCanBeForceReleased(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertTrue($lock->get());
 
-        $otherLock = Cache::driver('database')->lock('foo');
+        $otherLock = Cache::store('database')->lock('foo');
         $otherLock->forceRelease();
         $this->assertTrue($otherLock->get());
 
@@ -141,11 +164,11 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testExpiredLockCanBeRetrieved(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertTrue($lock->get());
         DB::table('cache_locks')->update(['expiration' => CarbonImmutable::now()->subDay()->getTimestamp()]);
 
-        $otherLock = Cache::driver('database')->lock('foo');
+        $otherLock = Cache::store('database')->lock('foo');
         $this->assertTrue($otherLock->get());
 
         $otherLock->release();
@@ -153,11 +176,11 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testLockCannotBeAcquiredWhileHeldInsideTransaction(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertTrue($lock->get());
 
         DB::transaction(function (): void {
-            $this->assertFalse(Cache::driver('database')->lock('foo')->get());
+            $this->assertFalse(Cache::store('database')->lock('foo')->get());
 
             $this->assertSame(1, DB::table('cache_locks')->count());
         });
@@ -167,12 +190,12 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testExpiredLockCanBeAcquiredInsideTransaction(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertTrue($lock->get());
         DB::table('cache_locks')->update(['expiration' => CarbonImmutable::now()->subDay()->getTimestamp()]);
 
         DB::transaction(function (): void {
-            $otherLock = Cache::driver('database')->lock('foo');
+            $otherLock = Cache::store('database')->lock('foo');
             $this->assertTrue($otherLock->get());
 
             $otherLock->release();
@@ -181,7 +204,7 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testIsLocked(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertFalse($lock->isLocked());
 
         $lock->get();
@@ -193,7 +216,7 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testExpiredLockIsNotLocked(): void
     {
-        $lock = Cache::driver('database')->lock('foo');
+        $lock = Cache::store('database')->lock('foo');
         $this->assertFalse($lock->isLocked());
 
         $lock->get();
@@ -231,21 +254,21 @@ class DatabaseLockTest extends DatabaseTestCase
 
     public function testLockCanBeRefreshed(): void
     {
-        $lock = Cache::driver('database')->lock('foo', 10);
+        $lock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($lock->get());
 
         // Refresh the lock for another 20 seconds
         $this->assertTrue($lock->refresh(20));
 
         // Lock should still be held
-        $this->assertFalse(Cache::driver('database')->lock('foo', 10)->get());
+        $this->assertFalse(Cache::store('database')->lock('foo', 10)->get());
 
         $lock->release();
     }
 
     public function testLockCannotBeRefreshedByAnotherOwner(): void
     {
-        $firstLock = Cache::driver('database')->lock('foo', 10);
+        $firstLock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($firstLock->get());
 
         // Create a new lock with a different owner
@@ -264,7 +287,7 @@ class DatabaseLockTest extends DatabaseTestCase
     {
         CarbonImmutable::setTestNow($now = CarbonImmutable::now());
 
-        $lock = Cache::driver('database')->lock('foo', 10);
+        $lock = Cache::store('database')->lock('foo', 10);
         $this->assertTrue($lock->get());
 
         DB::table('cache_locks')->update(['expiration' => $now->subDay()->getTimestamp()]);
@@ -280,7 +303,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection = Double::for(Connection::class)->strict();
         $table = Double::for(Builder::class)->strict();
 
-        $table->expects('insert')->times($hasConcurrencyError ? 1 : 0)->returns(true);
+        $table->expects('insertOrIgnore')->times($hasConcurrencyError ? 1 : 0)->returns(1);
 
         $table->expects('where')->with('expiration', '<=', Argument::any())->returns($table);
         $table->expects('delete')->throws(
@@ -292,7 +315,7 @@ class DatabaseLockTest extends DatabaseTestCase
             )
         );
 
-        $connection->allows('getDriverName')->returns('mysql');
+        $connection->allows('getQueryGrammar')->returns(new MySqlGrammar($connection));
         $connection->expects('transactionLevel')->times($hasConcurrencyError ? 1 : 0)->returns(0);
         $connection->expects('table')->times($hasConcurrencyError ? 2 : 1)->with('cache_locks')->returns($table);
         $resolver->allows('connection')->with(null)->returns($connection);
@@ -313,7 +336,7 @@ class DatabaseLockTest extends DatabaseTestCase
         $connection = Double::for(Connection::class)->strict();
         $insertBuilder = Double::for(Builder::class)->strict();
 
-        $insertBuilder->expects('insert')->throws(
+        $insertBuilder->expects('insertOrIgnore')->throws(
             new QueryException(
                 'mysql',
                 'insert into cache_locks (key, owner, expiration) values (?, ?, ?)',
@@ -322,7 +345,7 @@ class DatabaseLockTest extends DatabaseTestCase
             )
         );
 
-        $connection->allows('getDriverName')->returns('mysql');
+        $connection->allows('getQueryGrammar')->returns(new MySqlGrammar($connection));
         $connection->allows('transactionLevel')->returns(1);
         $connection->expects('table')->with('cache_locks')->returns($insertBuilder);
         $resolver->allows('connection')->with(null)->returns($connection);

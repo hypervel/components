@@ -23,7 +23,15 @@ abstract class Counter
         local oldTags = redis.call('SMEMBERS', tagsKey)
 
         -- Keep both the argument and the result out of Lua's floating-point numbers.
-        redis.call(command, key, amount)
+        local result = redis.pcall(command, key, amount)
+        if type(result) == 'table' then
+            if result.err == 'ERR value is not an integer or out of range'
+                or result.err == 'ERR increment or decrement would overflow'
+                or result.err == 'ERR decrement would overflow' then
+                return false
+            end
+            return result
+        end
         local expiresAt = redis.call('PEXPIRETIME', key)
         local score = expiresAt > 0 and math.ceil(expiresAt / 1000) or 253402300799
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Support;
 
 use Carbon\CarbonImmutable as BaseCarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
 use Hypervel\Support\Carbon;
@@ -297,6 +298,26 @@ class SupportInteractsWithDataTest extends TestCase
 
         $this->assertSame(CarbonImmutable::class, $result::class);
         $this->assertEquals('2024-01-15', $result->format('Y-m-d'));
+    }
+
+    public function testFormattedDatesAcceptFractionalTimestampsAndRejectInvalidInputTypes(): void
+    {
+        $input = static::arrayToDataFactory(['at' => 1577896225.123456, 'invalid' => ['date']]);
+        $this->assertSame('1577896225.123456', $input->date('at', 'U.u')->format('U.u'));
+
+        $this->expectException(InvalidFormatException::class);
+        $input->date('invalid', 'Y-m-d');
+    }
+
+    public function testDateRejectsOverflowBeforeTheDateCallbackCanClearTheWarning(): void
+    {
+        Date::use(static fn (CarbonImmutable $date) => CarbonImmutable::parse($date->toDateString())->addDay());
+        $input = static::arrayToDataFactory(['valid' => '2024-02-29', 'invalid' => '2024-02-30']);
+
+        $this->assertSame('2024-03-01', $input->date('valid', 'Y-m-d')->toDateString());
+
+        $this->expectException(InvalidFormatException::class);
+        $input->date('invalid', 'Y-m-d');
     }
 
     public function testDateWithStringTimezone(): void

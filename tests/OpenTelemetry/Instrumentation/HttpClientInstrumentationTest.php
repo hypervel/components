@@ -20,6 +20,7 @@ use Hypervel\OpenTelemetry\Support\ConfigurationNormalizer;
 use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Http\Fixtures\LoopbackHttpServer;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -185,7 +186,7 @@ class HttpClientInstrumentationTest extends TestCase
         $this->assertSame('example.test', $attributes[ServerAttributes::SERVER_ADDRESS]);
         $this->assertSame(8443, $attributes[ServerAttributes::SERVER_PORT]);
         $this->assertSame(
-            'https://REDACTED:REDACTED@example.test:8443/users/1?token=REDACTED&safe=yes#profile',
+            'https://REDACTED@example.test:8443/users/1?token=REDACTED&safe=yes#profile',
             $attributes[UrlAttributes::URL_FULL],
         );
         $this->assertSame('https', $attributes[UrlAttributes::URL_SCHEME]);
@@ -526,6 +527,7 @@ class HttpClientInstrumentationTest extends TestCase
             $this->exceptionContexts,
             new OperationOrigin,
             ProcessIdentity::eventWorker(0),
+            new Redactor,
         );
     }
 
@@ -542,8 +544,6 @@ class HttpClientInstrumentationTest extends TestCase
             'known_methods' => ConfigurationNormalizer::DEFAULT_HTTP_METHODS,
             'manual' => false,
             'url_query' => false,
-            'sensitive_query_parameters' => [],
-            'sensitive_headers' => [],
             'request_headers' => [],
             'response_headers' => [],
             'metrics' => [HttpMetrics::HTTP_CLIENT_REQUEST_DURATION => true],

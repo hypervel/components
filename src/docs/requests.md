@@ -537,7 +537,7 @@ The second and third arguments accepted by the `date` method may be used to spec
 $elapsed = $request->date('elapsed', '!H:i', 'Europe/Madrid');
 ```
 
-If the input value is present but has an invalid format, a `Carbon\Exceptions\InvalidFormatException` will be thrown; therefore, it is recommended that you validate the input before invoking the `date` method.
+Missing or blank input returns `null`. With an explicit format, parsing errors and warnings throw `Carbon\Exceptions\InvalidFormatException`. Validate submitted dates before reading them. For example, `2026-02-30` fails with `Y-m-d` instead of rolling into March.
 
 <a name="retrieving-interval-input-values"></a>
 #### Retrieving Interval Input Values
@@ -812,7 +812,7 @@ $request->mergeIfMissing(['votes' => 0]);
 <a name="old-input"></a>
 ### Old Input
 
-Hypervel allows you to keep input from one request during the next request. This feature is particularly useful for re-populating forms after detecting validation errors. However, if you are using Hypervel's included [validation features](/docs/{{version}}/validation), it is possible that you will not need to manually use these session input flashing methods directly, as some of Hypervel's built-in validation facilities will call them automatically.
+Validation redirects and manual flashes save form input for the next request. Hypervel omits uploads, credential fields and names in `app.sensitive_fields` at every depth. Check [which fields can refill a form](/docs/{{version}}/sensitive-data#old-input) before naming controls.
 
 <a name="flashing-input-to-the-session"></a>
 #### Flashing Input to the Session
@@ -823,28 +823,28 @@ The `flash` method on the `Hypervel\Http\Request` class will flash the current i
 $request->flash();
 ```
 
-You may also use the `flashOnly` and `flashExcept` methods to flash a subset of the request data to the session. These methods are useful for keeping sensitive information such as passwords out of the session:
+Use `flashOnly` or `flashExcept` to narrow the selection for this request.
 
 ```php
 $request->flashOnly(['username', 'email']);
 
-$request->flashExcept('password');
+$request->flashExcept('notes');
 ```
 
 <a name="flashing-input-then-redirecting"></a>
 #### Flashing Input Then Redirecting
 
-Since you often will want to flash input to the session and then redirect to the previous page, you may easily chain input flashing onto a redirect using the `withInput` method:
+Use `withInput()` to flash the submitted values. To narrow the selection, pass one name or one array of names to `onlyInput()` or `exceptInput()`.
 
 ```php
 return redirect('/form')->withInput();
 
-return redirect()->route('user.create')->withInput();
+return back()->onlyInput(['username', 'email']);
 
-return redirect('/form')->withInput(
-    $request->except('password')
-);
+return back()->exceptInput('notes');
 ```
+
+To flash values you built yourself, call `$request->session()->flashInput($values)`. Pass the original form values when the form needs the exact text the user entered. Validation can convert that text to a different type.
 
 <a name="retrieving-old-input"></a>
 #### Retrieving Old Input

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\Events;
 
+use SensitiveParameter;
+
 class JobReleased extends RedisEvent
 {
     /**
@@ -14,7 +16,7 @@ class JobReleased extends RedisEvent
     /**
      * Create a new event instance.
      */
-    public function __construct(string $payload, int $delay = 0)
+    public function __construct(#[SensitiveParameter] string $payload, int $delay = 0)
     {
         parent::__construct($payload);
 

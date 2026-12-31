@@ -549,8 +549,6 @@ class PrecognitionTest extends TestCase
 
         $response->assertUnprocessable();
         $response->assertHeaderMissing('Precognition-Success');
-        $response->assertJsonMissing(['errors' => ['email' => []]]);
-        $response->assertJsonMissing(['errors' => ['name' => []]]);
         $response->assertJsonPath('errors', [
             'user.name' => ['The user.name field must be a string.'],
         ]);
@@ -611,7 +609,6 @@ class PrecognitionTest extends TestCase
         ]);
 
         $response->assertUnprocessable();
-        $response->assertJsonMissing(['errors' => ['users.0.email' => []]]);
         $response->assertJsonPath('errors', [
             'users.1.email' => ['The users.1.email field must be a valid email address.'],
         ]);
@@ -730,13 +727,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -766,13 +757,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -797,13 +782,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');
@@ -828,13 +807,7 @@ class PrecognitionTest extends TestCase
         $response->assertExactJson([
             'message' => 'The nested.0.name field is required.',
             'errors' => [
-                'nested' => [
-                    [
-                        'name' => [
-                            'The nested.0.name field is required.',
-                        ],
-                    ],
-                ],
+                'nested.0.name' => ['The nested.0.name field is required.'],
             ],
         ]);
         $response->assertHeader('Precognition', 'true');

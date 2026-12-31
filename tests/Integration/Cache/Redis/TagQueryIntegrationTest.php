@@ -185,8 +185,8 @@ class TagQueryIntegrationTest extends RedisCacheIntegrationTestCase
 
     public function testGetTaggedKeysWithForeverItems(): void
     {
-        Cache::tags(['forever_tag'])->forever('forever1', 'value1');
-        Cache::tags(['forever_tag'])->forever('forever2', 'value2');
+        Cache::tags(['forever_tag'])->put('forever1', 'value1', ttl: null);
+        Cache::tags(['forever_tag'])->put('forever2', 'value2', ttl: null);
 
         $keys = $this->store()->anyTagOps()->getTaggedKeys()->execute('forever_tag');
         $result = iterator_to_array($keys);
@@ -199,7 +199,7 @@ class TagQueryIntegrationTest extends RedisCacheIntegrationTestCase
     public function testItemsWithMixedTtlItems(): void
     {
         Cache::tags(['mixed'])->put('short', 'short_value', 60);
-        Cache::tags(['mixed'])->forever('forever', 'forever_value');
+        Cache::tags(['mixed'])->put('forever', 'forever_value', ttl: null);
 
         $items = iterator_to_array(Cache::tags(['mixed'])->items());
 

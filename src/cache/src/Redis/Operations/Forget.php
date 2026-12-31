@@ -32,7 +32,7 @@ class Forget
     public function execute(string $key): bool
     {
         return $this->context->withConnection(function (RedisConnection $connection) use ($key) {
-            return (bool) $connection->del($this->context->prefix() . $key);
+            return $connection->del($this->context->prefix() . $key) !== false;
         });
     }
 
@@ -55,7 +55,7 @@ class Forget
             });
 
             return is_array($results)
-                ? array_map(boolval(...), $results)
+                ? array_map(static fn ($result): bool => $result !== false, $results)
                 : array_fill(0, count($keys), false);
         });
     }

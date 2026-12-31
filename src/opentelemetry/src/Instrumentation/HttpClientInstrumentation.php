@@ -16,6 +16,7 @@ use Hypervel\OpenTelemetry\Support\ExceptionContextRegistry;
 use Hypervel\OpenTelemetry\Support\HttpTelemetryAttributes;
 use Hypervel\OpenTelemetry\Support\OperationOrigin;
 use Hypervel\OpenTelemetry\Support\ProcessIdentity;
+use Hypervel\Support\Redactor;
 use OpenTelemetry\API\Behavior\LogsMessagesTrait;
 use OpenTelemetry\API\Common\Time\ClockInterface;
 use OpenTelemetry\API\Metrics\HistogramInterface;
@@ -98,6 +99,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
         protected ExceptionContextRegistry $exceptionContexts,
         protected OperationOrigin $origins,
         protected ProcessIdentity $identity,
+        private readonly Redactor $redactor,
     ) {
     }
 
@@ -108,10 +110,6 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     {
         /** @var list<string> $knownMethods */
         $knownMethods = $this->options->get('known_methods');
-        /** @var list<string> $sensitiveQueryParameters */
-        $sensitiveQueryParameters = $this->options->get('sensitive_query_parameters');
-        /** @var list<string> $sensitiveHeaders */
-        $sensitiveHeaders = $this->options->get('sensitive_headers');
         /** @var list<string> $requestHeaders */
         $requestHeaders = $this->options->get('request_headers');
         /** @var list<string> $responseHeaders */
@@ -121,8 +119,7 @@ class HttpClientInstrumentation extends AbstractInstrumentation
         $this->manual = $this->options->enabled('manual');
         $this->httpAttributes = new HttpTelemetryAttributes(
             $this->options->enabled('url_query'),
-            $sensitiveQueryParameters,
-            $sensitiveHeaders,
+            $this->redactor,
             $requestHeaders,
             $responseHeaders,
         );

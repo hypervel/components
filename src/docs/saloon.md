@@ -1825,7 +1825,7 @@ Credential caching is disabled by default. Enable it in `config/saloon.php` to a
 
 The cache stores encrypted model attributes. Normal saves and deletes invalidate the entry after commit; reads inside an application transaction bypass shared caching. Custom account models retain their global scopes and query builders.
 
-The renewal lock store defaults to the account cache store, then the framework default. It is required even when credential caching is disabled. Use Redis or a database store for deployments spanning hosts. File and Swoole stores are supported when their sharing scope covers every worker using the accounts. Worker-local, stack and failover stores are not supported for durable account credentials or renewal locks.
+The renewal lock store defaults to the account cache store, then the framework default. It is required even when credential caching is disabled. Use Redis or a database store for deployments spanning hosts. File and Swoole stores are supported when their sharing scope covers every worker using the accounts. Worker-local stores and stacks are not supported for durable account credentials or renewal locks.
 
 Quiet saves, bulk updates and raw queries have the usual Eloquent responsibilities. After such changes, call `$account->clearCredentialCache()`. Credential changes must also replace `credential_revision`, recompute `refresh_at` and clear obsolete refresh claims. Prefer normal model updates so these steps happen automatically.
 

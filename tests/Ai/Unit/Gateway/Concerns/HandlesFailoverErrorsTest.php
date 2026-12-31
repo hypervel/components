@@ -25,7 +25,7 @@ class HandlesFailoverErrorsTest extends TestCase
     public function test401HintsAtAMissingOrInvalidApiKey(): void
     {
         $this->expectException(InvalidApiKeyException::class);
-        $this->expectExceptionMessage("Missing or invalid API key for AI provider [openai]. HTTP request returned status code 401:\n{\"error\":{\"message\":\"Incorrect API key provided.\"}}\n");
+        $this->expectExceptionMessageIs('Missing or invalid API key for AI provider [openai]. HTTP request returned status code 401');
 
         $this->withErrorHandling('openai', fn (): never => throw $this->failoverableException(401, [
             'error' => ['message' => 'Incorrect API key provided.'],

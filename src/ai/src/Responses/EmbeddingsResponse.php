@@ -16,7 +16,7 @@ use Traversable;
 use function count;
 
 /**
- * @implements IteratorAggregate<int, array<float>>
+ * @implements IteratorAggregate<int, array<int, float|int>>
  */
 class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, JsonSerializable
 {
@@ -25,7 +25,7 @@ class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, Jso
     /**
      * Create a new embeddings response instance.
      *
-     * @param array<int, array<float>> $embeddings
+     * @param array<int, array<int, float|int>> $embeddings
      */
     public function __construct(public array $embeddings, public Usage $usage, public Meta $meta)
     {
@@ -34,7 +34,7 @@ class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, Jso
     /**
      * Get the first set of embeddings in the response.
      *
-     * @return array<float>
+     * @return array<int, float|int>
      */
     public function first(): array
     {
@@ -42,7 +42,7 @@ class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, Jso
     }
 
     /**
-     * Get the instance as an array.
+     * @return array{embeddings: array<int, array<int, float|int>>, usage: Usage, meta: Meta}
      */
     public function toArray(): array
     {
@@ -74,7 +74,7 @@ class EmbeddingsResponse implements Arrayable, Countable, IteratorAggregate, Jso
     /**
      * Get an iterator for the object.
      *
-     * @return Traversable<int, array<float>>
+     * @return Traversable<int, array<int, float|int>>
      */
     public function getIterator(): Traversable
     {

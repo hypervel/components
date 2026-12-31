@@ -10,6 +10,7 @@ use Hypervel\Coordinator\CoordinatorManager;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Sentry\EventHandler;
 use Hypervel\Sentry\Transport\HttpPoolTransport;
+use Hypervel\Support\Redactor;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -35,7 +36,7 @@ class EventHandlerTest extends TestCase
 
     public function testMissingEventHandlerThrowsException(): void
     {
-        $handler = new EventHandler($this->app, config()->array('sentry'));
+        $handler = new EventHandler($this->app, config()->array('sentry'), $this->app->make(Redactor::class));
 
         $this->expectException(RuntimeException::class);
 
@@ -126,7 +127,7 @@ class EventHandlerTest extends TestCase
         $this->app->instance(ExceptionHandlerContract::class, $exceptionHandler);
 
         try {
-            $handler = new EventHandler($this->app, config()->array('sentry'));
+            $handler = new EventHandler($this->app, config()->array('sentry'), $this->app->make(Redactor::class));
             $handler->workerExit(new OnWorkerExit(Double::for(Server::class)->strict(), 1));
 
             CoordinatorManager::until(Constants::WORKER_EXIT)->resume();
@@ -143,7 +144,7 @@ class EventHandlerTest extends TestCase
      */
     private function tryAllEventHandlerMethods(array $methods): void
     {
-        $handler = new EventHandler($this->app, config()->array('sentry'));
+        $handler = new EventHandler($this->app, config()->array('sentry'), $this->app->make(Redactor::class));
 
         $methods = array_map(static function (string $method): string {
             return "{$method}Handler";

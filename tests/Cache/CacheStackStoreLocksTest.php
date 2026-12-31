@@ -122,14 +122,6 @@ class CacheStackStoreLocksTest extends TestCase
         $stack->flushLocks();
     }
 
-    public function testHasSeparateLockStoreDelegatesToBottomLayer(): void
-    {
-        $bottom = Double::for(Store::class, CanFlushLocks::class)->strict();
-        $bottom->expects('hasSeparateLockStore')->returns(true);
-
-        $this->assertTrue((new StackStore([$this->plainStore(), $bottom]))->hasSeparateLockStore());
-    }
-
     /**
      * Create a store without lock capabilities.
      */

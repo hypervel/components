@@ -9,11 +9,9 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Engine\Coroutine;
 
-use function array_slice;
 use function count;
 use function mb_strcut;
 use function strlen;
-use function substr_count;
 
 class Listener
 {
@@ -38,7 +36,7 @@ class Listener
     /**
      * Return the queries that have been executed.
      *
-     * @return array<int, array{connectionName: ?string, time: ?float, sql: string, bindings: array<array-key, mixed>}>
+     * @return array<int, array{connectionName: ?string, time: ?float, sql: string}>
      */
     public function queries(): array
     {
@@ -65,21 +63,10 @@ class Listener
         $sql = strlen($event->sql) <= 2000
             ? $event->sql
             : mb_strcut($event->sql, 0, 2000);
-        $bindings = $event->connection->prepareBindings($event->bindings);
-
-        if ($bindings !== []) {
-            $placeholderCount = substr_count($sql, '?');
-
-            if (count($bindings) > $placeholderCount) {
-                $bindings = array_slice($bindings, 0, $placeholderCount);
-            }
-        }
-
         $query = [
             'connectionName' => $event->connectionName,
             'time' => $event->time,
             'sql' => $sql,
-            'bindings' => $bindings,
         ];
 
         if ($context !== null) {

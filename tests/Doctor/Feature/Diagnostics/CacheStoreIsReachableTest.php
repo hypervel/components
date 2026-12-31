@@ -29,7 +29,6 @@ use Throwable;
 use function array_key_exists;
 use function file_put_contents;
 use function is_file;
-use function substr_count;
 
 class CacheStoreIsReachableTest extends TestCase
 {
@@ -359,9 +358,9 @@ class CacheStoreIsReachableTest extends TestCase
     public static function probeFailures(): array
     {
         return [
-            'write rejected' => ['false-write', 'did not accept'],
+            'write rejected' => ['false-write', 'rejected put()'],
             'wrong value' => ['wrong-read', 'did not return'],
-            'cleanup rejected' => ['false-cleanup', 'could not be removed'],
+            'cleanup rejected' => ['false-cleanup', 'rejected forget()'],
             'cleanup throws' => ['cleanup-throws', 'cleanup failed'],
         ];
     }
@@ -416,7 +415,7 @@ class CacheStoreIsReachableTest extends TestCase
     }
 
     #[DataProvider('wrapperConfigurations')]
-    public function testChecksActualWrapperOperationsAndFailoverCapacity(array $stores, string $expected, bool $unconfirmedCleanup = false): void
+    public function testChecksStackOperations(array $stores, string $expected): void
     {
         config(['cache.default' => 'selected', 'cache.stores' => $stores]);
         Cache::extend('false-write', fn (): Repository => new Repository(new DoctorProbeStore('false-write')));
@@ -424,35 +423,19 @@ class CacheStoreIsReachableTest extends TestCase
         $result = (new CacheStoreIsReachable)->check();
 
         $this->assertSame($expected, $result->status->value, $result->details ?? '');
-
-        if ($unconfirmedCleanup) {
-            $this->assertStringContainsString('Cleanup could not be confirmed', $result->details);
-        }
     }
 
     /**
-     * Provide supported wrappers and meaningful degraded configurations.
+     * Provide valid and broken cache stacks.
      */
     public static function wrapperConfigurations(): array
     {
-        $failover = ['driver' => 'failover', 'stores' => ['first', 'second']];
+        $stack = ['driver' => 'stack', 'stores' => ['first', 'second']];
         $healthy = ['driver' => 'array'];
         $unreachable = ['driver' => 'unreachable'];
         $falseWrite = ['driver' => 'false-write'];
 
         return [
-            'healthy failover' => [['selected' => $failover, 'first' => $healthy, 'second' => $healthy], 'pass'],
-            'null backup' => [[
-                'selected' => ['driver' => 'failover', 'stores' => ['first', 'null']],
-                'first' => $healthy,
-            ], 'pass'],
-            'named null backup' => [['selected' => $failover, 'first' => $healthy, 'second' => ['driver' => 'null']], 'pass'],
-            'null primary cannot retain values' => [['selected' => $failover, 'first' => ['driver' => 'null'], 'second' => $healthy], 'fail'],
-            'dead primary' => [['selected' => $failover, 'first' => $unreachable, 'second' => $healthy], 'warn', true],
-            'dead backup' => [['selected' => $failover, 'first' => $healthy, 'second' => $unreachable], 'warn', true],
-            'all unreachable' => [['selected' => $failover, 'first' => $unreachable, 'second' => $unreachable], 'fail'],
-            'false writing primary' => [['selected' => $failover, 'first' => $falseWrite, 'second' => $healthy], 'fail'],
-            'false writing backup' => [['selected' => $failover, 'first' => $healthy, 'second' => $falseWrite], 'warn'],
             'numeric stack' => [[
                 'selected' => ['driver' => 'stack', 'stores' => ['first', 'second']],
                 'first' => $healthy, 'second' => $healthy,
@@ -468,19 +451,11 @@ class CacheStoreIsReachableTest extends TestCase
             'default stack cycle' => [[
                 'selected' => ['driver' => 'stack', 'stores' => [null]],
             ], 'fail'],
-            'stack with degraded failover' => [[
-                'selected' => ['driver' => 'stack', 'stores' => ['memory', 'fallback']],
-                'memory' => $healthy, 'fallback' => $failover, 'first' => $unreachable, 'second' => $healthy,
-            ], 'warn', true],
-            'failover with stack child' => [[
-                'selected' => $failover,
-                'first' => ['driver' => 'stack', 'stores' => ['memory', 'disk']],
-                'memory' => $healthy, 'disk' => $healthy, 'second' => $healthy,
-            ], 'pass'],
-            'empty failover' => [['selected' => ['driver' => 'failover', 'stores' => []]], 'fail'],
+            'unreachable layer' => [['selected' => $stack, 'first' => $healthy, 'second' => $unreachable], 'fail'],
+            'rejected write' => [['selected' => $stack, 'first' => $healthy, 'second' => $falseWrite], 'fail'],
             'cycle' => [[
                 'selected' => ['driver' => 'stack', 'stores' => ['nested']],
-                'nested' => ['driver' => 'failover', 'stores' => ['selected']],
+                'nested' => ['driver' => 'stack', 'stores' => ['selected']],
             ], 'fail'],
         ];
     }
@@ -621,23 +596,6 @@ class CacheStoreIsReachableTest extends TestCase
             'missing required table' => [['table' => null], false],
             'different configured driver' => [['driver' => 'unavailable'], false],
         ];
-    }
-
-    public function testRepeatedFailoverChildrenHaveOneFailureDetail(): void
-    {
-        config([
-            'cache.default' => 'selected',
-            'cache.stores' => [
-                'selected' => ['driver' => 'failover', 'stores' => ['healthy', 'offline', 'offline']],
-                'healthy' => ['driver' => 'array'],
-                'offline' => ['driver' => 'unavailable'],
-            ],
-        ]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame('warn', $result->status->value);
-        $this->assertSame(1, substr_count($result->details, '[offline]:'));
     }
 
     /**

@@ -8,16 +8,13 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\Events\CommandExecuted;
+use Hypervel\Redis\RedisQueryTextFormatter;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
-use function get_debug_type;
-use function implode;
 use function in_array;
-use function is_array;
-use function is_int;
-use function is_scalar;
 use function number_format;
 use function strtolower;
 
@@ -27,6 +24,15 @@ class RedisWatcher extends Watcher
      * Indicates if the redis event is enabled.
      */
     protected static bool $eventsEnabled = false;
+
+    /** @param array<string, mixed> $options */
+    public function __construct(
+        Redactor $redactor,
+        private readonly RedisQueryTextFormatter $formatter,
+        array $options = [],
+    ) {
+        parent::__construct($redactor, $options);
+    }
 
     /**
      * Register the watcher.
@@ -66,48 +72,9 @@ class RedisWatcher extends Watcher
 
         Telescope::recordRedis(IncomingEntry::make([
             'connection' => $event->connectionName,
-            'command' => $this->formatCommand($event->command, $event->parameters),
+            'command' => $this->formatter->format($event->command, $event->parameters),
             'time' => number_format($event->time, 2, '.', ''),
         ]));
-    }
-
-    /**
-     * Format the given Redis command.
-     *
-     * @param array<array-key, mixed> $parameters
-     */
-    private function formatCommand(string $command, array $parameters): string
-    {
-        $formatted = [];
-
-        foreach ($parameters as $parameter) {
-            $formatted[] = $this->formatParameter($parameter);
-        }
-
-        return $command . ' ' . implode(' ', $formatted);
-    }
-
-    /**
-     * Format one Redis command parameter.
-     */
-    private function formatParameter(mixed $parameter): string
-    {
-        if (is_array($parameter)) {
-            $values = [];
-
-            foreach ($parameter as $key => $value) {
-                $formatted = $this->formatParameter($value);
-                $values[] = is_int($key) ? $formatted : "{$key} {$formatted}";
-            }
-
-            return implode(' ', $values);
-        }
-
-        if ($parameter === null || is_scalar($parameter)) {
-            return (string) $parameter;
-        }
-
-        return get_debug_type($parameter);
     }
 
     /**

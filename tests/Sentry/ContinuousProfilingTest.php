@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry;
 
+use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Hub;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
 use Hypervel\Sentry\State\RuntimeContextBoundary;
 use Hypervel\Sentry\Tracing\Middleware;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -80,7 +83,8 @@ class ContinuousProfilingTest extends TestCase
         $storage = new CoroutineRuntimeContextStorage;
         SentrySdk::setRuntimeContextStorage($storage);
         (new RuntimeContextBoundary($hub, $storage))->start();
-        $middleware = new Middleware(continueAfterResponse: false);
+        $httpData = new HttpData(new Redactor, new Repository(['session' => ['cookie' => 'session']]));
+        $middleware = new Middleware($httpData, continueAfterResponse: false);
         $request = Request::create('/missing');
         $recorder = Profiles::getInstance()->continuousProfiler();
 

@@ -6,6 +6,7 @@ namespace Hypervel\Reverb\Events;
 
 use Hypervel\Foundation\Events\Dispatchable;
 use Hypervel\Reverb\Contracts\Connection;
+use SensitiveParameter;
 
 class MessageSent
 {
@@ -14,7 +15,7 @@ class MessageSent
     /**
      * Create a new event instance.
      */
-    public function __construct(public Connection $connection, public string $message)
+    public function __construct(public Connection $connection, #[SensitiveParameter] public string $message)
     {
     }
 }

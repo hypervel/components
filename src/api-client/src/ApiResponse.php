@@ -35,7 +35,6 @@ class ApiResponse extends HttpClientResponse implements Arrayable
         $apiResponse->decodedJson = $response->decodedJson;
         $apiResponse->decodingFlags = $response->decodingFlags;
         $apiResponse->decodeUsing = $response->decodeUsing;
-        $apiResponse->truncateExceptionsAt = $response->truncateExceptionsAt;
 
         return $apiResponse;
     }

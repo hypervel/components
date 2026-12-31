@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Core\Events;
 
+use SensitiveParameter;
 use Swoole\Server;
 
 class OnReceive
@@ -15,6 +16,7 @@ class OnReceive
         public readonly Server $server,
         public readonly int $fd,
         public readonly int $reactorId,
+        #[SensitiveParameter]
         public readonly string $data,
     ) {
     }

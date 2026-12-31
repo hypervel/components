@@ -146,7 +146,7 @@ class EloquentModelRelationAutoloadTest extends DatabaseTestCase
 
         $cache = new Repository(new ArrayStore(serializesValues: true, serializableClasses: true));
 
-        $cache->forever('posts', Post::get());
+        $cache->put('posts', Post::get(), ttl: null);
 
         $posts = $cache->get('posts');
 
@@ -173,7 +173,7 @@ class EloquentModelRelationAutoloadTest extends DatabaseTestCase
 
         $cache = new Repository(new ArrayStore(serializesValues: true, serializableClasses: true));
 
-        $cache->forever('posts', Post::with('comments')->get());
+        $cache->put('posts', Post::with('comments')->get(), ttl: null);
 
         $posts = $cache->get('posts');
 

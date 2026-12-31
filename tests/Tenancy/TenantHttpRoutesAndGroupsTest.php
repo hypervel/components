@@ -45,9 +45,9 @@ use Hypervel\Tests\Tenancy\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function base64_encode;
-use function basename;
-use function parse_url;
+use function explode;
 use function str_repeat;
+use function str_replace;
 use function strtolower;
 use function ucfirst;
 
@@ -502,6 +502,9 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $tenancy->forgetTenant();
         Auth::guard('web')->logout();
 
+        $endpoint = explode('?', $handoffUrl, 2)[0];
+        $this->get($endpoint)->assertNotFound();
+        $this->get($endpoint . '?token[]=invalid')->assertNotFound();
         $this->get($handoffUrl)
             ->assertRedirect('/dashboard');
         $this->assertSame($member->id, Auth::guard('web')->id());
@@ -524,6 +527,9 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $tenancy->forgetTenant();
         Auth::guard('landlord')->logout();
 
+        $endpoint = explode('?', $impersonationUrl, 2)[0];
+        $this->get($endpoint)->assertNotFound();
+        $this->get($endpoint . '?token[]=invalid')->assertNotFound();
         $this->get($impersonationUrl)
             ->assertRedirect('/');
         $this->assertSame($member->id, Auth::guard('portal')->id());
@@ -563,18 +569,13 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $tenancy->forgetTenant();
         Auth::guard('web')->logout();
 
-        $token = basename((string) parse_url($url, PHP_URL_PATH));
-
-        $this->get("http://unknown.example.test/_tenancy/handoff/{$token}")
-            ->assertNotFound();
-        $this->get("http://central.test/_tenancy/handoff/{$token}")
-            ->assertNotFound();
-        $this->get("http://suspended.example.test/_tenancy/handoff/{$token}")
-            ->assertNotFound();
-        $this->get("http://admin.platform.test/_tenancy/handoff/{$token}")
-            ->assertNotFound();
+        $this->assertStringContainsString('/_tenancy/handoff?token=', $url);
+        foreach (['unknown.example.test', 'central.test', 'suspended.example.test', 'admin.platform.test'] as $host) {
+            $this->get(str_replace('acme.example.test', $host, $url))->assertNotFound();
+        }
 
         $this->assertNull(SessionHandoffToken::query()->firstOrFail()->consumed_at);
+        $this->get($url)->assertRedirect('/dashboard');
     }
 
     public function testCorsRoutesSupportPreflightAndActualRequestsWithCachedRoutes(): void
@@ -635,9 +636,9 @@ class TenantHttpRoutesAndGroupsTest extends TestCase
         $impersonationRoute = $routes->getByName(TenantImpersonation::ROUTE_NAME);
 
         $this->assertNotNull($handoffRoute);
-        $this->assertSame('auth/_tenancy/handoff/{token}', $handoffRoute->uri());
+        $this->assertSame('auth/_tenancy/handoff', $handoffRoute->uri());
         $this->assertNotNull($impersonationRoute);
-        $this->assertSame('auth/_tenancy/impersonation/{token}', $impersonationRoute->uri());
+        $this->assertSame('auth/_tenancy/impersonation', $impersonationRoute->uri());
     }
 
     protected function disableAutomaticRoutes(Application $app): void

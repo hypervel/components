@@ -56,7 +56,6 @@ class ListenerContextIsolationTest extends TestCase
         $listener = new Listener;
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('getName')->returns($connectionName);
-        $connection->allows('prepareBindings')->returns([]);
 
         foreach ($queries as $index => $query) {
             $listener->onQueryExecuted(

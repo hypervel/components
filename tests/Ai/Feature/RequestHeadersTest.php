@@ -46,6 +46,7 @@ class RequestHeadersTest extends TestCase
         $app->make('config')->set([
             'ai.providers.cohere.key' => 'test-key',
             'ai.providers.openai.key' => 'test-key',
+            'ai.providers.openai.models.embeddings.dimensions' => 1,
             'ai.caching.embeddings.store' => 'array',
         ]);
     }

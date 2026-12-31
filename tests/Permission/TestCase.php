@@ -360,18 +360,6 @@ abstract class TestCase extends TestbenchTestCase
     }
 
     /**
-     * Create the database cache table.
-     */
-    protected function createCacheTable(): void
-    {
-        Schema::create('cache', function (Blueprint $table): void {
-            $table->string('key')->unique();
-            $table->text('value');
-            $table->integer('expiration');
-        });
-    }
-
-    /**
      * Define test routes.
      */
     protected function setUpRoutes(): void
@@ -437,7 +425,7 @@ abstract class TestCase extends TestbenchTestCase
         Guard::flushState();
         $this->app->make(CacheManager::class)
             ->memo(config()->nullableString('permission.cache.store', null))
-            ->clear();
+            ->flush();
         $this->app->forgetInstance(PermissionRegistrar::class);
 
         // The store flush does not clear registrar runtime memos held in CoroutineContext.

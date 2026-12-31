@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Events;
 
+use SensitiveParameter;
 use UnitEnum;
 
 class WritingKey extends CacheEvent
@@ -23,7 +24,7 @@ class WritingKey extends CacheEvent
      *
      * @param array<int, string> $tags
      */
-    public function __construct(?string $storeName, UnitEnum|string $key, mixed $value, ?int $seconds = null, array $tags = [])
+    public function __construct(?string $storeName, UnitEnum|string $key, #[SensitiveParameter] mixed $value, ?int $seconds = null, array $tags = [])
     {
         parent::__construct($storeName, $key, $tags);
 

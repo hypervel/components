@@ -28,7 +28,7 @@ class CacheServiceProvider extends ServiceProvider
     {
         $this->app->singleton('cache', fn ($app) => new CacheManager($app));
 
-        $this->app->singleton('cache.store', fn ($app) => $app->make('cache')->driver());
+        $this->app->singleton('cache.store', fn ($app) => $app->make('cache')->store());
 
         $this->commands([
             CacheTableCommand::class,

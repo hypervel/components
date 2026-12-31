@@ -9,6 +9,7 @@ use Hypervel\Ai\Contracts\Gateway\RerankingGateway;
 use Hypervel\Ai\Contracts\Providers\EmbeddingProvider;
 use Hypervel\Ai\Contracts\Providers\RerankingProvider;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Hypervel\Ai\Gateway\Concerns\ParsesIndexedEmbeddings;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\RankedDocument;
 use Hypervel\Ai\Responses\Data\RerankingUsage;
@@ -21,12 +22,14 @@ use Hypervel\Support\Collection;
 
 use function array_map;
 use function array_merge;
+use function count;
 use function rtrim;
 
 class JinaGateway implements EmbeddingGateway, RerankingGateway
 {
     use Concerns\CreatesClient;
     use HandlesFailoverErrors;
+    use ParsesIndexedEmbeddings;
 
     /**
      * Generate embedding vectors representing the given inputs.
@@ -57,10 +60,8 @@ class JinaGateway implements EmbeddingGateway, RerankingGateway
 
         $data = $response->json();
 
-        $embeddings = (new Collection($data['data']))->pluck('embedding')->all();
-
         return (new EmbeddingsResponse(
-            $embeddings,
+            $this->parseIndexedEmbeddings($data['data'] ?? [], count($inputs), $provider->name()),
             new Usage($data['usage']['total_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

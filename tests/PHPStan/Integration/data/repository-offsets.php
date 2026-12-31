@@ -15,6 +15,5 @@ function test(ConfigRepository $config, CacheRepository $cache): void
     $config->offsetSet(new stdClass(), 'value');
 
     $cache->offsetGet('key');
-    $cache->offsetGet(new stdClass());
-    $cache->offsetExists(1);
+    $cache['key'] = 'value';
 }

@@ -154,7 +154,7 @@ class ClusterFallbackIntegrationTest extends RedisCacheIntegrationTestCase
 
     public function testClusterModeForeverWithTags(): void
     {
-        $this->clusterTags(['cluster-tag'])->forever('cluster-forever', 'forever-value');
+        $this->clusterTags(['cluster-tag'])->put('cluster-forever', 'forever-value', ttl: null);
 
         $this->assertSame('forever-value', $this->clusterStore->get('cluster-forever'));
 
@@ -346,9 +346,9 @@ class ClusterFallbackIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertFalse($callbackCalled);
     }
 
-    public function testClusterModeRememberForever(): void
+    public function testClusterModeRememberWithNullLifetime(): void
     {
-        $value = $this->clusterTags(['remember-tag'])->rememberForever('remember-forever', fn () => 'forever-value');
+        $value = $this->clusterTags(['remember-tag'])->remember('remember-forever', null, fn () => 'forever-value');
 
         $this->assertSame('forever-value', $value);
         $this->assertSame('forever-value', $this->clusterStore->get('remember-forever'));
@@ -367,7 +367,7 @@ class ClusterFallbackIntegrationTest extends RedisCacheIntegrationTestCase
     {
         // Various operations
         $this->clusterTags(['mixed'])->put('put-item', 'put-value', 60);
-        $this->clusterTags(['mixed'])->forever('forever-item', 'forever-value');
+        $this->clusterTags(['mixed'])->put('forever-item', 'forever-value', ttl: null);
         $this->clusterTags(['mixed'])->put('counter', 0, 60);
         $this->clusterTags(['mixed'])->increment('counter', 10);
         $this->clusterTags(['mixed'])->decrement('counter', 3);

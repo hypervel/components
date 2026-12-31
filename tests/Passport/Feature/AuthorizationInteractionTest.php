@@ -66,7 +66,7 @@ class AuthorizationInteractionTest extends PassportTestCase
 
         $resume = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'response_type' => 'code', 'prompt' => 'login',
-        ]))->assertRedirect()->headers->get('Location');
+        ]))->redirectTarget();
         $this->get($resume)->assertRedirectToRoute('login');
         $this->post('/perform-login')->assertRedirect($resume);
         $token = $this->get($resume)->assertOk()->json('authToken');
@@ -89,7 +89,7 @@ class AuthorizationInteractionTest extends PassportTestCase
         // A browser may withhold an existing remember cookie on the initial cross-site request.
         $resume = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $client->id, 'response_type' => 'code', 'prompt' => 'login',
-        ]))->assertRedirect()->headers->get('Location');
+        ]))->redirectTarget();
         $this->withCookie($guard->getRecallerName(), $recaller)->get('/authentication-evidence')
             ->assertExactJson(['user' => $user->id, 'recalled' => true]);
         $this->get('/authentication-evidence')->assertExactJson(['user' => $user->id, 'recalled' => false]);
@@ -161,7 +161,7 @@ class AuthorizationInteractionTest extends PassportTestCase
             ->assertJsonPath('client.id', $client->id)->json('authToken');
 
         $resume = $this->post('/oauth/authorize/account/continue', ['auth_token' => $token])
-            ->assertRedirect()->headers->get('Location');
+            ->redirectTarget();
         $this->post('/oauth/authorize/account/continue', ['auth_token' => $token])->assertForbidden();
         $consent = $this->get($resume . '?client_id=override&prompt=none')->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private')->json();
@@ -182,7 +182,7 @@ class AuthorizationInteractionTest extends PassportTestCase
         ]))->assertOk()->assertJsonPath('user.id', $user->id)->json('authToken');
 
         if ($switch) {
-            $resume = $this->post('/oauth/authorize/account/switch', ['auth_token' => $token])->assertRedirect()->headers->get('Location');
+            $resume = $this->post('/oauth/authorize/account/switch', ['auth_token' => $token])->redirectTarget();
             $user = UserFactory::new()->create();
             Route::post('/fresh-login', static function () use ($user) {
                 Auth::guard('web')->login($user);
@@ -193,7 +193,7 @@ class AuthorizationInteractionTest extends PassportTestCase
             $token = $this->get($resume)->assertOk()->assertJsonPath('user.id', $user->id)->json('authToken');
         }
 
-        $resume = $this->post('/oauth/authorize/account/continue', ['auth_token' => $token])->assertRedirect()->headers->get('Location');
+        $resume = $this->post('/oauth/authorize/account/continue', ['auth_token' => $token])->redirectTarget();
 
         if (! $switch) {
             $this->get($resume)->assertRedirectToRoute('password.confirm');
@@ -243,7 +243,7 @@ class AuthorizationInteractionTest extends PassportTestCase
         $this->travel(9)->minutes();
 
         $resume = $this->post('/oauth/authorize/account/switch', ['auth_token' => $token])
-            ->assertRedirect()->assertSessionMissing('passport.authorizations.' . $token)->headers->get('Location');
+            ->assertSessionMissing('passport.authorizations.' . $token)->redirectTarget();
         $this->assertGuest('web');
         $this->get($resume)->assertRedirectToRoute('login');
         $this->actingAs($other = UserFactory::new()->create(), 'web');
@@ -302,9 +302,9 @@ class AuthorizationInteractionTest extends PassportTestCase
         $token = $presentation['authToken'];
         $client->update(['scopes' => []]);
 
-        $response = $this->get('/oauth/authorize/resume/' . $token)->assertRedirect()
+        $response = $this->get('/oauth/authorize/resume/' . $token)
             ->assertSessionMissing('passport.authorizations.' . $token);
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('invalid_scope', $parameters['error']);
         $this->assertSame('original', $parameters['state']);
         $this->post('/oauth/authorize/consent', ['auth_token' => $token])->assertForbidden();
@@ -341,8 +341,8 @@ class AuthorizationInteractionTest extends PassportTestCase
             $this->get($resume)->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
             $client->update(['revoked' => false]);
         } else {
-            $response = $this->get($resume)->assertRedirect();
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            $response = $this->get($resume);
+            parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
             $this->assertSame('access_denied', $parameters['error']);
             $this->assertSame('original', $parameters['state']);
         }
@@ -363,8 +363,8 @@ class AuthorizationInteractionTest extends PassportTestCase
         $this->post('/oauth/authorize/consent', ['auth_token' => $first])->assertRedirect()
             ->assertSessionHas('passport.authorizations.' . $second);
         $this->post('/oauth/authorize/consent', ['auth_token' => $first])->assertForbidden();
-        $response = $this->delete('/oauth/authorize/consent', ['auth_token' => $second])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->delete('/oauth/authorize/consent', ['auth_token' => $second]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('second', $parameters['state']);
         $this->assertSame('access_denied', $parameters['error']);
         $this->assertDatabaseCount('oauth_auth_codes', 1);
@@ -386,8 +386,7 @@ class AuthorizationInteractionTest extends PassportTestCase
         ])->assertSessionMissing('passport.authorizations.' . $token);
 
         if ($mode === 'query') {
-            $response->assertRedirect();
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
             $this->assertSame('access_denied', $parameters['error']);
             $this->assertSame(' original ', $parameters['state']);
             $this->assertSame('app', $parameters['source']);
@@ -422,7 +421,7 @@ class AuthorizationInteractionTest extends PassportTestCase
 
         $response = $this->post('/oauth/authorize/consent', [
             'auth_token' => $presentation['authToken'], 'scopes' => ['read'], 'permissions' => ['profile.claims' => ['name']],
-        ])->assertRedirect();
+        ]);
         $this->assertSame([AuthorizationApproval::Prompt, ['read'], ['profile.claims' => ['name']]], $observed);
         $consent = Consent::sole();
         $code = AuthCode::sole();
@@ -431,7 +430,7 @@ class AuthorizationInteractionTest extends PassportTestCase
         $this->assertSame($user->id, $code->user_id);
         $this->assertSame(['read'], $code->scopes);
 
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'code' => $parameters['code'],
             'client_id' => $client->id, 'client_secret' => $client->plainSecret,
@@ -471,12 +470,13 @@ class AuthorizationInteractionTest extends PassportTestCase
             'CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_SEC_FETCH_SITE' => 'cross-site',
         ], $body)->assertStatus(303)->assertHeaderMissing('Set-Cookie')
             ->assertHeader('Referrer-Policy', 'no-referrer')->assertHeader('Cache-Control', 'no-store, private');
-        $this->assertSame(2, substr_count($response->headers->get('Location'), 'resource='));
-        $this->assertStringNotContainsString('resource%5B', $response->headers->get('Location'));
+        $location = $response->redirectTarget();
+        $this->assertSame(2, substr_count($location, 'resource='));
+        $this->assertStringNotContainsString('resource%5B', $location);
         // A browser omits its Lax cookie on the cross-site POST, then sends it on the top-level GET.
         $this->withCookie(config('session.cookie'), $before['id'])->get('/session-marker')->assertExactJson($before);
 
-        $token = $this->get($response->headers->get('Location'))->assertOk()->json('authToken');
+        $token = $this->get($location)->assertOk()->json('authToken');
         $this->post('/oauth/authorize/consent', ['auth_token' => $token])->assertStatus(419);
         $this->post('/oauth/authorize/consent', ['auth_token' => $token, '_token' => session()->token()])->assertRedirect();
         $this->assertDatabaseCount('oauth_auth_codes', 1);

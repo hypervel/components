@@ -20,9 +20,8 @@ class SchedulePauseCommandTest extends TestCase
     public function testDispatchesEvent(): void
     {
         $cache = Double::for(Cache::class)->strict();
-        $cache->expects('forever')
-            ->with('hypervel:schedule:paused', true)
-            ->returns(true);
+        $cache->expects('put')
+            ->with('hypervel:schedule:paused', true, null);
 
         $this->app->instance(Cache::class, $cache);
         Event::fake();
@@ -36,7 +35,7 @@ class SchedulePauseCommandTest extends TestCase
     public function testFailsWhenPausingIsDisabled(): void
     {
         $cache = Double::for(Cache::class)->strict();
-        $cache->expects('forever')->never();
+        $cache->expects('put')->never();
 
         $this->app->instance(Cache::class, $cache);
         Event::fake();
@@ -52,9 +51,8 @@ class SchedulePauseCommandTest extends TestCase
     public function testPassiveObserverDoesNotCausePauseSignalToDispatch(): void
     {
         $cache = Double::for(Cache::class)->strict();
-        $cache->expects('forever')
-            ->with('hypervel:schedule:paused', true)
-            ->returns(true);
+        $cache->expects('put')
+            ->with('hypervel:schedule:paused', true, null);
         $this->app->instance(Cache::class, $cache);
 
         $observedEvents = [];

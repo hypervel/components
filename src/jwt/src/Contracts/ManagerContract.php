@@ -39,7 +39,7 @@ interface ManagerContract
     /**
      * Invalidate a token.
      */
-    public function invalidate(#[SensitiveParameter] string $token, bool $forceForever = false): bool;
+    public function invalidate(#[SensitiveParameter] string $token, bool $forceForever = false): void;
 
     /**
      * Determine if the blacklist is enabled.

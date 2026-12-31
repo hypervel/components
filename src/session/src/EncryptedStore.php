@@ -6,25 +6,22 @@ namespace Hypervel\Session;
 
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Contracts\Encryption\Encrypter as EncrypterContract;
+use Hypervel\Support\Redactor;
 use SessionHandlerInterface;
 
 use function serialize;
 
 class EncryptedStore extends Store
 {
-    /**
-     * The encrypter instance.
-     */
-    protected EncrypterContract $encrypter;
-
-    /**
-     * Create a new session instance.
-     */
-    public function __construct(string $name, SessionHandlerInterface $handler, EncrypterContract $encrypter, ?string $id = null, string $serialization = 'php')
-    {
-        $this->encrypter = $encrypter;
-
-        parent::__construct($name, $handler, $id, $serialization);
+    public function __construct(
+        string $name,
+        SessionHandlerInterface $handler,
+        protected EncrypterContract $encrypter,
+        ?string $id = null,
+        string $serialization = 'php',
+        Redactor $redactor = new Redactor,
+    ) {
+        parent::__construct($name, $handler, $id, $serialization, $redactor);
     }
 
     /**

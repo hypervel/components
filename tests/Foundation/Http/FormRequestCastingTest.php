@@ -29,6 +29,7 @@ use Hypervel\Validation\Rule;
 use InvalidArgumentException;
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 use function array_fill_keys;
@@ -378,9 +379,9 @@ class FormRequestCastingTest extends TestCase
             'datetime' => 'January 15 2024 10:50:00 UTC',
             'timestamp' => '1705315800',
             'numeric_string' => '1705315800',
-            'year' => '2024',
+            'year' => 2024,
             'modifier' => '2017-05-11 Y',
-            'trailing' => '2020-09-11 trailing data',
+            'trailing' => '2020-09-11',
             'existing' => $existing,
         ]);
         $validated = $request->validated();
@@ -423,17 +424,14 @@ class FormRequestCastingTest extends TestCase
         }
     }
 
-    /**
-     * Test formatted date casts reject values that do not match their format.
-     */
-    public function testFormattedDateCastsRejectMismatchedInput(): void
+    #[TestWith(['formatted_datetime', 'January 15 2024'])]
+    #[TestWith(['trailing', '2020-09-11 trailing data'])]
+    public function testFormattedDateCastsRejectMismatchedInput(string $key, string $value): void
     {
-        $request = $this->validateRequest(DateRequest::class, [
-            'formatted_datetime' => 'January 15 2024',
-        ]);
+        $request = $this->validateRequest(DateRequest::class, [$key => $value]);
 
         $this->assertThrows(
-            fn (): mixed => $request->validated('formatted_datetime'),
+            fn (): mixed => $request->validated($key),
             InvalidFormatException::class,
         );
     }

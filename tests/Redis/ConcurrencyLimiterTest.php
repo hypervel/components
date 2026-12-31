@@ -15,7 +15,6 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RedisException;
 use RuntimeException;
@@ -28,16 +27,18 @@ class ConcurrencyLimiterTest extends TestCase
 {
     use VerifiesDoubles;
 
+    private const string FIRST_SLOT = '_funnel:{f:test-lock}:1';
+
     public function testBlockExecutesCallbackOnSuccessfulAcquisition(): void
     {
         $redis = $this->mockRedis();
 
         // acquire() returns a slot name to indicate success
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
 
         // release() calls eval with the release script
         $redis->expects('eval')
-            ->with(Argument::type('string'), 1, 'test-lock1', Argument::satisfies(static fn (string $id): bool => $id !== ''))
+            ->with(Argument::type('string'), 1, self::FIRST_SLOT, Argument::satisfies(static fn (string $id): bool => $id !== ''))
             ->returns(1);
 
         $limiter = new ConcurrencyLimiter($redis, 'test-lock', 3, 60);
@@ -54,7 +55,7 @@ class ConcurrencyLimiterTest extends TestCase
         $redis = $this->mockRedis();
 
         // acquire() succeeds
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
 
         $limiter = new ConcurrencyLimiter($redis, 'test-lock', 3, 60);
 
@@ -68,11 +69,11 @@ class ConcurrencyLimiterTest extends TestCase
         $redis = $this->mockRedis();
 
         // acquire() succeeds
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
 
         // release() should still be called
         $redis->expects('eval')
-            ->with(Argument::type('string'), 1, 'test-lock1', Argument::type('string'))
+            ->with(Argument::type('string'), 1, self::FIRST_SLOT, Argument::type('string'))
             ->returns(1);
 
         $limiter = new ConcurrencyLimiter($redis, 'test-lock', 3, 60);
@@ -90,7 +91,7 @@ class ConcurrencyLimiterTest extends TestCase
         $redis = $this->mockRedis();
         $releaseException = new RuntimeException('release failed');
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
         $redis->expects('eval')
             ->throws($releaseException);
 
@@ -118,7 +119,7 @@ class ConcurrencyLimiterTest extends TestCase
             default => new RuntimeException('release failed'),
         };
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
         $redis->expects('eval')
             ->throws($releaseException);
 
@@ -165,7 +166,7 @@ class ConcurrencyLimiterTest extends TestCase
         $redis->allows('withConnection')
             ->resolves(fn (callable $callback): mixed => $callback($connection));
         $connection->expects('evalWithShaCache')->times(4)
-            ->returns(false, false, false, 'test-lock1');
+            ->returns(false, false, false, self::FIRST_SLOT);
 
         $limiter = new ConcurrencyLimiter($redis, 'test-lock', 1, 10);
 
@@ -206,7 +207,7 @@ class ConcurrencyLimiterTest extends TestCase
     {
         $redis = $this->mockRedis();
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
 
         $limiter = new ConcurrencyLimiter($redis, 'test-lock', 3, 60);
 
@@ -219,9 +220,9 @@ class ConcurrencyLimiterTest extends TestCase
     {
         $redis = $this->mockRedis();
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
         $redis->expects('eval')
-            ->with(Argument::type('string'), 1, 'test-lock1', Argument::satisfies(static fn (string $id): bool => $id !== ''))
+            ->with(Argument::type('string'), 1, self::FIRST_SLOT, Argument::satisfies(static fn (string $id): bool => $id !== ''))
             ->returns(1);
 
         $lease = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->acquire(5);
@@ -233,9 +234,9 @@ class ConcurrencyLimiterTest extends TestCase
     {
         $redis = $this->mockRedis();
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
         $redis->expects('eval')
-            ->with(Argument::type('string'), 1, 'test-lock1', Argument::satisfies(static fn (string $id): bool => $id !== ''), 60)
+            ->with(Argument::type('string'), 1, self::FIRST_SLOT, Argument::satisfies(static fn (string $id): bool => $id !== ''), 60)
             ->returns(1);
 
         $lease = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->acquire(5);
@@ -247,9 +248,9 @@ class ConcurrencyLimiterTest extends TestCase
     {
         $redis = $this->mockRedis();
 
-        $this->expectSlotClaim($redis, 'test-lock1');
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
         $redis->expects('ttl')
-            ->with('test-lock1')
+            ->with(self::FIRST_SLOT)
             ->returns(5);
 
         $lease = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->acquire(5);
@@ -260,150 +261,46 @@ class ConcurrencyLimiterTest extends TestCase
     public function testLeaseRejectsFailedLifetimeRead(): void
     {
         $redis = $this->mockRedis();
-        $this->expectSlotClaim($redis, 'test-lock1');
-        $redis->expects('ttl')->with('test-lock1')->returns(false);
+        $this->expectSlotClaim($redis, self::FIRST_SLOT);
+        $redis->expects('ttl')->with(self::FIRST_SLOT)->returns(false);
         $lease = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->acquire(5);
 
         $this->expectException(RedisException::class);
         $lease->getRemainingLifetime();
     }
 
-    public function testAcquireUsesHashTagsOnPhpRedisClusterConnection(): void
-    {
-        $redis = $this->mockRedis(cluster: true);
-
-        $this->expectSlotClaim(
-            $redis,
-            '{test-lock}1',
-            function (string $script, array $keys, array $arguments): bool {
-                $this->assertStringContainsString('mget', $script);
-                $this->assertSame(['{test-lock}1', '{test-lock}2', '{test-lock}3'], $keys);
-                $this->assertSame('{test-lock}', $arguments[0]);
-
-                return true;
-            },
-        );
-
-        $this->expectRelease($redis, '{test-lock}1');
-
-        $result = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->block(0, static fn (): string => 'executed');
-
-        $this->assertSame('executed', $result);
-    }
-
-    public function testAcquireUsesPlainKeysOnNonClusterConnection(): void
+    #[TestWith(['test-lock', '_funnel:{f:test-lock}:'])]
+    #[TestWith(['{mylock}', '_funnel:t:{mylock}:'])]
+    #[TestWith(['{test-lock}:funnel', '_funnel:t:{test-lock}:funnel:'])]
+    #[TestWith(['my{lock', '_funnel:{f:my{lock}:'])]
+    #[TestWith(['my{}lock', '_funnel:{f:my{}lock}:'])]
+    public function testAcquireAndReleaseUseTheSameTaggedSlots(string $name, string $prefix): void
     {
         $redis = $this->mockRedis();
-
         $this->expectSlotClaim(
             $redis,
-            'test-lock1',
-            function (string $script, array $keys, array $arguments): bool {
+            $prefix . '2',
+            function (string $script, array $keys, array $arguments) use ($prefix): bool {
                 $this->assertStringContainsString('mget', $script);
-                $this->assertSame(['test-lock1', 'test-lock2', 'test-lock3'], $keys);
-                $this->assertSame('test-lock', $arguments[0]);
+                $this->assertSame([$prefix . '1', $prefix . '2', $prefix . '3'], $keys);
+                $this->assertSame($prefix, $arguments[0]);
                 $this->assertSame(60, $arguments[1]);
                 $this->assertNotEmpty($arguments[2]);
 
                 return true;
             },
         );
-        $this->expectRelease($redis, 'test-lock1');
+        $this->expectRelease($redis, $prefix . '2');
 
-        $result = (new ConcurrencyLimiter($redis, 'test-lock', 3, 60))->block(0, static fn (): string => 'done');
+        $result = (new ConcurrencyLimiter($redis, $name, 3, 60))->block(0, static fn (): string => 'executed');
 
-        $this->assertSame('done', $result);
+        $this->assertSame('executed', $result);
     }
 
-    public function testReleaseKeyMatchesAcquireKeyOnCluster(): void
-    {
-        $redis = $this->mockRedis(cluster: true);
-
-        // Acquire returns the slot key.
-        $this->expectSlotClaim($redis, '{mykey}2');
-
-        // Release should be called with the exact same key.
-        $this->expectRelease($redis, '{mykey}2');
-
-        (new ConcurrencyLimiter($redis, 'mykey', 3, 60))->block(0, static function (): void {
-            // Callback runs between acquire and release.
-        });
-    }
-
-    #[DataProvider('existingHashTags')]
-    public function testAcquireDoesNotDoubleWrapPreExistingHashTags(string $name): void
-    {
-        $redis = $this->mockRedis(cluster: true);
-
-        // The name already has a hash tag and must not be double-wrapped.
-        $this->expectSlotClaim($redis, $name . '1', function (string $script, array $keys, array $arguments) use ($name): bool {
-            $this->assertStringContainsString('mget', $script);
-            $this->assertSame([$name . '1', $name . '2'], $keys);
-            $this->assertSame($name, $arguments[0]);
-
-            return true;
-        });
-        $this->expectRelease($redis, $name . '1');
-
-        $result = (new ConcurrencyLimiter($redis, $name, 2, 60))->block(0, static fn (): string => 'ok');
-
-        $this->assertSame('ok', $result);
-    }
-
-    /**
-     * Provide names with existing Redis hash tags.
-     */
-    public static function existingHashTags(): array
-    {
-        return [['{mylock}'], ['{test-lock}:funnel']];
-    }
-
-    public function testAcquireWrapsUnmatchedBraceOnCluster(): void
-    {
-        $redis = $this->mockRedis(cluster: true);
-
-        // An opening brace without a closing brace is not a valid hash tag.
-        $this->expectSlotClaim($redis, '{my{lock}1', function (string $script, array $keys, array $arguments): bool {
-            $this->assertStringContainsString('mget', $script);
-            $this->assertSame(['{my{lock}1', '{my{lock}2'], $keys);
-            $this->assertSame('{my{lock}', $arguments[0]);
-
-            return true;
-        });
-        $this->expectRelease($redis, '{my{lock}1');
-
-        $result = (new ConcurrencyLimiter($redis, 'my{lock', 2, 60))->block(0, static fn (): string => 'ok');
-
-        $this->assertSame('ok', $result);
-    }
-
-    public function testAcquireWrapsEmptyBracesOnCluster(): void
-    {
-        $redis = $this->mockRedis(cluster: true);
-
-        // Empty braces are not a valid hash tag.
-        $this->expectSlotClaim($redis, '{my{}lock}1', function (string $script, array $keys, array $arguments): bool {
-            $this->assertStringContainsString('mget', $script);
-            $this->assertSame(['{my{}lock}1', '{my{}lock}2'], $keys);
-            $this->assertSame('{my{}lock}', $arguments[0]);
-
-            return true;
-        });
-        $this->expectRelease($redis, '{my{}lock}1');
-
-        $result = (new ConcurrencyLimiter($redis, 'my{}lock', 2, 60))->block(0, static fn (): string => 'ok');
-
-        $this->assertSame('ok', $result);
-    }
-
-    /**
-     * Create a mock RedisProxy.
-     */
-    private function mockRedis(bool $cluster = false): ConcurrencyLimiterRedisProxy
+    private function mockRedis(): ConcurrencyLimiterRedisProxy
     {
         $redis = Double::for(ConcurrencyLimiterRedisProxy::class)->strict();
         $redis->allows('ensureNotQueueing');
-        $redis->expects('isCluster')->returns($cluster);
 
         return $redis;
     }

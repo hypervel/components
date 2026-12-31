@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Horizon\Events;
 
 use Hypervel\Queue\Jobs\RedisJob;
+use SensitiveParameter;
 
 class JobDeleted extends RedisEvent
 {
@@ -15,6 +16,7 @@ class JobDeleted extends RedisEvent
      */
     public function __construct(
         public RedisJob $job,
+        #[SensitiveParameter]
         string $payload
     ) {
         parent::__construct($payload);

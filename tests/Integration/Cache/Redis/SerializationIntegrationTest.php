@@ -63,7 +63,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->setTagMode(TagMode::Any);
         $old = $this->store()->tags([123]);
         $new = $this->cache()->tags(['current']);
-        $this->assertTrue($old->putMany(['12' => false, '012' => 'other'], 60));
+        $this->assertTrue($old->tryPutMany(['12' => false, '012' => 'other'], 60));
         $this->assertFalse($this->cache()->get('12', 'missing'));
         $this->assertSame('other', $this->cache()->get('012'));
         $items = iterator_to_array($this->cache()->tags(['123'])->items());
@@ -134,10 +134,10 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $value = str_repeat('cache-value', 100);
 
         $this->assertTrue(match ($operation) {
-            'putMany' => $cache->putMany(['compressed' => $value], 60),
-            'put' => $cache->put('compressed', $value, 60),
+            'putMany' => $cache->tryPutMany(['compressed' => $value], 60),
+            'put' => $cache->tryPut('compressed', $value, 60),
             'add' => $cache->add('compressed', $value, 60),
-            'forever' => $cache->forever('compressed', $value),
+            'forever' => $cache->tryPut('compressed', $value, ttl: null),
         });
 
         $redis = $this->redis();
@@ -187,7 +187,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->store()->flushStaleTags();
         $this->assertSame(0, $redis->zCard($tag));
 
-        $cache->forever('key', $value);
+        $cache->put('key', $value, ttl: null);
         $cache->flush();
         $this->assertNull($cache->get('key'));
         $this->assertSame(0, $redis->zCard($tag));
@@ -208,10 +208,10 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(2, $counter->increment('visits'));
         $this->assertSame(2, $cache->get('visits'));
 
-        $this->assertSame([true, true], parallel([
-            fn (): bool => $cache->tags(['left'])->flush(),
-            fn (): bool => $cache->tags(['right'])->flush(),
-        ]));
+        parallel([
+            fn () => $cache->tags(['left'])->flush(),
+            fn () => $cache->tags(['right'])->flush(),
+        ]);
 
         $this->assertNull($cache->get('visits'));
         $this->assertRedisKeyNotExists($this->anyModeTagKey('left'));
@@ -224,7 +224,7 @@ class SerializationIntegrationTest extends RedisCacheIntegrationTestCase
     {
         $this->configureCompression(ignoreNumbers: true);
 
-        $this->assertTrue($this->cache()->putMany(['counter' => 5], 60));
+        $this->assertTrue($this->cache()->tryPutMany(['counter' => 5], 60));
 
         $redis = $this->redis();
         $key = $this->getCachePrefix() . 'counter';

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Telescope;
 
+use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Events\CallQueuedListener;
 use Hypervel\Mail\Mailable;
+use Hypervel\Support\Attributes\Sensitive;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\ExtractTags;
-use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\Storage\EntryModel;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 
@@ -21,17 +24,48 @@ class ExtractTagTest extends FeatureTestCase
         $target = new class {
             public Collection $items;
 
+            #[Sensitive]
+            public EntryModel $privateModel;
+
             public ?EntryModel $hidden {
                 get => null;
                 set => $value;
             }
         };
         $target->items = new Collection(['text', [$entry, 1]]);
+        $target->privateModel = (new EntryModel)->setRawAttributes(['uuid' => 'private']);
         $target->hidden = (new EntryModel)->setRawAttributes(['uuid' => 'hidden']);
 
-        $expected = [FormatModel::given($entry)];
-        $this->assertSame($expected, ExtractTags::fromArray([$target->items]));
-        $this->assertSame($expected, ExtractTags::fromJob($target));
+        $expected = [(new Redactor)->model($entry)];
+        $this->assertSame($expected, $this->app->make(ExtractTags::class)->fromArray([$target->items]));
+        $this->assertSame($expected, $this->app->make(ExtractTags::class)->fromJob($target));
+    }
+
+    public function testQueuedListenerMergesDistinctTagsInOrder(): void
+    {
+        $listener = new class {
+            public function tags(): array
+            {
+                return ['id' => '1', '1', '01'];
+            }
+        };
+        $event = new class {
+            public function tags(): array
+            {
+                return ['01', 'id' => '2'];
+            }
+        };
+
+        $this->assertSame(['1', '01'], $this->app->make(ExtractTags::class)->from($listener));
+        $this->assertSame(['1', '01', '2'], $this->app->make(ExtractTags::class)->fromJob(new CallQueuedListener($listener::class, 'handle', [$event])));
+
+        $model = new class extends EntryModel {
+            public function tags(): BelongsToMany
+            {
+                return $this->belongsToMany(EntryModel::class);
+            }
+        };
+        $this->assertSame(['1', '01'], $this->app->make(ExtractTags::class)->fromJob(new CallQueuedListener($listener::class, 'handle', [$model])));
     }
 
     public function testAutomaticTagsCompareFormattedKeysWithoutComparingRelations(): void
@@ -48,17 +82,17 @@ class ExtractTagTest extends FeatureTestCase
         $target = new DummyMailableWithData($items);
         $expected = [EntryModel::class . ':01', EntryModel::class . ':1', Pivot::class . ':2_3'];
 
-        $this->assertSame($expected, ExtractTags::from($target));
-        $this->assertSame($expected, ExtractTags::fromJob($target));
-        $this->assertSame($expected, ExtractTags::fromArray([$items]));
+        $this->assertSame($expected, $this->app->make(ExtractTags::class)->from($target));
+        $this->assertSame($expected, $this->app->make(ExtractTags::class)->fromJob($target));
+        $this->assertSame($expected, $this->app->make(ExtractTags::class)->fromArray([$items]));
     }
 
     public function testExtractTagFromArrayContainingFlatCollection(): void
     {
         $flatCollection = EntryModelFactory::new()->create();
 
-        $tag = FormatModel::given($flatCollection->first());
-        $extractedTag = ExtractTags::fromArray([$flatCollection]);
+        $tag = (new Redactor)->model($flatCollection->first());
+        $extractedTag = $this->app->make(ExtractTags::class)->fromArray([$flatCollection]);
 
         $this->assertSame($tag, $extractedTag[0]);
     }
@@ -67,8 +101,8 @@ class ExtractTagTest extends FeatureTestCase
     {
         $deepCollection = EntryModelFactory::times(1)->create()->groupBy('type');
 
-        $tag = FormatModel::given($deepCollection->first()->first());
-        $extractedTag = ExtractTags::fromArray([$deepCollection]);
+        $tag = (new Redactor)->model($deepCollection->first()->first());
+        $extractedTag = $this->app->make(ExtractTags::class)->fromArray([$deepCollection]);
 
         $this->assertSame($tag, $extractedTag[0]);
     }
@@ -78,8 +112,8 @@ class ExtractTagTest extends FeatureTestCase
         $deepCollection = EntryModelFactory::times(1)->create()->groupBy('type');
         $mailable = new DummyMailableWithData($deepCollection);
 
-        $tag = FormatModel::given($deepCollection->first()->first());
-        $extractedTag = ExtractTags::from($mailable);
+        $tag = (new Redactor)->model($deepCollection->first()->first());
+        $extractedTag = $this->app->make(ExtractTags::class)->from($mailable);
 
         $this->assertSame($tag, $extractedTag[0]);
     }
@@ -88,9 +122,9 @@ class ExtractTagTest extends FeatureTestCase
     {
         $entry = EntryModelFactory::new()->create();
 
-        $extractedTags = ExtractTags::from(new DummyMailableWithInheritedData($entry));
+        $extractedTags = $this->app->make(ExtractTags::class)->from(new DummyMailableWithInheritedData($entry));
 
-        $this->assertSame([FormatModel::given($entry)], $extractedTags);
+        $this->assertSame([(new Redactor)->model($entry)], $extractedTags);
     }
 }
 

@@ -19,13 +19,13 @@ use Hypervel\Ai\Providers\Provider;
 use Hypervel\Ai\Responses\Data\Meta;
 use Hypervel\Ai\Responses\Data\Usage;
 use Hypervel\Ai\Responses\EmbeddingsResponse;
-use Hypervel\Support\Collection;
 use InvalidArgumentException;
 
 use function array_any;
 use function array_map;
 use function array_merge;
 use function base64_encode;
+use function count;
 use function get_debug_type;
 use function in_array;
 use function is_null;
@@ -80,7 +80,7 @@ trait MapsEmbeddingInputs
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            (new Collection($data['data'] ?? []))->pluck('embedding')->all(),
+            $this->parseIndexedEmbeddings($data['data'] ?? [], count($inputs), $provider->name()),
             new Usage($data['usage']['total_tokens'] ?? $data['total_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

@@ -64,8 +64,6 @@ class DevToolsTest extends TestCase
     public function testShippedListsMatchTheDefaultsUsedWhenOmitted(): void
     {
         $this->assertSame(DevTools::DEFAULT_EXCEPT, config('inertia.devtools.except'));
-        $this->assertSame(DevTools::DEFAULT_REDACT_KEYS, config('inertia.devtools.redact.keys'));
-        $this->assertSame(DevTools::DEFAULT_REDACT_HEADERS, config('inertia.devtools.redact.headers'));
     }
 
     public function testOmittedExceptListKeepsTheDefaultExclusionsAndAnEmptyListRecordsEveryPath(): void

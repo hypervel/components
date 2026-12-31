@@ -62,7 +62,7 @@ class CacheIntegration extends Feature
 
     private const string SESSION_KEY_PLACEHOLDER = '{sessionKey}';
 
-    private bool $explicitGranularQueryData = false;
+    private bool $collectQueryData = false;
 
     /**
      * Indicates whether to attempt to detect the session key when running in the console.
@@ -88,9 +88,8 @@ class CacheIntegration extends Feature
      */
     public function onBoot(): void
     {
-        $collection = $this->getUserConfig()['data_collection'] ?? null;
-        // The SDK defaults database_query_data to true even for unrelated granular settings.
-        $this->explicitGranularQueryData = is_array($collection) && ($collection['database_query_data'] ?? false) === true;
+        // A replacement SDK client can default to collecting query data without an application opt-in.
+        $this->collectQueryData = ($this->getUserConfig()['data_collection']['database_query_data'] ?? false) === true;
 
         /** @var Dispatcher $dispatcher */
         $dispatcher = $this->container->make('events');
@@ -310,11 +309,7 @@ class CacheIntegration extends Feature
 
         // End of span for ForgettingKey event
         if ($event instanceof KeyForgotten || $event instanceof KeyForgetFailed) {
-            $this->finishCacheSpan(
-                $event instanceof KeyForgotten
-                    ? SpanStatus::ok()
-                    : ($event->exception === null ? null : SpanStatus::internalError())
-            );
+            $this->finishCacheSpan($event instanceof KeyForgotten ? SpanStatus::ok() : SpanStatus::internalError());
 
             return true;
         }
@@ -355,12 +350,8 @@ class CacheIntegration extends Feature
 
     private function shouldCollectCacheData(): bool
     {
-        $options = SentrySdk::getCurrentHub()->getClient()?->getOptions();
-        $collection = $options?->getDataCollection();
-
-        return $collection === null
-            ? $options?->shouldSendDefaultPii() ?? false
-            : $this->explicitGranularQueryData && $collection->shouldCollectDatabaseQueryData();
+        return $this->collectQueryData
+            && SentrySdk::getCurrentHub()->getClient()?->getOptions()->getDataCollection()?->shouldCollectDatabaseQueryData();
     }
 
     /**

@@ -81,7 +81,7 @@ class ResponseCache
         $ttlSeconds = intdiv(min((int) (Arr::get($result, 'ttlMs') ?? 0), self::MAX_TTL_MS), 1000);
 
         if ($ttlSeconds > 0) {
-            $repository->put(
+            $repository->tryPut(
                 Arr::get($result, 'cacheScope') === CacheScope::Public->value ? $shared : $private,
                 $result,
                 $ttlSeconds,
@@ -101,10 +101,10 @@ class ResponseCache
         $params = $method->params();
         ksort($params);
         $recipe = $transport->recipe();
-        $repository = Cache::store($this->store);
-
-        $repository->forget($this->key($recipe, $method->method(), $params, CacheScope::Private));
-        $repository->forget($this->key($recipe, $method->method(), $params, CacheScope::Public));
+        Cache::store($this->store)->forgetMany([
+            $this->key($recipe, $method->method(), $params, CacheScope::Private),
+            $this->key($recipe, $method->method(), $params, CacheScope::Public),
+        ]);
     }
 
     /**

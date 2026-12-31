@@ -320,7 +320,7 @@ class FortifyTenancyIntegrationTest extends TestCase
             }
 
             $this->withSession($session)
-                ->postJson("{$host}/two-factor-challenge", ['code' => $validCode])
+                ->postJson("{$host}/two-factor-challenge", ['one_time_password' => $validCode])
                 ->assertStatus(422);
             $this->assertGuest('web');
         }
@@ -342,7 +342,7 @@ class FortifyTenancyIntegrationTest extends TestCase
         $this->assertSame($recoveryCodes, $user->fresh()->recoveryCodes());
 
         $this->withSession($tenantASession)
-            ->postJson('https://alpha.example.test/two-factor-challenge', ['code' => $validCode])
+            ->postJson('https://alpha.example.test/two-factor-challenge', ['one_time_password' => $validCode])
             ->assertStatus(422);
         $this->assertGuest('web');
 
@@ -350,7 +350,7 @@ class FortifyTenancyIntegrationTest extends TestCase
         $user->update(['tenant_ids' => [$tenantA->id]]);
 
         $this->withSession($tenantASession)
-            ->postJson('https://alpha.example.test/two-factor-challenge', ['code' => $validCode])
+            ->postJson('https://alpha.example.test/two-factor-challenge', ['one_time_password' => $validCode])
             ->assertNoContent()
             ->assertSessionMissing('login.id')
             ->assertSessionMissing('login.guard')

@@ -169,11 +169,11 @@ class TestCachesTest extends TestCase
         $config->set('cache.stores.array', ['driver' => 'array']);
 
         $cache = $container->make('cache');
-        $driver = $cache->driver();
+        $store = $cache->store();
 
         $this->switchToCachePrefix('new_prefix_');
 
-        $this->assertSame($driver, $cache->driver());
+        $this->assertSame($store, $cache->store());
     }
 
     /**

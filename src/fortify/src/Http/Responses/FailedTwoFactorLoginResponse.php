@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Fortify\Http\Responses;
 
 use Hypervel\Fortify\Contracts\FailedTwoFactorLoginResponse as FailedTwoFactorLoginResponseContract;
+use Hypervel\Fortify\Fortify;
 use Hypervel\Http\Request;
 use Hypervel\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,14 +21,14 @@ class FailedTwoFactorLoginResponse implements FailedTwoFactorLoginResponseContra
     {
         [$key, $message] = $request->filled('recovery_code')
             ? ['recovery_code', __('The provided two factor recovery code was invalid.')]
-            : ['code', __('The provided two factor authentication code was invalid.')];
+            : ['one_time_password', __('The provided two factor authentication code was invalid.')];
 
-        if ($request->wantsJson()) {
-            throw ValidationException::withMessages([
-                $key => [$message],
-            ]);
+        $exception = ValidationException::withMessages([$key => [$message]]);
+
+        if (($url = Fortify::twoFactorChallengeUrl()) !== null) {
+            $exception->redirectTo($url);
         }
 
-        return redirect()->route('two-factor.login')->withErrors([$key => $message]);
+        throw $exception;
     }
 }

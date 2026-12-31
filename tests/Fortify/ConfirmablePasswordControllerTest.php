@@ -75,8 +75,8 @@ class ConfirmablePasswordControllerTest extends TestCase
 
     public function testPasswordConfirmationCanFailWithAnInvalidPassword(): void
     {
-        $response = $this->withoutExceptionHandling()
-            ->actingAs($this->user)
+        $response = $this->actingAs($this->user)
+            ->from('/user/confirm-password')
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->post(
                 '/user/confirm-password',
@@ -85,14 +85,13 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response->assertSessionHasErrors(['password']);
         $response->assertSessionMissing('auth.password_confirmed_at_web');
-        $response->assertRedirect();
-        $this->assertNotEquals($response->getTargetUrl(), 'http://foo.com/bar');
+        $response->assertRedirect('/user/confirm-password');
     }
 
     public function testPasswordConfirmationCanFailWithoutAPassword(): void
     {
-        $response = $this->withoutExceptionHandling()
-            ->actingAs($this->user)
+        $response = $this->actingAs($this->user)
+            ->from('/user/confirm-password')
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->post(
                 '/user/confirm-password',
@@ -101,21 +100,20 @@ class ConfirmablePasswordControllerTest extends TestCase
 
         $response->assertSessionHasErrors(['password']);
         $response->assertSessionMissing('auth.password_confirmed_at_web');
-        $response->assertRedirect();
-        $this->assertNotEquals($response->getTargetUrl(), 'http://foo.com/bar');
+        $response->assertRedirect('/user/confirm-password');
     }
 
     #[DataProvider('invalidPasswordInputProvider')]
     public function testPasswordConfirmationCanFailWithInvalidInput(array $input): void
     {
         $response = $this->actingAs($this->user)
+            ->from('/user/confirm-password')
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->post('/user/confirm-password', $input);
 
         $response->assertSessionHasErrors(['password']);
         $response->assertSessionMissing('auth.password_confirmed_at_web');
-        $response->assertRedirect();
-        $this->assertNotEquals($response->getTargetUrl(), 'http://foo.com/bar');
+        $response->assertRedirect('/user/confirm-password');
     }
 
     public function testPasswordConfirmationCanBeCustomized(): void

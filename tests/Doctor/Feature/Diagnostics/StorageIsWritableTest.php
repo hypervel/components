@@ -88,7 +88,7 @@ class StorageIsWritableTest extends TestCase
     {
         config([
             'cache.default' => 'main',
-            'cache.stores.main' => ['driver' => 'failover', 'stores' => ['main', 'array']],
+            'cache.stores.main' => ['driver' => 'stack', 'stores' => ['main', 'array']],
         ]);
 
         $result = $this->app->make(Doctor::class)->check(new StorageIsWritable)->result;

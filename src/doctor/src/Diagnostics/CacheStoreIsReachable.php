@@ -14,7 +14,6 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Support\Env;
@@ -26,11 +25,6 @@ use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
-use function array_push;
-use function array_unique;
-use function array_values;
-use function implode;
-use function in_array;
 use function is_file;
 use function is_writable;
 use function sprintf;
@@ -60,10 +54,6 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             )->link(Link::docs('cache', 'configuration')),
             'reachable' => 'The application can reach the default cache store.',
             'disabled' => 'The null cache store intentionally does not retain values.',
-            'degraded' => Message::make(
-                summary: 'The default cache store [{store}] can write and read, but its failover capacity is degraded.',
-                remediation: 'Repair the unhealthy backing stores and check cache invalidation before relying on recovered stores.',
-            )->link(Link::docs('cache', 'cache-failover')),
             'switched' => 'The default cache store was switched to [{store}].',
             'switch-failed' => 'The default cache store could not be switched.',
         ];
@@ -84,40 +74,14 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             return $this->skip('disabled');
         }
 
-        $failure = null;
-        $cleaned = true;
-        $alternatives = [];
-
         try {
-            $alternatives = $this->failoverStores($store);
-            $cleaned = $this->probe($store);
+            $this->probe($store);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
-            $failure = $exception;
-        }
-
-        $unhealthy = [];
-
-        foreach ($alternatives as $alternative) {
-            try {
-                if (! $this->probe($alternative)) {
-                    $unhealthy[] = "[{$alternative}]: The probe key could not be removed.";
-                }
-            } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                $unhealthy[] = "[{$alternative}]: {$exception->getMessage()}";
-            }
-        }
-
-        if ($failure !== null || (! $cleaned && $unhealthy === [])) {
-            $details = [$failure?->getMessage() ?? 'The probe key could not be removed.', ...$unhealthy];
-            $result = $this->fail('unreachable', ['store' => $store])->withDetails(implode("\n", $details));
+            $result = $this->fail('unreachable', ['store' => $store])->withDetails($exception->getMessage());
 
             // Building the option list probes candidate stores, so production
             // failures skip the work the fixable(Local) scope would discard.
@@ -129,14 +93,6 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             }
 
             return $result;
-        }
-
-        if ($unhealthy !== []) {
-            if (! $cleaned) {
-                $unhealthy[] = 'Cleanup could not be confirmed for the configured cache store. Stale values may reappear when backing stores recover.';
-            }
-
-            return $this->warn('degraded', ['store' => $store])->withDetails(implode("\n", $unhealthy));
         }
 
         return $this->pass('reachable');
@@ -166,9 +122,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         try {
             $this->ensureDatabaseTablesExist($option);
 
-            if (! $this->probe($option)) {
-                return $this->fixFailed('switch-failed')->withDetails('The probe key could not be removed.');
-            }
+            $this->probe($option);
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -215,9 +169,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             try {
                 $this->ensureDatabaseTablesExist($store);
 
-                if (! $this->probe($store)) {
-                    continue;
-                }
+                $this->probe($store);
             } catch (Throwable $exception) {
                 if (Coroutine::causedByCancellation($exception)) {
                     throw $exception;
@@ -306,17 +258,14 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     /**
      * Probe a cache store with a short-lived key.
      */
-    private function probe(string $store): bool
+    private function probe(string $store): void
     {
         $repository = Cache::store($store);
         $key = $this->key();
         $failure = null;
-        $cleaned = false;
 
         try {
-            if (! $repository->put($key, true, 10)) {
-                throw new RuntimeException('The cache store did not accept the probe value.');
-            }
+            $repository->put($key, true, 10);
 
             if ($repository->get($key) !== true) {
                 throw new RuntimeException('The cache store did not return the probe value.');
@@ -325,7 +274,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             $failure = $exception;
         } finally {
             try {
-                $cleaned = $repository->forget($key);
+                $repository->forget($key);
             } catch (Throwable $exception) {
                 $failure = Coroutine::preferCancellation($failure, $exception);
             }
@@ -334,46 +283,6 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         if ($failure !== null) {
             throw $failure;
         }
-
-        return $cleaned;
-    }
-
-    /**
-     * Find failover alternatives without separately probing ordinary stack layers.
-     *
-     * @param list<string> $seen
-     * @return list<string>
-     */
-    private function failoverStores(string $store, array $seen = []): array
-    {
-        if (in_array($store, $seen, true)) {
-            return [];
-        }
-
-        $driver = Configured::string("cache.stores.{$store}.driver");
-
-        if (! in_array($driver, ['stack', 'failover'], true)) {
-            return [];
-        }
-
-        $stores = config()->array("cache.stores.{$store}.stores");
-        $alternatives = [];
-
-        foreach ($stores as $name => $options) {
-            $nested = $driver === 'stack' ? ActiveDrivers::stackStoreName($name, $options) : $options;
-
-            if ($nested === 'null' || Configured::string("cache.stores.{$nested}.driver") === 'null') {
-                continue;
-            }
-
-            if ($driver === 'failover') {
-                $alternatives[] = $nested;
-            }
-
-            array_push($alternatives, ...$this->failoverStores($nested, [...$seen, $store]));
-        }
-
-        return array_values(array_unique($alternatives));
     }
 
     /**

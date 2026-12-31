@@ -57,26 +57,6 @@ class StackStoreProxy implements Store
         return $this->store->putMany($values, $this->effectiveTtl($seconds));
     }
 
-    /**
-     * Store multiple items across every backing store of a failover-containing layer.
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, int $seconds): bool
-    {
-        $effectiveTtl = $this->effectiveTtl($seconds);
-
-        if ($this->store instanceof FailoverStore
-            || $this->store instanceof StackStore
-            || $this->store instanceof MemoizedStore) {
-            return $this->store->putManyAcrossBackends($values, $effectiveTtl);
-        }
-
-        return $this->store->putMany($values, $effectiveTtl);
-    }
-
     public function increment(string $key, int $value = 1): bool|int
     {
         return $this->store->increment($key, $value);

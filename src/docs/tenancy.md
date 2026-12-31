@@ -1240,9 +1240,12 @@ The callback runs after Tenancy's built-in host, guard, session, and membership
 checks; returning `false` denies issuance. Applications that need custom service
 behavior may still subclass `TenantImpersonation` and override `authorize()`.
 
-A handoff or impersonation token is consumed on first presentation, including
-a rejected attempt. Consume the token outside an application database transaction
-so a later rollback cannot make a login link usable again.
+Use the complete URL returned by `issue()`. Keep the `token` query parameter
+out of logs. The endpoint rejects a missing, blank or non-string token with
+404 before attempting a claim. Once the controller reaches `consume()`, a
+successful claim spends the token even if a later check rejects the login.
+Consume it outside an application database transaction so a rollback cannot
+make a login link usable again.
 
 Consumed records are retained for the number of days configured by
 `tenancy.impersonation.retention_days`. An activity log may use the current
@@ -1556,9 +1559,10 @@ Select that store explicitly at the call site:
 Cache::store('tenant')->put('dashboard', $data, 300);
 ```
 
-Keys and locks are prefixed with the current tenant UUID. The store fails when
-no tenant is current, and `flush()` removes only the current tenant's
-namespace. The default application cache remains global.
+The tenant store requires a current tenant and prefixes keys and locks with
+its UUID. `flush()` removes that tenant's values and leaves locks held.
+`flushLocks()` removes only that tenant's locks. Tenant purge clears both,
+including locks without an expiry. The default application cache remains global.
 
 When working directly with Redis, add the tenant prefix explicitly:
 
@@ -1571,6 +1575,8 @@ Redis::zadd($key, $score, $deploymentId);
 The resulting key is `{prefix}:{tenant-uuid}:deploys:queue`, using
 `tenancy.redis.prefix`. Add every Redis connection containing tenant keys to
 `tenancy.redis.purge_connections` so the purge command can remove them.
+Purge also removes slots created by `Redis::funnel(tenant_scoped_key('exports'))`,
+including slots without an expiry.
 
 Named rate limiters automatically include the current tenant. This is combined
 with any scopes registered by your application or other packages. Continue to
@@ -2482,8 +2488,8 @@ $request->authenticate($oauth->accountAuthenticator($account));
 Here, `$oauth` is your OAuth connector. The relation fills `tenant_id`.
 Saloon encrypts the saved credentials and invalidates their cache after committed
 changes. Enable `saloon.oauth_accounts.cache.enabled` and select a shared cache
-and lock store, such as Redis, through `saloon.oauth_accounts`. Do not select a `tenant`,
-`stack`, or `failover` store for these accounts: Saloon already includes tenant
+and lock store, such as Redis, through `saloon.oauth_accounts`. Avoid `tenant`
+and `stack` stores for these accounts. Saloon already includes tenant
 ownership in its keys and requires shared invalidation and locking. Warm
 authentication does not query the account table.
 
@@ -3262,7 +3268,7 @@ Without tenant context, Permission throws `PermissionPartitionNotResolved`
 instead of returning global roles.
 
 Do not configure `permission.cache.store` with the `tenant` cache driver
-(including inside a `stack` or `failover` store). Permission already separates
+(including inside a `stack` store). Permission already separates
 every cache entry by tenant partition, and tenant purge and import automatically
 invalidate the affected tenant's permission caches.
 
@@ -3328,7 +3334,7 @@ boolean `'partitioned'` option (`true` or `false`) on every configured store
 using that driver so Tenancy knows whether the store requires tenant context.
 
 Do not configure a database store's shared `cache.store` with the `tenant` cache
-driver (including inside a `stack` or `failover` store). Pennant already
+driver (including inside a `stack` store). Pennant already
 partitions shared cache entries per tenant, and tenant purge and import
 automatically invalidate the affected tenant's in-memory and shared caches.
 

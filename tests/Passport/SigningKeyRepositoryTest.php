@@ -80,7 +80,7 @@ class SigningKeyRepositoryTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('passport-keys-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport-keys'));
         } finally {
             parent::tearDown();
         }

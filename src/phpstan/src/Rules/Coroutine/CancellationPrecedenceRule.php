@@ -88,7 +88,7 @@ class CancellationPrecedenceRule implements Rule
                 $kept = $this->exprPrinter->printExpr($assignment->var);
 
                 $errors[] = RuleErrorBuilder::message(sprintf(
-                    '%1$s ??= $%2$s keeps the first failure even when a later one carries this coroutine\'s cancellation. Use %1$s = Coroutine::preferCancellation(%1$s, $%2$s).',
+                    '%1$s ??= $%2$s keeps the first failure even when a later one carries this coroutine\'s cancellation. Use %1$s = FailureReporter::preferCancellation(%1$s, $%2$s).',
                     $kept,
                     $variable,
                 ))

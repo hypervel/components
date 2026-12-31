@@ -6,11 +6,16 @@ namespace Hypervel\Sentry;
 
 use Hypervel\Contracts\Config\Repository;
 use InvalidArgumentException;
+use Psr\Log\AbstractLogger;
 use SensitiveParameter;
+use Sentry\DataCollection\DataCollectionOptions;
 use Sentry\Dsn;
 use Sentry\Options;
+use Stringable;
 
+use function array_key_exists;
 use function in_array;
+use function is_array;
 use function is_string;
 use function strtolower;
 
@@ -19,12 +24,27 @@ use function strtolower;
  */
 class SentryConfig
 {
+    public const array DATA_COLLECTION_DEFAULTS = [
+        'user_info' => false,
+        'cookies' => ['mode' => 'off'],
+        'http_headers' => [
+            'request' => ['mode' => 'off'],
+            'response' => ['mode' => 'off'],
+        ],
+        'http_bodies' => [],
+        'url_query_params' => ['mode' => 'off'],
+        'gen_ai' => ['inputs' => false, 'outputs' => false],
+        'database_query_data' => false,
+        'queues' => false,
+        'stack_frame_variables' => false,
+        'frame_context_lines' => 5,
+    ];
+
     private const array BREADCRUMB_DEFAULTS = [
         'logs' => true,
         'cache' => true,
         'storage' => true,
         'sql_queries' => true,
-        'sql_bindings' => false,
         'sql_transactions' => true,
         'queue_info' => true,
         'command_info' => true,
@@ -41,7 +61,6 @@ class SentryConfig
         'queue_job_transactions' => true,
         'queue_jobs' => true,
         'sql_queries' => true,
-        'sql_bindings' => false,
         'sql_origin' => true,
         'sql_origin_threshold_ms' => 100,
         'views' => true,
@@ -178,6 +197,59 @@ class SentryConfig
             + self::TRACING_DEFAULTS;
 
         return $config;
+    }
+
+    /** @param array<string, mixed> $config */
+    public function dataCollection(array $config): DataCollectionOptions
+    {
+        foreach (['send_default_pii' => 'user_info', 'context_lines' => 'frame_context_lines'] as $key => $replacement) {
+            if (array_key_exists($key, $config)) {
+                throw new InvalidArgumentException("Replace [{$this->root}.{$key}] with explicit [{$this->root}.data_collection.{$replacement}] settings.");
+            }
+        }
+        foreach (['breadcrumbs', 'tracing'] as $group) {
+            if (array_key_exists('sql_bindings', $config[$group])) {
+                throw new InvalidArgumentException("Replace [{$this->root}.{$group}.sql_bindings] with [{$this->root}.data_collection.database_query_data].");
+            }
+        }
+
+        $options = $this->config->array($this->root . '.data_collection') + self::DATA_COLLECTION_DEFAULTS;
+        foreach (['http_headers', 'gen_ai'] as $group) {
+            if (! is_array($options[$group])) {
+                throw new InvalidArgumentException("[{$this->root}.data_collection.{$group}] must be an array.");
+            }
+            $options[$group] += self::DATA_COLLECTION_DEFAULTS[$group];
+        }
+        foreach (['cookies', 'url_query_params', 'stack_frame_variables'] as $key) {
+            $options[$key] = $this->collectionFilter($options[$key], $key);
+        }
+        foreach (['request', 'response'] as $direction) {
+            $options['http_headers'][$direction] = $this->collectionFilter($options['http_headers'][$direction], 'http_headers.' . $direction);
+        }
+
+        // The SDK logs invalid options and falls back to broader collection.
+        return new DataCollectionOptions($options, new class($this->root) extends AbstractLogger {
+            public function __construct(private readonly string $root)
+            {
+            }
+
+            public function log(mixed $level, string|Stringable $message, array $context = []): never
+            {
+                throw new InvalidArgumentException("Invalid [{$this->root}.data_collection]. {$message}");
+            }
+        });
+    }
+
+    private function collectionFilter(mixed $filter, string $name): mixed
+    {
+        if ($filter === []) {
+            return ['mode' => 'off'];
+        }
+        if (is_array($filter) && ! isset($filter['mode'])) {
+            throw new InvalidArgumentException("Set [{$this->root}.data_collection.{$name}.mode] to off, allowList or denyList.");
+        }
+
+        return $filter;
     }
 
     /**

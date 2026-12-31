@@ -224,7 +224,7 @@ class SaloonManager
                     // Response middleware rejects a response by throwing or by replacing it with one that
                     // fails, and a rejected response must not be served to later calls.
                     if ($cacheableResponse !== null && ! $response->failed()) {
-                        $cacheRepository->put($cacheKey, $cacheableResponse, $pendingRequest->cacheFor());
+                        $cacheRepository->tryPut($cacheKey, $cacheableResponse, $pendingRequest->cacheFor());
                     }
 
                     return $response;

@@ -42,28 +42,21 @@ final class ActiveDrivers
 
         $driver = Configured::string("cache.stores.{$store}.driver");
 
-        if (! in_array($driver, ['stack', 'failover'], true)) {
+        if ($driver !== 'stack') {
             return [$store];
         }
 
         $active = [];
 
         foreach (config()->array("cache.stores.{$store}.stores") as $name => $configuration) {
-            $nested = $driver === 'stack' ? self::stackStoreName($name, $configuration) : $configuration;
+            $nested = is_array($configuration) ? (string) $name : $configuration;
+            $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
+            $nested ??= config()->string('cache.default');
+
             array_push($active, ...self::cacheStores($nested, [...$seen, $store]));
         }
 
         return array_values(array_unique($active));
-    }
-
-    /** @param null|array<string, mixed>|string|UnitEnum $layer */
-    public static function stackStoreName(int|string $key, array|UnitEnum|string|null $layer): string
-    {
-        if (is_array($layer)) {
-            return (string) $key;
-        }
-
-        return $layer instanceof UnitEnum ? (string) enum_value($layer) : ($layer ?? config()->string('cache.default'));
     }
 
     /**

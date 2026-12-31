@@ -1158,7 +1158,7 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
     }
 
     /**
-     * Generate and validate embeddings using the optional Hypervel AI SDK.
+     * Generate embeddings using the optional Hypervel AI SDK.
      *
      * @param array<int, string> $inputs
      * @param array<string, mixed> $settings
@@ -1170,18 +1170,10 @@ class TypesenseEngine extends Engine implements ConfiguresFilterAttributes, Dele
             throw new ScoutException('Semantic search requires the Hypervel AI SDK. Please install the [hypervel/ai] package.');
         }
 
-        $response = Embeddings::for(array_values($inputs))
+        return Embeddings::for(array_values($inputs))
             ->dimensions($settings['dimensions'])
             ->cache()
-            ->generate($settings['provider'] ?? null, $settings['model'] ?? null);
-
-        $embeddings = $response->embeddings;
-
-        if (count($embeddings) !== count($inputs)) {
-            throw new ScoutException('Hypervel AI returned an unexpected number of embeddings.');
-        }
-
-        return $embeddings;
+            ->generate($settings['provider'] ?? null, $settings['model'] ?? null)->embeddings;
     }
 
     /**

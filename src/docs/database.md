@@ -4,7 +4,7 @@
     - [Configuration](#configuration)
         - [PDO Error Mode](#pdo-error-mode)
         - [MySQL and MariaDB SQL Modes](#mysql-and-mariadb-sql-modes)
-        - [Masking Bindings in Exception Messages](#masking-bindings-in-exception-messages)
+        - [Inspecting SQL Bindings](#inspecting-sql-bindings)
         - [Lock Timeouts](#lock-timeouts)
         - [PostgreSQL Keepalives](#postgresql-keepalives)
         - [PostgreSQL Server Options](#postgresql-server-options)
@@ -115,18 +115,10 @@ By default, foreign key constraints are enabled for SQLite connections. If you w
 DB_FOREIGN_KEYS=false
 ```
 
-<a name="masking-bindings-in-exception-messages"></a>
-#### Masking Bindings in Exception Messages
+<a name="inspecting-sql-bindings"></a>
+#### Inspecting SQL Bindings
 
-By default, database exceptions include bound values in the SQL shown in their messages. To leave placeholders in that SQL instead, set the `DB_MASK_BINDINGS` environment variable:
-
-```ini
-DB_MASK_BINDINGS=true
-```
-
-For custom connections, set `mask_bindings_in_exception_messages` to `true` in the connection's configuration. Omitting this option or setting it to `null` disables masking.
-
-This option does not change the database's original error message, query logs, or query events. The exception's binding accessors remain available, and `getRawSql()` still returns SQL with the bindings included.
+Database exception messages keep the SQL placeholders. To inspect values explicitly, use `getBindings()` or `getRawSql()` on the exception. Those values, driver messages, raw SQL, query logs and query events can contain [sensitive data](/docs/{{version}}/sensitive-data#diagnostics).
 
 <a name="lock-timeouts"></a>
 #### Lock Timeouts
@@ -866,7 +858,7 @@ Floating-point arithmetic remains approximate: `0.1 + 0.2` is sent as `0.3000000
 <a name="binding-binary-values"></a>
 #### Binding Binary Values
 
-When passing an already-encoded binary string directly to the query builder, wrap it in a `BinaryParameter`. This tells the database driver to bind the value as binary instead of text:
+Wrap binary data in `BinaryParameter` when using the query builder. PostgreSQL rejects text bindings containing a NUL byte with `QueryException`.
 
 ```php
 use Hypervel\Database\BinaryParameter;

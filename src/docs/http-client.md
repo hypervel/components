@@ -571,25 +571,7 @@ return Http::post(/* ... */)->throw(function (Response $response, RequestExcepti
 })->json();
 ```
 
-By default, `RequestException` messages are truncated to 120 characters when logged or reported. To customize or disable this behavior, you may utilize the `truncateAt` and `dontTruncate` methods when configuring your application's registered behavior in your `bootstrap/app.php` file:
-
-```php
-use Hypervel\Http\Client\RequestException;
-
-->registered(function (): void {
-    // Truncate request exception messages to 240 characters...
-    RequestException::truncateAt(240);
-
-    // Disable request exception message truncation...
-    RequestException::dontTruncate();
-})
-```
-
-Alternatively, you may customize the exception truncation behavior per request using the `truncateExceptionsAt` method:
-
-```php
-return Http::truncateExceptionsAt(240)->post(/* ... */);
-```
+A `RequestException` reports the status and, when transfer details are available, the method, host and port. The URL path, query, headers and body can contain credentials. Read `$e->response` when you need those details. Keep them out of [log messages](/docs/{{version}}/sensitive-data#diagnostics).
 
 <a name="guzzle-middleware"></a>
 ### Guzzle Middleware

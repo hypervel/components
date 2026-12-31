@@ -4,17 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\OpenTelemetry\Support;
 
+use Hypervel\Support\Redactor;
 use OpenTelemetry\SemConv\Attributes\HttpAttributes;
 use Psr\Http\Message\UriInterface;
 
-use function array_merge;
-use function explode;
 use function filter_var;
-use function implode;
-use function preg_split;
-use function rawurldecode;
-use function str_contains;
-use function str_replace;
 use function str_starts_with;
 use function strtolower;
 use function substr;
@@ -28,12 +22,6 @@ class HttpTelemetryAttributes
     public const string RESPONSE_BODY_SIZE = 'http.response.body.size';
 
     /** @var array<string, true> */
-    protected array $sensitiveQueryParameters;
-
-    /** @var array<string, true> */
-    protected array $sensitiveHeaders;
-
-    /** @var array<string, true> */
     protected array $requestHeaders;
 
     /** @var array<string, true> */
@@ -42,40 +30,15 @@ class HttpTelemetryAttributes
     /**
      * Create shared HTTP attribute normalization.
      *
-     * @param list<string> $sensitiveQueryParameters
-     * @param list<string> $sensitiveHeaders
      * @param list<string> $requestHeaders
      * @param list<string> $responseHeaders
      */
     public function __construct(
         protected bool $recordQuery,
-        array $sensitiveQueryParameters,
-        array $sensitiveHeaders,
+        private readonly Redactor $redactor,
         array $requestHeaders,
         array $responseHeaders,
     ) {
-        $this->sensitiveQueryParameters = $this->set(array_merge([
-            'access_token',
-            'api_key',
-            'apikey',
-            'awsaccesskeyid',
-            'password',
-            'passwd',
-            'secret',
-            'sig',
-            'signature',
-            'token',
-            'x-amz-credential',
-            'x-amz-signature',
-            'x-goog-signature',
-        ], $sensitiveQueryParameters));
-        $this->sensitiveHeaders = $this->set(array_merge([
-            'authorization',
-            'proxy-authorization',
-            'php-auth-pw',
-            'cookie',
-            'set-cookie',
-        ], $sensitiveHeaders));
         $this->requestHeaders = $this->set($requestHeaders);
         $this->responseHeaders = $this->set($responseHeaders);
     }
@@ -111,26 +74,7 @@ class HttpTelemetryAttributes
             return null;
         }
 
-        $parts = preg_split('/([&;])/', $query, -1, PREG_SPLIT_DELIM_CAPTURE);
-
-        if ($parts === false) {
-            return null;
-        }
-
-        foreach ($parts as $index => $part) {
-            if ($part === '&' || $part === ';' || $part === '') {
-                continue;
-            }
-
-            [$name] = explode('=', $part, 2);
-            $decodedName = strtolower(rawurldecode(str_replace('+', ' ', $name)));
-
-            if (isset($this->sensitiveQueryParameters[$decodedName])) {
-                $parts[$index] = $name . '=REDACTED';
-            }
-        }
-
-        return implode('', $parts);
+        return $this->redactor->query($query);
     }
 
     /**
@@ -168,15 +112,7 @@ class HttpTelemetryAttributes
      */
     public function fullUrl(UriInterface $uri): string
     {
-        $userInfo = $uri->getUserInfo();
-
-        if ($userInfo !== '') {
-            $uri = str_contains($userInfo, ':')
-                ? $uri->withUserInfo('REDACTED', 'REDACTED')
-                : $uri->withUserInfo('REDACTED');
-        }
-
-        return (string) $uri->withQuery($this->query($uri->getQuery()) ?? '');
+        return $this->redactor->url((string) $uri, $this->recordQuery);
     }
 
     /**
@@ -213,9 +149,7 @@ class HttpTelemetryAttributes
                 continue;
             }
 
-            $attributes["{$prefix}.{$normalizedName}"] = isset($this->sensitiveHeaders[$normalizedName])
-                ? ['REDACTED']
-                : $values;
+            $attributes["{$prefix}.{$normalizedName}"] = $this->redactor->headerValues($normalizedName, $values, $this->recordQuery);
         }
 
         return $attributes;

@@ -37,24 +37,26 @@ class TestConfigurationTest extends PHPStanTestCase
         }
     }
 
-    public function testReportsDiscardedResultsRemovedCallsAndExtraArguments(): void
+    public function testReportsDiscardedResultsRemovedCallsAndArgumentErrors(): void
     {
         $errors = $this->analyseFixture('test-configuration.php', withExtension: false);
 
-        $this->assertCount(3, $errors);
+        $this->assertCount(5, $errors);
         $this->assertSame('method.resultDiscarded', $errors[0]->getIdentifier());
-        $this->assertSame(16, $errors[0]->getLine());
+        $this->assertSame(17, $errors[0]->getLine());
         $this->assertSame('hypervel.removedMethod', $errors[1]->getIdentifier());
         $this->assertStringContainsString('Hypervel\Testbench\artisan()', $errors[1]->getMessage());
         $this->assertSame('hypervel.extraArguments', $errors[2]->getIdentifier());
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
+        $this->assertSame('arguments.count', $errors[3]->getIdentifier());
+        $this->assertSame('argument.missing', $errors[4]->getIdentifier());
     }
 
     public function testTestAnalysisReportsRemovedCallsAndFiltersUnrelatedSourceRules(): void
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 76, 77, 78, 79, 80, 81], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -66,14 +68,17 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('hashFieldExpiration: true', $errors[12]->getMessage());
         $this->assertStringContainsString('RedisConnections::usage()', $errors[13]->getMessage());
         $this->assertStringContainsString('Pass lockSeconds', $errors[14]->getMessage());
-        $this->assertSame('hypervel.extraArguments', $errors[15]->getIdentifier());
-        unset($errors[15]);
-        $this->assertStringContainsString('build()', $errors[16]->getMessage());
-        $this->assertStringContainsString('build()', $errors[18]->getMessage());
-        $this->assertStringContainsString('cache.default', $errors[20]->getMessage());
+        $this->assertStringContainsString('supportsFlushingLocks()', $errors[16]->getMessage());
+
+        $this->assertStringContainsString('staleWhileRevalidate()', $errors[18]->getMessage());
+        $this->assertStringContainsString('staleWhileRevalidateNullable()', $errors[19]->getMessage());
+        $this->assertStringContainsString('build()', $errors[21]->getMessage());
+        $this->assertStringContainsString('build()', $errors[23]->getMessage());
+        $this->assertStringContainsString('cache.default', $errors[25]->getMessage());
+        $this->assertStringContainsString('store()', $errors[27]->getMessage());
 
         foreach ($errors as $error) {
-            $this->assertSame('hypervel.removedMethod', $error->getIdentifier());
+            $this->assertSame($error->getLine() === 67 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());
         }
     }
 }

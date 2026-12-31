@@ -21,7 +21,7 @@ class RequestDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest'], 'cookies' => ['mode' => 'denyList'], 'http_headers' => ['request' => ['mode' => 'denyList']]],
         ]);
 
         $sessionCookie = config()->string('session.cookie');
@@ -52,22 +52,23 @@ class RequestDataCollectionTest extends TestCase
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
         $data = $this->getTransactionDataForRequest('POST', [
             'username' => 'jane',
             'password' => 'secret',
+            'code' => '1234',
         ]);
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
+        $this->assertSame('{"username":"jane","password":"[Filtered]","code":"REDACTED"}', $data['http.request.body.data']);
     }
 
     public function testRawRequestBodyIsReplaced(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
         $data = $this->getTransactionDataForRequest('POST', [], [], [
@@ -83,7 +84,10 @@ class RequestDataCollectionTest extends TestCase
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
             'sentry.max_request_body_size' => 'small',
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => [
+                'http_bodies' => ['incomingRequest'],
+                'http_headers' => ['request' => ['mode' => 'allowList', 'terms' => ['content-type']]],
+            ],
         ]);
 
         $content = json_encode(['data' => str_repeat('a', 1000)]);
@@ -120,11 +124,10 @@ class RequestDataCollectionTest extends TestCase
         $this->assertSame([], $this->getRequestDataKeys($data));
     }
 
-    public function testRequestDataIsNotCollectedWithoutDataCollection(): void
+    public function testRequestDataIsNotCollectedByDefault(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.traces_sample_rate' => 1.0,
-            'sentry.send_default_pii' => true,
         ]);
 
         $data = $this->getTransactionDataForRequest('POST', [], [

@@ -515,7 +515,7 @@ $response = Http::asForm()->post($tokenUrl, [
 ]);
 ```
 
-Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the default store. An empty name is invalid. Local stores, stack stores and failover stores cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
+Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the default store. An empty name is invalid. Local stores and stacks cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
 
 A database replay store cannot share an active application transaction, since rolling back that transaction would restore a used assertion. Use a separate cache connection when wrapping requests in transactions. Redis is recommended for high-volume assertion authentication, avoiding a database write per assertion.
 

@@ -129,7 +129,7 @@ class QueueSqsConnectorTest extends TestCase
     public function testCredentialCacheHitsDoNotInvokeTheUnderlyingProvider(): void
     {
         $repository = new Repository(new ArrayStore);
-        $repository->forever('credentials', new Credentials('cached-key', 'cached-secret', 'cached-token', time() + 3600));
+        $repository->put('credentials', new Credentials('cached-key', 'cached-secret', 'cached-token', time() + 3600), ttl: null);
 
         $provider = fn () => (new AwsCredentialCache(fn () => $repository))->resolve(
             'credentials',
@@ -142,7 +142,7 @@ class QueueSqsConnectorTest extends TestCase
     public function testCredentialResolutionRefreshesCredentialsBeforeTheyExpire(): void
     {
         $repository = new Repository(new ArrayStore);
-        $repository->forever('credentials', new Credentials('expiring-key', 'expiring-secret', expires: time() + 30));
+        $repository->put('credentials', new Credentials('expiring-key', 'expiring-secret', expires: time() + 30), ttl: null);
         $calls = 0;
 
         $credentials = (new AwsCredentialCache(fn () => $repository))->resolve(
@@ -181,7 +181,7 @@ class QueueSqsConnectorTest extends TestCase
     public function testCredentialResolutionDoesNotCacheCredentialsWithoutAnExpiration(): void
     {
         $repository = new Repository(new ArrayStore);
-        $repository->forever('credentials', new Credentials('stale-key', 'stale-secret'));
+        $repository->put('credentials', new Credentials('stale-key', 'stale-secret'), ttl: null);
         $cache = new AwsCredentialCache(fn () => $repository);
         $calls = 0;
         $provider = function () use (&$calls): PromiseInterface {
@@ -216,7 +216,7 @@ class QueueSqsConnectorTest extends TestCase
     public function testCredentialsAreServedFromTheFallbackStoreWhenThePrimaryStoreIsUnavailable(): void
     {
         $fallback = new Repository(new ArrayStore);
-        $fallback->forever('credentials', new Credentials('fallback-key', 'fallback-secret', 'fallback-token', time() + 3600));
+        $fallback->put('credentials', new Credentials('fallback-key', 'fallback-secret', 'fallback-token', time() + 3600), ttl: null);
 
         // With the primary store down, the fallback keeps credential fetches
         // deduplicated rather than degrading straight to one fetch per process.
@@ -252,10 +252,10 @@ class QueueSqsConnectorTest extends TestCase
     public function testThePrimaryStoreIsPreferredOverTheFallbackStore(): void
     {
         $primary = new Repository(new ArrayStore);
-        $primary->forever('credentials', new Credentials('primary-key', 'primary-secret', expires: time() + 3600));
+        $primary->put('credentials', new Credentials('primary-key', 'primary-secret', expires: time() + 3600), ttl: null);
 
         $fallback = new Repository(new ArrayStore);
-        $fallback->forever('credentials', new Credentials('fallback-key', 'fallback-secret', expires: time() + 3600));
+        $fallback->put('credentials', new Credentials('fallback-key', 'fallback-secret', expires: time() + 3600), ttl: null);
 
         $cache = new AwsCredentialCache(fn () => $primary, fn () => $fallback);
 

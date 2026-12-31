@@ -15,10 +15,12 @@ use JsonSerializable;
 use Stringable;
 
 use function array_first;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
+use function array_values;
 use function count;
 use function func_get_args;
 use function in_array;
@@ -53,7 +55,8 @@ class MessageBag implements Countable, Jsonable, JsonSerializable, MessageBagCon
         foreach ($messages as $key => $value) {
             $value = $value instanceof Arrayable ? $value->toArray() : (array) $value;
 
-            $this->messages[$key] = array_unique($value);
+            $unique = array_unique($value);
+            $this->messages[$key] = array_is_list($value) ? array_values($unique) : $unique;
         }
     }
 

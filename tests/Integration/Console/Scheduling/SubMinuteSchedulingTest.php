@@ -54,7 +54,7 @@ class SubMinuteSchedulingTest extends TestCase
                 return $this->store;
             }
 
-            public function memo(UnitEnum|string|null $driver = null): Repository
+            public function memo(UnitEnum|string|null $store = null): Repository
             {
                 return $this->store;
             }

@@ -41,10 +41,19 @@ class TwoFactorLoginRequest extends FormRequest
      */
     public function rules(): array
     {
+        if (! $this->isMethod('POST')) {
+            return [];
+        }
+
         return [
-            'code' => ['nullable', 'string'],
-            'recovery_code' => ['nullable', 'string'],
+            'one_time_password' => ['required_without:recovery_code', 'nullable', 'string'],
+            'recovery_code' => ['required_without:one_time_password', 'nullable', 'string'],
         ];
+    }
+
+    protected function getRedirectUrl(): ?string
+    {
+        return Fortify::twoFactorChallengeUrl();
     }
 
     /**
@@ -52,7 +61,7 @@ class TwoFactorLoginRequest extends FormRequest
      */
     public function hasValidCode(): bool
     {
-        $code = $this->input('code');
+        $code = $this->input('one_time_password');
 
         if (! is_string($code) || $code === '') {
             return false;

@@ -238,6 +238,14 @@ class ConfigurationNormalizer
     {
         $path = "opentelemetry.instrumentation.{$class}";
 
+        if ($class === HttpClientInstrumentation::class || $class === HttpServerInstrumentation::class) {
+            foreach (['sensitive_headers', 'sensitive_query_parameters'] as $key) {
+                if (array_key_exists($key, $options)) {
+                    throw new InvalidArgumentException("Replace [{$path}.{$key}] with field and header names in app.sensitive_fields.");
+                }
+            }
+        }
+
         foreach (['traces', 'logs', 'propagation', 'manual', 'user_context', 'url_query', 'query_text', 'key', 'message', 'stack_trace', 'server_metric_address'] as $key) {
             if (array_key_exists($key, $options)) {
                 $options[$key] = $this->boolean($options, $key, $path);
@@ -248,7 +256,7 @@ class ConfigurationNormalizer
             $options['metrics'] = $this->instrumentationMetrics($options['metrics'], "{$path}.metrics");
         }
 
-        foreach (['known_methods', 'except_paths', 'except_methods', 'sensitive_query_parameters', 'sensitive_headers', 'request_headers', 'response_headers', 'commands', 'except', 'events'] as $key) {
+        foreach (['known_methods', 'except_paths', 'except_methods', 'request_headers', 'response_headers', 'commands', 'except', 'events'] as $key) {
             if (array_key_exists($key, $options)) {
                 $options[$key] = $this->stringList($options[$key], "{$path}.{$key}");
             }
@@ -393,8 +401,6 @@ class ConfigurationNormalizer
                 'except_methods' => [],
                 'user_context' => false,
                 'url_query' => false,
-                'sensitive_query_parameters' => [],
-                'sensitive_headers' => [],
                 'request_headers' => [],
                 'response_headers' => [],
                 'metrics' => [
@@ -407,8 +413,6 @@ class ConfigurationNormalizer
                 'known_methods' => self::DEFAULT_HTTP_METHODS,
                 'manual' => false,
                 'url_query' => false,
-                'sensitive_query_parameters' => [],
-                'sensitive_headers' => [],
                 'request_headers' => [],
                 'response_headers' => [],
                 'metrics' => ['http.client.request.duration' => true],

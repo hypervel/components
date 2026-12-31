@@ -19,6 +19,9 @@ use Hypervel\Validation\Rules\Password as PasswordRule;
 use Hypervel\Validation\ValidationException;
 use Hypervel\Workbench\Http\Controllers\Controller;
 
+use function is_string;
+use function trim;
+
 class NewPasswordController extends Controller
 {
     /**
@@ -26,8 +29,13 @@ class NewPasswordController extends Controller
      */
     public function create(Request $request): View
     {
+        $token = $request->query('token');
+        if (! is_string($token) || trim($token) === '') {
+            abort(404);
+        }
+
         // @phpstan-ignore argument.type (AuthServiceProvider adds the Workbench views only when Workbench authentication is enabled.)
-        return view('auth.reset-password', ['request' => $request]);
+        return view('auth.reset-password', ['request' => $request, 'token' => $token]);
     }
 
     /**
@@ -38,7 +46,7 @@ class NewPasswordController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'token' => ['required'],
+            'token' => ['required', 'string'],
             'email' => ['required', 'email'],
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
@@ -68,7 +76,7 @@ class NewPasswordController extends Controller
         // redirect them back to where they came from with their error message.
         return $status === Password::PASSWORD_RESET
                     ? redirect()->route('login')->with('status', __($status))
-                    : back()->withInput($request->only('email'))
+                    : back()->onlyInput('email')
                         ->withErrors(['email' => __($status)]);
     }
 }

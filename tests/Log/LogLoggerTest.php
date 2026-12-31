@@ -13,6 +13,8 @@ use Hypervel\Events\Dispatcher;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Log\Logger;
+use Hypervel\Support\Attributes\Sensitive;
+use Hypervel\Support\Uri;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -26,6 +28,7 @@ use Psr\Log\LoggerInterface;
 use ReflectionProperty;
 use RuntimeException;
 use stdClass;
+use Stringable;
 use WeakReference;
 
 use function array_keys;
@@ -198,7 +201,39 @@ class LogLoggerTest extends TestCase
         $this->assertFalse($arrayable->wasCalled);
     }
 
-    public function testSerializesWhenLogLevelIsHandled(): void
+    public function testExceptionMessageKeepsTheThrowableForHandlers(): void
+    {
+        $handler = new TestHandler;
+        $writer = new Logger(new Monolog('test', [$handler]));
+        $exception = new RuntimeException('Payment failed');
+
+        $writer->error($exception);
+
+        $record = $handler->getRecords()[0];
+        $this->assertSame('Payment failed', $record->message);
+        $this->assertSame($exception, $record->context['exception']);
+    }
+
+    public function testObjectMessagesKeepUriAndPropertyProtection(): void
+    {
+        $handler = new TestHandler;
+        $writer = new Logger(new Monolog('test', [$handler]));
+        $writer->info(Uri::of('/reset?token=secret'));
+        $writer->info(new class implements Stringable {
+            #[Sensitive]
+            public string $reference = 'secret';
+
+            public function __toString(): string
+            {
+                return $this->reference;
+            }
+        });
+
+        $this->assertSame('/reset?token=REDACTED', $handler->getRecords()[0]->message);
+        $this->assertStringContainsString("'reference' => 'REDACTED'", $handler->getRecords()[1]->message);
+    }
+
+    public function testRecordsPublicDataWithoutCallingAnUnknownSerializer(): void
     {
         $monolog = new Monolog('test');
         $handler = new TestHandler(Level::Debug);
@@ -222,8 +257,8 @@ class LogLoggerTest extends TestCase
 
         $writer->debug($arrayable);
 
-        $this->assertTrue($arrayable->wasCalled);
-        $this->assertTrue($handler->hasDebugRecords());
+        $this->assertFalse($arrayable->wasCalled);
+        $this->assertStringContainsString("'wasCalled' => false", $handler->getRecords()[0]->message);
     }
 
     public function testLevelCheckFollowsAHandlerLevelChange(): void

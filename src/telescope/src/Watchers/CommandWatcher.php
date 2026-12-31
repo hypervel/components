@@ -8,6 +8,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Events\AfterExecute as AfterExecuteCommand;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\Console\Input\InputInterface;
@@ -55,7 +56,7 @@ class CommandWatcher extends Watcher
     private function redactInput(Command $command, InputInterface $input): array
     {
         $arguments = array_map(
-            static fn (mixed $value): mixed => $value === null ? null : Telescope::REDACTED_VALUE,
+            static fn (mixed $value): mixed => $value === null ? null : Redactor::REDACTED,
             $input->getArguments(),
         );
 
@@ -68,7 +69,7 @@ class CommandWatcher extends Watcher
                 || $definition->getOption($name)->acceptValue();
 
             $options[$name] = $acceptsValue && $value !== null
-                ? Telescope::REDACTED_VALUE
+                ? Redactor::REDACTED
                 : $value;
         }
 

@@ -69,8 +69,8 @@ class LogoutFlowTest extends FeatureTestCase
         $authorization = $this->get('/oauth/authorize?' . http_build_query([
             'client_id' => $other->id, 'redirect_uri' => $other->redirect_uris[0],
             'response_type' => 'code', 'scope' => 'openid', 'prompt' => 'none',
-        ]))->assertRedirect();
-        parse_str(parse_url($authorization->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        ]));
+        parse_str(parse_url($authorization->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame('login_required', $parameters['error']);
     }
 
@@ -148,7 +148,7 @@ class LogoutFlowTest extends FeatureTestCase
             http_build_query(['client_id' => 'client', 'state' => ' exact state '])
         );
         $response->assertStatus(303);
-        $this->assertStringEndsWith('/oidc/logout?client_id=client&state=+exact+state+', $response->headers->get('Location'));
+        $this->assertStringEndsWith('/oidc/logout?client_id=client&state=+exact+state+', $response->redirectTarget());
         $this->assertSame([], $response->headers->getCookies());
     }
 
@@ -189,14 +189,14 @@ class LogoutFlowTest extends FeatureTestCase
             'client_id' => $clientId ?? $client->id, 'redirect_uri' => $client->redirect_uris[0],
             'response_type' => 'code', 'scope' => 'openid',
         ]))->assertOk()->json('authToken');
-        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])->assertRedirect();
+        $approval = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken]);
         $cookieName = $this->app->make(BrowserSession::class)->cookieName('web');
 
         if (($cookie = $approval->getCookie($cookieName, decrypt: false)) !== null) {
             $this->withUnencryptedCookie($cookieName, $cookie->getValue());
         }
 
-        parse_str(parse_url($approval->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        parse_str(parse_url($approval->redirectTarget(), PHP_URL_QUERY), $parameters);
 
         return $this->post('/oauth/token', [
             'grant_type' => 'authorization_code', 'client_id' => $clientId ?? $client->id,

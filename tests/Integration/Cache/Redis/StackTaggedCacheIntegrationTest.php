@@ -48,7 +48,7 @@ class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
 
         $stack = $this->stackCache();
 
-        $this->assertTrue($stack->tags(['stack-tag'])->put('stack-key', 'value', 30));
+        $this->assertTrue($stack->tags(['stack-tag'])->tryPut('stack-key', 'value', 30));
 
         $this->assertSame('value', $stack->get('stack-key'));
         $this->assertTrue($this->anyModeTagHasEntry('stack-tag', 'stack-key'));
@@ -147,7 +147,7 @@ class StackTaggedCacheIntegrationTest extends RedisCacheIntegrationTestCase
 
         $stack->tags(['stack-tag'])->put('stack-key', 'tagged', 30);
 
-        $this->assertTrue($stack->forget('stack-key'));
+        $stack->forget('stack-key');
 
         $stack->put('stack-key', 'plain', 30);
         $stack->tags(['stack-tag'])->flush();

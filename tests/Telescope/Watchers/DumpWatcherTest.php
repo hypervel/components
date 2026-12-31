@@ -46,7 +46,7 @@ class DumpWatcherTest extends FeatureTestCase
 
     public function testInactiveDumpWatcherDelegatesWithLabel(): void
     {
-        cache()->forget('telescope:dump-watcher');
+        $this->app->make(CacheFactory::class)->store()->forget('telescope:dump-watcher');
         $delegated = [];
         $this->installWatcher(
             $this->app->make(CacheFactory::class),
@@ -145,7 +145,7 @@ class DumpWatcherTest extends FeatureTestCase
         $_SERVER['VAR_DUMPER_FORMAT'] = 'cli';
 
         try {
-            (new DumpWatcher($this->app->make(CacheFactory::class)))->register($this->app);
+            $this->app->makeTransient(DumpWatcher::class)->register($this->app);
 
             VarDumper::dump('environment-owned', 'environment-label');
 
@@ -160,7 +160,7 @@ class DumpWatcherTest extends FeatureTestCase
     {
         DumpWatcher::flushState();
 
-        (new DumpWatcher($this->app->make(CacheFactory::class)))->register($this->app);
+        $this->app->makeTransient(DumpWatcher::class)->register($this->app);
 
         $this->assertNull($this->varDumperHandler());
         $this->assertFalse($this->watcherInstalled());
@@ -219,7 +219,7 @@ class DumpWatcherTest extends FeatureTestCase
         DumpWatcher::flushState();
         VarDumper::setHandler($previous);
 
-        $watcher = new DumpWatcher($cache, $options);
+        $watcher = $this->app->make(DumpWatcher::class, ['cache' => $cache, 'options' => $options]);
         $watcher->register($this->app);
 
         return $watcher;

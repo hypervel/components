@@ -944,7 +944,7 @@ class Worker
         try {
             $this->notifyJobOfSignal($job, SIGALRM);
         } catch (Throwable $exception) {
-            $this->reportTimeoutException($exception);
+            $this->reportUnlessCanceled($exception);
         }
     }
 
@@ -976,7 +976,7 @@ class Worker
             try {
                 Queue::establishJobContext($job, $restorers);
             } catch (Throwable $exception) {
-                $this->reportTimeoutException($exception);
+                $this->reportUnlessCanceled($exception);
             }
 
             try {
@@ -1001,13 +1001,13 @@ class Worker
                     );
                 }
             } catch (Throwable $exception) {
-                $this->reportTimeoutException($exception);
+                $this->reportUnlessCanceled($exception);
             }
 
             try {
                 $processingMarker?->clear();
             } catch (Throwable $exception) {
-                $this->reportTimeoutException($exception);
+                $this->reportUnlessCanceled($exception);
             }
 
             $this->raiseTimedOutJobEvent($job, $options);
@@ -1020,7 +1020,7 @@ class Worker
                 $cleanupFailure = Queue::restoreJobContext($restorers, $primaryFailure, $this->reportException(...));
 
                 if ($cleanupFailure !== null) {
-                    $this->reportTimeoutException($cleanupFailure);
+                    $this->reportUnlessCanceled($cleanupFailure);
                 }
             }
         }
@@ -1040,14 +1040,14 @@ class Worker
                 ));
             }
         } catch (Throwable $exception) {
-            $this->reportTimeoutException($exception);
+            $this->reportUnlessCanceled($exception);
         }
     }
 
     /**
-     * Report a timeout-handling error without abandoning other expired attempts.
+     * Propagate cancellation from the operation or its reporter.
      */
-    protected function reportTimeoutException(Throwable $exception): void
+    protected function reportUnlessCanceled(Throwable $exception): void
     {
         if (FrameworkCoroutine::causedByCancellation($exception)) {
             throw $exception;
@@ -1246,12 +1246,7 @@ class Worker
                 }
             }
         } catch (Throwable $e) {
-            if (FrameworkCoroutine::causedByCancellation($e)) {
-                throw $e;
-            }
-
-            $this->reportException($e);
-
+            $this->reportUnlessCanceled($e);
             $this->stopWorkerIfLostConnection($e);
 
             $this->sleep(1);
@@ -1519,6 +1514,14 @@ class Worker
                 try {
                     $this->handleJobException($connectionName, $job, $options, $e);
                 } catch (Throwable $exception) {
+                    if ($exception !== $e) {
+                        try {
+                            $this->reportJobException($e, $job);
+                        } catch (Throwable $reportingFailure) {
+                            $exception = FailureReporter::preferCancellation($exception, $reportingFailure);
+                        }
+                    }
+
                     if (FrameworkCoroutine::causedByCancellation($exception)) {
                         $canceled = true;
                         $cancellation = $exception;
@@ -1819,15 +1822,21 @@ class Worker
             return;
         }
 
-        if (! $this->cache->get('job-exceptions:' . $uuid)) {
-            $this->cache->put('job-exceptions:' . $uuid, 0, CarbonImmutable::now()->addDay());
+        $key = 'job-exceptions:' . $uuid;
+        $limitReached = false;
+
+        try {
+            $exceptions = $this->cache->add($key, 1, 86_400) ? 1 : $this->cache->increment($key);
+            $limitReached = is_int($exceptions) && $exceptions >= $maxExceptions;
+
+            if ($limitReached) {
+                $this->cache->forget($key);
+            }
+        } catch (Throwable $exception) {
+            $this->reportUnlessCanceled($exception);
         }
 
-        $exceptions = $this->cache->increment('job-exceptions:' . $uuid);
-
-        if (is_int($exceptions) && $maxExceptions <= $exceptions) {
-            $this->cache->forget('job-exceptions:' . $uuid);
-
+        if ($limitReached) {
             $this->failJob($job, $e);
         }
     }

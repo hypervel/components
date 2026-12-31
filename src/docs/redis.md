@@ -258,7 +258,7 @@ PhpRedis can cache the Redis Cluster slot map between pooled connections. You ma
 redis.clusters.cache_slots = 1
 ```
 
-Hypervel automatically hash-tags Redis queue storage keys and Redis funnel slot keys when a clustered connection is used and the configured queue or funnel name does not already contain a valid Redis Cluster hash tag. This keeps all keys used by Hypervel's multi-key Lua scripts on the same hash slot. You may still provide your own hash tag, such as `{orders}:high`, when you need to control key placement.
+Redis Cluster queue keys and all funnel slot keys use hash tags to keep each multi-key Lua script on one slot. Hypervel preserves explicit tags such as `{orders}:high` and generates a tag for untagged names. Reserve `_funnel:` for Redis funnel slots.
 
 Redis Cluster transactions require every key to use the same hash slot. You may place related keys together by giving them a shared hash tag, such as `{visits}:user` and `{visits}:total`. A transaction that uses different slots on the same master throws a `RedisClusterException` and commits nothing. If the keys are owned by different masters, PhpRedis may split the transaction into independent transactions, so a failure may leave commands committed on one master but not another. After either failure, Hypervel rebuilds the failed connection before its next use.
 

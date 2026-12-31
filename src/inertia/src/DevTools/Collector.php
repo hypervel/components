@@ -5,14 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Inertia\DevTools;
 
 use Hypervel\Inertia\DevTools\Data\PropType;
-use Hypervel\Support\Arr;
 
-use function array_keys;
 use function count;
 use function in_array;
-use function is_string;
-use function json_decode;
-use function json_encode;
 use function str_contains;
 
 class Collector
@@ -38,13 +33,6 @@ class Collector
     protected ?array $actionSource = null;
 
     protected ?string $componentPath = null;
-
-    /**
-     * The resolved page props, kept nested so values may be plucked per prop path.
-     *
-     * @var array<string, mixed>
-     */
-    protected array $resolvedProps = [];
 
     /**
      * Create a new collector instance.
@@ -172,17 +160,6 @@ class Collector
     }
 
     /**
-     * Store the resolved page props. Values are plucked per prop path when the entry
-     * is built, so no work is spent flattening props that get pruned.
-     *
-     * @param array<string, mixed> $props
-     */
-    public function setResolvedProps(array $props): void
-    {
-        $this->resolvedProps = $props;
-    }
-
-    /**
      * Scan the render source file to find the line number of each non-shared prop key.
      */
     protected function resolveRenderPropLines(): void
@@ -243,50 +220,6 @@ class Collector
     }
 
     /**
-     * Pluck the value backing each metadata node. Nested objects are stored once under
-     * their prop path rather than duplicated as the parent object and every exploded
-     * child path (e.g. `auth.user` alongside `auth.user.id`, `auth.user.name`).
-     *
-     * @param array<int, int|string> $paths
-     * @return array<array-key, mixed>
-     */
-    protected function extractPropValues(array $paths): array
-    {
-        if ($this->resolvedProps === []) {
-            return [];
-        }
-
-        $normalized = $this->normalizePropValues($this->resolvedProps);
-        $values = [];
-
-        foreach ($paths as $path) {
-            if (Arr::has($normalized, $path)) {
-                $values[$path] = Arr::get($normalized, $path);
-            }
-        }
-
-        return $values;
-    }
-
-    /**
-     * Cast the resolved props to plain arrays and scalars so recorded values match the
-     * JSON the client received.
-     *
-     * @param array<string, mixed> $props
-     * @return array<string, mixed>
-     */
-    protected function normalizePropValues(array $props): array
-    {
-        $encoded = json_encode($props);
-
-        if (! is_string($encoded)) {
-            return $props;
-        }
-
-        return json_decode($encoded, true);
-    }
-
-    /**
      * Assemble the final devtools metadata array.
      *
      * @return array<string, mixed>
@@ -321,12 +254,6 @@ class Collector
 
         if ($this->componentPath !== null) {
             $result['componentPath'] = $this->componentPath;
-        }
-
-        $propValues = $this->extractPropValues(array_keys($props));
-
-        if ($propValues !== []) {
-            $result['propValues'] = $propValues;
         }
 
         return $result;

@@ -68,6 +68,8 @@ class SerializableNotificationTool extends Tool
     {
         yield Response::notification('booking/step', ['step' => ReservationStep::Starting]);
 
+        yield Response::notification('booking/step', ['step' => 'booked', 'tables' => [2, 1]]);
+
         yield Response::notification('booking/empty', []);
 
         yield 'Your booking is confirmed!';
@@ -149,7 +151,11 @@ class AssertNotificationTest extends TestCase
         $response = RestaurantT::tool(SerializableNotificationTool::class);
 
         $response->assertSentNotification('booking/step', ['step' => ReservationStep::Starting])
-            ->assertSentNotification('booking/step', ['step' => 'starting']);
+            ->assertSentNotification('booking/step', ['step' => 'starting'])
+            ->assertSentNotification('booking/step', ['tables' => [2, 1], 'step' => 'booked']);
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertSentNotification('booking/step', ['step' => 'booked', 'tables' => [1, 2]]);
     }
 
     public function testMayAssertANotificationThatWasSentWithEmptyParams(): void

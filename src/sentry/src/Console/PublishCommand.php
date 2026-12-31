@@ -23,7 +23,6 @@ class PublishCommand extends Command
 sentry:publish
     { --dsn= : The DSN to configure }
     { --without-test : Do not send a test event }
-    { --with-send-default-pii : Include information such as request headers, IP address and the authenticated user to events collected by the SDK }
     { --without-performance-monitoring : Do not enable performance monitoring }
 COMMAND;
 
@@ -59,17 +58,6 @@ COMMAND;
         if ($dsn !== null) {
             $settings['SENTRY_HYPERVEL_DSN'] = $dsn;
             $testArguments['--dsn'] = $dsn;
-        }
-
-        $sendDefaultPii = $this->confirm(
-            "Do you want to include information such as request headers, IP address and the authenticated user to events collected by the SDK?\n You can read more about this on https://docs.sentry.io/platforms/php/guides/laravel/data-management/data-collected/",
-            $this->option('with-send-default-pii') === true
-        );
-
-        if ($sendDefaultPii) {
-            $settings['SENTRY_SEND_DEFAULT_PII'] = 'true';
-        } elseif ($file?->hasValue('SENTRY_SEND_DEFAULT_PII')) {
-            $settings['SENTRY_SEND_DEFAULT_PII'] = 'false';
         }
 
         $testCommandPrompt = 'Do you want to send a test event to Sentry?';

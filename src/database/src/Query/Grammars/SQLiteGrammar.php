@@ -21,8 +21,8 @@ use function implode;
 use function is_int;
 use function preg_match;
 use function reset;
-use function str_replace;
 use function strtolower;
+use function strtr;
 
 class SQLiteGrammar extends Grammar
 {
@@ -87,15 +87,17 @@ class SQLiteGrammar extends Grammar
     }
 
     /**
-     * Convert a LIKE pattern to a GLOB pattern using simple string replacement.
+     * Escape GLOB metacharacters without re-escaping the translated LIKE wildcards.
      */
     public function prepareWhereLikeBinding(string $value, bool $caseSensitive): string
     {
-        return $caseSensitive === false ? $value : str_replace(
-            ['*', '?', '%', '_'],
-            ['[*]', '[?]', '*', '?'],
-            $value
-        );
+        return $caseSensitive ? strtr($value, [
+            '[' => '[[]',
+            '*' => '[*]',
+            '?' => '[?]',
+            '%' => '*',
+            '_' => '?',
+        ]) : $value;
     }
 
     /**

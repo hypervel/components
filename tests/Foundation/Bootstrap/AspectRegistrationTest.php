@@ -14,6 +14,7 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Fixtures\AspectRegistrationTarget;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
 use RuntimeException;
 
 use function array_reverse;
@@ -28,6 +29,13 @@ class AspectRegistrationTest extends TestCase
     protected function getPackageProviders(ApplicationContract $app): array
     {
         return $this->providers;
+    }
+
+    public function testClearingApplicationCachePreservesGeneratedProxies(): void
+    {
+        $this->artisan('cache:clear', ['store' => 'array', '--tags' => 'foo'])->assertSuccessful();
+
+        $this->assertFileExists((new ReflectionClass(AspectRegistrationTarget::class))->getFileName());
     }
 
     #[DataProvider('applicationRestarts')]

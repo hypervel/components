@@ -670,7 +670,7 @@ Validation uses the rules of the selected type, so a string given to `string|Son
 
 Date interfaces use Hypervel's configured Date factory. If a property declares a concrete date class, Hypervel creates an instance of that exact class.
 
-Input is parsed using `data.date_format`, which defaults to `DATE_ATOM`. Set an ordered list to accept several formats; the first is also used for output:
+Input is parsed using `data.date_format`, which defaults to `DATE_ATOM`. For a list of formats, the first parse without errors or warnings wins. If none match, the cast throws `CannotCastDate`. Output always uses the first listed format.
 
 ```php
 'date_format' => [DATE_ATOM, 'Y-m-d'],

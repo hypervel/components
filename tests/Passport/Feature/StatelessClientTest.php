@@ -100,8 +100,8 @@ class StatelessClientTest extends PassportTestCase
 
         Route::get('/login', fn () => 'login')->name('login');
 
-        $response = $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId))->assertRedirect();
-        $this->get($response->headers->get('Location'))->assertRedirect('/login');
+        $response = $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId));
+        $this->get($response->redirectTarget())->assertRedirect('/login');
         $this->assertSame(0, Passport::client()->newQuery()->count());
 
         $this->actingAs(UserFactory::new()->create(), 'web');
@@ -508,8 +508,7 @@ class StatelessClientTest extends PassportTestCase
         $authToken = $this->get('/oauth/authorize?' . $this->authorizeQuery($clientId, $challenge))->assertOk()->json('authToken');
 
         $location = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])
-            ->assertRedirect()
-            ->headers->get('Location');
+            ->redirectTarget();
 
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 

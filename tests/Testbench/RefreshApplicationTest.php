@@ -59,8 +59,10 @@ class RefreshApplicationTest extends TestCase
 
         if ($reload) {
             $this->withToken('previous')->withServerVariables(['REMOTE_ADDR' => '192.0.2.1']);
+            $this->withCookie('session', 'previous')->withUnencryptedCookie('theme', 'dark');
             $this->reloadApplication();
-            $this->assertArrayNotHasKey('Authorization', $this->defaultHeaders);
+            $this->assertSame([], $this->defaultHeaders);
+            $this->assertSame([], $this->prepareCookiesForRequest());
             $this->assertArrayNotHasKey('REMOTE_ADDR', $this->serverVariables);
         } else {
             $this->refreshApplication();

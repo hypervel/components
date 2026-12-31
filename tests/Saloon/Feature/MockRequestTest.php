@@ -21,6 +21,7 @@ use Hypervel\Saloon\Http\Faking\MockResponse;
 use Hypervel\Saloon\Http\PendingRequest;
 use Hypervel\Saloon\Http\Response;
 use Hypervel\Support\Facades\Http;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\DifferentServiceConnector;
 use Hypervel\Tests\Saloon\Fixtures\Connectors\QueryParameterConnector;
@@ -98,6 +99,7 @@ class MockRequestTest extends TestCase
         parent::tearDown();
     }
 
+    #[WithConfig('app.sensitive_fields', ['pin'])]
     public function testARequestCanBeMockedWithASequence(): void
     {
         Saloon::fake([
@@ -140,9 +142,9 @@ class MockRequestTest extends TestCase
         $this->assertInstanceOf(MockResponse::class, $responseC->fakeResponse());
 
         $this->expectException(NoMockResponseFoundException::class);
-        $this->expectExceptionMessageIs('Saloon was unable to guess a mock response for your request [https://tests.saloon.dev/api/user], consider using a wildcard url mock or a connector mock.');
+        $this->expectExceptionMessageIs('Saloon was unable to guess a mock response for your request [https://tests.saloon.dev/api/user?token=REDACTED&pin=REDACTED&page=1], consider using a wildcard url mock or a connector mock.');
 
-        $connector->send(new UserRequest);
+        $connector->send((new UserRequest)->withQueryParameters(['token' => 'secret', 'pin' => '1234', 'page' => 1]));
     }
 
     public function testARequestCanBeMockedWithAConnectorDefined(): void

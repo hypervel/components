@@ -98,7 +98,7 @@ class SupportFacadesEventTest extends TestCase
         $arrayRepository = Cache::store('array');
         Event::fake();
 
-        $arrayRepository->clear();
+        $arrayRepository->flush();
 
         Event::assertDispatched(CacheFlushing::class);
         Event::assertDispatched(CacheFlushed::class);

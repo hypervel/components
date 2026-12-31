@@ -53,7 +53,7 @@ interface Store
     public function touch(string $key, int $seconds): bool;
 
     /**
-     * Remove an item from the cache.
+     * Remove the key. An absent key succeeds. Return false only on failure.
      */
     public function forget(string $key): bool;
 

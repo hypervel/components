@@ -7,10 +7,8 @@ namespace Hypervel\Foundation\Configuration;
 use Closure;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Exceptions\ReportableHandler;
-use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Response;
@@ -259,22 +257,6 @@ class Exceptions
     }
 
     /**
-     * Indicate that the given attributes should never be flashed to the session on validation errors.
-     *
-     * On the application's worker-shared handler, the attributes are omitted from
-     * every subsequent validation redirect in the worker.
-     *
-     * @param array<int, string>|string $attributes
-     * @return $this
-     */
-    public function dontFlash(array|string $attributes): static
-    {
-        $this->handler->dontFlash($attributes);
-
-        return $this;
-    }
-
-    /**
      * Register the callable that determines if the exception handler response should be JSON.
      *
      * On the application's worker-shared handler, the callable replaces the JSON
@@ -301,38 +283,6 @@ class Exceptions
     public function stopIgnoring(array|string $class): static
     {
         $this->handler->stopIgnoring($class);
-
-        return $this;
-    }
-
-    /**
-     * Set the truncation length for request exception messages.
-     *
-     * The global default persists for the worker lifetime across all
-     * coroutines; per-request truncation settings take precedence.
-     *
-     * @return $this
-     */
-    #[BootOnly]
-    public function truncateRequestExceptionsAt(int $length): static
-    {
-        RequestException::truncateAt($length);
-
-        return $this;
-    }
-
-    /**
-     * Disable truncation of request exception messages.
-     *
-     * The global default persists for the worker lifetime across all
-     * coroutines; per-request truncation settings take precedence.
-     *
-     * @return $this
-     */
-    #[BootOnly]
-    public function dontTruncateRequestExceptions(): static
-    {
-        RequestException::dontTruncate();
 
         return $this;
     }

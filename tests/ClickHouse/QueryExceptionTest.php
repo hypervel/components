@@ -38,7 +38,7 @@ class QueryExceptionTest extends TestCase
         $this->assertSame('https://analytics.test:8443', $exception->endpoint);
         $this->assertSame('operation-id', $exception->queryId);
         $this->assertSame($rawSql, $exception->getRawSql());
-        $this->assertSame('Database request failed. (Connection: analytics, Host: analytics.test, Port: 8443, Database: events, Query ID: operation-id, SQL: select [1, 2], true)', $exception->getMessage());
+        $this->assertSame('Database request failed. (Connection: analytics, Host: analytics.test, Port: 8443, Database: events, Query ID: operation-id, SQL: select {ids:Array(UInt64)}, ?)', $exception->getMessage());
     }
 
     /**
@@ -75,7 +75,7 @@ class QueryExceptionTest extends TestCase
         $this->assertSame($bindings, $exception->getBindings());
         $this->assertSame("select 'snapshot', CAST([1, 2], 'Array(UInt64)')", $exception->getRawSql());
         $this->assertSame($exception->getRawSql(), $exception->getRawSql());
-        $this->assertStringContainsString("SQL: select 'snapshot', CAST([1, 2], 'Array(UInt64)')", $exception->getMessage());
+        $this->assertStringContainsString('SQL: select ?, ?)', $exception->getMessage());
         $this->assertSame(0, $value->calls);
     }
 

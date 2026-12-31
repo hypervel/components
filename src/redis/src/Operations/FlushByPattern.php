@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis\Operations;
 
+use Closure;
 use Hypervel\Redis\RedisConnection;
-use Redis;
 use RedisClusterException;
 use RedisException;
 
@@ -13,43 +13,7 @@ use function count;
 use function is_int;
 
 /**
- * Flush (delete) Redis keys matching a pattern.
- *
- * This class uses SafeScan to iterate keys efficiently and deletes them in batches.
- * It correctly handles OPT_PREFIX to avoid the double-prefixing bug.
- *
- * ## Why This Exists
- *
- * Pattern-based key deletion is needed for cleanup operations (tests, benchmarks,
- * cache invalidation by prefix). However, phpredis OPT_PREFIX makes this tricky:
- *
- * - SCAN adds OPT_PREFIX to patterns only when SCAN_PREFIX is enabled
- * - SCAN returns keys WITH the full prefix as stored
- * - DEL auto-adds OPT_PREFIX to key names
- *
- * Without SafeScan, you'd try to delete "prefix:prefix:key" instead of "prefix:key".
- *
- * ## Usage
- *
- * Typically used through the Redis proxy:
- *
- * ```php
- * // Via Redis facade (handles connection lifecycle)
- * Redis::flushByPattern('cache:users:*');
- *
- * // Direct connection use requires raw phpredis results
- * $redis->withConnection(
- *     fn (RedisConnection $connection) => $connection->flushByPattern('cache:users:*'),
- *     transform: false,
- * );
- * ```
- *
- * ## Warning
- *
- * When used with cache, this bypasses tag management. Only use for:
- * - Non-tagged items
- * - Administrative cleanup where orphaned tag references are acceptable
- * - Test/benchmark data cleanup
+ * Match logical keys on a raw connection. Partial clears bypass cache tag maintenance.
  */
 final class FlushByPattern
 {
@@ -74,21 +38,21 @@ final class FlushByPattern
      *
      * @param string $pattern The logical key pattern (e.g., "cache:test:*"). OPT_PREFIX is added automatically;
      *                        the pattern is preserved even when it starts with the same bytes as OPT_PREFIX.
+     * @param null|Closure(string): bool $shouldDelete receives a key without the client prefix
      * @return int Number of keys deleted
      *
      * @throws RedisClusterException|RedisException
      */
-    public function execute(string $pattern): int
+    public function execute(string $pattern, ?Closure $shouldDelete = null): int
     {
-        $optPrefix = (string) $this->connection->getOption(Redis::OPT_PREFIX);
-
-        $safeScan = new SafeScan($this->connection, $optPrefix);
-
         $deletedCount = 0;
         $buffer = [];
 
-        // Iterate using the memory-safe generator
-        foreach ($safeScan->execute($pattern) as $key) {
+        foreach ($this->connection->safeScan($pattern) as $key) {
+            if ($shouldDelete !== null && ! $shouldDelete($key)) {
+                continue;
+            }
+
             $buffer[] = $key;
 
             if (count($buffer) >= self::BUFFER_SIZE) {
@@ -97,7 +61,6 @@ final class FlushByPattern
             }
         }
 
-        // Delete any remaining keys in the buffer
         if (! empty($buffer)) {
             $deletedCount += $this->deleteKeys($buffer);
         }

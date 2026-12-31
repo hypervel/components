@@ -6,13 +6,14 @@ namespace Hypervel\Telescope;
 
 use function array_merge;
 use function array_unique;
+use function array_values;
 
 class EntryUpdate
 {
     /**
      * The changes to be applied on the tags.
      *
-     * @var array{removed: array<array-key, string>, added: array<array-key, string>}
+     * @var array{removed: list<string>, added: list<string>}
      */
     public array $tagsChanges = ['removed' => [], 'added' => []];
 
@@ -59,9 +60,11 @@ class EntryUpdate
      */
     public function addTags(array $tags): static
     {
-        $this->tagsChanges['added'] = array_unique(
-            array_merge($this->tagsChanges['added'], $tags)
-        );
+        foreach ($tags as $tag) {
+            $this->tagsChanges['added'][] = $tag;
+        }
+
+        $this->tagsChanges['added'] = array_values(array_unique($this->tagsChanges['added']));
 
         return $this;
     }
@@ -74,9 +77,11 @@ class EntryUpdate
      */
     public function removeTags(array $tags): static
     {
-        $this->tagsChanges['removed'] = array_unique(
-            array_merge($this->tagsChanges['removed'], $tags)
-        );
+        foreach ($tags as $tag) {
+            $this->tagsChanges['removed'][] = $tag;
+        }
+
+        $this->tagsChanges['removed'] = array_values(array_unique($this->tagsChanges['removed']));
 
         return $this;
     }

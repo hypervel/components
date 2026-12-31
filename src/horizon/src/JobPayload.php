@@ -13,7 +13,9 @@ use Hypervel\Notifications\SendQueuedNotifications;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Arr;
+use Hypervel\Support\Attributes\Sensitive;
 use JsonException;
+use SensitiveParameter;
 
 use function array_intersect;
 use function array_key_exists;
@@ -39,6 +41,7 @@ class JobPayload implements ArrayAccess
      *
      * @var array<string, mixed>
      */
+    #[Sensitive]
     public array $decoded;
 
     /**
@@ -47,6 +50,7 @@ class JobPayload implements ArrayAccess
      * @param string $value the raw payload string
      */
     public function __construct(
+        #[SensitiveParameter]
         public string $value
     ) {
         try {

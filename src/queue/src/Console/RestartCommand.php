@@ -44,7 +44,7 @@ class RestartCommand extends Command
             return self::FAILURE;
         }
 
-        $this->cache->forever(Queue::protocol()->restartSignalKey, $this->currentTime());
+        $this->cache->put(Queue::protocol()->restartSignalKey, $this->currentTime(), ttl: null);
 
         $this->components->info('Broadcasting queue restart signal.');
 

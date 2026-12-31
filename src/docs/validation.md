@@ -277,9 +277,7 @@ If you are using [named error bags](#named-error-bags), you may pass the name of
 <a name="repopulating-forms"></a>
 ### Repopulating Forms
 
-On a validation redirect, Hypervel [flashes input to the session](/docs/{{version}}/session#flash-data) so the next request can repopulate the form. It excludes `current_password`, `password`, and `password_confirmation` at every depth.
-
-To exclude other sensitive fields, call `$exceptions->dontFlash(['token', 'billing.card'])` inside `withExceptions` in `bootstrap/app.php`. This excludes any field named `token`, but only the `card` field under `billing`.
+Validation redirects save [old input](/docs/{{version}}/requests#old-input) for the next request. Add names to [`app.sensitive_fields`](/docs/{{version}}/sensitive-data#field-names) to keep other private fields out of the session.
 
 To retrieve flashed input from the previous request, invoke the `old` method on an instance of `Hypervel\Http\Request`. The `old` method will pull the previously flashed input data from the [session](/docs/{{version}}/session):
 
@@ -763,7 +761,7 @@ Use validation rules that guarantee each submitted value can be cast. For exampl
 
 Decimal casts accept scientific notation with exponents between -1000 and 1000. Values outside that range throw a `Hypervel\Support\Exceptions\MathException` to prevent excessive memory allocation, even if they passed the `numeric` rule. This does not limit the length of an ordinary decimal string.
 
-Date and time casts accept `DateTimeInterface` instances, Unix timestamps, and date strings. Numeric strings without an explicit format are treated as Unix timestamps. An explicit format takes precedence, so `datetime:!Y` parses the value `2026` as a year rather than a timestamp.
+Date and time casts accept `DateTimeInterface` instances, Unix timestamps, and date strings. Numeric strings without an explicit format are treated as Unix timestamps. An explicit format takes precedence, so `datetime:!Y` parses `2026` as a year. Formatted casts reject parsing warnings, including trailing data with the `+` modifier.
 
 #### Enum Casting
 

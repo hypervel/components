@@ -116,7 +116,7 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
             ++$callCount;
 
             [$stored] = parallel([
-                fn (): bool => Cache::put('remember_callback_key', 'callback_value', 60),
+                fn (): bool => Cache::tryPut('remember_callback_key', 'callback_value', 60),
             ]);
 
             $this->assertTrue($stored);
@@ -139,15 +139,15 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(1, $callCount);
     }
 
-    public function testRememberForeverReleasesItsConnectionBeforeInvokingTheCallback(): void
+    public function testRememberWithNullLifetimeReleasesItsConnectionBeforeInvokingTheCallback(): void
     {
         $callCount = 0;
 
-        $result = Cache::rememberForever('pinned_forever', function () use (&$callCount) {
+        $result = Cache::remember('pinned_forever', null, function () use (&$callCount) {
             ++$callCount;
 
             [$stored] = parallel([
-                fn (): bool => Cache::put('remember_forever_callback_key', 'callback_value', 60),
+                fn (): bool => Cache::tryPut('remember_forever_callback_key', 'callback_value', 60),
             ]);
 
             $this->assertTrue($stored);
@@ -160,7 +160,7 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('callback_value', Cache::get('remember_forever_callback_key'));
 
         // Second call should return cached value
-        $result = Cache::rememberForever('pinned_forever', function () use (&$callCount) {
+        $result = Cache::remember('pinned_forever', null, function () use (&$callCount) {
             ++$callCount;
 
             return 'new_value';
@@ -213,19 +213,19 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $cache = Cache::tags(['values']);
 
         $this->assertTrue($cache->add('key', 1, 60));
-        $this->assertTrue($cache->put('key', 2, 60));
-        $this->assertTrue($cache->forever('key', 3));
+        $this->assertTrue($cache->tryPut('key', 2, 60));
+        $this->assertTrue($cache->tryPut('key', 3, ttl: null));
         $this->assertSame(5, $cache->increment('key', 2));
         $this->assertSame(4, $cache->decrement('key'));
         $this->assertTrue(Cache::touch('key', 120));
-        $this->assertTrue(Cache::forget('key'));
+        Cache::forget('key');
     }
 
     public function testAllModePruneReusesItsHeldConnection(): void
     {
         $this->setTagMode(TagMode::All);
         $cache = Cache::tags(['orphan']);
-        $cache->forever('key', 'value');
+        $cache->put('key', 'value', ttl: null);
         $cache->forget('key');
 
         $result = $this->store()->allTagOps()->prune()->execute();
@@ -240,10 +240,10 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $cache = Cache::tags(['bulk']);
 
         for ($index = 1; $index <= 1001; ++$index) {
-            $cache->forever('bulk:' . $index, 'value:' . $index);
+            $cache->put('bulk:' . $index, 'value:' . $index, ttl: null);
         }
 
-        $this->assertTrue($cache->flush());
+        $cache->flush();
 
         $this->assertNull(Cache::get('bulk:1'));
         $this->assertNull(Cache::get('bulk:1001'));

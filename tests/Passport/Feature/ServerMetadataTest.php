@@ -119,8 +119,8 @@ class ServerMetadataTest extends PassportTestCase
         $client = ClientFactory::new()->create();
         $consent = $this->get('/oauth/authorize?' . http_build_query(['client_id' => $client->id, 'response_type' => 'code']))
             ->assertOk()->json('authToken');
-        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $consent])->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+        $response = $this->post('/oauth/authorize/consent', ['auth_token' => $consent]);
+        parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
         $this->assertSame($issuer, $parameters['iss']);
     }
 

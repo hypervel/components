@@ -21,6 +21,7 @@ use function http_build_query;
 use function is_array;
 use function json_decode;
 use function rtrim;
+use function str_contains;
 use function strlen;
 
 abstract class OpenIdProvider extends AbstractProvider
@@ -84,7 +85,7 @@ abstract class OpenIdProvider extends AbstractProvider
      */
     protected function buildAuthUrlFromBase(string $url, ?string $state, ?string $nonce = null): string
     {
-        return $url . '?' . http_build_query($this->getCodeFields($state, $nonce), '', '&', $this->encodingType);
+        return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($this->getCodeFields($state, $nonce), '', '&', $this->encodingType);
     }
 
     /**

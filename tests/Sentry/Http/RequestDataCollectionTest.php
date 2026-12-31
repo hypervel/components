@@ -4,35 +4,48 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Http;
 
+use Hypervel\Support\Facades\Http;
 use Hypervel\Tests\Sentry\TestCase;
+use Sentry\EventType;
+use Sentry\Serializer\PayloadSerializer;
 
+use function json_encode;
 use function Sentry\captureMessage;
+use function str_repeat;
 
 class RequestDataCollectionTest extends TestCase
 {
     public function testUrlHeadersAndCookiesAreFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'app.sensitive_fields' => ['pin'],
+            'sentry.data_collection' => [
+                'user_info' => true,
+                'cookies' => ['mode' => 'denyList'],
+                'url_query_params' => ['mode' => 'denyList'],
+                'http_headers' => ['request' => ['mode' => 'denyList']],
+            ],
         ]);
 
         $sessionCookie = config()->string('session.cookie');
 
-        $request = $this->captureRequestData('GET', '/data-collection?token=secret&page=5', [], [
+        $request = $this->captureRequestData('GET', '/data-collection?token=secret&page=5&code=123', [], [
             $sessionCookie => 'foo',
             'remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d' => 'bar',
             'remember_' => 'empty-suffix',
             'XSRF-TOKEN' => 'token',
             'theme' => 'dark',
+            'pin' => '1234',
         ], [
             'REMOTE_ADDR' => '1.2.3.4',
             'HTTP_AUTHORIZATION' => 'Bearer foo',
             'HTTP_X_REQUEST_ID' => 'bar',
+            'HTTP_PIN' => '1234',
             'HTTP_COOKIE' => 'theme=dark',
         ]);
 
-        $this->assertSame('http://localhost/data-collection?token=[Filtered]&page=5', $request['url']);
-        $this->assertSame('token=[Filtered]&page=5', $request['query_string']);
+        $this->assertSame('http://localhost/data-collection?token=[Filtered]&page=5&code=REDACTED', $request['url']);
+        $this->assertSame('token=[Filtered]&page=5&code=REDACTED', $request['query_string']);
         $this->assertSame(['REMOTE_ADDR' => '1.2.3.4'], $request['env']);
         $this->assertSame([
             $sessionCookie => '[Filtered]',
@@ -40,9 +53,11 @@ class RequestDataCollectionTest extends TestCase
             'remember_' => '[Filtered]',
             'XSRF-TOKEN' => '[Filtered]',
             'theme' => 'dark',
+            'pin' => '[Filtered]',
         ], $request['cookies']);
         $this->assertSame(['[Filtered]'], $request['headers']['authorization']);
         $this->assertSame(['bar'], $request['headers']['x-request-id']);
+        $this->assertSame(['REDACTED'], $request['headers']['pin']);
         $this->assertArrayNotHasKey('cookie', $request['headers']);
         $this->assertArrayNotHasKey('data', $request);
     }
@@ -50,20 +65,33 @@ class RequestDataCollectionTest extends TestCase
     public function testJsonBodyIsFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
         $request = $this->captureRequestData('POST', '/data-collection', [], [], [
             'CONTENT_TYPE' => 'application/json',
-        ], '{"username":"jane","password":"secret"}');
+        ], '{"username":"jane","password":"secret","code":"123"}');
 
-        $this->assertSame(['username' => 'jane', 'password' => '[Filtered]'], $request['data']);
+        $this->assertSame(['username' => 'jane', 'password' => '[Filtered]', 'code' => 'REDACTED'], $request['data']);
+    }
+
+    public function testMaskingDoesNotCountAgainstTheIncomingBodyLimit(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
+            'sentry.max_request_body_size' => 'small',
+        ]);
+
+        $content = json_encode(['code' => 'x', 'text' => str_repeat('a', 975)]);
+        $request = $this->captureRequestData('POST', '/data-collection', server: ['CONTENT_TYPE' => 'application/json'], content: $content);
+
+        $this->assertSame('REDACTED', $request['data']['code']);
     }
 
     public function testFormBodyIsFiltered(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
         $request = $this->captureRequestData('POST', '/data-collection', [
@@ -74,10 +102,18 @@ class RequestDataCollectionTest extends TestCase
         $this->assertSame(['username' => 'jane', 'password' => '[Filtered]'], $request['data']);
     }
 
+    public function testNonApplicationJsonIsFiltered(): void
+    {
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['http_bodies' => ['incomingRequest']]]);
+        $request = $this->captureRequestData('POST', '/data-collection', server: ['CONTENT_TYPE' => 'model/gltf+json'], content: '{"id":42}');
+
+        $this->assertSame('[Filtered]', $request['data']);
+    }
+
     public function testRawBodyIsReplaced(): void
     {
         $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
         $request = $this->captureRequestData('POST', '/data-collection', [], [], [
@@ -94,7 +130,7 @@ class RequestDataCollectionTest extends TestCase
             'sentry.data_collection' => [
                 'user_info' => false,
                 'cookies' => ['mode' => 'off'],
-                'http_headers' => ['mode' => 'off'],
+                'http_headers' => ['request' => ['mode' => 'off']],
                 'http_bodies' => ['outgoingRequest', 'incomingResponse', 'outgoingResponse'],
                 'url_query_params' => ['mode' => 'off'],
             ],
@@ -116,27 +152,34 @@ class RequestDataCollectionTest extends TestCase
         $this->assertNull($this->getLastSentryEvent()->getUser());
     }
 
-    public function testLegacyRequestDataIsNotChanged(): void
+    public function testDefaultEventAndSampledTransactionOmitCredentials(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.send_default_pii' => false,
-        ]);
+        $this->resetApplicationWithConfig(['sentry.traces_sample_rate' => 1.0]);
+        Http::fake();
+        $this->app->make('router')->post('/reset', static function () {
+            Http::get('https://identity.example/oauth?code=private-outbound#access_token=private-fragment');
+            captureMessage('reset');
 
-        $request = $this->captureRequestData('POST', '/data-collection?token=secret', [], [
-            'theme' => 'dark',
-        ], [
-            'REMOTE_ADDR' => '1.2.3.4',
-            'CONTENT_TYPE' => 'text/plain',
-            'CONTENT_LENGTH' => '11',
-            'HTTP_AUTHORIZATION' => 'Bearer foo',
-        ], 'Hello World');
+            return response()->json(['token' => 'private-response']);
+        });
 
-        $this->assertSame('http://localhost/data-collection?token=secret', $request['url']);
-        $this->assertSame('token=secret', $request['query_string']);
-        $this->assertArrayNotHasKey('env', $request);
-        $this->assertArrayNotHasKey('cookies', $request);
-        $this->assertSame(['[Filtered]'], $request['headers']['authorization']);
-        $this->assertSame('Hello World', $request['data']);
+        $this->call('POST', '/reset?token=private-token&code=private-code', [
+            'password' => 'private-password',
+        ], ['session' => 'private-cookie'], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer private-bearer',
+            'HTTP_REFERER' => 'https://app.test/reset?token=private-link',
+        ])->assertOk();
+
+        $serializer = new PayloadSerializer($this->getSentryClientFromContainer()->getOptions());
+        foreach ([EventType::event(), EventType::transaction()] as $type) {
+            $events = $this->getCapturedSentryEventsOfType($type);
+            $this->assertCount(1, $events);
+            $event = $events[0][0];
+            $this->assertEquals(['url' => 'http://localhost/reset', 'method' => 'POST'], $event->getRequest());
+            $payload = $serializer->serialize($event);
+            $this->assertStringContainsString('identity.example', $payload);
+            $this->assertStringNotContainsString('private-', $payload);
+        }
     }
 
     /**

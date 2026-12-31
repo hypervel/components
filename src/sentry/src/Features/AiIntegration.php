@@ -63,8 +63,6 @@ use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Features\Ai\AiTracingState;
 use Hypervel\Support\Stringable as FluentString;
 use InvalidArgumentException;
-use Sentry\DataCollection\DataCollectionPolicy;
-use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
 use Sentry\Tracing\SpanContext;
 use Sentry\Tracing\SpanStatus;
@@ -344,7 +342,8 @@ class AiIntegration extends Feature
 
         if (! $invocation->hasStepMetadata) {
             $invocation->hasStepMetadata = true;
-            $meta->toolDefinitions = $this->shouldCollectToolDefinitions()
+            $collectInputs = $this->shouldCollectGenAiInputs();
+            $meta->toolDefinitions = $collectInputs
                 ? $this->resolveToolDefinitions($event->tools)
                 : null;
 
@@ -353,7 +352,7 @@ class AiIntegration extends Feature
             $data->set('gen_ai.request.temperature', $event->options?->temperature);
             $data->set('gen_ai.request.max_tokens', $event->options?->maxTokens);
 
-            if ($this->shouldCollectGenAiInputs()) {
+            if ($collectInputs) {
                 $data->set('gen_ai.system_instructions', AiDataSanitizer::truncateString($event->instructions));
             }
 
@@ -901,14 +900,6 @@ class AiIntegration extends Feature
             ->setContent($content)
             ->setId($result->id)
             ->setName($result->name);
-    }
-
-    /**
-     * The legacy options always collected the tool definitions, the data collection options treat them as inputs.
-     */
-    private function shouldCollectToolDefinitions(): bool
-    {
-        return DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub())->isLegacyMode() || $this->shouldCollectGenAiInputs();
     }
 
     /**

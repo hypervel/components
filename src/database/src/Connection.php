@@ -308,12 +308,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
         $this->config = $config;
 
-        // A leased connection is built from its holder's config, where the flag is
-        // already a boolean. Writing it again would copy the whole array.
-        if (! is_bool($config['mask_bindings_in_exception_messages'] ?? null)) {
-            $this->config['mask_bindings_in_exception_messages'] = (bool) ($config['mask_bindings_in_exception_messages'] ?? false);
-        }
-
         $this->readWriteType = $config[self::READ_WRITE_TYPE_CONFIG_KEY] ?? null;
 
         // We need to initialize a query grammar and the query post processors
@@ -856,7 +850,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             $previous,
             $this->getConnectionDetails(),
             $this->latestReadWriteTypeUsed(),
-            $this->getConfig('mask_bindings_in_exception_messages'),
         );
 
         if ($queryException instanceof UniqueConstraintViolationException) {

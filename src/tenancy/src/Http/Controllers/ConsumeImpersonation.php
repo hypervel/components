@@ -7,7 +7,10 @@ namespace Hypervel\Tenancy\Http\Controllers;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Tenancy\TenantImpersonation;
-use SensitiveParameter;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+use function is_string;
+use function trim;
 
 class ConsumeImpersonation
 {
@@ -22,11 +25,13 @@ class ConsumeImpersonation
     /**
      * Consume a one-time tenant impersonation.
      */
-    public function __invoke(
-        Request $request,
-        #[SensitiveParameter]
-        string $token,
-    ): RedirectResponse {
+    public function __invoke(Request $request): RedirectResponse
+    {
+        $token = $request->query('token');
+        if (! is_string($token) || trim($token) === '') {
+            throw new NotFoundHttpException;
+        }
+
         return $this->impersonation->consume($request, $token);
     }
 }

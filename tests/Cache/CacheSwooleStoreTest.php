@@ -8,9 +8,9 @@ use __PHP_Incomplete_Class;
 use Closure;
 use ErrorException;
 use Hypervel\Cache\Exceptions\ValueTooLargeForColumnException;
-use Hypervel\Cache\NullSentinel;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
+use Hypervel\Cache\StoredValue;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\SwooleTable;
 use Hypervel\Cache\SwooleTableManager;
@@ -34,7 +34,6 @@ use ReflectionMethod;
 use RuntimeException;
 use stdClass;
 use Swoole\Table;
-use TypeError;
 
 use function array_merge;
 use function error_reporting;
@@ -170,7 +169,7 @@ class CacheSwooleStoreTest extends TestCase
         $store = new SwooleStore(
             $this->createState(),
             0.05,
-            SwooleStore::EVICTION_POLICY_TTL,
+            SwooleStore::EVICTION_POLICY_LRU,
             0.05,
             serializableClassPolicy: new SerializableClassPolicy(static fn (): false => false),
         );
@@ -185,7 +184,7 @@ class CacheSwooleStoreTest extends TestCase
         $store = new SwooleStore(
             $this->createState(),
             0.05,
-            SwooleStore::EVICTION_POLICY_TTL,
+            SwooleStore::EVICTION_POLICY_LRU,
             0.05,
             serializableClassPolicy: new SerializableClassPolicy(static fn (): array => [stdClass::class]),
         );
@@ -211,7 +210,7 @@ class CacheSwooleStoreTest extends TestCase
 
         $repo->rememberNullable('k', 60, fn () => null);
 
-        $this->assertSame(NullSentinel::VALUE, $store->get('k'));
+        $this->assertSame(StoredValue::NULL_SENTINEL, $store->get('k'));
         $this->assertNull($repo->get('k'));
 
         $invoked = false;
@@ -285,7 +284,6 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'foo', 'bar', time() + 100, [
             'last_used_at' => 123.0,
-            'used_count' => 7,
         ]);
 
         CarbonImmutable::setTestNow('2000-01-01 00:01:00');
@@ -295,25 +293,14 @@ class CacheSwooleStoreTest extends TestCase
         $row = $this->getLogicalRow($state, $store, 'foo');
 
         $this->assertSame(123.0, $row['last_used_at']);
-        $this->assertSame(7, $row['used_count']);
     }
 
-    public function testGetUnderTtlPolicyDoesNotUpdateHitMetadata(): void
+    public function testUnsupportedEvictionPolicyFailsBeforeTheFirstWrite(): void
     {
-        $state = $this->createState();
-        $store = $this->createStore($state, SwooleStore::EVICTION_POLICY_TTL);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Use lru or noeviction.');
 
-        $this->setLogicalRow($state, $store, 'foo', 'bar', time() + 100, [
-            'last_used_at' => 123.0,
-            'used_count' => 7,
-        ]);
-
-        $this->assertSame('bar', $store->get('foo'));
-
-        $row = $this->getLogicalRow($state, $store, 'foo');
-
-        $this->assertSame(123.0, $row['last_used_at']);
-        $this->assertSame(7, $row['used_count']);
+        $this->createStore($this->createState(), 'ttl');
     }
 
     public function testGetUnderNoEvictionPolicyDoesNotUpdateHitMetadata(): void
@@ -323,7 +310,6 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'foo', 'bar', time() + 100, [
             'last_used_at' => 123.0,
-            'used_count' => 7,
         ]);
 
         $this->assertSame('bar', $store->get('foo'));
@@ -331,7 +317,6 @@ class CacheSwooleStoreTest extends TestCase
         $row = $this->getLogicalRow($state, $store, 'foo');
 
         $this->assertSame(123.0, $row['last_used_at']);
-        $this->assertSame(7, $row['used_count']);
     }
 
     public function testGetUnderLruPolicyUpdatesOnlyLastUsedAt(): void
@@ -344,7 +329,6 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'foo', 'bar', $expiration, [
             'last_used_at' => 123.0,
-            'used_count' => 7,
         ]);
 
         CarbonImmutable::setTestNow('2000-01-01 00:01:00.123456');
@@ -355,64 +339,7 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->assertSame(serialize('bar'), $row['value']);
         $this->assertSame((float) $expiration, $row['expiration']);
-        $this->assertSame(7, $row['used_count']);
         $this->assertSame($this->getCurrentTimestamp(), $row['last_used_at']);
-    }
-
-    public function testGetUnderLfuPolicyUpdatesOnlyUsedCount(): void
-    {
-        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-
-        $state = $this->createState();
-        $store = $this->createStore($state, SwooleStore::EVICTION_POLICY_LFU);
-        $expiration = time() + 100;
-
-        $this->setLogicalRow($state, $store, 'foo', 'bar', $expiration, [
-            'last_used_at' => 123.0,
-            'used_count' => 7,
-        ]);
-
-        $this->assertSame('bar', $store->get('foo'));
-
-        $row = $this->getLogicalRow($state, $store, 'foo');
-
-        $this->assertSame(serialize('bar'), $row['value']);
-        $this->assertSame((float) $expiration, $row['expiration']);
-        $this->assertSame(123.0, $row['last_used_at']);
-        $this->assertSame(8, $row['used_count']);
-    }
-
-    public function testLruHitDoesNotRecreateADeletedRow(): void
-    {
-        $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
-        $tableKey = $store->userTableKey('foo');
-
-        $this->assertFalse($state->table()->get($tableKey));
-
-        $store->recordHitForTableKey($tableKey);
-
-        $this->assertFalse($state->table()->get($tableKey));
-    }
-
-    public function testLfuHitMetadataCanCreateExpiredShellRowAfterConcurrentDelete(): void
-    {
-        $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LFU, 0.05);
-        $tableKey = $store->userTableKey('foo');
-
-        $this->assertFalse($state->table()->get($tableKey));
-
-        $store->recordHitForTableKey($tableKey);
-
-        $row = $state->table()->get($tableKey);
-
-        $this->assertNotFalse($row);
-        $this->assertSame('', $row['value']);
-        $this->assertSame(0.0, $row['expiration']);
-        $this->assertSame(1, $row['used_count']);
-        $this->assertNull($store->get('foo'));
-        $this->assertFalse($state->table()->get($tableKey));
     }
 
     public function testExpiredGetDeletesTheExpiredPhysicalRow(): void
@@ -443,6 +370,19 @@ class CacheSwooleStoreTest extends TestCase
         $this->assertSame((float) $expiration, $row['expiration']);
     }
 
+    public function testCounterGrowthCannotTruncateTheStoredValue(): void
+    {
+        $store = $this->createStore($this->createState(bytes: 8));
+        $store->increment('counter', 99999);
+
+        try {
+            $store->increment('counter');
+            $this->fail('Expected an oversized counter to be rejected.');
+        } catch (ValueTooLargeForColumnException) {
+            $this->assertSame(99999, $store->get('counter'));
+        }
+    }
+
     public function testIncrementCreatesPermanentMissingCounter(): void
     {
         CarbonImmutable::setTestNow('2000-01-01 00:00:00');
@@ -464,13 +404,8 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'counter', new SwooleStoreWakeupProbe, time() + 100);
 
-        $this->expectException(TypeError::class);
-
-        try {
-            $store->increment('counter');
-        } finally {
-            $this->assertSame(0, SwooleStoreWakeupProbe::$wakeups);
-        }
+        $this->assertFalse($store->increment('counter'));
+        $this->assertSame(0, SwooleStoreWakeupProbe::$wakeups);
     }
 
     public function testForeverStoresValueIndefinitely(): void
@@ -510,7 +445,7 @@ class CacheSwooleStoreTest extends TestCase
 
         $store->put('foo', 'bar', 5);
         $this->assertTrue($store->forget('foo'));
-
+        $this->assertTrue($store->forget('foo'));
         $this->assertNull($store->get('foo'));
     }
 
@@ -612,12 +547,11 @@ class CacheSwooleStoreTest extends TestCase
         $table->column('value', Table::TYPE_STRING, 1024);
         $table->column('expiration', Table::TYPE_FLOAT);
         $table->column('last_used_at', Table::TYPE_FLOAT);
-        $table->column('used_count', Table::TYPE_INT);
         $table->create();
         $this->trackSwooleTable($table);
 
         $state = new SwooleTableState($table, 12345);
-        $store = new class($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05) extends SwooleStore {
+        $store = new class($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05) extends SwooleStore {
             protected const int FLUSH_BATCH_SIZE = 10;
         };
 
@@ -730,7 +664,7 @@ class CacheSwooleStoreTest extends TestCase
         $state = $this->createState(rows: 8);
         $store = $this->createStore(
             state: $state,
-            policy: SwooleStore::EVICTION_POLICY_TTL,
+            policy: SwooleStore::EVICTION_POLICY_LRU,
             memoryLimitBuffer: 1.0,
             evictionProportion: 1.0
         );
@@ -760,10 +694,15 @@ class CacheSwooleStoreTest extends TestCase
             2 / $state->table()->getSize()
         );
 
-        $this->setLogicalRow($state, $store, 'oldest', 'value', time() + 100, ['last_used_at' => 10.0]);
-        $this->setLogicalRow($state, $store, 'older', 'value', time() + 100, ['last_used_at' => 20.0]);
-        $this->setLogicalRow($state, $store, 'newer', 'value', time() + 100, ['last_used_at' => 30.0]);
-        $this->setLogicalRow($state, $store, 'newest', 'value', time() + 100, ['last_used_at' => 40.0]);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
+        $store->forever('oldest', 'value');
+        $store->put('newest', 0, 60);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:01');
+        $store->put('older', 'value', 60);
+        $this->assertSame($this->getCurrentTimestamp(), $this->getLogicalRow($state, $store, 'older')['last_used_at']);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:02');
+        $store->add('newer', 'value', 60);
+        $store->increment('newest');
 
         $this->assertSame(2, $store->removeOnePolicyBatch());
         $this->assertFalse($this->getLogicalRow($state, $store, 'oldest'));
@@ -772,58 +711,14 @@ class CacheSwooleStoreTest extends TestCase
         $this->assertNotFalse($this->getLogicalRow($state, $store, 'newest'));
     }
 
-    public function testSingleLfuEvictionPassHonorsEvictionProportion(): void
-    {
-        $state = $this->createState(rows: 8);
-        $store = new SwooleStoreEvictionProbe(
-            $state,
-            0.05,
-            SwooleStore::EVICTION_POLICY_LFU,
-            2 / $state->table()->getSize()
-        );
-
-        $this->setLogicalRow($state, $store, 'least', 'value', time() + 100, ['used_count' => 1]);
-        $this->setLogicalRow($state, $store, 'less', 'value', time() + 100, ['used_count' => 2]);
-        $this->setLogicalRow($state, $store, 'more', 'value', time() + 100, ['used_count' => 3]);
-        $this->setLogicalRow($state, $store, 'most', 'value', time() + 100, ['used_count' => 4]);
-
-        $this->assertSame(2, $store->removeOnePolicyBatch());
-        $this->assertFalse($this->getLogicalRow($state, $store, 'least'));
-        $this->assertFalse($this->getLogicalRow($state, $store, 'less'));
-        $this->assertNotFalse($this->getLogicalRow($state, $store, 'more'));
-        $this->assertNotFalse($this->getLogicalRow($state, $store, 'most'));
-    }
-
-    public function testSingleTtlEvictionPassHonorsEvictionProportion(): void
-    {
-        $state = $this->createState(rows: 8);
-        $store = new SwooleStoreEvictionProbe(
-            $state,
-            0.05,
-            SwooleStore::EVICTION_POLICY_TTL,
-            2 / $state->table()->getSize()
-        );
-        $now = time();
-
-        $this->setLogicalRow($state, $store, 'soonest', 'value', $now + 10);
-        $this->setLogicalRow($state, $store, 'sooner', 'value', $now + 20);
-        $this->setLogicalRow($state, $store, 'later', 'value', $now + 30);
-        $this->setLogicalRow($state, $store, 'latest', 'value', $now + 40);
-
-        $this->assertSame(2, $store->removeOnePolicyBatch());
-        $this->assertFalse($this->getLogicalRow($state, $store, 'soonest'));
-        $this->assertFalse($this->getLogicalRow($state, $store, 'sooner'));
-        $this->assertNotFalse($this->getLogicalRow($state, $store, 'later'));
-        $this->assertNotFalse($this->getLogicalRow($state, $store, 'latest'));
-    }
-
     public function testEvictionCandidateDoesNotDeleteRowMutatedByPut(): void
     {
         $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
         $tableKey = $store->userTableKey('foo');
 
-        $this->setLogicalRow($state, $store, 'foo', 'old', time() + 100);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
+        $store->put('foo', 'old', 60);
         $fingerprint = $store->fingerprintFor($state->table()->get($tableKey));
 
         $this->assertTrue($store->put('foo', 'new', 60));
@@ -835,12 +730,11 @@ class CacheSwooleStoreTest extends TestCase
     public function testEvictionCandidateDoesNotDeleteRowMutatedByIncrement(): void
     {
         $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
         $tableKey = $store->userTableKey('counter');
 
         $this->setLogicalRow($state, $store, 'counter', 1, time() + 100, [
             'last_used_at' => 123.0,
-            'used_count' => 7,
         ]);
         $fingerprint = $store->fingerprintFor($state->table()->get($tableKey));
 
@@ -860,29 +754,10 @@ class CacheSwooleStoreTest extends TestCase
 
         $this->setLogicalRow($state, $store, 'foo', 'bar', time() + 100, [
             'last_used_at' => 123.0,
-            'used_count' => 7,
         ]);
         $fingerprint = $store->fingerprintFor($state->table()->get($tableKey));
 
         CarbonImmutable::setTestNow('2000-01-01 00:01:00');
-
-        $this->assertSame('bar', $store->get('foo'));
-
-        $this->assertFalse($store->forgetCandidate($tableKey, $fingerprint));
-        $this->assertSame('bar', $store->get('foo'));
-    }
-
-    public function testEvictionCandidateDoesNotDeleteRowMutatedByLfuHit(): void
-    {
-        $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LFU, 0.05);
-        $tableKey = $store->userTableKey('foo');
-
-        $this->setLogicalRow($state, $store, 'foo', 'bar', time() + 100, [
-            'last_used_at' => 123.0,
-            'used_count' => 7,
-        ]);
-        $fingerprint = $store->fingerprintFor($state->table()->get($tableKey));
 
         $this->assertSame('bar', $store->get('foo'));
 
@@ -909,10 +784,12 @@ class CacheSwooleStoreTest extends TestCase
     public function testHitBetweenEvictionRecheckAndDeletionPreservesTheRow(): void
     {
         $state = $this->createState();
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LFU, 0.05);
+        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
+        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
         $store->forever('candidate', 'value');
         $key = $store->userTableKey('candidate');
         $fingerprint = $store->fingerprintFor($state->table()->get($key));
+        CarbonImmutable::setTestNow('2000-01-01 00:00:01');
         $store->afterRead = fn () => $store->recordHitForTableKey($key);
 
         $this->assertFalse($store->forgetCandidate($key, $fingerprint));
@@ -983,7 +860,7 @@ class CacheSwooleStoreTest extends TestCase
         ];
     }
 
-    public function testPutPropagatesTheAllocationWarningForFailover(): void
+    public function testPutPropagatesTheAllocationWarning(): void
     {
         $state = $this->createState(rows: 64, bytes: 256);
         $store = $this->createStore($state);
@@ -994,18 +871,15 @@ class CacheSwooleStoreTest extends TestCase
         $this->withProductionWarnings(fn () => $store->put('missing', 1, 60));
     }
 
-    public function testFailedLfuAccountingStillReturnsTheReadValue(): void
+    public function testLruHitReturnsTheReadValueWithoutRecreatingADeletedRow(): void
     {
-        $state = $this->createState(rows: 64, bytes: 256);
-        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LFU, 0.05);
+        $state = $this->createState();
+        $store = new SwooleStoreEvictionProbe($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
         $store->forever('hit', 'value');
-        $store->afterRead = function () use ($state, $store): void {
-            $store->forget('hit');
-            $this->fillTable($state);
-        };
+        $store->afterRead = fn () => $store->forget('hit');
 
-        $this->assertSame('value', $this->withProductionWarnings(fn () => $store->get('hit')));
-        $this->assertNull($store->get('hit'));
+        $this->assertSame('value', $store->get('hit'));
+        $this->assertFalse($state->table()->get($store->userTableKey('hit')));
     }
 
     /**
@@ -1270,7 +1144,7 @@ class CacheSwooleStoreTest extends TestCase
 
     private function createStore(
         ?SwooleTableState $state = null,
-        string $policy = SwooleStore::EVICTION_POLICY_TTL,
+        string $policy = SwooleStore::EVICTION_POLICY_LRU,
         float $memoryLimitBuffer = 0.05,
         float $evictionProportion = 0.05
     ): SwooleStore {
@@ -1335,7 +1209,7 @@ class SwooleStoreEvictionProbe extends SwooleStore
 
     public function removeOnePolicyBatch(): int
     {
-        return $this->removeRecordsByEvictionPolicy();
+        return $this->removeRecordsByLRU();
     }
 
     public function userTableKey(string $key): string
@@ -1368,7 +1242,7 @@ class SwooleStorePutManyProbe extends SwooleStore
 
     public function __construct(SwooleTableState $state, protected array $failures)
     {
-        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
     }
 
     public function put(string $key, mixed $value, int $seconds): bool
@@ -1385,7 +1259,7 @@ class SwooleStoreEvictionSpy extends SwooleStore
 
     public function __construct(SwooleTableState $state, protected bool $memoryLimitReached)
     {
-        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05);
+        parent::__construct($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05);
     }
 
     public function evictRecords(): void

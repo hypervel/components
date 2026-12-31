@@ -49,6 +49,15 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame('laravel', $entry->content['value']);
     }
 
+    public function testCacheValueFieldsAreMaskedWithoutChangingTheCachedObject(): void
+    {
+        $repository = $this->app->make(Repository::class);
+        $repository->put('oauth', (object) ['access_token' => 'private'], 60);
+        $this->assertSame('private', $repository->get('oauth')->access_token);
+
+        $this->assertSame(['REDACTED', 'REDACTED'], $this->loadTelescopeEntries()->pluck('content.value.access_token')->all());
+    }
+
     public function testCacheWatcherRegistersHitEntries(): void
     {
         $repository = $this->app->make(Repository::class);
@@ -93,7 +102,7 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CACHE, $entry->type);
         $this->assertSame('set', $entry->content['type']);
         $this->assertSame('my-hidden-value-key', $entry->content['key']);
-        $this->assertSame('********', $entry->content['value']);
+        $this->assertSame('REDACTED', $entry->content['value']);
     }
 
     public function testCacheWatcherHidesHiddenValuesWhenRetrieved(): void
@@ -111,14 +120,14 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CACHE, $entry->type);
         $this->assertSame('hit', $entry->content['type']);
         $this->assertSame('my-hidden-value-key', $entry->content['key']);
-        $this->assertSame('********', $entry->content['value']);
+        $this->assertSame('REDACTED', $entry->content['value']);
     }
 
     public function testCacheWatcherSkipsRecordingIgnoredCacheKeys(): void
     {
-        $this->app->make(Repository::class)->put('ignored-key', 'laravel');
-        $this->app->make(Repository::class)->put('laravel:pulse:restart', 'laravel');
-        $this->app->make(Repository::class)->put('my-key', 'laravel');
+        $this->app->make(Repository::class)->put('ignored-key', 'laravel', ttl: null);
+        $this->app->make(Repository::class)->put('laravel:pulse:restart', 'laravel', ttl: null);
+        $this->app->make(Repository::class)->put('my-key', 'laravel', ttl: null);
 
         $count = $this->loadTelescopeEntries()->count();
         $entry = $this->loadTelescopeEntries()->first();
@@ -131,17 +140,15 @@ class CacheWatcherTest extends FeatureTestCase
         $this->assertSame('laravel', $entry->content['value']);
     }
 
-    #[WithConfig('cache.stores.failover', ['driver' => 'failover', 'stores' => ['array']])]
-    public function testCacheWatcherRecordsFailoverStoreOperationsOnce(): void
+    public function testCacheWatcherRecordsMemoizedOperationsOnce(): void
     {
-        // The failover repository leaves its events to the store it uses.
-        $this->app->make(Factory::class)->store('failover')->get('failover-key');
+        $this->app->make(Factory::class)->memo('array')->get('memo-key');
 
         $entries = $this->loadTelescopeEntries();
 
         $this->assertCount(1, $entries);
         $this->assertSame('missed', $entries->first()->content['type']);
-        $this->assertSame('failover-key', $entries->first()->content['key']);
+        $this->assertSame('memo-key', $entries->first()->content['key']);
     }
 
     #[WithConfig('cache.stores.quiet', ['driver' => 'array', 'events' => false])]

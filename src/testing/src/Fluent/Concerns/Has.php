@@ -4,47 +4,32 @@ declare(strict_types=1);
 
 namespace Hypervel\Testing\Fluent\Concerns;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Support\Arr;
 use PHPUnit\Framework\Assert as PHPUnit;
 
 use function count;
-use function func_get_args;
+use function func_num_args;
 use function implode;
-use function is_array;
-use function is_callable;
-use function is_int;
-use function is_null;
+use function is_string;
 use function sprintf;
+use function trim;
 
 trait Has
 {
-    /**
-     * Assert that the prop is of the expected size.
-     *
-     * @return $this
-     */
-    public function count(string|int $key, ?int $length = null): static
+    /** @return $this */
+    public function count(int $length): static
     {
-        if (is_null($length)) {
-            $path = $this->dotPath();
-
-            PHPUnit::assertCount(
-                // @phpstan-ignore argument.type (a count given alone is an integer)
-                $key,
-                $this->prop(),
-                $path
-                    ? sprintf('Property [%s] does not have the expected size.', $path)
-                    : sprintf('Root level does not have the expected size.')
-            );
-
-            return $this;
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Use has() to check the size of a property.');
         }
 
+        $path = $this->dotPath();
         PHPUnit::assertCount(
             $length,
-            $this->prop((string) $key),
-            sprintf('Property [%s] does not have the expected size.', $this->dotPath((string) $key))
+            $this->prop(),
+            $path === '' ? 'Root level does not have the expected size.' : "Property [{$path}] does not have the expected size."
         );
 
         return $this;
@@ -55,24 +40,24 @@ trait Has
      *
      * @return $this
      */
-    public function countBetween(int|string $min, int|string $max): static
+    public function countBetween(int $min, int $max): static
     {
         $path = $this->dotPath();
 
-        $prop = $this->prop();
+        $count = count($this->prop());
 
         PHPUnit::assertGreaterThanOrEqual(
             $min,
-            count($prop),
-            $path
+            $count,
+            $path !== ''
                 ? sprintf('Property [%s] size is not greater than or equal to [%s].', $path, $min)
                 : sprintf('Root level size is not greater than or equal to [%s].', $min)
         );
 
         PHPUnit::assertLessThanOrEqual(
             $max,
-            count($prop),
-            $path
+            $count,
+            $path !== ''
                 ? sprintf('Property [%s] size is not less than or equal to [%s].', $path, $max)
                 : sprintf('Root level size is not less than or equal to [%s].', $max)
         );
@@ -80,107 +65,55 @@ trait Has
         return $this;
     }
 
-    /**
-     * Ensure that the given prop exists.
-     *
-     * @return $this
-     */
-    public function has(string|int $key, int|Closure|null $length = null, ?Closure $callback = null): static
+    /** @return $this */
+    public function has(string $key, int|Closure|null $length = null): static
     {
-        $prop = $this->prop();
-
-        if (is_int($key) && is_null($length)) {
-            return $this->count($key);
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError("Check the size and item separately with has('users', 3)->has('users.0', ...).");
         }
 
-        PHPUnit::assertTrue(
-            Arr::has($prop, $key),
-            sprintf('Property [%s] does not exist.', $this->dotPath((string) $key))
-        );
-
+        $path = $this->dotPath($key);
+        PHPUnit::assertTrue(Arr::has($this->prop(), $key), "Property [{$path}] does not exist.");
         $this->interactsWith($key);
 
-        if (! is_null($callback)) {
-            return $this->has($key, function (self $scope) use ($length, $callback) {
-                return $scope
-                    ->tap(function (self $scope) use ($length) {
-                        if (! is_null($length)) {
-                            // @phpstan-ignore argument.type (a length given with a callback is a count)
-                            $scope->count($length);
-                        }
-                    })
-                    ->first($callback)
-                    ->etc();
-            });
-        }
-
-        if (is_callable($length)) {
+        if ($length instanceof Closure) {
             return $this->scope($key, $length);
         }
 
-        if (! is_null($length)) {
-            return $this->count($key, $length);
+        if ($length !== null) {
+            $value = $this->prop($key);
+            PHPUnit::assertIsArray($value, "Property [{$path}] must be an array or object.");
+            PHPUnit::assertCount($length, $value, "Property [{$path}] does not have the expected size.");
         }
 
         return $this;
     }
 
     /**
-     * Assert that all of the given props exist.
-     *
-     * @param array<array-key, mixed>|string $key
+     * @param list<string> $keys
      * @return $this
      */
-    public function hasAll(array|string $key): static
+    public function hasAny(array $keys): static
     {
-        $keys = is_array($key) ? $key : func_get_args();
+        if (func_num_args() > 1) {
+            throw new ArgumentCountError('Pass one array to hasAny().');
+        }
 
-        foreach ($keys as $prop => $count) {
-            if (is_int($prop)) {
-                $this->has($count);
-            } else {
-                $this->has($prop, $count);
+        PHPUnit::assertNotEmpty($keys, 'Pass at least one property to hasAny().');
+
+        $found = false;
+        foreach ($keys as $key) {
+            if (! is_string($key) || trim($key) === '') {
+                PHPUnit::fail('Pass nonblank property names to hasAny().');
+            }
+
+            if (Arr::has($this->prop(), $key)) {
+                $this->interactsWith($key);
+                $found = true;
             }
         }
 
-        return $this;
-    }
-
-    /**
-     * Assert that at least one of the given props exists.
-     *
-     * @param array<int, int|string>|string $key
-     * @return $this
-     */
-    public function hasAny(array|string $key): static
-    {
-        $keys = is_array($key) ? $key : func_get_args();
-
-        PHPUnit::assertTrue(
-            Arr::hasAny($this->prop(), $keys),
-            sprintf('None of properties [%s] exist.', implode(', ', $keys))
-        );
-
-        foreach ($keys as $key) {
-            $this->interactsWith($key);
-        }
-
-        return $this;
-    }
-
-    /**
-     * Assert that none of the given props exist.
-     *
-     * @param array<int, string>|string $key
-     * @return $this
-     */
-    public function missingAll(array|string $key): static
-    {
-        $keys = is_array($key) ? $key : func_get_args();
-
-        foreach ($keys as $prop) {
-            $this->missing($prop);
-        }
+        PHPUnit::assertTrue($found, sprintf('None of properties [%s] exist.', implode(', ', $keys)));
 
         return $this;
     }
@@ -221,18 +154,4 @@ trait Has
      * @return $this
      */
     abstract protected function scope(string|int $key, Closure $callback): static;
-
-    /**
-     * Disable the interaction check.
-     *
-     * @return $this
-     */
-    abstract public function etc(): static;
-
-    /**
-     * Instantiate a new "scope" on the first element.
-     *
-     * @return $this
-     */
-    abstract public function first(Closure $callback): static;
 }

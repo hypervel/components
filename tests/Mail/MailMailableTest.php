@@ -18,8 +18,10 @@ use Hypervel\Mail\Mailer;
 use Hypervel\Mail\Message;
 use Hypervel\Mail\Transport\ArrayTransport;
 use Hypervel\Support\ClassInvoker;
+use Hypervel\Support\Fluent;
 use Hypervel\Support\HtmlString;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\AssertionFailedError;
@@ -30,8 +32,6 @@ use WeakReference;
 use function gc_disable;
 use function gc_enable;
 use function gc_enabled;
-use function is_string;
-use function json_encode;
 use function serialize;
 use function unserialize;
 
@@ -48,12 +48,12 @@ class MailMailableTest extends TestCase
         $this->assertEquals([['name' => null, 'address' => 'taylor@laravel.com']], $mailable->to);
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
         $this->assertTrue($mailable->hasTo(new Address('taylor@laravel.com')));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
         $mailable->to('taylor@laravel.com', 'Taylor Otwell');
 
         // Add the same recipient again, but with a different name. This should set the name correctly.
         $this->assertTrue($mailable->hasTo('taylor@laravel.com', 'Taylor Otwell'));
-        $mailable->assertHasTo('taylor@laravel.com', 'Taylor Otwell');
+        $mailable->assertTo('taylor@laravel.com', 'Taylor Otwell');
 
         $mailable = new WelcomeMailableStub;
         $mailable->to('taylor@laravel.com', 'Taylor Otwell');
@@ -61,17 +61,17 @@ class MailMailableTest extends TestCase
         $this->assertTrue($mailable->hasTo('taylor@laravel.com', 'Taylor Otwell'));
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
         $this->assertFalse($mailable->hasTo(new Address('taylor@laravel.com')));
-        $mailable->assertHasTo('taylor@laravel.com', 'Taylor Otwell');
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com', 'Taylor Otwell');
+        $mailable->assertTo('taylor@laravel.com');
 
         $mailable = new WelcomeMailableStub;
         $mailable->to(['taylor@laravel.com']);
         $this->assertEquals([['name' => null, 'address' => 'taylor@laravel.com']], $mailable->to);
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
         $this->assertFalse($mailable->hasTo('taylor@laravel.com', 'Taylor Otwell'));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
         try {
-            $mailable->assertHasTo('taylor@laravel.com', 'Taylor Otwell');
+            $mailable->assertTo('taylor@laravel.com', 'Taylor Otwell');
             $this->fail();
         } catch (AssertionFailedError $e) {
             $this->assertSame("Did not see expected recipient in email 'to' recipients.\nExpected: [taylor@laravel.com (Taylor Otwell)]\nActual: [taylor@laravel.com]\nFailed asserting that false is true.", $e->getMessage());
@@ -82,21 +82,21 @@ class MailMailableTest extends TestCase
         $this->assertEquals([['name' => 'Taylor Otwell', 'address' => 'taylor@laravel.com']], $mailable->to);
         $this->assertTrue($mailable->hasTo('taylor@laravel.com', 'Taylor Otwell'));
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
 
         $mailable = new WelcomeMailableStub;
         $mailable->to(new MailableTestUserStub);
         $this->assertEquals([['name' => 'Taylor Otwell', 'address' => 'taylor@laravel.com']], $mailable->to);
         $this->assertTrue($mailable->hasTo(new MailableTestUserStub));
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
 
         $mailable = new WelcomeMailableStub;
         $mailable->to(collect([new MailableTestUserStub]));
         $this->assertEquals([['name' => 'Taylor Otwell', 'address' => 'taylor@laravel.com']], $mailable->to);
         $this->assertTrue($mailable->hasTo(new MailableTestUserStub));
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
 
         $mailable = new WelcomeMailableStub;
         $mailable->to(collect([new MailableTestUserStub, new MailableTestUserStub, new MailableTestUserStub2]));
@@ -106,23 +106,27 @@ class MailMailableTest extends TestCase
         ], $mailable->to);
         $this->assertTrue($mailable->hasTo(new MailableTestUserStub));
         $this->assertTrue($mailable->hasTo('taylor@laravel.com'));
-        $mailable->assertHasTo('taylor@laravel.com');
+        $mailable->assertTo('taylor@laravel.com');
 
-        foreach (['', []] as $address) {
-            $mailable = new WelcomeMailableStub;
-            $mailable->to($address);
-            $this->assertFalse($mailable->hasTo(new MailableTestUserStub));
-            $this->assertFalse($mailable->hasTo($address));
-            try {
-                $mailable->assertHasTo($address);
-                $this->fail();
-            } catch (AssertionFailedError $e) {
-                if (! is_string($address)) {
-                    $address = json_encode($address);
-                }
-                $this->assertSame("Did not see expected recipient in email 'to' recipients.\nExpected: [{$address}]\nActual: [none]\nFailed asserting that false is true.", $e->getMessage());
-            }
-        }
+        $mailable = new WelcomeMailableStub;
+        $mailable->to([])->to('');
+        $this->assertFalse($mailable->hasTo(new MailableTestUserStub));
+        $this->assertFalse($mailable->hasTo(''));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIs("Did not see expected recipient in email 'to' recipients.\nExpected: []\nActual: [none]\nFailed asserting that false is true.");
+        $mailable->assertTo('');
+    }
+
+    public function testRecipientChecksCannotSilentlySelectTheFirstRecipient(): void
+    {
+        $this->stubMailer();
+
+        $recipient = new Fluent(['email' => 'first@example.org', 'avatar' => "\xff"]);
+        $mailable = (new WelcomeMailableStub)->to($recipient);
+        $mailable->assertTo($recipient);
+
+        $this->expectException(InvalidArgumentException::class);
+        $mailable->hasTo(collect(['first@example.org', 'second@example.org']));
     }
 
     public function testMailableSetsCcRecipientsCorrectly(): void
@@ -199,21 +203,13 @@ class MailMailableTest extends TestCase
         $mailable->assertHasCc('taylor@laravel.com');
         $mailable->assertHasCc('not-taylor@laravel.com');
 
-        foreach (['', []] as $address) {
-            $mailable = new WelcomeMailableStub;
-            $mailable->cc($address);
-            $this->assertFalse($mailable->hasCc(new MailableTestUserStub));
-            $this->assertFalse($mailable->hasCc($address));
-            try {
-                $mailable->assertHasCc($address);
-                $this->fail();
-            } catch (AssertionFailedError $e) {
-                if (! is_string($address)) {
-                    $address = json_encode($address);
-                }
-                $this->assertSame("Did not see expected recipient in email 'cc' recipients.\nExpected: [{$address}]\nActual: [none]\nFailed asserting that false is true.", $e->getMessage());
-            }
-        }
+        $mailable = new WelcomeMailableStub;
+        $mailable->cc([])->cc('');
+        $this->assertFalse($mailable->hasCc(new MailableTestUserStub));
+        $this->assertFalse($mailable->hasCc(''));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIs("Did not see expected recipient in email 'cc' recipients.\nExpected: []\nActual: [none]\nFailed asserting that false is true.");
+        $mailable->assertHasCc('');
     }
 
     public function testMailableSetsBccRecipientsCorrectly(): void
@@ -290,21 +286,13 @@ class MailMailableTest extends TestCase
         $mailable->assertHasBcc('taylor@laravel.com');
         $mailable->assertHasBcc('not-taylor@laravel.com');
 
-        foreach (['', []] as $address) {
-            $mailable = new WelcomeMailableStub;
-            $mailable->bcc($address);
-            $this->assertFalse($mailable->hasBcc(new MailableTestUserStub));
-            $this->assertFalse($mailable->hasBcc($address));
-            try {
-                $mailable->assertHasBcc($address);
-                $this->fail();
-            } catch (AssertionFailedError $e) {
-                if (! is_string($address)) {
-                    $address = json_encode($address);
-                }
-                $this->assertSame("Did not see expected recipient in email 'bcc' recipients.\nExpected: [{$address}]\nActual: [none]\nFailed asserting that false is true.", $e->getMessage());
-            }
-        }
+        $mailable = new WelcomeMailableStub;
+        $mailable->bcc([])->bcc('');
+        $this->assertFalse($mailable->hasBcc(new MailableTestUserStub));
+        $this->assertFalse($mailable->hasBcc(''));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIs("Did not see expected recipient in email 'bcc' recipients.\nExpected: []\nActual: [none]\nFailed asserting that false is true.");
+        $mailable->assertHasBcc('');
     }
 
     public function testMailableSetsReplyToCorrectly(): void
@@ -370,21 +358,13 @@ class MailMailableTest extends TestCase
         $this->assertTrue($mailable->hasReplyTo('taylor@laravel.com'));
         $mailable->assertHasReplyTo('taylor@laravel.com');
 
-        foreach (['', []] as $address) {
-            $mailable = new WelcomeMailableStub;
-            $mailable->replyTo($address);
-            $this->assertFalse($mailable->hasReplyTo(new MailableTestUserStub));
-            $this->assertFalse($mailable->hasReplyTo($address));
-            try {
-                $mailable->assertHasReplyTo($address);
-                $this->fail();
-            } catch (AssertionFailedError $e) {
-                if (! is_string($address)) {
-                    $address = json_encode($address);
-                }
-                $this->assertSame("Did not see expected address as email 'reply to' recipient.\nExpected: [{$address}]\nActual: [none]\nFailed asserting that false is true.", $e->getMessage());
-            }
-        }
+        $mailable = new WelcomeMailableStub;
+        $mailable->replyTo([])->replyTo('');
+        $this->assertFalse($mailable->hasReplyTo(new MailableTestUserStub));
+        $this->assertFalse($mailable->hasReplyTo(''));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIs("Did not see expected address as email 'reply to' recipient.\nExpected: []\nActual: [none]\nFailed asserting that false is true.");
+        $mailable->assertHasReplyTo('');
     }
 
     public function testMailableSetsFromCorrectly(): void
@@ -450,21 +430,13 @@ class MailMailableTest extends TestCase
         $this->assertTrue($mailable->hasFrom('taylor@laravel.com'));
         $mailable->assertFrom('taylor@laravel.com');
 
-        foreach (['', []] as $address) {
-            $mailable = new WelcomeMailableStub;
-            $mailable->from($address);
-            $this->assertFalse($mailable->hasFrom(new MailableTestUserStub));
-            $this->assertFalse($mailable->hasFrom($address));
-            try {
-                $mailable->assertFrom($address);
-                $this->fail();
-            } catch (AssertionFailedError $e) {
-                if (! is_string($address)) {
-                    $address = json_encode($address);
-                }
-                $this->assertSame("Email was not from expected address.\nExpected: [{$address}]\nActual: [none]\nFailed asserting that false is true.", $e->getMessage());
-            }
-        }
+        $mailable = new WelcomeMailableStub;
+        $mailable->from([])->from('');
+        $this->assertFalse($mailable->hasFrom(new MailableTestUserStub));
+        $this->assertFalse($mailable->hasFrom(''));
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIs("Email was not from expected address.\nExpected: []\nActual: [none]\nFailed asserting that false is true.");
+        $mailable->assertFrom('');
     }
 
     public function testEnvelopeWithoutASenderIsNotFromAnAddress(): void

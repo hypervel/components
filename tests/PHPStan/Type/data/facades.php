@@ -79,14 +79,15 @@ function test(): void
     assertType('GuzzleHttp\Promise\PromiseInterface', Http::timeout(30)->async()->get('https://example.test'));
     assertType('GuzzleHttp\Promise\PromiseInterface', Http::withHeaders(['X-Foo' => 'bar'])->async()->post('https://example.test'));
 
-    assertType('Hypervel\Contracts\Cache\Repository', Cache::driver());
+    assertType('Hypervel\Contracts\Cache\Repository', Cache::store());
     assertType('\'123\'', Cache::remember(
         key: 'cache-key',
         ttl: 60,
         callback: static fn (): string => '123',
     ));
-    assertType('123', Cache::rememberForever(
+    assertType('123', Cache::remember(
         key: 'cache-key',
+        ttl: null,
         callback: static fn (): int => 123,
     ));
 }

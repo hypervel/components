@@ -17,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use RuntimeException;
 
 use function hash;
 use function str_repeat;
@@ -34,7 +35,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useStoreMode(TagMode::All);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('put')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(false);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(false);
 
         $this->assertFalse($this->storage->add('foo', 'bar', 10));
     }
@@ -43,7 +44,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useStoreMode(TagMode::Any);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('put')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
 
         $this->assertTrue($this->storage->add('foo', 'bar', 10));
     }
@@ -52,7 +53,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useUntaggedStore();
         $this->cache->expects('tags')->never();
-        $this->cache->expects('put')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
 
         $this->assertTrue($this->storage->add('foo', 'bar', 10));
     }
@@ -61,7 +62,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useStoreMode(TagMode::All);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('forever')->with($this->storageKey('foo'), 'bar')->returns(false);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(false);
 
         $this->assertFalse($this->storage->forever('foo', 'bar'));
     }
@@ -70,7 +71,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useStoreMode(TagMode::Any);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('forever')->with($this->storageKey('foo'), 'bar')->returns(true);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(true);
 
         $this->assertTrue($this->storage->forever('foo', 'bar'));
     }
@@ -79,7 +80,7 @@ class CacheStorageTest extends TestCase
     {
         $this->useUntaggedStore();
         $this->cache->expects('tags')->never();
-        $this->cache->expects('forever')->with($this->storageKey('foo'), 'bar')->returns(true);
+        $this->cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', null)->returns(true);
 
         $this->assertTrue($this->storage->forever('foo', 'bar'));
     }
@@ -115,45 +116,49 @@ class CacheStorageTest extends TestCase
     {
         $this->useStoreMode(TagMode::All);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('forget')->with($this->storageKey('foo'))->returns(true);
+        $this->cache->expects('forget')->with($this->storageKey('foo'));
 
-        $this->assertTrue($this->storage->destroy('foo'));
+        $this->storage->destroy('foo');
     }
 
     public function testRemoveTheItemFromAnyModeStorageUsesPlainKey(): void
     {
         $this->useStoreMode(TagMode::Any);
         $this->cache->expects('tags')->never();
-        $this->cache->expects('forget')->with($this->storageKey('foo'))->returns(true);
+        $this->cache->expects('forget')->with($this->storageKey('foo'));
 
-        $this->assertTrue($this->storage->destroy('foo'));
+        $this->storage->destroy('foo');
     }
 
     public function testRemoveTheItemFromUntaggedStorage(): void
     {
         $this->useUntaggedStore();
         $this->cache->expects('tags')->never();
-        $this->cache->expects('forget')->with($this->storageKey('foo'))->returns(false);
+        $this->cache->expects('forget')->with($this->storageKey('foo'))->throws(new RuntimeException('Deletion failed.'));
 
-        $this->assertFalse($this->storage->destroy('foo'));
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Deletion failed.');
+        $this->storage->destroy('foo');
     }
 
     public function testRemoveAllAllModeTaggedItemsFromStorage(): void
     {
         $this->useStoreMode(TagMode::All);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('flush')->with()->returns(false);
+        $this->cache->expects('flush')->with()->throws(new RuntimeException('Deletion failed.'));
 
-        $this->assertFalse($this->storage->flush());
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Deletion failed.');
+        $this->storage->flush();
     }
 
     public function testRemoveAllAnyModeTaggedItemsFromStorage(): void
     {
         $this->useStoreMode(TagMode::Any);
         $this->cache->expects('tags')->with(['jwt_blacklist'])->returns($this->cache);
-        $this->cache->expects('flush')->with()->returns(true);
+        $this->cache->expects('flush')->with();
 
-        $this->assertTrue($this->storage->flush());
+        $this->storage->flush();
     }
 
     public function testRemoveAllItemsKeepsUnrelatedCacheEntries(): void
@@ -161,10 +166,10 @@ class CacheStorageTest extends TestCase
         $cache = new Repository(new ArrayStore);
         $storage = new CacheStorage($cache);
 
-        $cache->forever('foo', 'unrelated');
+        $cache->put('foo', 'unrelated', ttl: null);
         $storage->forever('foo', 'forever');
 
-        $this->assertTrue($storage->flush());
+        $storage->flush();
         $this->assertNull($storage->get('foo'));
         $this->assertSame('unrelated', $cache->get('foo'));
     }
@@ -190,7 +195,7 @@ class CacheStorageTest extends TestCase
         $store->expects('getTagMode')->never();
         $cache->expects('getStore')->returns($store);
         $cache->expects('tags')->never();
-        $cache->expects('put')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
+        $cache->expects('tryPut')->with($this->storageKey('foo'), 'bar', 10 * 60)->returns(true);
         $cache->expects('get')->with($this->storageKey('foo'))->returns('bar');
 
         $storage = new CacheStorage($cache);
@@ -202,7 +207,7 @@ class CacheStorageTest extends TestCase
     public function testLongIdentifiersFitLimitedKeyColumns(): void
     {
         $this->useUntaggedStore();
-        $this->cache->expects('forever')->with(Argument::capture($key), 'forever')->returns(true);
+        $this->cache->expects('tryPut')->with(Argument::capture($key), 'forever', null)->returns(true);
 
         $this->assertTrue($this->storage->forever(str_repeat('a', 1000), 'forever'));
         $this->assertLessThanOrEqual(255, strlen($key));

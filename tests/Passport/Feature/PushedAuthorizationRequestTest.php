@@ -79,7 +79,7 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         $this->assertDatabaseCount('oauth_pushed_authorization_requests', 0);
         $this->assertFalse($contexts[1][0]);
         $this->assertSame($contexts[0][1], $contexts[1][1]);
-        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $consent])->assertRedirect()->headers->get('Location');
+        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $consent])->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $result);
         $this->assertSame(' original ', $result['state']);
         $this->assertSame([
@@ -98,12 +98,12 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         $redirectUri = $client->redirect_uris[0];
         $client->forceFill(['redirect_uris' => ['https://new.example/callback', $redirectUri]])->save();
         $resume = $this->get('/oauth/authorize?' . http_build_query(['client_id' => $client->id, 'request_uri' => $uri]))
-            ->assertRedirect()->headers->get('Location');
+            ->redirectTarget();
         $this->assertStringNotContainsString('request_uri', $resume);
         $this->get($resume)->assertRedirectToRoute('login');
         $this->actingAs(UserFactory::new()->create(), 'web');
         $token = $this->get($resume)->assertOk()->assertJsonPath('redirectUri', $redirectUri)->json('authToken');
-        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $token])->assertRedirect()->headers->get('Location');
+        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $token])->redirectTarget();
         $this->assertStringStartsWith($redirectUri . '?', $location);
         $this->assertDatabaseCount('oauth_auth_codes', 1);
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
@@ -270,9 +270,9 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         if ($invalidCallback) {
             $response->assertUnauthorized()->assertHeaderMissing('Location')->assertJsonPath('error', 'invalid_client');
         } else {
-            $response->assertRedirect();
-            $this->assertStringStartsWith($client->redirect_uris[0] . '?', $response->headers->get('Location'));
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            $location = $response->redirectTarget();
+            $this->assertStringStartsWith($client->redirect_uris[0] . '?', $location);
+            parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
             $this->assertSame($requiresPar ? 'invalid_request' : 'request_uri_not_supported', $parameters['error']);
             $this->assertSame(' original state ', $parameters['state']);
         }
@@ -305,8 +305,7 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         $response = $this->get('/oauth/authorize?' . http_build_query(['client_id' => $client->id, 'request_uri' => $uri]));
 
         if ($redirect) {
-            $response->assertRedirect();
-            parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+            parse_str(parse_url($response->redirectTarget(), PHP_URL_QUERY), $parameters);
             $this->assertSame($error, $parameters['error']);
         } else {
             $response->assertUnauthorized()->assertJsonPath('error', $error)->assertHeaderMissing('Location');
@@ -325,7 +324,7 @@ class PushedAuthorizationRequestTest extends PassportTestCase
         $client->forceFill(['require_pushed_authorization_requests' => true])->save();
 
         foreach ([$url, route('passport.authorizations.resume', ['authorization' => $token])] as $request) {
-            $location = $this->get($request)->assertRedirect()->headers->get('Location');
+            $location = $this->get($request)->redirectTarget();
             parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
             $this->assertSame('invalid_request', $parameters['error']);
         }

@@ -327,6 +327,15 @@ class ArtisanCommandTest extends TestCase
             ->assertExitCode(0);
     }
 
+    public function testEmptySubstringCannotProveThereWasOutput(): void
+    {
+        Artisan::command('silent', fn () => 0);
+        $result = $this->artisan('silent')->assertSuccessful();
+
+        $this->expectException(AssertionFailedError::class);
+        $result->assertOutputContains('');
+    }
+
     public function testConsoleCommandFailsIfTheOutputDoesNotContain(): void
     {
         $this->registerContainsCommand();

@@ -52,11 +52,11 @@ class ExceptionContextIntegrationTest extends TestCase
             null,
         ];
 
-        $context = ['some' => 'context'];
+        $context = ['some' => 'context', 'password' => 'secret'];
 
         yield 'Exception with context method returning array of context' => [
             self::generateExceptionWithContext($context),
-            $context,
+            ['some' => 'context', 'password' => 'REDACTED'],
         ];
 
         yield 'Exception with context method returning string of context' => [

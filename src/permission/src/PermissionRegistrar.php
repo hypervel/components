@@ -48,12 +48,13 @@ use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Collection as BaseCollection;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\TenancyManager;
 use InvalidArgumentException;
 use LogicException;
-use RuntimeException;
 use Stringable;
+use Throwable;
 use WeakMap;
 use WeakReference;
 
@@ -590,22 +591,16 @@ class PermissionRegistrar
     private function settleCacheMutation(
         string $cacheKey,
         Closure $clearRuntime,
-    ): bool {
+    ): void {
         $this->clearDirtyCacheValues($cacheKey);
         $clearRuntime();
 
-        $invalidationResult = null;
-
         $this->afterCommitOnce(
             $cacheKey,
-            function (PermissionCacheSettlement $settlement) use (
-                $cacheKey,
-                $clearRuntime,
-                &$invalidationResult,
-            ): void {
+            function () use ($cacheKey, $clearRuntime): void {
                 $this->clearDirtyCacheValues($cacheKey);
                 $clearRuntime();
-                $invalidationResult = $this->modelCacheCoordinator->invalidate(
+                $this->modelCacheCoordinator->invalidate(
                     $this->cacheRepository(),
                     $cacheKey,
                 );
@@ -615,8 +610,6 @@ class PermissionRegistrar
                 $clearRuntime();
             },
         );
-
-        return $invalidationResult ?? true;
     }
 
     /**
@@ -844,28 +837,22 @@ class PermissionRegistrar
 
     /**
      * Flush the permission cache.
-     *
-     * Return the backend result when settled immediately, or true once the
-     * reset is registered against an open transaction.
      */
-    public function forgetCachedPermissions(): bool
+    public function forgetCachedPermissions(): void
     {
-        return $this->forgetCachedPermissionsFor($this->resolvePartition());
+        $this->forgetCachedPermissionsFor($this->resolvePartition());
     }
 
     /**
      * Flush the permission cache for an explicit partition.
      */
-    public function forgetCachedPermissionsFor(?PermissionPartition $partition): bool
+    public function forgetCachedPermissionsFor(?PermissionPartition $partition): void
     {
         $partition = $this->resolvedPartitionArgument($partition);
-        $forgotten = $this->settleCacheMutation(
-            $this->partitionedCacheKey($this->cacheKey, $partition),
-            fn () => $this->clearPermissionRuntimeStateFor($partition),
+        $this->invalidateCatalogAndAssignments(
+            fn () => $this->invalidatePermissionCatalogAfterMutation($partition),
+            fn () => $this->rotateModelAssignmentCacheTokenAfterMutation($partition),
         );
-        $this->rotateModelAssignmentCacheTokenAfterMutation($partition);
-
-        return $forgotten;
     }
 
     /**
@@ -882,18 +869,26 @@ class PermissionRegistrar
         $tokenKey = $this->partitionedCacheKey($this->modelCacheTokenKey, $partition);
 
         $cache = $this->cacheRepository();
-        $unconfirmed = [];
+        $this->invalidateCatalogAndAssignments(
+            fn () => $this->modelCacheCoordinator->invalidate($cache, $catalogKey),
+            fn () => $cache->forget($tokenKey),
+        );
+    }
 
-        if (! $this->modelCacheCoordinator->invalidate($cache, $catalogKey)) {
-            $unconfirmed[] = $catalogKey;
+    private function invalidateCatalogAndAssignments(Closure $catalog, Closure $assignments): void
+    {
+        $failure = null;
+
+        foreach ([$catalog, $assignments] as $invalidate) {
+            try {
+                $invalidate();
+            } catch (Throwable $exception) {
+                FailureReporter::captureOrThrowCancellation($failure, $exception);
+            }
         }
 
-        if (! $cache->forget($tokenKey)) {
-            $unconfirmed[] = $tokenKey;
-        }
-
-        if ($unconfirmed !== []) {
-            $this->ensureKeysEvicted($this->configuredCacheRepository(), $unconfirmed);
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 
@@ -928,7 +923,7 @@ class PermissionRegistrar
             return;
         }
 
-        $this->evictCacheKeys($this->configuredCacheRepository(), $keys);
+        $this->configuredCacheRepository()->forgetMany($keys);
     }
 
     /**
@@ -956,43 +951,7 @@ class PermissionRegistrar
             }
         }
 
-        $this->evictCacheKeys($cacheManager->store($storeName), $keys, $storeName);
-    }
-
-    /**
-     * Evict a list of keys from a backing cache repository and confirm none survive.
-     *
-     * @param list<string> $keys
-     */
-    protected function evictCacheKeys(
-        Repository $cache,
-        array $keys,
-        ?string $storeLabel = null,
-    ): void {
-        if (! $cache->deleteMultiple($keys)) {
-            $this->ensureKeysEvicted($cache, $keys, $storeLabel);
-        }
-    }
-
-    /**
-     * Confirm that ambiguous cache deletion results did not leave entries readable.
-     *
-     * @param list<string> $keys
-     */
-    protected function ensureKeysEvicted(
-        Repository $cache,
-        array $keys,
-        ?string $storeLabel = null,
-    ): void {
-        foreach ($cache->many($keys) as $key => $value) {
-            if ($value !== null) {
-                throw new RuntimeException(sprintf(
-                    'Unable to evict permission cache key [%s] from store [%s].',
-                    $key,
-                    $cache->getName() ?? $storeLabel ?? $this->cacheStoreName ?? 'default',
-                ));
-            }
-        }
+        $cacheManager->store($storeName)->forgetMany($keys);
     }
 
     /**
@@ -1020,17 +979,8 @@ class PermissionRegistrar
             $cacheKey,
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
                 $this->advanceCacheRevision();
-                $cache = $this->cacheRepository();
-
-                if (! $cache->forever(
-                    $cacheKey,
-                    $this->newModelAssignmentCacheToken(),
-                ) && ! ($this->getCacheStore() instanceof NullStore)) {
-                    throw new RuntimeException(sprintf(
-                        'Unable to rotate permission assignment cache token [%s] in store [%s].',
-                        $cacheKey,
-                        $cache->getName() ?? $this->cacheStoreName ?? 'default',
-                    ));
+                if (! $this->getCacheStore() instanceof NullStore) {
+                    $this->cacheRepository()->put($cacheKey, $this->newModelAssignmentCacheToken(), ttl: null);
                 }
             },
             function (PermissionCacheSettlement $settlement) use ($cacheKey): void {
@@ -1318,7 +1268,7 @@ class PermissionRegistrar
             }
         }
 
-        return $this->cacheRepository()->rememberForever($cacheKey, $this->newModelAssignmentCacheToken(...));
+        return $this->cacheRepository()->remember($cacheKey, null, $this->newModelAssignmentCacheToken(...));
     }
 
     /**

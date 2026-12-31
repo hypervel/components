@@ -8,7 +8,6 @@ use __PHP_Incomplete_Class;
 use Closure;
 use Exception;
 use Hypervel\Cache\FileStore;
-use Hypervel\Cache\Repository;
 use Hypervel\Cache\SerializableClassPolicy;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Channel;
@@ -16,7 +15,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\LockableFile;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Sleep;
-use Hypervel\Support\Str;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Cache\Fixtures\CanceledDeserialization;
 use Hypervel\Tests\TestCase;
@@ -39,7 +37,9 @@ use function json_decode;
 use function serialize;
 use function strlen;
 use function substr;
+use function symlink;
 use function time;
+use function touch;
 
 class CacheFileStoreTest extends TestCase
 {
@@ -478,70 +478,9 @@ class CacheFileStoreTest extends TestCase
         $this->assertNull($store->get('counter'));
     }
 
-    public function testIncrementSupportsLaravelShapedPayloadOverrides(): void
-    {
-        $store = new class(new Filesystem, __DIR__) extends FileStore {
-            public ?int $writtenDuration = null;
-
-            public ?int $writtenExpiresAt = null;
-
-            /**
-             * Record the relative cache lifetime.
-             */
-            public function put(string $key, mixed $value, int $seconds): bool
-            {
-                $this->writtenDuration = $seconds;
-
-                return true;
-            }
-
-            /**
-             * Return a payload with 30 seconds left.
-             */
-            protected function getPayload(string $key): array
-            {
-                return ['data' => 1, 'time' => 30];
-            }
-
-            /**
-             * Record the absolute cache expiration.
-             */
-            protected function putWithExpiresAt(string $key, mixed $value, int $expiresAt): bool
-            {
-                $this->writtenExpiresAt = $expiresAt;
-
-                return true;
-            }
-        };
-
-        $this->assertSame(2, $store->increment('counter'));
-        $this->assertSame(30, $store->writtenDuration);
-        $this->assertNull($store->writtenExpiresAt);
-    }
-
-    public function testPayloadRetainsLaravelRemainingTimeAlongsideAbsoluteExpiry(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC(1000));
-
-        $store = new class($this->filesystem, $this->tempDir) extends FileStore {
-            /**
-             * Expose the stored payload and expiration.
-             */
-            public function payload(string $key): array
-            {
-                return $this->getPayload($key);
-            }
-        };
-
-        $this->assertTrue($store->put('key', 'value', 30));
-        $this->assertSame([
-            'data' => 'value',
-            'time' => 30,
-            'expiresAt' => 1030,
-        ], $store->payload('key'));
-    }
-
-    public function testTouchExtendsTtl(): void
+    #[TestWith(['Hello World'])]
+    #[TestWith([null])]
+    public function testTouchExtendsTtl(?string $content): void
     {
         $files = $this->mockFilesystem();
         $store = $this->getMockBuilder(FileStore::class)->onlyMethods(['expiration', 'get', 'getPayload'])->setConstructorArgs([$files, __DIR__])->getMock();
@@ -549,7 +488,6 @@ class CacheFileStoreTest extends TestCase
         $now = CarbonImmutable::now();
 
         $key = 'foo';
-        $content = 'Hello World';
         $ttl = 60;
         $hash = hash('xxh128', $key);
         $path = __DIR__ . '/' . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash;
@@ -731,7 +669,7 @@ class CacheFileStoreTest extends TestCase
         $store = new FileStore($files, __DIR__);
 
         $files->expects($this->once())->method('get')->with($filePath, true)->willReturn($initialValue);
-        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement);
+        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement)->willReturn(strlen($valueAfterIncrement));
 
         $result = $store->increment('foo', 3);
         $this->assertSame(3, $result);
@@ -746,7 +684,7 @@ class CacheFileStoreTest extends TestCase
         $store = new FileStore($files, __DIR__);
 
         $files->expects($this->once())->method('get')->with($filePath, true)->willReturn($initialValue);
-        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement);
+        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement)->willReturn(strlen($valueAfterIncrement));
 
         $result = $store->increment('foo', 3);
         $this->assertSame(4, $result);
@@ -762,25 +700,33 @@ class CacheFileStoreTest extends TestCase
         $store = new FileStore($files, __DIR__);
 
         $files->expects($this->once())->method('get')->with($filePath, true)->willReturn($initialValue);
-        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement);
+        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement)->willReturn(strlen($valueAfterIncrement));
 
+        $this->assertFalse($store->decrement('foo', PHP_INT_MIN));
         $result = $store->decrement('foo', 2);
         $this->assertSame(0, $result);
     }
 
-    public function testIncrementNonNumericValues(): void
+    #[TestWith(['foo'])]
+    #[TestWith(['01'])]
+    #[TestWith([null])]
+    #[TestWith([PHP_INT_MAX])]
+    public function testInvalidCounterAndOverflowLeaveTheFileUnchanged(mixed $value): void
     {
-        $filePath = $this->getCachePath('foo');
+        $store = new FileStore($this->filesystem, $this->tempDir);
+        $store->put('counter', $value, 60);
 
+        $this->assertFalse($store->increment('counter'));
+        $this->assertSame($value, $store->get('counter'));
+    }
+
+    public function testIncrementReportsARefusedWrite(): void
+    {
         $files = $this->mockFilesystem();
-        $initialValue = '1999999909' . serialize('foo');
-        $valueAfterIncrement = '1999999909' . serialize(1);
-        $store = new FileStore($files, __DIR__);
-        $files->expects($this->once())->method('get')->with($filePath, true)->willReturn($initialValue);
-        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement);
-        $result = $store->increment('foo');
+        $files->method('get')->willReturn('9999999999' . serialize(1));
+        $files->expects($this->once())->method('put')->willReturn(false);
 
-        $this->assertSame(1, $result);
+        $this->assertFalse((new FileStore($files, $this->tempDir))->increment('counter'));
     }
 
     public function testIncrementNonExistentKeys(): void
@@ -792,7 +738,7 @@ class CacheFileStoreTest extends TestCase
         $store = new FileStore($files, __DIR__);
         // simulates a missing item in file store by the exception
         $files->expects($this->once())->method('get')->with($filePath, true)->willThrowException(new Exception);
-        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement);
+        $files->expects($this->once())->method('put')->with($filePath, $valueAfterIncrement)->willReturn(strlen($valueAfterIncrement));
         $result = $store->increment('foo');
         $this->assertIsInt($result);
         $this->assertSame(1, $result);
@@ -810,18 +756,14 @@ class CacheFileStoreTest extends TestCase
         $files->expects($this->once())->method('get')->willReturn($initialValue);
         $hash = hash('xxh128', 'foo');
         $cache_dir = substr($hash, 0, 2) . '/' . substr($hash, 2, 2);
-        $files->expects($this->once())->method('put')->with(__DIR__ . '/' . $cache_dir . '/' . $hash, $valueAfterIncrement);
+        $files->expects($this->once())->method('put')->with(__DIR__ . '/' . $cache_dir . '/' . $hash, $valueAfterIncrement)->willReturn(strlen($valueAfterIncrement));
         $store->increment('foo');
     }
 
     public function testRemoveDeletesFileDoesntExist(): void
     {
-        $files = $this->mockFilesystem();
-        $hash = hash('xxh128', 'foobull');
-        $cache_dir = substr($hash, 0, 2) . '/' . substr($hash, 2, 2);
-        $files->expects($this->once())->method('exists')->with(__DIR__ . '/' . $cache_dir . '/' . $hash)->willReturn(false);
-        $store = new FileStore($files, __DIR__);
-        $store->forget('foobull');
+        $store = new FileStore($this->filesystem, $this->tempDir);
+        $this->assertTrue($store->forget('missing'));
     }
 
     public function testRemoveDeletesFile(): void
@@ -910,34 +852,12 @@ class CacheFileStoreTest extends TestCase
         $this->assertFalse($result, 'Flushing locks should not clean locks directory');
     }
 
-    public function testHasSeparateLockStoreReturnsTrueWhenLockDirectoryDiffers(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory('/locks');
-
-        $this->assertTrue($store->hasSeparateLockStore());
-    }
-
-    public function testHasSeparateLockStoreReturnsFalseWhenLockDirectoryIsSame(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory($this->tempDir);
-
-        $this->assertFalse($store->hasSeparateLockStore());
-    }
-
-    public function testHasSeparateLockStoreReturnsFalseWhenLockDirectoryIsNull(): void
-    {
-        $store = new FileStore(new Filesystem, $this->tempDir);
-        $store->setLockDirectory(null);
-
-        $this->assertFalse($store->hasSeparateLockStore());
-    }
-
     public function testSupportsFlushingLocksRequiresSeparateLockDirectory(): void
     {
         $store = new FileStore(new Filesystem, $this->tempDir);
 
+        $this->assertFalse($store->supportsFlushingLocks());
+        $store->setLockDirectory($this->tempDir);
         $this->assertFalse($store->supportsFlushingLocks());
 
         $store->setLockDirectory('/locks');
@@ -955,61 +875,38 @@ class CacheFileStoreTest extends TestCase
         $store->flushLocks();
     }
 
-    public function testItHandlesForgettingNonFlexibleKeys(): void
+    public function testForgetRemovesOnlyTheRequestedFile(): void
     {
         $store = new FileStore($this->filesystem, $this->tempDir);
+        $store->put('other', 'unrelated', 60);
 
-        $key = Str::random();
-        $path = $store->path($key);
-        $flexiblePath = $store->path(Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key);
+        $this->assertTrue($store->forget('foo'));
+        $this->assertFileExists($store->path('other'));
 
-        $store->put($key, 'value', 5);
-
-        $this->assertFileExists($path);
-        $this->assertFileDoesNotExist($flexiblePath);
-
-        $store->forget($key);
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileDoesNotExist($flexiblePath);
+        $store->put('foo', 'value', 60);
+        $this->assertFileExists($store->path('foo'));
+        $this->assertTrue($store->forget('foo'));
+        $this->assertFileDoesNotExist($store->path('foo'));
+        $this->assertSame('unrelated', $store->get('other'));
     }
 
-    public function testItOnlyForgetsFlexibleKeysIfParentIsForgotten(): void
+    public function testForgetDoesNotMistakeAnInaccessiblePathForAMissingKey(): void
     {
         $store = new FileStore($this->filesystem, $this->tempDir);
+        $shard = dirname($store->path('foo'), 2);
+        symlink($shard, $shard);
 
-        $key = Str::random();
-        $flexibleKey = Repository::FLEXIBLE_CREATED_KEY_PREFIX . $key;
-        $path = $store->path($key);
-        $flexiblePath = $store->path($flexibleKey);
-
-        $store->put($flexibleKey, 'created', 60);
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileExists($flexiblePath);
-
-        $this->assertFalse($store->forget($key));
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileExists($flexiblePath);
-
-        $store->put($key, 'value', 60);
-
-        $this->assertFileExists($path);
-        $this->assertFileExists($flexiblePath);
-
-        $this->assertTrue($store->forget($key));
-
-        $this->assertFileDoesNotExist($path);
-        $this->assertFileDoesNotExist($flexiblePath);
+        $this->assertFalse($store->forget('foo'));
     }
 
-    public function testForgetPreservesFlexibleCreatedKeyWhenParentDeletionFails(): void
+    public function testForgetReportsFailedFileDeletion(): void
     {
         $files = $this->mockFilesystem();
         $store = new FileStore($files, $this->tempDir);
 
-        $files->expects($this->once())->method('exists')->with($store->path('foo'))->willReturn(true);
+        $path = $store->path('foo');
+        $this->filesystem->makeDirectory(dirname($path), 0777, true);
+        touch($path);
         $files->expects($this->once())->method('delete')->with($store->path('foo'))->willReturn(false);
 
         $this->assertFalse($store->forget('foo'));

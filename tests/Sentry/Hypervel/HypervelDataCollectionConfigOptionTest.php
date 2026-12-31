@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Hypervel;
 
+use Hypervel\Sentry\SentryConfig;
 use Hypervel\Tests\Sentry\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use Sentry\DataCollection\DataCollectionOptions;
 use Sentry\DataCollection\HttpMessageType;
 use Sentry\DataCollection\KeyValueCollectionBehavior;
@@ -12,39 +15,38 @@ use Sentry\State\HubInterface;
 
 class HypervelDataCollectionConfigOptionTest extends TestCase
 {
-    public function testDataCollectionIsNullByDefault(): void
+    public function testEmptyCollectionKeepsAllSensitiveCategoriesOff(): void
     {
-        $this->assertNull(config('sentry.data_collection'));
-        $this->assertNull($this->getDataCollectionOptions());
+        $this->assertSame(SentryConfig::DATA_COLLECTION_DEFAULTS, config('sentry.data_collection'));
+        $this->resetApplicationWithConfig(['sentry.data_collection' => []]);
+        $collection = $this->getDataCollectionOptions();
+
+        $this->assertFalse($collection->shouldCollectUserInfo());
+        $this->assertTrue($collection->getCookies()->isOff());
+        $this->assertTrue($collection->getHttpHeaders()['request']->isOff());
+        $this->assertTrue($collection->getHttpHeaders()['response']->isOff());
+        $this->assertSame([], $collection->getHttpBodies());
+        $this->assertTrue($collection->getUrlQueryParams()->isOff());
+        $this->assertSame(['inputs' => false, 'outputs' => false], $collection->getGenAi());
+        $this->assertFalse($collection->shouldCollectDatabaseQueryData());
+        $this->assertFalse($collection->shouldCollectQueues());
+        $this->assertTrue($collection->getStackFrameVariables()->isOff());
+        $this->assertSame(5, $collection->getFrameContextLines());
     }
 
-    public function testEmptyDataCollectionAppliesTheDefaults(): void
+    #[TestWith(['send_default_pii', true])]
+    #[TestWith(['context_lines', 2])]
+    #[TestWith(['breadcrumbs.sql_bindings', true])]
+    #[TestWith(['tracing.sql_bindings', false])]
+    #[TestWith(['data_collection', null])]
+    #[TestWith(['data_collection', ['http_headers' => ['mode' => 'off']]])]
+    #[TestWith(['data_collection', ['cookies' => ['terms' => ['theme']]]])]
+    #[TestWith(['data_collection', ['http_headers' => ['request' => ['mode' => 'typo']]]])]
+    public function testInvalidPolicyFailsAtBoot(string $key, mixed $value): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.data_collection' => [],
-        ]);
-
-        $dataCollection = $this->getDataCollectionOptions();
-
-        $this->assertNotNull($dataCollection);
-        $this->assertTrue($dataCollection->shouldCollectUserInfo());
-        $this->assertEquals(KeyValueCollectionBehavior::denyList(), $dataCollection->getCookies());
-        $this->assertEquals([
-            'request' => KeyValueCollectionBehavior::denyList(),
-            'response' => KeyValueCollectionBehavior::denyList(),
-        ], $dataCollection->getHttpHeaders());
-        $this->assertSame([
-            HttpMessageType::incomingRequest(),
-            HttpMessageType::outgoingRequest(),
-            HttpMessageType::incomingResponse(),
-            HttpMessageType::outgoingResponse(),
-        ], $dataCollection->getHttpBodies());
-        $this->assertEquals(KeyValueCollectionBehavior::denyList(), $dataCollection->getUrlQueryParams());
-        $this->assertSame(['inputs' => true, 'outputs' => true], $dataCollection->getGenAi());
-        $this->assertTrue($dataCollection->shouldCollectDatabaseQueryData());
-        $this->assertTrue($dataCollection->shouldCollectQueues());
-        $this->assertEquals(KeyValueCollectionBehavior::denyList(), $dataCollection->getStackFrameVariables());
-        $this->assertSame(5, $dataCollection->getFrameContextLines());
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('sentry.' . $key);
+        $this->resetApplicationWithConfig(['sentry.' . $key => $value]);
     }
 
     public function testDataCollectionIsResolvedFromConfig(): void
@@ -67,6 +69,7 @@ class HypervelDataCollectionConfigOptionTest extends TestCase
                 ],
                 'http_bodies' => ['incomingRequest', 'outgoingRequest'],
                 'url_query_params' => [
+                    'mode' => 'denyList',
                     'terms' => ['email'],
                 ],
                 'gen_ai' => [
@@ -101,28 +104,23 @@ class HypervelDataCollectionConfigOptionTest extends TestCase
         $this->assertSame(3, $dataCollection->getFrameContextLines());
     }
 
-    public function testDataCollectionShorthandsAreExpanded(): void
+    public function testPartialSettingsLeaveOtherCategoriesOff(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.data_collection' => [
-                'http_headers' => [
-                    'mode' => 'allowList',
-                    'terms' => ['x-request-id'],
-                ],
-                'http_bodies' => [],
-                'stack_frame_variables' => false,
+                'http_headers' => ['request' => ['mode' => 'allowList', 'terms' => ['x-request-id']]],
+                'gen_ai' => ['inputs' => true],
+                'cookies' => [],
+                'stack_frame_variables' => [],
             ],
         ]);
 
-        $dataCollection = $this->getDataCollectionOptions();
-
-        $this->assertNotNull($dataCollection);
-        $this->assertEquals([
-            'request' => KeyValueCollectionBehavior::allowList(['x-request-id']),
-            'response' => KeyValueCollectionBehavior::allowList(['x-request-id']),
-        ], $dataCollection->getHttpHeaders());
-        $this->assertSame([], $dataCollection->getHttpBodies());
-        $this->assertEquals(KeyValueCollectionBehavior::off(), $dataCollection->getStackFrameVariables());
+        $collection = $this->getDataCollectionOptions();
+        $this->assertEquals(KeyValueCollectionBehavior::allowList(['x-request-id']), $collection->getHttpHeaders()['request']);
+        $this->assertTrue($collection->getHttpHeaders()['response']->isOff());
+        $this->assertTrue($collection->getCookies()->isOff());
+        $this->assertTrue($collection->getStackFrameVariables()->isOff());
+        $this->assertSame(['inputs' => true, 'outputs' => false], $collection->getGenAi());
     }
 
     /**

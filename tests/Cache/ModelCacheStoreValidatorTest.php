@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Cache;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\ModelCacheStoreValidator;
 use Hypervel\Cache\NullStore;
@@ -15,7 +14,6 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
-use Hypervel\Cache\StorageStore;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\TagMode;
 use Hypervel\Cache\WorkerArrayStore;
@@ -115,8 +113,6 @@ class ModelCacheStoreValidatorTest extends TestCase
             new WorkerArrayStore,
             new NullStore,
             Double::for(SessionStore::class)->strict(),
-            Double::for(FailoverStore::class)->strict(),
-            Double::for(StorageStore::class)->strict(),
         ] as $store) {
             try {
                 $validator->validate($this->repository($store), 'Sanctum token cache');

@@ -25,6 +25,7 @@ use Hypervel\Passport\RefreshTokenFamily;
 use Hypervel\Passport\Token;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Passport\Fixtures\User;
 use JMac\Testing\Double;
@@ -98,7 +99,7 @@ class PassportCacheTest extends TestCase
     protected function tearDown(): void
     {
         try {
-            $this->app->make('cache')->store('passport-file')->flush();
+            $this->app->make('files')->deleteDirectory($this->app->storagePath('framework/cache/data/passport'));
         } finally {
             parent::tearDown();
         }
@@ -478,6 +479,7 @@ class PassportCacheTest extends TestCase
     #[TestWith([true], 'cleanup wraps cancellation')]
     public function testBatchInvalidationStopsOnCancellationAfterAnOrdinaryFailure(bool $wrapped): void
     {
+        $exceptions = Exceptions::fake();
         $failure = new CanceledException('Invalidation canceled.');
 
         if ($wrapped) {
@@ -506,6 +508,7 @@ class PassportCacheTest extends TestCase
         }
 
         $this->assertSame($failure, $caught);
+        $exceptions->assertReported(LockTimeoutException::class);
         $this->assertSame(0, DB::transactionLevel());
     }
 

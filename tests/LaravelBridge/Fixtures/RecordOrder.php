@@ -42,6 +42,6 @@ class RecordOrder implements ShouldQueue, ShouldBeUnique
      */
     public function handle(Repository $cache): void
     {
-        $cache->put('order:' . $this->orderId, Context::get('trace_id'));
+        $cache->put('order:' . $this->orderId, Context::get('trace_id'), ttl: null);
     }
 }

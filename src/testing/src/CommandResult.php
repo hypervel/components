@@ -98,6 +98,10 @@ readonly class CommandResult
 
     public function assertOutputContains(string $text): static
     {
+        if ($text === '') {
+            PHPUnit::fail('Provide a nonempty substring or use assertHasOutput().');
+        }
+
         PHPUnit::assertStringContainsString($text, $this->output, 'Output does not contain "' . $text . '".');
 
         return $this;

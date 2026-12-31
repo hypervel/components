@@ -10,18 +10,14 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Notifications\AnonymousNotifiable;
 use Hypervel\Notifications\Events\NotificationSent;
-use Hypervel\Telescope\ExtractTags;
-use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
-use function array_map;
-use function array_merge;
+use function array_keys;
 use function class_implements;
 use function get_class;
 use function implode;
 use function in_array;
-use function is_array;
 
 class NotificationWatcher extends Watcher
 {
@@ -43,43 +39,19 @@ class NotificationWatcher extends Watcher
             return;
         }
 
+        $notifiable = $event->notifiable;
+        $label = match (true) {
+            $notifiable instanceof Model => $this->redactor->model($notifiable),
+            $notifiable instanceof AnonymousNotifiable => 'Anonymous:' . implode(',', array_keys($notifiable->routes)),
+            default => $notifiable::class,
+        };
+
         Telescope::recordNotification(IncomingEntry::make([
             'notification' => get_class($event->notification),
             'queued' => in_array(ShouldQueue::class, class_implements($event->notification)),
-            'notifiable' => $this->formatNotifiable($event->notifiable),
+            'notifiable' => $label,
             'channel' => $event->channel,
-            'response' => $event->response,
-        ])->tags($this->tags($event)));
-    }
-
-    /**
-     * Extract the tags for the given event.
-     *
-     * @return array<array-key, string>
-     */
-    private function tags(NotificationSent $event): array
-    {
-        return array_merge([
-            $this->formatNotifiable($event->notifiable),
-        ], ExtractTags::from($event->notification));
-    }
-
-    /**
-     * Format the given notifiable into a tag.
-     */
-    private function formatNotifiable(mixed $notifiable): string
-    {
-        if ($notifiable instanceof Model) {
-            return FormatModel::given($notifiable);
-        }
-        if ($notifiable instanceof AnonymousNotifiable) {
-            $routes = array_map(function ($route) {
-                return is_array($route) ? implode(',', $route) : $route;
-            }, $notifiable->routes);
-
-            return 'Anonymous:' . implode(',', $routes);
-        }
-
-        return $notifiable::class;
+            'response' => $this->redactor->snapshot($event->response),
+        ])->tags([$label, ...$this->extractTags->from($event->notification)]));
     }
 }

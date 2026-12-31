@@ -580,11 +580,13 @@ You may check the current status of a specific Horizon [supervisor](#supervisors
 php artisan horizon:supervisor-status supervisor-1
 ```
 
-You may gracefully terminate the Horizon process using the `horizon:terminate` Artisan command. Any jobs that are currently being processed will be completed and then Horizon will stop executing:
+Run `horizon:terminate` to signal the local Horizon masters and publish the restart signal for queue workers. The command returns after sending the signals.
 
 ```shell
 php artisan horizon:terminate
 ```
+
+By default, supervisors wait for their workers to finish current jobs. With `horizon.fast_termination` enabled, supervisors can exit while workers finish. Use `horizon:terminate --wait` to make supervisors wait for this shutdown. A process manager can send `SIGQUIT` to the master for the same wait behavior. `SIGTERM` follows the configured policy. Worker timeouts still apply.
 
 If a master exits and leaves workers running, use your process manager or operating system to stop the workers that belong to your application.
 

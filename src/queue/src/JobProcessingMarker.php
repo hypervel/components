@@ -6,7 +6,6 @@ namespace Hypervel\Queue;
 
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Locker;
-use RuntimeException;
 
 use function spl_object_id;
 
@@ -40,9 +39,7 @@ class JobProcessingMarker
             }
 
             try {
-                if (! $this->cache->forget($this->key) && $this->cache->has($this->key)) {
-                    throw new RuntimeException("Unable to clear the job processing marker [{$this->key}].");
-                }
+                $this->cache->forget($this->key);
 
                 $this->cleared = true;
             } finally {

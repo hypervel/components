@@ -113,6 +113,7 @@
     - [AI SDK](/docs/{{version}}/ai-sdk)
     - [MCP](/docs/{{version}}/mcp)
 - ## Observability & Diagnostics
+    - [Sensitive Data](/docs/{{version}}/sensitive-data)
     - [Error Handling](/docs/{{version}}/errors)
     - [Logging](/docs/{{version}}/logging)
     - [Log & Job Context](/docs/{{version}}/context)

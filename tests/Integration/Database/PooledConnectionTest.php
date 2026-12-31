@@ -2049,7 +2049,7 @@ class PooledConnectionTest extends DatabaseTestCase
 
             $this->assertInstanceOf(NeutralPoolConnection::class, $connection);
             $this->assertSame([$expected], $receivedConfigurations);
-            $this->assertSame($expected + ['mask_bindings_in_exception_messages' => false], $connection->getConfig());
+            $this->assertSame($expected, $connection->getConfig());
 
             $connection->dropResources();
             $connection->reconnectIfMissingConnection();

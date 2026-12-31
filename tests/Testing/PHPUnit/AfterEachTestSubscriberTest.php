@@ -43,6 +43,7 @@ use Hypervel\Support\Carbon;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Facade;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Testing\Fakes\NotificationFake;
 use Hypervel\Telescope\Watchers\DumpWatcher;
 use Hypervel\Testing\ParallelRunner;
@@ -608,7 +609,7 @@ PHP;
         DumpWatcher::flushState();
         VarDumper::setHandler(static function (): void {
         });
-        (new DumpWatcher(Double::for(CacheFactory::class)->strict(), ['always' => true]))
+        (new DumpWatcher(new Redactor, Double::for(CacheFactory::class)->strict(), ['always' => true]))
             ->register(Double::for(ApplicationContract::class, override: true)->strict()->instance());
 
         $handler = new ReflectionProperty(VarDumper::class, 'handler');

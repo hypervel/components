@@ -8,6 +8,8 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Support\CarbonImmutable;
 
 use function array_key_exists;
+use function count;
+use function str_starts_with;
 
 class ArrayStore extends AbstractArrayStore
 {
@@ -101,18 +103,16 @@ class ArrayStore extends AbstractArrayStore
     /**
      * Remove the cached item for the given key.
      */
-    protected function forgetCacheItem(string $key): bool
+    protected function forgetCacheItem(string $key): void
     {
         $items = $this->getCacheItems();
 
         if (! array_key_exists($key, $items)) {
-            return false;
+            return;
         }
 
         unset($items[$key]);
         CoroutineContext::set($this->storageContextKey, $items);
-
-        return true;
     }
 
     /**
@@ -164,6 +164,36 @@ class ArrayStore extends AbstractArrayStore
     public function clearLockRecords(): void
     {
         CoroutineContext::set($this->locksContextKey, []);
+    }
+
+    /** @internal */
+    public function flushForPrefix(string $prefix): bool
+    {
+        return $this->removeMatchingRecords($this->storageContextKey, $this->getCacheItems(), $prefix);
+    }
+
+    /** @internal */
+    public function flushLocksForPrefix(string $prefix): bool
+    {
+        return $this->removeMatchingRecords($this->locksContextKey, $this->getLockRecords(), $prefix);
+    }
+
+    /** @param array<array-key, mixed> $records */
+    private function removeMatchingRecords(string $contextKey, array $records, string $prefix): bool
+    {
+        $count = count($records);
+
+        foreach ($records as $name => $_) {
+            if (str_starts_with((string) $name, $prefix)) {
+                unset($records[$name]);
+            }
+        }
+
+        if (count($records) !== $count) {
+            CoroutineContext::set($contextKey, $records);
+        }
+
+        return true;
     }
 
     /**

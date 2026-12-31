@@ -23,6 +23,7 @@ use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Routing\Route as RoutingRoute;
 use Hypervel\Routing\RouteCollection;
+use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Str;
@@ -535,7 +536,7 @@ class RegistrarTest extends TestCase
             'client_uri' => 'http://example.com',
         ])->assertCreated();
 
-        $this->assertSame($expected, $response->collect()->only(['logo_uri', 'client_uri'])->all());
+        $this->assertSame($expected, Arr::only($response->json(), ['logo_uri', 'client_uri']));
         $this->assertSame($expected, $repository->client->fresh()->only(array_keys($expected)));
     }
 

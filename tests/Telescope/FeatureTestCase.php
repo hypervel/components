@@ -10,6 +10,7 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Queue\Queue;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Http\Middleware\Authorize;
 use Hypervel\Telescope\IncomingEntry;
@@ -30,6 +31,15 @@ abstract class FeatureTestCase extends TestCase
 {
     use RefreshDatabase;
     use VerifiesDoubles;
+
+    /** @return list<string> */
+    protected function entryTags(string $uuid): array
+    {
+        return DB::table('telescope_entries_tags')
+            ->where('entry_uuid', $uuid)
+            ->pluck('tag')
+            ->all();
+    }
 
     protected function getPackageProviders(ApplicationContract $app): array
     {
@@ -65,8 +75,8 @@ abstract class FeatureTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->app->make(CacheFactoryContract::class)
-            ->forever('telescope:dump-watcher', true);
+        $cache = $this->app->make(CacheFactoryContract::class);
+        $cache->store()->put('telescope:dump-watcher', true, ttl: null);
         $this->app->instance('env', 'production');
 
         // Clear any entries recorded during bootstrap (e.g. migrations).
@@ -75,7 +85,7 @@ abstract class FeatureTestCase extends TestCase
         EntryModel::truncate();
 
         // Recording is coroutine-local. Tests start it here because they do not fire RequestReceived.
-        Telescope::startRecording();
+        Telescope::startRecording($cache);
     }
 
     protected function tearDown(): void

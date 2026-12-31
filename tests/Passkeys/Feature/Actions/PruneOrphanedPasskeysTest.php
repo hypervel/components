@@ -6,10 +6,12 @@ namespace Hypervel\Tests\Passkeys\Feature\Actions;
 
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Relations\Relation;
+use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Passkeys\Actions\PruneOrphanedPasskeys;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\DB;
+use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use PDO;
@@ -41,6 +43,21 @@ class PruneOrphanedPasskeysTest extends TestCase
         ], (new PruneOrphanedPasskeys)());
 
         $this->assertSame(0, Passkey::query()->count());
+    }
+
+    public function testItKeepsPasskeysForDistinctNumericStringOwnerIds(): void
+    {
+        Schema::table('passkeys', static function (Blueprint $table): void {
+            $table->string('user_id')->change();
+        });
+
+        foreach (['7', '007'] as $identifier) {
+            $user = StringKeyPasskeyUser::create(['name' => 'User', 'email' => $identifier]);
+            $this->createPasskeyForUser($user, 'credential-' . $identifier);
+        }
+
+        $this->assertSame([], (new PruneOrphanedPasskeys)());
+        $this->assertSame(2, Passkey::query()->count());
     }
 
     public function testDryRunCommandDoesNotDeleteOrphans(): void
@@ -304,6 +321,17 @@ class PruneOrphanedPasskeysTest extends TestCase
 
 class NonModelPasskeyOwner
 {
+}
+
+class StringKeyPasskeyUser extends User
+{
+    protected ?string $table = 'users';
+
+    protected ?string $primaryKey = 'email';
+
+    protected string $keyType = 'string';
+
+    public bool $incrementing = false;
 }
 
 class ScopedPasskeyUser extends User

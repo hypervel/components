@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Number;
-use Hypervel\Support\Str;
 use PDOException;
+use SensitiveParameter;
 use Throwable;
 
-use function array_map;
 use function implode;
 use function is_array;
-use function is_float;
 
 class QueryException extends PDOException
 {
@@ -58,11 +55,11 @@ class QueryException extends PDOException
     public function __construct(
         ?string $connectionName,
         string $sql,
+        #[SensitiveParameter]
         array $bindings,
         Throwable $previous,
         array $connectionDetails = [],
         ?string $readWriteType = null,
-        bool $maskBindings = false
     ) {
         parent::__construct('', 0, $previous);
 
@@ -72,33 +69,12 @@ class QueryException extends PDOException
         $this->connectionDetails = $connectionDetails;
         $this->readWriteType = $readWriteType;
         $this->code = $previous->getCode();
-        $this->message = $this->formatMessage($connectionName, $sql, $bindings, $previous, $maskBindings);
+        $this->message = $previous->getMessage() . ' (Connection: ' . $connectionName
+            . $this->formatConnectionDetails() . ', SQL: ' . $sql . ')';
 
         if ($previous instanceof PDOException) {
             $this->errorInfo = $previous->errorInfo;
         }
-    }
-
-    /**
-     * Format the SQL error message.
-     *
-     * @param array<array-key, mixed> $bindings
-     */
-    protected function formatMessage(
-        ?string $connectionName,
-        string $sql,
-        array $bindings,
-        Throwable $previous,
-        bool $maskBindings = false
-    ): string {
-        $details = $this->formatConnectionDetails();
-
-        $sql = $maskBindings ? $sql : Str::replaceArray('?', array_map(
-            static fn (mixed $binding): mixed => is_float($binding) ? Number::toString($binding) : $binding,
-            $bindings,
-        ), $sql);
-
-        return $previous->getMessage() . ' (Connection: ' . $connectionName . $details . ', SQL: ' . $sql . ')';
     }
 
     /**

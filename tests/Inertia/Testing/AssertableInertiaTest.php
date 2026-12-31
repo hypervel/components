@@ -15,6 +15,7 @@ use Hypervel\Support\Json;
 use Hypervel\Tests\Inertia\TestCase;
 use JsonException;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function realpath;
 
@@ -305,7 +306,7 @@ class AssertableInertiaTest extends TestCase
         $this->assertTrue($called);
     }
 
-    public function testOptionalPropsCanBeEvaluated(): void
+    public function testReloadOnlyLoadsSelectedOptionalProps(): void
     {
         $response = $this->makeMockRequest(
             Inertia::render('foo', [
@@ -316,58 +317,20 @@ class AssertableInertiaTest extends TestCase
             Middleware::class,
         );
 
+        $page = AssertableInertia::fromTestResponse($response);
+        $page->where('foo', 'bar')->missing('optional1')->missing('optional2');
+
         $called = false;
-
-        $response->assertInertia(function ($inertia) use (&$called) {
-            $inertia->where('foo', 'bar');
-            $inertia->missing('optional1');
-            $inertia->missing('optional2');
-
-            $result = $inertia->reloadOnly('optional1', function ($inertia) use (&$called) {
-                $inertia->missing('foo');
-                $inertia->where('optional1', 'baz');
-                $inertia->missing('optional2');
-                $called = true;
-            });
-
-            $this->assertSame($result, $inertia);
+        $result = $page->reloadOnly(['optional1'], function (AssertableInertia $reload) use (&$called) {
+            $reload->missing('foo')->where('optional1', 'baz')->missing('optional2');
+            $called = true;
         });
 
         $this->assertTrue($called);
+        $this->assertSame($page, $result);
     }
 
-    public function testOptionalPropsCanBeEvaluatedWithExcept(): void
-    {
-        $response = $this->makeMockRequest(
-            Inertia::render('foo', [
-                'foo' => 'bar',
-                'lazy1' => Inertia::optional(fn () => 'baz'),
-                'lazy2' => Inertia::optional(fn () => 'qux'),
-            ]),
-            Middleware::class,
-        );
-
-        $called = false;
-
-        $response->assertInertia(function ($inertia) use (&$called) {
-            $inertia->where('foo', 'bar');
-            $inertia->missing('lazy1');
-            $inertia->missing('lazy2');
-
-            $result = $inertia->reloadOnly(['lazy1'], function ($inertia) use (&$called) {
-                $inertia->missing('foo');
-                $inertia->where('lazy1', 'baz');
-                $inertia->missing('lazy2');
-                $called = true;
-            });
-
-            $this->assertSame($result, $inertia);
-        });
-
-        $this->assertTrue($called);
-    }
-
-    public function testLazyPropsCanBeEvaluatedWithExcept(): void
+    public function testReloadExceptLoadsOtherOptionalProps(): void
     {
         $response = $this->makeMockRequest(
             Inertia::render('foo', [
@@ -378,51 +341,61 @@ class AssertableInertiaTest extends TestCase
             Middleware::class,
         );
 
+        $page = AssertableInertia::fromTestResponse($response);
+        $page->where('foo', 'bar')->missing('optional1')->missing('optional2');
+
         $called = false;
-
-        $response->assertInertia(function (AssertableInertia $inertia) use (&$called) {
-            $inertia->where('foo', 'bar');
-            $inertia->missing('optional1');
-            $inertia->missing('optional2');
-
-            $inertia->reloadExcept('optional1', function ($inertia) use (&$called) {
-                $inertia->where('foo', 'bar');
-                $inertia->missing('optional1');
-                $inertia->where('optional2', 'qux');
-                $called = true;
-            });
+        $page->reloadExcept(['optional1'], function (AssertableInertia $reload) use (&$called) {
+            $reload->where('foo', 'bar')->missing('optional1')->where('optional2', 'qux');
+            $called = true;
         });
 
         $this->assertTrue($called);
     }
 
-    public function testLazyPropsCanBeEvaluatedWithExceptWhenExceptIsArray(): void
+    #[DataProvider('invalidSelections')]
+    public function testInvalidSelectionsFailBeforeReload(array $selection): void
     {
-        $response = $this->makeMockRequest(
-            Inertia::render('foo', [
-                'foo' => 'bar',
-                'lazy1' => Inertia::optional(fn () => 'baz'),
-                'lazy2' => Inertia::optional(fn () => 'qux'),
-            ]),
-            Middleware::class,
-        );
+        $requests = 0;
+        $response = $this->makeMockRequest(function () use (&$requests): Response {
+            ++$requests;
+            return Inertia::render('foo');
+        }, Middleware::class);
+        $page = AssertableInertia::fromTestResponse($response);
 
-        $called = false;
+        $this->assertThrows(fn () => $page->reload(except: $selection), AssertionFailedError::class, 'selection');
+        $this->assertSame(1, $requests);
+    }
 
-        $response->assertInertia(function ($inertia) use (&$called) {
-            $inertia->where('foo', 'bar');
-            $inertia->missing('lazy1');
-            $inertia->missing('lazy2');
+    public static function invalidSelections(): iterable
+    {
+        yield [[]];
+        yield [['foo', ' ']];
+        yield [['foo,bar']];
+        yield [['foo' => 'bar']];
+    }
 
-            $inertia->reloadExcept(['lazy1'], function ($inertia) use (&$called) {
-                $inertia->where('foo', 'bar');
-                $inertia->missing('lazy1');
-                $inertia->where('lazy2', 'qux');
-                $called = true;
-            });
-        });
+    public function testUnknownDeferredGroupFailsAlongsideAValidOne(): void
+    {
+        $requests = 0;
+        $response = $this->makeMockRequest(function () use (&$requests): Response {
+            ++$requests;
+            return Inertia::render('foo', ['users' => Inertia::defer(fn () => [])]);
+        }, Middleware::class);
+        $page = AssertableInertia::fromTestResponse($response);
 
-        $this->assertTrue($called);
+        $this->assertThrows(fn () => $page->loadDeferredProps(['default', 'unknown']), AssertionFailedError::class, 'unknown');
+        $this->assertSame(1, $requests);
+    }
+
+    public function testLoadingAllDeferredPropsRequiresDeferredProps(): void
+    {
+        $response = $this->makeMockRequest(Inertia::render('foo'), Middleware::class);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('deferred');
+
+        AssertableInertia::fromTestResponse($response)->loadDeferredProps();
     }
 
     public function testAssertAgainstDeferredProps(): void
@@ -431,8 +404,8 @@ class AssertableInertiaTest extends TestCase
             Inertia::render('foo', [
                 'foo' => 'bar',
                 'deferred1' => Inertia::defer(fn () => 'baz'),
-                'deferred2' => Inertia::defer(fn () => 'qux', 'custom'),
-                'deferred3' => Inertia::defer(fn () => 'quux', 'custom'),
+                'deferred2' => Inertia::defer(fn () => 'qux', 'auth'),
+                'deferred3' => Inertia::defer(fn () => 'quux', 'auth'),
             ]),
             Middleware::class,
         );
@@ -445,28 +418,28 @@ class AssertableInertiaTest extends TestCase
             $inertia->missing('deferred2');
             $inertia->missing('deferred3');
 
-            $inertia->loadDeferredProps(function (AssertableInertia $inertia) use (&$called) {
+            $inertia->loadDeferredProps(callback: function (AssertableInertia $inertia) use (&$called) {
                 $inertia->where('deferred1', 'baz');
                 $inertia->where('deferred2', 'qux');
                 $inertia->where('deferred3', 'quux');
                 ++$called;
             });
 
-            $inertia->loadDeferredProps('default', function (AssertableInertia $inertia) use (&$called) {
+            $inertia->loadDeferredProps(['default'], function (AssertableInertia $inertia) use (&$called) {
                 $inertia->where('deferred1', 'baz');
                 $inertia->missing('deferred2');
                 $inertia->missing('deferred3');
                 ++$called;
             });
 
-            $inertia->loadDeferredProps('custom', function (AssertableInertia $inertia) use (&$called) {
+            $inertia->loadDeferredProps(['auth'], function (AssertableInertia $inertia) use (&$called) {
                 $inertia->missing('deferred1');
                 $inertia->where('deferred2', 'qux');
                 $inertia->where('deferred3', 'quux');
                 ++$called;
             });
 
-            $inertia->loadDeferredProps(['default', 'custom'], function (AssertableInertia $inertia) use (&$called) {
+            $inertia->loadDeferredProps(['default', 'auth'], function (AssertableInertia $inertia) use (&$called) {
                 $inertia->where('deferred1', 'baz');
                 $inertia->where('deferred2', 'qux');
                 $inertia->where('deferred3', 'quux');
@@ -475,29 +448,6 @@ class AssertableInertiaTest extends TestCase
         });
 
         $this->assertSame(4, $called);
-    }
-
-    public function testDeferredPropsCanBeLoadedFromAGroupNamedAfterAGlobalFunction(): void
-    {
-        $response = $this->makeMockRequest(
-            Inertia::render('foo', [
-                'deferred1' => Inertia::defer(fn (): string => 'baz', 'auth'),
-                'deferred2' => Inertia::defer(fn (): string => 'qux', 'custom'),
-            ]),
-            Middleware::class,
-        );
-
-        $called = false;
-
-        $response->assertInertia(function (AssertableInertia $inertia) use (&$called): void {
-            $inertia->loadDeferredProps('auth', function (AssertableInertia $inertia) use (&$called): void {
-                $inertia->where('deferred1', 'baz');
-                $inertia->missing('deferred2');
-                $called = true;
-            });
-        });
-
-        $this->assertTrue($called);
     }
 
     public function testTheFlashDataCanBeAsserted(): void

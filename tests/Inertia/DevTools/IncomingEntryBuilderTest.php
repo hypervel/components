@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Inertia\DevTools;
 
 use Hypervel\Inertia\DevTools\IncomingEntryBuilder;
 use Hypervel\Inertia\DevTools\SourceLocator;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Inertia\TestCase;
 
 class IncomingEntryBuilderTest extends TestCase
@@ -15,7 +16,7 @@ class IncomingEntryBuilderTest extends TestCase
      */
     protected function makeBuilder(): ExposedIncomingEntryBuilder
     {
-        return new ExposedIncomingEntryBuilder(new SourceLocator);
+        return new ExposedIncomingEntryBuilder(new SourceLocator, new Redactor);
     }
 
     public function testCaptureBodyValueKeepsEncodablePayloads(): void
@@ -34,21 +35,6 @@ class IncomingEntryBuilderTest extends TestCase
         $this->assertSame('unserializable', $result['reason']);
         $this->assertArrayNotHasKey('value', $result);
     }
-
-    public function testSanitizeForJsonMarksUnserializableLeavesAndKeepsSiblings(): void
-    {
-        $sanitized = $this->makeBuilder()->exposeSanitizeForJson([
-            'name' => 'John',
-            'user' => ['email' => 'john@example.com', 'avatar' => "\xB1\x31"],
-            'items' => [1, 2, 3],
-        ]);
-
-        $this->assertSame([
-            'name' => 'John',
-            'user' => ['email' => 'john@example.com', 'avatar' => '[UNSERIALIZABLE]'],
-            'items' => [1, 2, 3],
-        ], $sanitized);
-    }
 }
 
 class ExposedIncomingEntryBuilder extends IncomingEntryBuilder
@@ -61,16 +47,5 @@ class ExposedIncomingEntryBuilder extends IncomingEntryBuilder
     public function exposeCaptureBodyValue(mixed $value): array
     {
         return $this->captureBodyValue($value);
-    }
-
-    /**
-     * Replace the leaf values that cannot be JSON encoded with a marker.
-     *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
-     */
-    public function exposeSanitizeForJson(array $data): array
-    {
-        return $this->sanitizeForJson($data);
     }
 }

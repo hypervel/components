@@ -27,7 +27,6 @@ use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
-use RuntimeException;
 use Throwable;
 use UnitEnum;
 
@@ -866,9 +865,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
      */
     protected function storeOverflowPayload(CacheRepository $store, string $path, string $payload): void
     {
-        if (! $store->put($path, $payload)) {
-            throw new RuntimeException("Unable to store the SQS overflow payload [{$path}].");
-        }
+        $store->put($path, $payload, ttl: null);
     }
 
     /**
@@ -919,9 +916,7 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
 
         foreach ($paths as $path) {
             try {
-                if (! $store->forget($path)) {
-                    throw new RuntimeException("Unable to delete the SQS overflow payload [{$path}].");
-                }
+                $store->forget($path);
             } catch (Throwable $exception) {
                 if ($cancellation === null && Coroutine::causedByCancellation($exception)) {
                     $cancellation = $exception;
@@ -988,9 +983,8 @@ class SqsQueue extends Queue implements ClearableQueue, PublishesOutboxMessages
             ]);
 
             if (Arr::get($this->overflowStorage, 'enabled')
-                && Arr::get($this->overflowStorage, 'flush_on_clear')
-                && ! $this->overflowStore()->getStore()->flush()) {
-                throw new RuntimeException('Unable to clear the SQS overflow payload store.');
+                && Arr::get($this->overflowStorage, 'flush_on_clear')) {
+                $this->overflowStore()->flush();
             }
         });
     }

@@ -59,7 +59,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => $this->fakeCohereBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'cohere', model: 'embed-v4.0');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'cohere', model: 'embed-v4.0');
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'http://localhost:8080/v2/embed');
     }
@@ -103,7 +103,7 @@ class BaseUrlTest extends TestCase
 
         Http::fake(['*' => $this->fakeCohereBaseUrlEmbeddingsResponse()]);
 
-        Embeddings::for(['Hello'])->generate(provider: 'cohere', model: 'embed-v4.0');
+        Embeddings::for(['Hello'])->dimensions(3)->generate(provider: 'cohere', model: 'embed-v4.0');
 
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.cohere.com/v2/embed');
     }

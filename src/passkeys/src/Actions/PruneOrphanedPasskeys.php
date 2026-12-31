@@ -116,7 +116,7 @@ class PruneOrphanedPasskeys
             ->pluck('user_id')
             ->filter(static fn (mixed $identifier): bool => is_scalar($identifier))
             ->map(static fn (mixed $identifier): string => (string) $identifier)
-            ->unique()
+            ->unique(strict: true)
             ->values()
             ->all();
 

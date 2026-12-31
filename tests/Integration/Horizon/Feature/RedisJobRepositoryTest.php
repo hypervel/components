@@ -9,11 +9,13 @@ use Hypervel\Horizon\Contracts\JobRepository;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\Facades\Redis;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis as PhpRedis;
 
+use function json_decode;
 use function json_encode;
 use function setlocale;
 use function str_repeat;
@@ -72,7 +74,7 @@ class RedisJobRepositoryTest extends IntegrationTestCase
 
     public function testCustomJobIndexesAreUpdatedOnCompletion(): void
     {
-        $repository = new class($this->app->make('redis')) extends RedisJobRepository {
+        $repository = new class($this->app->make('redis'), $this->app->make(Redactor::class)) extends RedisJobRepository {
             protected function storeJobReference(mixed $pipe, string $key, JobPayload $payload): void
             {
                 parent::storeJobReference($pipe, 'custom:' . $key, $payload);
@@ -99,9 +101,18 @@ class RedisJobRepositoryTest extends IntegrationTestCase
         $repository = $this->app->make(JobRepository::class);
         $payload = new JobPayload(json_encode(['id' => '1', 'displayName' => 'foo']));
 
-        $repository->failed(new Exception('Failed Job'), 'redis', 'default', $payload);
+        $exception = new class extends Exception {
+            public function context(): array
+            {
+                return ['order' => 42, 'auth' => ['token' => 'secret']];
+            }
+        };
 
-        $this->assertSame('1', $repository->findFailed('1')->id);
+        $repository->failed($exception, 'redis', 'default', $payload);
+
+        $job = $repository->findFailed('1');
+        $this->assertSame('1', $job->id);
+        $this->assertSame(['order' => 42, 'auth' => ['token' => 'REDACTED']], json_decode($job->context, true));
     }
 
     public function testItWillNotFindAFailedJobIfTheJobHasNotFailed(): void

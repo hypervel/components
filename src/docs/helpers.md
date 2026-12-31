@@ -184,7 +184,6 @@ Hypervel includes a variety of global "helper" PHP functions. Many of these func
 [broadcast](#method-broadcast)
 [broadcast_if](#method-broadcast-if)
 [broadcast_unless](#method-broadcast-unless)
-[cache](#method-cache)
 [class_uses_recursive](#method-class-uses-recursive)
 [collect](#method-collect)
 [config](#method-config)
@@ -2521,25 +2520,6 @@ The `broadcast_unless` function [broadcasts](/docs/{{version}}/broadcasting) the
 broadcast_unless($user->isBanned(), new UserRegistered($user));
 
 broadcast_unless($user->isBanned(), new UserRegistered($user))->toOthers();
-```
-
-<a name="method-cache"></a>
-#### `cache()` {.collection-method}
-
-The `cache` function may be used to get values from the [cache](/docs/{{version}}/cache). If the given key does not exist in the cache, an optional default value will be returned:
-
-```php
-$value = cache('key');
-
-$value = cache('key', 'default');
-```
-
-You may add items to the cache by passing an array of key / value pairs to the function. You should also pass the number of seconds or duration the cached value should be considered valid:
-
-```php
-cache(['key' => 'value'], 300);
-
-cache(['key' => 'value'], now()->plus(seconds: 10));
 ```
 
 <a name="method-class-uses-recursive"></a>

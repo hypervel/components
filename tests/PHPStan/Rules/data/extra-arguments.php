@@ -64,3 +64,13 @@ class JobLock extends WithoutOverlapping
         new static('orders', 10, 180);
     }
 }
+
+function input(\Hypervel\Http\Request $request, \Hypervel\Http\RedirectResponse $response): void
+{
+    $response->withInput(['name' => 'wrong']);
+    $response->onlyInput('name', 'email');
+    $response->exceptInput('name', 'email');
+    $request->flashOnly('name', 'email');
+    $request->flashExcept('name', 'email');
+    \Hypervel\Support\Facades\Request::flashOnly('name', 'email');
+}

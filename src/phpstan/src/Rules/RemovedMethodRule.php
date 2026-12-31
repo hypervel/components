@@ -4,23 +4,44 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Contracts\Cache\CanFlushLocks;
+use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Horizon\Supervisor;
+use Hypervel\Http\Client\Factory as HttpFactory;
+use Hypervel\Http\Client\PendingRequest;
+use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\Client\Response;
+use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
+use Hypervel\Support\Facades\Http;
+use Hypervel\Support\Facades\Session as SessionFacade;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
+use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\TestResponse;
+use Hypervel\Testing\TestView;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -42,13 +63,24 @@ class RemovedMethodRule implements Rule
 {
     private const string ARTISAN = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
 
+    private const array CACHE = [Repository::class, CacheManager::class, Cache::class];
+
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
     private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
 
     private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
 
+    private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
+
+    private const string HTTP_ERROR = 'Inspect the response on the request exception. HTTP error messages omit response bodies.';
+
+    private const string SENSITIVE_FIELDS = 'Configure app.sensitive_fields in config/app.php.';
+
+    private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
+
     private const array FUNCTIONS = [
+        'cache' => 'Inject the cache repository or use store() on the cache factory.',
         'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
@@ -58,21 +90,69 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], self::SENSITIVE_FIELDS],
+        'truncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncateat' => [[RequestException::class], self::HTTP_ERROR],
+        'donttruncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncaterequestexceptionsat' => [[Exceptions::class], self::HTTP_ERROR],
+        'donttruncaterequestexceptions' => [[Exceptions::class], self::HTTP_ERROR],
+        'truncateexceptionsat' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
+        'donttruncateexceptions' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
+        'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
+        'clear' => [self::CACHE, 'Use flush().'],
+        'delete' => [self::CACHE, 'Use forget().'],
+        'deletemultiple' => [self::CACHE, 'Use forgetMany().'],
+        'driver' => [[CacheFactory::class, Cache::class], 'Use store().'],
+        'forever' => [self::CACHE, 'Use put() with ttl: null.'],
+        'getdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'getmultiple' => [self::CACHE, 'Use getMany().'],
+        'getprefix' => [self::CACHE, 'Use getStore()->getPrefix().'],
+        'offsetexists' => [self::CACHE, 'Use has().'],
+        'offsetget' => [self::CACHE, 'Use get().'],
+        'offsetset' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'offsetunset' => [self::CACHE, 'Use forget().'],
+        'rememberforever' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'rememberforevernullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'sear' => [self::CACHE, 'Use remember() with a null lifetime.'],
+        'searnullable' => [self::CACHE, 'Use rememberNullable() with a null lifetime.'],
+        'set' => [self::CACHE, 'Use put() with an explicit lifetime.'],
+        'setdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
+        'setmultiple' => [self::CACHE, 'Use putMany() with an array and an explicit lifetime.'],
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
+        'flexible' => [self::CACHE, 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
+        'flexiblenullable' => [self::CACHE, 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
+        'flushproxies' => [[ClearCommand::class], 'Keep AOP proxies with the release. Bootstrap regenerates changed proxies.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
         'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
         'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
         'selectors' => [[RedisConnections::class], 'Use RedisConnections::usage() to collect Redis dependencies from registered providers and active drivers.'],
+        'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
         'serialized' => [[EncryptCookies::class, PreventRequestForgery::class, TokenGuard::class], 'Cookies always contain strings.'],
         'withcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
         'withoutcookieserialization' => [[Passport::class], 'Remove this call. Cookies always contain strings.'],
-        'withcredentials' => [[TestCase::class, MakesHttpRequests::class], 'Remove this call. JSON requests send configured cookies.'],
+        'withcredentials' => [self::HTTP_TESTS, 'Remove this call. JSON requests send configured cookies.'],
+        'disablecookieencryption' => [self::HTTP_TESTS, 'Set plain values with withUnencryptedCookie() or withUnencryptedCookies().'],
+        'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
+        'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
+        'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
+        'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
+        'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
+        'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],
+        'whereall' => [[AssertableJson::class], 'Call where() for each property.'],
+        'wherealltype' => [[AssertableJson::class], 'Call whereType() for each property.'],
+        'asserthasto' => [[Mailable::class], 'Use assertTo() for one recipient.'],
+        'collect' => [[TestResponse::class], 'Read the value with json().'],
+        'decoderesponsejson' => [[TestResponse::class], 'Use json() or the JSON assertions on the response.'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],

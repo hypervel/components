@@ -339,14 +339,12 @@ class JwtServiceProviderCustomStorage implements StorageContract
         return null;
     }
 
-    public function destroy(string $key): bool
+    public function destroy(string $key): void
     {
-        return true;
     }
 
-    public function flush(): bool
+    public function flush(): void
     {
-        return true;
     }
 }
 

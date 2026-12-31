@@ -203,8 +203,6 @@ class ConfigurationNormalizerTest extends TestCase
             'except_methods' => [],
             'user_context' => false,
             'url_query' => false,
-            'sensitive_query_parameters' => [],
-            'sensitive_headers' => [],
             'request_headers' => [],
             'response_headers' => [],
             'metrics' => false,
@@ -371,6 +369,19 @@ class ConfigurationNormalizerTest extends TestCase
         $this->assertTrue($namedMetrics->metricEnabled('enabled.metric'));
         $this->assertFalse($namedMetrics->metricEnabled('disabled.metric'));
         $this->assertFalse($namedMetrics->metricEnabled('missing.metric'));
+    }
+
+    public function testRejectsIgnoredHttpRedactionOptions(): void
+    {
+        $configuration = $this->configuration();
+        $configuration['instrumentation'] = [
+            HttpClientInstrumentation::class => ['sensitive_headers' => ['X-Pin']],
+        ];
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('app.sensitive_fields');
+
+        (new ConfigurationNormalizer)->normalize($configuration);
     }
 
     public function testRejectsInvalidInstrumentationMetricAndLengthOptions(): void

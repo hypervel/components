@@ -144,6 +144,17 @@ class TelescopeTest extends FeatureTestCase
         $this->assertSame([], Telescope::getEntriesQueue());
     }
 
+    public function testRecordingMergesEntryAndCallbackTagsByValue(): void
+    {
+        $entry = IncomingEntry::make([])->tags(['id' => '1'])->tags(['id' => '01']);
+        Telescope::tag(static fn () => ['id' => '2']);
+        Telescope::tag(static fn () => ['01', 'id' => '3']);
+
+        Telescope::recordLog($entry);
+
+        $this->assertSame(['1', '01', '2', '3'], $entry->tags);
+    }
+
     public function testThrowingTagCallbackDoesNotPoisonLaterRecording(): void
     {
         Telescope::tag(fn () => throw new RuntimeException('tag failed'));
@@ -370,24 +381,31 @@ class TelescopeTest extends FeatureTestCase
         $this->assertTrue(Telescope::shouldListen());
     }
 
+    public function testRecordingContinuesWhenThePauseStoreCannotBeBuilt(): void
+    {
+        Telescope::stopRecording();
+        $cache = Double::for(new CacheManager($this->app))->passthru();
+        $cache->expects('store')->throws(new RuntimeException('Cache unavailable.'));
+
+        Telescope::startRecording($cache);
+
+        $this->assertTrue(Telescope::isRecording());
+    }
+
     public function testStartingRecordingPreservesCacheCancellation(): void
     {
         Telescope::stopRecording();
         $failure = new RuntimeException('Pause lookup cleanup failed.', previous: new CanceledException);
-        $original = $this->app->make('cache');
         $repository = Double::for(CacheRepository::class)->strict();
         $repository->expects('get')->with('telescope:pause-recording', false)->throws($failure);
         $cache = Double::for(new CacheManager($this->app))->passthru();
         $cache->expects('store')->returns($repository);
-        $this->app->instance('cache', $cache);
         $caught = null;
 
         try {
-            Telescope::startRecording();
+            Telescope::startRecording($cache);
         } catch (Throwable $exception) {
             $caught = $exception;
-        } finally {
-            $this->app->instance('cache', $original);
         }
 
         $this->assertSame($failure, $caught);

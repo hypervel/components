@@ -57,7 +57,7 @@ class RedisConfig
     /**
      * Get a normalized Redis connection configuration.
      *
-     * @return array{options: array{serializer?: RedisSerializer, ...<string, mixed>}, ...<string, mixed>}
+     * @return array{options: array{serializer?: RedisSerializer, ...<string, mixed>}, pool: mixed, timeout: mixed, ...<string, mixed>}
      */
     public function connectionConfig(string $name): array
     {
@@ -67,19 +67,22 @@ class RedisConfig
         $connectionConfig += [
             'scheme' => null,
             'database' => 0,
-            'username' => null,
-            'password' => null,
-            'timeout' => null,
             'context' => [],
-            'options' => [],
-            'events' => false,
-            'pool' => [],
         ];
 
         $connectionConfig['database'] = Number::tryParseNonNegativeInteger($connectionConfig['database'])
             ?? throw new InvalidArgumentException("The redis connection [{$name}] database must be a non-negative integer.");
 
         $this->normalizeConnectionConfig($name, $connectionConfig);
+
+        $connectionConfig += [
+            'username' => null,
+            'password' => null,
+            'timeout' => null,
+            'options' => [],
+            'events' => false,
+            'pool' => [],
+        ];
         $connectionConfig['options'] = $this->resolveOptions($name, $connectionConfig);
 
         if ($this->eventsOverride !== null) {

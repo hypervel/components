@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue;
 
 use InvalidArgumentException;
+use SensitiveParameter;
 
 class InvalidPayloadException extends InvalidArgumentException
 {
@@ -16,7 +17,7 @@ class InvalidPayloadException extends InvalidArgumentException
     /**
      * Create a new exception instance.
      */
-    public function __construct(?string $message = null, mixed $value = null)
+    public function __construct(?string $message = null, #[SensitiveParameter] mixed $value = null)
     {
         parent::__construct($message ?? 'Unable to decode the queue job payload.');
 

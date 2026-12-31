@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Exception;
+use Hypervel\Support\Attributes\Sensitive;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
 use ReflectionProperty;
+use SensitiveParameter;
 
 use function array_key_exists;
 use function is_object;
@@ -44,6 +46,9 @@ class ClassMetadataCache
      * @var array<class-string, array<string, ReflectionProperty>>
      */
     protected static array $instanceProperties = [];
+
+    /** @var array<class-string, array<string, true>> */
+    protected static array $sensitiveProperties = [];
 
     /**
      * @var array<class-string, array<class-string, true>>
@@ -199,6 +204,51 @@ class ClassMetadataCache
         } while ($reflection = $reflection->getParentClass());
 
         return static::$instanceProperties[$class] = $properties;
+    }
+
+    /**
+     * @param class-string|object $target
+     * @return array<string, true>
+     */
+    public static function sensitiveProperties(object|string $target): array
+    {
+        $class = static::className($target);
+        if (isset(static::$sensitiveProperties[$class])) {
+            return static::$sensitiveProperties[$class];
+        }
+
+        $names = [];
+        $properties = static::instanceProperties($class);
+        foreach ($properties as $key => $property) {
+            if ($property->getAttributes(Sensitive::class) !== []) {
+                $names[$key] = true;
+            }
+        }
+
+        $reflection = static::reflectClass($class);
+        do {
+            $constructor = $reflection->getConstructor();
+            if ($constructor === null || $constructor->class !== $reflection->name) {
+                continue;
+            }
+
+            foreach ($constructor->getParameters() as $parameter) {
+                if ($parameter->getAttributes(Sensitive::class) !== [] || $parameter->getAttributes(SensitiveParameter::class) !== []) {
+                    $name = $parameter->name;
+                    $private = "\0{$reflection->name}\0{$name}";
+                    if (isset($properties[$private])) {
+                        $names[$private] = true;
+                    } elseif ($reflection->hasProperty($name)) {
+                        $key = isset($properties[$name]) ? $name : "\0*\0{$name}";
+                        if (isset($properties[$key])) {
+                            $names[$key] = true;
+                        }
+                    }
+                }
+            }
+        } while ($reflection = $reflection->getParentClass());
+
+        return static::$sensitiveProperties[$class] = $names;
     }
 
     /**
@@ -380,6 +430,7 @@ class ClassMetadataCache
         static::$properties = [];
         static::$allProperties = [];
         static::$instanceProperties = [];
+        static::$sensitiveProperties = [];
         static::$traits = [];
         static::$attributes = [];
         static::$classAttributePresence = [];

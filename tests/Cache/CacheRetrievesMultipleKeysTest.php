@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
-use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\RetrievesMultipleKeys;
 use Hypervel\Tests\TestCase;
 
@@ -12,20 +11,17 @@ use function in_array;
 
 class CacheRetrievesMultipleKeysTest extends TestCase
 {
-    public function testManyNormalizesEnumKeysOnTheStore(): void
+    public function testManyReadsEachKeyOnceIncludingMisses(): void
     {
-        $store = new ArrayStore;
-        $store->put('value', 'stored', 60);
+        $store = new RetrievesMultipleKeysProbe;
 
-        $this->assertSame(['value' => 'stored', 'missing' => null], $store->many([
-            RetrievesMultipleKeysTestKey::Value,
-            'missing',
-        ]));
+        $this->assertSame([0 => 'stored', 'missing' => null], $store->many(['0', 'missing', '0', 'missing']));
+        $this->assertSame(['0', 'missing'], $store->calls);
     }
 
     public function testPutManyReturnsTrueForEmptyInput(): void
     {
-        $store = new RetrievesMultipleKeysPutManyProbe;
+        $store = new RetrievesMultipleKeysProbe;
 
         $this->assertTrue($store->putMany([], 60));
         $this->assertSame([], $store->calls);
@@ -33,7 +29,7 @@ class CacheRetrievesMultipleKeysTest extends TestCase
 
     public function testPutManyReturnsFalseWhenAnyWriteFailsAndAttemptsEveryValue(): void
     {
-        $store = new RetrievesMultipleKeysPutManyProbe(['fail']);
+        $store = new RetrievesMultipleKeysProbe(['fail']);
 
         $this->assertFalse($store->putMany([
             'first' => 'one',
@@ -45,7 +41,7 @@ class CacheRetrievesMultipleKeysTest extends TestCase
 
     public function testPutManyReturnsTrueWhenEveryWriteSucceeds(): void
     {
-        $store = new RetrievesMultipleKeysPutManyProbe;
+        $store = new RetrievesMultipleKeysProbe;
 
         $this->assertTrue($store->putMany([
             'first' => 'one',
@@ -55,12 +51,7 @@ class CacheRetrievesMultipleKeysTest extends TestCase
     }
 }
 
-enum RetrievesMultipleKeysTestKey: string
-{
-    case Value = 'value';
-}
-
-class RetrievesMultipleKeysPutManyProbe
+class RetrievesMultipleKeysProbe
 {
     use RetrievesMultipleKeys;
 
@@ -71,6 +62,13 @@ class RetrievesMultipleKeysPutManyProbe
 
     public function __construct(private array $failures = [])
     {
+    }
+
+    public function get(string $key): ?string
+    {
+        $this->calls[] = $key;
+
+        return $key === '0' ? 'stored' : null;
     }
 
     public function put(string $key, mixed $value, int $seconds): bool

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Horizon\Events;
 
 use Hypervel\Horizon\JobPayload;
+use SensitiveParameter;
 
 class RedisEvent
 {
@@ -26,7 +27,7 @@ class RedisEvent
     /**
      * Create a new event instance.
      */
-    public function __construct(string $payload)
+    public function __construct(#[SensitiveParameter] string $payload)
     {
         $this->payload = new JobPayload($payload);
     }

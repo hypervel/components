@@ -256,9 +256,8 @@ class PassportTenantServersTest extends PassportTestCase
             ->assertNotFound();
 
         // Account switch deliberately omits tenancy.access so non-members can sign out cleanly.
-        $switch = $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
-            ->assertRedirect();
-        $this->assertStringContainsString('/second/oauth/authorize/resume/', $switch->headers->get('Location'));
+        $this->post('/second/oauth/authorize/account/switch', ['auth_token' => $selection['authToken']])
+            ->assertRedirectContains('/second/oauth/authorize/resume/');
         $this->assertFalse(Auth::guard('web')->check());
     }
 

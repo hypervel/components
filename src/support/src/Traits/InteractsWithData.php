@@ -13,6 +13,7 @@ use Carbon\Unit;
 use Closure;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
+use Hypervel\Support\DateFactory;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Number;
 use Hypervel\Support\Stringable;
@@ -442,7 +443,7 @@ trait InteractsWithData
             return Date::parse($this->data($key), $tz);
         }
 
-        return Date::createFromFormat($format, $this->data($key), $tz);
+        return DateFactory::parseFormattedInput($format, $this->data($key), $tz);
     }
 
     /**

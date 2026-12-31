@@ -8,6 +8,7 @@ use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\IncomingEntry;
@@ -55,16 +56,16 @@ try {
 
     $request = Request::create('/items?q=book');
     $event = new RequestHandled($request, new Response('ok'));
-    $requestWatcher = new RequestWatcher;
-    $queryWatcher = new QueryWatcher(['ignore_paths' => [__FILE__]]);
+    $redactor = $application->make(Redactor::class);
+    $requestWatcher = new RequestWatcher($redactor);
+    $queryWatcher = new QueryWatcher($redactor, ['ignore_paths' => [__FILE__]]);
     $caller = (new ReflectionMethod($queryWatcher, 'getCallerFromStackTrace'))->getClosure($queryWatcher);
-    $ignore = (new ReflectionMethod(EventWatcher::class, 'shouldIgnore'))->getClosure(new EventWatcher);
+    $ignore = (new ReflectionMethod(EventWatcher::class, 'shouldIgnore'))->getClosure(new EventWatcher($redactor));
     $method = (new ReflectionMethod($requestWatcher, 'shouldIgnoreHttpMethod'))->getClosure($requestWatcher);
-    $headers = (new ReflectionMethod($requestWatcher, 'headers'))->getClosure($requestWatcher);
+    $headers = $redactor->headers(...);
     $session = (new ReflectionMethod($requestWatcher, 'sessionVariables'))->getClosure($requestWatcher);
-    $hide = (new ReflectionMethod($requestWatcher, 'hideParameters'))->getClosure($requestWatcher);
+    $hide = (new ReflectionMethod($requestWatcher, 'payload'))->getClosure($requestWatcher);
     $values = $request->headers->all();
-    $hidden = Telescope::$hiddenRequestParameters;
 
     $scenarios = [];
     foreach ([
@@ -75,9 +76,9 @@ try {
         'method' => static fn () => $method($event),
         'headers' => static fn () => $headers($values),
         'session' => static fn () => $session($request),
-        'empty' => static fn () => $hide([], $hidden),
-        'plain' => static fn () => $hide(['q' => 'book'], $hidden),
-        'nested' => static fn () => $hide(['profile' => ['name' => 'Taylor']], ['profile.name']),
+        'empty' => static fn () => $hide([]),
+        'plain' => static fn () => $hide(['q' => 'book']),
+        'nested' => static fn () => $hide(['profile' => ['password' => 'secret']]),
     ] as $name => $operation) {
         $scenarios[$name] = static function (int $operations) use ($operation): void {
             for ($index = 0; $index < $operations; ++$index) {
@@ -86,10 +87,10 @@ try {
         };
     }
 
-    $watcher = new ModelWatcher(['hydrations' => true]);
+    $watcher = new ModelWatcher($redactor, ['hydrations' => true]);
     $models = [new Chirp];
-    $scenarios['retrieved'] = static function (int $operations) use ($watcher, $models): void {
-        Telescope::startRecording();
+    $scenarios['retrieved'] = static function (int $operations) use ($watcher, $models, $application): void {
+        Telescope::startRecording($application->make('cache'));
         for ($index = 0; $index < $operations; ++$index) {
             $watcher->recordAction('eloquent.retrieved: ' . Chirp::class, $models);
         }

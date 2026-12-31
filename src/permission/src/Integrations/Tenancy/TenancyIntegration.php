@@ -114,7 +114,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         $tenantStores = $cache->getStoreNamesForDriver('tenant', $rootStore);
 
         if ($tenantStores !== []) {
-            $storeLabel = $rootStore ?? $cache->getDefaultDriver();
+            $storeLabel = $rootStore ?? $this->config->string('cache.default');
             $stores = implode(', ', $tenantStores);
 
             throw MisconfigurationException::because(

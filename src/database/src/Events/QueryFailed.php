@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Events;
 
 use Hypervel\Database\Connection;
+use SensitiveParameter;
 use Throwable;
 
 class QueryFailed
@@ -22,6 +23,7 @@ class QueryFailed
      */
     public function __construct(
         public string $sql,
+        #[SensitiveParameter]
         public array $bindings,
         public float $time,
         public Connection $connection,

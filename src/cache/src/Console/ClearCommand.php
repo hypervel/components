@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Console;
 
-use BadMethodCallException;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Prohibitable;
 use Hypervel\Contracts\Cache\Repository;
-use Hypervel\Filesystem\Filesystem;
 
-use function array_diff;
 use function explode;
+use function in_array;
+use function is_string;
 
 class ClearCommand extends Command
 {
@@ -31,13 +30,8 @@ class ClearCommand extends Command
      */
     protected string $description = 'Flush the application cache';
 
-    /**
-     * Create a new cache clear command instance.
-     */
-    public function __construct(
-        protected CacheManager $cache,
-        protected Filesystem $files,
-    ) {
+    public function __construct(protected CacheManager $cache)
+    {
         parent::__construct();
     }
 
@@ -54,27 +48,7 @@ class ClearCommand extends Command
             return $this->clearLocks();
         }
 
-        $events = $this->hypervel->make('events');
-
-        $events->dispatch(
-            'cache:clearing',
-            [$this->argument('store'), $this->tags()]
-        );
-
-        $successful = $this->cache()->flush();
-
-        $this->flushProxies();
-
-        if (! $successful) {
-            $this->components->error('Failed to clear cache. Make sure you have the appropriate permissions.');
-
-            return self::FAILURE;
-        }
-
-        $events->dispatch(
-            'cache:cleared',
-            [$this->argument('store'), $this->tags()]
-        );
+        $this->cache()->flush();
 
         $this->components->info('Application cache cleared successfully.');
 
@@ -86,25 +60,15 @@ class ClearCommand extends Command
      */
     protected function clearLocks(): int
     {
-        if (! empty($this->tags())) {
-            $this->components->error('Cache tags cannot be used when clearing locks.');
+        $cache = $this->cache();
 
-            return self::FAILURE;
-        }
-
-        try {
-            $successful = $this->cache()->flushLocks();
-        } catch (BadMethodCallException) {
+        if (! $cache->supportsFlushingLocks()) {
             $this->components->error('This cache store does not support clearing locks.');
 
             return self::FAILURE;
         }
 
-        if (! $successful) {
-            $this->components->error('Failed to clear cache locks. Make sure you have the appropriate permissions.');
-
-            return self::FAILURE;
-        }
+        $cache->flushLocks();
 
         $this->components->info('Application cache locks cleared successfully.');
 
@@ -116,26 +80,29 @@ class ClearCommand extends Command
      */
     protected function cache(): Repository
     {
+        $tags = $this->tags();
         $cache = $this->cache->store($this->argument('store'));
 
-        return empty($this->tags()) ? $cache : $cache->tags($this->tags());
+        return $tags === [] ? $cache : $cache->tags($tags);
     }
 
-    /**
-     * Flush the AOP proxy cache directory.
-     */
-    public function flushProxies(): void
-    {
-        $this->files->deleteDirectory($this->hypervel->bootstrapPath('cache/aop'));
-    }
-
-    /**
-     * Get the tags passed to the command.
-     *
-     * @return array<int, string>
-     */
+    /** @return list<string> */
     protected function tags(): array
     {
-        return array_diff(explode(',', $this->option('tags') ?? ''), ['']);
+        $value = $this->option('tags');
+        if ($value === null && ! $this->input->hasParameterOption('--tags', true)) {
+            return [];
+        }
+
+        if ($this->option('locks')) {
+            $this->fail('Cache tags cannot be used when clearing locks.');
+        }
+
+        $tags = is_string($value) ? explode(',', $value) : [];
+        if ($tags === [] || in_array('', $tags, true)) {
+            $this->fail('The --tags option requires a comma-separated list of non-empty tag names.');
+        }
+
+        return $tags;
     }
 }

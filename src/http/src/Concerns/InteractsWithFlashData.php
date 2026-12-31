@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Http\Concerns;
 
+use ArgumentCountError;
 use Hypervel\Database\Eloquent\Model;
 
-use function func_get_args;
-use function is_array;
+use function func_num_args;
 
 trait InteractsWithFlashData
 {
@@ -30,24 +30,24 @@ trait InteractsWithFlashData
         $this->session()->flashInput($this->input());
     }
 
-    /**
-     * Flash only some of the input to the session.
-     */
-    public function flashOnly(mixed $keys): void
+    /** @param array<int, string>|string $keys */
+    public function flashOnly(array|string $keys): void
     {
-        $this->session()->flashInput(
-            $this->only(is_array($keys) ? $keys : func_get_args())
-        );
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to flashOnly().');
+        }
+
+        $this->session()->flashInput($this->only($keys));
     }
 
-    /**
-     * Flash only some of the input to the session.
-     */
-    public function flashExcept(mixed $keys): void
+    /** @param array<int, string>|string $keys */
+    public function flashExcept(array|string $keys): void
     {
-        $this->session()->flashInput(
-            $this->except(is_array($keys) ? $keys : func_get_args())
-        );
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to flashExcept().');
+        }
+
+        $this->session()->flashInput($this->except($keys));
     }
 
     /**

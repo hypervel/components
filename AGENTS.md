@@ -91,6 +91,8 @@ Modifying code is an implicit assessment of it. Whenever you edit a method, move
 - Conventions that diverge from how the framework actually does it
 - Deprecated APIs or dated patterns
 - Issues in the code right next to what you're changing
+- **Trace failure paths through refactors.** Check which operations can fail, including setup and cleanup, which guards cover them, and what still needs to happen after failure. Never infer success or absence from a result that can also mean an error.
+- **Verify guarantees end to end.** Check the final observable result across every affected supported path, including after transformations, serialization and storage. When bypassing a layer, identify its guarantees and verify they still hold, including validation, size limits, locking and error handling.
 
 Anything found follows When to Stop and Report — "the task didn't ask me to fix that" and "I copied it verbatim" are not reasons to stay silent. The trigger is modification or code review; files read only for context don't need a line-by-line audit.
 

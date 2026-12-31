@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Passport;
 
 use Hypervel\Cache\ArrayStore;
-use Hypervel\Cache\FailoverStore;
 use Hypervel\Cache\FileStore;
 use Hypervel\Cache\NullStore;
 use Hypervel\Cache\RedisStore;
@@ -176,7 +175,6 @@ class ReplayCacheTest extends TestCase
             NullStore::class,
             SessionStore::class,
             StackStore::class,
-            FailoverStore::class,
         ]);
     }
 

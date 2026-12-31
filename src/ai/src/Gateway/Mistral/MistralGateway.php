@@ -15,6 +15,7 @@ use Hypervel\Ai\Contracts\Providers\TextProvider;
 use Hypervel\Ai\Contracts\Providers\TranscriptionProvider;
 use Hypervel\Ai\Contracts\Tool;
 use Hypervel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Hypervel\Ai\Gateway\Concerns\ParsesIndexedEmbeddings;
 use Hypervel\Ai\Gateway\Concerns\ParsesServerSentEvents;
 use Hypervel\Ai\Gateway\Concerns\ResolvesAudioFilenames;
 use Hypervel\Ai\Gateway\OpenAiCompatible\Concerns\MapsChatCompletionMessages;
@@ -39,6 +40,7 @@ use RuntimeException;
 use function array_filter;
 use function array_merge;
 use function array_values;
+use function count;
 use function hash;
 use function is_array;
 use function is_string;
@@ -54,6 +56,7 @@ class MistralGateway implements AudioGateway, EmbeddingGateway, StepTextGateway,
     use Concerns\MapsAttachments;
     use Concerns\ParsesTextResponses;
     use HandlesFailoverErrors;
+    use ParsesIndexedEmbeddings;
     use MapsChatCompletionMessages;
     use MapsChatCompletionTools;
     use ParsesServerSentEvents;
@@ -177,7 +180,7 @@ class MistralGateway implements AudioGateway, EmbeddingGateway, StepTextGateway,
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            collect($data['data'] ?? [])->pluck('embedding')->all(),
+            $this->parseIndexedEmbeddings($data['data'] ?? [], count($inputs), $provider->name()),
             new Usage($data['usage']['prompt_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

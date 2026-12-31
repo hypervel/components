@@ -10,6 +10,7 @@ use Hypervel\Inertia\DevTools\Http\EntriesController;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
+use InvalidArgumentException;
 
 class DevToolsServiceProvider extends ServiceProvider
 {
@@ -18,6 +19,10 @@ class DevToolsServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        if ($this->app->make('config')->has('inertia.devtools.redact')) {
+            throw new InvalidArgumentException('Replace inertia.devtools.redact with field and header names in app.sensitive_fields.');
+        }
+
         $this->app->scoped(EntryStore::class, fn (): EntryStore => new EntryStore);
 
         $this->app->scoped(SourceLocator::class, fn (): SourceLocator => new SourceLocator);

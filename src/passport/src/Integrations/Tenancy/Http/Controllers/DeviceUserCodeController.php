@@ -51,8 +51,9 @@ class DeviceUserCodeController
         $tenant = $code === null ? null : $this->tenants->findByKey($code->getAttribute('tenant_id'));
 
         if ($tenant === null || ! $tenant->isActive() || $tenant->isLandlord()) {
+            $request->session()->flashInput(['user_code' => is_string($userCode) ? $userCode : '']);
+
             return $this->redirector->route('passport.device')
-                ->withInput(['user_code' => is_string($userCode) ? $userCode : ''])
                 ->withErrors(['user_code' => 'Incorrect code.']);
         }
 

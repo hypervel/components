@@ -10,6 +10,13 @@ rules:
 
 services:
     -
+        class: PHPStan\Rules\Classes\InstantiationRule
+        arguments:
+            newOnNonObject: %featureToggles.newOnNonObject%
+            discoveringSymbolsTip: %tips.discoveringSymbols%
+        tags:
+            - phpstan.rules.rule
+    -
         class: Hypervel\PHPStan\Rules\ExtraArgumentsRule
         autowired: false
         arguments:
@@ -20,6 +27,8 @@ services:
         class: Hypervel\PHPStan\Support\ReportOnlyIdentifiers
         arguments:
             identifiers:
+                - argument.missing
+                - arguments.count
                 - hypervel.implicitDoubleMode
                 - hypervel.extraArguments
                 - hypervel.removedMethod

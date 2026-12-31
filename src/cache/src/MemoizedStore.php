@@ -67,7 +67,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function get(string $key): mixed
     {
-        return NullSentinel::unwrap($this->getRaw($key));
+        return StoredValue::unwrap($this->getRaw($key));
     }
 
     /**
@@ -119,7 +119,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     public function many(array $keys): array
     {
         return array_map(
-            NullSentinel::unwrap(...),
+            StoredValue::unwrap(...),
             $this->manyRaw(array_map(fn ($key) => (string) $key, $keys))
         );
     }
@@ -129,11 +129,16 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function manyRaw(array $keys): array
     {
+        if ($keys === []) {
+            return [];
+        }
+
+        $prefix = $this->getPrefix();
         [$memoized, $missing] = [[], []];
 
         foreach ($keys as $key) {
             $stringKey = (string) $key;
-            $prefixedKey = $this->prefix($stringKey);
+            $prefixedKey = $prefix . $stringKey;
 
             if (array_key_exists($prefixedKey, $this->cache)) {
                 $memoized[$stringKey] = $this->cache[$prefixedKey];
@@ -146,7 +151,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         if ($missing !== []) {
             $retrieved = $this->repository->manyRaw($missing);
             foreach ($retrieved as $key => $value) {
-                $this->cache[$this->prefix((string) $key)] = $value;
+                $this->cache[$prefix . $key] = $value;
             }
         }
 
@@ -166,7 +171,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->put($key, $value, $seconds);
+        return $this->repository->tryPut($key, $value, $seconds);
     }
 
     /**
@@ -174,27 +179,9 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function putMany(array $values, int $seconds): bool
     {
-        foreach ($values as $key => $value) {
-            unset($this->cache[$this->prefix((string) $key)]);
-        }
+        $this->forgetMemoizedKeys($values);
 
-        return $this->repository->putMany($values, $seconds);
-    }
-
-    /**
-     * Store multiple items across every backing store, clearing memoized entries first.
-     *
-     * @internal
-     *
-     * @param array<array-key, mixed> $values
-     */
-    public function putManyAcrossBackends(array $values, int $seconds): bool
-    {
-        foreach ($values as $key => $value) {
-            unset($this->cache[$this->prefix((string) $key)]);
-        }
-
-        return $this->repository->putManyAcrossBackends($values, $seconds);
+        return $this->repository->tryPutMany($values, $seconds);
     }
 
     /**
@@ -203,7 +190,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      * The underlying repository decides whether the key exists, because a
      * memoized value may be stale.
      */
-    public function add(string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl = null): bool
+    public function add(string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
     {
         unset($this->cache[$this->prefix($key)]);
 
@@ -237,7 +224,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->forever($key, $value);
+        return $this->repository->tryPut($key, $value, null);
     }
 
     public function supportsLocks(): bool
@@ -272,17 +259,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
 
     public function flushLocks(): bool
     {
-        return $this->repository->flushLocks();
-    }
-
-    /**
-     * Determine if the lock store is separate from the cache store.
-     */
-    public function hasSeparateLockStore(): bool
-    {
-        $store = $this->repository->getStore();
-
-        return $store instanceof CanFlushLocks && $store->hasSeparateLockStore();
+        return $this->repository->tryFlushLocks();
     }
 
     /**
@@ -349,7 +326,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->forget($key);
+        return $this->repository->tryForget($key);
     }
 
     /**
@@ -368,6 +345,20 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         unset($this->cache[$this->prefix($key)]);
     }
 
+    /** @param array<array-key, mixed> $values */
+    public function forgetMemoizedKeys(array $values): void
+    {
+        if ($values === []) {
+            return;
+        }
+
+        $prefix = $this->getPrefix();
+
+        foreach ($values as $key => $value) {
+            unset($this->cache[$prefix . $key]);
+        }
+    }
+
     /**
      * Remove all items from the cache.
      */
@@ -376,7 +367,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         // Forget memoized values first so a failed flush cannot leave stale ones.
         $this->flushMemoized();
 
-        return $this->repository->flush();
+        return $this->repository->tryFlush();
     }
 
     /**
@@ -404,7 +395,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function getPrefix(): string
     {
-        return $this->repository->getPrefix();
+        return $this->getInnerStore()->getPrefix();
     }
 
     /**

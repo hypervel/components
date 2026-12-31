@@ -20,14 +20,13 @@ class ForgetTest extends RedisCacheTestCase
         $this->assertTrue($redis->forget('foo'));
     }
 
-    public function testForgetReturnsFalseWhenKeyDoesNotExist(): void
+    public function testForgetSucceedsWhenKeyDoesNotExist(): void
     {
-        // Redis del() returns 0 when key doesn't exist, cast to bool = false
         $connection = $this->mockConnection();
         $connection->client()->expects('del')->with('prefix:nonexistent')->returns(0);
 
         $redis = $this->createStore($connection);
-        $this->assertFalse($redis->forget('nonexistent'));
+        $this->assertTrue($redis->forget('nonexistent'));
     }
 
     public function testForgetManyKeysDeletesEveryKeyInOnePipeline(): void
@@ -37,10 +36,10 @@ class ForgetTest extends RedisCacheTestCase
         $client->expects('pipeline')->returns($client)->ordered();
         $client->expects('del')->with('prefix:foo')->returns($client)->ordered();
         $client->expects('del')->with('prefix:missing')->returns($client)->ordered();
-        $client->expects('exec')->returns([1, 0])->ordered();
+        $client->expects('del')->with('prefix:failed')->returns($client)->ordered();
+        $client->expects('exec')->returns([1, 0, false])->ordered();
 
-        // Like forget(), a key that did not exist reports false.
-        $this->assertSame([true, false], $this->createStore($connection)->forgetManyKeys(['foo', 'missing']));
+        $this->assertSame([true, true, false], $this->createStore($connection)->forgetManyKeys(['foo', 'missing', 'failed']));
     }
 
     public function testForgetManyKeysDeletesEachKeySeparatelyInClusterMode(): void

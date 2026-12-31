@@ -42,7 +42,7 @@ class ConfirmTwoFactorAuthentication
             || $code === ''
             || ! $this->provider->verify(Fortify::currentEncrypter()->decrypt($secret), $code)) {
             throw ValidationException::withMessages([
-                'code' => [__('The provided two factor authentication code was invalid.')],
+                'one_time_password' => [__('The provided two factor authentication code was invalid.')],
             ])->errorBag('confirmTwoFactorAuthentication');
         }
 

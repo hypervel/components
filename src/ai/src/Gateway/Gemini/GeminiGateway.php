@@ -234,7 +234,7 @@ class GeminiGateway implements Gateway, StepTextGateway
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            (new Collection($data['embeddings'] ?? []))->pluck('values')->all(),
+            array_map(static fn (mixed $record): mixed => $record['values'] ?? null, $data['embeddings'] ?? []),
             new Usage($data['usageMetadata']['promptTokenCount'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

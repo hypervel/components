@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Inertia\DevTools;
 
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response as HttpResponse;
 use Hypervel\Inertia\InertiaState;
@@ -182,9 +183,8 @@ class RequestRecorder
      * Store the collected payload for the rendered page on the request.
      *
      * @param array<string, mixed> $page
-     * @param array<array-key, mixed> $resolvedProps
      */
-    public function pageRendered(Request $request, array $page, array $resolvedProps): void
+    public function pageRendered(Request $request, array $page): void
     {
         if ($this->collector === null) {
             return;
@@ -204,10 +204,11 @@ class RequestRecorder
 
         try {
             $collector->setComponentPath(App::make('inertia.view-finder')->find($page['component']));
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
         }
-
-        $collector->setResolvedProps($resolvedProps);
 
         $payload = $collector->build();
         $payload['responseBody'] = $page;
@@ -226,7 +227,11 @@ class RequestRecorder
 
         try {
             $this->recordResponse($request, $response);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
             // Recording is a passive observer: a malformed request, an unserializable
             // prop, or a misconfigured redact list must never turn the user's response
             // into a 500, so the failure is swallowed and the entry dropped.

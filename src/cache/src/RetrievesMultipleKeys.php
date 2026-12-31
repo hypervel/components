@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
-use UnitEnum;
-
-use function Hypervel\Support\enum_value;
-use function is_string;
+use function array_key_exists;
 
 /**
  * Fallback implementations for stores without native multi-key operations.
@@ -23,28 +20,20 @@ trait RetrievesMultipleKeys
      * Retrieve multiple items from the cache by key.
      * Items not found in the cache will have a null value.
      *
-     * @param array<array-key, mixed> $keys
+     * @param list<string> $keys
+     * @return array<array-key, mixed>
      */
     public function many(array $keys): array
     {
-        $defaults = [];
+        $results = [];
 
-        foreach ($keys as $key => $value) {
-            if (is_string($key)) {
-                $defaults[$key] = $value;
-            } else {
-                $defaults[$value instanceof UnitEnum ? enum_value($value) : $value] = null;
+        foreach ($keys as $key) {
+            if (! array_key_exists($key, $results)) {
+                $results[$key] = $this->get($key);
             }
         }
 
-        $return = [];
-
-        foreach ($defaults as $key => $default) {
-            /* @phpstan-ignore arguments.count (some clients don't accept a default) */
-            $return[$key] = $this->get((string) $key, $default);
-        }
-
-        return $return;
+        return $results;
     }
 
     /**

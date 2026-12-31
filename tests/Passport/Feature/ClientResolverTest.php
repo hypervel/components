@@ -134,8 +134,8 @@ class ClientResolverTest extends PassportTestCase
 
         Route::get('/login', fn () => 'login')->name('login');
 
-        $response = $this->get('/oauth/authorize?' . $query)->assertRedirect();
-        $this->get($response->headers->get('Location'))->assertRedirect('/login');
+        $response = $this->get('/oauth/authorize?' . $query);
+        $this->get($response->redirectTarget())->assertRedirect('/login');
         $this->assertSame(0, Passport::client()->newQuery()->count());
 
         $user = UserFactory::new()->create();
@@ -467,8 +467,7 @@ class ClientResolverTest extends PassportTestCase
         ]))->assertOk()->json('authToken');
 
         $location = $this->post('/oauth/authorize/consent', ['auth_token' => $authToken])
-            ->assertRedirect()
-            ->headers->get('Location');
+            ->redirectTarget();
 
         parse_str(parse_url($location, PHP_URL_QUERY), $params);
 

@@ -34,19 +34,9 @@ class RedisConcurrencyLimiter extends ConcurrencyLimiter
         int $maxLocks,
         int $releaseAfter,
     ) {
-        $connection = $store->lockConnection();
+        parent::__construct($store, $name, $maxLocks, $releaseAfter);
 
-        $tagged = $connection->isCluster() && ! RedisConnection::hasHashTag($name)
-            ? '{' . $name . '}'
-            : $name;
-
-        parent::__construct($store, $tagged, $maxLocks, $releaseAfter);
-
-        $prefix = $store->getPrefix();
-        $this->prefixedSlots = array_map(
-            fn (string $slot): string => $prefix . $slot,
-            $this->slots,
-        );
+        $this->prefixedSlots = array_map($store->lockKey(...), $this->slots);
     }
 
     /**
@@ -71,7 +61,7 @@ class RedisConcurrencyLimiter extends ConcurrencyLimiter
             $result = $connection->evalWithShaCache(
                 LuaScripts::acquireConcurrencySlot(),
                 $this->prefixedSlots,
-                [$this->name, $this->releaseAfter, $packedOwner],
+                [$this->keyPrefix, $this->releaseAfter, $packedOwner],
             );
 
             return is_string($result) ? $store->lock($result, $this->releaseAfter, $id) : false;

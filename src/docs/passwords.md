@@ -164,15 +164,23 @@ You may be wondering how Hypervel knows how to retrieve the user record from you
 <a name="the-password-reset-form"></a>
 #### The Password Reset Form
 
-Next, we will define the routes necessary to actually reset the password once the user clicks on the password reset link that has been emailed to them and provides a new password. First, let's define the route that will display the reset password form that is displayed when the user clicks the reset password link. This route will receive a `token` parameter that we will use later to verify the password reset request:
+Name the form route `password.reset`. The notification puts `token` and `email` in the query string. Keep the token out of the path so telemetry can recognize and mask it. Exclude query strings from access logs.
 
 ```php
-Route::get('/reset-password/{token}', function (string $token) {
+use Hypervel\Http\Request;
+use Hypervel\Support\Facades\Route;
+
+Route::get('/reset-password', function (Request $request) {
+    $token = $request->query('token');
+    if (! is_string($token) || trim($token) === '') {
+        abort(404);
+    }
+
     return view('auth.reset-password', ['token' => $token]);
 })->middleware('guest')->name('password.reset');
 ```
 
-The view that is returned by this route should display a form containing an `email` field, a `password` field, a `password_confirmation` field, and a hidden `token` field, which should contain the value of the secret `$token` received by our route.
+Include `email`, `password`, `password_confirmation` and a hidden `token` field with the value of `$token`. Submit the form to `/reset-password` without a query string.
 
 <a name="password-reset-handling-the-form-submission"></a>
 #### Handling the Form Submission
@@ -189,7 +197,7 @@ use Hypervel\Support\Str;
 
 Route::post('/reset-password', function (Request $request) {
     $request->validate([
-        'token' => 'required',
+        'token' => ['required', 'string'],
         'email' => ['required', 'email'],
         'password' => ['required', 'min:8', 'confirmed'],
     ]);

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Hypervel\Log\Context;
 
 use Hypervel\Contracts\Log\ContextLogProcessor as ContextLogProcessorContract;
+use Hypervel\Support\Redactor;
 use Monolog\LogRecord;
 
 use function array_replace;
 
 class ContextLogProcessor implements ContextLogProcessorContract
 {
+    public function __construct(private readonly Redactor $redactor)
+    {
+    }
+
     /**
      * Add context data to the log record's extra data.
      *
@@ -32,6 +37,6 @@ class ContextLogProcessor implements ContextLogProcessorContract
             return $record;
         }
 
-        return $record->with(extra: array_replace($record->extra, $context));
+        return $record->with(extra: array_replace($record->extra, $this->redactor->fields($context)));
     }
 }

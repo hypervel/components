@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Redis\Events;
 
 use Hypervel\Redis\RedisConnection;
+use SensitiveParameter;
 use Throwable;
 
 class CommandFailed
@@ -22,6 +23,7 @@ class CommandFailed
      */
     public function __construct(
         public string $command,
+        #[SensitiveParameter]
         public array $parameters,
         public Throwable $exception,
         public RedisConnection $connection,

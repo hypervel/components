@@ -6,7 +6,6 @@ namespace Hypervel\Tests\OpenTelemetry\Instrumentation;
 
 use ArrayObject;
 use Closure;
-use Hypervel\Cache\Events\CacheFailedOver;
 use Hypervel\Cache\Events\CacheFlushed;
 use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\Events\CacheHit;
@@ -120,7 +119,6 @@ class CacheInstrumentationTest extends TestCase
             $this->events->dispatch(new CacheFlushFailed('array', exception: $exception));
             $this->events->dispatch(new CacheLocksFlushed('array'));
             $this->events->dispatch(new CacheLocksFlushFailed('array'));
-            $this->events->dispatch(new CacheFailedOver('redis', $exception, 'resilient'));
         });
 
         $spans = $this->spanExporter->getSpans();
@@ -139,7 +137,6 @@ class CacheInstrumentationTest extends TestCase
             'hypervel.cache.flush',
             'hypervel.cache.lock_flush',
             'hypervel.cache.lock_flush',
-            'hypervel.cache.failover',
         ], array_map(static fn ($event): string => $event->getName(), $events));
         $this->assertSame('customer:1', $events[0]->getAttributes()->get('hypervel.cache.key'));
         $this->assertSame('hit', $events[0]->getAttributes()->get('result'));
@@ -147,8 +144,6 @@ class CacheInstrumentationTest extends TestCase
         $this->assertNull($events[3]->getAttributes()->get('hypervel.cache.key'));
         $this->assertSame(60, $events[4]->getAttributes()->get('hypervel.cache.ttl'));
         $this->assertSame(30, $events[5]->getAttributes()->get('hypervel.cache.ttl'));
-        $this->assertSame('resilient', $events[12]->getAttributes()->get('hypervel.cache.store'));
-        $this->assertSame('redis', $events[12]->getAttributes()->get('hypervel.cache.failed_store'));
 
         $metric = $this->metric('hypervel.cache.operations');
         $this->assertPoint($metric, 1, [
@@ -170,13 +165,6 @@ class CacheInstrumentationTest extends TestCase
         $this->assertSame(1, $put->value);
         $this->assertNull($put->attributes->get('hypervel.cache.key'));
         $this->assertNull($put->attributes->get('hypervel.cache.ttl'));
-        $this->assertPoint($metric, 1, [
-            'hypervel.cache.operation' => 'failover',
-            'hypervel.cache.store' => 'resilient',
-            'hypervel.cache.failed_store' => 'redis',
-            'result' => 'failure',
-            ErrorAttributes::ERROR_TYPE => RuntimeException::class,
-        ]);
     }
 
     public function testCustomKeyResolverReceivesNormalizedKeyAndStoreBeforeUnicodeCapping(): void
@@ -318,7 +306,6 @@ class CacheInstrumentationTest extends TestCase
             CacheFlushFailed::class,
             CacheLocksFlushed::class,
             CacheLocksFlushFailed::class,
-            CacheFailedOver::class,
         ] as $event) {
             $this->assertFalse($this->events->hasListeners($event));
         }

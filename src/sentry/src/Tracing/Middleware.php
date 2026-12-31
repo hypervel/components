@@ -9,9 +9,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
-use Hypervel\Sentry\Http\SensitiveCookieFilter;
 use Sentry\DataCollection\DataCollectionPolicy;
+use Sentry\DataCollection\HttpBodyCollector;
 use Sentry\DataCollection\HttpMessageType;
 use Sentry\DataCollection\HttpSpanDataCollector;
 use Sentry\Profiling\Profiles;
@@ -55,6 +56,7 @@ class Middleware
      * Create a new tracing middleware instance.
      */
     public function __construct(
+        private readonly HttpData $httpData,
         private readonly bool $continueAfterResponse = true,
         private readonly bool $traceMissingRoutes = false,
     ) {
@@ -244,8 +246,10 @@ class Middleware
     {
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        // The legacy options only collected the request data on the event
-        if ($policy->isLegacyMode()) {
+        $collection = $policy->getDataCollection();
+        if ($collection === null || ($collection->getHttpHeaders()['request']->isOff()
+            && $collection->getCookies()->isOff()
+            && $policy->getHttpBodyLimit(HttpMessageType::incomingRequest()) === null)) {
             return [];
         }
 
@@ -279,23 +283,30 @@ class Middleware
     {
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        // The legacy options never collected any response data
-        if ($policy->isLegacyMode()) {
+        $collection = $policy->getDataCollection();
+        if ($collection === null) {
             return [];
         }
 
         $type = HttpMessageType::outgoingResponse();
-
-        $cookies = [];
-        foreach ($response->headers->getCookies() as $cookie) {
-            $cookies[] = [$cookie->getName(), SensitiveCookieFilter::filterValue($cookie->getName(), $cookie->getValue())];
+        $data = [];
+        if (! $collection->getHttpHeaders()['response']->isOff()) {
+            $headers = $this->httpData->headers($collection, $response->headers->all());
+            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $headers);
+        }
+        if (! $collection->getCookies()->isOff()) {
+            $cookies = [];
+            foreach ($response->headers->getCookies() as $cookie) {
+                $cookies[] = [$cookie->getName(), $this->httpData->cookie($cookie->getName(), $cookie->getValue())];
+            }
+            $data += HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies);
+        }
+        if ($policy->getHttpBodyLimit($type) !== null && ! $response->headers->hasCacheControlDirective('no-store')) {
+            $body = HttpBodyCollector::collect($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type'));
+            $data += $this->httpData->spanBody($type, $body);
         }
 
-        // Streamed and file responses have no content (`false`), which the collector skips
-        // @phpstan-ignore argument.type (the collector joins the values, and a response has no Referer header for it to parse)
-        return HttpSpanDataCollector::collectHeaders($policy, $type, $response->headers->all())
-            + HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies)
-            + HttpSpanDataCollector::collectBody($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type', ''));
+        return $data;
     }
 
     /**

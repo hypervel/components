@@ -6,6 +6,7 @@ namespace Hypervel\Notifications;
 
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Notifications\Dispatcher;
+use Hypervel\Support\Attributes\Sensitive;
 use InvalidArgumentException;
 
 class AnonymousNotifiable
@@ -15,6 +16,7 @@ class AnonymousNotifiable
      *
      * @var array<string, mixed>
      */
+    #[Sensitive]
     public array $routes = [];
 
     /**

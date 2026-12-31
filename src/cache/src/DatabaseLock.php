@@ -8,13 +8,15 @@ use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DetectsConcurrencyErrors;
-use Hypervel\Database\UniqueConstraintViolationException;
+use Hypervel\Database\Query\Builder;
+use Hypervel\Database\Query\Grammars\MySqlGrammar;
+use Hypervel\Database\Query\Grammars\SQLiteGrammar;
 use InvalidArgumentException;
 use Throwable;
 
 use function count;
-use function in_array;
 use function random_int;
+use function strlen;
 
 class DatabaseLock extends Lock implements RefreshableLock
 {
@@ -95,11 +97,21 @@ class DatabaseLock extends Lock implements RefreshableLock
     public function acquire(): bool
     {
         $connection = $this->connection();
-        $driver = $connection->getDriverName();
+        $grammar = $connection->getQueryGrammar();
+
+        if ($grammar instanceof MySqlGrammar) {
+            if (strlen($this->name) > DatabaseStore::MYSQL_IDENTIFIER_BYTES) {
+                throw new InvalidArgumentException('Prefixed lock name is ' . strlen($this->name) . ' bytes. Maximum is ' . DatabaseStore::MYSQL_IDENTIFIER_BYTES . '.');
+            }
+
+            if (strlen($this->owner) > DatabaseStore::MYSQL_IDENTIFIER_BYTES) {
+                throw new InvalidArgumentException('Lock owner is ' . strlen($this->owner) . ' bytes. Maximum is ' . DatabaseStore::MYSQL_IDENTIFIER_BYTES . '.');
+            }
+        }
 
         // Every SQLite write takes the database-wide write lock, even an insert that ignores the existing key or an
         // update that matches nothing, so a live lock held by another owner is refused with a read instead.
-        if ($driver === 'sqlite') {
+        if ($grammar instanceof SQLiteGrammar) {
             $owner = $connection->table($this->table)
                 ->useWritePdo()
                 ->where('key', $this->name)
@@ -121,22 +133,14 @@ class DatabaseLock extends Lock implements RefreshableLock
             'expiration' => $this->expiresAt(),
         ];
 
-        try {
-            // MySQL's INSERT IGNORE truncates overlong names, leaving locks that cannot be released by their full name.
-            $acquired = in_array($driver, ['mysql', 'mariadb'], true)
-                ? $connection->table($this->table)->insert($record)
-                : $connection->table($this->table)->insertOrIgnore($record) > 0;
-        } catch (UniqueConstraintViolationException) {
-            // Only an existing row means the lock may still be taken over; other failures, such as a busy database, propagate.
-            $acquired = false;
-        }
+        $acquired = $connection->table($this->table)->insertOrIgnore($record) > 0;
 
         if (! $acquired) {
             $updated = $connection->table($this->table)
                 ->where('key', $this->name)
-                ->where(function ($query) {
-                    return $query->where('owner', $this->owner)->orWhere('expiration', '<=', $this->currentTime());
-                })->update([
+                ->where(fn (Builder $query): Builder => $query->where('owner', $this->owner)
+                    ->orWhere('expiration', '<=', $this->currentTime()))
+                ->update([
                     'owner' => $this->owner,
                     'expiration' => $this->expiresAt(),
                 ]);
@@ -225,7 +229,7 @@ class DatabaseLock extends Lock implements RefreshableLock
      */
     protected function ownsLockAfterUnchangedUpdate(ConnectionInterface $connection): bool
     {
-        if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+        if (! $connection->getQueryGrammar() instanceof MySqlGrammar) {
             return false;
         }
 

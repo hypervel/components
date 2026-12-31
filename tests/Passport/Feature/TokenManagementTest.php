@@ -255,7 +255,7 @@ class TokenManagementTest extends PassportTestCase
             'code_challenge_method' => 'S256',
             'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='),
         ]))->assertOk()->json('authToken');
-        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $decision])->assertRedirect()->headers->get('Location');
+        $location = $this->post('/oauth/authorize/consent', ['auth_token' => $decision])->redirectTarget();
         parse_str(parse_url($location, PHP_URL_QUERY), $parameters);
 
         $credentials = $this->post('/oauth/token', [

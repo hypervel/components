@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testing\Fluent;
 
+use ArgumentCountError;
+use Hypervel\Http\JsonResponse;
 use Hypervel\Support\Collection;
 use Hypervel\Testing\Fluent\AssertableJson;
+use Hypervel\Testing\Fluent\JsonType;
+use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\TestCase;
 use Hypervel\Tests\Testing\Fixtures\ArrayableStubObject;
 use Hypervel\Tests\Testing\Fixtures\BackedEnum;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use TypeError;
 
@@ -110,44 +115,11 @@ class AssertTest extends TestCase
         $assert->has('bar', 'invalid');
     }
 
-    public function testAssertHasOnlyCounts(): void
+    public function testHasRejectsAnIntegerCount(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo',
-            'bar',
-            'baz',
-        ]);
+        $this->expectException(TypeError::class);
 
-        $assert->has(3);
-    }
-
-    public function testAssertHasOnlyCountFails(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo',
-            'bar',
-            'baz',
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Root level does not have the expected size.'));
-
-        $assert->has(2);
-    }
-
-    public function testAssertHasOnlyCountFailsScoped(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                'baz' => 'example',
-                'prop' => 'value',
-            ],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [bar] does not have the expected size.'));
-
-        $assert->has('bar', function (AssertableJson $bar): void {
-            $bar->has(3);
-        });
+        AssertableJson::fromArray(['one'])->has(1);
     }
 
     public function testAssertHasWithWhereNotDoesNotFail(): void
@@ -166,7 +138,7 @@ class AssertTest extends TestCase
         ]);
 
         $assert->has('data', function ($bar) {
-            $bar->has(2)
+            $bar->count(2)
                 ->each(fn ($json) => $json->whereNot('id', 3)->etc());
         });
     }
@@ -189,7 +161,7 @@ class AssertTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Property [data.1.id] contains a value that should be missing: [id, 2]'));
 
         $assert->has('data', function (AssertableJson $bar): void {
-            $bar->has(2)
+            $bar->count(2)
                 ->each(fn (AssertableJson $json): AssertableJson => $json->whereNot('id', 2)->etc());
         });
     }
@@ -210,7 +182,7 @@ class AssertTest extends TestCase
         ]);
 
         $assert->has('data', function ($bar) {
-            $bar->has(2)
+            $bar->count(2)
                 ->each(fn ($json) => $json->whereNot('id', fn ($value) => $value === 3)->etc());
         });
     }
@@ -233,7 +205,7 @@ class AssertTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Property [data.1.id] was marked as invalid using a closure.'));
 
         $assert->has('data', function (AssertableJson $bar): void {
-            $bar->has(2)
+            $bar->count(2)
                 ->each(fn (AssertableJson $json): AssertableJson => $json->whereNot('id', fn (int $value): bool => $value === 2)->etc());
         });
     }
@@ -357,45 +329,6 @@ class AssertTest extends TestCase
         $assert->missing('foo.bar');
     }
 
-    public function testAssertMissingAll(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'baz' => 'foo',
-        ]);
-
-        $assert->missingAll([
-            'foo',
-            'bar',
-        ]);
-    }
-
-    public function testAssertMissingAllFailsWhenAtLeastOnePropExists(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'baz' => 'foo',
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [baz] was found while it was expected to be missing.'));
-
-        $assert->missingAll([
-            'bar',
-            'baz',
-        ]);
-    }
-
-    public function testAssertMissingAllAcceptsMultipleArgumentsInsteadOfArray(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'baz' => 'foo',
-        ]);
-
-        $assert->missingAll('foo', 'bar');
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [baz] was found while it was expected to be missing.'));
-
-        $assert->missingAll('bar', 'baz');
-    }
-
     public function testAssertWhereMatchesValue(): void
     {
         $assert = AssertableJson::fromArray([
@@ -489,11 +422,11 @@ class AssertTest extends TestCase
         $assert->where('bar', $stub);
     }
 
-    public function testAssertWhereMatchesValueUsingArrayableWhenSortedDifferently(): void
+    public function testWhereIgnoresNestedObjectKeyOrder(): void
     {
         $assert = AssertableJson::fromArray([
             'data' => [
-                'status' => 200,
+                'labels' => [1 => 'one', '01' => 'zero one'],
                 'user' => [
                     'id' => 1,
                     'name' => 'Taylor',
@@ -506,7 +439,7 @@ class AssertTest extends TestCase
                 'name' => 'Taylor',
                 'id' => 1,
             ],
-            'status' => 200,
+            'labels' => ['01' => 'zero one', 1 => 'one'],
         ]);
     }
 
@@ -628,9 +561,9 @@ class AssertTest extends TestCase
     {
         $assert = AssertableJson::fromArray([]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [1].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [\'1\'].'));
 
-        $assert->whereContains('foo', ['1']);
+        $assert->whereContains('foo', '1');
     }
 
     public function testAssertWhereContainsFailsWithMissingValue(): void
@@ -639,9 +572,9 @@ class AssertTest extends TestCase
             'foo' => ['bar', 'baz'],
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [invalid].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [\'invalid\'].'));
 
-        $assert->whereContains('foo', ['bar', 'baz', 'invalid']);
+        $assert->whereContains('foo', 'bar')->whereContains('foo', 'baz')->whereContains('foo', 'invalid');
     }
 
     public function testAssertWhereContainsFailsWithMissingNestedValue(): void
@@ -655,7 +588,9 @@ class AssertTest extends TestCase
 
         $this->expectExceptionObject(new AssertionFailedError('Property [id] does not contain [5].'));
 
-        $assert->whereContains('id', [1, 2, 3, 4, 5]);
+        foreach ([1, 2, 3, 4, 5] as $id) {
+            $assert->whereContains('id', $id);
+        }
     }
 
     public function testAssertWhereContainsFailsWhenDoesNotMatchType(): void
@@ -664,9 +599,9 @@ class AssertTest extends TestCase
             'foo' => [1, 2, 3, 4],
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [1].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [\'1\'].'));
 
-        $assert->whereContains('foo', ['1']);
+        $assert->whereContains('foo', '1');
     }
 
     public function testAssertWhereContainsFailsWhenDoesNotSatisfyClosure(): void
@@ -675,37 +610,9 @@ class AssertTest extends TestCase
             'foo' => [1, 2, 3, 4],
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain a value that passes the truth test within the given closure.'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain a value matching the predicate.'));
 
-        $assert->whereContains('foo', [function (int $actual): bool {
-            return $actual === 5;
-        }]);
-    }
-
-    public function testAssertWhereContainsFailsWhenHavingExpectedValueButDoesNotSatisfyClosure(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => [1, 2, 3, 4],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain a value that passes the truth test within the given closure.'));
-
-        $assert->whereContains('foo', [1, function (int $actual): bool {
-            return $actual === 5;
-        }]);
-    }
-
-    public function testAssertWhereContainsFailsWhenSatisfiesClosureButDoesNotHaveExpectedValue(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => [1, 2, 3, 4],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] does not contain [5].'));
-
-        $assert->whereContains('foo', [5, function (int $actual): bool {
-            return $actual === 1;
-        }]);
+        $assert->whereContains('foo', fn (int $actual): bool => $actual === 5);
     }
 
     public function testAssertWhereContainsWithNestedValue(): void
@@ -717,9 +624,10 @@ class AssertTest extends TestCase
             ['id' => 4],
         ]);
 
-        $assert->whereContains('id', 1);
-        $assert->whereContains('id', [1, 2, 3, 4]);
-        $assert->whereContains('id', [4, 3, 2, 1]);
+        $assert->whereContains('id', 1)->interacted();
+        foreach ([4, 3, 2, 1] as $id) {
+            $assert->whereContains('id', $id);
+        }
     }
 
     public function testAssertWhereContainsWithMatchingType(): void
@@ -729,17 +637,52 @@ class AssertTest extends TestCase
         ]);
 
         $assert->whereContains('foo', 1);
-        $assert->whereContains('foo', [1]);
     }
 
     public function testAssertWhereContainsWithNullValue(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => null,
-        ]);
+        $assert = AssertableJson::fromArray(['foo' => [null]]);
 
-        $assert->whereContains('foo', null);
-        $assert->whereContains('foo', [null]);
+        $assert->whereContains('foo', null)->interacted();
+    }
+
+    public function testMissingRecordFieldCannotMatchNull(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        AssertableJson::fromArray([['id' => 1], ['name' => 'one']])->whereContains('id', null);
+    }
+
+    public function testWhereContainsCannotMatchASiblingOfANullProperty(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        AssertableJson::fromArray(['tags' => null, 'name' => 'one'])->whereContains('tags', 'one');
+    }
+
+    public function testWhereContainsIgnoresObjectKeyOrderButPreservesListOrder(): void
+    {
+        $tag = ['name' => 'php', 'ids' => [1, 2]];
+        $expected = ['ids' => [1, 2], 'name' => 'php'];
+
+        $json = AssertableJson::fromArray(['tags' => [$tag]]);
+        $json->whereContains('tags', $expected);
+        AssertableJson::fromArray([['tag' => $tag]])->whereContains('tag', $expected);
+
+        $this->expectException(AssertionFailedError::class);
+
+        $json->whereContains('tags', ['name' => 'php', 'ids' => [2, 1]]);
+    }
+
+    public function testWhereContainsDoesNotSearchInsideAnArrayElement(): void
+    {
+        $assert = AssertableJson::fromArray(['tags' => [['tags' => 'one']]]);
+
+        $assert->whereContains('tags', ['tags' => 'one'])->whereNot('tags', [['tags' => 'two']]);
+
+        $this->expectException(AssertionFailedError::class);
+
+        $assert->whereContains('tags', 'one');
     }
 
     public function testAssertWhereContainsWithOutOfOrderMatchingType(): void
@@ -748,7 +691,9 @@ class AssertTest extends TestCase
             'foo' => [4, 1, 7, 3],
         ]);
 
-        $assert->whereContains('foo', [1, 7, 4, 3]);
+        foreach ([1, 7, 4, 3] as $value) {
+            $assert->whereContains('foo', $value);
+        }
     }
 
     public function testAssertWhereContainsWithOutOfOrderNestedMatchingType(): void
@@ -775,40 +720,16 @@ class AssertTest extends TestCase
 
     public function testAssertWhereContainsWithNestedClosure(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => 1,
-            'bar' => 2,
-            'baz' => 3,
-        ]);
+        $assert = AssertableJson::fromArray([['id' => 1], ['id' => 3]]);
 
-        $assert->whereContains('baz', function ($actual) {
-            return $actual % 3 === 0;
-        });
+        $assert->whereContains('id', fn (int $id): bool => $id % 3 === 0);
     }
 
-    public function testAssertWhereContainsWithMultipleClosure(): void
+    public function testWhereContainsRequiresAnArrayEvenForNullExpectations(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => [1, 2, 3, 4],
-        ]);
+        $this->expectException(AssertionFailedError::class);
 
-        $assert->whereContains('foo', [
-            function ($actual) {
-                return $actual % 3 === 0;
-            },
-            function ($actual) {
-                return $actual % 2 === 0;
-            },
-        ]);
-    }
-
-    public function testAssertWhereContainsWithNullExpectation(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => 1,
-        ]);
-
-        $assert->whereContains('foo', null);
+        AssertableJson::fromArray(['foo' => 1])->whereContains('foo', null);
     }
 
     public function testAssertWhereContainsUsingBackedEnum(): void
@@ -832,7 +753,7 @@ class AssertTest extends TestCase
             'bar' => [BackedEnum::TestEmpty->value],
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [bar] does not contain [test].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [bar] does not contain [\'test\'].'));
 
         $assert->whereContains('bar', BackedEnum::Test);
     }
@@ -960,14 +881,30 @@ class AssertTest extends TestCase
         $assert->whereNot('bar', BackedEnum::Test);
     }
 
-    public function testIntegerKeysScopeAndCountListItems(): void
+    public function testStringIndexesScopeAndCountListItems(): void
     {
         $assert = AssertableJson::fromArray([
             ['id' => 1, 'tags' => ['a', 'b']],
         ]);
 
-        $assert->has(0, fn (AssertableJson $item) => $item->where('id', 1)->etc());
-        $assert->count(0, 2);
+        $assert->has('0', fn (AssertableJson $item) => $item->where('id', 1)->etc());
+        $assert->has('0', 2);
+    }
+
+    public function testHasTracksLiteralDottedAndNumericKeys(): void
+    {
+        AssertableJson::fromArray(['a.b' => [], 'a' => ['b' => [1]], 3 => true])
+            ->has('a.b', 0)
+            ->has('a', 1)
+            ->has('3')
+            ->interacted();
+    }
+
+    public function testHasRejectsASizeForAScalarProperty(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+
+        AssertableJson::fromArray(['name' => 'Sam'])->has('name', 3);
     }
 
     public function testScope(): void
@@ -1018,114 +955,27 @@ class AssertTest extends TestCase
         });
     }
 
-    public function testScopeShorthand(): void
+    public function testCountRejectsAnIgnoredPropertySize(): void
     {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                ['key' => 'first'],
-                ['key' => 'second'],
-            ],
-        ]);
+        $this->expectException(ArgumentCountError::class);
 
-        $called = false;
-        $assert->has('bar', 2, function (AssertableJson $item) use (&$called) {
-            $item->where('key', 'first');
-            $called = true;
-        });
-
-        $this->assertTrue($called, 'The scoped query was never actually called.');
+        // @phpstan-ignore hypervel.extraArguments (the old form would only check the root count)
+        AssertableJson::fromArray([])->count(0, 2);
     }
 
-    public function testScopeShorthandWithoutCount(): void
+    public function testHasRejectsAnIgnoredCallback(): void
     {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                ['key' => 'first'],
-                ['key' => 'second'],
-            ],
-        ]);
+        $this->expectException(ArgumentCountError::class);
 
-        $called = false;
-        $assert->has('bar', null, function (AssertableJson $item) use (&$called) {
-            $item->where('key', 'first');
-            $called = true;
-        });
-
-        $this->assertTrue($called, 'The scoped query was never actually called.');
+        // @phpstan-ignore hypervel.extraArguments (the item check must not disappear)
+        AssertableJson::fromArray(['bar' => []])->has('bar', 0, fn (AssertableJson $item) => $item->has('key'));
     }
 
-    public function testScopeShorthandFailsWhenAssertingZeroItems(): void
+    public function testCountAndScopeTheFirstItem(): void
     {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                ['key' => 'first'],
-                ['key' => 'second'],
-            ],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [bar] does not have the expected size.'));
-
-        $assert->has('bar', 0, function (AssertableJson $item): void {
-            $item->where('key', 'first');
-        });
-    }
-
-    public function testScopeShorthandFailsWhenAmountOfItemsDoesNotMatch(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                ['key' => 'first'],
-                ['key' => 'second'],
-            ],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [bar] does not have the expected size.'));
-
-        $assert->has('bar', 1, function (AssertableJson $item): void {
-            $item->where('key', 'first');
-        });
-    }
-
-    public function testScopeShorthandFailsWhenAssertingEmptyArray(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Cannot scope directly onto the first element of property [bar] because it is empty.'));
-
-        $assert->has('bar', 0, function (AssertableJson $item): void {
-            $item->where('key', 'first');
-        });
-    }
-
-    public function testScopeShorthandFailsWhenAssertingEmptyArrayWithoutCount(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Cannot scope directly onto the first element of property [bar] because it is empty.'));
-
-        $assert->has('bar', null, function (AssertableJson $item): void {
-            $item->where('key', 'first');
-        });
-    }
-
-    public function testScopeShorthandFailsWhenSecondArgumentUnsupportedType(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                ['key' => 'first'],
-                ['key' => 'second'],
-            ],
-        ]);
-
-        $this->expectException(TypeError::class);
-
-        $assert->has('bar', 'invalid', function (AssertableJson $item) {
-            $item->where('key', 'first');
-        });
+        AssertableJson::fromArray(['bar' => [['key' => 'first'], ['key' => 'second']]])
+            ->has('bar', 2)
+            ->has('bar.0', fn (AssertableJson $item) => $item->where('key', 'first'));
     }
 
     public function testFirstScope(): void
@@ -1163,7 +1013,7 @@ class AssertTest extends TestCase
         $this->expectExceptionObject(new AssertionFailedError('Cannot scope directly onto the first element of property [foo] because it is empty.'));
 
         $assert->has('foo', function (AssertableJson $assert): void {
-            $assert->first(function (AssertableJson $item): void {
+            $assert->count(0)->first(function (AssertableJson $item): void {
             });
         });
     }
@@ -1192,7 +1042,7 @@ class AssertTest extends TestCase
         ]);
 
         $assert->each(function (AssertableJson $item) {
-            $item->whereType('key', 'string');
+            $item->whereType('key', JsonType::String);
         });
     }
 
@@ -1308,49 +1158,13 @@ class AssertTest extends TestCase
             ->interacted();
     }
 
-    public function testAssertWhereAllMatchesValues(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => [
-                'bar' => 'value',
-                'example' => ['hello' => 'world'],
-            ],
-            'baz' => 'another',
-        ]);
-
-        $assert->whereAll([
-            'foo.bar' => 'value',
-            'foo.example' => ArrayableStubObject::make(['hello' => 'world']),
-            'baz' => function ($value) {
-                return $value === 'another';
-            },
-        ]);
-    }
-
-    public function testAssertWhereAllFailsWhenAtLeastOnePropDoesNotMatchValue(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => 'bar',
-            'baz' => 'example',
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [baz] was marked as invalid using a closure.'));
-
-        $assert->whereAll([
-            'foo' => 'bar',
-            'baz' => function (string $value): bool {
-                return $value === 'foo';
-            },
-        ]);
-    }
-
     public function testAssertWhereTypeString(): void
     {
         $assert = AssertableJson::fromArray([
             'foo' => 'bar',
         ]);
 
-        $assert->whereType('foo', 'string');
+        $assert->whereType('foo', JsonType::String);
     }
 
     public function testAssertWhereTypeInteger(): void
@@ -1359,7 +1173,7 @@ class AssertTest extends TestCase
             'foo' => 123,
         ]);
 
-        $assert->whereType('foo', 'integer');
+        $assert->whereType('foo', JsonType::Int);
     }
 
     public function testAssertWhereTypeBoolean(): void
@@ -1368,27 +1182,24 @@ class AssertTest extends TestCase
             'foo' => true,
         ]);
 
-        $assert->whereType('foo', 'boolean');
+        $assert->whereType('foo', JsonType::Bool);
     }
 
-    public function testAssertWhereTypeDouble(): void
+    public function testAssertWhereTypeFloat(): void
     {
         $assert = AssertableJson::fromArray([
             'foo' => 12.3,
         ]);
 
-        $assert->whereType('foo', 'double');
+        $assert->whereType('foo', JsonType::Float);
     }
 
-    public function testAssertWhereTypeArray(): void
+    public function testContainerTypesUseTheOriginalJson(): void
     {
-        $assert = AssertableJson::fromArray([
+        TestResponse::fromBaseResponse(new JsonResponse([
             'foo' => ['bar', 'baz'],
             'bar' => ['foo' => 'baz'],
-        ]);
-
-        $assert->whereType('foo', 'array');
-        $assert->whereType('bar', 'array');
+        ]))->assertJsonIsArray('foo')->assertJsonIsObject('bar');
     }
 
     public function testAssertWhereTypeNull(): void
@@ -1397,30 +1208,7 @@ class AssertTest extends TestCase
             'foo' => null,
         ]);
 
-        $assert->whereType('foo', 'null');
-    }
-
-    public function testAssertWhereAllType(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'one' => 'foo',
-            'two' => 123,
-            'three' => true,
-            'four' => 12.3,
-            'five' => ['foo', 'bar'],
-            'six' => ['foo' => 'bar'],
-            'seven' => null,
-        ]);
-
-        $assert->whereAllType([
-            'one' => 'string',
-            'two' => 'integer',
-            'three' => 'boolean',
-            'four' => 'double',
-            'five' => 'array',
-            'six' => 'array',
-            'seven' => 'null',
-        ]);
+        $assert->whereType('foo', JsonType::Null);
     }
 
     public function testAssertWhereTypeWhenWrongTypeIsGiven(): void
@@ -1429,9 +1217,9 @@ class AssertTest extends TestCase
             'foo' => 'bar',
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [integer].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] has type [string], expected [int].'));
 
-        $assert->whereType('foo', 'integer');
+        $assert->whereType('foo', JsonType::Int);
     }
 
     public function testAssertWhereTypeWithUnionTypes(): void
@@ -1444,8 +1232,8 @@ class AssertTest extends TestCase
             'foo' => null,
         ]);
 
-        $firstAssert->whereType('foo', ['string', 'null']);
-        $secondAssert->whereType('foo', ['string', 'null']);
+        $firstAssert->whereType('foo', JsonType::String, JsonType::Null);
+        $secondAssert->whereType('foo', JsonType::String, JsonType::Null);
     }
 
     public function testAssertWhereTypeWhenWrongUnionTypeIsGiven(): void
@@ -1454,117 +1242,37 @@ class AssertTest extends TestCase
             'foo' => 123,
         ]);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [string|null].'));
+        $this->expectExceptionObject(new AssertionFailedError('Property [foo] has type [int], expected [string|null].'));
 
-        $assert->whereType('foo', ['string', 'null']);
+        $assert->whereType('foo', JsonType::String, JsonType::Null);
     }
 
-    public function testAssertWhereTypeWithPipeInUnionType(): void
+    public function testHasAnyTracksAllMatchesAndRequiresOne(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => 'bar',
-        ]);
+        $json = AssertableJson::fromArray(['id' => 1, 'name' => null]);
+        $json->hasAny(['email', 'id', 'name'])->interacted();
 
-        $assert->whereType('foo', 'string|null');
+        $this->expectException(AssertionFailedError::class);
+
+        $json->hasAny(['email', 'phone']);
     }
 
-    public function testAssertWhereTypeWithPipeInWrongUnionType(): void
+    public function testHasAnyRejectsIgnoredArguments(): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => 'bar',
-        ]);
+        $this->expectException(ArgumentCountError::class);
 
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo] is not of expected type [integer|null].'));
-
-        $assert->whereType('foo', 'integer|null');
+        // @phpstan-ignore hypervel.extraArguments (verify that a second argument cannot silently drop a check)
+        AssertableJson::fromArray(['id' => 1])->hasAny(['id'], 'name');
     }
 
-    public function testAssertHasAll(): void
+    /** @param list<string> $keys */
+    #[TestWith([[]])]
+    #[TestWith([['id', ' ']])]
+    public function testHasAnyRejectsEmptyListsAndBlankNames(array $keys): void
     {
-        $assert = AssertableJson::fromArray([
-            'foo' => [
-                'bar' => 'value',
-                'example' => ['hello' => 'world'],
-            ],
-            'baz' => 'another',
-        ]);
+        $this->expectException(AssertionFailedError::class);
 
-        $assert->hasAll([
-            'foo.bar',
-            'foo.example',
-            'baz',
-        ]);
-    }
-
-    public function testAssertHasAllFailsWhenAtLeastOnePropMissing(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => [
-                'bar' => 'value',
-                'example' => ['hello' => 'world'],
-            ],
-            'baz' => 'another',
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo.baz] does not exist.'));
-
-        $assert->hasAll([
-            'foo.bar',
-            'foo.baz',
-            'baz',
-        ]);
-    }
-
-    public function testAssertHasAllAcceptsMultipleArgumentsInsteadOfArray(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'foo' => [
-                'bar' => 'value',
-                'example' => ['hello' => 'world'],
-            ],
-            'baz' => 'another',
-        ]);
-
-        $assert->hasAll('foo.bar', 'foo.example', 'baz');
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [foo.baz] does not exist.'));
-
-        $assert->hasAll('foo.bar', 'foo.baz', 'baz');
-    }
-
-    public function testAssertCountMultipleProps(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                'key' => 'value',
-                'prop' => 'example',
-            ],
-            'baz' => [
-                'another' => 'value',
-            ],
-        ]);
-
-        $assert->hasAll([
-            'bar' => 2,
-            'baz' => 1,
-        ]);
-    }
-
-    public function testAssertCountMultiplePropsFailsWhenPropMissing(): void
-    {
-        $assert = AssertableJson::fromArray([
-            'bar' => [
-                'key' => 'value',
-                'prop' => 'example',
-            ],
-        ]);
-
-        $this->expectExceptionObject(new AssertionFailedError('Property [baz] does not exist.'));
-
-        $assert->hasAll([
-            'bar' => 2,
-            'baz' => 1,
-        ]);
+        AssertableJson::fromArray(['id' => 1])->hasAny($keys);
     }
 
     public function testMacroable(): void

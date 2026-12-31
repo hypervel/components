@@ -41,7 +41,7 @@ try {
     $stores = [
         'array' => new ArrayStore,
         'worker' => new WorkerArrayStore,
-        'swoole' => new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_TTL, 0.05),
+        'swoole' => new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_NOEVICTION, 0.05),
         'swoole-lru' => new SwooleStore($state, 0.05, SwooleStore::EVICTION_POLICY_LRU, 0.05, $policy),
         'database' => new DatabaseStore($app->make(ConnectionResolverInterface::class), 'benchmark', 'cache', 'bench:'),
     ];

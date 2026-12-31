@@ -47,18 +47,9 @@ LUA;
     /**
      * Get the Lua script for atomically acquiring a free concurrency-limiter slot.
      *
-     * KEYS    - The prefixed slot keys to consider (one per limit)
-     * ARGV[1] - The unprefixed limiter name (used to construct the return value)
-     * ARGV[2] - The number of seconds the slot should be reserved (0 = permanent, no TTL)
-     * ARGV[3] - The unique identifier (owner) for this lock
-     *
-     * Returns the UNPREFIXED slot name (e.g. "my-funnel1") on success, nil otherwise.
-     * The unprefixed return is required so the caller can pass it to RedisStore::restoreLock()
-     * which prepends the prefix exactly once.
-     *
-     * For ARGV[2] <= 0 the script writes the slot key without an EX expiration, matching
-     * RedisLock::acquire()'s "seconds <= 0 means permanent" semantic. Sending EX 0 to Redis
-     * would error with "invalid expire time in 'set' command".
+     * KEYS contains physical slot keys. ARGV carries the logical slot prefix,
+     * lifetime in seconds (zero means permanent) and owner. Return the logical
+     * slot name so the caller applies the store prefix exactly once on release.
      */
     public static function acquireConcurrencySlot(): string
     {

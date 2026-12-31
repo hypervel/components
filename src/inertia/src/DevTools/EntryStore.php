@@ -10,11 +10,15 @@ use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Facades\Log;
 use Throwable;
 
+use function is_array;
+use function is_object;
+use function is_resource;
+use function json_encode;
 use function microtime;
 
 class EntryStore
 {
-    use RedactsSensitiveData;
+    private const string UNSERIALIZABLE = '[UNSERIALIZABLE]';
 
     protected const int SUPPRESS_SECONDS = 30;
 
@@ -68,7 +72,7 @@ class EntryStore
         }
 
         try {
-            $repo->save($entry->id, $this->redactSensitiveStoragePayload($entry->toArray()));
+            $repo->save($entry->id, $this->sanitizeForJsonEncoding($entry->toArray()));
 
             $limit = config()->integer('inertia.devtools.storage.limit', 100);
 
@@ -104,6 +108,36 @@ class EntryStore
                 }
             }
         }
+    }
+
+    /**
+     * Replace leaf values that cannot be stored as JSON with a marker.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function sanitizeForJsonEncoding(array $data): array
+    {
+        $result = [];
+        foreach ($data as $key => $value) {
+            $result[$key] = is_array($value)
+                ? $this->sanitizeForJsonEncoding($value)
+                : ($this->isJsonEncodable($value) ? $value : self::UNSERIALIZABLE);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Determine if the value can be stored as JSON.
+     */
+    private function isJsonEncodable(mixed $value): bool
+    {
+        if (is_object($value) || is_resource($value)) {
+            return false;
+        }
+
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !== false;
     }
 
     /**

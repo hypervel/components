@@ -664,11 +664,11 @@ class ElicitationTest extends TestCase
     public static function missingCapabilityCases(): array
     {
         return [
-            'elicitation' => [ElicitationTool::class, [], ['elicitation' => ['form' => []]]],
-            'form only declared as url' => [ElicitationTool::class, ['elicitation' => ['url' => []]], ['elicitation' => ['form' => []]]],
-            'sampling' => [SamplingTool::class, [], ['sampling' => []]],
-            'roots' => [RootsTool::class, [], ['roots' => []]],
-            'tool enabled sampling' => [SamplingWithToolsTool::class, ['sampling' => []], ['sampling' => ['tools' => []]]],
+            'elicitation' => [ElicitationTool::class, [], ['elicitation' => ['form' => (object) []]]],
+            'form only declared as url' => [ElicitationTool::class, ['elicitation' => ['url' => []]], ['elicitation' => ['form' => (object) []]]],
+            'sampling' => [SamplingTool::class, [], ['sampling' => (object) []]],
+            'roots' => [RootsTool::class, [], ['roots' => (object) []]],
+            'tool enabled sampling' => [SamplingWithToolsTool::class, ['sampling' => []], ['sampling' => ['tools' => (object) []]]],
         ];
     }
 

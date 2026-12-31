@@ -10,17 +10,10 @@ use Hypervel\Console\Events\BeforeExecute;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Integration;
 use Sentry\Breadcrumb;
-use Sentry\DataCollection\DataCollectionPolicy;
-use Sentry\DataCollection\KeyValueCollectionBehavior;
-use Sentry\DataCollection\KeyValueDataFilter;
 use Sentry\SentrySdk;
 use Sentry\State\Scope;
-use Symfony\Component\Console\Input\ArgvInput;
-use Symfony\Component\Console\Input\InputInterface;
 use WeakMap;
 
-use function array_filter;
-use function array_merge;
 use function is_int;
 
 class ConsoleIntegration extends Feature
@@ -71,7 +64,6 @@ class ConsoleIntegration extends Feature
                 Breadcrumb::TYPE_DEFAULT,
                 'artisan.command',
                 'Starting Artisan command: ' . $command,
-                $this->commandInputMetadata($event->command, $event->input),
             ));
         }
     }
@@ -89,9 +81,7 @@ class ConsoleIntegration extends Feature
                 Breadcrumb::TYPE_DEFAULT,
                 'artisan.command',
                 'Finished Artisan command: ' . $command,
-                array_merge([
-                    'exit' => $this->resolveExitCode($event),
-                ], $this->commandInputMetadata($event->command, $event->input)),
+                ['exit' => $this->resolveExitCode($event)],
             ));
         }
 
@@ -143,47 +133,5 @@ class ConsoleIntegration extends Feature
         $exitCode = $event->throwable->getCode();
 
         return is_int($exitCode) && $exitCode !== 0 ? $exitCode : Command::FAILURE;
-    }
-
-    /**
-     * Get command input metadata allowed by the data collection policy.
-     *
-     * @return array<string, mixed>
-     */
-    private function commandInputMetadata(Command $command, InputInterface $input): array
-    {
-        if (! $input instanceof ArgvInput) {
-            return [];
-        }
-
-        if (DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub())->isLegacyMode()) {
-            return $this->shouldSendDefaultPii() ? ['input' => (string) $input] : [];
-        }
-
-        // Unlike the raw command line, the bound values let the SDK denylist filter sensitive arguments and options by name
-        $definition = $command->getDefinition();
-        $filter = new KeyValueDataFilter(KeyValueCollectionBehavior::denyList());
-
-        return ['input' => [
-            'arguments' => $filter->filterKeyValueData($this->withoutDefaults($input->getArguments(), $definition->getArgumentDefaults())),
-            'options' => $filter->filterKeyValueData($this->withoutDefaults($input->getOptions(), $definition->getOptionDefaults())),
-        ]];
-    }
-
-    /**
-     * Remove the input values that equal their definition defaults.
-     *
-     * @param array<int|string, mixed> $values
-     * @param array<int|string, mixed> $defaults
-     *
-     * @return array<int|string, mixed>
-     */
-    private function withoutDefaults(array $values, array $defaults): array
-    {
-        return array_filter(
-            $values,
-            static fn (mixed $value, int|string $name): bool => $value !== $defaults[$name],
-            ARRAY_FILTER_USE_BOTH,
-        );
     }
 }

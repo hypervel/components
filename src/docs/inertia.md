@@ -13107,7 +13107,7 @@ The recorder is configured under the `devtools` key in your `config/inertia.php`
 
 #### Redaction
 
-Sensitive prop keys and headers are redacted before an entry is stored. You may customize the redacted keys and headers under `devtools.redact` in your configuration file. Redaction applies to props, request data, JSON bodies, URL query strings, and configured headers. Other request and response bodies, such as HTML or plain text, are stored as they were sent, so exclude any paths whose responses contain secrets.
+Add field and header names to [`app.sensitive_fields`](/docs/{{version}}/sensitive-data#field-names). DevTools masks matching fields in props, request data, JSON bodies, URL queries and fragment parameters. It also masks configured headers and skips response bodies and prop values for `Cache-Control: no-store`. Prop names and source locations remain available. Exclude paths that can return secrets in HTML or plain text. DevTools stores those bodies without field redaction.
 
 Certain paths are excluded from recording entirely, including the DevTools endpoints themselves and common tooling routes such as Telescope and Horizon. You may adjust the `devtools.except` array to record or ignore additional paths.
 
@@ -15487,12 +15487,13 @@ class PodcastsControllerTest extends TestCase
                     ->where('subject', 'The Hypervel Podcast')
                     ->where('description', 'The Hypervel Podcast brings you Hypervel and PHP development news and discussion.')
                     ->has('seasons', 4)
-                    ->has('seasons.4.episodes', 21)
+                    ->has('seasons.3.episodes', 21)
                     ->has('host', fn (Assert $page) => $page
                         ->where('id', 1)
                         ->where('name', 'John Doe')
                     )
-                    ->has('subscribers', 7, fn (Assert $page) => $page
+                    ->has('subscribers', 7)
+                    ->has('subscribers.0', fn (Assert $page) => $page
                         ->where('id', 2)
                         ->where('name', 'Jane Doe')
                         ->where('platform', 'Apple Podcasts')
@@ -15569,12 +15570,12 @@ $response->assertInertia(fn (Assert $page) => $page
 );
 ```
 
-When scoping into Inertia properties that are arrays or collections, you may also assert that a specified number of items are present in addition to scoping into the first item.
+Check the list size, then select the item by its index.
 
 ```php
 $response->assertInertia(fn (Assert $page) => $page
-    // Assert that there are 5 comments and automatically scope into the first comment...
-    ->has('comments', 5, fn (Assert $page) => $page
+    ->has('comments', 5)
+    ->has('comments.0', fn (Assert $page) => $page
         ->has('body')
         // ...
     )
@@ -15629,56 +15630,44 @@ You may use the `reloadOnly` and `reloadExcept` methods to test how your applica
 $response->assertInertia(fn (Assert $page) => $page
     ->has('orders')
     ->missing('statuses')
-    ->reloadOnly('statuses', fn (Assert $reload) => $reload
+    ->reloadOnly(['statuses'], fn (Assert $reload) => $reload
         ->missing('orders')
         ->has('statuses', 5)
     )
 );
 ```
 
-Instead of passing a single prop as a string, you may also pass an array of props to `reloadOnly` or `reloadExcept`.
+Pass a nonempty list of prop names to `reloadOnly()` or `reloadExcept()`. Each name must be nonblank and contain no commas. Use `reload()` for a full visit.
 
 <a name="testing-testing-deferred-props"></a>
 
 #### Testing Deferred Props
 
-You may use the `loadDeferredProps` method to test how your application responds to [deferred props](#deferred-props). This method performs a follow-up request to load the deferred props and allows you to make assertions against the response.
+Use `loadDeferredProps(callback: ...)` to request all [deferred props](#deferred-props) and check the response. The assertion fails if the page has none.
 
 ```php
 $response->assertInertia(fn (Assert $page) => $page
     ->has('users')
     ->has('roles')
     ->missing('permissions') // Deferred prop not in initial response
-    ->loadDeferredProps(fn (Assert $reload) => $reload
+    ->loadDeferredProps(callback: fn (Assert $reload) => $reload
         ->has('permissions')
         ->where('permissions.0.name', 'edit users')
     )
 );
 ```
 
-You may also load specific deferred prop groups by passing the group name as the first argument to the `loadDeferredProps` method.
+Pass a nonempty list of groups to select which deferred props to load. An unknown group fails the assertion before the request.
 
 ```php
 $response->assertInertia(fn (Assert $page) => $page
     ->has('users')
     ->missing('teams')
     ->missing('projects')
-    ->loadDeferredProps('attributes', fn (Assert $reload) => $reload
+    ->loadDeferredProps(['attributes'], fn (Assert $reload) => $reload
         ->has('teams', 5)
         ->has('projects')
         ->missing('permissions') // Different group
-    )
-);
-```
-
-Instead of passing a single group as a string, you may also pass an array of groups to `loadDeferredProps`.
-
-```php
-$response->assertInertia(fn (Assert $page) => $page
-    ->loadDeferredProps(['default', 'attributes'], fn (Assert $reload) => $reload
-        ->has('permissions')
-        ->has('teams')
-        ->has('projects')
     )
 );
 ```

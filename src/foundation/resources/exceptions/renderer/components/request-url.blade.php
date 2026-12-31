@@ -1,11 +1,11 @@
-@props(['exception', 'request'])
+@props(['exception', 'url'])
 
 <div
     x-data="{
         copied: false,
         async copyToClipboard() {
             try {
-                await window.copyToClipboard({{ Hypervel\Support\Js::from($request->fullUrl()) }});
+                await window.copyToClipboard({{ Hypervel\Support\Js::from($url) }});
                 this.copied = true;
                 setTimeout(() => { this.copied = false }, 3000);
             } catch (err) {
@@ -20,10 +20,10 @@
             <x-hypervel-exceptions-renderer::icons.alert class="w-2.5 h-2.5" />
             {{ $exception->httpStatusCode() }}
         </x-hypervel-exceptions-renderer::badge>
-        <x-hypervel-exceptions-renderer::http-method method="{{ $request->method() }}" />
+        <x-hypervel-exceptions-renderer::http-method method="{{ $exception->request()->method() }}" />
         <div class="flex-1 text-sm font-light truncate text-neutral-950 dark:text-white">
-            <span data-tippy-content="{{ $request->fullUrl() }}">
-                {{ $request->fullUrl() }}
+            <span data-tippy-content="{{ $url }}">
+                {{ $url }}
             </span>
         </div>
         <button

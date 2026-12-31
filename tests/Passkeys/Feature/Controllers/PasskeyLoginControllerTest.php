@@ -108,7 +108,7 @@ class PasskeyLoginControllerTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonStructure(['redirect'])
-            ->assertJsonMissing(['verified']);
+            ->assertJsonMissingPath('verified');
 
         $this->assertAuthenticatedAs($user);
     }

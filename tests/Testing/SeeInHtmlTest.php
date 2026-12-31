@@ -78,11 +78,12 @@ class SeeInHtmlTest extends TestCase
         $this->assertFalse($constraint->matches(['World', 'Hello']));
     }
 
-    public function testAssertsStringZeroAndSkipsOnlyTheRawEmptyString(): void
+    public function testAssertsStringZeroAndRejectsTheEmptyString(): void
     {
         $constraint = new SeeInHtml('<p>0</p>');
 
-        $this->assertTrue($constraint->matches(['', '0']));
+        $this->assertTrue($constraint->matches(['0']));
+        $this->assertFalse($constraint->matches(['', '0']));
         $this->assertFalse((new SeeInHtml('<p>one</p>'))->matches(['0']));
     }
 

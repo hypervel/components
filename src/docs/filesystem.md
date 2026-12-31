@@ -1172,6 +1172,8 @@ class ExampleTest extends TestCase
 }
 ```
 
+Pass a path or a nonempty list to `assertExists()` and `assertMissing()`. Omit the second argument to check existence alone. With `assertExists($path, $content)`, every file must match the given string exactly. Use `''` for an empty file. Explicit `null` fails.
+
 By default, the `fake` method will delete all files in its temporary directory. If you would like to keep these files, you may use the "persistentFake" method instead. For more information on testing file uploads, you may consult the [HTTP testing documentation's information on file uploads](/docs/{{version}}/http-tests#testing-file-uploads).
 
 > [!WARNING]

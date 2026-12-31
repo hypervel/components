@@ -438,7 +438,7 @@ class SupportMessageBagTest extends TestCase
 
     public function testConstructorUniquenessConsistency(): void
     {
-        $messageBag = new MessageBag(['messages' => ['first', 'second', 'third', 'third']]);
+        $messageBag = new MessageBag(['messages' => ['first', 'first', 'second', 'third', 'third']]);
         $messages = $messageBag->getMessages();
         $this->assertEquals(['first', 'second', 'third'], $messages['messages']);
 

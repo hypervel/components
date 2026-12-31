@@ -30,7 +30,7 @@ class ScheduleInterruptCommandTest extends TestCase
 
     public function testReadsTheTimestampAsStoresSuchAsRedisReturnIt(): void
     {
-        Cache::forever('hypervel:schedule:interrupt', (string) CarbonImmutable::now()->getTimestampMs());
+        Cache::put('hypervel:schedule:interrupt', (string) CarbonImmutable::now()->getTimestampMs(), ttl: null);
 
         $this->assertTrue($this->app->make(Schedule::class)->hasBeenInterruptedSince(CarbonImmutable::now()->subSecond()));
     }

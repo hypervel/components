@@ -26,14 +26,14 @@ class TestViewTest extends TestCase
         $view = $this->makeTestView([
             'user' => ['name' => 'Taylor'],
             'count' => 2,
+            'items' => [],
         ]);
 
         $view
             ->assertViewHas('user.name')
             ->assertViewHas('user.name', 'Taylor')
             ->assertViewHas('count', static fn (int $count): bool => $count === 2)
-            ->assertViewHas(['user.name', 'count' => 2])
-            ->assertViewHasAll(['user.name', 'count' => 2])
+            ->assertViewHas(['user.name', 'count' => 2, 'items' => []])
             ->assertViewMissing('missing');
     }
 
@@ -48,14 +48,24 @@ class TestViewTest extends TestCase
     public static function failingViewDataAssertions(): array
     {
         return [
+            'empty batch' => [[], static fn (TestView $view): TestView => $view->assertViewHas([])],
+            'batch with separate value' => [['count' => 2], static fn (TestView $view): TestView => $view->assertViewHas(['count'], 2)],
             'missing key' => [[], static fn (TestView $view): TestView => $view->assertViewHas('missing')],
             'missing null' => [[], static fn (TestView $view): TestView => $view->assertViewHas(['missing' => null])],
             'different type' => [['count' => 2], static fn (TestView $view): TestView => $view->assertViewHas('count', '2')],
             'different value' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewHas('foo', 'baz')],
             'rejected closure' => [['count' => 1], static fn (TestView $view): TestView => $view->assertViewHas('count', static fn (int $count): bool => $count > 1)],
-            'missing list binding' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewHasAll(['foo', 'missing'])],
-            'present key' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewMissing('foo')],
+            'missing list binding' => [['foo' => 'bar'], static fn (TestView $view): TestView => $view->assertViewHas(['foo', 'missing'])],
         ];
+    }
+
+    public function testAssertViewMissingReportsTheUnexpectedKey(): void
+    {
+        $view = $this->makeTestView(['foo' => null]);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('[foo]');
+        $view->assertViewMissing('foo');
     }
 
     public function testAssertViewHasAcceptsTheExactKeylessModel(): void

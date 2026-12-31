@@ -31,6 +31,7 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function rtrim;
+use function str_contains;
 use function strtr;
 
 abstract class AbstractProvider extends BaseProvider implements ProviderInterface
@@ -135,7 +136,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
      */
     protected function buildAuthUrlFromBase(string $url, ?string $state): string
     {
-        return $url . '?' . http_build_query($this->getCodeFields($state), '', '&', $this->encodingType);
+        return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($this->getCodeFields($state), '', '&', $this->encodingType);
     }
 
     /**

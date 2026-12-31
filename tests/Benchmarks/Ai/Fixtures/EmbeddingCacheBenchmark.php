@@ -160,7 +160,7 @@ class EmbeddingCacheBenchmark extends TestCase
 
             for ($iteration = 0; $iteration < $iterations; ++$iteration) {
                 if ($state !== 'hit') {
-                    $cache->clear();
+                    $cache->flush();
 
                     if ($seedInputs !== []) {
                         $generate($seedInputs);

@@ -153,8 +153,6 @@ return [
             'except_methods' => [],
             'user_context' => false,
             'url_query' => false,
-            'sensitive_query_parameters' => [],
-            'sensitive_headers' => [],
             'request_headers' => [],
             'response_headers' => [],
             'metrics' => [
@@ -167,8 +165,6 @@ return [
             'known_methods' => $knownHttpMethods,
             'manual' => false,
             'url_query' => false,
-            'sensitive_query_parameters' => [],
-            'sensitive_headers' => [],
             'request_headers' => [],
             'response_headers' => [],
             'metrics' => [

@@ -576,7 +576,7 @@ class UpdateSearchIndex implements ShouldQueue, ShouldBeUnique
      */
     public function uniqueVia(): Repository
     {
-        return Cache::driver('redis');
+        return Cache::store('redis');
     }
 }
 ```
@@ -661,7 +661,7 @@ use Hypervel\Support\Facades\Cache;
 
 public function debounceVia(): Repository
 {
-    return Cache::driver('redis');
+    return Cache::store('redis');
 }
 ```
 
@@ -1903,7 +1903,9 @@ class ProcessPodcast implements ShouldQueue
 
 In this example, the job is released for ten seconds if the application is unable to obtain a Redis lock and will continue to be retried up to 25 times. However, the job will fail if three unhandled exceptions are thrown by the job.
 
-`MaxExceptions` tracks failures using an atomic counter on your default cache store. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
+`MaxExceptions` tracks failures on your default cache store. Use a shared store with atomic counters. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
+
+If the counter update throws, the worker reports the error. If `increment()` returns `false`, the failure goes uncounted. In both cases the worker checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
 
 <a name="counting-worker-crashes"></a>
 #### Counting Worker Crashes

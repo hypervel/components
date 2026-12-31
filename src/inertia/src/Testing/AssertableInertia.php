@@ -14,15 +14,17 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\AssertionFailedError;
 
-use function array_keys;
+use function array_is_list;
 use function array_merge;
-use function explode;
+use function array_values;
 use function func_num_args;
 use function implode;
 use function is_array;
 use function is_null;
 use function is_string;
 use function sprintf;
+use function str_contains;
+use function trim;
 
 class AssertableInertia extends AssertableJson
 {
@@ -76,7 +78,6 @@ class AssertableInertia extends AssertableJson
             if ($response->headers->has(Header::INERTIA)) {
                 $page = $response->json();
             } else {
-                $response->assertViewHas('page');
                 $page = Json::decode(Json::encode($response->viewData('page')));
             }
 
@@ -130,10 +131,8 @@ class AssertableInertia extends AssertableJson
 
     /**
      * Assert that the page uses the given component.
-     *
-     * @param null|bool $shouldExist
      */
-    public function component(?string $value = null, $shouldExist = null): self
+    public function component(string $value, ?bool $shouldExist = null): self
     {
         PHPUnit::assertSame($value, $this->component, 'Unexpected Inertia page component.');
 
@@ -169,55 +168,55 @@ class AssertableInertia extends AssertableJson
     }
 
     /**
-     * Load the deferred props for the given groups and perform assertions on the response.
-     *
-     * @param array<int, string>|Closure|string $groupsOrCallback
+     * @param null|list<string> $groups
      */
-    public function loadDeferredProps(Closure|array|string $groupsOrCallback, ?Closure $callback = null): self
+    public function loadDeferredProps(?array $groups = null, ?Closure $callback = null): self
     {
-        $callback = $groupsOrCallback instanceof Closure ? $groupsOrCallback : $callback;
+        PHPUnit::assertNotEmpty($this->deferredProps, 'This page has no deferred props.');
 
-        $groups = $groupsOrCallback instanceof Closure ? array_keys($this->deferredProps) : Arr::wrap($groupsOrCallback);
+        if ($groups === null) {
+            $selected = $this->deferredProps;
+        } else {
+            $this->validateSelection($groups);
+            $selected = [];
 
-        $props = collect($groups)->flatMap(function ($group) {
-            return $this->deferredProps[$group] ?? [];
-        })->implode(',');
+            foreach ($groups as $group) {
+                PHPUnit::assertArrayHasKey($group, $this->deferredProps, "Unknown deferred group [{$group}].");
+                $selected[] = $this->deferredProps[$group];
+            }
+        }
 
-        return $this->reloadOnly($props, $callback);
+        return $this->reloadOnly(array_merge(...array_values($selected)), $callback);
     }
 
     /**
-     * Reload the Inertia page and perform assertions on the response.
-     *
-     * @param null|array<int, string>|string $only
-     * @param null|array<int, string>|string $except
+     * @param null|list<string> $only
+     * @param null|list<string> $except
      */
-    public function reload(?Closure $callback = null, array|string|null $only = null, array|string|null $except = null): self
+    public function reload(?Closure $callback = null, ?array $only = null, ?array $except = null): self
     {
-        if (is_array($only)) {
-            $only = implode(',', $only);
+        if ($only !== null) {
+            $this->validateSelection($only);
         }
 
-        if (is_array($except)) {
-            $except = implode(',', $except);
+        if ($except !== null) {
+            $this->validateSelection($except);
         }
 
         $reloadRequest = new ReloadRequest(
             $this->url,
             $this->component,
             $this->version,
-            $only,
-            $except,
+            $only === null ? null : implode(',', $only),
+            $except === null ? null : implode(',', $except),
         );
 
-        $assertable = AssertableInertia::fromTestResponse($reloadRequest());
-
-        // Make sure we get the same data as the original request.
+        $assertable = self::fromTestResponse($reloadRequest());
         $assertable->component($this->component);
         $assertable->url($this->url);
         $assertable->version($this->version);
 
-        if ($callback) {
+        if ($callback !== null) {
             $callback($assertable);
         }
 
@@ -225,39 +224,47 @@ class AssertableInertia extends AssertableJson
     }
 
     /**
-     * Reload the Inertia page as a partial request with only the specified props.
-     *
-     * @param array<int, string>|string $only
+     * @param list<string> $only
      */
-    public function reloadOnly(array|string $only, ?Closure $callback = null): self
+    public function reloadOnly(array $only, ?Closure $callback = null): self
     {
-        return $this->reload(only: $only, callback: function (AssertableInertia $assertable) use ($only, $callback) {
-            $props = is_array($only) ? $only : explode(',', $only);
-
-            $assertable->hasAll($props);
-
-            if ($callback) {
-                $callback($assertable);
+        return $this->reload(only: $only, callback: function (self $page) use ($only, $callback) {
+            foreach ($only as $name) {
+                $page->has($name);
             }
+
+            $callback?->__invoke($page);
         });
     }
 
     /**
-     * Reload the Inertia page as a partial request excluding the specified props.
-     *
-     * @param array<int, string>|string $except
+     * @param list<string> $except
      */
-    public function reloadExcept(array|string $except, ?Closure $callback = null): self
+    public function reloadExcept(array $except, ?Closure $callback = null): self
     {
-        return $this->reload(except: $except, callback: function (AssertableInertia $assertable) use ($except, $callback) {
-            $props = is_array($except) ? $except : explode(',', $except);
-
-            $assertable->missingAll($props);
-
-            if ($callback) {
-                $callback($assertable);
+        return $this->reload(except: $except, callback: function (self $page) use ($except, $callback) {
+            foreach ($except as $name) {
+                $page->missing($name);
             }
+
+            $callback?->__invoke($page);
         });
+    }
+
+    /**
+     * @param array<array-key, mixed> $names
+     */
+    private function validateSelection(array $names): void
+    {
+        if ($names === [] || ! array_is_list($names)) {
+            PHPUnit::fail('Pass a nonempty list of names for the selection.');
+        }
+
+        foreach ($names as $name) {
+            if (! is_string($name) || trim($name) === '' || str_contains($name, ',')) {
+                PHPUnit::fail('Each selection must be a nonblank string without commas.');
+            }
+        }
     }
 
     /**
