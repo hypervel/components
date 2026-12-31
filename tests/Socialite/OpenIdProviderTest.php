@@ -24,6 +24,7 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use RuntimeException;
 use TypeError;
@@ -43,7 +44,9 @@ class OpenIdProviderTest extends TestCase
     use CreatesJwksFixtures;
     use VerifiesDoubles;
 
-    public function testRedirectGeneratesTheProperRedirectResponseWithoutPKCE(): void
+    #[TestWith(['https://id.test/authorize', '?'])]
+    #[TestWith(['https://id.test/authorize?p=signin', '&'])]
+    public function testRedirectUsesTheDiscoveredAuthorizationEndpoint(string $endpoint, string $separator): void
     {
         $request = Double::for(Request::class, override: true)->strict();
         $request->allows('session')
@@ -74,11 +77,15 @@ class OpenIdProviderTest extends TestCase
             'redirect'
         );
 
+        $provider->http = Double::for(Client::class)->strict();
+        $provider->http->expects('get')->with('http://base.url/.well-known/openid-configuration')
+            ->returns(new Response(body: json_encode(['authorization_endpoint' => $endpoint], JSON_THROW_ON_ERROR)));
+
         $response = $provider->redirect();
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
         $this->assertSame(
-            "http://auth.url?client_id=client_id&redirect_uri=redirect&scope=&response_type=code&state={$state}&nonce={$nonce}",
+            "{$endpoint}{$separator}client_id=client_id&redirect_uri=redirect&scope=&response_type=code&state={$state}&nonce={$nonce}",
             $response->getTargetUrl()
         );
     }
