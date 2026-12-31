@@ -36,8 +36,6 @@ use Hypervel\Tests\Saloon\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
-use function sprintf;
-
 // Saloon request exceptions extend the HTTP client's request exception, so their messages use its format and they
 // have no sender exception as their previous exception. Custom exception classes set their message by overriding
 // prepareMessage().
@@ -317,7 +315,7 @@ class RequestExceptionTest extends TestCase
      */
     protected static function message(Response $response): string
     {
-        return sprintf("HTTP request returned status code %d:\n%s\n", $response->status(), $response->body());
+        return "HTTP request returned status code {$response->status()}";
     }
 
     /**

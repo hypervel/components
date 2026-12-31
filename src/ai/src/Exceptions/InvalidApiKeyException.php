@@ -12,9 +12,9 @@ class InvalidApiKeyException extends RequestException
     /**
      * Create a new invalid API key exception.
      */
-    public function __construct(public string $provider, Response $response, false|int|null $truncateExceptionsAt = null)
+    public function __construct(public string $provider, Response $response)
     {
-        parent::__construct($response, $truncateExceptionsAt);
+        parent::__construct($response);
     }
 
     /**

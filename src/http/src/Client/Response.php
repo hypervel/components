@@ -71,11 +71,6 @@ class Response implements ArrayAccess, Stringable
     public ?TransferStats $transferStats = null;
 
     /**
-     * The length at which request exceptions will be truncated.
-     */
-    protected false|int|null $truncateExceptionsAt = null;
-
-    /**
      * The flags passed to `json_decode` by default.
      *
      * Setting this during request handling affects JSON decoding in every concurrent and subsequent
@@ -393,7 +388,7 @@ class Response implements ArrayAccess, Stringable
      */
     protected function newRequestException(): RequestException
     {
-        return new RequestException($this, $this->truncateExceptionsAt);
+        return new RequestException($this);
     }
 
     /**
@@ -498,30 +493,6 @@ class Response implements ArrayAccess, Stringable
     public function throwIfServerError(): static
     {
         return $this->serverError() ? $this->throw() : $this;
-    }
-
-    /**
-     * Indicate that request exceptions should be truncated to the given length.
-     *
-     * @return $this
-     */
-    public function truncateExceptionsAt(int $length): static
-    {
-        $this->truncateExceptionsAt = $length;
-
-        return $this;
-    }
-
-    /**
-     * Indicate that request exceptions should not be truncated.
-     *
-     * @return $this
-     */
-    public function dontTruncateExceptions(): static
-    {
-        $this->truncateExceptionsAt = false;
-
-        return $this;
     }
 
     /**

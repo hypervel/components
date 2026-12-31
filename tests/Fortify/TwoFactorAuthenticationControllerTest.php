@@ -22,6 +22,7 @@ use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
 use OTPHP\TOTP;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
 use function base64_decode;
@@ -317,6 +318,25 @@ class TwoFactorAuthenticationControllerTest extends TestCase
         $user = $user->fresh();
 
         $this->assertNull($user->two_factor_confirmed_at);
+    }
+
+    #[DefineEnvironment('withConfirmedTwoFactorAuthentication')]
+    #[TestWith([[], 'confirmTwoFactorAuthentication'])]
+    #[TestWith([['_error_bag' => 'settings'], 'settings'])]
+    public function testFailedConfirmationNeverFlashesTheCode(array $input, string $bag): void
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'name' => 'Taylor Otwell',
+            'email' => 'taylor@laravel.com',
+            'password' => bcrypt('secret'),
+            'two_factor_secret' => encrypt(TOTP::generate(new FactoryImmutable)->getSecret()),
+        ]);
+
+        $this->actingAs($user)->post('/user/confirmed-two-factor-authentication', $input + ['code' => 'invalid-otp'])
+            ->assertRedirect()
+            ->assertSessionHasErrorsIn($bag, ['code'])
+            ->assertSessionHas('two_factor_confirmation_failed', true)
+            ->assertSessionMissingInput('code');
     }
 
     public function testTwoFactorAuthenticationCanBeDisabled(): void

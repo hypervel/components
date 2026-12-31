@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Http;
 
+use ArgumentCountError;
 use BadMethodCallException;
 use Hypervel\Contracts\Support\MessageBag as MessageBagContract;
 use Hypervel\Contracts\Support\MessageProvider;
@@ -16,7 +17,7 @@ use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\ViewErrorBag;
 use Symfony\Component\HttpFoundation\RedirectResponse as BaseRedirectResponse;
 
-use function func_get_args;
+use function func_num_args;
 use function is_array;
 use function str_starts_with;
 use function substr;
@@ -54,37 +55,39 @@ class RedirectResponse extends BaseRedirectResponse implements Responsable
         return $this;
     }
 
-    /**
-     * Flash an array of input to the session.
-     *
-     * @param null|array<array-key, mixed> $input
-     * @return $this
-     */
-    public function withInput(?array $input = null): static
+    public function withInput(): static
     {
-        $this->session->flashInput($input ?? $this->request->input());
+        if (func_num_args() !== 0) {
+            throw new ArgumentCountError('withInput() flashes the request input. Use session()->flashInput() for explicit values.');
+        }
+
+        $this->session->flashInput($this->request->input());
 
         return $this;
     }
 
-    /**
-     * Flash only the specified input keys to the session.
-     *
-     * @return $this
-     */
-    public function onlyInput(): static
+    /** @param array<int, string>|string $keys */
+    public function onlyInput(array|string $keys): static
     {
-        return $this->withInput($this->request->only(func_get_args()));
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to onlyInput().');
+        }
+
+        $this->session->flashInput($this->request->only($keys));
+
+        return $this;
     }
 
-    /**
-     * Flash all input except the specified keys to the session.
-     *
-     * @return $this
-     */
-    public function exceptInput(): static
+    /** @param array<int, string>|string $keys */
+    public function exceptInput(array|string $keys): static
     {
-        return $this->withInput($this->request->except(func_get_args()));
+        if (func_num_args() !== 1) {
+            throw new ArgumentCountError('Pass one name or one array of names to exceptInput().');
+        }
+
+        $this->session->flashInput($this->request->except($keys));
+
+        return $this;
     }
 
     /**

@@ -33,7 +33,7 @@ class FailedPasswordResetLinkRequestResponse implements FailedPasswordResetLinkR
         }
 
         return back()
-            ->withInput($request->only('email'))
+            ->onlyInput('email')
             ->withErrors(['email' => trans($this->status)]);
     }
 }

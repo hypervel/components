@@ -812,9 +812,7 @@ $request->mergeIfMissing(['votes' => 0]);
 <a name="old-input"></a>
 ### Old Input
 
-Validation redirects automatically save form input for the next request. Manual flashes and redirects use the same session rules. Hypervel always omits uploaded files and fields named `password`, `current_password`, `password_confirmation` or `recovery_code` at every depth.
-
-Add other sensitive fields to `dont_flash` in `config/session.php`. The default is an empty list. For example, `['token', 'billing.card']` excludes every field named `token`, the literal key `billing.card` and the nested field `billing[card]`. It keeps `shipping[card]`.
+Validation redirects and manual flashes save form input for the next request. Hypervel omits uploads, credential fields and names in `app.sensitive_fields` at every depth. Check [which fields can refill a form](/docs/{{version}}/sensitive-data#old-input) before naming controls.
 
 <a name="flashing-input-to-the-session"></a>
 #### Flashing Input to the Session
@@ -836,17 +834,17 @@ $request->flashExcept('notes');
 <a name="flashing-input-then-redirecting"></a>
 #### Flashing Input Then Redirecting
 
-Since you often will want to flash input to the session and then redirect to the previous page, you may easily chain input flashing onto a redirect using the `withInput` method:
+Use `withInput()` to flash the submitted values. To narrow the selection, pass one name or one array of names to `onlyInput()` or `exceptInput()`.
 
 ```php
 return redirect('/form')->withInput();
 
-return redirect()->route('user.create')->withInput();
+return back()->onlyInput(['username', 'email']);
 
-return redirect('/form')->withInput(
-    $request->only('username', 'email')
-);
+return back()->exceptInput('notes');
 ```
+
+To flash values you built yourself, call `$request->session()->flashInput($values)`. Pass the original form values when the form needs the exact text the user entered. Validation can convert that text to a different type.
 
 <a name="retrieving-old-input"></a>
 #### Retrieving Old Input

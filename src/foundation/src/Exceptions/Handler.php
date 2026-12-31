@@ -1081,7 +1081,7 @@ class Handler implements ExceptionHandlerContract
         if (CoroutineContext::get(Store::CONTEXT_KEY)) {
             $errorBag = $request->input('_error_bag');
 
-            $redirect->withInput($request->input())
+            $redirect->setRequest($request)->withInput()
                 ->withErrors($exception->errors(), is_string($errorBag) ? $errorBag : $exception->errorBag);
         }
 

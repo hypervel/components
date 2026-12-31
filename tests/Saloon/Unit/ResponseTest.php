@@ -554,24 +554,21 @@ class ResponseTest extends TestCase
         $this->assertSame('missing', $response->array(2, 'missing'));
     }
 
-    public function testBuiltInExceptionTypesAndTruncationArePreserved(): void
+    public function testBuiltInExceptionTypesArePreserved(): void
     {
-        $clientResponse = $this->response(422)->truncateExceptionsAt(37);
-        $serverResponse = $this->response(500)->truncateExceptionsAt(38);
+        $clientResponse = $this->response(422);
+        $serverResponse = $this->response(500);
         $request = new ResponseRequestStub;
         $request->throwVerdict = true;
-        $generalResponse = $this->response(200, request: $request)->truncateExceptionsAt(39);
+        $generalResponse = $this->response(200, request: $request);
 
         $clientException = $clientResponse->toException();
         $serverException = $serverResponse->toException();
         $generalException = $generalResponse->toException();
 
         $this->assertInstanceOf(ClientException::class, $clientException);
-        $this->assertSame(37, $clientException->truncateExceptionsAt);
         $this->assertInstanceOf(ServerException::class, $serverException);
-        $this->assertSame(38, $serverException->truncateExceptionsAt);
         $this->assertInstanceOf(RequestException::class, $generalException);
-        $this->assertSame(39, $generalException->truncateExceptionsAt);
     }
 
     public function testRequestFailureAndExceptionVerdictsTakePriorityOverConnectorVerdicts(): void

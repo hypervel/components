@@ -7,10 +7,8 @@ namespace Hypervel\Foundation\Configuration;
 use Closure;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Exceptions\ReportableHandler;
-use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Request;
 use Hypervel\Support\Arr;
-use Hypervel\Support\Attributes\BootOnly;
 use InvalidArgumentException;
 use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Response;
@@ -285,38 +283,6 @@ class Exceptions
     public function stopIgnoring(array|string $class): static
     {
         $this->handler->stopIgnoring($class);
-
-        return $this;
-    }
-
-    /**
-     * Set the truncation length for request exception messages.
-     *
-     * The global default persists for the worker lifetime across all
-     * coroutines; per-request truncation settings take precedence.
-     *
-     * @return $this
-     */
-    #[BootOnly]
-    public function truncateRequestExceptionsAt(int $length): static
-    {
-        RequestException::truncateAt($length);
-
-        return $this;
-    }
-
-    /**
-     * Disable truncation of request exception messages.
-     *
-     * The global default persists for the worker lifetime across all
-     * coroutines; per-request truncation settings take precedence.
-     *
-     * @return $this
-     */
-    #[BootOnly]
-    public function dontTruncateRequestExceptions(): static
-    {
-        RequestException::dontTruncate();
 
         return $this;
     }

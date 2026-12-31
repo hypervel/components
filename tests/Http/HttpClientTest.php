@@ -52,6 +52,7 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Fluent;
 use Hypervel\Support\Json;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Sleep;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
@@ -111,7 +112,6 @@ use function stream_wrapper_unregister;
 use function strlen;
 use function strtolower;
 use function substr;
-use function substr_count;
 use function usleep;
 
 class HttpClientTest extends TestCase
@@ -128,8 +128,6 @@ class HttpClientTest extends TestCase
         parent::setUp();
 
         $this->factory = new Factory;
-
-        RequestException::truncate();
     }
 
     public function testStubbedResponsesAreReturnedAfterFaking(): void
@@ -3214,209 +3212,40 @@ class HttpClientTest extends TestCase
         }
     }
 
-    public function testRequestExceptionSummary(): void
+    public function testRequestExceptionIdentifiesTheServiceWithoutReadingTheBody(): void
     {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessageIsOrContains('{"error":{"code":403,"message":"The Request can not be completed"}}');
+        $stream = Double::for(StreamInterface::class)->strict();
+        $response = new Response(new Psr7Response(403, ['Set-Cookie' => 'secret'], $stream));
+        $response->transferStats = new TransferStats(new GuzzleRequest('POST', 'https://user:password@example.com:8443/private?token=secret#fragment'));
 
-        $error = [
-            'error' => [
-                'code' => 403,
-                'message' => 'The Request can not be completed',
-            ],
-        ];
+        $exception = $response->toException();
 
-        $response = new Psr7Response(403, [], json_encode($error));
-
-        throw tap(new RequestException(new Response($response)), fn ($exception) => $exception->report());
+        $this->assertSame('HTTP request returned status code 403 (POST example.com:8443)', $exception->getMessage());
+        $this->assertSame($response, $exception->response);
     }
 
-    public function testRequestExceptionTruncatedSummary(): void
+    public function testAsyncRequestExceptionKeepsTheBodyOnTheResponse(): void
     {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessageIsOrContains(
-            '{"error":{"code":403,"message":"The Request can not be completed because quota limit was exceeded. Please, check our sup (truncated...)'
-        );
-
-        $error = [
-            'error' => [
-                'code' => 403,
-                'message' => 'The Request can not be completed because quota limit was exceeded. Please, check our support team to increase your limit',
-            ],
-        ];
-        $response = new Psr7Response(403, [], json_encode($error));
-
-        throw tap(new RequestException(new Response($response)), fn ($exception) => $exception->report());
-    }
-
-    public function testRequestExceptionWithoutTruncatedSummary(): void
-    {
-        RequestException::dontTruncate();
-
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessageIsOrContains(
-            '{"error":{"code":403,"message":"The Request can not be completed because quota limit was exceeded. Please, check our support team to increase your limit'
-        );
-
-        $error = [
-            'error' => [
-                'code' => 403,
-                'message' => 'The Request can not be completed because quota limit was exceeded. Please, check our support team to increase your limit',
-            ],
-        ];
-        $response = new Psr7Response(403, [], json_encode($error));
-
-        throw tap(new RequestException(new Response($response)), fn ($exception) => $exception->report());
-    }
-
-    public function testRequestExceptionWithCustomTruncatedSummary(): void
-    {
-        RequestException::truncateAt(60);
-
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessageIsOrContains('{"error":{"code":403,"message":"The Request can not be compl (truncated...)');
-
-        $error = [
-            'error' => [
-                'code' => 403,
-                'message' => 'The Request can not be completed because quota limit was exceeded. Please, check our support team to increase your limit',
-            ],
-        ];
-        $response = new Psr7Response(403, [], json_encode($error));
-
-        throw tap(new RequestException(new Response($response)), fn ($exception) => $exception->report());
-    }
-
-    public function testRequestLevelTruncationLevelOnRequestException(): void
-    {
-        RequestException::truncateAt(60);
-
         $this->factory->fake([
             '*' => $this->factory::response(['error'], 403),
         ]);
 
-        try {
-            $this->factory->throw()->truncateExceptionsAt(3)->get('http://foo.com/json');
-            $this->fail('The request exception was not thrown.');
-        } catch (RequestException $exception) {
-            // Ensure the exception message is truncated according to the request level truncation setting.
-            $this->assertSame("HTTP request returned status code 403:\n[\"e (truncated...)\n", $exception->getMessage());
-
-            $exception->report();
-
-            // Ensure that the truncation level is not changed when reporting the exception.
-            $this->assertSame("HTTP request returned status code 403:\n[\"e (truncated...)\n", $exception->getMessage());
-        }
-
-        $this->assertSame(60, RequestException::$truncateAt);
-    }
-
-    public function testNoTruncationOnRequestLevel(): void
-    {
-        RequestException::truncateAt(60);
-
-        $this->factory->fake([
-            '*' => $this->factory::response(['error'], 403),
-        ]);
-
-        try {
-            $this->factory->throw()->dontTruncateExceptions()->get('http://foo.com/json');
-            $this->fail('The request exception was not thrown.');
-        } catch (RequestException $exception) {
-            $exception->report();
-
-            $this->assertSame("HTTP request returned status code 403:\nHTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\n\r\n[\"error\"]\n", $exception->getMessage());
-        }
-
-        $this->assertSame(60, RequestException::$truncateAt);
-    }
-
-    public function testRequestExceptionDoesNotTruncateButRequestDoes(): void
-    {
-        RequestException::dontTruncate();
-
-        $this->factory->fake([
-            '*' => $this->factory::response(['error'], 403),
-        ]);
-
-        $exception = null;
-        try {
-            $this->factory->throw()->truncateExceptionsAt(3)->get('http://foo.com/json');
-        } catch (RequestException $e) {
-            $exception = $e;
-        }
-
-        $exception->report();
-
-        $this->assertSame("HTTP request returned status code 403:\n[\"e (truncated...)\n", $exception->getMessage());
-
-        $this->assertFalse(RequestException::$truncateAt);
-    }
-
-    public function testAsyncRequestExceptionsRespectRequestTruncation(): void
-    {
-        RequestException::dontTruncate();
-
-        $this->factory->fake([
-            '*' => $this->factory::response(['error'], 403),
-        ]);
-
-        $exception = $this->factory->async()->throw()->truncateExceptionsAt(4)->get('http://foo.com/json')->wait();
-
-        $exception->report();
+        $exception = $this->factory->async()->throw()->get('http://foo.com/json')->wait();
 
         $this->assertInstanceOf(RequestException::class, $exception);
-        $this->assertSame("HTTP request returned status code 403:\n[\"er (truncated...)\n", $exception->getMessage());
-        $this->assertFalse(RequestException::$truncateAt);
+        $this->assertSame('HTTP request returned status code 403 (GET foo.com)', $exception->getMessage());
+        $this->assertSame(['error'], $exception->response->json());
     }
 
-    public function testRequestExceptionFlushStateRestoresDefaultTruncation(): void
+    public function testRequestExceptionWithoutTransferStatsOnlyShowsStatus(): void
     {
-        RequestException::dontTruncate();
+        $response = new Response(new Psr7Response(403, body: 'secret'));
 
-        $this->assertFalse(RequestException::$truncateAt);
-
-        RequestException::flushState();
-
-        $this->assertSame(RequestException::DEFAULT_TRUNCATE_AT, RequestException::$truncateAt);
+        $this->assertSame('HTTP request returned status code 403', $response->toException()->getMessage());
     }
 
-    public function testRequestExceptionEmptyBody(): void
+    public function testStreamingResponseExceptionPreservesNonSeekableBodyForCallback(): void
     {
-        $this->expectException(RequestException::class);
-        $this->expectExceptionMessageMatches('/HTTP request returned status code 403$/');
-
-        $response = new Psr7Response(403);
-
-        throw new RequestException(new Response($response));
-    }
-
-    public function testReportingExceptionTwiceDoesNotIncludeSummaryTwice(): void
-    {
-        RequestException::dontTruncate();
-
-        $error = [
-            'error' => [
-                'code' => 403,
-                'message' => 'The Request can not be completed',
-            ],
-        ];
-
-        $response = new Psr7Response(403, [], json_encode($error));
-
-        $exception = new RequestException(new Response($response));
-        $exception->report();
-        $exception->report();
-
-        $this->assertEquals(1, substr_count($exception->getMessage(), '{"error":{"code":403,"message":"The Request can not be completed"}}'));
-    }
-
-    #[TestWith([false])]
-    #[TestWith([120])]
-    public function testStreamingResponseExceptionMessageIsNotSummarizedWhenBodyIsNotSeekable(int|false $truncateAt): void
-    {
-        RequestException::$truncateAt = $truncateAt;
-
         $this->factory->fake([
             '*' => Create::promiseFor(
                 new Psr7Response(
@@ -3436,13 +3265,13 @@ class HttpClientTest extends TestCase
                     $throwCallbackCalled = true;
 
                     $this->assertNotNull($response->json());
-                    $this->assertSame('HTTP request returned status code 400', $exception->getMessage());
+                    $this->assertSame('HTTP request returned status code 400 (GET example.com)', $exception->getMessage());
                 })
                 ->get('http://example.com');
 
             $this->fail('RequestException was not thrown.');
         } catch (RequestException $exception) {
-            $this->assertSame('HTTP request returned status code 400', $exception->getMessage());
+            $this->assertSame('HTTP request returned status code 400 (GET example.com)', $exception->getMessage());
         }
 
         $this->assertTrue($throwCallbackCalled);
@@ -7007,9 +6836,10 @@ class HttpClientTest extends TestCase
         $responses[] = $this->factory->get('https://forge.laravel.com')->body();
         $this->assertSame(['ok', 'ok'], $responses);
 
-        $this->expectExceptionObject(new StrayRequestException('https://laravel.com'));
+        Container::getInstance()->instance(Redactor::class, new Redactor(['pin']));
+        $this->expectExceptionObject(new StrayRequestException('https://laravel.com?token=REDACTED&pin=REDACTED&page=1'));
 
-        $this->factory->get('https://laravel.com');
+        $this->factory->get('https://laravel.com?token=secret&pin=1234&page=1');
     }
 
     public function testSynchronousStrayRequestsAreNotRecorded(): void

@@ -19,6 +19,7 @@ use Hypervel\Session\SessionId;
 use Hypervel\Session\SessionState;
 use Hypervel\Session\Store;
 use Hypervel\Session\UserSessionIdentity;
+use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
@@ -30,6 +31,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JsonException;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use SessionHandlerInterface;
 use UnitEnum;
@@ -513,6 +515,31 @@ class SessionStoreTest extends TestCase
 
         $this->assertTrue($readOnly);
         $this->assertFalse($writable);
+    }
+
+    #[TestWith(['json'])]
+    #[TestWith(['php'])]
+    public function testMergedInputCannotPublishCredentialsThroughObjects(string $codec): void
+    {
+        $handler = new ArraySessionHandler(60);
+        $session = new Store('test', $handler, serialization: $codec);
+        $session->start();
+        $request = Request::create('/', 'POST', ['code' => 'coupon', 'signature' => 'signed']);
+        $request->setHypervelSession($session);
+        $address = (object) ['city' => 'London', 'plainTextToken' => 'private'];
+        $request->merge(['rows' => [
+            new Collection(['address' => $address, 'client_secret' => false, 'name' => Str::of('Sam')]),
+            new ArrayObject(['password' => 'hidden']),
+        ]]);
+        $request->flash();
+        $address->city = 'changed';
+        $session->save();
+
+        $next = new Store('test', $handler, $session->getId(), $codec);
+        $next->start();
+        $this->assertSame([
+            'code' => 'coupon', 'signature' => 'signed', 'rows' => [['address' => ['city' => 'London'], 'name' => 'Sam']],
+        ], $next->getOldInput());
     }
 
     public function testOldInputFlashing(): void

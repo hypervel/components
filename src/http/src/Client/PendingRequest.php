@@ -23,6 +23,7 @@ use GuzzleHttp\Psr7\Utils as Psr7Utils;
 use GuzzleHttp\TransferStats;
 use GuzzleHttp\UriTemplate\UriTemplate;
 use GuzzleHttp\Utils;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\Transient;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Coroutine\Coroutine;
@@ -41,6 +42,7 @@ use Hypervel\Http\Client\Events\ResponseReceived;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
 use Hypervel\Http\Client\RequestException as HttpRequestException;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Hypervel\Support\Traits\Conditionable;
@@ -321,11 +323,6 @@ class PendingRequest implements Transient
     protected ?array $connectionConfig = null;
 
     protected ?HttpTransport $transport = null;
-
-    /**
-     * The length at which request exceptions will be truncated.
-     */
-    protected false|int|null $truncateExceptionsAt = null;
 
     /**
      * Create a new HTTP Client instance.
@@ -2242,7 +2239,8 @@ class PendingRequest implements Transient
 
                 if (is_null($response)) {
                     if (! $this->isAllowedRequestUrl((string) $request->getUri())) {
-                        throw new StrayRequestException((string) $request->getUri());
+                        $redactor = Container::getInstance()->make(Redactor::class);
+                        throw new StrayRequestException($redactor->url((string) $request->getUri()));
                     }
 
                     return $handler($request, $options);
@@ -2588,15 +2586,7 @@ class PendingRequest implements Transient
      */
     protected function newResponse(ResponseInterface $response): Response
     {
-        return tap(new Response($response), function (Response $response) {
-            if ($this->truncateExceptionsAt === null) {
-                return;
-            }
-
-            $this->truncateExceptionsAt === false
-                ? $response->dontTruncateExceptions()
-                : $response->truncateExceptionsAt($this->truncateExceptionsAt);
-        });
+        return new Response($response);
     }
 
     /**
@@ -2732,30 +2722,6 @@ class PendingRequest implements Transient
         if (($dispatcher = $this->factory?->getDispatcher()) && $dispatcher->hasListeners(ConnectionFailed::class)) {
             $dispatcher->dispatch(new ConnectionFailed($request, $exception));
         }
-    }
-
-    /**
-     * Indicate that request exceptions should be truncated to the given length.
-     *
-     * @return $this
-     */
-    public function truncateExceptionsAt(int $length): static
-    {
-        $this->truncateExceptionsAt = $length;
-
-        return $this;
-    }
-
-    /**
-     * Indicate that request exceptions should not be truncated.
-     *
-     * @return $this
-     */
-    public function dontTruncateExceptions(): static
-    {
-        $this->truncateExceptionsAt = false;
-
-        return $this;
     }
 
     /**

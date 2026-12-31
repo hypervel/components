@@ -269,16 +269,4 @@ return [
     */
 
     'serialization' => 'json',
-
-    /*
-    |--------------------------------------------------------------------------
-    | Old Input
-    |--------------------------------------------------------------------------
-    |
-    | List additional fields to omit. Names match at any depth. Dotted paths
-    | such as billing.card start at the input root.
-    |
-    */
-
-    'dont_flash' => [],
 ];

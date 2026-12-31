@@ -33,7 +33,7 @@ class FailedPasswordResetResponse implements FailedPasswordResetResponseContract
         }
 
         return back()
-            ->withInput($request->only('email'))
+            ->onlyInput('email')
             ->withErrors(['email' => trans($this->status)]);
     }
 }

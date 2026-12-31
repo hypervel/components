@@ -201,12 +201,14 @@ class RetryRequestTest extends TestCase
             MockResponse::make(['name' => 'Teodor'], 200),
         ]);
 
-        $this->expectException(InternalServerErrorException::class);
-        $this->expectExceptionMessageIs("HTTP request returned status code 500:\n{\"name\":\"Gareth\"}\n");
-
-        (new TestConnector)->send(new RetryUserRequest(3, when: function (RequestException $exception): bool {
-            return $exception->response()->json() !== ['name' => 'Gareth'];
-        }), $mockClient);
+        try {
+            (new TestConnector)->send(new RetryUserRequest(3, when: function (RequestException $exception): bool {
+                return $exception->response()->json() !== ['name' => 'Gareth'];
+            }), $mockClient);
+            $this->fail('The rejected retry did not throw.');
+        } catch (InternalServerErrorException $exception) {
+            $this->assertSame(['name' => 'Gareth'], $exception->response()->json());
+        }
     }
 
     public function testIfTheHandleRetryReturnsFalseItWillThrowAnException(): void
@@ -217,10 +219,12 @@ class RetryRequestTest extends TestCase
             MockResponse::make(['name' => 'Teodor'], 200),
         ]);
 
-        $this->expectException(InternalServerErrorException::class);
-        $this->expectExceptionMessageIs("HTTP request returned status code 500:\n{\"name\":\"Sam\"}\n");
-
-        (new TestConnector)->send(new RetryUserRequest(3, when: fn (): bool => false), $mockClient);
+        try {
+            (new TestConnector)->send(new RetryUserRequest(3, when: fn (): bool => false), $mockClient);
+            $this->fail('The rejected retry did not throw.');
+        } catch (InternalServerErrorException $exception) {
+            $this->assertSame(['name' => 'Sam'], $exception->response()->json());
+        }
     }
 
     public function testIfTheHandleRetryReturnsFalseAndThrowOptionIsDisabledItWillReturnAResponse(): void

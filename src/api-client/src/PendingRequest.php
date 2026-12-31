@@ -85,8 +85,6 @@ use function sprintf;
  * @method static stub(callable|Collection<array-key, callable> $callback)
  * @method static preventStrayRequests(bool $prevent = true)
  * @method static allowStrayRequests(array<int, string> $only)
- * @method static truncateExceptionsAt(int $length)
- * @method static dontTruncateExceptions()
  * @method static setHandler(callable $handler)
  * @method static connection(string $connection, ?array<string, mixed> $config = null)
  * @mixin ClientPendingRequest

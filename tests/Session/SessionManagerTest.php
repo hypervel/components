@@ -23,6 +23,7 @@ use Hypervel\Session\SessionManager;
 use Hypervel\Session\Store;
 use Hypervel\Session\UserSessions;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -397,21 +398,22 @@ class SessionManagerTest extends TestCase
 
     public function testEncryptedSessionSerializationUsesConfiguredStrategy(): void
     {
-        $manager = new SessionManager($this->getContainer([
+        $container = $this->getContainer([
             'session.driver' => 'array',
             'session.lifetime' => 120,
             'session.cookie' => 'session',
             'session.encrypt' => true,
             'session.serialization' => 'json',
-            'session.dont_flash' => ['items.0.secret'],
-        ]));
+        ]);
+        $container->instance(Redactor::class, new Redactor(['pin']));
+        $manager = new SessionManager($container);
 
         $store = $manager->driver();
 
         $this->assertInstanceOf(EncryptedStore::class, $store);
         $this->assertSame('json', $this->serializationFromStore($store));
-        $store->flashInput(['items.0.secret' => 'literal', 'items' => [['secret' => 1], ['secret' => 2]]]);
-        $this->assertSame(['items' => [[], ['secret' => 2]]], $store->getOldInput());
+        $store->flashInput(['items.0.pin' => 'literal', 'items' => [['pin' => 1], ['pin' => 2]]]);
+        $this->assertSame(['items' => [[], []]], $store->getOldInput());
     }
 
     public function testBlockingConfigurationUsesDeclaredValues(): void

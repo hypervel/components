@@ -42,6 +42,7 @@ use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Lottery;
 use Hypervel\Support\MessageBag;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\Assert;
 use Hypervel\Tests\TestCase;
@@ -840,7 +841,7 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testInvalidLeavesNamedInputsOutOfFlashedInputAtAnyDepth(): void
     {
-        $session = new Store('test', new ArraySessionHandler(60), dontFlash: ['token', 'billing.card']);
+        $session = new Store('test', new ArraySessionHandler(60), redactor: new Redactor(['card']));
         CoroutineContext::set(Store::CONTEXT_KEY, $session);
         $this->container->instance(SessionContract::class, $session);
 
@@ -860,7 +861,7 @@ class FoundationExceptionsHandlerTest extends TestCase
             'account' => ['email' => 'taylor@example.com', 'password' => 'nested'],
             'users' => [['name' => 'First', 'password' => 'listed', 'token' => 'secret']],
             'billing' => ['card' => '4242', 'name' => 'Taylor'],
-            'shipping' => ['card' => 'kept'],
+            'shipping' => ['card' => 'also private', 'postcard' => 'kept'],
         ]);
 
         $validator = Double::for(Validator::class)->strict();
@@ -876,7 +877,7 @@ class FoundationExceptionsHandlerTest extends TestCase
             'account' => ['email' => 'taylor@example.com'],
             'users' => [['name' => 'First']],
             'billing' => ['name' => 'Taylor'],
-            'shipping' => ['card' => 'kept'],
+            'shipping' => ['postcard' => 'kept'],
         ], $session->getOldInput());
     }
 

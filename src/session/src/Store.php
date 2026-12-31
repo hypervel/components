@@ -18,7 +18,7 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Json;
 use Hypervel\Support\MessageBag;
-use Hypervel\Support\SensitiveFields;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\Uri;
@@ -27,7 +27,6 @@ use InvalidArgumentException;
 use RuntimeException;
 use SessionHandlerInterface;
 use stdClass;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use UnitEnum;
 
 use function array_diff;
@@ -92,26 +91,19 @@ class Store implements Session
      */
     protected readonly string $readOnlyContextKey;
 
-    /** @var array{names: array<array-key, true>, paths: array<array-key, array<array-key, mixed>|true>} */
-    private array $excludedInput = [
-        'names' => ['password' => true, 'password_confirmation' => true, 'current_password' => true, 'recovery_code' => true],
-        'paths' => [],
-    ];
-
     /**
      * Create a new session instance.
      *
      * @param string $name the session name
      * @param SessionHandlerInterface $handler the session handler implementation
      * @param string $serialization the session store's serialization strategy
-     * @param list<string> $dontFlash Additional field names or exact dotted paths
      */
     public function __construct(
         protected string $name,
         protected SessionHandlerInterface $handler,
         ?string $id = null,
         protected string $serialization = 'php',
-        array $dontFlash = [],
+        private readonly Redactor $redactor = new Redactor,
     ) {
         if (! in_array($serialization, self::SUPPORTED_SERIALIZATIONS, true)) {
             throw new InvalidArgumentException(sprintf(
@@ -119,10 +111,6 @@ class Store implements Session
                 $serialization,
                 implode('", "', self::SUPPORTED_SERIALIZATIONS),
             ));
-        }
-
-        if ($dontFlash !== []) {
-            $this->excludedInput = SensitiveFields::add($this->excludedInput, $dontFlash);
         }
 
         $suffix = (string) spl_object_id($this);
@@ -706,28 +694,7 @@ class Store implements Session
      */
     public function flashInput(array $value): void
     {
-        $this->flash('_old_input', $this->filterInput($value, $this->excludedInput['names'], $this->excludedInput['paths']));
-    }
-
-    /**
-     * @param array<array-key, mixed> $input
-     * @param array<array-key, true> $names
-     * @param array<array-key, array<array-key, mixed>|true> $paths
-     * @return array<array-key, mixed>
-     */
-    private function filterInput(array $input, array $names, array $paths): array
-    {
-        $filtered = [];
-        foreach ($input as $key => $value) {
-            $path = $paths[$key] ?? null;
-            if (isset($names[$key]) || $path === true || $value instanceof UploadedFile) {
-                continue;
-            }
-
-            $filtered[$key] = is_array($value) ? $this->filterInput($value, $names, $path ?? []) : $value;
-        }
-
-        return $filtered;
+        $this->flash('_old_input', $this->redactor->oldInput($value));
     }
 
     /**

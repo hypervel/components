@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Http;
 
+use ArgumentCountError;
 use BadMethodCallException;
 use Hypervel\Contracts\Support\MessageProvider;
 use Hypervel\Http\RedirectResponse;
@@ -16,10 +17,12 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 use function parse_url;
+use function str_starts_with;
 
 class HttpRedirectResponseTest extends TestCase
 {
@@ -107,13 +110,25 @@ class HttpRedirectResponseTest extends TestCase
             'photo' => new UploadedFile(__FILE__, 'photo.jpg', test: true),
         ];
         $profile = ['code' => 'ABC'];
-        $response->withInput(['user' => &$user, 'profile' => &$profile]);
+        $session->flashInput(['user' => &$user, 'profile' => &$profile]);
         $this->assertArrayHasKey('current_password', $user);
         $user['password'] = 'changed';
         $profile['password'] = 'changed';
         $this->assertSame(['user' => [], 'profile' => ['code' => 'ABC']], $session->getOldInput());
-        $response->withInput([]);
+        $session->flashInput([]);
         $this->assertSame([], $session->getOldInput());
+    }
+
+    #[TestWith(['withInput', [['name' => 'wrong source']]])]
+    #[TestWith(['onlyInput', ['name', 'email']])]
+    #[TestWith(['exceptInput', ['name', 'email']])]
+    #[TestWith(['flashOnly', ['name', 'email']])]
+    #[TestWith(['flashExcept', ['name', 'email']])]
+    public function testExtraInputArgumentsFailBeforeFlashing(string $method, array $arguments): void
+    {
+        $target = str_starts_with($method, 'flash') ? Request::create('/') : new RedirectResponse('/');
+        $this->expectException(ArgumentCountError::class);
+        $target->{$method}(...$arguments);
     }
 
     public function testWithCookies(): void
@@ -146,7 +161,7 @@ class HttpRedirectResponseTest extends TestCase
         $response->setRequest(Request::create('/', 'GET', ['name' => 'Taylor', 'age' => 26]));
         $session = new Store('test', new NullSessionHandler);
         $response->setSession($session);
-        $response->exceptInput('age');
+        $response->exceptInput(['age']);
 
         $this->assertSame(['name' => 'Taylor'], $session->getOldInput());
         $this->assertContains('_old_input', $session->get('_flash.new', []));

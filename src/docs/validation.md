@@ -277,7 +277,7 @@ If you are using [named error bags](#named-error-bags), you may pass the name of
 <a name="repopulating-forms"></a>
 ### Repopulating Forms
 
-Validation redirects save [old input](/docs/{{version}}/requests#old-input) for the next request. Configure extra fields to exclude with `session.dont_flash`.
+Validation redirects save [old input](/docs/{{version}}/requests#old-input) for the next request. Add names to [`app.sensitive_fields`](/docs/{{version}}/sensitive-data#field-names) to keep other private fields out of the session.
 
 To retrieve flashed input from the previous request, invoke the `old` method on an instance of `Hypervel\Http\Request`. The `old` method will pull the previously flashed input data from the [session](/docs/{{version}}/session):
 
