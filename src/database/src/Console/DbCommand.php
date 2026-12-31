@@ -6,17 +6,23 @@ namespace Hypervel\Database\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Connectors\MySqlConnector;
+use Hypervel\Database\Connectors\PostgresConnector;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
+use Hypervel\Database\MySqlClientTls;
 use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
+use SensitiveParameter;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
 use function array_filter;
+use function array_first;
 use function array_merge;
 use function array_values;
+use function in_array;
 use function is_array;
 use function method_exists;
 use function ucfirst;
@@ -40,27 +46,21 @@ class DbCommand extends Command
      */
     public function handle(): int
     {
+        $clients = $this->hypervel->make(DatabaseCliManager::class);
         try {
-            $connection = $this->getConnection();
+            $connection = $this->getConnection($clients);
         } catch (InvalidArgumentException $exception) {
             $this->components->error($exception->getMessage());
 
             return self::FAILURE;
         }
 
-        $configuration = $this->hypervel->make(DatabaseCliManager::class)->resolve($connection);
-
-        if ($configuration === null) {
-            $command = $this->getCommand($connection);
-
-            $configuration = new DatabaseCliConfiguration(
-                $command,
-                $this->commandArguments($connection),
-                $this->commandEnvironment($connection) ?? [],
-            );
-        }
+        $configuration = $clients->resolve($connection);
+        $command = $configuration->command ?? $this->getCommand($connection);
 
         try {
+            $configuration ??= $this->nativeClient($command, $connection);
+
             // Container resolution lets tests replace the process without class overloading.
             $this->hypervel->make(Process::class, [
                 'command' => array_merge([$configuration->command], $configuration->arguments),
@@ -73,12 +73,31 @@ class DbCommand extends Command
                 throw $e;
             }
 
-            $this->error("{$configuration->command} not found in path.");
+            $this->error("{$command} not found in path.");
 
             return self::FAILURE;
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param array<string, mixed> $connection
+     */
+    private function nativeClient(string $command, #[SensitiveParameter] array $connection): DatabaseCliConfiguration
+    {
+        $arguments = $this->commandArguments($connection);
+        // Without pdo_mysql the shipped options are empty and the TLS constants are unavailable.
+        if (! empty($connection['options']) && in_array($connection['driver'], ['mysql', 'mariadb'], true)) {
+            $tls = MySqlClientTls::options($connection);
+            if ($tls['requested']) {
+                $client = $this->hypervel->make(Process::class, ['command' => [$command, '--version']]);
+                $mariaDb = MySqlClientTls::isMariaDbClient($client->mustRun()->getOutput());
+                $arguments = array_merge(MySqlClientTls::arguments($tls, $mariaDb), $arguments);
+            }
+        }
+
+        return new DatabaseCliConfiguration($command, $arguments, $this->commandEnvironment($connection) ?? []);
     }
 
     /**
@@ -89,7 +108,7 @@ class DbCommand extends Command
      * @throws InvalidArgumentException for invalid endpoint settings
      * @throws UnexpectedValueException
      */
-    public function getConnection(): array
+    public function getConnection(DatabaseCliManager $clients): array
     {
         $config = $this->hypervel->make('config');
         $connectionName = $this->argument('connection') ?? $config->string('database.default');
@@ -111,16 +130,22 @@ class DbCommand extends Command
             throw new UnexpectedValueException("Specify exactly one of --read or --write for database connection [{$connectionName}].");
         }
 
+        $custom = $clients->hasResolver(ConnectionFactory::requiredDriver($connection, $connectionName));
         if ($split) {
             /** @var ConnectionFactory $factory */
             $factory = $this->hypervel->make('db.factory');
-            $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
+            $endpoints = $custom
+                ? $factory->configuredEndpoints($factory->parseConfig($connection, $connectionName))
+                : $factory->endpoints($connection, $connectionName);
+            $connection = $endpoints[$read ? 'read' : 'write'][0];
         }
 
-        ConnectionFactory::validateHosts($connection, $connectionName);
+        if (! $custom) {
+            ConnectionFactory::validateHosts($connection, $connectionName);
+        }
 
         if (is_array($connection['host'] ?? null)) {
-            $connection['host'] = $connection['host'][0] ?? null;
+            $connection['host'] = array_first($connection['host']);
         }
 
         return $connection;
@@ -132,7 +157,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<string>
      */
-    public function commandArguments(array $connection): array
+    public function commandArguments(#[SensitiveParameter] array $connection): array
     {
         $driver = ucfirst($connection['driver']);
 
@@ -145,7 +170,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return null|array<string, scalar>
      */
-    public function commandEnvironment(array $connection): ?array
+    public function commandEnvironment(#[SensitiveParameter] array $connection): ?array
     {
         $driver = ucfirst($connection['driver']);
 
@@ -161,7 +186,7 @@ class DbCommand extends Command
      *
      * @param array<string, mixed> $connection
      */
-    public function getCommand(array $connection): string
+    public function getCommand(#[SensitiveParameter] array $connection): string
     {
         return match ($connection['driver']) {
             'mysql' => 'mysql',
@@ -180,16 +205,17 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<string>
      */
-    protected function getMysqlArguments(array $connection): array
+    protected function getMysqlArguments(#[SensitiveParameter] array $connection): array
     {
         // Like the connector, a configured socket replaces the TCP host and port. The explicit host
         // and protocol keep a client option file from selecting TCP instead.
-        $transport = empty($connection['unix_socket'])
+        $socket = MySqlConnector::socketPath($connection);
+        $transport = $socket === null
             ? $this->getOptionalArguments([
                 'host' => '--host=' . ($connection['host'] ?? ''),
                 'port' => '--port=' . ($connection['port'] ?? ''),
             ], $connection)
-            : ['--host=localhost', '--protocol=SOCKET', '--socket=' . $connection['unix_socket']];
+            : ['--host=localhost', '--protocol=SOCKET', '--socket=' . $socket];
 
         return array_merge($transport, $this->getOptionalArguments([
             'username' => '--user=' . ($connection['username'] ?? ''),
@@ -203,7 +229,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<string>
      */
-    protected function getMariaDbArguments(array $connection): array
+    protected function getMariaDbArguments(#[SensitiveParameter] array $connection): array
     {
         return $this->getMysqlArguments($connection);
     }
@@ -214,9 +240,9 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<string>
      */
-    protected function getPgsqlArguments(array $connection): array
+    protected function getPgsqlArguments(#[SensitiveParameter] array $connection): array
     {
-        return [$connection['database']];
+        return [$connection['connect_via_database'] ?? $connection['database']];
     }
 
     /**
@@ -225,7 +251,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<string>
      */
-    protected function getSqliteArguments(array $connection): array
+    protected function getSqliteArguments(#[SensitiveParameter] array $connection): array
     {
         return [$connection['database']];
     }
@@ -236,7 +262,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return null|array<string, scalar>
      */
-    protected function getMysqlEnvironment(array $connection): ?array
+    protected function getMysqlEnvironment(#[SensitiveParameter] array $connection): ?array
     {
         return array_merge(...$this->getOptionalArguments([
             'password' => ['MYSQL_PWD' => $connection['password'] ?? ''],
@@ -249,7 +275,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return null|array<string, scalar>
      */
-    protected function getMariaDbEnvironment(array $connection): ?array
+    protected function getMariaDbEnvironment(#[SensitiveParameter] array $connection): ?array
     {
         return $this->getMysqlEnvironment($connection);
     }
@@ -260,14 +286,16 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return null|array<string, scalar>
      */
-    protected function getPgsqlEnvironment(array $connection): ?array
+    protected function getPgsqlEnvironment(#[SensitiveParameter] array $connection): ?array
     {
+        $connection['port'] = $connection['connect_via_port'] ?? $connection['port'] ?? null;
+
         return array_merge(...$this->getOptionalArguments([
             'username' => ['PGUSER' => $connection['username'] ?? ''],
             'host' => ['PGHOST' => $connection['host'] ?? ''],
             'port' => ['PGPORT' => $connection['port'] ?? ''],
             'password' => ['PGPASSWORD' => $connection['password'] ?? ''],
-        ], $connection));
+        ], $connection)) + PostgresConnector::sslEnvironment($connection);
     }
 
     /**
@@ -279,7 +307,7 @@ class DbCommand extends Command
      * @param array<string, mixed> $connection
      * @return list<TValue>
      */
-    protected function getOptionalArguments(array $args, array $connection): array
+    protected function getOptionalArguments(#[SensitiveParameter] array $args, #[SensitiveParameter] array $connection): array
     {
         return array_values(array_filter($args, function ($key) use ($connection) {
             return isset($connection[$key]) && $connection[$key] !== '';

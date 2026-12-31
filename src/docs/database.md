@@ -192,7 +192,7 @@ driver://username:password@host:port/database?options
 
 The connection's `url` overrides the individual settings it supplies, including credentials. The shipped direct connections read `DB_URL`. PostgreSQL poolers use `DB_POOLED_URL`.
 
-MySQL and MariaDB require a host or an explicit Unix socket. Set `DB_SOCKET` to use a local socket in place of TCP. For PostgreSQL, use the socket directory as the host or omit the `host` key in your connection config to use the local default.
+MySQL and MariaDB require a host or a Unix socket. Set `DB_SOCKET` to a nonblank path to use the socket once, ignoring the entire TCP host list. An empty string or null selects TCP. For PostgreSQL, use the socket directory as the host or omit the `host` key in your connection config to use the local default.
 
 Every TCP host must be a nonblank string. Hypervel checks every host in a list after applying URL and role overrides. A blank `DB_HOST` can send different clients to different destinations.
 
@@ -1243,7 +1243,9 @@ php artisan db mysql --read
 
 Hypervel validates both lists of endpoints and uses the first record and first host for the selected role. The record's URL overrides matching settings but cannot change the connection's declared driver. On a connection without a split, the command uses the first host. You can omit the role or select either one, but you cannot pass both flags.
 
-For MySQL and MariaDB, the command passes the password through the `MYSQL_PWD` environment variable, so a password in a client option file such as `~/.my.cnf` takes precedence.
+The built-in clients and schema tools use PostgreSQL's `connect_via_database` and `connect_via_port` when set. They pass `sslmode`, `sslcert`, `sslkey` and `sslrootcert` to the client. Use a direct migration connection when the pooler does not support schema operations.
+
+For MySQL and MariaDB, the command passes the password through `MYSQL_PWD`, so a password in a client option file such as `~/.my.cnf` takes precedence. When the connection requests TLS, the command checks the installed client's version to select its TLS flags. With the MariaDB client, enable certificate verification and configure a trusted CA.
 
 <a name="custom-database-clients"></a>
 ### Custom Database Clients
@@ -1253,13 +1255,14 @@ Custom database drivers may support the `db` command by registering a resolver w
 ```php
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
+use SensitiveParameter;
 
 /**
  * Bootstrap any application services.
  */
 public function boot(DatabaseCliManager $clients): void
 {
-    $clients->extend('analytics', function (array $connection): DatabaseCliConfiguration {
+    $clients->extend('analytics', function (#[SensitiveParameter] array $connection): DatabaseCliConfiguration {
         return new DatabaseCliConfiguration(
             command: 'analytics-client',
             arguments: [$connection['database']],

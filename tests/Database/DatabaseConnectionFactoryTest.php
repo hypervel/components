@@ -178,6 +178,34 @@ class DatabaseConnectionFactoryTest extends TestCase
         $this->assertSame('0', $endpoints['read'][0]['host']);
     }
 
+    public function testInheritedHostsCannotRetryTheSameSocket(): void
+    {
+        $container = new Container;
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->expects('connect')->throws(new PDOException('Socket unavailable'));
+        $container->instance('db.connector.mysql', $connector);
+
+        $connection = (new ConnectionFactory($container))->make([
+            'driver' => 'mysql', 'database' => 'app', 'host' => ['primary', 'secondary'],
+            'write' => ['unix_socket' => '/tmp/mysql.sock'], 'read' => [],
+        ]);
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('Socket unavailable');
+        $connection->getPdo();
+    }
+
+    #[TestWith(['  '])]
+    #[TestWith([true])]
+    public function testInvalidSocketCannotSelectAnotherTransport(mixed $socket): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[orders] requires a nonblank unix_socket path');
+        (new ConnectionFactory(new Container))->endpoints([
+            'driver' => 'mariadb', 'host' => 'primary', 'unix_socket' => $socket,
+        ], 'orders');
+    }
+
     public function testExtensionEndpointsInheritWritersForReadsAndBaseSettingsForWrites(): void
     {
         $factory = new ConnectionFactory(new Container);

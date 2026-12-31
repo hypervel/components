@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Database\Schema;
 
 use Hypervel\Database\Connection;
+use Hypervel\Database\Connectors\PostgresConnector;
 use Override;
 use SensitiveParameter;
 use Symfony\Component\Process\Process;
 
+use function array_first;
 use function array_map;
 use function array_merge;
 use function is_array;
@@ -100,17 +102,14 @@ class PostgresSchemaState extends SchemaState
         $config['host'] ??= '';
 
         $variables = [
-            'HYPERVEL_LOAD_HOST' => is_array($config['host']) ? $config['host'][0] : $config['host'],
-            'HYPERVEL_LOAD_PORT' => $config['port'] ?? '',
+            'HYPERVEL_LOAD_HOST' => is_array($config['host']) ? array_first($config['host']) : $config['host'],
+            'HYPERVEL_LOAD_PORT' => $config['connect_via_port'] ?? $config['port'] ?? '',
             'HYPERVEL_LOAD_USER' => $config['username'] ?? '',
             'PGPASSWORD' => $config['password'] ?? '',
         ];
 
-        if (! empty($config['sslmode'])) {
-            $variables['PGSSLMODE'] = $config['sslmode'];
-        }
-
-        $variables['HYPERVEL_LOAD_DATABASE'] = $config['database'];
+        $variables += PostgresConnector::sslEnvironment($config);
+        $variables['HYPERVEL_LOAD_DATABASE'] = $config['connect_via_database'] ?? $config['database'];
 
         return array_map(strval(...), $variables);
     }

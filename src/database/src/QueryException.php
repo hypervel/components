@@ -11,6 +11,7 @@ use Throwable;
 
 use function implode;
 use function is_array;
+use function is_string;
 
 class QueryException extends PDOException
 {
@@ -91,8 +92,9 @@ class QueryException extends PDOException
         $segments = [];
 
         if ($driver !== 'sqlite') {
-            if (! empty($this->connectionDetails['unix_socket'])) {
-                $segments[] = 'Socket: ' . $this->connectionDetails['unix_socket'];
+            $socket = $this->connectionDetails['unix_socket'] ?? '';
+            if (is_string($socket) && $socket !== '') {
+                $segments[] = 'Socket: ' . $socket;
             } else {
                 $host = $this->connectionDetails['host'] ?? '';
 

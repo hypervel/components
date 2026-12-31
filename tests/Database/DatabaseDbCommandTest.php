@@ -11,6 +11,8 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\DatabaseCliManager;
+use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -29,6 +31,7 @@ use function array_replace;
 
 class DatabaseDbCommandTest extends TestCase
 {
+    use InteractsWithExceptionTraces;
     use VerifiesDoubles;
 
     public function testDbCommandReadAndWriteOptionsUsePooledConnectionBranches(): void
@@ -146,9 +149,19 @@ class DatabaseDbCommandTest extends TestCase
     public static function hostConfigurations(): array
     {
         return [
-            'base hosts' => [['host' => ['first', 'second']], [], 'first'],
+            'filtered hosts' => [['host' => [1 => 'first', 'second']], [], 'first'],
             'empty read override' => [['write' => [], 'host' => ['first', 'second'], 'read' => []], ['--read' => true], 'first'],
         ];
+    }
+
+    public function testSocketReplacesTheInheritedHostList(): void
+    {
+        $connection = $this->getConnection(['mysql' => [
+            'driver' => 'mysql', 'database' => 'app', 'host' => 'primary',
+            'read' => ['host' => [], 'unix_socket' => '/tmp/read.sock'], 'write' => [],
+        ]], ['--read' => true]);
+
+        $this->assertContains('--socket=/tmp/read.sock', (new DbCommand)->commandArguments($connection));
     }
 
     public function testUnknownConnectionUsesTheCommandSpecificError(): void
@@ -379,6 +392,21 @@ class DatabaseDbCommandTest extends TestCase
         $this->assertSame(['app'], $command->commandArguments($connection));
     }
 
+    public function testPostgresUsesThePoolerRouteAndTlsSettings(): void
+    {
+        $command = new DbCommand;
+        $connection = [
+            'driver' => 'pgsql', 'database' => 'app', 'port' => 5432,
+            'connect_via_database' => 'alias', 'connect_via_port' => 6432,
+            'sslmode' => 'verify-full', 'sslrootcert' => 'ca.pem',
+        ];
+
+        $this->assertSame(['alias'], $command->commandArguments($connection));
+        $this->assertSame([
+            'PGPORT' => 6432, 'PGSSLMODE' => 'verify-full', 'PGSSLROOTCERT' => 'ca.pem',
+        ], $command->commandEnvironment($connection));
+    }
+
     public function testPostgresPreservesZeroCredentials(): void
     {
         $connection = $this->mysqlConfig([
@@ -427,10 +455,12 @@ class DatabaseDbCommandTest extends TestCase
 
     public function testUnknownDriverHasATargetedExtensionError(): void
     {
-        $this->expectException(UnexpectedValueException::class);
-        $this->expectExceptionMessageIs('Unsupported database CLI driver [custom]. Register a resolver using DatabaseCliManager::extend().');
+        $failure = $this->assertTraceArgumentsHide('private-password', static fn () => (new DbCommand)->getCommand([
+            'driver' => 'custom', 'password' => 'private-password',
+        ]));
 
-        (new DbCommand)->getCommand(['driver' => 'custom']);
+        $this->assertInstanceOf(UnexpectedValueException::class, $failure);
+        $this->assertSame('Unsupported database CLI driver [custom]. Register a resolver using DatabaseCliManager::extend().', $failure->getMessage());
     }
 
     #[DataProvider('connectionsWithoutAnEndpoint')]
@@ -438,6 +468,7 @@ class DatabaseDbCommandTest extends TestCase
     {
         $command = new DbCommand;
         $application = $this->applicationWithConfig(['mysql' => $connection]);
+        $application->expects('make')->with(DatabaseCliManager::class)->returns(new DatabaseCliManager);
         $command->setHypervel($application->instance());
 
         $input = $this->inputFor($command, $options);
@@ -463,11 +494,6 @@ class DatabaseDbCommandTest extends TestCase
             'empty inherited hosts' => [['driver' => 'mysql', 'write' => [], 'host' => [], 'read' => ['username' => 'reader']], ['--read' => true]],
             'blank postgres host' => [['driver' => 'pgsql', 'host' => '', 'database' => 'app'], []],
             'blank alternate host' => [['driver' => 'mariadb', 'host' => ['primary', ''], 'database' => 'app'], []],
-            'empty mysql host list with a socket' => [['driver' => 'mysql', 'host' => [], 'unix_socket' => '/tmp/mysql.sock', 'database' => 'app'], []],
-            'selected mysql socket with empty hosts' => [
-                ['driver' => 'mysql', 'database' => 'app', 'read' => ['host' => [], 'unix_socket' => '/tmp/read.sock'], 'write' => []],
-                ['--read' => true],
-            ],
             'empty postgres host list' => [['driver' => 'pgsql', 'host' => [], 'database' => 'app'], []],
             'empty postgres read host list' => [['driver' => 'pgsql', 'database' => 'app', 'write' => [], 'read' => ['host' => []]], ['--read' => true]],
         ];
@@ -482,7 +508,7 @@ class DatabaseDbCommandTest extends TestCase
         $command->setHypervel($this->applicationWithConfig($connections)->instance());
         $command->setInput($this->inputFor($command, $input));
 
-        return $command->getConnection();
+        return $command->getConnection(new DatabaseCliManager);
     }
 
     /**

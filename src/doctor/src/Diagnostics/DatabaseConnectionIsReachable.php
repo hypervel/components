@@ -8,6 +8,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -195,7 +196,7 @@ class DatabaseConnectionIsReachable extends Diagnostic
 
         $hosts = $configuration['host'] ?? null;
         $usesHosts = match ($configuration['driver'] ?? null) {
-            'mysql', 'mariadb' => empty($configuration['unix_socket']),
+            'mysql', 'mariadb' => MySqlConnector::socketPath($configuration) === null,
             'pgsql' => true,
             default => false,
         };

@@ -215,13 +215,12 @@ class ConnectionFactory
             return;
         }
 
-        $socket = $driver !== 'pgsql' && ! empty($config['unix_socket']);
-        if (($driver === 'pgsql' || $socket) && ! array_key_exists('host', $config)) {
+        if ($driver === 'pgsql' ? ! array_key_exists('host', $config) : MySqlConnector::socketPath($config, $name) !== null) {
             return;
         }
 
         $hosts = Arr::wrap($config['host'] ?? null);
-        if ($hosts !== [] && ($socket || array_all($hosts, static fn ($host) => is_string($host) && trim($host) !== ''))) {
+        if ($hosts !== [] && array_all($hosts, static fn ($host) => is_string($host) && trim($host) !== '')) {
             return;
         }
 
@@ -296,7 +295,7 @@ class ConnectionFactory
     protected function createSingleConnection(#[SensitiveParameter] array $config): PdoConnection
     {
         return $this->createConnection(
-            $this->requiredDriver($config),
+            self::requiredDriver($config),
             $this->createPdoResolver($config),
             $config['database'],
             $config['prefix'],
@@ -332,13 +331,13 @@ class ConnectionFactory
     }
 
     /**
-     * Schema analysis needs the same role and URL overrides even without deployment credentials.
+     * Resolve roles for offline analysis and custom clients that own their transport.
      *
      * @internal
      * @param array<string, mixed> $config parsed connection configuration
      * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
      */
-    public function schemaEndpoints(#[SensitiveParameter] array $config): array
+    public function configuredEndpoints(#[SensitiveParameter] array $config): array
     {
         return $this->resolveEndpoints($config, validateHosts: false);
     }
@@ -360,7 +359,7 @@ class ConnectionFactory
             return ['read' => [$config], 'write' => [$config]];
         }
 
-        $driver = $extension ? ($config['driver'] ?? null) : $this->requiredDriver($config);
+        $driver = $extension ? ($config['driver'] ?? null) : self::requiredDriver($config);
 
         if (! $extension && ! isset($config['read'], $config['write'])) {
             $target = $name === null ? '' : " on database connection [{$name}]";
@@ -425,6 +424,10 @@ class ConnectionFactory
      */
     protected function createPdoResolver(#[SensitiveParameter] array $config): Closure
     {
+        if (in_array($config['driver'], ['mysql', 'mariadb'], true) && MySqlConnector::socketPath($config) !== null) {
+            return $this->createPdoResolverWithoutHosts($config);
+        }
+
         return array_key_exists('host', $config)
             ? $this->createPdoResolverWithHosts($config)
             : $this->createPdoResolverWithoutHosts($config);
@@ -489,14 +492,14 @@ class ConnectionFactory
     }
 
     /**
-     * Get the driver declared on a PDO connection.
-     *
+     * @internal
      * @param array<string, mixed> $config
      */
-    private function requiredDriver(#[SensitiveParameter] array $config): string
+    public static function requiredDriver(#[SensitiveParameter] array $config, ?string $name = null): string
     {
-        if (! isset($config['driver']) || $config['driver'] === '') {
-            $target = isset($config['name']) ? " [{$config['name']}]" : '';
+        if (! is_string($config['driver'] ?? null) || $config['driver'] === '') {
+            $name ??= $config['name'] ?? null;
+            $target = $name === null ? '' : " [{$name}]";
 
             throw new InvalidArgumentException("Specify a driver or URL on the database connection{$target}.");
         }
@@ -513,7 +516,7 @@ class ConnectionFactory
      */
     public function createConnector(#[SensitiveParameter] array $config): ConnectorInterface
     {
-        $driver = $this->requiredDriver($config);
+        $driver = self::requiredDriver($config);
 
         if ($this->container->bound($key = "db.connector.{$driver}")) {
             return $this->container->make($key);

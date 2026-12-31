@@ -16,7 +16,9 @@ use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use Pdo\Mysql;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
@@ -80,17 +82,19 @@ class DatabaseDbCommandLaunchTest extends TestCase
         $this->assertSame('connected', $output->fetch());
     }
 
-    public function testHostlessExtensionResolvesOnceForTheLaunch(): void
+    #[TestWith(['custom'])]
+    #[TestWith(['mysql'])]
+    public function testHostlessExtensionResolvesOnceForTheLaunch(string $driver): void
     {
         $manager = new DatabaseCliManager;
-        $connection = ['driver' => 'custom', 'database' => 'analytics'];
+        $connection = ['driver' => $driver, 'database' => 'analytics'];
         $configuration = new DatabaseCliConfiguration(
             'custom-client',
             ['--database', 'analytics'],
             ['CLIENT_PASSWORD' => 'secret'],
         );
         $calls = 0;
-        $manager->extend('custom', function (array $resolved) use ($connection, $configuration, &$calls): DatabaseCliConfiguration {
+        $manager->extend($driver, function (array $resolved) use ($connection, $configuration, &$calls): DatabaseCliConfiguration {
             ++$calls;
             $this->assertSame($connection, $resolved);
 
@@ -104,6 +108,40 @@ class DatabaseDbCommandLaunchTest extends TestCase
         $this->assertSame(0, $command->handle());
         $this->assertSame(1, $calls);
         $this->assertSame('connected', $output->fetch());
+    }
+
+    public function testMysqlAliasUsesMariaDbTlsFlagsAndLiteralCertificatePaths(): void
+    {
+        $command = new DbCommand;
+        $this->prepareCommand($command, new DatabaseCliManager, [
+            'driver' => 'mysql', 'database' => 'app', 'host' => 'db',
+            'options' => [Mysql::ATTR_SSL_CA => '/app/root ca.pem', Mysql::ATTR_SSL_CAPATH => '/certs'],
+        ]);
+        $version = Double::for(Process::class)->strict();
+        $version->allows('stop')->with(0.0)->returns(0);
+        $version->expects('mustRun')->returns($version);
+        $version->expects('getOutput')->returns('mysql from 11.8.3-MariaDB');
+        $this->application->expects('make')->with(Process::class, ['command' => ['mysql', '--version']])->returns($version);
+        $this->expectProcess([
+            'mysql', '--ssl-ca=/app/root ca.pem', '--ssl-capath=/certs',
+            '--ssl', '--ssl-verify-server-cert', '--host=db', 'app',
+        ], []);
+
+        $this->assertSame(0, $command->handle());
+    }
+
+    public function testMissingClientDuringTlsDetectionReportsTheCommand(): void
+    {
+        $command = new DbCommand;
+        $output = $this->prepareCommand($command, new DatabaseCliManager, [
+            'driver' => 'mysql', 'database' => 'app', 'host' => 'db',
+            'options' => [Mysql::ATTR_SSL_CA => 'ca.pem'],
+        ]);
+        $this->application->expects('make')->with(Process::class, ['command' => ['mysql', '--version']])
+            ->returns(new Process(['hypervel-missing-mysql-client', '--version']));
+
+        $this->assertSame(DbCommand::FAILURE, $command->handle());
+        $this->assertStringContainsString('mysql not found in path.', $output->fetch());
     }
 
     #[DataProvider('localConnections')]
@@ -124,7 +162,7 @@ class DatabaseDbCommandLaunchTest extends TestCase
     {
         return [
             'mysql socket' => [
-                ['driver' => 'mysql', 'unix_socket' => '/tmp/mysql.sock', 'username' => 'root', 'database' => 'app'],
+                ['driver' => 'mysql', 'host' => [], 'unix_socket' => '/tmp/mysql.sock', 'username' => 'root', 'database' => 'app'],
                 ['mysql', '--host=localhost', '--protocol=SOCKET', '--socket=/tmp/mysql.sock', '--user=root', 'app'],
                 [],
             ],
