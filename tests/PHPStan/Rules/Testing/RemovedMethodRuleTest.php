@@ -56,6 +56,8 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['truncateExceptionsAt() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 57],
             ['dontTruncateExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 58],
             ['truncate() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 59],
+            ['assertSessionHasErrorsIn() was removed. Use assertSessionHasErrors($keys, errorBag: $errorBag).', 64],
+            ['assertJsonValidationErrorFor() was removed. Use assertJsonValidationErrors($key).', 65],
         ]);
     }
 

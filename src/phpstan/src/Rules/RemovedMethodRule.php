@@ -145,6 +145,8 @@ class RemovedMethodRule implements Rule
         'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
         'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
         'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
+        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($keys, errorBag: $errorBag).'],
+        'assertjsonvalidationerrorfor' => [[TestResponse::class], 'Use assertJsonValidationErrors($key).'],
         'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
         'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
         'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],

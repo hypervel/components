@@ -1098,22 +1098,12 @@ class TestResponse implements ArrayAccess
     }
 
     /**
-     * Assert the response has any JSON validation errors for the given key.
-     *
-     * @return $this
-     */
-    public function assertJsonValidationErrorFor(string $key, string $responseKey = 'errors'): static
-    {
-        return $this->assertJsonValidationErrors([$key], $responseKey);
-    }
-
-    /**
      * Assert that the response has no JSON validation errors for the given keys.
      *
-     * @param null|array<int, string>|string $keys
+     * @param array<int, string>|string $keys
      * @return $this
      */
-    public function assertJsonMissingValidationErrors(array|string|null $keys = null, string $responseKey = 'errors'): static
+    public function assertJsonMissingValidationErrors(array|string $keys = [], string $responseKey = 'errors'): static
     {
         $errors = $this->getContent() === '' ? [] : $this->jsonErrors($responseKey);
 
@@ -1277,16 +1267,16 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the given keys do not have validation errors.
      *
-     * @param null|array<int, string>|string $keys
+     * @param array<int, string>|string $keys
      * @return $this
      */
-    public function assertValid(array|string|null $keys = null, string $errorBag = 'default', string $responseKey = 'errors'): static
+    public function assertValid(array|string $keys = [], string $errorBag = 'default', string $responseKey = 'errors'): static
     {
         if ($this->hasJsonContentType()) {
             return $this->assertJsonMissingValidationErrors($keys, $responseKey);
         }
 
-        if ($keys === null || $keys === []) {
+        if ($keys === []) {
             return $this->assertSessionDoesntHaveErrors(errorBag: $errorBag);
         }
 
@@ -1296,17 +1286,13 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given validation errors.
      *
-     * @param null|array<array-key, mixed>|string $errors
+     * @param array<array-key, mixed>|string $errors
      * @return $this
      */
-    public function assertInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
+    public function assertInvalid(array|string $errors, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
         if ($this->hasJsonContentType()) {
-            return $this->assertJsonValidationErrors($errors ?? [], $responseKey);
-        }
-
-        if ($errors === null || $errors === []) {
-            return $this->assertSessionHasErrors(errorBag: $errorBag);
+            return $this->assertJsonValidationErrors($errors, $responseKey);
         }
 
         return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session');
@@ -1315,13 +1301,13 @@ class TestResponse implements ArrayAccess
     /**
      * Assert that the response has the given validation errors but does not have any other validation errors.
      *
-     * @param null|array<array-key, mixed>|string $errors
+     * @param array<array-key, mixed>|string $errors
      * @return $this
      */
-    public function assertOnlyInvalid(array|string|null $errors = null, string $errorBag = 'default', string $responseKey = 'errors'): static
+    public function assertOnlyInvalid(array|string $errors, string $errorBag = 'default', string $responseKey = 'errors'): static
     {
         if ($this->hasJsonContentType()) {
-            return $this->assertOnlyJsonValidationErrors($errors ?? [], $responseKey);
+            return $this->assertOnlyJsonValidationErrors($errors, $responseKey);
         }
 
         return $this->assertValidationErrors($this->sessionErrorBag($errorBag)->getMessages(), Arr::wrap($errors), 'in session', only: true);
@@ -1565,17 +1551,6 @@ class TestResponse implements ArrayAccess
         PHPUnit::withResponse($this)->assertSame([], $messages, $messages === [] ? '' : 'Session has unexpected errors: ' . Json::encode($messages, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE));
 
         return $this;
-    }
-
-    /**
-     * Assert that the session has the given errors.
-     *
-     * @param array<array-key, string>|string $keys
-     * @return $this
-     */
-    public function assertSessionHasErrorsIn(string $errorBag, array|string $keys = [], ?string $format = null): static
-    {
-        return $this->assertSessionHasErrors($keys, $format, $errorBag);
     }
 
     /**

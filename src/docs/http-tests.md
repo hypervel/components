@@ -912,7 +912,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertJsonStructure](#assert-json-structure)
 [assertOnlyJsonValidationErrors](#assert-only-json-validation-errors)
 [assertJsonValidationErrors](#assert-json-validation-errors)
-[assertJsonValidationErrorFor](#assert-json-validation-error-for)
 [assertLocation](#assert-location)
 [assertMethodNotAllowed](#assert-method-not-allowed)
 [assertMovedPermanently](#assert-moved-permanently)
@@ -950,7 +949,6 @@ Hypervel's `Hypervel\Testing\TestResponse` class provides a variety of custom as
 [assertSessionHas](#assert-session-has)
 [assertSessionHasInput](#assert-session-has-input)
 [assertSessionHasErrors](#assert-session-has-errors)
-[assertSessionHasErrorsIn](#assert-session-has-errors-in)
 [assertSessionHasNoErrors](#assert-session-has-no-errors)
 [assertSessionDoesntHaveErrors](#assert-session-doesnt-have-errors)
 [assertSessionMissing](#assert-session-missing)
@@ -1443,14 +1441,12 @@ $response->assertJsonStructure([
 <a name="assert-json-validation-errors"></a>
 #### assertJsonValidationErrors
 
-Assert that the response has the given JSON validation errors for the given keys. This method should be used when asserting against responses where the validation errors are returned as a JSON structure instead of being flashed to the session:
+Check one or more fields in a JSON error map. Use [assertInvalid](#assert-invalid) when the response may flash errors to the session.
 
 ```php
-$response->assertJsonValidationErrors($errors, $responseKey = 'errors');
+$response->assertJsonValidationErrors('email');
+$response->assertJsonValidationErrors(['email', 'name'], responseKey: 'data.errors');
 ```
-
-> [!NOTE]
-> The more generic [assertInvalid](#assert-invalid) method may be used to assert that a response has validation errors returned as JSON **or** that errors were flashed to session storage.
 
 <a name="assert-only-json-validation-errors"></a>
 #### assertOnlyJsonValidationErrors
@@ -1459,15 +1455,6 @@ Assert that the response has the given JSON validation errors but does not have 
 
 ```php
 $response->assertOnlyJsonValidationErrors($errors, $responseKey = 'errors');
-```
-
-<a name="assert-json-validation-error-for"></a>
-#### assertJsonValidationErrorFor
-
-Assert the response has any JSON validation errors for the given key:
-
-```php
-$response->assertJsonValidationErrorFor(string $key, $responseKey = 'errors');
 ```
 
 <a name="assert-method-not-allowed"></a>
@@ -1812,38 +1799,12 @@ $response->assertSessionHasInput($key, function (string $value) {
 <a name="assert-session-has-errors"></a>
 #### assertSessionHasErrors
 
-Assert that the session contains an error for the given `$keys`. If `$keys` is an associative array, assert that the session contains a specific error message (value) for each field (key). This method should be used when testing routes that flash validation errors to the session instead of returning them as a JSON structure:
+Omit the fields to require at least one error in the selected [error bag](/docs/{{version}}/validation#named-error-bags). Supply names to check particular fields, or map a field to an exact message. Use [assertInvalid](#assert-invalid) for message fragments.
 
 ```php
-$response->assertSessionHasErrors(
-    array $keys = [], $format = null, $errorBag = 'default'
-);
-```
-
-For example, to assert that the `name` and `email` fields have validation error messages that were flashed to the session, you may invoke the `assertSessionHasErrors` method like so:
-
-```php
+$response->assertSessionHasErrors('email', errorBag: 'profile');
 $response->assertSessionHasErrors(['name', 'email']);
-```
-
-Or, you may assert that a given field has a particular validation error message:
-
-```php
-$response->assertSessionHasErrors([
-    'name' => 'The given name was invalid.'
-]);
-```
-
-> [!NOTE]
-> The more generic [assertInvalid](#assert-invalid) method may be used to assert that a response has validation errors returned as JSON **or** that errors were flashed to session storage.
-
-<a name="assert-session-has-errors-in"></a>
-#### assertSessionHasErrorsIn
-
-Assert that the session contains an error for the given `$keys` within a specific [error bag](/docs/{{version}}/validation#named-error-bags). If `$keys` is an associative array, assert that the session contains a specific error message (value) for each field (key), within the error bag:
-
-```php
-$response->assertSessionHasErrorsIn($errorBag, $keys = [], $format = null);
+$response->assertSessionHasErrors(['name' => 'The given name was invalid.']);
 ```
 
 <a name="assert-session-has-no-errors"></a>
@@ -2050,7 +2011,7 @@ $response->assertValid(['email']);
 <a name="validation-assert-invalid"></a>
 #### assertInvalid
 
-List field names or pair them with message fragments. Each listed field must have a nonempty string or a nonempty set of nonempty string messages. Dots in field names are literal. JSON checks require at least one field. For a session response, `assertInvalid()` alone requires at least one error in the selected bag.
+Supply at least one field for both JSON and session responses. List field names or pair them with message fragments. Each listed field must have a nonempty string or a nonempty set of nonempty string messages. Dots in field names are literal. To check for any error in a session bag, use `assertSessionHasErrors(errorBag: 'profile')`.
 
 ```php
 $response->assertInvalid(['users.0.email' => 'required'], responseKey: 'data.errors');
