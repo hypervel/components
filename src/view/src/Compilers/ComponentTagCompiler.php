@@ -57,6 +57,9 @@ class ComponentTagCompiler
      */
     protected string $namespace;
 
+    /** @var array<string, string> */
+    private array $componentClasses = [];
+
     /**
      * Create a new component tag compiler.
      *
@@ -304,15 +307,19 @@ class ComponentTagCompiler
      */
     public function componentClass(string $component): string
     {
+        if (isset($this->componentClasses[$component])) {
+            return $this->componentClasses[$component];
+        }
+
         $viewFactory = Container::getInstance()->make(Factory::class);
 
         if (isset($this->aliases[$component])) {
             if (class_exists($alias = $this->aliases[$component])) {
-                return $alias;
+                return $this->componentClasses[$component] = $alias;
             }
 
             if ($viewFactory->exists($alias)) {
-                return $alias;
+                return $this->componentClasses[$component] = $alias;
             }
 
             throw new InvalidArgumentException(
@@ -321,20 +328,20 @@ class ComponentTagCompiler
         }
 
         if ($class = $this->findClassByComponent($component)) {
-            return $class;
+            return $this->componentClasses[$component] = $class;
         }
 
         if (class_exists($class = $this->guessClassName($component))) {
-            return $class;
+            return $this->componentClasses[$component] = $class;
         }
 
         if (class_exists($class = $class . '\\' . Str::afterLast($class, '\\'))) {
-            return $class;
+            return $this->componentClasses[$component] = $class;
         }
 
         if (! is_null($guess = $this->guessAnonymousComponentUsingNamespaces($viewFactory, $component))
             || ! is_null($guess = $this->guessAnonymousComponentUsingPaths($viewFactory, $component))) {
-            return $guess;
+            return $this->componentClasses[$component] = $guess;
         }
 
         if (Str::startsWith($component, 'mail::')) {

@@ -20,14 +20,19 @@ use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\View\Engines\EngineResolver;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 use function array_keys;
 use function array_merge;
+use function bin2hex;
 use function count;
+use function hash;
 use function is_array;
+use function random_bytes;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function substr;
 
 class Factory implements FactoryContract
@@ -129,23 +134,53 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Create a view for a source file that will be deleted after rendering.
+     * @param array<string, mixed> $data
+     * @internal
+     */
+    public function inlineView(string $template, array $data): ViewContract
+    {
+        [$name, $path] = $this->container->make('blade.compiler')->inlineViewSource($template);
+        $view = $this->viewInstance($name, $path, $data);
+        $this->callCreator($view);
+
+        return $view;
+    }
+
+    /**
+     * Each render owns its files so overlapping renders of the same template cannot delete each other's source.
      *
-     * The view name must already be normalized. The path is unique to one render,
-     * so it is not kept in the engine cache.
+     * @template TResult
      *
      * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
+     * @param Closure(ViewContract): TResult $render
+     * @return TResult
      *
      * @internal
      */
-    public function makeFromTemporaryFile(string $view, string $path, Arrayable|array $data = []): ViewContract
+    public function withTemporaryView(string $template, Arrayable|array $data, Closure $render): mixed
     {
+        $hash = hash('xxh128', $template);
+        $directory = $this->container->make('config')->string('view.compiled');
+        $path = $directory . '/' . $hash . '-' . bin2hex(random_bytes(8)) . '.blade.php';
+        $files = $this->container->make('files');
+        $compiler = $this->container->make('blade.compiler');
+        $files->ensureDirectoryExists($directory);
+
         try {
-            return tap($this->viewInstance($view, $path, $this->parseData($data)), function ($view) {
-                $this->callCreator($view);
-            });
+            if ($files->put($path, $template) !== strlen($template)) {
+                throw new RuntimeException("Unable to write the complete temporary Blade view [{$path}].");
+            }
+
+            $view = $this->viewInstance('__components::' . $hash, $path, $this->parseData($data));
+            $this->callCreator($view);
+
+            return $render($view);
         } finally {
             unset($this->pathEngineCache[$path]);
+            @unlink($path);
+
+            @unlink($compiler->getCompiledPath($path));
+            $compiler->forgetCompiledPath($path);
         }
     }
 
@@ -620,14 +655,6 @@ class Factory implements FactoryContract
     public function setFinder(ViewFinderInterface $finder): void
     {
         $this->finder = $finder;
-    }
-
-    /**
-     * Flush the cache of views located by the finder.
-     */
-    public function flushFinderCache(): void
-    {
-        $this->getFinder()->flush();
     }
 
     /**

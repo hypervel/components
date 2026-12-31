@@ -927,7 +927,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $component = Double::for(TestProfileComponent::class)->strict();
         $component->expects('withName')->with('profile')->returns($component);
         $component->expects('shouldRender')->returns(true);
-        $component->expects('resolveView')->returns('');
+        $component->expects('render')->returns('');
         $component->expects('data')->returns([]);
         $component->expects('withAttributes')->with(['attributes' => new ComponentAttributeBag(['other' => 'ok'])])->returns($component);
 
@@ -967,14 +967,14 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $containerComponent = Double::for(TestContainerComponent::class)->strict();
         $containerComponent->expects('withName')->with('container')->returns($containerComponent);
         $containerComponent->expects('shouldRender')->returns(true);
-        $containerComponent->expects('resolveView')->returns('');
+        $containerComponent->expects('render')->returns('');
         $containerComponent->expects('data')->returns([]);
         $containerComponent->expects('withAttributes')->returns($containerComponent);
 
         $profileComponent = Double::for(TestProfileComponent::class)->strict();
         $profileComponent->expects('withName')->with('profile')->returns($profileComponent);
         $profileComponent->expects('shouldRender')->returns(true);
-        $profileComponent->expects('resolveView')->returns('');
+        $profileComponent->expects('render')->returns('');
         $profileComponent->expects('data')->returns([]);
         $profileComponent->expects('withAttributes')->with(['attributes' => new ComponentAttributeBag(['other' => 'ok'])])->returns($profileComponent);
 

@@ -196,9 +196,7 @@ trait InteractsWithTestCaseLifecycle
             }
         }
 
-        // @phpstan-ignore unset.possiblyHookedProperty (test classes may redeclare the property, and none hooks it)
-        unset($this->app);
-        $this->forgetOriginalBindings();
+        $this->forgetTestApplication();
         $this->originalDeprecationHandler = null;
         $this->serverVariables = [];
         $this->defaultHeaders = [];
@@ -220,6 +218,12 @@ trait InteractsWithTestCaseLifecycle
         if ($exception !== null) {
             throw $exception;
         }
+    }
+
+    final protected function forgetTestApplication(): void
+    {
+        // @phpstan-ignore unset.possiblyHookedProperty (test classes may redeclare the property, and none hooks it)
+        unset($this->app);
     }
 
     /**

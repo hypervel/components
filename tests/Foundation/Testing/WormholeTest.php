@@ -80,6 +80,25 @@ class WormholeTest extends TestCase
         $this->assertFalse(Carbon::hasTestNow());
     }
 
+    public function testNestedTravelRestoresTheOuterTime(): void
+    {
+        Carbon::setTestNow('2024-01-01');
+        $travel = new Wormhole(1);
+        $this->assertSame('2024-01-02', $travel->day(static fn (): string => now()->toDateString()));
+        $this->assertSame('2024-01-01', now()->toDateString());
+
+        $failure = new RuntimeException;
+        try {
+            $travel->day(static fn () => throw $failure);
+        } catch (RuntimeException $caught) {
+            $this->assertSame($failure, $caught);
+            $this->assertSame('2024-01-01', now()->toDateString());
+            return;
+        }
+
+        $this->fail('Expected the callback to throw.');
+    }
+
     public function testRealTimeIsRestoredWhenTheCallbackThrows(): void
     {
         $exception = new RuntimeException('callback failed');

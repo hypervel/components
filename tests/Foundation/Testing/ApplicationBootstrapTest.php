@@ -23,6 +23,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_key_exists;
+use function dirname;
 
 /**
  * Prove base application tests bootstrap the app during setUp().
@@ -190,6 +191,13 @@ PHP);
             $this->assertSame($this->appBasePath, $app->basePath());
             $this->assertSame($app, Facade::getFacadeApplication());
             $this->assertSame('Foundation Bootstrap Test', Config::get('app.name'));
+
+            $directory = $app->storagePath('framework/views');
+            $testing = $app->make(ParallelTesting::class);
+            if ($testing->inParallel()) {
+                $directory .= '/test_' . $testing->token();
+            }
+            $this->assertSame($directory, dirname($app->make('test.boot_compiled_path')));
         } finally {
             if ($testCase->hasApplication()) {
                 $testCase->runTearDown();
@@ -375,6 +383,7 @@ class DatabaseQueryingTestServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        $this->app->instance('test.boot_compiled_path', $this->app->make('blade.compiler')->getCompiledPath('early'));
         $this->app->instance('test.boot_database_resolver', $this->app->make('db.resolver'));
         $this->app->instance(
             'test.boot_model_resolver_matches',

@@ -2,14 +2,22 @@
 
 namespace Hypervel\View;
 
+use Closure;
 use Hypervel\Contracts\Support\Arrayable;
+use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory as FactoryContract;
 use Hypervel\Contracts\View\View as ViewContract;
 
 // View's ArrayAccess generic is declared in its source.
 
+class RawTemplate
+{}
+
 abstract class Component
 {
+    /** @return ViewContract|Htmlable|RawTemplate|view-string|(Closure(array<string, mixed>): (ViewContract|Htmlable|RawTemplate|view-string)) */
+    abstract public function render(): ViewContract|Htmlable|RawTemplate|Closure|string;
+
     /**
      * Get the evaluated view contents for the given view.
      *

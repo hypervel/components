@@ -13,6 +13,7 @@ class AnonymousComponent extends Component
     /**
      * Create a new anonymous component instance.
      *
+     * @param View|view-string $view
      * @param array<string, mixed> $data
      */
     public function __construct(

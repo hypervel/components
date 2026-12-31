@@ -7,12 +7,11 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\View\Component;
-use Hypervel\View\Engines\CompilerEngine;
 use RuntimeException;
 use Throwable;
 
 use function Hypervel\Filesystem\glob_quote;
+use function is_callable;
 
 class ViewClearCommand extends Command
 {
@@ -50,10 +49,6 @@ class ViewClearCommand extends Command
 
         $views = $this->files->glob(glob_quote($path) . '/*');
 
-        if ($views === false) {
-            throw new RuntimeException("Unable to enumerate compiled views in [{$path}].");
-        }
-
         $exception = null;
 
         foreach ($views as $view) {
@@ -70,8 +65,12 @@ class ViewClearCommand extends Command
             }
         }
 
-        Component::flushCache();
-        CompilerEngine::forgetCompiledOrNotExpired();
+        if ($this->hypervel->resolved('view.engine.resolver')) {
+            $engine = $this->hypervel->make('view.engine.resolver')->getResolved('blade');
+            if (is_callable([$engine, 'forgetCompiledOrNotExpired'])) {
+                $engine->forgetCompiledOrNotExpired();
+            }
+        }
 
         if ($exception !== null) {
             throw $exception;

@@ -47,7 +47,7 @@ final class RenderState implements ReplicableContext
     /** @var list<string> */
     public array $fragmentStack = [];
 
-    /** @var list<Closure|Htmlable|string|ViewContract> */
+    /** @var list<Closure|Htmlable|RawTemplate|string|ViewContract> */
     public array $componentStack = [];
 
     /** @var array<int, array<string, mixed>> */

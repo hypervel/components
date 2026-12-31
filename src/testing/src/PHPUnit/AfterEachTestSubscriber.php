@@ -367,8 +367,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Validation\Validator::class);
         $this->callIfLoaded(\Hypervel\View\Component::class);
         $this->callIfLoaded(\Hypervel\View\ComponentAttributeBag::class);
-        $this->callIfLoaded(\Hypervel\View\DynamicComponent::class);
-        $this->callIfLoaded(\Hypervel\View\Engines\CompilerEngine::class);
         $this->callIfLoaded(\Hypervel\View\Factory::class, 'flushMacros');
         $this->callIfLoaded(\Hypervel\View\View::class);
         $this->callIfLoaded(\Hypervel\WebSocketServer\Collector\FdCollector::class);

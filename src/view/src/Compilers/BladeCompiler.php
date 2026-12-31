@@ -7,10 +7,8 @@ namespace Hypervel\View\Compilers;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
-use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory as ViewFactory;
 use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
@@ -18,16 +16,12 @@ use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\View\Component;
-use Hypervel\View\Engines\CompilerEngine;
-use Hypervel\View\Factory;
-use Hypervel\View\View;
 use InvalidArgumentException;
 use ParseError;
 use RuntimeException;
 
 use function array_last;
 use function array_reverse;
-use function bin2hex;
 use function call_user_func;
 use function count;
 use function explode;
@@ -43,7 +37,6 @@ use function preg_last_error_msg;
 use function preg_match;
 use function preg_match_all;
 use function preg_replace_callback;
-use function random_bytes;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
@@ -220,6 +213,30 @@ class BladeCompiler extends Compiler
      */
     protected ?ComponentTagCompiler $componentTagCompiler = null;
 
+    /** @var array<string, string> */
+    private array $inlineViewSources = [];
+
+    /**
+     * @return array{string, string} view name and source path
+     * @internal
+     */
+    public function inlineViewSource(string $template): array
+    {
+        $hash = hash('xxh128', $template);
+        $path = $this->cachePath . '/' . $hash . '.blade.php';
+
+        if (! isset($this->inlineViewSources[$path])) {
+            if (! $this->files->exists($path) || $this->files->size($path) !== strlen($template)) {
+                $this->files->ensureDirectoryExists($this->cachePath);
+                $this->files->replace($path, $template);
+            }
+
+            $this->inlineViewSources[$path] = $template;
+        }
+
+        return ['__components::' . $hash, $path];
+    }
+
     /**
      * Compile the view at the given path.
      */
@@ -233,7 +250,10 @@ class BladeCompiler extends Compiler
             $source = $this->files->get($this->getPath());
         } catch (FileNotFoundException $exception) {
             // A worker can retain inline view names after view:clear deletes their generated sources.
-            $source = Component::restoreInlineViewSource($this->getPath()) ?? throw $exception;
+            $path = $this->getPath();
+            $source = $this->inlineViewSources[$path] ?? throw $exception;
+            $this->files->ensureDirectoryExists($this->cachePath);
+            $this->files->replace($path, $source);
         }
 
         $contents = $this->compileString($source);
@@ -397,81 +417,16 @@ class BladeCompiler extends Compiler
      */
     public static function render(string $string, array $data = [], bool $deleteCachedView = false): string
     {
-        $container = Container::getInstance();
-        $factory = $container->make(ViewFactory::class);
-
-        // Each deletable render owns its source file, so deleting it cannot break another render of the same
-        // template. Factory implementations without temporary views keep the named render below.
-        if ($deleteCachedView && $factory instanceof Factory) {
-            $hash = hash('xxh128', $string);
-            $directory = $container->make('config')->string('view.compiled');
-            $path = $directory . '/' . $hash . '-' . bin2hex(random_bytes(8)) . '.blade.php';
-            $files = $container->make(Filesystem::class);
-            $view = null;
-
-            $files->ensureDirectoryExists($directory);
-
-            try {
-                $files->put($path, $string);
-                $view = $factory->makeFromTemporaryFile('__components::' . $hash, $path, $data);
-
-                return $view->render();
-            } finally {
-                @unlink($path);
-
-                if ($view instanceof View && ($engine = $view->getEngine()) instanceof CompilerEngine) {
-                    $compiler = $engine->getCompiler();
-
-                    @unlink($compiler->getCompiledPath($path));
-
-                    // Each temporary path is used once, so a remembered one would never be read again.
-                    if ($compiler instanceof Compiler) {
-                        $compiler->forgetCompiledPath($path);
-                    }
-                }
-            }
+        $factory = Container::getInstance()->make('view');
+        if ($deleteCachedView) {
+            return $factory->withTemporaryView(
+                $string,
+                $data,
+                static fn (ViewContract $view): string => $view->render(),
+            );
         }
 
-        $component = new class($string) extends Component {
-            /**
-             * Create a new inline Blade component instance.
-             */
-            public function __construct(protected string $template)
-            {
-            }
-
-            /**
-             * Get the inline Blade source.
-             */
-            public function render(): string
-            {
-                return $this->template;
-            }
-
-            /**
-             * Resolve the inline Blade source to its temporary view.
-             *
-             * Blade::render() receives raw source, so a literal template that
-             * matches a view name must not resolve to that application view.
-             */
-            public function resolveView(): string
-            {
-                return self::$bladeViewCache[self::bladeViewCacheKey($this->template)]
-                    ??= $this->createBladeViewFromString($this->factory(), $this->template);
-            }
-        };
-
-        // @phpstan-ignore argument.type (the component's view was just created from its string)
-        $view = $factory->make($component->resolveView(), $data);
-
-        return tap($view->render(), function () use ($component, $string, $view, $deleteCachedView) {
-            if ($deleteCachedView) {
-                @unlink($view->getPath());
-
-                // Other view caches remain valid because this source is republished at the same content-addressed path.
-                $component::forgetBladeView($string);
-            }
-        });
+        return $factory->inlineView($string, $data)->render();
     }
 
     /**
@@ -479,20 +434,7 @@ class BladeCompiler extends Compiler
      */
     public static function renderComponent(Component $component): string
     {
-        $data = $component->data();
-
-        $view = value($component->resolveView(), $data);
-
-        if ($view instanceof ViewContract) {
-            return $view->with($data)->render();
-        }
-        if ($view instanceof Htmlable) {
-            return $view->toHtml();
-        }
-        return Container::getInstance()
-            ->make(ViewFactory::class)
-            ->make($view, $data)
-            ->render();
+        return Container::getInstance()->make('view')->renderComponentInstance($component);
     }
 
     /**
@@ -568,9 +510,9 @@ class BladeCompiler extends Compiler
     }
 
     /**
-     * Get the component tag compiler.
+     * @internal
      */
-    protected function getComponentTagCompiler(): ComponentTagCompiler
+    public function getComponentTagCompiler(): ComponentTagCompiler
     {
         if ($this->componentTagCompiler !== null) {
             return $this->componentTagCompiler;
@@ -1001,6 +943,7 @@ class BladeCompiler extends Compiler
     {
         $prefixHash = hash('xxh128', $prefix ?: $path);
 
+        $this->componentTagCompiler = null;
         $this->anonymousComponentPaths[] = [
             'path' => $path,
             'prefix' => $prefix,
@@ -1023,6 +966,7 @@ class BladeCompiler extends Compiler
     {
         $prefix ??= $directory;
 
+        $this->componentTagCompiler = null;
         $this->anonymousComponentNamespaces[$prefix] = (new Stringable($directory))
             ->replace('/', '.')
             ->trim('. ')

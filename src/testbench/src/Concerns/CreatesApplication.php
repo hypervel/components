@@ -234,12 +234,19 @@ trait CreatesApplication
             $this->beforeApplicationDestroyed($restoreTimezone);
         }
 
+        $previousApplication = $this->app ?? null;
+
+        // Environment hooks use test helpers before refreshApplication() receives the new app.
+        if ($this instanceof FoundationTestCase) {
+            $this->app = $app;
+        }
+
         try {
             $this->resolveApplicationFacades($app);
             $this->resolveApplicationResolvingCallback($app);
 
             if ($this instanceof FoundationTestCase) {
-                $this->prepareApplicationForCachedState($app);
+                $this->prepareTestApplication($app);
             }
 
             $this->resolveApplicationBindings($app);
@@ -265,6 +272,14 @@ trait CreatesApplication
             $restoreTimezone();
 
             throw $exception;
+        } finally {
+            if ($this instanceof FoundationTestCase) {
+                if ($previousApplication === null) {
+                    $this->forgetTestApplication();
+                } else {
+                    $this->app = $previousApplication;
+                }
+            }
         }
 
         return $app;
@@ -603,6 +618,10 @@ trait CreatesApplication
             testCase: $this,
             attribute: fn () => $this->parseTestMethodAttributes($app, WithConfig::class), /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
         );
+
+        if ($this instanceof FoundationTestCase) {
+            $app->make(ParallelTesting::class)->configureCompiledViews();
+        }
     }
 
     /**

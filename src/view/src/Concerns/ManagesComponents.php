@@ -8,9 +8,12 @@ use Closure;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\View;
 use Hypervel\Support\Arr;
+use Hypervel\View\Component;
 use Hypervel\View\ComponentSlot;
+use Hypervel\View\RawTemplate;
 use Hypervel\View\RenderState;
 use InvalidArgumentException;
+use LogicException;
 
 use function array_key_exists;
 use function array_merge;
@@ -28,7 +31,7 @@ trait ManagesComponents
      *
      * @param array<string, mixed> $data
      */
-    public function startComponent(View|Htmlable|Closure|string $view, array $data = []): void
+    public function startComponent(View|Htmlable|RawTemplate|Closure|string $view, array $data = []): void
     {
         if (ob_start()) {
             $state = RenderState::current();
@@ -60,21 +63,13 @@ trait ManagesComponents
     public function renderComponent(): string
     {
         $state = RenderState::current();
-        $view = array_pop($state->componentStack);
+        $view = array_pop($state->componentStack) ?? throw new LogicException('Cannot end a component that was not started.');
         $previousComponentData = $state->currentComponentData;
         $data = $this->componentData();
         $state->currentComponentData = $previousComponentData === [] ? $data : array_merge($previousComponentData, $data);
 
         try {
-            $view = value($view, $data);
-
-            if ($view instanceof View) {
-                return $view->with($data)->render();
-            }
-            if ($view instanceof Htmlable) {
-                return $view->toHtml();
-            }
-            return $this->make($view, $data)->render();
+            return $this->renderComponentView($view, $data);
         } finally {
             // A nested render can restore its parent or finish the outermost render.
             $state = RenderState::existing();
@@ -83,6 +78,34 @@ trait ManagesComponents
                 $state->currentComponentData = $previousComponentData;
             }
         }
+    }
+
+    /** @internal */
+    public function renderComponentInstance(Component $component): string
+    {
+        if (! $component->shouldRender()) {
+            return '';
+        }
+
+        $view = $component->render();
+
+        return $this->renderComponentView($view, $component->data());
+    }
+
+    /** @param array<string, mixed> $data */
+    private function renderComponentView(View|Htmlable|RawTemplate|Closure|string $view, array $data): string
+    {
+        $view = value($view, $data);
+
+        if ($view instanceof View) {
+            return $view->with($data)->render();
+        }
+        if ($view instanceof Htmlable) {
+            return $view->toHtml();
+        }
+        return $view instanceof RawTemplate
+            ? $this->inlineView($view->template, $data)->render()
+            : $this->make($view, $data)->render();
     }
 
     /**

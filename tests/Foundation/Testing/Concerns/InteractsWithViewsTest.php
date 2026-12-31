@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Foundation\Testing\Concerns;
 
 use Closure;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithViews;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\View;
-use Hypervel\Support\Str;
+use Hypervel\Support\HtmlString;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
-
-use function sys_get_temp_dir;
+use Hypervel\View\RawTemplate;
 
 class InteractsWithViewsTest extends TestCase
 {
@@ -29,18 +29,21 @@ class InteractsWithViewsTest extends TestCase
 
     public function testBladeRemovesItsTemporaryFiles(): void
     {
-        // Other parallel workers share the temporary directory, so follow this view's own file.
-        $path = null;
-        View::composer('*', function (ViewContract $view) use (&$path): void {
+        $finder = View::getFinder();
+        $paths = $finder->getPaths();
+        $compiler = $this->app->make('blade.compiler');
+        $path = $compiled = null;
+        View::composer('*', function (ViewContract $view) use ($compiler, &$path, &$compiled): void {
             $path = $view->getPath();
+            $compiled = $compiler->getCompiledPath($path);
             $this->assertFileExists($path);
         });
 
         $this->blade('test');
 
-        $this->assertStringStartsWith(sys_get_temp_dir() . '/hypervel-blade', $path);
         $this->assertFileDoesNotExist($path);
-        $this->assertFileDoesNotExist(Str::beforeLast($path, '.blade.php'));
+        $this->assertFileDoesNotExist($compiled);
+        $this->assertSame($paths, $finder->getPaths());
     }
 
     public function testComponentCanAccessPublicProperties(): void
@@ -53,17 +56,42 @@ class InteractsWithViewsTest extends TestCase
                 return 'hello';
             }
 
-            public function render(): string
+            public function render(): RawTemplate
             {
-                return 'rendered content';
+                return new RawTemplate('rendered content');
             }
         };
 
-        $component = $this->component($exampleComponent::class);
+        $previous = Container::getInstance();
+        Container::setInstance(new Container);
+        try {
+            $component = $this->component($exampleComponent::class);
+        } finally {
+            Container::setInstance($previous);
+        }
 
         $this->assertSame('bar', $component->foo);
         $this->assertSame('hello', $component->speak());
-        $component->assertSee('content');
+        $component->assertSee('rendered content');
+    }
+
+    public function testHiddenComponentIsNotRenderedOrReused(): void
+    {
+        $example = new class extends Component {
+            public function shouldRender(): bool
+            {
+                return false;
+            }
+
+            public function render(): string
+            {
+                return 'missing';
+            }
+        };
+
+        $first = $this->component($example::class);
+        $this->assertSame('', (string) $first);
+        $this->assertNotSame($first->component, $this->component($example::class)->component);
     }
 
     public function testComponentMacroable(): void
@@ -71,9 +99,9 @@ class InteractsWithViewsTest extends TestCase
         TestComponent::macro('foo', fn (): string => 'bar');
 
         $exampleComponent = new class extends Component {
-            public function render(): string
+            public function render(): RawTemplate
             {
-                return 'rendered content';
+                return new RawTemplate('rendered content');
             }
         };
 
@@ -82,22 +110,38 @@ class InteractsWithViewsTest extends TestCase
         $this->assertSame('bar', $component->foo());
     }
 
+    public function testComponentRendersHtmlWithoutTreatingItAsAViewName(): void
+    {
+        $exampleComponent = new class extends Component {
+            public function render(): HtmlString
+            {
+                return new HtmlString('<b>Ready</b>');
+            }
+        };
+
+        $this->component($exampleComponent::class)->assertSeeHtml('<b>Ready</b>');
+    }
+
     public function testComponentAcceptsArrayableData(): void
     {
         $exampleComponent = new class extends Component {
-            public function __construct(public string $name = '')
+            public string $name;
+
+            public function __construct(string $name = '')
             {
+                $this->name = "Team {$name}";
             }
 
             public function render(): Closure
             {
-                return static fn (array $data): string => "hello {$data['name']}";
+                $this->name .= '!';
+                return static fn (array $data): HtmlString => new HtmlString("hello {$data['name']}");
             }
         };
 
         $component = $this->component($exampleComponent::class, new Collection(['name' => 'Hypervel']));
 
-        $this->assertSame('Hypervel', $component->name);
-        $component->assertSee('hello Hypervel');
+        $this->assertSame('Team Hypervel!', $component->name);
+        $component->assertSee('hello Team Hypervel!');
     }
 }

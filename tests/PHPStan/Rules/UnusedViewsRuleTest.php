@@ -6,6 +6,7 @@ namespace Hypervel\Tests\PHPStan\Rules;
 
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\PHPStan\Collectors\UsedComponentViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailAlternativeSyntaxViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailSendViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailViewCollector;
@@ -82,6 +83,7 @@ class UnusedViewsRuleTest extends RuleTestCase
             new UsedEmailAlternativeSyntaxViewCollector,
             new UsedEmailSendViewCollector,
             new UsedViewMakeCollector,
+            new UsedComponentViewCollector,
             new UsedViewFacadeMakeCollector,
             new UsedRouteFacadeViewCollector,
         ];
@@ -358,6 +360,8 @@ class UnusedViewsRuleTest extends RuleTestCase
             'response-single',
             'router',
             'component',
+            'named-component',
+            'component-closure',
             'mail-view',
             'mail-html',
             'mail-text',
@@ -382,6 +386,22 @@ class UnusedViewsRuleTest extends RuleTestCase
             use Hypervel\Support\Facades\Response;
             use Hypervel\Support\Facades\View;
             use Hypervel\View\Component;
+
+            class NamedComponent extends Component
+            {
+                public function render(): string
+                {
+                    return 'named-component';
+                }
+            }
+
+            class ComponentWithClosure extends Component
+            {
+                public function render(): Closure
+                {
+                    return static fn (): string => 'component-closure';
+                }
+            }
 
             function renderViews(Factory $factory, bool $flag, array $items, string $dynamic): void
             {

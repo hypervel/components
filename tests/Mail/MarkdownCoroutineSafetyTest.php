@@ -413,11 +413,6 @@ class MarkdownTestViewFactory implements ViewFactoryContract
     {
     }
 
-    public function flushFinderCache(): void
-    {
-        $this->cachedViews = [];
-    }
-
     public function getEngineResolver(): MarkdownTestEngineResolver
     {
         return new MarkdownTestEngineResolver($this->bladeCompiler);

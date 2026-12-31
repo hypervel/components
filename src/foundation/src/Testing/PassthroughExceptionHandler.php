@@ -16,7 +16,7 @@ use Throwable;
 /**
  * @internal
  */
-class PassthroughExceptionHandler implements ExceptionHandler, WithoutExceptionHandlingHandler
+final readonly class PassthroughExceptionHandler implements ExceptionHandler, WithoutExceptionHandlingHandler
 {
     /**
      * Create a new exception handler instance.
@@ -24,8 +24,8 @@ class PassthroughExceptionHandler implements ExceptionHandler, WithoutExceptionH
      * @param list<class-string<Throwable>> $except
      */
     public function __construct(
-        protected ExceptionHandler $originalHandler,
-        protected array $except = [],
+        public ExceptionHandler $originalHandler,
+        private array $except = [],
     ) {
     }
 

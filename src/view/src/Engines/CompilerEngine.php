@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Engines;
 
+use Error;
+use ErrorException;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\RecordNotFoundException;
 use Hypervel\Database\RecordsNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Http\Exceptions\HttpResponseException;
-use Hypervel\Support\Stringable;
 use Hypervel\View\Compilers\CompilerInterface;
 use Hypervel\View\ViewException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -18,6 +20,7 @@ use Throwable;
 
 use function array_pop;
 use function realpath;
+use function str_starts_with;
 
 class CompilerEngine extends PhpEngine
 {
@@ -31,7 +34,7 @@ class CompilerEngine extends PhpEngine
      *
      * @var array<string, true>
      */
-    protected static array $compiledOrNotExpired = [];
+    private array $compiledOrNotExpired = [];
 
     /**
      * Create a new compiler engine instance.
@@ -55,32 +58,24 @@ class CompilerEngine extends PhpEngine
         try {
             $compiled = $this->compiler->getCompiledPath($path);
 
-            // If this given view has expired, which means it has simply been edited since
-            // it was last compiled, we will re-compile the views so we can evaluate a
-            // fresh copy of the view. We'll pass the compiler the path of the view.
             // One source can have separate compiled files for different echo formats.
-            if (! isset(static::$compiledOrNotExpired[$compiled])) {
+            if (! isset($this->compiledOrNotExpired[$compiled])) {
                 if ($this->compiler->isExpired($path)) {
                     $this->compiler->compile($path);
                 } else {
-                    static::$compiledOrNotExpired[$compiled] = true;
+                    $this->compiledOrNotExpired[$compiled] = true;
                 }
             }
 
-            // Once we have the path to the compiled file, we will evaluate the paths with
-            // typical PHP just like any other templates. We also keep a stack of views
-            // which have been rendered for right exception messages to be generated.
             try {
                 return $this->evaluatePath($compiled, $data);
-            } catch (ViewException $e) {
-                if ((new Stringable($e->getMessage()))->doesntContain(['No such file or directory', 'File does not exist at path'])) {
-                    throw $e;
+            } catch (ViewException $exception) {
+                // Replaying a template that started running would repeat its side effects.
+                if (! isset($this->compiledOrNotExpired[$compiled]) || ! $this->failedToLoadCompiledView($exception->getPrevious(), $compiled)) {
+                    throw $exception;
                 }
 
-                if (! isset(static::$compiledOrNotExpired[$compiled])) {
-                    throw $e;
-                }
-
+                unset($this->compiledOrNotExpired[$compiled]);
                 $this->compiler->compile($path);
 
                 return $this->evaluatePath($compiled, $data);
@@ -88,6 +83,16 @@ class CompilerEngine extends PhpEngine
         } finally {
             $this->popCompiledPath();
         }
+    }
+
+    private function failedToLoadCompiledView(?Throwable $cause, string $compiled): bool
+    {
+        return match (true) {
+            $cause instanceof FileNotFoundException => $cause->getMessage() === "File does not exist at path {$compiled}.",
+            $cause instanceof ErrorException => $cause->getMessage() === "require({$compiled}): Failed to open stream: No such file or directory",
+            $cause instanceof Error => str_starts_with($cause->getMessage(), "Failed opening required '{$compiled}'"),
+            default => false,
+        };
     }
 
     /**
@@ -150,23 +155,8 @@ class CompilerEngine extends PhpEngine
         return $this->compiler;
     }
 
-    /**
-     * Clear the cache of compiled view paths verified as not expired.
-     *
-     * Clears the worker-wide compile-check cache shared by every coroutine;
-     * concurrent compilations may re-check disk redundantly. The view:clear
-     * command owns runtime invalidation.
-     */
-    public static function forgetCompiledOrNotExpired(): void
+    public function forgetCompiledOrNotExpired(): void
     {
-        static::$compiledOrNotExpired = [];
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::forgetCompiledOrNotExpired();
+        $this->compiledOrNotExpired = [];
     }
 }

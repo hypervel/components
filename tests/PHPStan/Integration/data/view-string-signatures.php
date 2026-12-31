@@ -109,3 +109,27 @@ function mailParts(MailMessage $message): void
     $message->view([null, 'home']);
     $message->view([null, 'home-does-not-exist']);
 }
+
+class MissingView extends Component
+{
+    public function render(): string
+    {
+        return 'home-does-not-exist';
+    }
+}
+
+class DeferredView extends Component
+{
+    public function render(): \Closure
+    {
+        return static fn () => 'home';
+    }
+}
+
+class InlineView extends Component
+{
+    public function render(): \Closure
+    {
+        return static fn () => '<b>Inline</b>';
+    }
+}

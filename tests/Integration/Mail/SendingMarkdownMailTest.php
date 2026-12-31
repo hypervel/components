@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Mail;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Mail\Mailable;
 use Hypervel\Mail\Mailables\Content;
 use Hypervel\Mail\Mailables\Envelope;
 use Hypervel\Mail\Markdown;
 use Hypervel\Support\Facades\Mail;
 use Hypervel\Testbench\TestCase;
+use Hypervel\View\Component;
+use Hypervel\View\RawTemplate;
 use Symfony\Component\Mime\Email;
 
 use function html_entity_decode;
 use function pathinfo;
 use function preg_match;
 use function quoted_printable_decode;
+use function trim;
 
 class SendingMarkdownMailTest extends TestCase
 {
@@ -32,6 +36,16 @@ class SendingMarkdownMailTest extends TestCase
 
         $app->make('view')->addNamespace('mail', __DIR__ . '/Fixtures')
             ->addLocation(__DIR__ . '/Fixtures');
+    }
+
+    public function testInlineComponentsRenderInFreshMailFactoriesAfterAnExternalClear(): void
+    {
+        $this->app->make('blade.compiler')->component('mail-greeting', MailGreeting::class);
+        $markdown = $this->app->make(Markdown::class);
+
+        $this->assertSame('Hi Jo', trim((string) $markdown->renderText('inline-component', ['name' => 'Jo'])));
+        (new Filesystem)->cleanDirectory(config('view.compiled'));
+        $this->assertSame('Hi Sam', trim((string) $markdown->renderText('inline-component', ['name' => 'Sam'])));
     }
 
     public function testMailIsSent(): void
@@ -237,6 +251,18 @@ class SendingMarkdownMailTest extends TestCase
         $attachmentContentId = $headerMatches[1] ?? null;
 
         return [$htmlImageCid, $attachmentContentId];
+    }
+}
+
+class MailGreeting extends Component
+{
+    public function __construct(public readonly string $name)
+    {
+    }
+
+    public function render(): RawTemplate
+    {
+        return new RawTemplate('Hi {{ $name }}');
     }
 }
 

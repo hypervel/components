@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\PHPStan\Collectors\UsedComponentViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailAlternativeSyntaxViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailSendViewCollector;
 use Hypervel\PHPStan\Collectors\UsedEmailViewCollector;
@@ -73,6 +74,7 @@ class UnusedViewsRule implements Rule
             $node->get(UsedEmailAlternativeSyntaxViewCollector::class),
             $node->get(UsedEmailSendViewCollector::class),
             $node->get(UsedViewMakeCollector::class),
+            $node->get(UsedComponentViewCollector::class),
             $node->get(UsedViewFacadeMakeCollector::class),
             $node->get(UsedRouteFacadeViewCollector::class),
             $this->viewsUsedInOtherViews,

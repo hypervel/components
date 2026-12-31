@@ -1215,16 +1215,12 @@ By default, some keywords are reserved for Blade's internal use in order to rend
 <div class="content-list" markdown="1">
 
 - `data`
-- `flushCache`
 - `flushState`
-- `forgetBladeView`
 - `forgetComponentsResolver`
-- `forgetFactory`
 - `ignoredParameterNames`
 - `render`
 - `resolve`
 - `resolveComponentsUsing`
-- `resolveView`
 - `shouldRender`
 - `view`
 - `withAttributes`
@@ -1357,14 +1353,11 @@ To interact with slot attributes, you may access the `attributes` property of th
 <a name="inline-component-views"></a>
 ### Inline Component Views
 
-For very small components, it may feel cumbersome to manage both the component class and the component's view template. For this reason, you may return the component's markup directly from the `render` method by wrapping it in a `Hypervel\View\RawTemplate` instance:
+A string returned by `render()` or its closure always names a view. A missing view raises an error. Return a `Hypervel\View\RawTemplate` to compile inline Blade, even for plain text.
 
 ```php
 use Hypervel\View\RawTemplate;
 
-/**
- * Get the view / contents that represent the component.
- */
 public function render(): RawTemplate
 {
     return new RawTemplate(<<<'blade'
@@ -1396,16 +1389,9 @@ If you need the component name, attributes, or slot inside the class's `render` 
 use Closure;
 use Hypervel\View\RawTemplate;
 
-/**
- * Get the view / contents that represent the component.
- */
 public function render(): Closure
 {
-    return function (array $data) {
-        // $data['componentName'];
-        // $data['attributes'];
-        // $data['slot'];
-
+    return static function (array $data): RawTemplate {
         if ($data['slot']->isEmpty()) {
             return new RawTemplate('<div {{ $attributes }}>No content provided.</div>');
         }
@@ -1417,7 +1403,7 @@ public function render(): Closure
 
 The `componentName` is equal to the name used in the HTML tag after the `x-` prefix. So `<x-alert />`'s `componentName` will be `alert`. The `attributes` element will contain all of the attributes that were present on the HTML tag. The `slot` element is a `Hypervel\View\ComponentSlot` instance with the contents of the component's slot.
 
-The closure should return either the name of a view or a `RawTemplate` instance.
+The closure can return a view name, a `RawTemplate`, a view instance or an `Htmlable` object. Blade renders a view with the component data and uses other `Htmlable` output directly.
 
 > [!WARNING]
 > The elements in the `$data` array should be treated as untrusted, since they contain the attributes and slot content passed to the component. Never embed them into the template returned by your closure, as doing so could allow remote code execution.

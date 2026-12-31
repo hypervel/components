@@ -77,6 +77,19 @@ class ViewEngineDecoratorTest extends TestCase
         }
     }
 
+    public function testTracedTemporaryViewLeavesNoCompiledFile(): void
+    {
+        $factory = $this->app->make(Factory::class);
+        $compiler = $this->app->make('blade.compiler');
+        $factory->creator('__components::*', static function ($view) use (&$path, $compiler): void {
+            $path = $compiler->getCompiledPath($view->getPath());
+        });
+
+        $this->blade('Hello')->assertSee('Hello');
+
+        $this->assertFileDoesNotExist($path);
+    }
+
     public function testViewEngineIsNotDoubleDecorated(): void
     {
         // Boot the service provider again to simulate the wrapping running a second time

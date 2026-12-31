@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\View;
 
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\View;
@@ -16,7 +17,6 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\View\Compilers\Compiler;
 use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
-use Hypervel\View\DynamicComponent;
 use Hypervel\View\RawTemplate;
 use Hypervel\View\ViewException;
 use InvalidArgumentException;
@@ -268,11 +268,71 @@ BLADE);
         $this->assertSame('Hello Taylor', Blade::renderComponent($component));
     }
 
-    public function testRenderingRawTemplateComponentInstance(): void
+    public function testComponentDataReachesViewsReturnedDirectlyOrByClosure(): void
     {
-        $component = new RawTemplateHelloComponent('Taylor');
+        $component = new class extends Component {
+            public string $name = 'Taylor';
 
-        $this->assertSame('Hello Taylor', Blade::renderComponent($component));
+            public bool $deferred = false;
+
+            public function render(): ViewContract|Closure
+            {
+                return $this->deferred ? static fn (): ViewContract => view('hello') : view('hello');
+            }
+        };
+
+        $this->assertSame('Hello Taylor', trim(Blade::renderComponent($component)));
+        $component->deferred = true;
+        $component->name = 'Ashley';
+        $this->assertSame('Hello Ashley', trim(Blade::renderComponent($component)));
+    }
+
+    public function testMissingComponentViewFailsUntilTheViewExists(): void
+    {
+        $component = new class extends Component {
+            public function render(): string
+            {
+                return 'greeting';
+            }
+        };
+
+        try {
+            Blade::renderComponent($component);
+            $this->fail('A missing component view must not render its name as text.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('View [greeting] not found', $exception->getMessage());
+        }
+
+        $directory = ParallelTesting::tempDir('ComponentGreeting');
+        $files = new Filesystem;
+        $files->ensureDirectoryExists($directory);
+        try {
+            $files->put($directory . '/greeting.blade.php', 'Hello');
+            View::addLocation($directory);
+            $this->assertSame('Hello', Blade::renderComponent($component));
+        } finally {
+            $files->deleteDirectory($directory);
+        }
+    }
+
+    public function testComponentClosureCanChooseNamedAndInlineViewsWithTheSameText(): void
+    {
+        $component = new class extends Component {
+            public string $name = 'World';
+
+            public bool $inline = false;
+
+            public function render(): Closure
+            {
+                return static fn (array $data): RawTemplate|string => $data['inline'] ? new RawTemplate('hello') : 'hello';
+            }
+        };
+
+        $this->assertSame('Hello World', trim(Blade::renderComponent($component)));
+        $component->inline = true;
+        $this->assertSame('hello', Blade::renderComponent($component));
+        $component->inline = false;
+        $this->assertSame('Hello World', trim(Blade::renderComponent($component)));
     }
 
     public function testRenderingRawTemplateClosureComponentInstance(): void
@@ -444,10 +504,20 @@ BLADE);
         $this->assertSame(trim($static), trim($dynamic));
     }
 
+    #[DefineEnvironment('withViewCacheDisabled')]
+    public function testDynamicComponentUsesUpdatedRegistration(): void
+    {
+        Blade::component('greeting', HelloComponent::class);
+        $template = '<x-dynamic-component component="greeting" name="Sam" />';
+        $this->assertSame('Hello Sam', trim(Blade::render($template)));
+
+        Blade::component('greeting', AttributesHelloComponent::class);
+        $this->assertSame('<div >Hello Sam</div>', trim(Blade::render($template)));
+    }
+
     public function testDynamicComponentRendersBoundAttributesLikeClassComponentTag(): void
     {
         Blade::component('attributes-hello', AttributesHelloComponent::class);
-        DynamicComponent::flushState();
 
         $data = [
             'name' => 'Taylor & Co',
@@ -594,9 +664,9 @@ class HelloComponent extends Component
     /**
      * Get the greeting template.
      */
-    public function render(): string
+    public function render(): RawTemplate
     {
-        return 'Hello {{ $name }}';
+        return new RawTemplate('Hello {{ $name }}');
     }
 }
 
@@ -612,27 +682,9 @@ class AttributesHelloComponent extends Component
     /**
      * Get the greeting template with the component attributes.
      */
-    public function render(): string
-    {
-        return '<div {{ $attributes }}>Hello {{ $name }}</div>';
-    }
-}
-
-class RawTemplateHelloComponent extends Component
-{
-    /**
-     * Create a greeting component.
-     */
-    public function __construct(public string $name)
-    {
-    }
-
-    /**
-     * Get the greeting template.
-     */
     public function render(): RawTemplate
     {
-        return new RawTemplate('Hello {{ $name }}');
+        return new RawTemplate('<div {{ $attributes }}>Hello {{ $name }}</div>');
     }
 }
 

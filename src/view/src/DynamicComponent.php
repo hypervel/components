@@ -29,18 +29,6 @@ class DynamicComponent extends Component
     public string $component;
 
     /**
-     * The component tag compiler instance.
-     */
-    protected static ?ComponentTagCompiler $compiler = null;
-
-    /**
-     * The cached component classes.
-     *
-     * @var array<string, string>
-     */
-    protected static array $componentClasses = [];
-
-    /**
      * The names of the attributes that were bound on the component tag.
      *
      * @var array<int, string>
@@ -81,7 +69,7 @@ class DynamicComponent extends Component
 </x-{{ component }}>
 EOF;
 
-        return function ($data) use ($template) {
+        return function (array $data) use ($template): RawTemplate {
             $bindings = $this->bindings($class = $this->classForComponent());
 
             foreach ($bindings as $key) {
@@ -90,7 +78,8 @@ EOF;
                 }
             }
 
-            return str_replace(
+            // @phpstan-ignore argument.type (component, binding and slot names are validated before interpolation)
+            return new RawTemplate(str_replace(
                 [
                     '{{ component }}',
                     '{{ props }}',
@@ -108,7 +97,7 @@ EOF;
                     '{{ $slot ?? "" }}',
                 ],
                 $template
-            );
+            ));
         };
     }
 
@@ -197,8 +186,7 @@ EOF;
      */
     protected function classForComponent(): string
     {
-        return static::$componentClasses[$this->component] ?? static::$componentClasses[$this->component]
-                    = $this->compiler()->componentClass($this->component);
+        return $this->compiler()->componentClass($this->component);
     }
 
     /**
@@ -219,25 +207,6 @@ EOF;
      */
     protected function compiler(): ComponentTagCompiler
     {
-        if (! static::$compiler) {
-            $bladeCompiler = Container::getInstance()->make('blade.compiler');
-
-            static::$compiler = new ComponentTagCompiler(
-                $bladeCompiler->getClassComponentAliases(),
-                $bladeCompiler->getClassComponentNamespaces(),
-                $bladeCompiler
-            );
-        }
-
-        return static::$compiler;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$compiler = null;
-        static::$componentClasses = [];
+        return Container::getInstance()->make('blade.compiler')->getComponentTagCompiler();
     }
 }

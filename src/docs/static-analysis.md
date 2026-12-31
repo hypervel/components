@@ -1061,6 +1061,8 @@ To fix the diagnostic, add the missing line or correct the key or locale. Keys a
 
 Methods that accept a view name, such as `view()` and `View::make()`, require a view the booted application can find, so a misspelled view name is reported as an `argument.type` error. If a package only registers a view namespace when a command runs or a feature is enabled, the analysis cannot see those views; ignore those calls with a reason.
 
+PHPStan checks string returns from a Blade component’s `render()` method as [`view-string`](#view-string). If you get a `return.type` error, check the view name or return a [`RawTemplate`](/docs/{{version}}/blade#inline-component-views) for inline Blade.
+
 You may also enable the `checkUnusedViews` parameter to report views that no code refers to by a known name, such as a string or a constant. Views rendered by computed names or used by other packages may still be in use, so treat these diagnostics as a list to review rather than proof that a view can be deleted.
 
 View usage is recognized in view helpers, routes, Blade component classes, HTTP and MCP responses, mail definitions, Blade directives that render views, such as `@extends`, `@include` and `@each`, and anonymous component tags such as `<x-alert>`, including components in directories registered with `Blade::anonymousComponentPath()` or `Blade::anonymousComponentNamespace()`. By default, your application's view paths are checked. To check other directories instead, use the `viewDirectories` parameter:

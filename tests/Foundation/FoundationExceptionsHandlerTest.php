@@ -58,6 +58,8 @@ use OutOfRangeException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\IncompleteTestError;
+use PHPUnit\Framework\SkippedWithMessageException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LoggerTrait;
 use Psr\Log\LogLevel;
@@ -1138,116 +1140,57 @@ class FoundationExceptionsHandlerTest extends TestCase
 
     public function testAssertExceptionIsThrown(): void
     {
-        $this->assertThrows(function () {
-            throw new Exception;
-        });
-        $this->assertThrows(function () {
-            throw new CustomException;
-        });
-        $this->assertThrows(function () {
-            throw new CustomException;
-        }, CustomException::class);
-        $this->assertThrows(function () {
-            throw new Exception('Some message.');
-        }, expectedMessage: 'Some message.');
-        $this->assertThrows(function () {
-            throw new CustomException('Some message.');
-        }, expectedMessage: 'Some message.');
-        $this->assertThrows(function () {
-            throw new CustomException('Some message.');
-        }, expectedClass: CustomException::class, expectedMessage: 'Some message.');
+        $this->assertThrows(fn () => throw new Exception, Throwable::class);
+        $this->assertThrows(fn () => throw new CustomException, Exception::class);
+        $this->assertThrows(fn () => throw new CustomException, CustomException::class);
+        $this->assertThrows(fn () => throw new Exception('Some message.'), Exception::class, 'Some message.');
+        $this->assertThrows(fn () => throw new CustomException('Some message.'), Exception::class, 'Some message.');
+        $this->assertThrows(fn () => throw new CustomException('Some message.'), expectedClass: CustomException::class, expectedMessage: 'Some message.');
+        $this->assertThrows(fn () => throw new CustomException, fn (CustomException $exception): bool => $exception->getMessage() === '');
+    }
 
-        try {
-            $this->assertThrows(function () {
-                throw new Exception;
-            }, CustomException::class);
-            $testFailed = true;
-        } catch (AssertionFailedError) {
-            $testFailed = false;
-        }
+    public function testAssertThrowsPreservesTheUnexpectedException(): void
+    {
+        $failure = new Exception('Actual message.');
+        $throws = static fn () => throw $failure;
 
-        if ($testFailed) {
-            Assert::fail('assertThrows failed: non matching exceptions are thrown.');
-        }
+        foreach ([
+            fn () => $this->assertThrows($throws, CustomException::class),
+            fn () => $this->assertThrows($throws, Exception::class, 'Other message.'),
+            fn () => $this->assertThrows($throws, fn (Exception $exception): bool => false),
+            fn () => $this->assertThrows($throws, fn (CustomException $exception): bool => true),
+        ] as $assertion) {
+            try {
+                $assertion();
+            } catch (AssertionFailedError $error) {
+                $this->assertSame($failure, $error->getPrevious());
+                continue;
+            }
 
-        try {
-            $this->assertThrows(function () {
-                throw new Exception('Some message.');
-            }, expectedClass: Exception::class, expectedMessage: 'Other message.');
-            $testFailed = true;
-        } catch (AssertionFailedError) {
-            $testFailed = false;
-        }
-
-        if ($testFailed) {
-            Assert::fail('assertThrows failed: non matching message are thrown.');
-        }
-
-        $this->assertThrows(function () {
-            throw new CustomException('Some message.');
-        }, function (CustomException $exception) {
-            return $exception->getMessage() === 'Some message.';
-        });
-
-        try {
-            $this->assertThrows(function () {
-                throw new CustomException('Some message.');
-            }, function (CustomException $exception) {
-                return false;
-            });
-            $testFailed = true;
-        } catch (AssertionFailedError) {
-            $testFailed = false;
-        }
-
-        if ($testFailed) {
-            Assert::fail('assertThrows failed: exception callback succeeded.');
-        }
-
-        try {
-            $this->assertThrows(function () {
-                throw new Exception('Some message.');
-            }, function (CustomException $exception) {
-                return true;
-            });
-            $testFailed = true;
-        } catch (AssertionFailedError) {
-            $testFailed = false;
-        }
-
-        if ($testFailed) {
-            Assert::fail('assertThrows failed: non matching exceptions are thrown.');
+            $this->fail('An unexpected exception matched.');
         }
     }
 
-    public function testAssertNoExceptionIsThrown(): void
+    #[TestWith([new AssertionFailedError, RuntimeException::class])]
+    #[TestWith([new SkippedWithMessageException, AssertionFailedError::class])]
+    #[TestWith([new IncompleteTestError, AssertionFailedError::class])]
+    #[TestWith([new CanceledException, Throwable::class])]
+    public function testAssertThrowsPropagatesTestFailuresAndCancellation(Throwable $failure, string $expected): void
     {
         try {
-            $this->assertDoesntThrow(function () {
-                throw new Exception;
-            });
-
-            $testFailed = true;
-        } catch (AssertionFailedError) {
-            $testFailed = false;
+            $this->assertThrows(fn () => throw $failure, $expected);
+        } catch (Throwable $caught) {
+            $this->assertSame($failure, $caught);
+            return;
         }
 
-        if ($testFailed) {
-            Assert::fail('assertDoesntThrow failed: thrown exception was not detected.');
-        }
+        $this->fail('The test interruption was swallowed.');
+    }
 
-        try {
-            $this->assertDoesntThrow(function () {
-            });
-
-            $testFailed = false;
-        } catch (AssertionFailedError) {
-            $testFailed = true;
-        }
-
-        if ($testFailed) {
-            Assert::fail('assertDoesntThrow failed: exception was detected while no exception was thrown.');
-        }
+    public function testAssertThrowsRejectsAnEmptyMessageBeforeCallingTheCode(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->assertThrows(fn () => $this->fail('Unexpected call.'), Exception::class, '');
     }
 
     public function testItReportsDuplicateExceptions(): void
@@ -2037,13 +1980,6 @@ class FakeErrorViewFactory implements ViewFactory
      * Ignore registered view extensions.
      */
     public function addExtension(string $extension, string $engine, ?Closure $resolver = null): void
-    {
-    }
-
-    /**
-     * Ignore finder cache flushes.
-     */
-    public function flushFinderCache(): void
     {
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\View;
 
+use Closure;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\EncodedHtmlString;
 use Hypervel\Support\Facades\Blade;
@@ -11,8 +12,11 @@ use Hypervel\Support\Facades\View;
 use Hypervel\Testbench\Attributes\WithCachedViews;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\View\ViewException;
 
 use function file_put_contents;
+use function time;
+use function touch;
 
 #[WithCachedViews]
 class BladeCachedViewsTest extends TestCase
@@ -56,6 +60,26 @@ class BladeCachedViewsTest extends TestCase
         $this->assertNotSame($default, $custom);
         $this->assertSame($default, $compiler->getCompiledPath($path));
         $this->assertStringEndsWith('.php', $custom);
+    }
+
+    public function testMissingDataDoesNotReplayNestedViews(): void
+    {
+        $path = $this->directory . '/nested.blade.php';
+        file_put_contents($path, '{{ $render() }}');
+        touch($path, time() - 60);
+
+        $render = fn (Closure $callback): string => View::file($path, ['render' => $callback])->render();
+        $this->assertSame('warm', $render(fn () => 'warm'));
+
+        $calls = 0;
+        $read = function () use (&$calls): string {
+            ++$calls;
+
+            return (new Filesystem)->get($this->directory . '/missing.txt');
+        };
+
+        $this->assertThrows(fn () => $render(fn () => $render($read)), ViewException::class, 'missing.txt');
+        $this->assertSame(1, $calls);
     }
 
     public function testCachedViewIsNotReusedForADifferentEchoFormat(): void
