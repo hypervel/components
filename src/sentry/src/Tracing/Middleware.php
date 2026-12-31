@@ -291,7 +291,7 @@ class Middleware
         $type = HttpMessageType::outgoingResponse();
         $data = [];
         if (! $collection->getHttpHeaders()['response']->isOff()) {
-            $headers = $this->httpData->headers($policy, $type, $response->headers->all());
+            $headers = $this->httpData->headers($collection, $response->headers->all());
             $data = HttpSpanDataCollector::collectHeaders($policy, $type, $headers);
         }
         if (! $collection->getCookies()->isOff()) {

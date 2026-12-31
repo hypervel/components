@@ -7,19 +7,18 @@ namespace Hypervel\Sentry\Http;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Redactor;
 use Psr\Http\Message\MessageInterface;
+use Sentry\DataCollection\DataCollectionOptions;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\DataCollection\HttpBodyCollector;
 use Sentry\DataCollection\HttpCookieParser;
 use Sentry\DataCollection\HttpMessageType;
 use Sentry\DataCollection\HttpSpanDataCollector;
-use Sentry\DataCollection\HttpUrlCollector;
 use Sentry\DataCollection\KeyValueDataFilter;
 
 use function in_array;
 use function is_array;
 use function json_encode;
 use function preg_match;
-use function str_contains;
 use function str_starts_with;
 use function strtolower;
 
@@ -39,27 +38,21 @@ final readonly class HttpData
      * @param array<array-key, array<array-key, null|string>> $headers
      * @return array<array-key, list<string>>
      */
-    public function headers(DataCollectionPolicy $policy, HttpMessageType $type, array $headers): array
+    public function headers(DataCollectionOptions $collection, array $headers): array
     {
-        $includeQuery = $policy->getDataCollection()?->getUrlQueryParams()->isOff() === false;
+        $behavior = $collection->getUrlQueryParams();
+        $query = $behavior->isOff() ? false : (new KeyValueDataFilter($behavior))->filterQueryString(...);
         $result = [];
         foreach ($headers as $name => $values) {
             $name = (string) $name;
-            $lowerName = strtolower($name);
-            if (in_array($lowerName, ['cookie', 'set-cookie'], true)) {
+            if (in_array(strtolower($name), ['cookie', 'set-cookie'], true)) {
                 continue;
             }
-            foreach ($this->redactor->headerValues($name, $values, $includeQuery) as $value) {
-                if ($value === null) {
-                    continue;
+
+            foreach ($this->redactor->headerValues($name, $values, $query) as $value) {
+                if ($value !== null) {
+                    $result[$name][] = $value;
                 }
-                // The SDK only applies its query allowlist to Referer.
-                if ($includeQuery && $lowerName !== 'referer' && str_contains($value, '?')
-                    && (in_array($lowerName, ['location', 'content-location', 'x-inertia-location', 'x-inertia-redirect'], true)
-                        || str_starts_with($value, '//') || preg_match('~^[a-z][a-z0-9+.-]*://~i', $value))) {
-                    $value = HttpUrlCollector::collect($policy, $type, $value) ?? KeyValueDataFilter::FILTERED_VALUE;
-                }
-                $result[$name][] = $value;
             }
         }
 
@@ -90,7 +83,7 @@ final readonly class HttpData
         $data = [];
         $request = $type->isRequest();
         if (! $collection->getHttpHeaders()[$request ? 'request' : 'response']->isOff()) {
-            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $this->headers($policy, $type, $message->getHeaders()));
+            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $this->headers($collection, $message->getHeaders()));
         }
 
         if (! $collection->getCookies()->isOff()) {

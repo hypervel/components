@@ -43,18 +43,19 @@ Add names to `config/app.php` before workers start. The list extends the built-i
 'sensitive_fields' => ['pin', 'card_number', 'X-Partner-Id'],
 ```
 
-Names match at any depth, ignoring ASCII case, hyphens and underscores. Use whole names. A path or wildcard in the list fails at boot.
+Configure whole names. A path or wildcard in the list fails at boot. Hypervel checks names at any depth, ignoring ASCII case, hyphens, underscores, dots and spaces. It also checks each part of a dotted name. Brackets separate distinct names.
 
 | Input | Result with this list |
 | --- | --- |
 | `billing[pin]`, `billing.pin` or a nested `pin` | Protected |
 | `billing_pin` | Visible. Add `billing_pin` if it also holds a secret. |
-| `cardNumber`, `card_number` or `Card-Number` | Protected |
+| `cardNumber`, `card_number`, `Card-Number`, `card.number` or `card number` | Protected |
+| `card[number]` | Visible. Neither `card` nor `number` is on the list. |
 | `shipping` | Visible |
 
 Hypervel recognizes credential names and endings such as `password`, `password_confirmation`, `secret`, `token`, `api_key`, `code_verifier` and `recovery_code`. This includes `plainTextToken` and paging tokens. Names like `max_tokens`, `public_key` and `password_changed_at` remain visible.
 
-Diagnostic fields also cover authorization, cookies, signatures and top-level HTTP input named `code`. Diagnostic URLs mask user information and sensitive query and fragment values. Keep secrets out of path segments. Explicit marks and configured names mask even null and boolean values. Built-in name rules leave actual booleans and null readable in diagnostics.
+Diagnostic fields also cover authorization, cookies, signatures and top-level HTTP input named `code`. Diagnostic URLs mask user information and sensitive query and fragment values. Headers can contain several URLs. Each target in a `Link` header is filtered separately, including relative links. Keep secrets out of path segments. Explicit marks and configured names mask even null and boolean values. Built-in name rules leave actual booleans and null readable in diagnostics.
 
 <a name="responses"></a>
 ## Omit a response body

@@ -30,11 +30,12 @@ class RedactorTest extends TestCase
     {
         $redactor = new Redactor(['pin', 'tax_number']);
         $credentials = array_fill_keys([
-            'pin', 'taxNumber', 'TAX-number', 'order.pin', 'order[pin]', '_token', 'plainTextToken', 'device_code',
+            'pin', 'taxNumber', 'TAX-number', 'tax.number', 'tax number', 'order[tax.number]', 'app.key',
+            'order.pin', 'order[pin]', '_token', 'plainTextToken', 'device_code',
             'client_assertion', 'id_token_hint', 'code_verifier', 'new_password_confirmation', 'password_hash',
             'stripe_api_key', 'change_password', 'awsSecretAccessKey', 'recovery_code', 'session_key', 'backupCodes',
         ], 'private');
-        $ordinary = ['shipping' => true, 'billing_pin' => 42, 'max_tokens' => 5, 'token_type' => 'bearer',
+        $ordinary = ['shipping' => true, 'tax[number]' => 1, 'order.code' => 'SKU', 'billing_pin' => 42, 'max_tokens' => 5, 'token_type' => 'bearer',
             'password_changed_at' => null, 'public_key' => 'public', 'user_code' => 'device'];
         $form = ['code' => 'coupon', 'signature' => 'signature'];
         $fields = $credentials + $ordinary + $form;
@@ -95,6 +96,23 @@ class RedactorTest extends TestCase
         $this->assertSame(
             '{"a":"https://a.test/x?token=REDACTED","b":"https://REDACTED@b.test/","c":"keep"}',
             $redactor->snapshot('{"a":"https://a.test/x?token=abc","b":"https://user:secret@b.test/","c":"keep"}')
+        );
+        $this->assertSame(
+            '/?api.key=REDACTED&api+key=REDACTED&api.key[]=REDACTED&order.code=1',
+            $redactor->url('/?api.key=a&api+key=b&api.key[]=c&order.code=1')
+        );
+        $links = ['<https://u:p@host/?page=2>; rel="next", <?token=Bearer abc>; rel="last"'];
+        $this->assertSame(
+            ['<https://REDACTED@host/?page=2>; rel="next", <?token=REDACTED>; rel="last"'],
+            $redactor->headerValues('Link', $links)
+        );
+        $this->assertSame(
+            ['<https://REDACTED@host/>; rel="next", <>; rel="last"'],
+            $redactor->headerValues('link', $links, query: false)
+        );
+        $this->assertSame(
+            ['refresh' => '0; url=https://REDACTED@host/?code=REDACTED'],
+            $redactor->headers(['Refresh' => '0; url=https://u:p@host/?code=abc'])
         );
         $this->assertSame(['url' => $url], $redactor->oldInput(['url' => $url]));
     }

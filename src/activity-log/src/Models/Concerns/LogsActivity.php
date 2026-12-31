@@ -22,6 +22,7 @@ use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use UnitEnum;
 
+use function array_any;
 use function array_diff;
 use function array_diff_key;
 use function array_fill_keys;
@@ -270,7 +271,14 @@ trait LogsActivity
                 $explicit = array_flip($options->logAttributes);
 
                 foreach ($attributes as $index => $attribute) {
-                    if (! isset($explicit[$attribute]) && $redactor->isCredential(str_replace('->', '.', $attribute))) {
+                    if (isset($explicit[$attribute])) {
+                        continue;
+                    }
+
+                    $sensitive = str_contains($attribute, '->')
+                        ? array_any(explode('->', $attribute), $redactor->isCredential(...))
+                        : $redactor->isCredential($attribute);
+                    if ($sensitive) {
                         unset($attributes[$index]);
                     }
                 }

@@ -83,7 +83,7 @@ class HypervelRequestFetcher implements RequestFetcherInterface
             }
         }
 
-        $headers = $includeHeaders ? $httpData->headers($policy, $type, $request->headers->all()) : [];
+        $headers = $includeHeaders ? $httpData->headers($collection, $request->headers->all()) : [];
 
         $body = '';
         $parsed = null;

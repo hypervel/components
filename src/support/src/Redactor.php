@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use BackedEnum;
+use Closure;
 use DateTimeInterface;
 use Hypervel\Contracts\Pagination\CursorPaginator;
 use Hypervel\Contracts\Pagination\Paginator;
@@ -49,7 +50,6 @@ use function strpbrk;
 use function strpos;
 use function strrpos;
 use function strtolower;
-use function strtr;
 use function substr;
 use function trim;
 use function urldecode;
@@ -65,10 +65,13 @@ final readonly class Redactor
 
     private const string CREDENTIAL = '/(?:password(?:confirmation|hash)?|passwd|pwd|passphrase|passcode|secret|token|credentials?|jwt|(?:recovery|backup)codes?|codeverifier|(?:api|access|secret|signing|encryption|master|app|session|client|private)key)\z/';
 
+    // Skip failed scheme candidates to avoid quadratic retries at hyphens and dots without PCRE JIT.
+    private const string EMBEDDED_URL = '\b[a-z][a-z0-9+.-]*+(*SKIP)://[^\s"<>]+';
+
     private const array URL_FIELDS = [
         'url' => true, 'uri' => true, 'redirect' => true, 'location' => true, 'referer' => true,
         'xinertialocation' => true, 'xinertiaredirect' => true, 'redirectlocation' => true,
-        'contentlocation' => true, 'intended' => true, 'url.intended' => true, 'url.previous' => true,
+        'contentlocation' => true, 'intended' => true, 'urlintended' => true, 'urlprevious' => true,
     ];
 
     private const array DIAGNOSTIC_NAMES = [
@@ -100,7 +103,7 @@ final readonly class Redactor
 
     private static function normalize(string $name): string
     {
-        return strtolower(str_replace(['-', '_'], '', $name));
+        return strtolower(str_replace(['-', '_', '.', ' '], '', $name));
     }
 
     public function isCredential(string $name): bool
@@ -119,17 +122,22 @@ final readonly class Redactor
             return false;
         }
 
-        if (strpbrk($name, '.[]') !== false) {
-            foreach (explode('.', strtr($name, '[]', '..')) as $index => $part) {
+        $plain = strpbrk($name, '.[]-_ ') === false;
+        if (! $plain && strpbrk($name, '.[]') !== false) {
+            $bracketed = strpbrk($name, '[]') !== false;
+            $parts = $bracketed ? explode('[', str_replace(']', '[', $name)) : explode('.', $name);
+            foreach ($parts as $index => $part) {
                 if ($this->matches($part, $diagnostic, $httpInput && $index === 0, $explicitOnly)) {
                     return true;
                 }
             }
 
-            return false;
+            if ($bracketed) {
+                return false;
+            }
         }
 
-        $name = self::normalize($name);
+        $name = $plain ? strtolower($name) : self::normalize($name);
 
         return isset($this->fields[$name]) || (! $explicitOnly && (
             ($diagnostic && isset(self::DIAGNOSTIC_NAMES[$name]))
@@ -189,32 +197,53 @@ final readonly class Redactor
     /**
      * @template TValue of string|null
      * @param array<array-key, TValue> $values
+     * @param bool|(Closure(string): ?string) $query
      * @return array<array-key, string|TValue>
      */
-    public function headerValues(string $name, array $values, bool $includeQuery = true): array
+    public function headerValues(string $name, array $values, bool|Closure $query = true): array
     {
         if ($this->isSensitive($name)) {
             return [self::REDACTED];
         }
 
-        $url = isset(self::URL_FIELDS[self::normalize($name)]);
+        $name = self::normalize($name);
+        $url = isset(self::URL_FIELDS[$name]);
+        $link = $name === 'link';
         $result = [];
         foreach ($values as $index => $value) {
-            $result[$index] = $value !== null && ($url || str_starts_with($value, '//') || str_contains($value, '://'))
-                ? $this->url($value, $includeQuery)
-                : $value;
+            $result[$index] = match (true) {
+                $value === null => $value,
+                $url, str_starts_with($value, '//') => $this->url($value, $query),
+                $link, str_contains($value, '://') => $this->embeddedUrls($value, $query, $link),
+                default => $value,
+            };
         }
 
         return $result;
     }
 
-    public function url(string $url, bool $includeQuery = true): string
+    /** @param bool|(Closure(string): ?string) $query */
+    private function embeddedUrls(string $value, bool|Closure $query = true, bool $linkHeader = false): string
+    {
+        if (! str_contains($value, '?') && ! str_contains($value, '@') && ! str_contains($value, '#')) {
+            return $value;
+        }
+
+        $pattern = $linkHeader
+            ? '~(?:(?<=<)[^<>]++(?=>)|' . self::EMBEDDED_URL . ')~i'
+            : '~' . self::EMBEDDED_URL . '~i';
+
+        return preg_replace_callback($pattern, fn (array $match) => $this->url($match[0], $query), $value) ?? self::OMITTED;
+    }
+
+    /** @param bool|(Closure(string): ?string) $query Pass false to omit the query or a closure to filter it after masking. */
+    public function url(string $url, bool|Closure $query = true): string
     {
         if (str_contains($url, '@')) {
             $url = preg_replace('~^((?:[a-z][a-z0-9+.-]*:)?//)[^/?#]*@~i', '$1' . self::REDACTED . '@', $url) ?? self::REDACTED;
         }
 
-        if ($includeQuery && ! str_contains($url, '=')) {
+        if ($query === true && ! str_contains($url, '=')) {
             return $url;
         }
 
@@ -222,7 +251,7 @@ final readonly class Redactor
         $suffix = '';
         if ($fragment !== false) {
             $fragmentValue = substr($url, $fragment + 1);
-            if ($includeQuery || ! str_contains($fragmentValue, '=')) {
+            if ($query !== false || ! str_contains($fragmentValue, '=')) {
                 $suffix = '#' . $this->query($fragmentValue, fragment: true);
             }
             $url = substr($url, 0, $fragment);
@@ -234,9 +263,17 @@ final readonly class Redactor
             return $url . $suffix;
         }
 
-        $query = $includeQuery ? '?' . $this->query(substr($url, $start + 1)) : '';
+        $path = substr($url, 0, $start);
+        if ($query === false) {
+            return $path . $suffix;
+        }
 
-        return substr($url, 0, $start) . $query . $suffix;
+        $parameters = $this->query(substr($url, $start + 1));
+        if ($query instanceof Closure && $parameters !== '') {
+            $parameters = $query($parameters);
+        }
+
+        return $path . ($parameters === null ? '' : '?' . $parameters) . $suffix;
     }
 
     public function query(string $query, bool $fragment = false): string
@@ -335,8 +372,7 @@ final readonly class Redactor
                 return $this->url($value);
             }
             if (str_contains($value, '://')) {
-                // Retrying at every hyphen or dot in a long scheme candidate takes quadratic time without PCRE JIT.
-                return preg_replace_callback('~\b[a-z][a-z0-9+.-]*+(*SKIP)://[^\s"<>]+~i', fn (array $match) => $this->url($match[0]), $value) ?? self::OMITTED;
+                return $this->embeddedUrls($value);
             }
         }
         if (is_float($value) && ! is_finite($value)) {

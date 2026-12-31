@@ -134,7 +134,7 @@ class HttpClientDataCollectionTest extends TestCase
         $this->resetApplicationWithConfig([
             'sentry.data_collection' => [
                 'http_bodies' => ['incomingResponse'],
-                'url_query_params' => ['mode' => 'denyList'],
+                'url_query_params' => ['mode' => 'allowList', 'terms' => ['code', 'page']],
                 'http_headers' => ['response' => ['mode' => 'denyList']],
             ],
         ]);
@@ -144,6 +144,8 @@ class HttpClientDataCollectionTest extends TestCase
                 'example.com/*' => Http::response(['value' => 'private'], 200, [
                     'Cache-Control' => 'private, no-store',
                     'Location' => '/next?code=123&token=secret',
+                    'Link' => '</next?page=2&email=sample>; rel="next"',
+                    'Refresh' => '0; url=https://example.com/next?email=sample',
                     'X-Note' => 'ready?',
                 ]),
             ])->get('https://example.com/login?code=123');
@@ -152,6 +154,8 @@ class HttpClientDataCollectionTest extends TestCase
         $this->assertSame('ready?', $data['http.response.header.x-note']);
         $this->assertSame('code=REDACTED', $data['http.query']);
         $this->assertSame('/next?code=REDACTED&token=[Filtered]', $data['http.response.header.location']);
+        $this->assertSame('</next?page=2&email=[Filtered]>; rel="next"', $data['http.response.header.link']);
+        $this->assertSame('0; url=https://example.com/next?email=[Filtered]', $data['http.response.header.refresh']);
         $this->assertArrayNotHasKey('http.response.body.data', $data);
     }
 

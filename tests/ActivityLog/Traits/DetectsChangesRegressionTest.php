@@ -57,7 +57,7 @@ class DetectsChangesRegressionTest extends TestCase
         $article = new class extends Article {
             use LogsActivity;
 
-            protected array $fillable = ['password', 'name', 'profile->pin'];
+            protected array $fillable = ['password', 'name', 'profile->pin', 'app->key'];
 
             public function getActivityLogOptions(): LogOptions
             {
@@ -67,7 +67,7 @@ class DetectsChangesRegressionTest extends TestCase
 
         $article->setRawAttributes(['name' => 'Example', 'password' => 'secret', 'pin' => '1234', 'signature' => 'signed', 'api_key' => 'chosen']);
 
-        $this->assertSame(['name', 'signature', 'api_key'], $article->attributesToBeLogged());
+        $this->assertSame(['name', 'app->key', 'signature', 'api_key'], $article->attributesToBeLogged());
     }
 
     public function testCreateAndUpdateUseEventSnapshotsWithoutSelectingTheSubject(): void

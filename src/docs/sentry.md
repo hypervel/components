@@ -485,7 +485,7 @@ Opt in separately to each category. For example, to include the request ID on ex
 ],
 ```
 
-Use explicit `request` and `response` settings for headers. For each header direction, `cookies`, `url_query_params` and stack variable filters, choose `off`, `allowList` or `denyList`. Empty filters disable collection. Invalid settings stop application boot. Prefer an allowlist because a denylist can miss credentials with unfamiliar names.
+Use explicit `request` and `response` settings for headers. For each header direction, `cookies`, `url_query_params` and stack variable filters, choose `off`, `allowList` or `denyList`. `url_query_params` also applies to URLs inside collected headers, including each target in `Link`. Empty filters disable collection. Invalid settings stop application boot. Prefer an allowlist because a denylist can miss credentials with unfamiliar names.
 
 Use `user_info` for authenticated user details and IP addresses. The `database_query_data` switch covers SQL bindings and Redis command parameters together. The active session key stays redacted. The `http_bodies` list takes `incomingRequest`, `outgoingResponse`, `outgoingRequest` and `incomingResponse`. Request bodies also respect `max_request_body_size`.
 
