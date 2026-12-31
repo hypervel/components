@@ -136,13 +136,10 @@ class RedisInstrumentation extends AbstractInstrumentation
      */
     protected function commandFailed(CommandFailed $event): void
     {
-        /** @var float $time */
-        $time = $event->time;
-
         $this->recordCommand(
             $event->command,
             $event->parameters,
-            $time,
+            $event->time,
             $event->connectionName,
             $event->exception,
         );

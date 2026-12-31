@@ -46,25 +46,13 @@ class CommandExecutedTest extends TestCase
         $connection->allows('getName')->returns('default');
         $exception = new Exception('Redis error');
 
-        $event = new CommandFailed('GET', ['key1'], $exception, $connection);
+        $event = new CommandFailed('GET', ['key1'], $exception, $connection, 1.5);
 
         $this->assertSame('GET', $event->command);
         $this->assertSame(['key1'], $event->parameters);
         $this->assertSame($exception, $event->exception);
         $this->assertSame($connection, $event->connection);
         $this->assertSame('default', $event->connectionName);
-        $this->assertNull($event->time);
-    }
-
-    public function testCommandFailedWithTime(): void
-    {
-        $connection = Double::for(PhpRedisConnection::class)->strict();
-        $connection->allows('getName')->returns('default');
-        $exception = new Exception('Redis error');
-
-        $event = new CommandFailed('GET', ['key1'], $exception, $connection, 1.5);
-
-        $this->assertSame($exception, $event->exception);
         $this->assertSame(1.5, $event->time);
     }
 }

@@ -173,7 +173,7 @@ class PruneExpiredTest extends TestCase
         DB::enableQueryLog();
 
         $this->artisan("sanctum:prune-expired --hours={$hours}")
-            ->assertLine('The --hours option must be a non-negative integer.')
+            ->assertOutputContains('The --hours option must be a non-negative integer.')
             ->assertExitCode(Command::FAILURE);
 
         $this->assertSame([], DB::getQueryLog());

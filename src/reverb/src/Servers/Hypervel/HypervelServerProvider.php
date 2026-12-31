@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Hypervel\Reverb\Servers\Hypervel;
 
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\Core\Swoole\StripedLock;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Contracts\ServerProvider;
 use Hypervel\Reverb\Protocols\Pusher\PusherPubSubIncomingMessageHandler;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
@@ -19,7 +19,6 @@ use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisPubSubProvider;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\SwooleTableSharedState;
 use Hypervel\Support\Attributes\TestsOnly;
-use Hypervel\Support\Facades\Redis;
 use InvalidArgumentException;
 use Swoole\Table;
 
@@ -49,11 +48,18 @@ class HypervelServerProvider extends ServerProvider
      */
     public function register(): void
     {
+        $connectionName = $this->app->make('config')->string('reverb.redis_connection');
         if ($this->shouldPublishEvents()) {
-            $this->validateScalingRedisConnection();
+            $connection = $this->app->make(RedisConfig::class)->connectionConfig($connectionName);
+            if ($connection['cluster']['enabled'] ?? false) {
+                throw new InvalidArgumentException(sprintf(
+                    "Reverb scaling does not support Redis Cluster. Disable 'reverb.servers.reverb.scaling.enabled' or set 'database.redis.%s.cluster.enabled' to false.",
+                    $connectionName,
+                ));
+            }
 
-            $this->app->singleton(SharedState::class, fn () => new RedisSharedState(
-                $this->scalingRedisConnection(),
+            $this->app->singleton(SharedState::class, static fn (Container $app) => new RedisSharedState(
+                $app->make(RedisFactory::class)->connection($connectionName),
             ));
         } else {
             // Bound lazily so processes that never start the server allocate no shared
@@ -77,9 +83,9 @@ class HypervelServerProvider extends ServerProvider
             fn (): PusherPubSubIncomingMessageHandler => new PusherPubSubIncomingMessageHandler,
         );
 
-        $this->app->singleton(PubSubProvider::class, fn ($app) => new RedisPubSubProvider(
+        $this->app->singleton(PubSubProvider::class, fn (Container $app) => new RedisPubSubProvider(
             $app->make(PubSubIncomingMessageHandler::class),
-            $this->scalingRedisConnection(),
+            $app->make(RedisFactory::class)->connection($connectionName),
             $this->config['scaling']['channel'],
         ));
     }
@@ -126,34 +132,5 @@ class HypervelServerProvider extends ServerProvider
     public function shouldPublishEvents(): bool
     {
         return $this->publishesEvents;
-    }
-
-    /**
-     * Get the Redis connection for scaling operations.
-     *
-     * Uses the configured scaling connection so subscribe, publish, and
-     * shared state share the same prefix, authentication, and endpoint.
-     */
-    protected function scalingRedisConnection(): RedisProxy
-    {
-        $connectionName = (string) $this->config['scaling']['connection'];
-
-        return Redis::connection($connectionName);
-    }
-
-    /**
-     * Ensure the scaling connection provides exact pub/sub subscriber counts.
-     */
-    protected function validateScalingRedisConnection(): void
-    {
-        $connectionName = (string) $this->config['scaling']['connection'];
-        $connection = $this->app->make(RedisConfig::class)->connectionConfig($connectionName);
-
-        if ((bool) ($connection['cluster']['enabled'] ?? false)) {
-            throw new InvalidArgumentException(sprintf(
-                "Reverb scaling does not support Redis Cluster. Disable 'reverb.servers.reverb.scaling.enabled' or set 'database.redis.%s.cluster.enabled' to false.",
-                $connectionName,
-            ));
-        }
     }
 }

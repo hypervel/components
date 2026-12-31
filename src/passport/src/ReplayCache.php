@@ -35,8 +35,7 @@ class ReplayCache
             return false;
         }
 
-        $name = $this->config->nullableString('passport.replay.store', null);
-        $repository = $this->cache->store($name === '' ? null : $name);
+        $repository = $this->cache->store($this->config->nullableString('passport.replay.store', null));
         $store = $repository->getStore();
 
         // Switching stores or evicting local state would allow the same proof to be accepted again.

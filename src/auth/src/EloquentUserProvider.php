@@ -24,9 +24,11 @@ use Throwable;
 
 use function array_all;
 use function array_filter;
+use function array_key_exists;
 use function array_values;
 use function hash_equals;
 use function is_array;
+use function is_int;
 use function is_null;
 use function is_string;
 use function serialize;
@@ -303,6 +305,41 @@ class EloquentUserProvider implements UserProvider
         $user->forceFill([
             $user->getAuthPasswordName() => $this->hasher->make($credentials['password']),
         ])->save();
+    }
+
+    /**
+     * @internal
+     * @return null|array{ttl: positive-int, ...}
+     */
+    public static function enabledCacheConfiguration(mixed $cache, string $provider = 'Authentication provider'): ?array
+    {
+        if ($cache === null) {
+            return null;
+        }
+
+        if (! is_array($cache)) {
+            throw new InvalidArgumentException("{$provider} cache must be an array or null.");
+        }
+
+        if (! array_key_exists('enabled', $cache) || $cache['enabled'] === false) {
+            return null;
+        }
+
+        if ($cache['enabled'] !== true) {
+            throw new InvalidArgumentException("{$provider} cache.enabled must be a boolean.");
+        }
+
+        if (! array_key_exists('ttl', $cache)) {
+            $cache['ttl'] = self::DEFAULT_CACHE_TTL;
+        } elseif (! is_int($cache['ttl']) || $cache['ttl'] <= 0) {
+            throw new InvalidArgumentException("{$provider} cache TTL must be a positive integer.");
+        }
+
+        if (isset($cache['prefix']) && ! is_string($cache['prefix'])) {
+            throw new InvalidArgumentException("{$provider} cache prefix must be a string or null.");
+        }
+
+        return $cache;
     }
 
     /**

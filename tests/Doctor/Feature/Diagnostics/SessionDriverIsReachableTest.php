@@ -95,7 +95,17 @@ class SessionDriverIsReachableTest extends TestCase
      */
     public static function redisConnections(): array
     {
-        return [[null, 'session'], ['', 'session'], ['custom', 'custom']];
+        return [[null, 'session'], ['0', '0'], ['custom', 'custom']];
+    }
+
+    public function testEmptyRedisSessionConnectionIsReportedBeforePing(): void
+    {
+        config(['session.driver' => 'redis', 'session.connection' => '']);
+
+        $result = (new SessionDriverIsReachable)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('[session.connection] must be a non-empty string', $result->details);
     }
 
     public function testReportsRedisSessionsWhenTheServerRejectsThePing(): void

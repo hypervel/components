@@ -540,7 +540,7 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
         }
 
         try {
-            $command = $this->jobShouldBeEncrypted($job) && $this->container->has(Encrypter::class)
+            $command = self::jobShouldBeEncrypted($job)
                 ? $this->container->make(Encrypter::class)->encrypt(serialize(clone $job))
                 : serialize(clone $job);
         } catch (Throwable $e) {
@@ -652,9 +652,9 @@ abstract class Queue implements EnqueuesBatchJobs, QueueContract
     }
 
     /**
-     * Determine if the job should be encrypted.
+     * @internal shared with Horizon and Telescope to keep job data out of metadata
      */
-    protected function jobShouldBeEncrypted(object $job): bool
+    public static function jobShouldBeEncrypted(object $job): bool
     {
         if ($job instanceof ShouldBeEncrypted) {
             return true;

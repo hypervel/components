@@ -207,7 +207,7 @@ The package caches role and permission data to reduce database queries during pe
 return [
     'cache' => [
         'expiration_seconds' => 86400,
-        'store' => env('PERMISSION_CACHE_STORE', 'default'),
+        'store' => env('PERMISSION_CACHE_STORE'),
         'keys' => [
             'roles' => 'hypervel.permission.cache.roles',
             'model_roles' => 'hypervel.permission.cache.model.roles',
@@ -219,7 +219,7 @@ return [
 ];
 ```
 
-When `store` is omitted or set to `default`, the application's default cache store is used. A store that isn't defined in your cache configuration throws an exception. The expiration defaults to 24 hours when omitted. The separate keys hold the role and permission catalog, each model's roles, each model's direct permissions, and a token that versions the assignment caches, so a change only clears the data it affects. Omitted keys use the names shown in the example. The `column_names_except` list removes columns you do not need from the cached roles and permissions; their key, name, guard, team, and partition columns cannot be excluded.
+Omit `store` or set it to null to use the application's default cache store. The string `'default'` selects a store literally named `default`. Empty or undefined names fail. The expiration defaults to 24 hours. The separate keys hold the role and permission catalog, each model's roles, each model's direct permissions, and a token that versions the assignment caches, so a change only clears the data it affects. Omitted keys use the names shown in the example. The `column_names_except` list removes columns you do not need from the cached roles and permissions. You cannot exclude their key, name, guard, team or partition columns.
 
 You may include required role or permission names in authorization exception messages:
 

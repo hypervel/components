@@ -75,7 +75,7 @@ Built-in integration with [SonicStack](https://sonicstack.io) is also planned. S
 
 ## Requirements
 
-Hypervel requires PHP 8.5 or later and the official Swoole extension 6.3.3 or later. Redis integrations use PhpRedis 6.1 or later.
+Hypervel requires PHP 8.5 or later and the official Swoole extension 6.3.3 or later. Redis integrations require PhpRedis 6.4.0 or later.
 
 See the [installation documentation](src/docs/installation.md#requirements) for the complete list of required PHP extensions and setup instructions.
 

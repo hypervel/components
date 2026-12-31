@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Passport\Fixtures;
 
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Passport\PassportServiceProvider;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\Tenancy\TestCase;
 
 use function array_reverse;

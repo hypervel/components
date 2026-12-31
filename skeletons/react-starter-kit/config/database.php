@@ -2,7 +2,45 @@
 
 declare(strict_types=1);
 
+use Hypervel\Support\Arr;
+use Hypervel\Support\Number;
 use Pdo\Mysql;
+
+$redisBase = [
+    'url' => env('REDIS_URL'),
+    'host' => env('REDIS_HOST', '127.0.0.1'),
+    'username' => env('REDIS_USERNAME'),
+    'password' => env('REDIS_PASSWORD'),
+    'port' => Number::tryParseNonNegativeInteger(env('REDIS_PORT', 6379)),
+    'database' => Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
+    'pool' => [
+        'min_retained_connections' => (int) env('REDIS_MIN_RETAINED_CONNECTIONS', 1),
+        'max_connections' => (int) env('REDIS_MAX_CONNECTIONS', 10),
+        'connect_timeout' => 10.0,
+        'wait_timeout' => 3.0,
+        'heartbeat_interval' => ($duration = env('REDIS_HEARTBEAT_INTERVAL')) === null ? null : (float) $duration,
+        'heartbeat_timeout' => (float) env('REDIS_HEARTBEAT_TIMEOUT', 1.0),
+        'idle_check_interval' => null,
+        'max_idle_time' => ($duration = env('REDIS_MAX_IDLE_TIME', 60)) === null ? null : (float) $duration,
+        'max_lifetime' => ($duration = env('REDIS_MAX_LIFETIME')) === null ? null : (float) $duration,
+    ],
+];
+
+// An explicit null can disable an inherited pool duration.
+$missing = new stdClass;
+$supplied = static fn (mixed $value): bool => $value !== $missing;
+$redisPoolOverrides = static function (array $settings) use ($supplied): array {
+    $settings = array_filter($settings, $supplied);
+    foreach ($settings as $key => $value) {
+        if ($key === 'min_retained_connections' || $key === 'max_connections') {
+            $settings[$key] = Number::tryParseNonNegativeInteger($value);
+        } elseif (is_numeric($value)) {
+            $settings[$key] = (float) $value;
+        }
+    }
+
+    return $settings;
+};
 
 return [
     /*
@@ -68,7 +106,7 @@ return [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => (int) env('DB_PORT', 3306),
+            'port' => Number::tryParseNonNegativeInteger(env('DB_PORT', 3306)),
             'database' => env('DB_DATABASE', 'hypervel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
@@ -100,7 +138,7 @@ return [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => (int) env('DB_PORT', 3306),
+            'port' => Number::tryParseNonNegativeInteger(env('DB_PORT', 3306)),
             'database' => env('DB_DATABASE', 'hypervel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
@@ -132,7 +170,7 @@ return [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => (int) env('DB_PORT', 5432),
+            'port' => Number::tryParseNonNegativeInteger(env('DB_PORT', 5432)),
             'database' => env('DB_DATABASE', 'hypervel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
@@ -156,9 +194,9 @@ return [
 
         'pgsql-pooled' => [
             'driver' => 'pgsql',
-            'url' => env('DB_POOLED_URL', env('DB_URL')),
-            'host' => env('DB_POOLED_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => (int) env('DB_POOLED_PORT', 6432),
+            'url' => env('DB_POOLED_URL'),
+            'host' => env('DB_POOLED_HOST', env('DB_HOST')),
+            'port' => Number::tryParseNonNegativeInteger(env('DB_POOLED_PORT', 6432)),
             'database' => env('DB_POOLED_DATABASE', env('DB_DATABASE', 'hypervel')),
             'username' => env('DB_POOLED_USERNAME', env('DB_USERNAME', 'root')),
             'password' => env('DB_POOLED_PASSWORD', env('DB_PASSWORD', '')),
@@ -205,138 +243,117 @@ return [
     | Redis Databases
     |--------------------------------------------------------------------------
     |
-    | Redis is an open source, fast, and advanced key-value store that also
-    | provides a richer body of commands than a typical key-value system
-    | such as Memcached. Advanced transport, connection and read timeouts,
-    | retry and backoff settings, client name, stream context, per-connection
-    | options, prefix, and command event settings may be added when needed.
-    | The Redis documentation describes these optional settings.
+    | Cache, session, queue and Reverb override individual settings from
+    | $redisBase. To change the endpoint of a shared URL, set the connection's
+    | own URL or remove its base so credentials stay with their destination.
     |
     */
 
     'redis' => [
         'options' => [
             'prefix' => env('REDIS_PREFIX', app_id() . ':'),
-        ],
-
-        'default' => [
-            'url' => env('REDIS_URL'),
-            'host' => env('REDIS_HOST', '127.0.0.1'),
-            'username' => env('REDIS_USERNAME'),
-            'password' => env('REDIS_PASSWORD'),
-            'port' => (int) env('REDIS_PORT', 6379),
-            'database' => (int) env('REDIS_DB', 0),
-            'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
+            'max_retries' => Number::tryParseNonNegativeInteger(env('REDIS_MAX_RETRIES', 3)),
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
-            'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
-            'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
-            'pool' => [
-                'min_retained_connections' => (int) env('REDIS_MIN_RETAINED_CONNECTIONS', 1),
-                'max_connections' => (int) env('REDIS_MAX_CONNECTIONS', 10),
-                'connect_timeout' => 10.0,
-                'wait_timeout' => 3.0,
-                'heartbeat_interval' => ($duration = env('REDIS_HEARTBEAT_INTERVAL')) === null ? null : (float) $duration,
-                'heartbeat_timeout' => (float) env('REDIS_HEARTBEAT_TIMEOUT', 1.0),
-                'idle_check_interval' => null,
-                'max_idle_time' => ($duration = env('REDIS_MAX_IDLE_TIME', 60)) === null ? null : (float) $duration,
-                'max_lifetime' => ($duration = env('REDIS_MAX_LIFETIME')) === null ? null : (float) $duration,
-            ],
+            'backoff_base' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_BASE', 100)),
+            'backoff_cap' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_CAP', 1000)),
         ],
 
-        'cache' => [
-            'url' => env('REDIS_CACHE_URL', env('REDIS_URL')),
-            'host' => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
-            'username' => env('REDIS_CACHE_USERNAME', env('REDIS_USERNAME')),
-            'password' => env('REDIS_CACHE_PASSWORD', env('REDIS_PASSWORD')),
-            'port' => (int) env('REDIS_CACHE_PORT', env('REDIS_PORT', 6379)),
-            'database' => (int) env('REDIS_CACHE_DB', env('REDIS_DB', 0)),
-            'max_retries' => (int) env('REDIS_CACHE_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_CACHE_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_CACHE_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_CACHE_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
-            'pool' => [
-                'min_retained_connections' => (int) env('REDIS_CACHE_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
-                'max_connections' => (int) env('REDIS_CACHE_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
-                'connect_timeout' => 10.0,
-                'wait_timeout' => 3.0,
-                'heartbeat_interval' => ($duration = env('REDIS_CACHE_HEARTBEAT_INTERVAL', env('REDIS_HEARTBEAT_INTERVAL'))) === null ? null : (float) $duration,
-                'heartbeat_timeout' => (float) env('REDIS_CACHE_HEARTBEAT_TIMEOUT', env('REDIS_HEARTBEAT_TIMEOUT', 1.0)),
-                'idle_check_interval' => null,
-                'max_idle_time' => ($duration = env('REDIS_CACHE_MAX_IDLE_TIME', env('REDIS_MAX_IDLE_TIME', 60))) === null ? null : (float) $duration,
-                'max_lifetime' => ($duration = env('REDIS_CACHE_MAX_LIFETIME', env('REDIS_MAX_LIFETIME'))) === null ? null : (float) $duration,
-            ],
-        ],
+        'default' => $redisBase,
 
-        'session' => [
-            'url' => env('REDIS_SESSION_URL', env('REDIS_URL')),
-            'host' => env('REDIS_SESSION_HOST', env('REDIS_HOST', '127.0.0.1')),
-            'username' => env('REDIS_SESSION_USERNAME', env('REDIS_USERNAME')),
-            'password' => env('REDIS_SESSION_PASSWORD', env('REDIS_PASSWORD')),
-            'port' => (int) env('REDIS_SESSION_PORT', env('REDIS_PORT', 6379)),
-            'database' => (int) env('REDIS_SESSION_DB', env('REDIS_DB', 0)),
-            'max_retries' => (int) env('REDIS_SESSION_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_SESSION_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_SESSION_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_SESSION_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
-            'pool' => [
-                'min_retained_connections' => (int) env('REDIS_SESSION_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
-                'max_connections' => (int) env('REDIS_SESSION_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
-                'connect_timeout' => 10.0,
-                'wait_timeout' => 3.0,
-                'heartbeat_interval' => ($duration = env('REDIS_SESSION_HEARTBEAT_INTERVAL', env('REDIS_HEARTBEAT_INTERVAL'))) === null ? null : (float) $duration,
-                'heartbeat_timeout' => (float) env('REDIS_SESSION_HEARTBEAT_TIMEOUT', env('REDIS_HEARTBEAT_TIMEOUT', 1.0)),
-                'idle_check_interval' => null,
-                'max_idle_time' => ($duration = env('REDIS_SESSION_MAX_IDLE_TIME', env('REDIS_MAX_IDLE_TIME', 60))) === null ? null : (float) $duration,
-                'max_lifetime' => ($duration = env('REDIS_SESSION_MAX_LIFETIME', env('REDIS_MAX_LIFETIME'))) === null ? null : (float) $duration,
-            ],
-        ],
+        'cache' => array_filter([
+            'base' => $redisBase,
+            'url' => env('REDIS_CACHE_URL', $missing),
+            'host' => env('REDIS_CACHE_HOST', $missing),
+            'username' => env('REDIS_CACHE_USERNAME', $missing),
+            'password' => env('REDIS_CACHE_PASSWORD', $missing),
+            'port' => env('REDIS_CACHE_PORT', $missing),
+            'database' => env('REDIS_CACHE_DB', $missing),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_CACHE_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_CACHE_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_CACHE_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_CACHE_BACKOFF_CAP'),
+            ]),
+            'pool' => $redisPoolOverrides([
+                'min_retained_connections' => env('REDIS_CACHE_MIN_RETAINED_CONNECTIONS', $missing),
+                'max_connections' => env('REDIS_CACHE_MAX_CONNECTIONS', $missing),
+                'heartbeat_interval' => env('REDIS_CACHE_HEARTBEAT_INTERVAL', $missing),
+                'heartbeat_timeout' => env('REDIS_CACHE_HEARTBEAT_TIMEOUT', $missing),
+                'max_idle_time' => env('REDIS_CACHE_MAX_IDLE_TIME', $missing),
+                'max_lifetime' => env('REDIS_CACHE_MAX_LIFETIME', $missing),
+            ]),
+        ], $supplied),
 
-        'queue' => [
-            'url' => env('REDIS_QUEUE_URL', env('REDIS_URL')),
-            'host' => env('REDIS_QUEUE_HOST', env('REDIS_HOST', '127.0.0.1')),
-            'username' => env('REDIS_QUEUE_USERNAME', env('REDIS_USERNAME')),
-            'password' => env('REDIS_QUEUE_PASSWORD', env('REDIS_PASSWORD')),
-            'port' => (int) env('REDIS_QUEUE_PORT', env('REDIS_PORT', 6379)),
-            'database' => (int) env('REDIS_QUEUE_DB', env('REDIS_DB', 0)),
-            'max_retries' => (int) env('REDIS_QUEUE_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_QUEUE_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_QUEUE_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_QUEUE_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
-            'pool' => [
-                'min_retained_connections' => (int) env('REDIS_QUEUE_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
-                'max_connections' => (int) env('REDIS_QUEUE_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
-                'connect_timeout' => 10.0,
-                'wait_timeout' => 3.0,
-                'heartbeat_interval' => ($duration = env('REDIS_QUEUE_HEARTBEAT_INTERVAL', env('REDIS_HEARTBEAT_INTERVAL'))) === null ? null : (float) $duration,
-                'heartbeat_timeout' => (float) env('REDIS_QUEUE_HEARTBEAT_TIMEOUT', env('REDIS_HEARTBEAT_TIMEOUT', 1.0)),
-                'idle_check_interval' => null,
-                'max_idle_time' => ($duration = env('REDIS_QUEUE_MAX_IDLE_TIME', env('REDIS_MAX_IDLE_TIME', 60))) === null ? null : (float) $duration,
-                'max_lifetime' => ($duration = env('REDIS_QUEUE_MAX_LIFETIME', env('REDIS_MAX_LIFETIME'))) === null ? null : (float) $duration,
-            ],
-        ],
+        'session' => array_filter([
+            'base' => $redisBase,
+            'url' => env('REDIS_SESSION_URL', $missing),
+            'host' => env('REDIS_SESSION_HOST', $missing),
+            'username' => env('REDIS_SESSION_USERNAME', $missing),
+            'password' => env('REDIS_SESSION_PASSWORD', $missing),
+            'port' => env('REDIS_SESSION_PORT', $missing),
+            'database' => env('REDIS_SESSION_DB', $missing),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_SESSION_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_SESSION_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_SESSION_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_SESSION_BACKOFF_CAP'),
+            ]),
+            'pool' => $redisPoolOverrides([
+                'min_retained_connections' => env('REDIS_SESSION_MIN_RETAINED_CONNECTIONS', $missing),
+                'max_connections' => env('REDIS_SESSION_MAX_CONNECTIONS', $missing),
+                'heartbeat_interval' => env('REDIS_SESSION_HEARTBEAT_INTERVAL', $missing),
+                'heartbeat_timeout' => env('REDIS_SESSION_HEARTBEAT_TIMEOUT', $missing),
+                'max_idle_time' => env('REDIS_SESSION_MAX_IDLE_TIME', $missing),
+                'max_lifetime' => env('REDIS_SESSION_MAX_LIFETIME', $missing),
+            ]),
+        ], $supplied),
 
-        'reverb' => [
-            'url' => env('REDIS_REVERB_URL', env('REDIS_URL')),
-            'host' => env('REDIS_REVERB_HOST', env('REDIS_HOST', '127.0.0.1')),
-            'username' => env('REDIS_REVERB_USERNAME', env('REDIS_USERNAME')),
-            'password' => env('REDIS_REVERB_PASSWORD', env('REDIS_PASSWORD')),
-            'port' => (int) env('REDIS_REVERB_PORT', env('REDIS_PORT', 6379)),
-            'database' => (int) env('REDIS_REVERB_DB', env('REDIS_DB', 0)),
-            'max_retries' => (int) env('REDIS_REVERB_MAX_RETRIES', env('REDIS_MAX_RETRIES', 3)),
-            'backoff_algorithm' => env('REDIS_REVERB_BACKOFF_ALGORITHM', env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter')),
-            'backoff_base' => (int) env('REDIS_REVERB_BACKOFF_BASE', env('REDIS_BACKOFF_BASE', 100)),
-            'backoff_cap' => (int) env('REDIS_REVERB_BACKOFF_CAP', env('REDIS_BACKOFF_CAP', 1000)),
-            'pool' => [
-                'min_retained_connections' => (int) env('REDIS_REVERB_MIN_RETAINED_CONNECTIONS', env('REDIS_MIN_RETAINED_CONNECTIONS', 1)),
-                'max_connections' => (int) env('REDIS_REVERB_MAX_CONNECTIONS', env('REDIS_MAX_CONNECTIONS', 10)),
-                'connect_timeout' => 10.0,
-                'wait_timeout' => 3.0,
-                'heartbeat_interval' => ($duration = env('REDIS_REVERB_HEARTBEAT_INTERVAL', env('REDIS_HEARTBEAT_INTERVAL'))) === null ? null : (float) $duration,
-                'heartbeat_timeout' => (float) env('REDIS_REVERB_HEARTBEAT_TIMEOUT', env('REDIS_HEARTBEAT_TIMEOUT', 1.0)),
-                'idle_check_interval' => null,
-                'max_idle_time' => ($duration = env('REDIS_REVERB_MAX_IDLE_TIME', env('REDIS_MAX_IDLE_TIME', 60))) === null ? null : (float) $duration,
-                'max_lifetime' => ($duration = env('REDIS_REVERB_MAX_LIFETIME', env('REDIS_MAX_LIFETIME'))) === null ? null : (float) $duration,
-            ],
-        ],
+        'queue' => array_filter([
+            'base' => $redisBase,
+            'url' => env('REDIS_QUEUE_URL', $missing),
+            'host' => env('REDIS_QUEUE_HOST', $missing),
+            'username' => env('REDIS_QUEUE_USERNAME', $missing),
+            'password' => env('REDIS_QUEUE_PASSWORD', $missing),
+            'port' => env('REDIS_QUEUE_PORT', $missing),
+            'database' => env('REDIS_QUEUE_DB', $missing),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_QUEUE_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_QUEUE_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_QUEUE_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_QUEUE_BACKOFF_CAP'),
+            ]),
+            'pool' => $redisPoolOverrides([
+                'min_retained_connections' => env('REDIS_QUEUE_MIN_RETAINED_CONNECTIONS', $missing),
+                'max_connections' => env('REDIS_QUEUE_MAX_CONNECTIONS', $missing),
+                'heartbeat_interval' => env('REDIS_QUEUE_HEARTBEAT_INTERVAL', $missing),
+                'heartbeat_timeout' => env('REDIS_QUEUE_HEARTBEAT_TIMEOUT', $missing),
+                'max_idle_time' => env('REDIS_QUEUE_MAX_IDLE_TIME', $missing),
+                'max_lifetime' => env('REDIS_QUEUE_MAX_LIFETIME', $missing),
+            ]),
+        ], $supplied),
+
+        'reverb' => array_filter([
+            'base' => $redisBase,
+            'url' => env('REDIS_REVERB_URL', $missing),
+            'host' => env('REDIS_REVERB_HOST', $missing),
+            'username' => env('REDIS_REVERB_USERNAME', $missing),
+            'password' => env('REDIS_REVERB_PASSWORD', $missing),
+            'port' => env('REDIS_REVERB_PORT', $missing),
+            'database' => env('REDIS_REVERB_DB', $missing),
+            'options' => Arr::whereNotNull([
+                'max_retries' => env('REDIS_REVERB_MAX_RETRIES'),
+                'backoff_algorithm' => env('REDIS_REVERB_BACKOFF_ALGORITHM'),
+                'backoff_base' => env('REDIS_REVERB_BACKOFF_BASE'),
+                'backoff_cap' => env('REDIS_REVERB_BACKOFF_CAP'),
+            ]),
+            'pool' => $redisPoolOverrides([
+                'min_retained_connections' => env('REDIS_REVERB_MIN_RETAINED_CONNECTIONS', $missing),
+                'max_connections' => env('REDIS_REVERB_MAX_CONNECTIONS', $missing),
+                'heartbeat_interval' => env('REDIS_REVERB_HEARTBEAT_INTERVAL', $missing),
+                'heartbeat_timeout' => env('REDIS_REVERB_HEARTBEAT_TIMEOUT', $missing),
+                'max_idle_time' => env('REDIS_REVERB_MAX_IDLE_TIME', $missing),
+                'max_lifetime' => env('REDIS_REVERB_MAX_LIFETIME', $missing),
+            ]),
+        ], $supplied),
     ],
 ];

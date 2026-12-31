@@ -136,12 +136,13 @@ class PassportCacheTest extends TestCase
     }
 
     #[TestWith([null])]
-    #[TestWith([''])]
+    #[TestWith(['default'])]
     #[TestWith(['0'])]
     public function testCacheStoreSelection(?string $store): void
     {
         config([
-            'cache.default' => $store === '0' ? 'not-configured' : 'passport-file',
+            'cache.default' => $store === null ? 'passport-file' : 'not-configured',
+            'cache.stores.default' => config('cache.stores.passport-file'),
             'cache.stores.0' => config('cache.stores.passport-file'),
             'passport.cache.store' => $store,
         ]);

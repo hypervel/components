@@ -33,6 +33,11 @@ class LegacySymfonyApplication
         return new Command($name);
     }
 
+    public function find(string $name)
+    {
+        return $this->get($name);
+    }
+
     /**
      * Determine if a command exists.
      */

@@ -2453,7 +2453,7 @@ EOT,
         $testResponse->assertValid('last_name');
         $testResponse->assertValid(['last_name']);
 
-        $testResponse->assertInvalid();
+        $testResponse->assertSessionHasErrors();
         $testResponse->assertInvalid('first_name');
         $testResponse->assertInvalid(['first_name']);
         $testResponse->assertInvalid(['first_name' => 'required']);
@@ -3459,7 +3459,7 @@ EOT,
 
         $bags->put('default', new MessageBag(['name' => []]));
         $bags->put('profile', new MessageBag(['name' => ['required']]));
-        $response->assertSessionDoesntHaveErrors([])->assertValid([])->assertInvalid(errorBag: 'profile');
+        $response->assertSessionDoesntHaveErrors([])->assertValid([])->assertSessionHasErrors(errorBag: 'profile');
 
         $this->expectException(AssertionFailedError::class);
         $response->assertSessionHasNoErrors();
@@ -4112,21 +4112,18 @@ EOT,
         $response->assertSeeText('<strong></strong>', escape: false);
     }
 
-    public function testAssertInvalidWithoutErrorsReportsTheAssertionFailureForJsonResponses(): void
+    public function testAssertInvalidRejectsEmptyExpectationsDespiteSessionErrors(): void
     {
-        $response = TestResponse::fromBaseResponse(new Response(
-            '{"errors":{"email":["The email field is required."]}}',
-            422,
-            ['Content-Type' => 'application/json'],
-        ));
+        $store = new Store('test', new ArraySessionHandler(1));
+        $store->put('errors', (new ViewErrorBag)->put('default', new MessageBag(['email' => ['required']])));
+        $response = new TestResponseWithSession(new Response, $store);
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
-
-        $response->assertInvalid();
+        $response->assertInvalid([]);
     }
 
-    public function testAssertOnlyInvalidWithoutErrorsReportsTheAssertionFailureForJsonResponses(): void
+    public function testAssertInvalidRejectsEmptyExpectationsForJsonResponses(): void
     {
         $response = TestResponse::fromBaseResponse(new Response(
             '{"errors":{"email":["The email field is required."]}}',
@@ -4137,7 +4134,21 @@ EOT,
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
 
-        $response->assertOnlyInvalid();
+        $response->assertInvalid([]);
+    }
+
+    public function testAssertOnlyInvalidRejectsEmptyExpectationsForJsonResponses(): void
+    {
+        $response = TestResponse::fromBaseResponse(new Response(
+            '{"errors":{"email":["The email field is required."]}}',
+            422,
+            ['Content-Type' => 'application/json'],
+        ));
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageIsOrContains('No validation errors were provided.');
+
+        $response->assertOnlyInvalid([]);
     }
 
     public function testSessionMissingInputReportsTheUnexpectedKey(): void

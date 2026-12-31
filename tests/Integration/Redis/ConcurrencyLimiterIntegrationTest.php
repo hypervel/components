@@ -12,7 +12,6 @@ use Hypervel\Redis\Limiters\ConcurrencyLimiter;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
-use Redis as PhpRedis;
 use Throwable;
 
 use function is_callable;
@@ -233,7 +232,7 @@ class ConcurrencyLimiterIntegrationTest extends TestCase
     {
         $connectionName = $this->createRedisConnectionWithOptions('lease_permanent_serializer', [
             'prefix' => '',
-            'serializer' => PhpRedis::SERIALIZER_PHP,
+            'serializer' => 'php',
         ]);
 
         $redis = Redis::connection($connectionName);

@@ -70,9 +70,10 @@ class JobWatcher extends Watcher
             return null;
         }
 
+        $encrypted = $hasJobObject && Queue::jobShouldBeEncrypted($payload['data']['command']);
         $content = array_merge([
             'status' => 'pending',
-        ], $this->defaultJobData($connection, $queue, $payload, $this->data($payload)));
+        ], $this->defaultJobData($connection, $queue, $payload, $encrypted ? [] : $this->data($payload)));
 
         // Store dispatch-time context so pending jobs have visibility.
         // Overwritten with runtime context in recordProcessedJob/recordFailedJob.
@@ -81,7 +82,7 @@ class JobWatcher extends Watcher
         Telescope::recordJob(
             $entry = IncomingEntry::make($content)
                 ->withFamilyHash($this->batchId($payload))
-                ->tags($this->tags($payload))
+                ->tags($encrypted ? [] : $this->tags($payload))
         );
 
         return $entry;

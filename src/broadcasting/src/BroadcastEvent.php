@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Broadcasting;
 
+use DateTimeInterface;
 use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Broadcasting\ShouldRescue;
+use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Contracts\Queue\ShouldQueueViaOutbox;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Queue\Attributes\Backoff;
+use Hypervel\Queue\Attributes\CountCrashesAsExceptions;
 use Hypervel\Queue\Attributes\DeleteWhenMissingModels;
+use Hypervel\Queue\Attributes\FailOnTimeout;
 use Hypervel\Queue\Attributes\MaxExceptions;
 use Hypervel\Queue\Attributes\ReadsQueueAttributes;
 use Hypervel\Queue\Attributes\Timeout;
@@ -63,6 +67,12 @@ class BroadcastEvent implements ShouldQueue
      */
     public ?int $maxExceptions;
 
+    public readonly bool $shouldBeEncrypted;
+
+    public readonly bool $failOnTimeout;
+
+    public readonly bool $countCrashesAsExceptions;
+
     /**
      * Delete the job if its models no longer exist.
      */
@@ -76,6 +86,9 @@ class BroadcastEvent implements ShouldQueue
     public function __construct(mixed $event)
     {
         $this->event = $event;
+        $this->shouldBeEncrypted = $event instanceof ShouldBeEncrypted;
+        $this->failOnTimeout = $this->getAttributeValue($event, FailOnTimeout::class, 'failOnTimeout', false);
+        $this->countCrashesAsExceptions = $this->getAttributeValue($event, CountCrashesAsExceptions::class, 'countCrashesAsExceptions', false);
         $this->tries = $this->getAttributeValue($event, Tries::class, 'tries');
         $this->timeout = $this->getAttributeValue($event, Timeout::class, 'timeout');
         $this->backoff = $this->getAttributeValue($event, Backoff::class, 'backoff');
@@ -211,6 +224,13 @@ class BroadcastEvent implements ShouldQueue
         }
 
         return $this->event->middleware();
+    }
+
+    public function retryUntil(): DateTimeInterface|int|null
+    {
+        return method_exists($this->event, 'retryUntil')
+            ? $this->event->retryUntil()
+            : $this->retryForDeadline($this->event);
     }
 
     /**

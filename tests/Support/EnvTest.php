@@ -184,6 +184,7 @@ class EnvTest extends TestCase
         $this->assertArrayHasKey('TEST_VERSION', $_ENV);
         $this->assertNotFalse(getenv('TEST_VERSION'));
 
+        Env::flushRepository();
         Env::deleteMany(['TEST_VERSION']);
 
         // Deleted from all three.

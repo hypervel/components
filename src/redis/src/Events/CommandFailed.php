@@ -19,7 +19,7 @@ class CommandFailed
      * Create a new event instance.
      *
      * @param array<array-key, mixed> $parameters
-     * @param null|float $time duration in milliseconds
+     * @param float $time duration in milliseconds
      */
     public function __construct(
         public string $command,
@@ -27,7 +27,7 @@ class CommandFailed
         public array $parameters,
         public Throwable $exception,
         public RedisConnection $connection,
-        public ?float $time = null,
+        public float $time,
     ) {
         $this->connectionName = $connection->getName();
     }

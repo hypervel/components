@@ -88,8 +88,8 @@ class EmbeddingCacheBenchmark extends TestCase
         $compression = $compressed ? PhpRedis::COMPRESSION_LZ4 : PhpRedis::COMPRESSION_NONE;
         $connection = $this->createRedisConnectionWithOptions('benchmark', [
             'prefix' => '',
-            'serializer' => PhpRedis::SERIALIZER_NONE,
-            'compression' => $compression,
+            'serializer' => 'none',
+            'compression' => $compressed ? 'lz4' : 'none',
         ]);
         config(['cache.stores.benchmark' => ['driver' => 'redis', 'connection' => $connection, 'prefix' => 'ai-benchmark:']]);
         $redis = $this->redisClient($connection);

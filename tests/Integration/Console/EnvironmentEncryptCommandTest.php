@@ -14,6 +14,7 @@ use Hypervel\Tests\Integration\Console\Fixtures\ArrayFilesystem;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 
@@ -89,18 +90,32 @@ class EnvironmentEncryptCommandTest extends TestCase
         }
     }
 
-    public function testItGeneratesTheCorrectFileWhenUsingEnvironment(): void
+    #[TestWith(['production'])]
+    #[TestWith(['0'])]
+    public function testItGeneratesTheCorrectFileWhenUsingEnvironment(string $environment): void
     {
-        $this->filesystem->files[base_path('.env.production')] = 'APP_NAME=Hypervel';
+        $this->filesystem->files[base_path(".env.{$environment}")] = 'APP_NAME=Hypervel';
 
         $input = (new ConsoleInput)->answer('What encryption key would you like to use?', 'generate');
 
-        $this->artisan('env:encrypt', ['--env' => 'production'], input: $input)
-            ->assertOutputContains('.env.production.encrypted')
+        $this->artisan('env:encrypt', ['--env' => $environment], input: $input)
+            ->assertOutputContains(".env.{$environment}.encrypted")
             ->assertExitCode(0);
 
-        $this->assertSame([base_path('.env.production.encrypted')], $this->filesystem->writes);
-        $this->assertNull($this->filesystem->modes[base_path('.env.production.encrypted')]);
+        $this->assertSame([base_path(".env.{$environment}.encrypted")], $this->filesystem->writes);
+        $this->assertNull($this->filesystem->modes[base_path(".env.{$environment}.encrypted")]);
+    }
+
+    #[TestWith(['--key'])]
+    #[TestWith(['--env'])]
+    public function testBareOptionsCannotGenerateAKeyOrPruneTheDefaultFile(string $option): void
+    {
+        $this->artisan('env:encrypt', [$option => null, '--prune' => true, '--no-interaction' => true])
+            ->assertOutputContains($option)
+            ->assertFailed();
+
+        $this->assertSame([], $this->filesystem->writes);
+        $this->assertSame([], $this->filesystem->deletes);
     }
 
     public function testItGeneratesTheCorrectFileWhenNotUsingEnvironment(): void
@@ -228,7 +243,7 @@ class EnvironmentEncryptCommandTest extends TestCase
 
     public function testItSkipsCommentsAndBlankLinesInReadableFormat(): void
     {
-        $this->filesystem->files[base_path('.env')] = "# Comment\nAPP_NAME=Hypervel\n\nAPP_ENV=local";
+        $this->filesystem->files[base_path('.env')] = "\u{FEFF}# owner=qa\nAPP_NAME=Hypervel\n\nAPP_ENV=local";
 
         $this->artisan('env:encrypt', ['--readable' => true, '--key' => 'ANvVbPbE0tWMHpUySh6liY4WaCmAYKXP'])
             ->assertOutputContains('Environment successfully encrypted')
@@ -236,7 +251,6 @@ class EnvironmentEncryptCommandTest extends TestCase
 
         $lines = explode("\n", rtrim($this->filesystem->files[base_path('.env.encrypted')]));
 
-        // Comments and blank lines are skipped
         $this->assertCount(2, $lines);
         $this->assertTrue(str_starts_with($lines[0], 'APP_NAME='));
         $this->assertTrue(str_starts_with($lines[1], 'APP_ENV='));

@@ -15,6 +15,8 @@ use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
+use Hypervel\Database\Console\DbCommand;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
@@ -29,6 +31,7 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Redis\RedisRequirements;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
@@ -64,6 +67,12 @@ class RemovedMethodRule implements Rule
     private const array CACHE = [Repository::class, CacheManager::class, Cache::class];
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
+
+    private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
+
+    private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
+
+    private const array DATABASE_CLIENT = [[DbCommand::class], 'Register a client resolver with DatabaseCliManager::extend() during boot.'];
 
     private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
 
@@ -115,12 +124,22 @@ class RemovedMethodRule implements Rule
         'set' => [self::CACHE, 'Use put() with an explicit lifetime.'],
         'setdefaultcachetime' => [self::CACHE, 'Use an explicit lifetime on each write.'],
         'setmultiple' => [self::CACHE, 'Use putMany() with an array and an explicit lifetime.'],
+        'commandarguments' => self::DATABASE_CLIENT,
+        'commandenvironment' => self::DATABASE_CLIENT,
+        'getcommand' => self::DATABASE_CLIENT,
         'create' => [[CommandMutex::class, EventMutex::class], 'Use acquire() and release the returned lock.'],
         'expireafter' => [[WithoutOverlapping::class], 'Pass lockSeconds to the WithoutOverlapping constructor.'],
         'flexible' => [self::CACHE, 'Use staleWhileRevalidate() with freshFor, expireAfter and lockFor in seconds.'],
         'flexiblenullable' => [self::CACHE, 'Use staleWhileRevalidateNullable() with freshFor, expireAfter and lockFor in seconds.'],
         'flushproxies' => [[ClearCommand::class], 'Keep AOP proxies with the release. Bootstrap regenerates changed proxies.'],
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
+        'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
+        'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
+        'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
+        'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
+        'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
@@ -132,6 +151,8 @@ class RemovedMethodRule implements Rule
         'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
         'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
         'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
+        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($keys, errorBag: $errorBag).'],
+        'assertjsonvalidationerrorfor' => [[TestResponse::class], 'Use assertJsonValidationErrors($key).'],
         'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
         'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
         'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database;
 
+use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 use SensitiveParameter;
 

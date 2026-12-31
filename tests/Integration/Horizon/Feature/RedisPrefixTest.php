@@ -40,10 +40,9 @@ class RedisPrefixTest extends IntegrationTestCase
             'port' => 6380,
             'database' => 4,
             'timeout' => 2.5,
-            'context' => ['stream' => ['verify_peer' => true]],
+            'context' => ['verify_peer' => true],
             'pool' => ['max_connections' => 20],
-            'prefix' => 'application:',
-            'options' => ['scan' => 1],
+            'options' => ['scan_retry' => true, 'prefix' => 'application:'],
         ];
 
         config([
@@ -53,7 +52,6 @@ class RedisPrefixTest extends IntegrationTestCase
 
         Horizon::use('horizon-source');
 
-        $connection['prefix'] = 'standalone:';
         $connection['options']['prefix'] = 'standalone:';
 
         $this->assertSame($connection, config('database.redis.horizon'));
@@ -69,15 +67,14 @@ class RedisPrefixTest extends IntegrationTestCase
         $connection = [
             'username' => 'horizon',
             'password' => 'secret',
-            'database' => 4,
-            'context' => ['stream' => ['verify_peer' => true]],
+            'database' => 0,
+            'context' => ['verify_peer' => true],
             'cluster' => [
                 'enabled' => true,
                 'seeds' => ['redis-1.example.com:6379', 'redis-2.example.com:6379'],
             ],
             'pool' => ['max_connections' => 20],
-            'prefix' => 'application:',
-            'options' => ['scan' => 1],
+            'options' => ['scan_retry' => true, 'prefix' => 'application:'],
         ];
 
         config([
@@ -87,7 +84,6 @@ class RedisPrefixTest extends IntegrationTestCase
 
         Horizon::use('horizon-cluster');
 
-        $connection['prefix'] = '{cluster:}';
         $connection['options']['prefix'] = '{cluster:}';
 
         $this->assertSame($connection, config('database.redis.horizon'));
@@ -139,7 +135,7 @@ class RedisPrefixTest extends IntegrationTestCase
         Horizon::use('horizon-cluster');
 
         $this->assertSame($taggedPrefix, config('horizon.prefix'));
-        $this->assertSame($taggedPrefix, config('database.redis.horizon.prefix'));
+        $this->assertArrayNotHasKey('prefix', config('database.redis.horizon'));
         $this->assertSame($taggedPrefix, config('database.redis.horizon.options.prefix'));
     }
 }

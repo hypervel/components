@@ -112,7 +112,7 @@ class DatabaseCliTest extends TestCase
         $input->bind($command->getDefinition());
         $command->setInput($input);
 
-        return $command->getConnection();
+        return $command->getConnection($this->app->make(DatabaseCliManager::class));
     }
 
     /**

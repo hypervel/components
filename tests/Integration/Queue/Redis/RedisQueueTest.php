@@ -37,7 +37,6 @@ use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Redis as PhpRedis;
 use RedisCluster;
 use ReflectionMethod;
@@ -53,7 +52,6 @@ use function ucfirst;
 use function unserialize;
 use function usleep;
 
-#[RequiresPhpExtension('redis')]
 class RedisQueueTest extends TestCase
 {
     use InteractsWithRedis;
@@ -1073,7 +1071,7 @@ class RedisQueueTest extends TestCase
     {
         $connectionName = $this->createRedisConnectionWithOptions('queue-scan-prefix', [
             'prefix' => 'test_',
-            'scan' => PhpRedis::SCAN_PREFIX,
+            'scan_prefix' => true,
         ]);
         $this->setQueue('default', $connectionName);
         $redis = Redis::connection($connectionName);

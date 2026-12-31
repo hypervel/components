@@ -6,6 +6,7 @@ namespace Hypervel\Sentry\Console;
 
 use Exception;
 use Hypervel\Console\Command;
+use Hypervel\Sentry\SentryConfig;
 use Hypervel\Sentry\Version;
 use Hypervel\Support\Str;
 use Psr\Log\AbstractLogger;
@@ -58,7 +59,10 @@ class TestCommand extends Command
      */
     private function sendTestEvent(): int
     {
-        $dsn = $this->option('dsn');
+        $dsn = null;
+        if ($this->input->hasParameterOption('--dsn', true)) {
+            $dsn = SentryConfig::tryParseDsn($this->option('dsn')) ?? $this->fail('Provide a valid DSN with --dsn.');
+        }
 
         $configuredClient = null;
 
@@ -69,26 +73,16 @@ class TestCommand extends Command
             // These errors will surface later in the process but we should not crash here
         }
 
-        // If the DSN was not passed as option to the command we use the registered client to get the DSN from the config
         if ($dsn === null) {
-            $dsnObject = $configuredClient === null
-                ? null
-                : $configuredClient->getOptions()->getDsn();
+            $dsn = $configuredClient?->getOptions()->getDsn();
+            if ($dsn === null) {
+                $this->error('Could not discover DSN!');
+                $this->printDebugTips();
 
-            if ($dsnObject !== null) {
-                $dsn = (string) $dsnObject;
-
-                $this->info('DSN discovered from config or `.env` file!');
+                return self::FAILURE;
             }
-        }
 
-        // No DSN found from the command line or config
-        if (! $dsn) {
-            $this->error('Could not discover DSN!');
-
-            $this->printDebugTips();
-
-            return 1;
+            $this->info('DSN discovered from config or `.env` file!');
         }
 
         $options = [

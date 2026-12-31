@@ -39,17 +39,19 @@
 
 Some of the data retrieval or processing tasks performed by your application could be CPU intensive or take several seconds to complete. When this is the case, it is common to cache the retrieved data for a time so it can be retrieved quickly on subsequent requests for the same data. The cached data is usually stored in a very fast data store such as [Redis](https://redis.io), a relational database, local files, or Swoole tables.
 
-Thankfully, Hypervel provides an expressive, unified API for various cache backends, allowing you to take advantage of their blazing fast data retrieval and speed up your web application.
+Give each application a [distinct Redis prefix](/docs/{{version}}/redis#key-prefixes) to isolate cached data and locks. Use the same prefix and serialization settings on all workers that share those entries.
 
 > [!NOTE]
-> Redis reserves `_lock:` after the cache prefix for locks, and `_all:` and `_any:` for cache tags. Keep application keys outside these namespaces. Clients sharing cache values need matching prefixes and serialization settings. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, configure `Redis::SERIALIZER_NONE` on both sides.
+> Redis reserves `_lock:` after the cache prefix for locks, and `_all:` and `_any:` for cache tags. Keep application keys outside these namespaces. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, set `options.serializer` to `none` and disable native serialization on the other client.
 
 <a name="configuration"></a>
 ## Configuration
 
 Choose the default store in `config/cache.php`. Hypervel supports Redis, relational databases, local files, Swoole tables, sessions, cache stacks, `array`, `worker-array` and `null`. Configure replication and failover within the backing service so all clients share the same data and locks.
 
-The cache configuration file also contains a variety of other options that you may review. By default, Hypervel is configured to use the `database` cache driver, which stores serialized cache values in your application's database.
+Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. The strings `'0'` and `'default'` select stores with those names.
+
+Set `cache.default` and configure named stores during boot before first use. Workers reuse each named repository. Use `Cache::store($name)` to select one for an operation or `Cache::build($config)` to build a separate repository. Repositories that point to the same backend and prefix can still share data.
 
 <a name="array-cache-stores"></a>
 ### Array Cache Stores
@@ -115,7 +117,7 @@ public function boot(): void
 
 The resolver is evaluated after all providers have run their `boot` methods. Configure any values it reads, such as model classes, in `boot` as well. Declare application relation models, morph targets, custom collections and pivots, and any other nested objects that may be cached. Unknown class names may be declared without loading them immediately.
 
-The policy applies to serializing array and worker-array stores, database, file, Redis using `Redis::SERIALIZER_NONE`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
+The policy applies to serializing array and worker-array stores, database, file, Redis with `options.serializer` set to `none`, and Swoole. A stack applies the same policy through each serializing layer. Array stores with serialization disabled keep live values, while the session cache follows the separate serializer selected in `config/session.php`.
 
 When a denied root object is read, PHP returns an `__PHP_Incomplete_Class`. Nested denied objects follow normal PHP behavior: using the object directly raises an error containing `The script tried to` and names the denied class. Eloquent's `toArray` and `toJson` omit an incomplete relation instead of returning it as `null`. Add the named class to the configured array or a boot-time resolver. If the class was removed from the application, clear the stale cache entry instead.
 
@@ -129,7 +131,7 @@ Cache::handleUnserializableClassUsing(function (string $key, ?string $class) {
 });
 ```
 
-Native PhpRedis serializers restore values before Hypervel can apply the PHP class policy. Use `Redis::SERIALIZER_NONE` when policy enforcement is required. Native PHP and igbinary serializers preserve PHP object types while bypassing the policy. Msgpack also preserves classes and references when `msgpack.php_only=1`; without PHP-only mode, and with the JSON serializer, objects become arrays. Configure `msgpack.php_only` in `php.ini` before workers start rather than changing this process-wide setting while requests are running.
+Native [PhpRedis serializers](/docs/{{version}}/redis#phpredis-serialization) restore values before Hypervel can enforce the class policy. For model caches choose `none`, `php`, `igbinary` or `msgpack` with `msgpack.php_only=1`. Set that flag in `php.ini` before workers start. JSON and Msgpack without PHP-only mode can turn models into arrays.
 
 Igbinary maintains a table of repeated strings and class names, which can suit Eloquent graphs with repeated attribute keys. Msgpack provides a compact binary encoding but repeats string and class names. Benchmark your own values and access patterns before choosing a serializer.
 
@@ -157,13 +159,7 @@ The scheduler removes expired database cache entries at 11 minutes past each hou
 <a name="redis"></a>
 #### Redis
 
-Before using a Redis cache with Hypervel, install the PhpRedis PHP extension using [PIE](https://github.com/php/pie):
-
-```shell
-pie install phpredis/phpredis
-```
-
-Redis cache tags support two modes. The default `all` mode works on standard Redis deployments. The `any` tag mode requires Redis 8.0+ or Valkey 9.0+ and PhpRedis 6.3.0+, because it uses Redis hash-field expiration commands for tag indexes.
+[Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements). The default `all` tag mode works on every supported server. The `any` mode uses hash-field expiration for its tag index.
 
 ```php
 'redis' => [
@@ -174,11 +170,7 @@ Redis cache tags support two modes. The default `all` mode works on standard Red
 ],
 ```
 
-You may run the `cache:redis-doctor` command to verify your Redis cache configuration and feature support:
-
-```shell
-php artisan cache:redis-doctor
-```
+Run [`php artisan doctor`](/docs/{{version}}/doctor) to check active Redis connections and feature support.
 
 Cache operations, locks, and funnels need replies from Redis as they run, so they cannot use a Redis connection while it is queuing a pipeline or transaction. Calling them inside a `pipeline` or `transaction` callback on the connection they use throws a `LogicException`, so make those calls before or after the pipeline.
 
@@ -424,7 +416,7 @@ Missing and expired counters start at zero and get the same lifetime as a `ttl: 
 
 Stacks read the bottom layer before changing a counter or its expiry. Updates across layers are not atomic. Use a single atomic store such as Redis for shared counters.
 
-When using a Redis cache store, atomic counters require disabling both PhpRedis serialization and compression or enabling the PhpRedis 6.2+ `pack_ignore_numbers` option. See the [PhpRedis serialization documentation](/docs/{{version}}/redis#phpredis-serialization) for configuration details.
+For atomic counters, enable `pack_ignore_numbers` or disable both [PhpRedis serialization and compression](/docs/{{version}}/redis#phpredis-serialization).
 
 <a name="retrieve-store"></a>
 #### Retrieve and Store
@@ -670,7 +662,7 @@ Cache::tags('authors')->flush();
 <a name="any-tag-mode"></a>
 ### Any Tag Mode
 
-The Redis `any` tag mode requires Redis 8.0+ or Valkey 9.0+ and PhpRedis 6.3.0+. In this mode, tags are used for writing, indexing, and flushing only. Items are stored under their plain cache keys, so you should retrieve them without calling `tags()`:
+In [`any` mode](/docs/{{version}}/redis#requirements), tags apply to writes, indexing, and flushing. Read items by their plain cache keys without calling `tags()`.
 
 ```php
 use Hypervel\Support\Facades\Cache;
@@ -1111,8 +1103,6 @@ Hypervel includes several Artisan commands for working with cache stores:
 | `cache:forget {key} [store]` | Forget a single cache key. |
 | `cache:prune-db-expired [store...]` | Prune expired rows from a database cache store. |
 | `cache:prune-stale-tags [store...]` | Prune stale Redis tag index entries. |
-| `cache:redis-doctor [--store=]` | Run diagnostic checks against a Redis cache store. |
-| `cache:redis-benchmark [--store=]` | Benchmark Redis cache scenarios, including tag modes, bulk operations, and reads. |
 | `make:cache-table` | Create the `cache` and `cache_locks` table migrations. |
 | `cache:table` | Alias of `make:cache-table`. |
 

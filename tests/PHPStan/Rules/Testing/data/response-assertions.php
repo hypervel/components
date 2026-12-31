@@ -58,3 +58,9 @@ function checkHttpExceptions(Response $response): void
     \Hypervel\Support\Facades\Http::dontTruncateExceptions();
     \Hypervel\Http\Client\RequestException::truncate();
 }
+
+function checkValidation(TestResponse $response): void
+{
+    $response->assertSessionHasErrorsIn('profile', 'name');
+    $response->assertJsonValidationErrorFor('email');
+}

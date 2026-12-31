@@ -4,18 +4,32 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Ai\AiServiceProvider;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\RedisSupportsConfiguredFeatures;
+use Hypervel\Doctor\Results\Link;
+use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Jwt\JwtServiceProvider;
+use Hypervel\Passport\PassportServiceProvider;
+use Hypervel\Pennant\PennantServiceProvider;
+use Hypervel\Permission\PermissionServiceProvider;
 use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisProxy;
-use Hypervel\Redis\RedisRequirements;
+use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
+use Hypervel\Saloon\SaloonServiceProvider;
+use Hypervel\Sanctum\SanctumServiceProvider;
+use Hypervel\Scout\ScoutServiceProvider;
+use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Redis;
+use Hypervel\Telescope\TelescopeServiceProvider;
+use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Doctor\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+
+use function array_fill_keys;
 
 class RedisSupportsConfiguredFeaturesTest extends TestCase
 {
@@ -36,27 +50,289 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
 
     public function testInactiveRedisFeaturesDoNotRequireAConnection(): void
     {
-        config(['cache.stores.unused' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'unavailable']]);
+        config([
+            'cache.stores.unused' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'unavailable'],
+            'auth.providers.users' => ['driver' => 'eloquent', 'cache' => ['enabled' => false, 'store' => 'unused']],
+            'sanctum.cache' => ['enabled' => true, 'store' => 'unused'],
+            'broadcasting.default' => 'null',
+            'broadcasting.connections.null' => ['driver' => 'redis'],
+            'reverb.enabled' => true,
+            'reverb.default' => 'reverb',
+            'reverb.servers.reverb.scaling.enabled' => true,
+        ]);
         $this->redisInfo([]);
 
         $this->assertSame('skip', (new RedisSupportsConfiguredFeatures)->check()->status->value);
     }
 
-    #[RequiresPhpExtension('redis', '>=' . RedisRequirements::MINIMUM_PHPREDIS_VERSION)]
-    public function testOrdinaryRedisOnlyRequiresTheBaseClientWithoutServerInfo(): void
+    public function testReportsOutdatedServersForBothOrdinaryDataAndLocks(): void
     {
         config([
             'cache.default' => 'ordinary',
-            'cache.stores.ordinary' => ['driver' => 'redis', 'connection' => 'unavailable', 'lock_connection' => 'locks'],
+            'cache.stores.ordinary' => ['driver' => 'redis', 'connection' => 'data', 'lock_connection' => 'locks'],
         ]);
-        $this->redisInfo([]);
+        $this->redisInfo(['data' => ['redis_version' => '7.1.0'], 'locks' => ['valkey_version' => '7.2.0']]);
 
-        $this->assertSame('pass', (new RedisSupportsConfiguredFeatures)->check()->status->value);
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('data: cache.stores.ordinary.connection — Hypervel requires Redis >= 7.2.0 (installed: 7.1.0)', $result->details);
+        $this->assertStringContainsString('locks: cache.stores.ordinary.lock_connection — Hypervel requires Valkey >= 8.0.0 (installed: 7.2.0)', $result->details);
     }
 
-    #[RequiresPhpExtension('redis', '>=' . RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION)]
+    public function testSessionLocksOnlyRequireTheLockServerAtTheBottomOfAStack(): void
+    {
+        config([
+            'session.driver' => 'redis',
+            'session.connection' => null,
+            'session.block_store' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'session', 'tag_mode' => 'any'],
+        ]);
+        $this->redisInfo(['session' => ['redis_version' => '7.2.0']]);
+        $this->assertSame('pass', (new RedisSupportsConfiguredFeatures)->check()->status->value);
+
+        config(['cache.default' => 'redis']);
+        $this->assertEqualsCanonicalizing(['cache', 'session'], ActiveDrivers::redisConnections());
+
+        config([
+            'cache.default' => 'array',
+            'session.driver' => 'file',
+            'session.block_store' => 'stack',
+            'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['redis', 'database' => ['ttl' => 60]]],
+        ]);
+        $this->assertSame([], ActiveDrivers::redisConnections());
+    }
+
+    protected function useUnrestrictedCacheClasses(Application $app): void
+    {
+        $app->make('config')->set([
+            'cache.serializable_classes' => true,
+            'queue.connections.sqs' => ['driver' => 'sqs', 'credential_cache' => ['enabled' => 'invalid']],
+        ]);
+    }
+
+    #[DefineEnvironment('useUnrestrictedCacheClasses')]
+    public function testInvalidFeaturesDoNotHideOtherServerFailures(): void
+    {
+        config([
+            'queue.default' => 'sqs',
+            'cache.default' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'tag_mode' => 'typo', 'lock_connection' => 'locks'],
+            'session.driver' => 'redis',
+            'session.connection' => 'default',
+            'session.track_user_sessions' => 'invalid',
+        ]);
+        $this->redisInfo(['default' => ['redis_version' => '8.0.0'], 'locks' => ['redis_version' => '7.1.0']]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('cache.stores.redis.tag_mode:', $result->details);
+        $this->assertStringContainsString('queue.connections.sqs: credential_cache.enabled must be a boolean.', $result->details);
+        $this->assertStringContainsString('session.track_user_sessions:', $result->details);
+        $this->assertStringContainsString('locks: cache.stores.redis.lock_connection', $result->details);
+        $this->assertEquals([Link::docs('redis', 'requirements')], $result->links);
+    }
+
+    public function testCircularDefinitionsDoNotHideIndependentServerFailures(): void
+    {
+        config([
+            'queue.default' => 'jobs',
+            'queue.connections.jobs' => ['driver' => 'failover', 'connections' => ['jobs']],
+            'cache.schedule_store' => 'schedule',
+            'cache.stores.schedule' => ['driver' => 'stack', 'stores' => ['schedule', 'redis']],
+            'session.block_store' => 'blocking',
+            'cache.stores.blocking' => ['driver' => 'stack', 'stores' => []],
+            'cache.default' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'data'],
+        ]);
+        $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertStringContainsString('queue.connections.jobs: Circular queue connection definition', $result->details);
+        $this->assertStringContainsString('cache.stores.schedule: Circular cache store definition', $result->details);
+        $this->assertStringContainsString('cache.stores.blocking: Cache stack [blocking] requires at least one store layer.', $result->details);
+        $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
+    }
+
+    protected function registerCredentialProviders(Application $app): void
+    {
+        $app->register(SanctumServiceProvider::class);
+        $app->register(PassportServiceProvider::class);
+        $app->register(PermissionServiceProvider::class);
+        $app->register(SaloonServiceProvider::class);
+    }
+
+    #[DefineEnvironment('registerCredentialProviders')]
+    public function testIncludesSelectedDriversAndEnabledCredentialCaches(): void
+    {
+        config([
+            'rate-limiter.default' => 'redis',
+            'rate-limiter.stores.redis' => ['driver' => 'redis', 'connection' => 'limits'],
+            'broadcasting.default' => 'events',
+            'broadcasting.connections.events' => ['driver' => 'redis'],
+            'queue.batching.driver' => 'redis',
+            'queue.batching.redis_connection' => 'batches',
+            'auth.providers.users.cache' => ['enabled' => true, 'store' => 'users'],
+            'cache.stores.users' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'auth', 'lock_connection' => 'locks'],
+            'sanctum.cache' => ['enabled' => true, 'store' => 'tokens'],
+            'passport.cache' => ['enabled' => true, 'store' => 'clients'],
+            'saloon.oauth_accounts.cache' => ['enabled' => true, 'store' => 'accounts'],
+            'permission.cache.store' => 'default',
+            'cache.stores.default' => ['driver' => 'redis', 'connection' => 'permissions'],
+            'cache.stores.tokens' => ['driver' => 'redis', 'connection' => 'tokens'],
+            'cache.stores.clients' => ['driver' => 'redis', 'connection' => 'clients'],
+            'cache.stores.accounts' => ['driver' => 'redis', 'connection' => 'accounts'],
+        ]);
+        $this->redisInfo(array_fill_keys(['limits', 'default', 'batches', 'auth', 'locks', 'tokens', 'clients', 'accounts', 'permissions'], ['redis_version' => '7.2.0']));
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringStartsWith('- auth: cache tags on [users]', $result->details);
+        $this->assertStringNotContainsString('locks', $result->details);
+
+        config([
+            'sanctum.cache.enabled' => false,
+            'passport.cache.enabled' => false,
+            'saloon.oauth_accounts.cache.enabled' => false,
+            'passport.replay.store' => 'replay',
+            'cache.stores.replay' => ['driver' => 'redis', 'connection' => 'proofs'],
+        ]);
+        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'accounts'], ActiveDrivers::redisConnections());
+
+        config([
+            'saloon.oauth_accounts.lock_store' => 'renewal',
+            'cache.stores.renewal' => ['driver' => 'redis', 'connection' => 'renewal'],
+        ]);
+        $this->assertEqualsCanonicalizing(['limits', 'default', 'batches', 'auth', 'locks', 'permissions', 'clients', 'proofs', 'renewal'], ActiveDrivers::redisConnections());
+    }
+
+    protected function registerPackageDrivers(Application $app): void
+    {
+        $app->make('config')->set('telescope.enabled', false);
+        $app->register(PennantServiceProvider::class);
+        $app->register(TelescopeServiceProvider::class);
+        $app->register(ScoutServiceProvider::class);
+        $app->register(AiServiceProvider::class);
+        $app->register(JwtServiceProvider::class);
+    }
+
+    #[DefineEnvironment('registerPackageDrivers')]
+    public function testPackageStoresAndQueuesFollowTheirFeatureSwitches(): void
+    {
+        config([
+            'scout.queue' => ['enabled' => false, 'connection' => 'indexing'],
+            'telescope.queue.connection' => 'monitoring',
+            'queue.connections.indexing' => ['driver' => 'redis', 'connection' => 'search'],
+            'queue.connections.monitoring' => ['driver' => 'redis', 'connection' => 'monitor'],
+            'jwt.blacklist_enabled' => false,
+            'jwt.blacklist_store' => 'revocations',
+            'ai.caching.embeddings' => ['cache' => false, 'store' => 'embeddings'],
+            'cache.stores.revocations' => ['driver' => 'redis', 'connection' => 'jwt'],
+            'cache.stores.embeddings' => ['driver' => 'redis', 'connection' => 'ai'],
+        ]);
+        $this->assertSame([], ActiveDrivers::redisConnections());
+
+        config([
+            'scout.queue.enabled' => true,
+            'telescope.enabled' => true,
+            'jwt.blacklist_enabled' => true,
+            'ai.caching.embeddings.cache' => true,
+        ]);
+        $this->assertEqualsCanonicalizing(['search', 'monitor', 'jwt', 'ai'], ActiveDrivers::redisConnections());
+    }
+
+    public function testFollowsActiveSqsStoresThroughFailoverAndSkipsBypassedCredentials(): void
+    {
+        config([
+            'queue.default' => 'jobs',
+            'queue.connections.jobs' => ['driver' => 'failover', 'connections' => ['sync', 'sqs']],
+            'queue.connections.sqs' => [
+                'driver' => 'sqs',
+                'credential_cache' => ['enabled' => true, 'store' => 'credentials', 'fallback_store' => 'fallback'],
+                'overflow' => ['enabled' => true, 'store' => 'overflow'],
+            ],
+            'cache.stores.credentials' => ['driver' => 'redis', 'connection' => 'primary'],
+            'cache.stores.fallback' => ['driver' => 'redis', 'connection' => 'secondary'],
+            'cache.stores.overflow' => ['driver' => 'redis', 'connection' => 'payloads'],
+        ]);
+        $this->assertEqualsCanonicalizing(['primary', 'secondary', 'payloads'], ActiveDrivers::redisConnections());
+
+        config(['queue.connections.sqs.credentials' => ['key' => 'static', 'secret' => 'secret']]);
+        $this->assertSame(['payloads'], ActiveDrivers::redisConnections());
+    }
+
+    public function testRegisteredJobRoutesAndQueueForwardsSelectTheirOwnConnections(): void
+    {
+        config([
+            'queue.connections.delivery' => ['driver' => 'redis', 'connection' => 'outgoing'],
+            'queue.connections.index' => ['driver' => 'failover', 'connections' => ['index-primary', 'database']],
+            'queue.connections.index-primary' => ['driver' => 'redis', 'connection' => 'search'],
+        ]);
+        Queue::route(WebhookDeliveryJob::class, connection: 'delivery');
+        Queue::forward('indexing', connection: 'index');
+
+        $this->assertEqualsCanonicalizing(['outgoing', 'search'], ActiveDrivers::redisConnections());
+    }
+
+    #[DefineEnvironment('registerPackageDrivers')]
+    public function testPennantDiscoversOnlyActiveCacheProfilesIncludingInvalidationTargets(): void
+    {
+        config([
+            'pennant.default' => 'array',
+            'pennant.stores.database.partitioned' => 'invalid',
+            'pennant.stores.database.cache' => ['store' => 'flags'],
+            'pennant.stores.alias' => ['driver' => 'database', 'table' => 'features', 'cache' => ['store' => 'shared']],
+            'pennant.stores.unused' => ['driver' => 'database', 'table' => 'other', 'cache' => ['store' => 'unused']],
+        ]);
+        foreach (['flags', 'shared', 'unused'] as $store) {
+            config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
+        }
+        $this->assertSame([], ActiveDrivers::redisConnections());
+
+        config(['pennant.default' => 'database', 'pennant.stores.database.partitioned' => true]);
+        $this->assertEqualsCanonicalizing(['flags', 'shared'], ActiveDrivers::redisConnections());
+    }
+
+    #[DefineEnvironment('registerPackageDrivers')]
+    public function testInvalidPennantCacheDoesNotHideIndependentRedisFailures(): void
+    {
+        config([
+            'pennant.default' => 'database',
+            'pennant.stores.database.cache' => ['ttl' => 60],
+            'cache.default' => 'redis',
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'data'],
+        ]);
+        $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertStringContainsString('Pennant store [database]', $result->details);
+        $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
+    }
+
+    public function testFollowsMaintenanceAndOtherConfiguredCacheDestinations(): void
+    {
+        config([
+            'app.maintenance' => ['driver' => 'file', 'store' => 'maintenance'],
+            'cache.schedule_store' => 'schedule',
+            'session.block_store' => 'blocking',
+            'auth.passwords.users' => ['driver' => 'cache', 'store' => 'resets'],
+            'cache.pruning.stale_tags' => ['enabled' => true, 'stores' => ['pruning']],
+        ]);
+        foreach (['maintenance', 'schedule', 'blocking', 'resets', 'pruning'] as $store) {
+            config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
+        }
+
+        $this->assertEqualsCanonicalizing(['schedule', 'blocking', 'resets', 'pruning'], ActiveDrivers::redisConnections());
+        config(['app.maintenance.driver' => 'cache']);
+        $this->assertContains('maintenance', ActiveDrivers::redisConnections());
+    }
+
     #[DataProvider('activeFeatures')]
-    public function testOnlyChecksServersForActiveHashFieldFeatures(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false $cacheConnection = 'data'): void
+    public function testChecksEachConnectionOnceAtItsStrictestRequirement(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false|null $cacheConnection = 'data'): void
     {
         config([
             'cache.default' => 'stack',
@@ -66,7 +342,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'session.connection' => 'data',
             'session.track_user_sessions' => $trackSessions,
         ]);
-        $this->redisInfo($servers);
+        $this->redisInfo($servers + ['locks' => ['redis_version' => '7.2.0']]);
 
         $result = (new RedisSupportsConfiguredFeatures)->check();
 
@@ -77,7 +353,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         }
 
         if ($status === 'fail') {
-            $this->assertStringContainsString('data', $result->details);
+            $this->assertStringContainsString($trackSessions ? 'data: user session tracking' : 'data: cache tags on [feature-cache]', $result->details);
             $this->assertStringContainsString('Hash field expiration requires', $result->details);
         }
     }
@@ -90,30 +366,14 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         return [
             'any-tag cache' => ['any', false, ['data' => ['redis_version' => '7.4.0']], 'fail'],
             'enum any-tag cache' => [TagMode::Any, false, ['data' => ['redis_version' => '8.0.0']], 'pass'],
-            'empty cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0']], 'pass', ''],
+            'null cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0'], 'data' => ['redis_version' => '7.2.0']], 'pass', null],
             'invalid cache and unsupported session' => ['any', true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
             'session tracking' => ['all', true, ['data' => ['redis_version' => '7.4.0']], 'fail'],
             'shared feature connection on Valkey' => ['any', true, ['data' => ['valkey_version' => '9.0.0', 'redis_version' => '7.2.0']], 'pass'],
-            'no hash-field features' => ['all', false, [], 'pass'],
+            'no hash-field features' => ['all', false, ['data' => ['redis_version' => '7.2.0']], 'pass'],
         ];
     }
 
-    #[RequiresPhpExtension('redis', '<' . RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION)]
-    public function testUnsupportedClientFailsBeforeReadingServerInfo(): void
-    {
-        config([
-            'cache.default' => 'features',
-            'cache.stores.features' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'unavailable'],
-        ]);
-        $this->redisInfo([]);
-
-        $result = (new RedisSupportsConfiguredFeatures)->check();
-
-        $this->assertSame('fail', $result->status->value);
-        $this->assertStringContainsString('phpredis >=', $result->details);
-    }
-
-    #[RequiresPhpExtension('redis', '>=' . RedisRequirements::HASH_FIELD_EXPIRATION_PHPREDIS_VERSION)]
     public function testUnknownServerVersionCannotEstablishFeatureSupport(): void
     {
         config(['session.driver' => 'redis', 'session.connection' => null, 'session.track_user_sessions' => true]);

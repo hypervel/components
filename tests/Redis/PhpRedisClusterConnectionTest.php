@@ -8,7 +8,8 @@ use Hypervel\ConnectionPool\Exceptions\ConnectionException;
 use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Contracts\ConnectionPool\ConnectionPool;
 use Hypervel\Contracts\Container\Container as ContainerContract;
-use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
+use Hypervel\Redis\BackoffAlgorithm;
+use Hypervel\Redis\ClusterFailover;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Support\ClassInvoker;
@@ -32,10 +33,9 @@ use Throwable;
 
 use function array_column;
 use function array_map;
-use function array_replace;
+use function array_replace_recursive;
 use function array_reverse;
 use function array_shift;
-use function defined;
 use function implode;
 use function is_array;
 use function stream_get_contents;
@@ -318,18 +318,39 @@ class PhpRedisClusterConnectionTest extends TestCase
         }
     }
 
-    public function testItReturnsFalseWhenCursorIsZeroAndResultIsEmpty(): void
+    #[TestWith([0])]
+    #[TestWith(['0'])]
+    public function testFinishedScansSkipMasterDiscoveryAndNativeCalls(int|string $cursor): void
     {
         $master = ['127.0.0.1', 6379];
         $client = new FakeRedisClusterClient(masters: [$master]);
 
         $connection = new PhpRedisClusterConnectionStub;
         $connection->setActiveConnection($client)->shouldTransform();
-        $cursor = 0;
 
         $this->assertFalse($connection->scan($cursor));
-        $this->assertSame(0, $cursor);
-        $this->assertSame([['iterator' => 0, 'node' => $master, 'pattern' => '*', 'count' => 10]], $client->getScanCalls());
+        $this->assertFalse($connection->scan($cursor, ['node' => $master]));
+        $this->assertSame(0, $client->mastersRequested);
+        $this->assertSame([], $client->getScanCalls());
+    }
+
+    #[TestWith([false, null])]
+    #[TestWith([true, 42])]
+    public function testFailedScansCannotCompleteOrAdvanceToAnotherMaster(bool $explicit, ?int $cursor): void
+    {
+        $masters = [['127.0.0.1', 6379], ['127.0.0.2', 6379]];
+        $client = new FakeRedisClusterClient(masters: $masters, scanResults: [
+            '127.0.0.1:6379' => [['keys' => false, 'iterator' => $cursor ?? 0]],
+        ]);
+        $connection = new PhpRedisClusterConnectionStub;
+        $connection->setActiveConnection($client)->shouldTransform();
+
+        $this->expectException(RedisException::class);
+        try {
+            $connection->scan($cursor, $explicit ? ['node' => $masters[0]] : []);
+        } finally {
+            $this->assertSame([$masters[0]], array_column($client->getScanCalls(), 'node'));
+        }
     }
 
     public function testItScansEveryMasterInTurn(): void
@@ -360,8 +381,8 @@ class PhpRedisClusterConnectionTest extends TestCase
         ), $client->getScanCalls());
         $this->assertSame(0, $cursor);
         $this->assertFalse($connection->scan($cursor));
-        $this->assertSame([null, null, null, 0, 0, 0], array_column($client->getScanCalls(), 'iterator'));
-        $this->assertSame([...$masters, ...$masters], array_column($client->getScanCalls(), 'node'));
+        $this->assertSame([null, null, null], array_column($client->getScanCalls(), 'iterator'));
+        $this->assertSame($masters, array_column($client->getScanCalls(), 'node'));
     }
 
     #[DataProvider('firstScanPages')]
@@ -689,60 +710,6 @@ class PhpRedisClusterConnectionTest extends TestCase
         $this->assertSame(['0', '0'], $connection->formatClusterPasswordForTest());
     }
 
-    public function testNormalizeClusterContextUnwrapsSslKey(): void
-    {
-        $result = $this->callNormalizeClusterContext([
-            'ssl' => [
-                'verify_peer' => false,
-                'peer_name' => 'example.com',
-            ],
-        ]);
-
-        $this->assertSame([
-            'verify_peer' => false,
-            'peer_name' => 'example.com',
-        ], $result);
-    }
-
-    public function testNormalizeClusterContextUnwrapsStreamKey(): void
-    {
-        $result = $this->callNormalizeClusterContext([
-            'stream' => [
-                'verify_peer' => false,
-            ],
-        ]);
-
-        $this->assertSame([
-            'verify_peer' => false,
-        ], $result);
-    }
-
-    public function testNormalizeClusterContextPassesThroughFlatArray(): void
-    {
-        $context = [
-            'verify_peer' => false,
-            'verify_peer_name' => false,
-        ];
-
-        $result = $this->callNormalizeClusterContext($context);
-
-        $this->assertSame($context, $result);
-    }
-
-    public function testNormalizeClusterContextSslKeyTakesPrecedenceOverFlatKeys(): void
-    {
-        $result = $this->callNormalizeClusterContext([
-            'verify_peer' => true,
-            'ssl' => [
-                'verify_peer' => false,
-            ],
-        ]);
-
-        $this->assertSame([
-            'verify_peer' => false,
-        ], $result);
-    }
-
     #[DataProvider('clusterTransports')]
     #[WithEnvironmentVariable('SSL_CERT_FILE', __DIR__ . '/Fixtures/Tls/ca.crt')]
     public function testClusterSchemeSelectsTheExpectedTransport(string $scheme, array $context): void
@@ -805,11 +772,7 @@ class PhpRedisClusterConnectionTest extends TestCase
 
     public function testClusterOptionsUseNativeFailoverAndPackIgnoreNumbersConstants(): void
     {
-        if (! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-            $this->markTestSkipped('PhpRedis does not support OPT_PACK_IGNORE_NUMBERS.');
-        }
-
-        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig(['options' => ['failover' => RedisCluster::FAILOVER_DISTRIBUTE, 'pack_ignore_numbers' => true]])) extends PhpRedisClusterConnectionStub {
+        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig(['options' => ['failover' => ClusterFailover::Distribute, 'pack_ignore_numbers' => true]])) extends PhpRedisClusterConnectionStub {
             /**
              * Apply the configured options to the given client.
              */
@@ -828,75 +791,6 @@ class PhpRedisClusterConnectionTest extends TestCase
         $this->expectDefaultConnectionOptions($redis);
 
         $connection->setOptionsForTest($redis);
-    }
-
-    #[DataProvider('enabledClusterTcpKeepaliveConfigurations')]
-    public function testClusterRejectsEnabledTcpKeepalive(array $config): void
-    {
-        $redis = Double::for(RedisCluster::class)->strict();
-        $this->expectDefaultConnectionOptions($redis);
-        $redis->expects('close')->returns(true);
-
-        $this->expectExceptionObject(new InvalidRedisOptionException(
-            'The redis option `tcp_keepalive` is not supported for Redis Cluster connections.'
-        ));
-
-        new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig($config), $redis) extends PhpRedisClusterConnection {
-            public function __construct(
-                ContainerContract $container,
-                ConnectionPool $pool,
-                array $config,
-                private RedisCluster $fakeClient,
-            ) {
-                parent::__construct($container, $pool, $config);
-            }
-
-            protected function createRedisCluster(): RedisCluster
-            {
-                return $this->fakeClient;
-            }
-        };
-    }
-
-    /**
-     * Provide Cluster configurations that enable TCP keepalive.
-     */
-    public static function enabledClusterTcpKeepaliveConfigurations(): array
-    {
-        return [
-            'connection level' => [['tcp_keepalive' => 30]],
-            'named option' => [['options' => ['tcp_keepalive' => 30]]],
-            'native option' => [['options' => [Redis::OPT_TCP_KEEPALIVE => 30]]],
-        ];
-    }
-
-    #[DataProvider('disabledClusterTcpKeepaliveConfigurations')]
-    public function testClusterSkipsDisabledTcpKeepalive(array $config): void
-    {
-        $connection = new class($this->getContainer(), $this->getMockedPool(), $this->clusterConfig($config)) extends PhpRedisClusterConnectionStub {
-            /**
-             * Apply the configured options to the given client.
-             */
-            public function setOptionsForTest(RedisCluster $redis): void
-            {
-                $this->setOptions($redis);
-            }
-        };
-        $redis = Double::for(RedisCluster::class)->strict();
-        $this->expectDefaultConnectionOptions($redis);
-
-        $connection->setOptionsForTest($redis);
-    }
-
-    /**
-     * Provide Cluster configurations that disable TCP keepalive explicitly.
-     */
-    public static function disabledClusterTcpKeepaliveConfigurations(): array
-    {
-        return [
-            'named option' => [['options' => ['tcp_keepalive' => 0]]],
-            'native option' => [['options' => [Redis::OPT_TCP_KEEPALIVE => 0]]],
-        ];
     }
 
     public function testFormatClusterPasswordReturnsPlainPasswordWithoutUsername(): void
@@ -1094,21 +988,21 @@ class PhpRedisClusterConnectionTest extends TestCase
      */
     private function clusterConfig(array $overrides = []): array
     {
-        return array_replace([
+        return array_replace_recursive([
             'scheme' => 'tcp',
             'username' => null,
             'password' => null,
             'timeout' => 1.0,
-            'read_timeout' => 0.0,
             'context' => [],
-            'options' => [],
-            'prefix' => null,
+            'options' => [
+                'read_timeout' => 0.0,
+                'max_retries' => 3,
+                'backoff_algorithm' => BackoffAlgorithm::DecorrelatedJitter,
+                'backoff_base' => 100,
+                'backoff_cap' => 1000,
+                'tcp_keepalive' => 0,
+            ],
             'events' => false,
-            'max_retries' => 3,
-            'backoff_algorithm' => 'decorrelated_jitter',
-            'backoff_base' => 100,
-            'backoff_cap' => 1000,
-            'tcp_keepalive' => 0,
             'pool' => [
                 'min_retained_connections' => 1,
                 'max_connections' => 10,
@@ -1160,13 +1054,5 @@ class PhpRedisClusterConnectionTest extends TestCase
         $container->allows('bound')->with('events')->returns(false);
 
         return $container->instance();
-    }
-
-    /**
-     * Normalize an SSL context for a Redis Cluster connection.
-     */
-    private function callNormalizeClusterContext(array $context): array
-    {
-        return (new ClassInvoker(new PhpRedisClusterConnectionStub))->normalizeClusterContext($context);
     }
 }

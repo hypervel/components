@@ -63,6 +63,8 @@ Finally, run the `sentry:publish` Artisan command. This command publishes the Se
 php artisan sentry:publish --dsn=https://examplePublicKey@o0.ingest.sentry.io/0
 ```
 
+Both `sentry:publish` and `sentry:test` require a valid DSN when you supply `--dsn`. An invalid option stops the command before it writes files or sends an event. `--without-test` skips the test event during publishing and still validates the supplied DSN.
+
 <a name="configuration"></a>
 ### Configuration
 
@@ -74,7 +76,9 @@ Sentry first reads the `SENTRY_HYPERVEL_DSN` environment variable. If it is not 
 SENTRY_HYPERVEL_DSN=https://examplePublicKey@o0.ingest.sentry.io/0
 ```
 
-You may leave the DSN unset to disable event delivery while keeping the package installed, unless Spotlight is enabled.
+Leave the DSN unset to disable event delivery while keeping the package installed. An explicit `null`, `false` or empty string in configuration also disables the DSN. Spotlight can still receive events.
+
+A malformed configured DSN stops application startup, including Artisan. Correct or remove it in the environment or configuration before running `sentry:publish`. If you deploy cached configuration, rebuild it from the corrected settings.
 
 The `breadcrumbs` and `tracing` groups may be replaced with partial arrays. Omitted built-in members retain the defaults shown in the published configuration file, while application-defined SDK options remain unchanged.
 
@@ -492,6 +496,10 @@ Use `user_info` for authenticated user details and IP addresses. The `database_q
 Hypervel applies [shared field rules](/docs/{{version}}/sensitive-data#field-names) to captured HTTP data, log context, exception context, named SQL bindings and queue arguments. Sentry can filter additional values. Positional SQL parameters have no field names. Responses with `Cache-Control: no-store` never contribute a body to HTTP traces.
 
 Automatic log breadcrumbs include the level and message only. The [Sentry log channels](#logging) can send log context when you select them explicitly.
+
+Cache spans and breadcrumbs omit keys and tags by default, so you can group spans by operation but not by key. You still see timings, failures and single-key hits and misses. Redis span descriptions always contain only the command name. Failed commands report the exception class by default.
+
+Explicitly enabling `database_query_data` also includes cache keys and tags and Redis error messages. Redis arguments can contain scripts and application data. Hypervel masks exact matches for the current session ID in cache keys, tags and Redis arguments, including key lists and maps.
 
 Keep secrets out of URL paths, cache keys, raw SQL, log and exception messages, file paths and custom span data. These can appear even with the default settings. Filesystem instrumentation omits file contents and operation options.
 

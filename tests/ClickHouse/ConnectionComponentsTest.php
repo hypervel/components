@@ -14,7 +14,7 @@ use Hypervel\ClickHouse\Query\Grammar;
 use Hypervel\ClickHouse\Query\Processor;
 use Hypervel\ClickHouse\Query\SqlLexer;
 use Hypervel\ClickHouse\Schema\Grammar as SchemaGrammar;
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\TestCase;
 
 class ConnectionComponentsTest extends TestCase

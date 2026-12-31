@@ -58,7 +58,7 @@ The Hypervel framework has a few system requirements:
 > [!WARNING]
 > Hypervel supports only the official [Swoole](https://github.com/swoole/swoole-src) extension. Forks such as OpenSwoole aren't supported. The Hypervel team actively contributes enhancements and fixes to Swoole, and Hypervel depends on several of those changes.
 
-If your application uses Redis for cache, queues, sessions, or broadcasting, you should also install the Redis PHP extension 6.1 or higher. If it uses MySQL or MariaDB, the PDO MySQL extension must use PHP's mysqlnd driver, which is the default.
+If your application uses Redis, [install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements). If it uses MySQL or MariaDB, the PDO MySQL extension must use PHP's mysqlnd driver, which is the default.
 
 You may install Swoole using [PIE](https://github.com/php/pie):
 

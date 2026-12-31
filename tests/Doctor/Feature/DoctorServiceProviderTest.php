@@ -291,7 +291,7 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertStringContainsString('The application key is not configured.', $contents);
         $this->assertStringContainsString('Fix failed', $contents);
         $this->assertStringContainsString('The application key could not be generated.', $contents);
-        $this->assertStringContainsString('could not be updated', $contents);
+        $this->assertMatchesRegularExpression('/could[\s│]+not[\s│]+be[\s│]+updated/u', $contents);
         $this->assertStringNotContainsString('Suggested fix', $contents);
         $this->assertStringContainsString('Doctor found failing diagnostics.', $contents);
         $this->assertSame(1, substr_count($contents, 'The application key could not be generated.'));
@@ -802,6 +802,21 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertStringNotContainsString('Queues documentation', $contents);
         $this->assertStringNotContainsString('Related links guide', $contents);
         $this->assertSame(0, $exitCode);
+    }
+
+    public function testRejectsRepairsForAnotherEnvironmentBeforeApplyingFixes(): void
+    {
+        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
+        config(['doctor-testing.shared-state-fixed' => false]);
+
+        $this->artisan('doctor', [
+            '--only' => ['FixesSharedStateDiagnostic'],
+            '--fix' => true,
+            '--format' => 'agent',
+            '--env' => 'other-environment',
+        ])->assertOutputContains('separate process')->assertFailed();
+
+        $this->assertFalse(config('doctor-testing.shared-state-fixed'));
     }
 
     public function testRejectsFixesWithJsonOutput(): void

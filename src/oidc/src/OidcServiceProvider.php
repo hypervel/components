@@ -12,6 +12,9 @@ use Hypervel\Auth\Events\PasswordConfirmed;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Oidc\Bridge\IdTokenResponse;
 use Hypervel\Oidc\Concerns\HasOidcClientMetadata;
 use Hypervel\Oidc\Concerns\HasOidcContext;
@@ -51,8 +54,13 @@ use function array_unique;
 use function array_values;
 use function in_array;
 
-class OidcServiceProvider extends ServiceProvider
+class OidcServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        $usage->queueConnection(Configured::string('oidc.logout_connection'));
+    }
+
     /**
      * Register the identity provider's configuration and default policy.
      */

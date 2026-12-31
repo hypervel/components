@@ -82,6 +82,7 @@ use function is_callable;
 use function is_null;
 use function is_string;
 use function method_exists;
+use function rtrim;
 use function substr;
 
 class Handler implements ExceptionHandlerContract
@@ -1326,10 +1327,10 @@ class Handler implements ExceptionHandlerContract
         }
 
         if ($e instanceof CommandNotFoundException) {
-            $message = Str::before($e->getMessage(), '.');
+            $message = $e->getMessage();
 
             if (! empty($alternatives = $e->getAlternatives())) {
-                $message .= '. Did you mean one of these?';
+                $message = rtrim(Str::before($message, "\n"), '.') . '. Did you mean one of these?';
 
                 (new Error($output))->render($message);
                 (new BulletList($output))->render($alternatives);

@@ -6,9 +6,8 @@ namespace Hypervel\Telescope\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Support\CarbonImmutable;
+use Hypervel\Support\Number;
 use Hypervel\Telescope\Contracts\PrunableRepository;
-
-use function filter_var;
 
 class PruneCommand extends Command
 {
@@ -27,9 +26,9 @@ class PruneCommand extends Command
      */
     public function handle(PrunableRepository $repository): void
     {
-        $hours = filter_var($this->option('hours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $hours = Number::tryParseNonNegativeInteger($this->option('hours'));
 
-        if ($hours === false) {
+        if ($hours === null) {
             $this->fail('The --hours option must be a non-negative integer.');
         }
 

@@ -219,7 +219,7 @@ class RedisQueryTextFormatter
     /**
      * Return a hash key followed by its scalar field positions.
      *
-     * @param array<int, mixed> $parameters
+     * @param list<mixed> $parameters
      * @return array<int, mixed>
      */
     protected function hashKeyAndFields(array $parameters): array

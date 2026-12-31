@@ -24,7 +24,7 @@ use RedisException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
-use function array_replace;
+use function array_replace_recursive;
 use function feof;
 use function fread;
 use function fwrite;
@@ -351,7 +351,7 @@ class RedisCancellationLifecycleTest extends TestCase
 
         [$host, $port] = $server->hostAndPort();
         $connectionName = 'interrupted_scan';
-        $this->configureConnection($connectionName, $host, $port, ['read_timeout' => 0.2]);
+        $this->configureConnection($connectionName, $host, $port, ['options' => ['read_timeout' => 0.2]]);
 
         try {
             $this->expectException(RedisException::class);
@@ -376,7 +376,7 @@ class RedisCancellationLifecycleTest extends TestCase
         [$host, $port] = $server->hostAndPort();
         $connectionName = 'stale_cancellation';
         $this->configureConnection($connectionName, $host, $port, [
-            'options' => ['prefix' => '', 'serializer' => Redis::SERIALIZER_PHP],
+            'options' => ['serializer' => 'php'],
         ]);
         $redis = RedisFacade::connection($connectionName);
 
@@ -424,10 +424,8 @@ class RedisCancellationLifecycleTest extends TestCase
             'password' => null,
             'database' => 0,
             'timeout' => 0.5,
-            'read_timeout' => 5.0,
             'events' => true,
-            'max_retries' => 0,
-            'options' => ['prefix' => ''],
+            'options' => ['prefix' => '', 'max_retries' => 0, 'read_timeout' => 5.0],
             'pool' => [
                 'min_retained_connections' => 0,
                 'max_connections' => 1,
@@ -440,7 +438,7 @@ class RedisCancellationLifecycleTest extends TestCase
             ],
         ];
 
-        $config->set("database.redis.{$name}", array_replace($connection, $overrides));
+        $config->set("database.redis.{$name}", array_replace_recursive($connection, $overrides));
     }
 
     /**

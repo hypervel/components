@@ -12,9 +12,11 @@ use SensitiveParameter;
 use function array_key_exists;
 use function ceil;
 use function implode;
+use function is_string;
 use function sprintf;
 use function str_contains;
 use function str_replace;
+use function trim;
 
 class MySqlConnector extends Connector implements ConnectorInterface
 {
@@ -105,19 +107,29 @@ class MySqlConnector extends Connector implements ConnectorInterface
      */
     protected function getDsn(#[SensitiveParameter] array $config): string
     {
-        return $this->hasSocket($config)
+        return self::socketPath($config) !== null
             ? $this->getSocketDsn($config)
             : $this->getHostDsn($config);
     }
 
     /**
-     * Determine if the given configuration array has a UNIX socket value.
-     *
+     * @internal
      * @param array<string, mixed> $config
      */
-    protected function hasSocket(#[SensitiveParameter] array $config): bool
+    public static function socketPath(#[SensitiveParameter] array $config, ?string $name = null): ?string
     {
-        return isset($config['unix_socket']) && ! empty($config['unix_socket']);
+        $socket = $config['unix_socket'] ?? '';
+        if ($socket === '') {
+            return null;
+        }
+
+        if (! is_string($socket) || trim($socket) === '') {
+            $name ??= $config['name'] ?? null;
+            $target = $name === null ? '' : " [{$name}]";
+            throw new InvalidArgumentException("Database connection{$target} requires a nonblank unix_socket path. Omit unix_socket to use TCP.");
+        }
+
+        return $socket;
     }
 
     /**

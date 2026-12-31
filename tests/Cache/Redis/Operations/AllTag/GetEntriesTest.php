@@ -37,7 +37,7 @@ class GetEntriesTest extends RedisCacheTestCase
         $this->assertInstanceOf(LazyCollection::class, $entries);
         $this->assertSame(['key1', 'key2'], $entries->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -56,7 +56,7 @@ class GetEntriesTest extends RedisCacheTestCase
 
         $this->assertSame([], $entries->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -79,8 +79,8 @@ class GetEntriesTest extends RedisCacheTestCase
         // Should combine entries from both tags
         $this->assertSame(['user_key1', 'user_key2', 'post_key1'], $entries->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
-            ['key' => 'prefix:_all:tag:posts:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
+            ['key' => 'prefix:_all:tag:posts:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -88,7 +88,7 @@ class GetEntriesTest extends RedisCacheTestCase
     {
         $connection = $this->mockConnection();
         $connection->client()->expects('zScan')
-            ->with('prefix:_all:tag:users:entries', null, '*', 1000)
+            ->with('prefix:_all:tag:users:entries', null, null, 1000)
             ->returns(false);
         $connection->client()->allows('getLastError')->returns('WRONGTYPE');
 
@@ -127,7 +127,7 @@ class GetEntriesTest extends RedisCacheTestCase
 
         $this->assertSame(['key1'], $entries->all());
         $this->assertSame([
-            ['key' => 'custom_prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'custom_prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -147,8 +147,8 @@ class GetEntriesTest extends RedisCacheTestCase
 
         $this->assertSame(['key1', 'key2', 'key3'], $entries->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => 123, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => 123, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -180,8 +180,8 @@ class GetEntriesTest extends RedisCacheTestCase
 
         $this->assertSame(['key1'], $operation->execute(['_all:tag:users:entries'])->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => 123, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => 123, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 
@@ -209,8 +209,8 @@ class GetEntriesTest extends RedisCacheTestCase
         // 'shared_key' appears twice - once from each tag
         $this->assertSame(['shared_key', 'user_only', 'shared_key', 'post_only'], $entries->all());
         $this->assertSame([
-            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
-            ['key' => 'prefix:_all:tag:posts:entries', 'iterator' => null, 'pattern' => '*', 'count' => 1000],
+            ['key' => 'prefix:_all:tag:users:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
+            ['key' => 'prefix:_all:tag:posts:entries', 'iterator' => null, 'pattern' => null, 'count' => 1000],
         ], $client->getZScanCalls());
     }
 }

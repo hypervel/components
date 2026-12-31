@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Reverb\Webhooks;
 
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Reverb\Application;
 use Hypervel\Reverb\Contracts\Connection;
 use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookSender;
-use Hypervel\Reverb\Webhooks\Jobs\FlushWebhookBatchJob;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Str;
 use Throwable;
@@ -23,6 +23,14 @@ use function str_starts_with;
 
 class HttpWebhookDispatcher implements WebhookDispatcher
 {
+    private WebhookFlushScheduler $scheduler;
+
+    private WebhookBatchBuffer $buffer;
+
+    public function __construct(private readonly Container $container)
+    {
+    }
+
     /**
      * Dispatch a webhook for the given event if the app has it configured.
      */
@@ -59,26 +67,10 @@ class HttpWebhookDispatcher implements WebhookDispatcher
 
         try {
             if ($webhooks['batching']['enabled']) {
-                $buffer = app(WebhookBatchBuffer::class);
-                $shouldSchedule = $buffer->appendAndCheckSchedule($application->id(), $eventData);
-
-                if ($shouldSchedule) {
-                    try {
-                        FlushWebhookBatchJob::dispatch($application->id(), $webhooks)
-                            ->onQueue('reverb-webhook-flush')
-                            ->delay(now()->addMilliseconds(
-                                $webhooks['batching']['max_delay_ms']
-                            ));
-                    } catch (Throwable $exception) {
-                        try {
-                            // The append is durable; release only the lock acquired by this call.
-                            $buffer->clearFlushLock($application->id());
-                        } catch (Throwable $cleanupFailure) {
-                            $exception = FailureReporter::preferCancellation($exception, $cleanupFailure);
-                        }
-
-                        throw $exception;
-                    }
+                $this->scheduler ??= $this->container->make(WebhookFlushScheduler::class);
+                $this->buffer ??= $this->container->make(WebhookBatchBuffer::class);
+                if ($this->buffer->appendAndCheckSchedule($application->id(), $eventData)) {
+                    $this->scheduler->schedule($application->id(), $this->buffer, $webhooks['batching']['max_delay_ms']);
                 }
             } else {
                 $payload = new WebhookPayload(
@@ -87,7 +79,7 @@ class HttpWebhookDispatcher implements WebhookDispatcher
                     events: [$eventData],
                 );
 
-                app(WebhookSender::class)->send($application, $webhooks, $payload);
+                $this->container->make(WebhookSender::class)->send($application, $webhooks, $payload);
             }
         } catch (Throwable $exception) {
             // A delivery failure must not interrupt the WebSocket operation that triggered it.
@@ -158,7 +150,7 @@ class HttpWebhookDispatcher implements WebhookDispatcher
             return;
         }
 
-        $channel = app(ChannelManager::class)->for($application)->find($eventData['channel']);
+        $channel = $this->container->make(ChannelManager::class)->for($application)->find($eventData['channel']);
         $userId = $channel?->find($connection)?->data('user_id');
 
         if ($userId !== null && $userId !== '') {

@@ -107,6 +107,7 @@ $disabledWebhooks = array_replace($baseApplication['webhooks'], ['url' => null])
 
 // Webhook delivery and inspection need a single worker so they share the same in-memory queue fake.
 if ($workerNum === 1) {
+    $config->set('queue.default', 'database');
     $config->set('reverb.apps.apps.0.webhooks', array_replace($baseApplication['webhooks'], [
         'url' => 'https://example.com/webhook',
         'events' => ['channel_occupied', 'channel_vacated', 'member_added', 'member_removed', 'client_event'],

@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Redis;
 
 use function array_keys;
 
@@ -85,7 +84,7 @@ class PruneIntegrationTest extends RedisCacheIntegrationTestCase
     // =========================================================================
 
     #[WithConfig('database.redis.options.prefix', 'scan-prefix:')]
-    #[WithConfig('database.redis.options.scan', Redis::SCAN_PREFIX)]
+    #[WithConfig('database.redis.options.scan_prefix', true)]
     public function testAnyModePruneRemovesOrphanedFields(): void
     {
         $this->setTagMode(TagMode::Any);
@@ -294,7 +293,7 @@ class PruneIntegrationTest extends RedisCacheIntegrationTestCase
     // =========================================================================
 
     #[WithConfig('database.redis.options.prefix', 'scan-prefix:')]
-    #[WithConfig('database.redis.options.scan', Redis::SCAN_PREFIX)]
+    #[WithConfig('database.redis.options.scan_prefix', true)]
     public function testAllModePruneRemovesOrphanedEntries(): void
     {
         $this->setTagMode(TagMode::All);

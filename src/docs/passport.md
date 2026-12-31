@@ -400,7 +400,11 @@ PASSPORT_CACHE_STORE=redis
 PASSPORT_CACHE_TTL=300
 ```
 
-Caching is disabled by default. Each member of the `cache` configuration is optional: omitting `enabled` disables caching, a null, empty, or omitted `store` uses your application's default cache store, and an omitted `ttl` or `prefix` defaults to 300 seconds or `passport`. JWT signatures and expiration are checked on every request. The user lookup is separate and may be cached through your [Eloquent user provider](/docs/{{version}}/authentication#user-lookup-cache).
+Caching is disabled by default. Each member of `cache` is optional. Omitting `enabled` disables token and client caching. The default `ttl` is 300 seconds.
+
+Remote client keys use the same `store` and `prefix` even when token and client caching is disabled. Passport checks both at startup. Use a nonempty store name. Omit `store` or set it to null for the default cache store. The `prefix` must be a string and defaults to `passport`.
+
+JWT signatures and expiration are checked on every request. The user lookup is separate and may be cached through your [Eloquent user provider](/docs/{{version}}/authentication#user-lookup-cache).
 
 Use a cache store shared by every process that changes clients or revokes tokens. Redis or a shared database cache works across application servers. A file store requires shared storage, and a Swoole store is suitable only when every writer runs in the same server. Request-local and worker-local array stores are not supported. Keep access to this cache as restricted as access to your session store.
 
@@ -511,7 +515,7 @@ $response = Http::asForm()->post($tokenUrl, [
 ]);
 ```
 
-Configure `passport.replay.store` to use a shared Redis or database cache store. A null or empty value uses the default store. Local stores and stacks cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
+Configure `passport.replay.store` with the name of a shared Redis or database cache store. Omit the setting or use null for the default store. An empty name is invalid. Local stores and stacks cannot preserve a shared replay history and are rejected. Redis must use `noeviction`. A separate logical Redis database alone does not change that policy. Do not flush replay entries while assertions remain valid. Authentication fails if replay storage is unavailable.
 
 A database replay store cannot share an active application transaction, since rolling back that transaction would restore a used assertion. Use a separate cache connection when wrapping requests in transactions. Redis is recommended for high-volume assertion authentication, avoiding a database write per assertion.
 
@@ -1056,7 +1060,7 @@ Explicit revocation follows an application's database transaction, and cache inv
 <a name="purging-tokens"></a>
 ### Purging Tokens
 
-When tokens have been revoked or expired, you might want to purge them from the database. Passport's included `passport:purge` Artisan command can do this for you:
+Run `passport:purge` to delete revoked or expired credentials. The `--hours` option sets the retention period after expiry in nonnegative whole hours. Zero removes the delay. An invalid value returns exit status `1` before any deletion, including when called from PHP. Expired pushed authorization requests are removed without a delay whenever you purge expired credentials.
 
 ```shell
 # Purge revoked and expired tokens, auth codes, and device codes...

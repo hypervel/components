@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Jwt\Console;
 
+use Dotenv\Dotenv;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
@@ -121,6 +122,7 @@ class JwtGenerateCertsCommandTest extends TestCase
     public function testGeneratesEcCertificates(): void
     {
         $directory = $this->temporaryDirectory('ec');
+        $passphrase = 'it\'s "literal" \path ${APP_ENV}';
 
         $this->artisan('jwt:generate-certs', [
             '--force' => true,
@@ -128,6 +130,7 @@ class JwtGenerateCertsCommandTest extends TestCase
             '--sha' => 256,
             '--dir' => $directory,
             '--curve' => 'prime256v1',
+            '--passphrase' => $passphrase,
         ])->assertSuccessful();
 
         $privateKeyPath = $directory . '/jwt-ec-prime256v1-private.pem';
@@ -140,6 +143,7 @@ class JwtGenerateCertsCommandTest extends TestCase
         $contents = file_get_contents($this->app->environmentFilePath());
 
         $this->assertStringContainsString('JWT_ALGO=ES256', $contents);
+        $this->assertSame($passphrase, Dotenv::parse($contents)['JWT_PASSPHRASE']);
         $this->assertStringContainsString('JWT_PRIVATE_KEY="file://' . $privateKeyPath . '"', $contents);
         $this->assertStringContainsString('JWT_PUBLIC_KEY="file://' . $publicKeyPath . '"', $contents);
     }

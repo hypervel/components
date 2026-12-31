@@ -11,8 +11,6 @@ use Hypervel\Cache\Console\PruneDbExpiredCommand;
 use Hypervel\Cache\Console\PruneStaleTagsCommand;
 use Hypervel\Cache\Listeners\CreateSwooleTable;
 use Hypervel\Cache\Listeners\RegisterSwooleMaintenanceTimers;
-use Hypervel\Cache\Redis\Console\BenchmarkCommand;
-use Hypervel\Cache\Redis\Console\DoctorCommand;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
@@ -33,10 +31,8 @@ class CacheServiceProvider extends ServiceProvider
         $this->app->singleton('cache.store', fn ($app) => $app->make('cache')->store());
 
         $this->commands([
-            BenchmarkCommand::class,
             CacheTableCommand::class,
             ClearCommand::class,
-            DoctorCommand::class,
             ForgetCommand::class,
             PruneDbExpiredCommand::class,
             PruneStaleTagsCommand::class,

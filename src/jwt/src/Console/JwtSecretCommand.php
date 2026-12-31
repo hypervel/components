@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Jwt\Console;
 
-use Dotenv\Parser\Parser;
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Env;
+use Hypervel\Support\EnvFile;
 use Hypervel\Support\Str;
 
 use function file_exists;
@@ -48,7 +48,7 @@ class JwtSecretCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->hasSecret($files->get($environmentFile))) {
+        if ((new EnvFile($files, $environmentFile))->hasValue('JWT_SECRET')) {
             if ($this->option('always-no')) {
                 $this->comment('JWT secret already exists. Skipping...');
 
@@ -73,22 +73,5 @@ class JwtSecretCommand extends Command
         );
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Determine if the environment file assigns a JWT secret.
-     */
-    protected function hasSecret(string $contents): bool
-    {
-        $secret = null;
-
-        // Values are not resolved, so a reference such as "${OTHER}" still counts as a secret.
-        foreach ((new Parser)->parse($contents) as $entry) {
-            if ($entry->getName() === 'JWT_SECRET') {
-                $secret = $entry->getValue()->getOrElse(null);
-            }
-        }
-
-        return $secret !== null && $secret->getChars() !== '';
     }
 }

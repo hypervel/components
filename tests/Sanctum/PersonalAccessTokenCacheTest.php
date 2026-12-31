@@ -186,9 +186,9 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $app->make('config')->set('sanctum.cache.store', '0');
     }
 
-    protected function useDefaultTokenCacheStoreFromEmptyName(ApplicationContract $app): void
+    protected function useDefaultTokenCacheStore(ApplicationContract $app): void
     {
-        $app->make('config')->set('sanctum.cache.store', '');
+        $app->make('config')->set('sanctum.cache.store', null);
     }
 
     protected function usePartialTokenCacheConfig(ApplicationContract $app): void
@@ -986,8 +986,8 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $this->assertNull($zeroStore->get('sanctum:1'));
     }
 
-    #[DefineEnvironment('useDefaultTokenCacheStoreFromEmptyName')]
-    public function testEmptyTokenCacheStoreNameUsesTheDefaultStore(): void
+    #[DefineEnvironment('useDefaultTokenCacheStore')]
+    public function testNullTokenCacheStoreNameUsesTheDefaultStore(): void
     {
         $defaultStore = $this->app->make('cache')->store();
         $zeroStore = $this->app->make('cache')->store('0');

@@ -36,6 +36,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 use ReflectionProperty;
 use stdClass;
@@ -594,145 +595,22 @@ class CacheManagerTest extends TestCase
         $repository->unused();
     }
 
-    public function testItSetsDefaultDriverChangesGlobalConfig(): void
+    public function testEachStoreReusesItsOwnRepository(): void
     {
-        $userConfig = [
-            'cache' => [
-                'default' => 'store_1',
-                'stores' => [
-                    'store_1' => [
-                        'driver' => 'array',
-                    ],
-                    'store_2' => [
-                        'driver' => 'array',
-                    ],
-                ],
+        $manager = new CacheManager($this->getApp(['cache' => [
+            'default' => 'first',
+            'stores' => [
+                'first' => ['driver' => 'array'],
+                'second' => ['driver' => 'array'],
             ],
-        ];
+        ]]));
 
-        $app = $this->getApp($userConfig);
-        $cacheManager = new CacheManager($app);
+        $first = $manager->store();
+        $second = $manager->store('second');
 
-        $cacheManager->setDefaultDriver('><((((@>');
-
-        $this->assertSame('><((((@>', $app->make('config')->get('cache.default'));
-    }
-
-    public function testItPurgesMemoizedStoreObjects(): void
-    {
-        $userConfig = [
-            'cache' => [
-                'stores' => [
-                    'store_1' => [
-                        'driver' => 'array',
-                    ],
-                    'store_2' => [
-                        'driver' => 'null',
-                    ],
-                ],
-            ],
-        ];
-
-        $app = $this->getApp($userConfig);
-
-        $cacheManager = new CacheManager($app);
-
-        $repo1 = $cacheManager->store('store_1');
-        $repo2 = $cacheManager->store('store_1');
-
-        $repo3 = $cacheManager->store('store_2');
-        $repo4 = $cacheManager->store('store_2');
-        $repo5 = $cacheManager->store('store_2');
-
-        $this->assertSame($repo1, $repo2);
-        $this->assertSame($repo3, $repo4);
-        $this->assertSame($repo3, $repo5);
-        $this->assertNotSame($repo1, $repo5);
-
-        $cacheManager->purge('store_1');
-
-        // Make sure a new object is built this time.
-        $repo6 = $cacheManager->store('store_1');
-        $this->assertNotSame($repo1, $repo6);
-
-        // Make sure Purge does not delete all objects.
-        $repo7 = $cacheManager->store('store_2');
-        $this->assertSame($repo3, $repo7);
-    }
-
-    public function testForgetDriver(): void
-    {
-        $cacheManager = Double::for(new CacheManager($this->getApp([])))->passthru();
-
-        $cacheManager->expects('resolve')
-            ->with('array')
-            ->times(4)
-            ->returns(Double::for(CacheRepository::class)->strict());
-
-        $cacheManager->expects('getDefaultDriver')
-            ->returns('array');
-
-        foreach (['array', ['array'], null] as $option) {
-            $cacheManager->store('array');
-            $cacheManager->store('array');
-            $cacheManager->forgetDriver($option);
-            $cacheManager->store('array');
-            $cacheManager->store('array');
-        }
-    }
-
-    public function testForgetDriverForgets(): void
-    {
-        $userConfig = [
-            'cache' => [
-                'stores' => [
-                    'forget' => [
-                        'driver' => 'forget',
-                    ],
-                ],
-            ],
-        ];
-
-        $app = $this->getApp($userConfig);
-
-        $cacheManager = new CacheManager($app);
-        $cacheManager->extend('forget', fn (): Repository => new Repository(new ArrayStore));
-
-        $cacheManager->store('forget')->put('foo', 'bar', ttl: null);
-        $this->assertSame('bar', $cacheManager->store('forget')->get('foo'));
-        $cacheManager->forgetDriver('forget');
-        $this->assertNull($cacheManager->store('forget')->get('foo'));
-    }
-
-    #[DataProvider('memoizedStoresToForget')]
-    public function testForgetDriverForgetsTheCallingCoroutinesMemoizedRepository(string $store, bool $forgetConfiguredStores): void
-    {
-        $stores = [$store => ['driver' => 'array']];
-        $cacheManager = new CacheManager($this->getApp(['cache' => ['stores' => $stores]]));
-        $firstRepository = $cacheManager->memo($store);
-        $firstMemoizedStore = $firstRepository->getStore();
-
-        $this->assertInstanceOf(MemoizedStore::class, $firstMemoizedStore);
-
-        $cacheManager->forgetDriver($forgetConfiguredStores ? array_keys($stores) : $store);
-
-        $secondRepository = $cacheManager->memo($store);
-        $secondMemoizedStore = $secondRepository->getStore();
-
-        $this->assertInstanceOf(MemoizedStore::class, $secondMemoizedStore);
-        $this->assertNotSame($firstRepository, $secondRepository);
-        $this->assertNotSame($firstMemoizedStore->getInnerStore(), $secondMemoizedStore->getInnerStore());
-    }
-
-    /**
-     * Provide store names and whether to forget them through the configured store keys.
-     */
-    public static function memoizedStoresToForget(): array
-    {
-        return [
-            'string name' => ['array', false],
-            'numeric name from the configured store keys' => ['0', true],
-        ];
+        $this->assertSame($first, $manager->store('first'));
+        $this->assertSame($second, $manager->store('second'));
+        $this->assertNotSame($first, $second);
     }
 
     public function testMemoizedRepositoriesBelongToTheirManager(): void
@@ -748,8 +626,8 @@ class CacheManagerTest extends TestCase
         $this->assertSame('first', $firstMemo->get('key'));
         $this->assertSame('second', $second->memo('array')->get('key'));
 
-        $second->forgetDriver('array');
-
+        $this->assertInstanceOf(MemoizedStore::class, $firstMemo->getStore());
+        $this->assertSame($first->store('array')->getStore(), $firstMemo->getStore()->getInnerStore());
         $this->assertSame($firstMemo, $first->memo('array'));
     }
 
@@ -866,6 +744,22 @@ class CacheManagerTest extends TestCase
 
         $this->assertInstanceOf(RedisStore::class, $store);
         $this->assertSame(TagMode::All, $store->getTagMode());
+    }
+
+    #[TestWith(['connection'])]
+    #[TestWith(['lock_connection'])]
+    public function testEmptyRedisConnectionCannotRedirectCacheOrLockOperations(string $setting): void
+    {
+        $cache = new CacheManager($this->getAppWithRedis([
+            'cache' => [
+                'prefix' => 'app:',
+                'stores' => ['redis' => ['driver' => 'redis', $setting => '']],
+            ],
+        ]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('Redis connection names cannot be empty');
+        $cache->store('redis');
     }
 
     public function testRedisDriverUsesConfiguredTagMode(): void
@@ -1030,6 +924,7 @@ class CacheManagerTest extends TestCase
                 'stores' => [
                     '0' => ['driver' => 'array'],
                     'array' => ['driver' => 'array'],
+                    'layered' => ['driver' => 'stack', 'stores' => ['0' => ['ttl' => 60]]],
                 ],
             ],
         ]);
@@ -1040,9 +935,14 @@ class CacheManagerTest extends TestCase
         $this->assertInstanceOf(ArrayStore::class, $store->getStore());
         $this->assertSame($store, $cacheManager->store('0'));
         $this->assertNotSame($store, $cacheManager->store());
+        $this->assertSame(['0'], $cacheManager->getStoreNamesForDriver('array', 'layered'));
+        $cacheManager->store('layered')->put('key', 'value', 60);
+        $this->assertTrue($store->has('key'));
     }
 
-    public function testEmptyStoreNameRemainsExplicit(): void
+    #[TestWith(['store'])]
+    #[TestWith(['memo'])]
+    public function testEmptyStoreNamesAreInvalid(string $method): void
     {
         $cacheManager = new CacheManager($this->getApp([
             'cache' => [
@@ -1054,9 +954,9 @@ class CacheManagerTest extends TestCase
         ]));
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('Cache store [] is not defined.');
+        $this->expectExceptionMessageIsOrContains('Cache store names cannot be empty');
 
-        $cacheManager->store('');
+        $cacheManager->{$method}('');
     }
 
     public function testEnumDriverCanBeResolved(): void
@@ -1091,55 +991,13 @@ class CacheManagerTest extends TestCase
         $this->assertSame($store, $cacheManager->memo(CacheStoreName::ArrayStore));
     }
 
-    public function testForgetDriverAcceptsEnum(): void
+    public function testEmptyDefaultNamesTheInvalidSetting(): void
     {
-        $app = $this->getApp([
-            'cache' => [
-                'stores' => [
-                    'array' => ['driver' => 'array'],
-                ],
-            ],
-        ]);
-        $cacheManager = new CacheManager($app);
+        $cacheManager = new CacheManager($this->getApp(['cache' => ['default' => '']]));
 
-        $repo1 = $cacheManager->store(CacheStoreName::ArrayStore);
-        $cacheManager->forgetDriver(CacheStoreName::ArrayStore);
-        $repo2 = $cacheManager->store(CacheStoreName::ArrayStore);
-
-        $this->assertNotSame($repo1, $repo2);
-    }
-
-    public function testPurgeAcceptsEnum(): void
-    {
-        $app = $this->getApp([
-            'cache' => [
-                'stores' => [
-                    'array' => ['driver' => 'array'],
-                ],
-            ],
-        ]);
-        $cacheManager = new CacheManager($app);
-
-        $repo1 = $cacheManager->store(CacheStoreName::ArrayStore);
-        $cacheManager->purge(CacheStoreName::ArrayStore);
-        $repo2 = $cacheManager->store(CacheStoreName::ArrayStore);
-
-        $this->assertNotSame($repo1, $repo2);
-    }
-
-    public function testSetDefaultDriverAcceptsEnum(): void
-    {
-        $app = $this->getApp([
-            'cache' => [
-                'default' => 'old',
-                'stores' => [],
-            ],
-        ]);
-        $cacheManager = new CacheManager($app);
-
-        $cacheManager->setDefaultDriver(CacheStoreName::ArrayStore);
-
-        $this->assertSame('array', $app->get('config')->get('cache.default'));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.default');
+        $cacheManager->store();
     }
 
     /**

@@ -9,11 +9,13 @@ use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Servers\Hypervel\Scaling\RedisSharedState;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Reverb\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 
+#[WithConfig('reverb.redis_connection', 'queue')]
 class ClearStateCommandTest extends TestCase
 {
     public function testDryRunCountsKeysWithoutConfirmationOrDeletion(): void
@@ -82,8 +84,6 @@ class ClearStateCommandTest extends TestCase
      */
     private function bindRedisConnection(RedisProxy $connection): void
     {
-        config()->set('reverb.servers.reverb.scaling.connection', 'queue');
-
         $redis = Double::for(RedisFactory::class)->strict();
         $redis->expects('connection')->with('queue')->returns($connection);
 

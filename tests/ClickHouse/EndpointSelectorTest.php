@@ -6,8 +6,8 @@ namespace Hypervel\Tests\ClickHouse;
 
 use Hypervel\ClickHouse\Client\Endpoint;
 use Hypervel\ClickHouse\Client\EndpointSelector;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;

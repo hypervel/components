@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository as ConfigContract;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\ConnectionName;
+use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Database\QueryException;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Foundation\Testing\ParallelDatabaseConfiguration;
@@ -146,8 +147,8 @@ trait InteractsWithParallelDatabase
     protected function parallelDatabaseAddress(array $configuration): array
     {
         $mysql = in_array($configuration['driver'], ['mysql', 'mariadb'], true);
-        if ($mysql && ! empty($configuration['unix_socket'])) {
-            return ['socket' => $configuration['unix_socket']];
+        if ($mysql && ($socket = MySqlConnector::socketPath($configuration)) !== null) {
+            return ['socket' => $socket];
         }
 
         // The connection factory shuffles hosts. PDO MySQL defaults to port 3306,

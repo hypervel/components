@@ -10,6 +10,7 @@ use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\Limiter;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\RateLimiter\SlidingWindow;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application as TestbenchApplication;
 
@@ -306,18 +307,21 @@ class RateLimiterBenchmark
             throw new RuntimeException('The Redis benchmark store requires a connection name.');
         }
 
-        $connection = $this->config->get("database.redis.{$connectionName}");
+        $connection = (new RedisConfig($this->config))->connectionConfig($connectionName);
 
-        if (! is_array($connection)) {
-            throw new RuntimeException("Redis connection [{$connectionName}] is not configured.");
+        if ($connection['cluster']['enabled'] ?? false) {
+            return "connection={$connectionName} cluster";
+        }
+        if ($connection['sentinel']['enabled'] ?? false) {
+            return "connection={$connectionName} sentinel database={$connection['database']}";
         }
 
         return sprintf(
             'connection=%s host=%s port=%s database=%s',
             $connectionName,
-            (string) ($connection['host'] ?? 'url'),
-            (string) ($connection['port'] ?? 'url'),
-            (string) ($connection['database'] ?? 'default'),
+            $connection['host'],
+            $connection['port'],
+            $connection['database'],
         );
     }
 

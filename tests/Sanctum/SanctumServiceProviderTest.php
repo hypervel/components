@@ -349,38 +349,8 @@ class SanctumServiceProviderTest extends TestCase
         $this->assertTrue($provider->createGuardCalled);
     }
 
-    public function testConfiguredStoreMustBeAStringOrNull(): void
-    {
-        $config = new ConfigRepository([
-            'sanctum' => [
-                'cache' => [
-                    'enabled' => true,
-                    'store' => [],
-                ],
-            ],
-            'auth' => [
-                'guards' => [],
-            ],
-        ]);
-        $manager = Double::for(CacheManager::class)->strict();
-        $manager->expects('allowSerializableClassesUsing');
-        $manager->expects('store')->never();
-        $bootedCallback = null;
-        $application = $this->applicationDouble($manager, $config);
-        $application->expects('booted')
-            ->with(Argument::capture($bootedCallback));
-
-        (new SanctumServiceProviderFixture($application->instance()))->boot();
-
-        $this->assertInstanceOf(Closure::class, $bootedCallback);
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Configuration value for key [sanctum.cache.store] must be a string or null, array given.');
-
-        $bootedCallback();
-    }
-
-    #[DataProvider('invalidCacheTtlProvider')]
-    public function testCachingRequiresPositiveIntegerTtl(array $cache, string $message): void
+    #[DataProvider('invalidCacheSettings')]
+    public function testStartupRejectsInvalidCacheSettings(array $cache, string $message): void
     {
         $config = new ConfigRepository([
             'sanctum' => [
@@ -403,48 +373,21 @@ class SanctumServiceProviderTest extends TestCase
         $startup();
     }
 
-    public static function invalidCacheTtlProvider(): iterable
+    public static function invalidCacheSettings(): iterable
     {
-        yield 'null' => [['ttl' => null], 'Configuration value for key [sanctum.cache.ttl] must be an integer, NULL given.'];
-        yield 'zero' => [['ttl' => 0], 'Sanctum cache TTL must be a positive integer.'];
-        yield 'negative' => [['ttl' => -1], 'Sanctum cache TTL must be a positive integer.'];
-        yield 'numeric string' => [['ttl' => '300'], 'Configuration value for key [sanctum.cache.ttl] must be an integer, string given.'];
-        yield 'float' => [['ttl' => 1.5], 'Configuration value for key [sanctum.cache.ttl] must be an integer, double given.'];
-        yield 'boolean' => [['ttl' => true], 'Configuration value for key [sanctum.cache.ttl] must be an integer, boolean given.'];
-    }
-
-    #[DataProvider('invalidLastUsedUpdateIntervalProvider')]
-    public function testCachingRequiresNonNegativeIntegerLastUsedUpdateInterval(array $cache, string $message): void
-    {
-        $config = new ConfigRepository([
-            'sanctum' => [
-                'cache' => [
-                    'enabled' => true,
-                    'ttl' => 300,
-                    ...$cache,
-                ],
-            ],
-            'auth' => [
-                'guards' => [],
-            ],
-        ]);
-        $manager = Double::for(CacheManager::class)->strict();
-        $manager->expects('store')->never();
-        $startup = $this->bootAndCaptureStartupValidation($manager, $config);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs($message);
-
-        $startup();
-    }
-
-    public static function invalidLastUsedUpdateIntervalProvider(): iterable
-    {
-        yield 'null' => [['last_used_at_update_interval' => null], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, NULL given.'];
-        yield 'negative' => [['last_used_at_update_interval' => -1], 'Sanctum cache last_used_at_update_interval must be a non-negative integer.'];
-        yield 'numeric string' => [['last_used_at_update_interval' => '300'], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, string given.'];
-        yield 'float' => [['last_used_at_update_interval' => 1.5], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, double given.'];
-        yield 'boolean' => [['last_used_at_update_interval' => true], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, boolean given.'];
+        yield 'store' => [['store' => []], 'Configuration value for key [sanctum.cache.store] must be a string or null, array given.'];
+        yield 'prefix' => [['prefix' => null], 'Configuration value for key [sanctum.cache.prefix] must be a string, NULL given.'];
+        yield 'null TTL' => [['ttl' => null], 'Configuration value for key [sanctum.cache.ttl] must be an integer, NULL given.'];
+        yield 'zero TTL' => [['ttl' => 0], 'Sanctum cache TTL must be a positive integer.'];
+        yield 'negative TTL' => [['ttl' => -1], 'Sanctum cache TTL must be a positive integer.'];
+        yield 'numeric string TTL' => [['ttl' => '300'], 'Configuration value for key [sanctum.cache.ttl] must be an integer, string given.'];
+        yield 'float TTL' => [['ttl' => 1.5], 'Configuration value for key [sanctum.cache.ttl] must be an integer, double given.'];
+        yield 'boolean TTL' => [['ttl' => true], 'Configuration value for key [sanctum.cache.ttl] must be an integer, boolean given.'];
+        yield 'null interval' => [['last_used_at_update_interval' => null], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, NULL given.'];
+        yield 'negative interval' => [['last_used_at_update_interval' => -1], 'Sanctum cache last_used_at_update_interval must be a non-negative integer.'];
+        yield 'numeric string interval' => [['last_used_at_update_interval' => '300'], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, string given.'];
+        yield 'float interval' => [['last_used_at_update_interval' => 1.5], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, double given.'];
+        yield 'boolean interval' => [['last_used_at_update_interval' => true], 'Configuration value for key [sanctum.cache.last_used_at_update_interval] must be an integer, boolean given.'];
     }
 
     /**

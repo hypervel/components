@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Redis;
 use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Redis\BackoffAlgorithm;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
@@ -151,48 +152,29 @@ class RedisConnectorTest extends TestCase
         });
     }
 
-    public function testPerConnectionPrefixOverridesGlobalPrefix(): void
+    public function testConnectionOptionsOverrideSharedOptionsOnTheSocket(): void
     {
-        $name = $this->addTestConnection([
-            'host' => env('REDIS_HOST', '127.0.0.1'),
-            'password' => env('REDIS_PASSWORD', null) ?: null,
-            'port' => (int) env('REDIS_PORT', 6379),
-            'database' => $this->getParallelRedisDb(),
-            'options' => [
-                'prefix' => 'per_connection_',
-            ],
-        ]);
-
-        // Set a global prefix that should be overridden
         $this->app->make('config')->set('database.redis.options.prefix', 'global_');
-
-        // Must purge + re-resolve since config changed after initial resolution
-        $this->app->make('redis')->purge($name);
+        $name = $this->addTestConnection(['options' => [
+            'prefix' => 'per_connection_',
+            'read_timeout' => 2.5,
+            'scan_retry' => true,
+            'scan_prefix' => true,
+        ]]);
 
         $this->withClient($name, function (PhpRedis $client): void {
             $this->assertSame('per_connection_', $client->getOption(PhpRedis::OPT_PREFIX));
+            $this->assertSame(2.5, $client->getOption(PhpRedis::OPT_READ_TIMEOUT));
+            $this->assertSame(PhpRedis::SCAN_RETRY | PhpRedis::SCAN_PREFIX, $client->getOption(PhpRedis::OPT_SCAN));
         });
     }
 
-    public function testTopLevelConnectionPrefixOverridesGlobalAndLocalPrefix(): void
+    public function testTopLevelConnectionPrefixCannotOverrideOptions(): void
     {
-        $name = $this->addTestConnection([
-            'host' => env('REDIS_HOST', '127.0.0.1'),
-            'password' => env('REDIS_PASSWORD', null) ?: null,
-            'port' => (int) env('REDIS_PORT', 6379),
-            'database' => $this->getParallelRedisDb(),
-            'prefix' => 'top_level_',
-            'options' => [
-                'prefix' => 'per_connection_',
-            ],
-        ]);
-
-        $this->app->make('config')->set('database.redis.options.prefix', 'global_');
-        $this->app->make('redis')->purge($name);
-
-        $this->withClient($name, function (PhpRedis $client): void {
-            $this->assertSame('top_level_', $client->getOption(PhpRedis::OPT_PREFIX));
-        });
+        $name = $this->addTestConnection(['prefix' => 'top_level_', 'options' => ['prefix' => 'local_']]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('options.prefix');
+        Redis::connection($name)->ping();
     }
 
     public function testClientNameIsApplied(): void
@@ -213,6 +195,7 @@ class RedisConnectorTest extends TestCase
     #[DataProvider('tcpKeepaliveProvider')]
     public function testTcpKeepaliveOptionIsApplied(array $keepalive, int $expected): void
     {
+        $this->app->make('config')->set('database.redis.options.tcp_keepalive', 60);
         $name = $this->addTestConnection([
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'password' => env('REDIS_PASSWORD', null) ?: null,
@@ -232,16 +215,16 @@ class RedisConnectorTest extends TestCase
     public static function tcpKeepaliveProvider(): array
     {
         return [
-            'connection level' => [['tcp_keepalive' => 60], 1],
+            'shared option' => [[], 1],
             'connection options' => [['options' => ['tcp_keepalive' => 60]], 1],
-            'connection options override connection level' => [['tcp_keepalive' => 60, 'options' => ['tcp_keepalive' => 0]], 0],
+            'connection disables shared keepalive' => [['options' => ['tcp_keepalive' => 0]], 0],
         ];
     }
 
     #[DataProvider('phpRedisBackoffAlgorithmsProvider')]
     public function testPhpRedisBackoffAlgorithmParsing(string $friendlyAlgorithmName, int $expectedAlgorithm): void
     {
-        $name = $this->addTestConnection(['backoff_algorithm' => $friendlyAlgorithmName]);
+        $name = $this->addTestConnection(['options' => ['backoff_algorithm' => $friendlyAlgorithmName]]);
 
         $this->withClient($name, function (PhpRedis $client) use ($expectedAlgorithm): void {
             $this->assertSame($expectedAlgorithm, $client->getOption(PhpRedis::OPT_BACKOFF_ALGORITHM));
@@ -251,7 +234,7 @@ class RedisConnectorTest extends TestCase
     #[DataProvider('phpRedisBackoffAlgorithmsProvider')]
     public function testPhpRedisBackoffAlgorithm(string $friendlyAlgorithm, int $expectedAlgorithm): void
     {
-        $name = $this->addTestConnection(['backoff_algorithm' => $expectedAlgorithm]);
+        $name = $this->addTestConnection(['options' => ['backoff_algorithm' => BackoffAlgorithm::from($friendlyAlgorithm)]]);
 
         $this->withClient($name, function (PhpRedis $client) use ($expectedAlgorithm): void {
             $this->assertSame($expectedAlgorithm, $client->getOption(PhpRedis::OPT_BACKOFF_ALGORITHM));
@@ -266,6 +249,7 @@ class RedisConnectorTest extends TestCase
         return [
             ['default', PhpRedis::BACKOFF_ALGORITHM_DEFAULT],
             ['decorrelated_jitter', PhpRedis::BACKOFF_ALGORITHM_DECORRELATED_JITTER],
+            ['full_jitter', PhpRedis::BACKOFF_ALGORITHM_FULL_JITTER],
             ['equal_jitter', PhpRedis::BACKOFF_ALGORITHM_EQUAL_JITTER],
             ['exponential', PhpRedis::BACKOFF_ALGORITHM_EXPONENTIAL],
             ['uniform', PhpRedis::BACKOFF_ALGORITHM_UNIFORM],
@@ -273,24 +257,21 @@ class RedisConnectorTest extends TestCase
         ];
     }
 
-    public function testAnInvalidPhpRedisBackoffAlgorithmIsConvertedToDefault(): void
+    public function testNumericBackoffCannotSilentlySelectDefault(): void
     {
-        $name = $this->addTestConnection(['backoff_algorithm' => 7]);
+        $name = $this->addTestConnection(['options' => ['backoff_algorithm' => 7]]);
 
-        $this->withClient($name, function (PhpRedis $client): void {
-            $this->assertSame(PhpRedis::BACKOFF_ALGORITHM_DEFAULT, $client->getOption(PhpRedis::OPT_BACKOFF_ALGORITHM));
-        });
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('backoff_algorithm');
+        Redis::connection($name)->ping();
     }
 
     public function testItFailsWithAnInvalidPhpRedisAlgorithm(): void
     {
-        $this->expectExceptionObject(new InvalidArgumentException('Algorithm [foo] is not a valid PhpRedis backoff algorithm'));
-
-        $name = $this->addTestConnection(['backoff_algorithm' => 'foo']);
-
-        // Acquiring the pooled connection builds the native client and applies its options.
-        Redis::connection($name)->withConnection(static function (RedisConnection $connection): void {
-        });
+        $name = $this->addTestConnection(['options' => ['backoff_algorithm' => 'foo']]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('foo');
+        Redis::connection($name)->ping();
     }
 
     /**

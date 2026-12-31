@@ -411,8 +411,7 @@ class PermissionRegistrar
         // 'cache' binding is replaced doesn't keep using stores memoized by the previous manager.
         $this->cacheManager = $this->app->make('cache');
 
-        $cacheStore = $this->config->string('permission.cache.store', 'default');
-        $this->cacheStoreName = $cacheStore === 'default' ? null : $cacheStore;
+        $this->cacheStoreName = $this->config->nullableString('permission.cache.store', null);
 
         $this->assignmentPivotClasses = [];
         $this->catalogPrototypes = [];
@@ -936,8 +935,7 @@ class PermissionRegistrar
     {
         $this->clearAllPermissionRuntimeState();
 
-        $configuredStore = $this->config->string('permission.cache.store', 'default');
-        $storeName = $configuredStore !== 'default' ? $configuredStore : null;
+        $storeName = $this->config->nullableString('permission.cache.store', null);
         $keys = [
             $this->config->string('permission.cache.keys.roles', self::ROLE_CATALOG_CACHE_KEY),
             $this->config->string('permission.cache.keys.model_token', self::MODEL_CACHE_TOKEN_KEY),

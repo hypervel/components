@@ -8,6 +8,9 @@ use Composer\InstalledVersions;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Foundation\Console\AboutCommand;
 use Hypervel\Permission\Commands\AssignRoleCommand;
 use Hypervel\Permission\Commands\CacheResetCommand;
@@ -36,7 +39,7 @@ use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function implode;
 
-class PermissionServiceProvider extends ServiceProvider
+class PermissionServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register any package services.
@@ -88,6 +91,11 @@ class PermissionServiceProvider extends ServiceProvider
             $this->app->make(TenancyIntegration::class)->boot();
             $this->app->tag([TenancyIntegration::class], TenantCacheInvalidator::TAG);
         }
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        $usage->cacheStore(Configured::string('permission.cache.store'));
     }
 
     /**

@@ -113,12 +113,29 @@ class DatabasePostgresSchemaStateTest extends TestCase
             'PGPASSWORD' => '12345',
             'HYPERVEL_LOAD_DATABASE' => 'hypervel',
         ], $method->invoke($schemaState, [
-            'host' => ['127.0.0.1', '127.0.0.2'],
+            'host' => [1 => '127.0.0.1', '127.0.0.2'],
             'port' => 5432,
             'username' => 'forge',
             'password' => 12345,
             'database' => 'hypervel',
         ]));
+    }
+
+    public function testSchemaToolsUseThePoolerRouteAndClientCertificates(): void
+    {
+        $state = new PostgresSchemaState(Double::for(PostgresConnection::class)->strict());
+        $variables = (new ReflectionMethod($state, 'baseVariables'))->invoke($state, [
+            'host' => 'pooler', 'database' => 'app', 'port' => 5432,
+            'connect_via_database' => 'alias', 'connect_via_port' => 6432,
+            'sslmode' => 'verify-full', 'sslrootcert' => 'ca.pem', 'sslcert' => 'client.pem', 'sslkey' => 'client.key',
+        ]);
+
+        $this->assertSame('alias', $variables['HYPERVEL_LOAD_DATABASE']);
+        $this->assertSame('6432', $variables['HYPERVEL_LOAD_PORT']);
+        $this->assertSame('verify-full', $variables['PGSSLMODE']);
+        $this->assertSame('ca.pem', $variables['PGSSLROOTCERT']);
+        $this->assertSame('client.pem', $variables['PGSSLCERT']);
+        $this->assertSame('client.key', $variables['PGSSLKEY']);
     }
 
     public function testBaseVariablesAcceptOmittedCredentials(): void

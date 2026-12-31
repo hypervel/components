@@ -14,34 +14,12 @@ class RequiresHashFieldExpirationTest extends TestCase
     {
         parent::setUp();
 
-        // Reset the trait's memoized static state on the subject class
-        // so each test starts with a clean slate.
         RequiresHashFieldExpirationTestSubject::flushHashFieldExpirationState();
-    }
-
-    public function testSkipsWhenPhpredisBelowMinimum(): void
-    {
-        $subject = new class extends RequiresHashFieldExpirationTestSubject {
-            /**
-             * Reject server access when the client is already unsupported.
-             */
-            protected function detectedServerInfo(): array
-            {
-                throw new RuntimeException('The server must not be queried with an unsupported client.');
-            }
-        };
-        $subject->stubPhpredisVersion = '6.2.0';
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageMatches('/phpredis >= 6\.3\.0/');
-
-        $subject->runCheck();
     }
 
     public function testSkipsWhenRedisVersionBelowMinimum(): void
     {
         $subject = new RequiresHashFieldExpirationTestSubject;
-        $subject->stubPhpredisVersion = '6.3.0';
         $subject->stubServerInfo = ['redis_version' => '7.9.0'];
 
         $this->expectException(RuntimeException::class);
@@ -53,7 +31,6 @@ class RequiresHashFieldExpirationTest extends TestCase
     public function testSkipsWhenValkeyVersionBelowMinimum(): void
     {
         $subject = new RequiresHashFieldExpirationTestSubject;
-        $subject->stubPhpredisVersion = '6.3.0';
         $subject->stubServerInfo = ['valkey_version' => '8.0.0'];
 
         $this->expectException(RuntimeException::class);
@@ -65,11 +42,6 @@ class RequiresHashFieldExpirationTest extends TestCase
     public function testValkeyVersionTakesPrecedenceOverRedisVersion(): void
     {
         $subject = new RequiresHashFieldExpirationTestSubject;
-        $subject->stubPhpredisVersion = '6.3.0';
-
-        // Valkey 9.0.0 meets its minimum; redis_version is well below its
-        // own minimum. Because valkey_version is checked first, this must
-        // not skip — the trait uses valkey_version when present.
         $subject->stubServerInfo = [
             'valkey_version' => '9.0.0',
             'redis_version' => '7.0.0',
@@ -80,21 +52,9 @@ class RequiresHashFieldExpirationTest extends TestCase
         $this->assertSame(1, $subject->serverInfoCalls);
     }
 
-    public function testDoesNotSkipWhenRequirementsMet(): void
-    {
-        $subject = new RequiresHashFieldExpirationTestSubject;
-        $subject->stubPhpredisVersion = '6.3.0';
-        $subject->stubServerInfo = ['redis_version' => '8.0.0'];
-
-        $subject->runCheck();
-
-        $this->assertSame(1, $subject->serverInfoCalls);
-    }
-
     public function testMemoizesCheckAcrossCalls(): void
     {
         $subject = new RequiresHashFieldExpirationTestSubject;
-        $subject->stubPhpredisVersion = '6.3.0';
         $subject->stubServerInfo = ['redis_version' => '8.0.0'];
 
         $subject->runCheck();
@@ -119,8 +79,6 @@ class RequiresHashFieldExpirationTestSubject
 {
     use RequiresHashFieldExpiration;
 
-    public string $stubPhpredisVersion = '6.3.0';
-
     /** @var array<string, mixed> */
     public array $stubServerInfo = ['redis_version' => '8.0.0'];
 
@@ -129,11 +87,6 @@ class RequiresHashFieldExpirationTestSubject
     public function runCheck(): void
     {
         $this->skipIfHashFieldExpirationUnsupported();
-    }
-
-    protected function detectedPhpredisVersion(): string
-    {
-        return $this->stubPhpredisVersion;
     }
 
     protected function detectedServerInfo(): array

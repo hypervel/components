@@ -6,13 +6,13 @@ namespace Hypervel\Tests\Integration\Tenancy\Database;
 
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Database\Schema\Builder as SchemaBuilder;
 use Hypervel\DomainParser\DomainParserServiceProvider;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Tenancy\Database\Graph\FrameworkGlobalTables;

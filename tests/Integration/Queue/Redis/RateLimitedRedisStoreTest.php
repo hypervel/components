@@ -19,12 +19,10 @@ use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 use function serialize;
 use function unserialize;
 
-#[RequiresPhpExtension('redis')]
 class RateLimitedRedisStoreTest extends TestCase
 {
     use InteractsWithRedis;

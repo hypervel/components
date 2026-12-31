@@ -12,6 +12,7 @@ use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Sentry\TestCase;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
@@ -52,24 +53,6 @@ class PublishCommandTest extends TestCase
         parent::tearDown();
     }
 
-    public function testIsEnvKeySetTreatsRegexMetacharactersAsLiterals(): void
-    {
-        $command = new PublishCommand;
-
-        $isEnvKeySetMethod = new ReflectionMethod($command, 'isEnvKeySet');
-        $this->assertFalse((bool) $isEnvKeySetMethod->invoke(
-            $command,
-            'SENTRY.KEY',
-            "SENTRYAKEY=true\n"
-        ));
-
-        $this->assertTrue((bool) $isEnvKeySetMethod->invoke(
-            $command,
-            'SENTRY.KEY',
-            "SENTRY.KEY=true\n"
-        ));
-    }
-
     public function testSetEnvValuesTreatsRegexMetacharactersAsLiterals(): void
     {
         $environmentFile = $this->app->environmentFilePath();
@@ -78,7 +61,7 @@ class PublishCommandTest extends TestCase
         $command = new PublishCommand;
         $command->setOutput(new OutputStyle(new ArrayInput([]), new NullOutput));
         $setEnvValuesMethod = new ReflectionMethod($command, 'setEnvValues');
-        $setEnvValuesMethod->invoke($command, ['SENTRY.KEY' => 'new']);
+        $setEnvValuesMethod->invoke($command, ['SENTRY.KEY' => 'new'], $environmentFile);
 
         $this->assertSame("SENTRYAKEY=old\nSENTRY.KEY=new\n", $this->filesystem->get($environmentFile));
     }
@@ -95,7 +78,7 @@ class PublishCommandTest extends TestCase
         $this->assertTrue($method->invoke($command, [
             'SENTRY_HYPERVEL_DSN' => 'https://public@sentry.test/1',
             'SENTRY_ENABLE_LOGS' => 'true',
-        ]));
+        ], $environmentFile));
         $this->assertSame(
             "SENTRY_HYPERVEL_DSN=\"https://public@sentry.test/1\"\nSENTRY_ENABLE_LOGS=true\n",
             $this->filesystem->get($environmentFile)
@@ -125,6 +108,31 @@ class PublishCommandTest extends TestCase
             '',
         ]), $this->filesystem->get($environmentFile));
         $this->assertFileExists($this->app->configPath('sentry.php'));
+    }
+
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith(['bad://private@invalid.example/1'])]
+    public function testInvalidDsnFailsBeforePublishingEvenWithoutATestEvent(?string $dsn): void
+    {
+        $path = $this->app->environmentFilePath();
+        $original = "SENTRY_HYPERVEL_DSN=https://public@sentry.test/1\n";
+        $this->filesystem->put($path, $original);
+
+        $this->artisan('sentry:publish', ['--dsn' => $dsn, '--without-test' => true, '--no-interaction' => true])
+            ->assertOutputContains('valid DSN')
+            ->assertOutputMissing('private')
+            ->assertFailed();
+
+        $this->assertSame($original, $this->filesystem->get($path));
+        $this->assertFileDoesNotExist($this->app->configPath('sentry.php'));
+    }
+
+    public function testBlankDsnAnswerReportsTheRequiredValue(): void
+    {
+        $this->artisan('sentry:publish', input: (new ConsoleInput)->answer('DSN', null))
+            ->assertOutputContains('Please provide a valid DSN')
+            ->assertFailed();
     }
 
     #[DataProvider('environmentFilesWithoutADsnProvider')]

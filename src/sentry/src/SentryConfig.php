@@ -7,13 +7,17 @@ namespace Hypervel\Sentry;
 use Hypervel\Contracts\Config\Repository;
 use InvalidArgumentException;
 use Psr\Log\AbstractLogger;
+use SensitiveParameter;
 use Sentry\DataCollection\DataCollectionOptions;
+use Sentry\Dsn;
 use Sentry\Options;
 use Stringable;
 
 use function array_key_exists;
+use function in_array;
 use function is_array;
 use function is_string;
+use function strtolower;
 
 /**
  * @internal
@@ -92,7 +96,44 @@ class SentryConfig
      */
     public function hasDsnSet(): bool
     {
-        return self::configHasDsn($this->all());
+        return ! self::dsnIsDisabled($this->all()['dsn']);
+    }
+
+    public static function configuredDsn(#[SensitiveParameter] mixed $value, string $root): ?Dsn
+    {
+        if (self::dsnIsDisabled($value)) {
+            return null;
+        }
+
+        if ($value instanceof Dsn) {
+            return $value;
+        }
+
+        // The SDK silently falls back to SENTRY_DSN when an option fails validation.
+        return self::tryParseDsn($value) ?? throw new InvalidArgumentException(
+            "Invalid [{$root}.dsn]. Correct or remove the DSN in your configuration or environment (SENTRY_HYPERVEL_DSN or SENTRY_DSN)."
+        );
+    }
+
+    private static function dsnIsDisabled(mixed $value): bool
+    {
+        // Keep feature activation in sync with the disabled values accepted by Sentry's Options::validateDsnOption().
+        return $value === null || $value === false
+            || (is_string($value) && in_array(strtolower($value), ['', 'false', '(false)', 'empty', '(empty)', 'null', '(null)'], true));
+    }
+
+    public static function tryParseDsn(#[SensitiveParameter] mixed $value): ?Dsn
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        try {
+            return Dsn::createFromString($value);
+        } catch (InvalidArgumentException) {
+            // The SDK includes the supplied credentials in the exception message.
+            return null;
+        }
     }
 
     /**
@@ -212,18 +253,6 @@ class SentryConfig
     }
 
     /**
-     * Determine if the given configuration contains a DSN.
-     *
-     * @param array<string, mixed> $config
-     */
-    private static function configHasDsn(array $config): bool
-    {
-        $dsn = $config['dsn'];
-
-        return ! empty($dsn);
-    }
-
-    /**
      * Determine if Spotlight is enabled in the given configuration.
      *
      * @param array<string, mixed> $config
@@ -243,6 +272,6 @@ class SentryConfig
      */
     private static function configHasActiveEndpoint(array $config): bool
     {
-        return self::configHasDsn($config) || self::configHasSpotlightEnabled($config);
+        return ! self::dsnIsDisabled($config['dsn']) || self::configHasSpotlightEnabled($config);
     }
 }

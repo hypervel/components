@@ -17,7 +17,6 @@ use Hypervel\Tenancy\Filesystem\TenantFilesystemDriver;
 use Hypervel\Tenancy\TenancyManager;
 
 use function is_array;
-use function is_string;
 use function str_starts_with;
 
 class TenantExternalStatePurger
@@ -52,7 +51,7 @@ class TenantExternalStatePurger
         $this->tenancy->forTenant(
             $tenant,
             function (): void {
-                foreach ($this->tenantCacheStores() as $name) {
+                foreach (self::tenantCacheStores($this->config->array('cache.stores')) as $name) {
                     $store = $this->cache->store($name);
                     $store->flush();
                     $store->flushLocks();
@@ -79,19 +78,21 @@ class TenantExternalStatePurger
     /**
      * Return every configured tenant cache store.
      *
+     * @internal
+     * @param array<array-key, mixed> $configurations
      * @return list<string>
      */
-    protected function tenantCacheStores(): array
+    public static function tenantCacheStores(array $configurations): array
     {
         $stores = [];
 
-        foreach ($this->config->array('cache.stores') as $name => $store) {
+        foreach ($configurations as $name => $store) {
             if (
-                is_string($name)
+                $name !== ''
                 && is_array($store)
                 && ($store['driver'] ?? null) === 'tenant'
             ) {
-                $stores[] = $name;
+                $stores[] = (string) $name;
             }
         }
 

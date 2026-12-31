@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_key_exists;
@@ -191,14 +192,26 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->harness()->parallelRedisDb();
     }
 
-    public function testInvalidNegativeRedisEnvironmentValueFails(): void
+    #[TestWith(['-1'])]
+    #[TestWith(['null'])]
+    public function testInvalidRedisDatabaseCannotFallBackToZero(string $value): void
     {
-        $this->setRedisEnvironmentValue('REDIS_DB', '-1');
+        $this->setRedisEnvironmentValue('REDIS_DB', $value);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('REDIS_DB must be a non-negative integer.');
 
         RedisTestDatabases::baseDatabase();
+    }
+
+    public function testOverflowingMaximumFailsBeforeBuildingTheWorkerRange(): void
+    {
+        $this->setRedisEnvironmentValue('REDIS_TEST_DB_MAX', PHP_INT_MAX . '0');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('REDIS_TEST_DB_MAX must be a non-negative integer.');
+
+        RedisTestDatabases::maximumDatabase();
     }
 
     public function testInvalidTestTokenFails(): void
@@ -347,10 +360,15 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->setRedisEnvironmentValue('REDIS_TEST_DB_MAX', '8');
         $this->setParallelTestingToken('3');
         $config = $this->app->make('config');
+        $connections = $config->array('database.redis');
+        $connections['jobs.primary'] = $connections['default'];
+        $config->set('database.redis', $connections);
 
         $harness = $this->harness();
         $harness->runSetUp();
 
+        $this->assertSame(6, $config->array('database.redis')['jobs.primary']['database']);
+        $this->assertArrayNotHasKey('jobs', $config->array('database.redis'));
         $this->assertSame(6, $config->integer('database.redis.default.database'));
         $this->assertSame(6, $config->integer('database.redis.cache.database'));
         $this->assertSame(6, $config->integer('database.redis.session.database'));
@@ -371,6 +389,7 @@ class InteractsWithRedisParallelTest extends TestCase
             'nodes' => ['redis-sentinel:26379'],
             'master_name' => 'primary',
         ]);
+        $config->set('database.redis.cache.base', $config->array('database.redis.default'));
 
         $harness = $this->harness();
         $harness->runSetUp();
@@ -378,7 +397,7 @@ class InteractsWithRedisParallelTest extends TestCase
         foreach (['default', 'cache', 'session', 'queue', 'reverb'] as $connectionName) {
             $connection = $config->array("database.redis.{$connectionName}");
 
-            foreach (['url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
+            foreach (['base', 'url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
                 $this->assertArrayNotHasKey($member, $connection);
             }
 
@@ -407,20 +426,18 @@ class InteractsWithRedisParallelTest extends TestCase
         $config->set('database.redis.default.username', 'test-user');
         $config->set('database.redis.default.scheme', 'tls');
         $config->set('database.redis.default.context', ['verify_peer' => false]);
-        $config->set('database.redis.default.max_retries', 7);
-        $config->set('database.redis.default.options', ['prefix' => 'inherited:']);
+        $config->set('database.redis.default.options', ['prefix' => 'inherited:', 'max_retries' => 7]);
         $harness = $this->harness();
 
         $harness->runSetUp();
-        $connectionName = $harness->createConnection('assertions', ['prefix' => ''], 3);
-        $connection = $config->array("database.redis.{$connectionName}");
+        $connectionName = $harness->createConnection('assertions.cluster', ['prefix' => ''], 3);
+        $connection = $config->array('database.redis')[$connectionName];
 
         $this->assertSame('test-user', $connection['username']);
         $this->assertSame('tls', $connection['scheme']);
         $this->assertSame(['verify_peer' => false], $connection['context']);
-        $this->assertSame(7, $connection['max_retries']);
         $this->assertSame(['enabled' => true, 'seeds' => ['redis-cluster-1:6379']], $connection['cluster']);
-        $this->assertSame(['prefix' => ''], $connection['options']);
+        $this->assertSame(['prefix' => '', 'max_retries' => 7], $connection['options']);
         $this->assertSame(3, $connection['pool']['max_connections']);
 
         foreach (['url', 'host', 'port', 'database', 'name', 'sentinel'] as $member) {
@@ -429,7 +446,8 @@ class InteractsWithRedisParallelTest extends TestCase
 
         $effectiveConnection = $this->app->make(RedisConfig::class)->connectionConfig($connectionName);
         $this->assertSame('tls', $effectiveConnection['scheme']);
-        $this->assertSame(['prefix' => ''], $effectiveConnection['options']);
+        $this->assertSame('', $effectiveConnection['options']['prefix']);
+        $this->assertSame(7, $effectiveConnection['options']['max_retries']);
     }
 
     public function testSetupIgnoresMetadataAndNonConnectionConfiguration(): void
@@ -462,10 +480,14 @@ class InteractsWithRedisParallelTest extends TestCase
         $this->assertSame(1, $harness->flushRedisCalls);
     }
 
-    public function testSetupRejectsUrlConfiguredConnections(): void
+    #[TestWith(['url'])]
+    #[TestWith(['base.url'])]
+    public function testSetupRejectsUrlConfiguredConnections(string $setting): void
     {
         $this->setRedisEnvironmentValue('REDIS_HOST', '127.0.0.1');
-        $this->app->make('config')->set('database.redis.cache.url', 'redis://127.0.0.1:6379/4');
+        $this->setRedisEnvironmentValue('REDIS_DB', '7');
+        $this->app->make('config')->set('database.redis.default.database', 2);
+        $this->app->make('config')->set("database.redis.cache.{$setting}", 'redis://127.0.0.1:6379/4');
         $harness = $this->harness();
 
         $this->expectException(RuntimeException::class);
@@ -475,6 +497,7 @@ class InteractsWithRedisParallelTest extends TestCase
             $harness->runSetUp();
         } finally {
             $this->assertSame(0, $harness->flushRedisCalls);
+            $this->assertSame(2, config()->integer('database.redis.default.database'));
         }
     }
 

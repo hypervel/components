@@ -282,7 +282,7 @@ DatabaseInstrumentation::class => [
 
 Set `query_text_max_length` to `null` to remove this query-specific cap. The SDK's `OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT` still applies. Parameterized SQL keeps values out of telemetry, but literals written directly into raw SQL remain visible when query text is enabled.
 
-Redis command names are normalized to uppercase. Redis query text is off by default. When enabled, the built-in formatter includes only key or field positions known to be safe for the command family and omits values, credentials, scripts, and message bodies. Unknown and module commands record only the command name. Keys and field names can still contain private or high-cardinality data.
+Redis command names are normalized to uppercase. Redis query text is off by default. When enabled, the built-in formatter includes only known key and field positions. It omits values, credentials, scripts and message bodies. Unknown commands, module commands and calls with named arguments record only the command name. Keys and field names can still contain private or high-cardinality data.
 
 Redis command spans and duration metrics include the configured connection name as `hypervel.redis.connection`. This lets command telemetry line up with the matching `redis:<connection-name>` pool series. Physical endpoint and database attributes are omitted because Cluster and Sentinel commands may run against a different node than the configured discovery address, and Redis may change databases at runtime.
 

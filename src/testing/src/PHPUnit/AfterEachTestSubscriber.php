@@ -165,8 +165,6 @@ class AfterEachTestSubscriber implements FinishedSubscriber
         $this->callIfLoaded(\Hypervel\Bus\DispatchLockContext::class);
         $this->callIfLoaded(\Hypervel\Bus\PendingBatch::class);
         $this->callIfLoaded(\Hypervel\Cache\Console\ClearCommand::class);
-        $this->callIfLoaded(\Hypervel\Cache\Redis\Console\BenchmarkCommand::class);
-        $this->callIfLoaded(\Hypervel\Cache\Redis\Console\DoctorCommand::class);
         $this->callIfLoaded(\Hypervel\Cache\Repository::class);
         $this->callIfLoaded(\Hypervel\Config\Repository::class);
         $this->callIfLoaded(\Hypervel\Console\Application::class, 'forgetBootstrappers');

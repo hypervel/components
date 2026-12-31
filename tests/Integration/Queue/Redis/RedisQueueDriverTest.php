@@ -8,9 +8,7 @@ use Hypervel\Bus\Queueable;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Tests\Integration\Queue\QueueTestCase;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
-#[RequiresPhpExtension('redis')]
 class RedisQueueDriverTest extends QueueTestCase
 {
     protected function defineEnvironment($app): void

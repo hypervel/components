@@ -15,9 +15,12 @@ use Hypervel\Config\Repository;
 use Hypervel\ConnectionPool\PoolOptions;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
+use Hypervel\Redis\BackoffAlgorithm;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Constant;
 
 use function array_diff;
@@ -30,6 +33,14 @@ use function sys_get_temp_dir;
 
 class FoundationConfigTest extends TestCase
 {
+    public function testInvalidDebugSettingNamesTheEnvironmentVariable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('APP_DEBUG');
+
+        $this->appConfigWithEnvironment('APP_DEBUG', 'disabled');
+    }
+
     public function testAppConfigReadsForceHttpsFromForceHttpsEnvironmentVariable(): void
     {
         $config = $this->appConfigWithEnvironment('FORCE_HTTPS', 'true');
@@ -170,20 +181,19 @@ class FoundationConfigTest extends TestCase
             'password',
             'port',
             'database',
+            'pool',
+        ];
+        $omittedMembers = [
             'max_retries',
             'backoff_algorithm',
             'backoff_base',
             'backoff_cap',
-            'pool',
-        ];
-        $omittedMembers = [
             'scheme',
             'name',
             'timeout',
             'retry_interval',
             'read_timeout',
             'context',
-            'options',
             'prefix',
             'events',
         ];
@@ -203,22 +213,97 @@ class FoundationConfigTest extends TestCase
 
         foreach (['default', 'cache', 'session', 'queue', 'reverb'] as $name) {
             $connection = config()->array("database.redis.{$name}");
+            $base = $connection['base'] ?? $connection;
 
-            $this->assertSame([], array_diff($visibleMembers, array_keys($connection)));
-            $this->assertSame([], array_diff($visiblePoolMembers, array_keys($connection['pool'])));
+            $this->assertSame([], array_diff($visibleMembers, array_keys($base)));
+            $this->assertSame([], array_diff($visiblePoolMembers, array_keys($base['pool'])));
             $this->assertSame([], array_intersect($omittedMembers, array_keys($connection)));
 
             $effectiveConnection = $redisConfig->connectionConfig($name);
 
             $this->assertNull($effectiveConnection['name']);
             $this->assertNull($effectiveConnection['timeout']);
-            $this->assertNull($effectiveConnection['prefix']);
+            $this->assertArrayNotHasKey('prefix', $effectiveConnection);
             $this->assertFalse($effectiveConnection['events']);
             $this->assertSame(
                 $sharedPrefix,
                 $effectiveConnection['options']['prefix'],
             );
         }
+    }
+
+    public function testRedisChildrenOverrideSharedUrlSettingsWithoutChangingItsEndpoint(): void
+    {
+        $database = $this->withEnvironmentValues([
+            'REDIS_URL' => 'rediss://user:secret@primary:6380/1?options[prefix]=prod:&pool[max_connections]=12',
+            'REDIS_CACHE_DB' => '0',
+            'REDIS_CACHE_PASSWORD' => 'local',
+            'REDIS_CACHE_MAX_RETRIES' => '2',
+            'REDIS_SESSION_DB' => '2',
+            'REDIS_QUEUE_DB' => '3',
+            'REDIS_REVERB_DB' => '4',
+            'REDIS_REVERB_MAX_CONNECTIONS' => '8',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $redis = new RedisConfig(new Repository(['database' => $database]));
+        foreach (['cache' => 0, 'session' => 2, 'queue' => 3, 'reverb' => 4] as $name => $index) {
+            $connection = $redis->connectionConfig($name);
+            $this->assertSame($index, $connection['database']);
+            $this->assertSame('primary', $connection['host']);
+            $this->assertSame(6380, $connection['port']);
+            $this->assertSame('tls', $connection['scheme']);
+            $this->assertSame('prod:', $connection['options']['prefix']);
+            $this->assertSame($name === 'reverb' ? 8 : 12, $connection['pool']['max_connections']);
+        }
+        $cache = $redis->connectionConfig('cache');
+        $this->assertSame('local', $cache['password']);
+        $this->assertSame(2, $cache['options']['max_retries']);
+    }
+
+    #[TestWith(['DB', 'database', '2oops', '004', 4])]
+    #[TestWith(['PORT', 'port', '638O', '06380', 6380])]
+    public function testRedisOverrideWorksWhileAnInvalidDefaultIsRejected(
+        string $suffix,
+        string $setting,
+        string $invalid,
+        string $override,
+        int $expected,
+    ): void {
+        $database = $this->withEnvironmentValues([
+            'REDIS_URL' => null,
+            'REDIS_CACHE_URL' => null,
+            "REDIS_{$suffix}" => $invalid,
+            "REDIS_CACHE_{$suffix}" => $override,
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $redis = new RedisConfig(new Repository(['database' => $database]));
+        $this->assertSame($expected, $redis->connectionConfig('cache')[$setting]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains("connection [default] {$setting}");
+
+        $redis->connectionConfig('default');
+    }
+
+    public function testLocalRetriesPreserveZeroAndRejectInvalidOverrides(): void
+    {
+        $database = $this->withEnvironmentValues([
+            'REDIS_MAX_RETRIES' => '5',
+            'REDIS_CACHE_MAX_RETRIES' => '0',
+            'REDIS_SESSION_MAX_RETRIES' => 'invalid',
+            'REDIS_QUEUE_MAX_RETRIES' => null,
+            'REDIS_QUEUE_BACKOFF_ALGORITHM' => 'full_jitter',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+        $redis = new RedisConfig(new Repository(['database' => $database]));
+
+        $this->assertSame(0, $redis->connectionConfig('cache')['options']['max_retries']);
+        $queue = $redis->connectionConfig('queue')['options'];
+        $this->assertSame(5, $queue['max_retries']);
+        $this->assertSame(BackoffAlgorithm::FullJitter, $queue['backoff_algorithm']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('max_retries');
+        $redis->connectionConfig('session');
     }
 
     public function testRedisOmissionDefaultsMatchShippedDefaults(): void
@@ -250,8 +335,10 @@ class FoundationConfigTest extends TestCase
             ],
         ])))->connectionConfig('custom');
 
-        foreach (['max_retries', 'backoff_algorithm', 'backoff_base', 'backoff_cap'] as $option) {
-            $this->assertSame($shippedConnection[$option], $effectiveConnection[$option]);
+        $shippedOptions = $databaseConfig['redis']['options'];
+        $this->assertSame($shippedOptions['backoff_algorithm'], $effectiveConnection['options']['backoff_algorithm']->value);
+        foreach (['max_retries', 'backoff_base', 'backoff_cap'] as $option) {
+            $this->assertSame($shippedOptions[$option], $effectiveConnection['options'][$option]);
         }
 
         $pool = PoolOptions::fromArray([]);
@@ -326,8 +413,9 @@ class FoundationConfigTest extends TestCase
             return require dirname(__DIR__, 2) . '/src/foundation/config/database.php';
         });
 
+        $redis = new RedisConfig(new Repository(['database' => $config]));
         foreach (['cache', 'session', 'queue', 'reverb'] as $name) {
-            $options = PoolOptions::fromArray($config['redis'][$name]['pool']);
+            $options = PoolOptions::fromArray($redis->connectionConfig($name)['pool']);
 
             $this->assertSame($expected, $options->heartbeatInterval);
             $this->assertSame($inherited === null && $override === null ? 60.0 : $expected, $options->maxIdleTime);
@@ -429,6 +517,54 @@ class FoundationConfigTest extends TestCase
         $this->assertSame(15432, $config['connections']['mariadb']['port']);
         $this->assertSame(15432, $config['connections']['pgsql']['port']);
         $this->assertSame(16432, $config['connections']['pgsql-pooled']['port']);
+    }
+
+    public function testDatabaseUrlCanOverrideAnInvalidEnvironmentPortButACastCannotTruncateIt(): void
+    {
+        $config = $this->withEnvironmentValues([
+            'DB_URL' => null,
+            'DB_PORT' => '3306x',
+            'DB_POOLED_PORT' => '',
+            'DB_POOLED_URL' => 'postgres://pooler:6432/orders',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $factory = $this->app->make('db.factory');
+        $this->assertSame(6432, $factory->endpoints($config['connections']['pgsql-pooled'])['write'][0]['port']);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[mysql] requires a valid [port]');
+        $factory->make($config['connections']['mysql'], 'mysql');
+    }
+
+    public function testPooledPostgresDoesNotInheritTheDirectUrlOrPort(): void
+    {
+        $config = $this->withEnvironmentValues([
+            'DB_URL' => 'postgres://direct:5432/app',
+            'DB_PORT' => '15432',
+            'DB_POOLED_URL' => null,
+            'DB_POOLED_PORT' => null,
+            'DB_POOLED_HOST' => 'pooler',
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $pooled = $config['connections']['pgsql-pooled'];
+        $this->assertNull($pooled['url']);
+        $this->assertSame('pooler', $pooled['host']);
+        $this->assertSame(6432, $pooled['port']);
+        $this->assertSame('pgsql', $pooled['migrations_connection']);
+    }
+
+    #[TestWith([null])]
+    #[TestWith([''])]
+    public function testPooledPostgresRequiresAnEndpointWhenUsed(?string $host): void
+    {
+        $config = $this->withEnvironmentValues([
+            'DB_HOST' => null,
+            'DB_POOLED_HOST' => $host,
+            'DB_POOLED_URL' => null,
+        ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[pgsql-pooled] requires a host');
+        $this->app->make('db.factory')->make($config['connections']['pgsql-pooled'], 'pgsql-pooled');
     }
 
     public function testHashingConfigNormalizesAlgorithmOptions(): void

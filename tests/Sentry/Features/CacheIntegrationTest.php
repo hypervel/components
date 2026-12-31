@@ -20,21 +20,22 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\Redis\Events\CommandExecuted;
 use Hypervel\Redis\Events\CommandFailed;
-use Hypervel\Redis\PhpRedisConnection;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\Pool\RedisPool;
 use Hypervel\Redis\RedisConfig;
-use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisManager;
 use Hypervel\Sentry\Features\CacheIntegration;
 use Hypervel\Session\NullSessionHandler;
 use Hypervel\Session\Store as SessionStore;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisConnectionStub;
 use Hypervel\Tests\Sentry\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
 use PHPUnit\Framework\Attributes\TestWith;
+use Redis;
 use RuntimeException;
 use Sentry\SentrySdk;
 use Sentry\State\Hub;
@@ -56,6 +57,7 @@ class CacheIntegrationTest extends TestCase
 
     protected array $defaultSetupConfig = [
         'sentry.traces_sample_rate' => 1.0,
+        'sentry.data_collection' => ['database_query_data' => true],
         'sentry.features' => [
             CacheIntegration::class,
         ],
@@ -75,6 +77,54 @@ class CacheIntegrationTest extends TestCase
         });
 
         parent::setUp();
+    }
+
+    #[TestWith([['sentry.data_collection' => []]])]
+    #[TestWith([['sentry.data_collection' => ['user_info' => true]]])]
+    #[TestWith([['sentry.data_collection' => ['database_query_data' => false]]])]
+    public function testPrivateCacheTelemetryRecordsOutcomesWithoutKeysOrSessionLookup(array $config): void
+    {
+        $this->resetApplicationWithConfig($config);
+        $session = Double::for(Session::class)->strict();
+        $this->app->instance('session.store', $session);
+        $transaction = $this->startTransaction();
+
+        $this->dispatchHypervelEvent(new RetrievingKey('array', 'private-key'));
+        $this->dispatchHypervelEvent(new CacheMissed('array', 'private-key', ['private-tag']));
+        $connection = $this->createRedisConnection('default');
+        $this->dispatchHypervelEvent(new CommandExecuted('echo', ['private-data'], 0.005, $connection));
+        $this->dispatchHypervelEvent(new CommandFailed('eval', ['script'], new RuntimeException('private-key'), $connection, 0.1));
+
+        [, $cache, $redis, $failure] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertFalse($cache->getData()['cache.hit']);
+        $this->assertArrayNotHasKey('cache.key', $cache->getData());
+        $this->assertNull($cache->getDescription());
+        $this->assertSame('Missed', $this->getLastSentryBreadcrumb()->getMessage());
+        $this->assertSame([], $this->getLastSentryBreadcrumb()->getMetadata());
+        $this->assertSame('ECHO', $redis->getDescription());
+        $this->assertArrayNotHasKey('db.redis.parameters', $redis->getData());
+        $this->assertSame(RuntimeException::class, $failure->getData()['db.redis.error']);
+        $this->assertEquals(SpanStatus::internalError(), $failure->getStatus());
+        $session->unused();
+    }
+
+    public function testActiveClientCanRestrictCacheTelemetry(): void
+    {
+        $this->getSentryClientFromContainer()->getOptions()->setDataCollection(['database_query_data' => false]);
+
+        Cache::get('customer');
+        $this->assertSame('Missed', $this->getLastSentryBreadcrumb()->getMessage());
+    }
+
+    public function testSdkDefaultsCannotEnableRedisCaptureWithoutApplicationConsent(): void
+    {
+        unset($this->defaultSetupConfig['sentry.data_collection']);
+        $this->resetApplicationWithConfig([]);
+        $this->getSentryClientFromContainer()->getOptions()->setDataCollection(['user_info' => false]);
+
+        $span = $this->executeRedisCommandAndReturnSpan();
+
+        $this->assertArrayNotHasKey('db.redis.parameters', $span->getData());
     }
 
     public function testCacheBreadcrumbForWriteAndHitIsRecorded(): void
@@ -508,26 +558,24 @@ class CacheIntegrationTest extends TestCase
 
     public function testRedisParametersAreNotRecordedByDefault(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.tracing.redis_commands' => true,
-        ]);
+        unset($this->defaultSetupConfig['sentry.data_collection']);
+        $this->resetApplicationWithConfig([]);
 
         $span = $this->executeRedisCommandAndReturnSpan();
 
         $this->assertArrayNotHasKey('db.redis.parameters', $span->getData());
     }
 
-    public function testRedisParametersAreRecordedWithDataCollection(): void
+    public function testExplicitQueryDataCollectionIncludesRedisParametersAndCacheIdentifiers(): void
     {
-        $this->resetApplicationWithConfig([
-            'sentry.tracing.redis_commands' => true,
-            'sentry.data_collection' => ['database_query_data' => true],
-        ]);
-
         $span = $this->executeRedisCommandAndReturnSpan();
 
-        $this->assertSame('SET foo', $span->getDescription());
+        $this->assertSame('SET', $span->getDescription());
         $this->assertSame(['foo', 'bar'], $span->getData()['db.redis.parameters']);
+
+        $this->dispatchHypervelEvent(new CacheMissed('array', 'customer', ['tenant']));
+        $this->assertSame('Missed: customer', $this->getLastSentryBreadcrumb()->getMessage());
+        $this->assertSame(['tags' => ['tenant']], $this->getLastSentryBreadcrumb()->getMetadata());
     }
 
     public function testRedisParametersAreNotRecordedWhenDatabaseQueryDataIsDisabled(): void
@@ -552,7 +600,7 @@ class CacheIntegrationTest extends TestCase
         ]);
 
         $this->assertTrue($this->app->make(CacheIntegration::class)->isApplicable());
-        $this->assertSame('SET foo', $this->executeRedisCommandAndReturnSpan()->getDescription());
+        $this->assertSame('SET', $this->executeRedisCommandAndReturnSpan()->getDescription());
     }
 
     public function testRedisEventsAreNotEnabledWithoutRedisCommandTracing(): void
@@ -601,6 +649,7 @@ class CacheIntegrationTest extends TestCase
 
     public function testRedisCommandCreatesSpanWhenParentSpanExists(): void
     {
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['database_query_data' => false]]);
         $this->registerObservedRedisPool();
         $transaction = $this->startTransaction();
 
@@ -611,7 +660,7 @@ class CacheIntegrationTest extends TestCase
 
         $redisSpan = $spans[1];
         $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals('GET test-key', $redisSpan->getDescription());
+        $this->assertSame('GET', $redisSpan->getDescription());
 
         $spanData = $redisSpan->getData();
         $this->assertSame(Coroutine::id(), $spanData['coroutine.id']);
@@ -629,7 +678,9 @@ class CacheIntegrationTest extends TestCase
 
         $this->dispatchHypervelEvent(new CommandExecuted('GET', [$sessionId], 0.005, $this->createRedisConnection('default')));
 
-        $this->assertEquals('GET {sessionKey}', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+        $span = $transaction->getSpanRecorder()->getSpans()[1];
+        $this->assertSame('GET', $span->getDescription());
+        $this->assertSame(['{sessionKey}'], $span->getData()['db.redis.parameters']);
     }
 
     public function testRedisParametersRedactSessionKey(): void
@@ -647,14 +698,14 @@ class CacheIntegrationTest extends TestCase
         $this->assertSame(['{sessionKey}', 'value'], $redisSpan->getData()['db.redis.parameters']);
     }
 
-    public function testRedisKeyZeroIsPreservedInDescription(): void
+    public function testRedisKeyZeroIsPreservedInParameters(): void
     {
         $this->registerObservedRedisPool();
         $transaction = $this->startTransaction();
 
         $this->dispatchHypervelEvent(new CommandExecuted('GET', ['0'], 0.005, $this->createRedisConnection('default')));
 
-        $this->assertSame('GET 0', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+        $this->assertSame(['0'], $transaction->getSpanRecorder()->getSpans()[1]->getData()['db.redis.parameters']);
     }
 
     public function testRedisSessionKeyFallbackIsReentrySafe(): void
@@ -674,8 +725,8 @@ class CacheIntegrationTest extends TestCase
 
         $spans = $transaction->getSpanRecorder()->getSpans();
         $this->assertCount(3, $spans);
-        $this->assertSame('GET inner-key', $spans[1]->getDescription());
-        $this->assertSame('GET {sessionKey}', $spans[2]->getDescription());
+        $this->assertSame(['inner-key'], $spans[1]->getData()['db.redis.parameters']);
+        $this->assertSame(['{sessionKey}'], $spans[2]->getData()['db.redis.parameters']);
     }
 
     #[TestWith([false], 'ordinary resolution failure')]
@@ -700,7 +751,7 @@ class CacheIntegrationTest extends TestCase
         $this->assertSame($canceled ? $failure : null, $caught);
 
         if (! $canceled) {
-            $this->assertSame('GET test-key', $transaction->getSpanRecorder()->getSpans()[1]->getDescription());
+            $this->assertSame(['test-key'], $transaction->getSpanRecorder()->getSpans()[1]->getData()['db.redis.parameters']);
         }
     }
 
@@ -763,19 +814,36 @@ class CacheIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('db.redis.pool.using', $spanData);
     }
 
-    public function testRedisCommandWithDifferentConfiguration(): void
+    public function testRedisCommandReportsTheSelectedDatabase(): void
     {
-        $this->registerObservedRedisPool('cache', 1);
+        config()->set('database.redis.cache.database', 0);
+        $this->registerObservedRedisPool('cache');
+        $client = Double::for(Redis::class)->strict();
+        $client->allows('isConnected')->returns(true);
+        $client->allows('getDBNum')->returns(1);
+        $connection = $this->createRedisConnection('cache')->setActiveConnection($client);
         $transaction = $this->startTransaction();
 
-        $this->dispatchHypervelEvent(new CommandExecuted('SET', ['cache-key', 'value'], 0.010, $this->createRedisConnection('cache')));
+        $this->dispatchHypervelEvent(new CommandExecuted('SET', ['cache-key', 'value'], 0.010, $connection));
 
         $redisSpan = $transaction->getSpanRecorder()->getSpans()[1];
         $spanData = $redisSpan->getData();
 
         $this->assertEquals('cache', $spanData['db.redis.connection']);
-        $this->assertEquals(1, $spanData['db.redis.database_index']);
+        $this->assertSame(1, $spanData['db.redis.database_index']);
         $this->assertEqualsWithDelta(0.00001, $redisSpan->getEndTimestamp() - $redisSpan->getStartTimestamp(), 0.000001);
+    }
+
+    public function testRedisClusterReportsDatabaseZeroWithoutResolvingConfiguration(): void
+    {
+        $pool = Double::for(RedisPool::class)->strict();
+        $pool->allows('getName')->returns('cluster');
+        $connection = new PhpRedisClusterConnectionStub($this->app, $pool);
+        $transaction = $this->startTransaction();
+
+        $this->dispatchHypervelEvent(new CommandExecuted('GET', ['key'], 0.005, $connection));
+
+        $this->assertSame(0, $transaction->getSpanRecorder()->getSpans()[1]->getData()['db.redis.database_index']);
     }
 
     public function testRedisTracingWorksAfterReplacingStaleGlobalHub(): void
@@ -794,45 +862,52 @@ class CacheIntegrationTest extends TestCase
         $this->assertCount(2, $transaction->getSpanRecorder()->getSpans());
     }
 
-    public function testFailedRedisCommandCreatesErrorSpanWithTime(): void
+    #[TestWith([0.005])]
+    #[TestWith([0.0])]
+    public function testFailedRedisCommandCreatesErrorSpanWithTime(float $milliseconds): void
     {
-        $this->registerObservedRedisPool('cache', 2);
+        $this->registerObservedRedisPool('cache');
+        $client = Double::for(Redis::class)->strict();
+        $client->expects('select')->with(2)->returns(true);
+        $connection = $this->createRedisConnection('cache')->setActiveConnection($client);
+        $connection->select(2);
+        $connection->invalidate();
         $transaction = $this->startTransaction();
 
-        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $this->createRedisConnection('cache'), 0.005));
+        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $connection, $milliseconds));
 
         $spans = $transaction->getSpanRecorder()->getSpans();
         $this->assertCount(2, $spans);
 
         $redisSpan = $spans[1];
         $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals('GET test-key', $redisSpan->getDescription());
+        $this->assertSame('GET', $redisSpan->getDescription());
         $this->assertEquals(SpanStatus::internalError(), $redisSpan->getStatus());
-        $this->assertEqualsWithDelta(0.000005, $redisSpan->getEndTimestamp() - $redisSpan->getStartTimestamp(), 0.000001);
+        $this->assertEqualsWithDelta($milliseconds / 1000, $redisSpan->getEndTimestamp() - $redisSpan->getStartTimestamp(), 0.000001);
 
         $spanData = $redisSpan->getData();
         $this->assertEquals('redis', $spanData['db.system']);
         $this->assertEquals('Connection refused', $spanData['db.redis.error']);
         $this->assertEquals('cache', $spanData['db.redis.connection']);
-        $this->assertEquals(2, $spanData['db.redis.database_index']);
+        $this->assertSame(2, $spanData['db.redis.database_index']);
         $this->assertEquals('cache', $spanData['db.redis.pool.name']);
         $this->assertEquals(10, $spanData['db.redis.pool.max']);
     }
 
-    public function testFailedRedisCommandCreatesErrorSpanWithoutTime(): void
+    public function testSessionRotationUpdatesMaskingInRedisKeyListsAndMaps(): void
     {
-        $this->registerObservedRedisPool();
+        $this->startSession();
+        $session = $this->app->make('session.store');
+        $connection = $this->createRedisConnection('default');
         $transaction = $this->startTransaction();
 
-        $this->dispatchHypervelEvent(new CommandFailed('GET', ['test-key'], new Exception('Connection refused'), $this->createRedisConnection('default')));
+        $this->dispatchHypervelEvent(new CommandExecuted('MGET', [[$session->getId(), 'other']], 0.1, $connection));
+        $session->migrate();
+        $this->dispatchHypervelEvent(new CommandExecuted('MSET', [[$session->getId() => 'value']], 0.1, $connection));
 
-        $spans = $transaction->getSpanRecorder()->getSpans();
-        $this->assertCount(2, $spans);
-
-        $redisSpan = $spans[1];
-        $this->assertEquals('db.redis', $redisSpan->getOp());
-        $this->assertEquals(SpanStatus::internalError(), $redisSpan->getStatus());
-        $this->assertSame($redisSpan->getStartTimestamp(), $redisSpan->getEndTimestamp());
+        [, $read, $write] = $transaction->getSpanRecorder()->getSpans();
+        $this->assertSame([['{sessionKey}', 'other']], $read->getData()['db.redis.parameters']);
+        $this->assertSame([['{sessionKey}' => 'value']], $write->getData()['db.redis.parameters']);
     }
 
     #[TestWith([false])]
@@ -857,7 +932,7 @@ class CacheIntegrationTest extends TestCase
 
             $spans = $transaction->getSpanRecorder()->getSpans();
             $this->assertCount(2, $spans);
-            $this->assertSame('GET test-key', $spans[1]->getDescription());
+            $this->assertSame('GET', $spans[1]->getDescription());
             $this->assertArrayNotHasKey('db.redis.pool.name', $spans[1]->getData());
             $this->assertSame([], $manager->getPools());
             $this->assertSame($timerCount, Timer::stats()['num']);
@@ -943,7 +1018,7 @@ class CacheIntegrationTest extends TestCase
     /**
      * Register an observed Redis pool.
      */
-    private function registerObservedRedisPool(string $connectionName = 'default', int $database = 0, ?float $maxIdleTime = 60.0): void
+    private function registerObservedRedisPool(string $connectionName = 'default', ?float $maxIdleTime = 60.0): void
     {
         $pool = Double::for(RedisPool::class)->strict();
         $pool->allows('getOptions')->returns(PoolOptions::fromArray(['max_idle_time' => $maxIdleTime]));
@@ -957,19 +1032,14 @@ class CacheIntegrationTest extends TestCase
         $poolManager->expects('pool')->never();
 
         $this->app->instance(PoolManager::class, $poolManager);
-
-        $this->app->make('config')->set("database.redis.{$connectionName}.database", $database);
     }
 
-    /**
-     * Create a Redis connection with the given name.
-     */
-    private function createRedisConnection(string $name): RedisConnection
+    private function createRedisConnection(string $name): PhpRedisConnectionStub
     {
-        $connection = Double::for(PhpRedisConnection::class)->strict();
-        $connection->allows('getName')->returns($name);
+        $pool = Double::for(RedisPool::class)->strict();
+        $pool->allows('getName')->returns($name);
 
-        return $connection;
+        return new PhpRedisConnectionStub($this->app, $pool, ['database' => 0]);
     }
 }
 

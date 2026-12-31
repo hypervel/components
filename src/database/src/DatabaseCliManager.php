@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use Hypervel\Support\Attributes\BootOnly;
+use SensitiveParameter;
 
 class DatabaseCliManager
 {
@@ -29,14 +30,20 @@ class DatabaseCliManager
         $this->extensions[$driver] = $resolver;
     }
 
+    /** @internal */
+    public function hasResolver(string $driver): bool
+    {
+        return isset($this->extensions[$driver]);
+    }
+
     /**
      * Resolve a registered database client configuration.
      *
      * @param array<string, mixed> $connection
      */
-    public function resolve(array $connection): ?DatabaseCliConfiguration
+    public function resolve(#[SensitiveParameter] array $connection): ?DatabaseCliConfiguration
     {
-        if (! isset($this->extensions[$connection['driver']])) {
+        if (! $this->hasResolver($connection['driver'])) {
             return null;
         }
 

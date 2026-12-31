@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Reverb;
 
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Core\Events\BeforeServerStart;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Redis\RedisProxy;
 use Hypervel\Reverb\Contracts\ApplicationProvider;
 use Hypervel\Reverb\Contracts\Logger;
@@ -17,8 +19,16 @@ use Hypervel\Reverb\Protocols\Pusher\Contracts\ChannelManager;
 use Hypervel\Reverb\Protocols\Pusher\Managers\ArrayChannelManager;
 use Hypervel\Reverb\ReverbServiceProvider;
 use Hypervel\Reverb\Servers\Hypervel\Contracts\PubSubIncomingMessageHandler;
+use Hypervel\Reverb\Webhooks\Contracts\WebhookSender;
+use Hypervel\Reverb\Webhooks\Jobs\FlushWebhookBatchJob;
+use Hypervel\Reverb\Webhooks\Jobs\WebhookDeliveryJob;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
+use Hypervel\Reverb\Webhooks\WebhookFlushScheduler;
+use Hypervel\Reverb\Webhooks\WebhookPayload;
 use Hypervel\Support\Facades\Log;
+use Hypervel\Support\Facades\Queue;
+use Hypervel\Testbench\Attributes\WithConfig;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -95,6 +105,127 @@ class ReverbServiceProviderTest extends TestCase
         $this->assertSame('TLS_AES_256_GCM_SHA384', $server['settings']['ssl_ciphers']);
     }
 
+    public function testObsoleteScalingConnectionNamesTheReplacementEvenWhenDisabled(): void
+    {
+        config(['reverb.enabled' => false, 'reverb.servers.reverb.scaling.connection' => 'other']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('reverb.redis_connection');
+        (new ReverbServiceProvider($this->app))->register();
+    }
+
+    public function testDoctorChecksRedisForScalingOrBatchedWebhooks(): void
+    {
+        config([
+            'reverb.redis_connection' => 'realtime',
+            'reverb.servers.reverb.scaling.enabled' => false,
+            'reverb.apps.apps.0.webhooks.batching.enabled' => true,
+            'reverb.apps.apps.0.webhooks.url' => null,
+        ]);
+        $this->assertNotContains('realtime', ActiveDrivers::redisConnections());
+
+        config(['reverb.apps.apps.0.webhooks.url' => 'https://example.org/webhooks']);
+        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+
+        config(['reverb.apps.apps.0.webhooks.batching.enabled' => 'off']);
+        $this->assertNotContains('realtime', ActiveDrivers::redisConnections());
+
+        config(['reverb.apps.apps.0.webhooks.batching.enabled' => false, 'reverb.servers.reverb.scaling.enabled' => true]);
+        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+    }
+
+    public function testMalformedWebhookSettingsDoNotHideOtherRedisUsage(): void
+    {
+        config([
+            'reverb.redis_connection' => 'realtime',
+            'reverb.apps.apps' => [
+                ['webhooks' => ['url' => 'https://example.org/bad', 'batching' => false]],
+                ['webhooks' => ['url' => 'https://example.org/typo', 'batching' => ['enabled' => 'typo']]],
+                ['webhooks' => ['url' => 'https://example.org/valid', 'batching' => ['enabled' => true]]],
+            ],
+        ]);
+        $this->assertContains('realtime', ActiveDrivers::redisConnections());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('webhooks.batching');
+        $this->app->make('events')->dispatch(new BeforeServerStart('reverb'));
+    }
+
+    public function testWebhookDeliveryAndFlushFollowIndependentRoutes(): void
+    {
+        config([
+            'reverb.apps.apps.0.webhooks.url' => 'https://example.org/hook',
+            'reverb.apps.apps.0.webhooks.batching.enabled' => true,
+            'queue.default' => 'sync',
+            'queue.connections.failover.connections' => ['database', 'redis'],
+        ]);
+        Queue::route(WebhookDeliveryJob::class, 'delivery.fifo', 'sqs');
+        Queue::forward('reverb-webhook-flush', connection: 'failover');
+        $this->app->make('events')->dispatch(new BeforeServerStart('reverb'));
+        $this->assertFalse(Queue::connected('sqs'));
+        $this->assertFalse(Queue::connected('failover'));
+
+        Queue::fake();
+        $app = $this->app->make(ApplicationProvider::class)->findById('123456');
+        $this->app->make(WebhookSender::class)->send($app, $app->webhooks(), new WebhookPayload('id', 1, []));
+        $this->app->make(WebhookFlushScheduler::class)->schedule($app->id());
+
+        Queue::assertPushed(WebhookDeliveryJob::class, static fn (WebhookDeliveryJob $job): bool => $job->queue === 'delivery.fifo' && $job->connection === 'sqs');
+        Queue::assertPushed(FlushWebhookBatchJob::class, static fn (FlushWebhookBatchJob $job): bool => $job->connection === 'failover' && $job->queue === 'reverb-webhook-flush' && $job->delay === null);
+    }
+
+    #[TestWith(['null'])]
+    #[TestWith(['deferred'])]
+    #[TestWith(['background'])]
+    #[TestWith(['sync'])]
+    public function testStartupRejectsANonDurableBackupForActiveWebhooks(string $backup): void
+    {
+        config([
+            'queue.default' => 'failover',
+            'queue.connections.failover.connections' => ['database', 'nested'],
+            'queue.connections.nested' => ['driver' => 'failover', 'connections' => ['redis', $backup]],
+            'reverb.apps.apps.0.webhooks.url' => null,
+        ]);
+        $events = $this->app->make('events');
+        $events->dispatch(new BeforeServerStart('reverb'));
+
+        config(['reverb.apps.apps.0.webhooks.url' => 'https://example.org/hook']);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("[{$backup}]");
+        $events->dispatch(new BeforeServerStart('reverb'));
+    }
+
+    #[TestWith([[]])]
+    #[TestWith([['queue' => '', 'suffix' => 'orders']])]
+    public function testEmptyFlushRouteRequiresAnSqsDefaultQueue(array $settings): void
+    {
+        config(['queue.connections.sqs' => ['driver' => 'sqs'] + $settings]);
+        Queue::route(FlushWebhookBatchJob::class, '', 'sqs');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[sqs]');
+        $this->app->make(WebhookFlushScheduler::class);
+    }
+
+    public function testCustomSenderOnlyRequiresAQueueForBatching(): void
+    {
+        config([
+            'reverb.apps.apps.0.webhooks.url' => 'https://example.org/hook',
+            'queue.default' => 'sync',
+            'queue.connections.failover.connections' => ['database', 'sqs'],
+            'queue.connections.sqs.suffix' => '.fifo',
+        ]);
+        $this->app->instance(WebhookSender::class, Double::for(WebhookSender::class)->strict());
+        Queue::forward('reverb-webhook-flush', 'flush', 'failover');
+        $events = $this->app->make('events');
+        $events->dispatch(new BeforeServerStart('reverb'));
+
+        config(['reverb.apps.apps.0.webhooks.batching.enabled' => true]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Queue [flush] on [sqs]');
+        $events->dispatch(new BeforeServerStart('reverb'));
+    }
+
     public function testWebhookBatchBufferDefaultsToReverbRedisConnection(): void
     {
         $buffer = $this->app->make(WebhookBatchBuffer::class);
@@ -102,12 +233,9 @@ class ReverbServiceProviderTest extends TestCase
         $this->assertSame('reverb', $this->bufferRedisConnection($buffer)->getName());
     }
 
-    public function testWebhookBatchBufferUsesConfiguredScalingRedisConnection(): void
+    #[WithConfig('reverb.redis_connection', 'queue')]
+    public function testWebhookBatchBufferUsesConfiguredRedisConnectionWithoutScaling(): void
     {
-        $this->app->make('config')->set('reverb.servers.reverb.scaling.connection', 'queue');
-
-        $this->app->forgetInstance(WebhookBatchBuffer::class);
-
         $buffer = $this->app->make(WebhookBatchBuffer::class);
 
         $this->assertSame('queue', $this->bufferRedisConnection($buffer)->getName());

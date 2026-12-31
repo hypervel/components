@@ -131,7 +131,7 @@ class DatabaseConnectionFactoryTest extends TestCase
     public function testEndpointsResolveEveryCandidateIncludingInheritedSettingsAndUrlOverrides(): void
     {
         $factory = new ConnectionFactory(new Container);
-        $config = ['url' => 'mysql://writer/app'];
+        $config = ['url' => 'mysql://writer/app', 'host' => ''];
         $endpoints = $factory->endpoints($config, 'primary');
 
         $this->assertSame($endpoints['read'], $endpoints['write']);
@@ -145,6 +145,83 @@ class DatabaseConnectionFactoryTest extends TestCase
 
         $this->assertSame($endpoints['write'], $split['write']);
         $this->assertSame(['first', 'second'], array_column($split['read'], 'host'));
+    }
+
+    #[TestWith(['pgsql', ''])]
+    #[TestWith(['mysql', ['primary', '   ']])]
+    #[TestWith(['mariadb', ['primary', false]])]
+    public function testRejectsInvalidHostsBeforeSelectingAReplica(string $driver, array|string $host): void
+    {
+        $factory = new ConnectionFactory(new Container);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[orders] requires a host');
+        $factory->make([
+            'driver' => $driver,
+            'database' => 'orders',
+            'write' => ['host' => 'primary'],
+            'read' => [['host' => 'replica'], ['host' => $host]],
+        ], 'orders');
+    }
+
+    #[TestWith(['mysql', ['port' => null], 'port'])]
+    #[TestWith(['mariadb', ['port' => 0], 'port'])]
+    #[TestWith(['pgsql', ['port' => '65536', 'connect_via_port' => null], 'port'])]
+    #[TestWith(['pgsql', ['host' => '/tmp', 'connect_via_port' => ''], 'connect_via_port'])]
+    #[TestWith(['pgsql', ['connect_via_database' => ' '], 'connect_via_database'])]
+    #[TestWith(['pgsql', ['sslmode' => ''], 'sslmode'])]
+    #[TestWith(['pgsql', ['sslrootcert' => false], 'sslrootcert'])]
+    public function testRejectsInvalidEndpointOptionsBeforeConnecting(string $driver, array $options, string $setting): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("[orders] requires a valid [{$setting}]");
+
+        (new ConnectionFactory(new Container))->make($options + [
+            'driver' => $driver, 'database' => 'orders', 'host' => 'server',
+        ], 'orders');
+    }
+
+    public function testRoleOverridesAndSocketSelectionPrecedeHostValidation(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $endpoints = $factory->endpoints([
+            'driver' => 'mysql',
+            'host' => '',
+            'port' => 'unused',
+            'write' => ['unix_socket' => '/tmp/mysql.sock'],
+            'read' => ['host' => '0', 'port' => '06379'],
+        ]);
+
+        $this->assertSame('/tmp/mysql.sock', $endpoints['write'][0]['unix_socket']);
+        $this->assertSame('0', $endpoints['read'][0]['host']);
+    }
+
+    public function testInheritedHostsCannotRetryTheSameSocket(): void
+    {
+        $container = new Container;
+        $connector = Double::for(ConnectorInterface::class)->strict();
+        $connector->expects('connect')->throws(new PDOException('Socket unavailable'));
+        $container->instance('db.connector.mysql', $connector);
+
+        $connection = (new ConnectionFactory($container))->make([
+            'driver' => 'mysql', 'database' => 'app', 'host' => ['primary', 'secondary'],
+            'write' => ['unix_socket' => '/tmp/mysql.sock'], 'read' => [],
+        ]);
+
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('Socket unavailable');
+        $connection->getPdo();
+    }
+
+    #[TestWith(['  '])]
+    #[TestWith([true])]
+    public function testInvalidSocketCannotSelectAnotherTransport(mixed $socket): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[orders] requires a nonblank unix_socket path');
+        (new ConnectionFactory(new Container))->endpoints([
+            'driver' => 'mariadb', 'host' => 'primary', 'unix_socket' => $socket,
+        ], 'orders');
     }
 
     public function testExtensionEndpointsInheritWritersForReadsAndBaseSettingsForWrites(): void
@@ -380,6 +457,7 @@ class DatabaseConnectionFactoryTest extends TestCase
         $connection = $factory->make([
             'driver' => 'mysql',
             'database' => 'app',
+            'host' => 'primary',
             'prefix' => 'app_',
             'read' => ['url' => 'mysql://replica/app?prefix=null'],
             'write' => ['prefix' => null, 'name' => null],

@@ -54,7 +54,7 @@ class PackageMetadataTest extends TestCase
         }
 
         $this->assertSame(
-            'Required to use the Redis session driver (^6.1); user session tracking requires ^6.3.',
+            'Required to use the Redis session driver (^6.4).',
             $composer['suggest']['ext-redis'],
         );
     }

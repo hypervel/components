@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench;
 
+use Hypervel\Database\Console\DbCommand;
 use Hypervel\Testbench\Contracts\TestCase as TestContract;
 use Hypervel\Testing\TestResponse;
 
@@ -25,5 +26,12 @@ class ConsoleCalls extends TestCase
     public function realArtisan(string $name): int
     {
         return 0;
+    }
+
+    public function databaseClient(DbCommand $command): void
+    {
+        $command->getCommand([]);
+        $command->commandArguments([]);
+        $command->commandEnvironment([]);
     }
 }

@@ -184,7 +184,7 @@ class ApplicationKeyIsSetTest extends TestCase
 
             $this->assertSame('fail', $fix->status->value);
             $this->assertSame('external-key', config('app.key'));
-            $this->assertStringContainsString('APP_KEY=base64:', File::get($this->app->environmentFilePath()));
+            $this->assertStringContainsString('APP_KEY="base64:', File::get($this->app->environmentFilePath()));
             $this->assertStringNotContainsString('external-key', $fix->details);
             $this->assertStringNotContainsString('base64:', $fix->details);
         } finally {

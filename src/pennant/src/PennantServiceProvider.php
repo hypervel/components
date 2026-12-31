@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Pennant;
 
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Foundation\Events\PublishingStubs;
 use Hypervel\Pennant\Commands\FeatureMakeCommand;
 use Hypervel\Pennant\Commands\PurgeCommand;
@@ -16,8 +18,15 @@ use UnitEnum;
 
 use function func_num_args;
 
-class PennantServiceProvider extends ServiceProvider
+class PennantServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        foreach ($this->app->make(FeatureManager::class)->activeCacheStores() as $store) {
+            $usage->cacheStore($store);
+        }
+    }
+
     /**
      * Register the package's services.
      */

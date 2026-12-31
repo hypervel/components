@@ -1,6 +1,7 @@
 # Redis
 
 - [Introduction](#introduction)
+- [Requirements](#requirements)
 - [Configuration](#configuration)
     - [Key Prefixes](#key-prefixes)
     - [Configuring the Connection Scheme](#configuring-the-connection-scheme)
@@ -34,24 +35,38 @@
 
 [Redis](https://redis.io) is an open source, advanced key-value store. It is often referred to as a data structure server since keys can contain [strings](https://redis.io/docs/latest/develop/data-types/strings/), [hashes](https://redis.io/docs/latest/develop/data-types/hashes/), [lists](https://redis.io/docs/latest/develop/data-types/lists/), [sets](https://redis.io/docs/latest/develop/data-types/sets/), and [sorted sets](https://redis.io/docs/latest/develop/data-types/sorted-sets/).
 
-<div class="content-list" markdown="1">
+<a name="requirements"></a>
+## Requirements
 
-- Redis server 6.2+ ([Version Policy](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/))
-- Valkey 7.2+ ([Version Policy](https://valkey.io/topics/releases/))
+Install and enable [PhpRedis](https://packagist.org/packages/phpredis/phpredis) 6.4.0 or later for the PHP runtime that starts your workers. If your distribution ships an older extension, use [PIE](https://github.com/php/pie) and check the loaded version.
 
-</div>
+```shell
+pie install 'phpredis/phpredis:^6.4'
+php --ri redis
+```
 
-Before using Redis with Hypervel, you should install and enable the [PhpRedis](https://github.com/phpredis/phpredis) PHP extension. Hypervel's Redis integration is built on PhpRedis and uses pooled connections so Redis commands may be executed efficiently across Swoole coroutines.
+| Feature | Minimum Redis | Minimum Valkey |
+| --- | --- | --- |
+| Ordinary operations, including locks | 7.2 | 8.0 |
+| Cache tags in `any` mode or user session tracking | 8.0 | 9.0 |
+
+Both features in the second row expire individual hash fields. A shared connection needs the highest version required by any of its uses. Run [`php artisan doctor`](/docs/{{version}}/doctor) to check active connections.
+
+On [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/engine-versions.html), Redis OSS 7.1 falls below the minimum. Choose a Valkey version that meets the requirements for your features.
 
 <a name="configuration"></a>
 ## Configuration
 
-You may configure your application's Redis settings via the `config/database.php` configuration file. Within this file, you will see a `redis` array containing the Redis servers utilized by your application:
+Configure Redis in `config/database.php`. Put shared client settings under `redis.options`. Override individual settings under a connection's `options`. These examples use the file’s `Hypervel\Support\Number` import.
 
 ```php
 'redis' => [
     'options' => [
         'prefix' => env('REDIS_PREFIX', app_id() . ':'),
+        'max_retries' => Number::tryParseNonNegativeInteger(env('REDIS_MAX_RETRIES', 3)),
+        'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
+        'backoff_base' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_BASE', 100)),
+        'backoff_cap' => Number::tryParseNonNegativeInteger(env('REDIS_BACKOFF_CAP', 1000)),
     ],
 
     'default' => [
@@ -59,12 +74,8 @@ You may configure your application's Redis settings via the `config/database.php
         'host' => env('REDIS_HOST', '127.0.0.1'),
         'username' => env('REDIS_USERNAME'),
         'password' => env('REDIS_PASSWORD'),
-        'port' => (int) env('REDIS_PORT', 6379),
-        'database' => (int) env('REDIS_DB', 0),
-        'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
-        'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
-        'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
-        'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
+        'port' => Number::tryParseNonNegativeInteger(env('REDIS_PORT', 6379)),
+        'database' => Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
         'pool' => [
             'min_retained_connections' => (int) env('REDIS_MIN_RETAINED_CONNECTIONS', 1),
             'max_connections' => (int) env('REDIS_MAX_CONNECTIONS', 10),
@@ -80,20 +91,34 @@ You may configure your application's Redis settings via the `config/database.php
 ],
 ```
 
-Hypervel's default configuration also includes `cache`, `session`, `queue`, and `reverb` Redis connections. Each connection follows the same standalone shape as the `default` connection shown above.
+The shipped `cache`, `session`, `queue` and `reverb` connections share the settings shown above through a `base` array. Each connection can override individual fields. The base contains settings directly. It cannot refer to another connection or contain another base.
 
-Each named connection selects a standalone, Sentinel, or Cluster topology. Every topology may omit `scheme`, `username`, `password`, `timeout`, `read_timeout`, `context`, `options`, `prefix`, `events`, `max_retries`, `backoff_algorithm`, `backoff_base`, `backoff_cap`, `tcp_keepalive`, and `pool`. An omitted `read_timeout` uses `0.0`, an omitted `tcp_keepalive` uses `0`, `context` and per-connection `options` use empty arrays, and `events` is disabled. Standalone and Sentinel connections may also omit `database` to use database `0`, or omit `name`.
+Each connection can use a standalone server, Sentinel or Cluster. Credentials, `context`, `pool` and local `options` are optional. Standalone and Sentinel connections default to database zero.
 
-For standalone and Sentinel connections, an omitted or null `name` disables `CLIENT SETNAME`. An omitted or null `timeout` uses the connection pool's `connect_timeout`, while an omitted or null `prefix` inherits the shared `redis.options.prefix` value. An omitted or null `scheme` leaves transport selection to the connection URL, stream context, or the default TCP transport. Cluster connections derive their transport from their seeds and context when `scheme` is omitted and do not have a client name.
+An omitted or null `name` disables `CLIENT SETNAME`. An omitted or null `timeout` uses the pool's `connect_timeout`. Without a `scheme`, the URL or context selects the transport, defaulting to TCP. Cluster also uses its seeds to select a transport and has no client name.
 
-You may define a single URL for a standalone connection instead of configuring its endpoint and credentials separately. Set the URL through the corresponding environment variable:
+URL parameters override matching settings. For example, `?options[read_timeout]=2.5` preserves the local prefix. The same one-level merge applies to `pool`, `cluster`, `sentinel` and TLS `context`. Supply complete lists such as Cluster seeds. Prefixes are literal strings, including `0`.
+
+Within a record, the URL wins over individual fields. A connection's own fields override the shared URL. For example, these settings select database 1 for cache and database 0 for the other connections.
 
 ```ini
 REDIS_URL="tcp://127.0.0.1:6379?database=0"
-REDIS_CACHE_URL="tls://user:password@127.0.0.1:6380?database=0"
+REDIS_CACHE_DB=1
 ```
 
-URLs may also use the `redis` or `valkey` scheme for TCP connections and the `rediss` or `valkeys` scheme for TLS connections.
+To change the endpoint when using `REDIS_URL`, set the connection's own URL, such as `REDIS_CACHE_URL`, or remove its `base` and configure it independently. A connection's own URL replaces the entire shared URL, including its credentials and query settings. Separate defaults such as `REDIS_PASSWORD` still apply.
+
+An inherited URL fixes the host, port, scheme, Cluster and Sentinel modes, seeds, Sentinel nodes and master name. Changing these could send credentials to another server or drop TLS. You can still override Sentinel credentials and timeouts. Without a URL, override the host and port independently.
+
+Use a nonempty connection name. Omit the name or pass `null` for the default. Names such as `jobs.primary` are literal keys in `database.redis`. The names `client`, `options` and `clusters` are reserved. Set `events`, `cluster.enabled` and `sentinel.enabled` to booleans. They default to false.
+
+Include a scheme and host in each URL. Use `redis`, `valkey` or `tcp` for TCP and `rediss`, `valkeys` or `tls` for TLS. Schemes are case-insensitive. The URL determines the transport. Hypervel rejects `driver` and `scheme` query parameters. For [Unix sockets](#unix-socket-connections), leave the URL and scheme unset.
+
+Percent-encode reserved characters and non-ASCII bytes in the username and password. For example, write `@` as `%40`. You can also omit credentials from the URL and set `username` and `password` separately. Hypervel decodes URL credentials once. Malformed URLs fail before a connection opens.
+
+Use ports 1–65535 for TCP and TLS. With separate settings, put the port in `port`, outside `host`. A scheme in the host must match the configured scheme. Use port 0 only for an absolute Unix socket path. Avoid integer casts on port settings. A typo such as `638O` can become port 638.
+
+Choose a database in the URL path (`/2`) or query (`?database=2`). Supplying both is an error. Either overrides the connection's `database` setting. Use a nonnegative integer or a string of decimal digits. [Parse the environment value](/docs/{{version}}/helpers#method-number-try-parse-non-negative-integer) before connecting. An integer cast can silently select database 0 for malformed input. Redis Cluster supports only database 0.
 
 <a name="key-prefixes"></a>
 #### Key Prefixes
@@ -125,36 +150,45 @@ When `scheme` is omitted or null, a non-empty `context` configuration selects TL
 <a name="phpredis"></a>
 ### PhpRedis
 
-Hypervel communicates with Redis using the PhpRedis extension. Standalone connections support the following parameters: `url`, `scheme`, `host`, `username`, `password`, `port`, `database`, `name`, `timeout`, `read_timeout`, `context`, `options`, `prefix`, `events`, `max_retries`, `backoff_algorithm`, `backoff_base`, `backoff_cap`, `tcp_keepalive`, and `pool`.
+Keep the connection timeout, name and TLS context on the connection. Set client options by their lowercase names. For example, the following connection waits up to five seconds to connect and two seconds for a reply.
 
 ```php
 'timeout' => 5.0,
-'read_timeout' => 60,
 'name' => 'hypervel',
-'context' => [
-    // 'stream' => ['verify_peer' => false],
+'options' => [
+    'read_timeout' => 2.0,
+    'scan_retry' => true,
+    'scan_prefix' => true,
 ],
 ```
 
-A non-zero `read_timeout` is applied both when the Redis socket is opened and as the PhpRedis `Redis::OPT_READ_TIMEOUT` option. A value of `0.0` leaves PHP's `default_socket_timeout` in effect. A non-zero `tcp_keepalive` enables TCP keepalive on the Redis socket. PhpRedis does not apply TCP keepalive to Redis Cluster node connections, so Cluster connections reject a non-zero `tcp_keepalive`, including one inherited from the shared `options`. To use a shared keepalive value alongside Cluster connections, set `tcp_keepalive` to `0` in each Cluster connection's `options`. The optional `name` value sets the client name on standalone Redis connections.
+| Option | Behavior |
+| --- | --- |
+| `read_timeout` | Nonnegative seconds, applied when opening the data socket. Zero uses PHP's `default_socket_timeout`. Sentinel discovery has its own [timeout](#sentinel). |
+| `tcp_keepalive` | Zero disables keepalive. A positive integer enables it. Set zero on Cluster connections and Unix sockets to override a shared positive value. |
+| `scan_retry`, `scan_prefix` | Independent booleans controlling retries on empty scan pages and prefixing of key match patterns. See [scanning keys](#advanced-helpers). |
+| `prefix` | A string applied to keys and subscriber channels. An empty string disables a shared prefix. |
+| `reply_literal`, `null_multibulk_as_null`, `pack_ignore_numbers` | Booleans for literal status replies, null array replies and leaving numbers unencoded. |
 
-The `context` option accepts stream options directly or nested under an `ssl` or `stream` key. If you need to configure PhpRedis options such as `prefix`, `scan`, `serializer`, `compression`, `compression_level`, or `pack_ignore_numbers`, add them to the `options` array. The `pack_ignore_numbers` option requires PhpRedis 6.2 or later and applies to standalone and Cluster connections. Connection options override shared options, and both override the matching top-level connection settings, while a non-null top-level connection `prefix` takes final precedence.
+Put TLS options directly in `context`, for example `'context' => ['cafile' => '/etc/ssl/redis-ca.pem']`. Use the same flat array for standalone, Cluster and subscriber connections.
 
 <a name="retry-and-backoff-configuration"></a>
 #### Retry and Backoff Configuration
 
-The `max_retries`, `backoff_algorithm`, `backoff_base`, and `backoff_cap` members configure how PhpRedis backs off between retry attempts. The following backoff algorithms are supported: `default`, `decorrelated_jitter`, `equal_jitter`, `exponential`, `uniform`, and `constant`:
+Set these options together under `redis.options` or on one connection. The shipped defaults are three retries, a 100 ms base and a 1,000 ms cap. The algorithm defaults to `decorrelated_jitter`.
 
 ```php
-'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
-'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
-'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
-'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
+'options' => [
+    'max_retries' => 2,
+    'backoff_algorithm' => Hypervel\Redis\BackoffAlgorithm::FullJitter,
+    'backoff_base' => 50,
+    'backoff_cap' => 500,
+],
 ```
 
-These settings control PhpRedis' native connection retry behavior. Hypervel applies the complete retry policy to every connection before issuing commands. Hypervel does not replay a failed command because Redis may already have committed it before the failure became visible to the client.
+Use a `BackoffAlgorithm` case or its exact value. Supported values are `default`, `decorrelated_jitter`, `full_jitter`, `equal_jitter`, `exponential`, `uniform` and `constant`. Use nonnegative integers for counts and milliseconds. For example, `REDIS_CACHE_MAX_RETRIES=0` disables retries for the cache connection without changing the queue connection.
 
-When omitted, `max_retries` uses `3`, `backoff_algorithm` uses `decorrelated_jitter`, `backoff_base` uses `100`, and `backoff_cap` uses `1000`. The environment variables shown above only apply to connection records that declare these settings.
+PhpRedis handles connection retries. Hypervel does not replay a failed command because Redis may already have applied it.
 
 <a name="unix-socket-connections"></a>
 #### Unix Socket Connections
@@ -169,31 +203,19 @@ REDIS_PORT=0
 <a name="phpredis-serialization"></a>
 #### PhpRedis Serialization and Compression
 
-The PhpRedis extension may also be configured to use a variety of serializers and compression algorithms. These algorithms can be configured via the `options` array of your Redis configuration:
+Choose a case from `Hypervel\Redis\RedisSerializer` and `Hypervel\Redis\RedisCompression`, or use their exact string values in `options`.
 
 ```php
-'redis' => [
-    'options' => [
-        'prefix' => env('REDIS_PREFIX', app_id() . ':'),
-        'serializer' => Redis::SERIALIZER_MSGPACK,
-        'compression' => Redis::COMPRESSION_LZ4,
-    ],
-
-    // ...
+'options' => [
+    'serializer' => 'php',
+    'compression' => 'lz4',
+    'pack_ignore_numbers' => true,
 ],
 ```
 
-Currently supported serializers include: `Redis::SERIALIZER_NONE` (default), `Redis::SERIALIZER_PHP`, `Redis::SERIALIZER_JSON`, `Redis::SERIALIZER_IGBINARY`, and `Redis::SERIALIZER_MSGPACK`.
+Serialization and compression both default to `none`. Serializers include `php`, `json`, `igbinary` and `msgpack`. Compression supports `lzf`, `zstd` and `lz4`. Check optional codec support with `php --ri redis`. Set `compression_level` to an integer supported by the chosen codec.
 
-Redis atomic counters must remain unencoded. Connections used to store atomic counters must disable both serialization and compression, or enable `pack_ignore_numbers` with PhpRedis 6.2 or later. This applies to standalone and Cluster connections.
-
-When relying on Cache's [serializable class allowlist](/docs/{{version}}/cache#serializable-cached-objects), configure the connection used by the Redis cache store with `Redis::SERIALIZER_NONE`. Options in the shared `options` array also apply to that connection.
-
-Supported compression algorithms include: `Redis::COMPRESSION_NONE` (default), `Redis::COMPRESSION_LZF`, `Redis::COMPRESSION_ZSTD`, and `Redis::COMPRESSION_LZ4`.
-
-Hypervel rejects JSON serialization with compression on PhpRedis versions before 6.4.0RC1 because [values may be returned as raw JSON](https://github.com/phpredis/phpredis/issues/2352). Disable compression or use another serializer.
-
-On standalone Redis with PhpRedis 6.2 or 6.3, [reading sorted sets with scores can crash PHP](https://github.com/phpredis/phpredis/issues/2791) if a member decodes to a non-string value. If you use a serializer or combine compression with `pack_ignore_numbers`, use string members such as `"user:{$id}"` from the first write. Upgrade to PhpRedis 6.4 before reading scores for existing non-string members.
+Keep atomic counters unencoded on standalone and Cluster connections. Enable `pack_ignore_numbers` or disable both serialization and compression. To enforce the [cache class allowlist](/docs/{{version}}/cache#serializable-cached-objects), set `serializer` to `none` on the cache connection.
 
 <a name="clusters"></a>
 ### Clusters
@@ -204,10 +226,6 @@ If your application is utilizing Redis Cluster, you should define a `cluster` ar
 'default' => [
     'username' => env('REDIS_USERNAME'),
     'password' => env('REDIS_PASSWORD'),
-    'max_retries' => (int) env('REDIS_MAX_RETRIES', 3),
-    'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
-    'backoff_base' => (int) env('REDIS_BACKOFF_BASE', 100),
-    'backoff_cap' => (int) env('REDIS_BACKOFF_CAP', 1000),
     'pool' => [
         'min_retained_connections' => (int) env('REDIS_MIN_RETAINED_CONNECTIONS', 1),
         'max_connections' => (int) env('REDIS_MAX_CONNECTIONS', 10),
@@ -221,18 +239,18 @@ If your application is utilizing Redis Cluster, you should define a `cluster` ar
     ],
     'cluster' => [
         'enabled' => true,
-        'seeds' => explode(',', env('REDIS_CLUSTER_SEEDS', '127.0.0.1:6379')),
+        'seeds' => env_array('REDIS_CLUSTER_SEEDS'),
     ],
 ],
 ```
 
 The `seeds` option should contain one or more `host:port` entries for nodes in the cluster. Redis Cluster does not support selecting logical databases, so Cluster records do not contain a `database` member. They also omit the standalone-only `url`, `host`, `port`, and `name` members.
 
-All nodes in a cluster connection must use the same transport. You may select TLS using the top-level `scheme` option, a `tls://` or `ssl://` seed, or a non-empty top-level `context` array. Bare seeds inherit the selected transport. Hypervel rejects conflicting schemes because PhpRedis applies one stream context to every node it discovers.
+All nodes in a Cluster connection share one transport. Select TLS with `'scheme' => 'tls'`, a `tls://` seed or a non-empty top-level `context` array. Bare seeds inherit the selected transport. Hypervel rejects conflicting schemes because PhpRedis applies one stream context to every node it discovers.
 
 This restriction only applies to Redis Cluster. Standalone connections may use `scheme => 'tcp'` with non-TLS stream context options such as `bindto`.
 
-The top-level `context` option accepts TLS stream options directly or nested under an `ssl` or `stream` key. You may configure `failover` in the connection's `options` array using one of PhpRedis' `RedisCluster::FAILOVER_*` constants.
+Set `options.failover` to a `Hypervel\Redis\ClusterFailover` case or its value, one of `none`, `error`, `distribute` or `distribute_replicas`. Only Cluster supports a mode other than `none`.
 
 PhpRedis can cache the Redis Cluster slot map between pooled connections. You may enable this feature in your `php.ini` file:
 
@@ -255,33 +273,29 @@ Redis Sentinel provides high availability for Redis by monitoring your Redis mas
 'default' => [
     'username' => env('REDIS_USERNAME'),
     'password' => env('REDIS_PASSWORD'),
-    'database' => (int) env('REDIS_DB', 0),
+    'database' => Number::tryParseNonNegativeInteger(env('REDIS_DB', 0)),
     'sentinel' => [
         'enabled' => true,
         'master_name' => env('REDIS_SENTINEL_MASTER', 'mymaster'),
-        'nodes' => explode(',', env('REDIS_SENTINEL_NODES', '127.0.0.1:26379')),
+        'nodes' => env_array('REDIS_SENTINEL_NODES'),
     ],
 ],
 ```
 
 When Sentinel is enabled, Hypervel asks Sentinel for the current master address and then connects to that Redis master. You may add `username` and `password` to the `sentinel` array to authenticate with Sentinel itself; Redis authentication still uses the connection's top-level values. Optional nested `timeout` and `read_timeout` values default to `0.0`, while `context` defaults to an empty array.
 
-Sentinel nodes may use `tcp://` or `tls://` schemes. IPv6 addresses must use brackets, including when TLS is enabled:
+Sentinel nodes may use `tcp://` or `tls://` schemes. For both Sentinel nodes and Cluster seeds, supply `host:port` with a port from 1 to 65535. Bracket IPv6 addresses. Configure credentials separately. Hypervel checks the full list before attempting discovery. An unreachable Sentinel still allows failover to another node.
 
 ```php
 'sentinel' => [
     'enabled' => true,
     'master_name' => 'mymaster',
     'nodes' => ['tls://[::1]:26379'],
-    'context' => [
-        'ssl' => [
-            'verify_peer' => true,
-        ],
-    ],
+    'context' => ['verify_peer' => true],
 ],
 ```
 
-The `sentinel.context` option accepts TLS stream options directly or nested under an `ssl` or `stream` key. These options secure the Sentinel connection; the top-level connection scheme and context configure the resolved Redis master.
+Set TLS options directly in `sentinel.context` for discovery. The top-level `scheme` and `context` configure the connection to the resolved Redis master.
 
 <a name="connection-pooling"></a>
 ### Connection Pooling
@@ -444,7 +458,7 @@ Redis::listenForFailures(function (CommandFailed $event): void {
 });
 ```
 
-Listening for a failure does not suppress the command's exception. You may also use `Redis::listen` to register a callback that receives a `Hypervel\Redis\Events\CommandExecuted` event after each successful command.
+Listening for a failure does not suppress the command's exception. Use `Redis::listen` for successful commands. Both `CommandExecuted` and `CommandFailed` report elapsed milliseconds in `$event->time`, including zero for very fast commands.
 
 When Hypervel detects that a coroutine was canceled while waiting for a Redis reply, it throws a `Swoole\Coroutine\CanceledException` without calling the command's success or failure listeners. This also applies when you cancel the coroutine without asking Swoole to throw an exception.
 
@@ -465,7 +479,9 @@ $values = Redis::withConnection(function (RedisConnection $connection): array|fa
 });
 ```
 
-By default, Hypervel applies Laravel-style transformations to certain PhpRedis command results. If you need the raw PhpRedis result shape for a block of work, pass `transform: false` to `withConnection`:
+Use `$connection->selectedDatabase()` inside `withConnection()` or on a command event's connection to read the database index without sending a command. Cluster always uses database 0. After a disconnect, the connection reports the database it will select on reconnect.
+
+Hypervel transforms some PhpRedis command results by default. To get the raw PhpRedis results, pass `transform: false` to `withConnection`.
 
 ```php
 $values = Redis::withConnection(function (RedisConnection $connection): array|false|\Redis|\RedisCluster {
@@ -478,7 +494,7 @@ In raw mode, PhpRedis returns `false` for missing keys in an `mget` result, whil
 <a name="pinned-connections"></a>
 #### Pinned Connections
 
-If you want regular `Redis` facade calls inside a callback to reuse the same pooled connection, you may use the `withPinnedConnection` method:
+Use `withPinnedConnection()` to make facade calls inside a callback reuse one pooled connection. The callback receives no arguments. Use [`withConnection()`](#holding-a-pooled-connection) when you need the connection itself.
 
 ```php
 use Hypervel\Support\Facades\Redis;
@@ -677,9 +693,11 @@ PhpRedis does not support pipelining on Redis Cluster connections. Pipelining re
 <a name="advanced-helpers"></a>
 ### Advanced Helpers
 
-When calling `Redis::scan()`, `hscan()`, `sscan()`, or `zscan()`, pass the cursor returned in each result to the next call and stop when the result is `false`; the cursor argument is not updated by reference.
+Start `Redis::scan()`, `hscan()`, `sscan()` or `zscan()` with a `null` cursor. Pass the cursor from each `[$cursor, $items]` result to the next call. The proxy takes it by value. Process the items even when the returned cursor is zero. Stop on `false`. An empty page can have a continuation. Failed scans throw.
 
-If you need to stream keys with Redis' `SCAN` command, use `safeScan` while holding a pooled connection. Pass a logical key pattern without adding the connection prefix, just as you would pass a key to `get`. The `safeScan` method adds the connection prefix, including when PhpRedis' `SCAN_PREFIX` option is enabled, and removes it from returned keys:
+`scan()` matches keys and defaults to `*`. Enable `options.scan_prefix` to prefix its pattern. On Cluster it visits all masters unless you specify a `node` in the scan options. The other scans match fields or members directly, without a key prefix. Omit the pattern or pass `null` for all fields or members.
+
+Use `safeScan` to stream keys while holding a pooled connection. Pass a logical key pattern as you would to `get`. The method adds the connection prefix exactly once, even with `options.scan_prefix` enabled, and removes it from returned keys.
 
 ```php
 use Hypervel\Redis\RedisConnection;
@@ -690,7 +708,7 @@ $keys = Redis::withConnection(function (RedisConnection $connection): array {
 }, transform: false);
 ```
 
-The `SCAN_PREFIX` option also prefixes hash-field and set-member patterns. To scan these without prefixing the pattern, wrap the scan calls in `$connection->withoutScanPrefix($callback)` inside `withConnection`. Key prefixing is unchanged, and scan options are restored when the callback finishes.
+On a raw connection (`transform: false`), PhpRedis updates the cursor by reference and applies `options.scan_prefix` to every explicit pattern. Use `$connection->withoutScanPrefix($callback)` for a raw field or member pattern. This preserves key prefixing and restores the scan options when the callback finishes.
 
 The `evalWithShaCache` method executes a Lua script using `evalSha` and automatically falls back to `eval` when Redis has not cached the script yet:
 

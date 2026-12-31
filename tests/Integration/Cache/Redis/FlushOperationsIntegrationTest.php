@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 use Hypervel\Cache\TagMode;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Testbench\Attributes\WithConfig;
-use Redis;
 
 /**
  * Integration tests for tag flush operations.
@@ -236,7 +235,7 @@ class FlushOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     }
 
     #[WithConfig('database.redis.options.prefix', 'scan-prefix:')]
-    #[WithConfig('database.redis.options.scan', Redis::SCAN_PREFIX)]
+    #[WithConfig('database.redis.options.scan_prefix', true)]
     public function testFlushLargeTagSetInAllMode(): void
     {
         $this->setTagMode(TagMode::All);
@@ -261,7 +260,7 @@ class FlushOperationsIntegrationTest extends RedisCacheIntegrationTestCase
     }
 
     #[WithConfig('database.redis.options.prefix', 'scan-prefix:')]
-    #[WithConfig('database.redis.options.scan', Redis::SCAN_PREFIX)]
+    #[WithConfig('database.redis.options.scan_prefix', true)]
     public function testFlushLargeTagSetInAnyMode(): void
     {
         $this->setTagMode(TagMode::Any);

@@ -10,6 +10,7 @@ use Hypervel\Bus\Batch;
 use Hypervel\Bus\BatchRepository;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Bus\Dispatchable;
@@ -229,6 +230,20 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertSame(sprintf('%s:%s', get_class($user), $user->getKey()), $entry->content['data']['user']);
     }
 
+    public function testEncryptedJobKeepsBatchLinkWithoutExposingPropertiesOrTags(): void
+    {
+        EncryptedBatchJob::dispatch('batch-id');
+
+        $entry = $this->loadTelescopeEntries()->first();
+        $this->assertSame('processed', $entry->content['status']);
+        $this->assertSame('batch-id', $entry->family_hash);
+        $this->assertSame([], $entry->content['data']);
+        $this->assertDatabaseMissing('telescope_entries_tags', [
+            'entry_uuid' => $entry->uuid,
+            'tag' => 'private-tag',
+        ], 'testing');
+    }
+
     #[WithConfig('app.sensitive_fields', ['batchId'])]
     public function testJobRegistersProcessingEntryWithBatchFamilyHash(): void
     {
@@ -373,6 +388,16 @@ class MockedSyncBatchableJob implements ShouldQueue
 
     public function handle()
     {
+    }
+}
+
+class EncryptedBatchJob extends MockedSyncBatchableJob implements ShouldBeEncrypted
+{
+    public string $secret = 'private-value';
+
+    public function tags(): array
+    {
+        return ['private-tag'];
     }
 }
 

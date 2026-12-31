@@ -8,7 +8,10 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
@@ -25,8 +28,15 @@ use function is_array;
 use function method_exists;
 use function ucfirst;
 
-class TelescopeServiceProvider extends ServiceProvider
+class TelescopeServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (config()->boolean('telescope.enabled')) {
+            $usage->queueConnection(Configured::string('telescope.queue.connection'));
+        }
+    }
+
     /**
      * Bootstrap any package services.
      */

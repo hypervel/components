@@ -5,31 +5,26 @@ declare(strict_types=1);
 namespace Hypervel\Database\Schema;
 
 use Hypervel\Database\Connection;
+use Hypervel\Database\Connectors\MySqlConnector;
+use Hypervel\Database\MySqlClientTls;
 use Hypervel\Database\MySqlConnection;
 use Override;
-use Pdo\Mysql;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\Process\Process;
 use Throwable;
 
-use function array_filter;
+use function array_first;
 use function array_map;
 use function array_merge;
 use function ctype_space;
 use function explode;
-use function getenv;
+use function implode;
 use function in_array;
-use function ini_get;
 use function is_array;
-use function is_dir;
-use function is_file;
-use function openssl_get_cert_locations;
 use function ord;
 use function preg_match;
 use function preg_replace;
-use function sprintf;
-use function stripos;
 use function strlen;
 use function strpos;
 use function strtoupper;
@@ -247,10 +242,9 @@ class MySqlSchemaState extends SchemaState
 
     protected function usesMariaDbClient(string $executable): bool
     {
-        // Distributions can install MariaDB tools under the MySQL command names.
         $output = $this->makeProcess($executable . ' --version')->mustRun()->getOutput();
 
-        return stripos($output, 'mariadb') !== false;
+        return MySqlClientTls::isMariaDbClient($output);
     }
 
     protected function connectionString(bool $mariaDb): string
@@ -260,7 +254,7 @@ class MySqlSchemaState extends SchemaState
 
         $config = $this->connection->getConfig();
 
-        if ($config['unix_socket'] ?? false) {
+        if (MySqlConnector::socketPath($config) !== null) {
             // The explicit host and protocol keep a client option file from selecting TCP instead.
             $value .= ' --host=localhost --protocol=SOCKET --socket="${:HYPERVEL_LOAD_SOCKET}"';
         } else {
@@ -272,69 +266,14 @@ class MySqlSchemaState extends SchemaState
             }
         }
 
-        $ssl = $this->sslOptions($config);
-
+        $ssl = MySqlClientTls::options($config);
         if ($ssl['requested']) {
-            if ($mariaDb && ! $ssl['verify']) {
-                throw new RuntimeException('The MariaDB command-line client cannot require TLS without certificate verification. Enable certificate verification and configure a trusted SSL CA or CA directory.');
-            }
-
-            foreach (['ca', 'cert', 'key', 'capath', 'cipher'] as $option) {
-                if ($ssl[$option] !== null) {
-                    $value .= sprintf(' --ssl-%s="${:HYPERVEL_LOAD_SSL_%s}"', $option, strtoupper($option));
-                }
-            }
-
-            $value .= $mariaDb
-                ? ' --ssl --ssl-verify-server-cert'
-                : ($ssl['verify'] ? ' --ssl-mode=VERIFY_IDENTITY' : ' --ssl-mode=REQUIRED');
+            $value .= ' ' . implode(' ', MySqlClientTls::arguments($ssl, $mariaDb, forShell: true));
         } elseif ($mariaDb || ! $ssl['verify']) {
             $value .= $mariaDb ? ' --ssl=off' : ' --ssl-mode=DISABLED';
         }
 
         return $value;
-    }
-
-    /**
-     * Resolve PDO's TLS intent and PHP's certificate trust paths for the native client.
-     *
-     * @param array<string, mixed> $config
-     * @return array{requested: bool, verify: bool, ca: ?string, cert: ?string, key: ?string, capath: ?string, cipher: ?string}
-     */
-    protected function sslOptions(#[SensitiveParameter] array $config): array
-    {
-        $options = $config['options'] ?? [];
-        $ssl = [
-            'ca' => isset($options[Mysql::ATTR_SSL_CA]) ? (string) $options[Mysql::ATTR_SSL_CA] : null,
-            'cert' => isset($options[Mysql::ATTR_SSL_CERT]) ? (string) $options[Mysql::ATTR_SSL_CERT] : null,
-            'key' => isset($options[Mysql::ATTR_SSL_KEY]) ? (string) $options[Mysql::ATTR_SSL_KEY] : null,
-            'capath' => isset($options[Mysql::ATTR_SSL_CAPATH]) ? (string) $options[Mysql::ATTR_SSL_CAPATH] : null,
-            'cipher' => isset($options[Mysql::ATTR_SSL_CIPHER]) ? (string) $options[Mysql::ATTR_SSL_CIPHER] : null,
-        ];
-        $ssl['requested'] = array_filter($ssl, static fn (?string $value): bool => $value !== null) !== [];
-        $ssl['verify'] = (bool) ($options[Mysql::ATTR_SSL_VERIFY_SERVER_CERT] ?? true);
-
-        if (! $ssl['requested'] || ! $ssl['verify']) {
-            $ssl['ca'] = $ssl['capath'] = null;
-
-            return $ssl;
-        }
-
-        $ssl['ca'] ??= ini_get('openssl.cafile') ?: null;
-        $ssl['capath'] ??= ini_get('openssl.capath') ?: null;
-
-        // PHP uses system trust only when neither connection options nor INI selected a trust store.
-        if ($ssl['ca'] === null && $ssl['capath'] === null) {
-            $locations = openssl_get_cert_locations();
-            $file = getenv($locations['default_cert_file_env']);
-            $directory = getenv($locations['default_cert_dir_env']);
-            $file = $file === false ? $locations['default_cert_file'] : $file;
-            $directory = $directory === false ? $locations['default_cert_dir'] : $directory;
-            $ssl['ca'] = is_file($file) ? $file : null;
-            $ssl['capath'] = is_dir($directory) ? $directory : null;
-        }
-
-        return $ssl;
     }
 
     /**
@@ -344,11 +283,11 @@ class MySqlSchemaState extends SchemaState
     protected function baseVariables(#[SensitiveParameter] array $config): array
     {
         $config['host'] ??= '';
-        $ssl = $this->sslOptions($config);
+        $ssl = MySqlClientTls::options($config);
 
         return array_map(strval(...), [
             'HYPERVEL_LOAD_SOCKET' => $config['unix_socket'] ?? '',
-            'HYPERVEL_LOAD_HOST' => is_array($config['host']) ? $config['host'][0] : $config['host'],
+            'HYPERVEL_LOAD_HOST' => is_array($config['host']) ? array_first($config['host']) : $config['host'],
             'HYPERVEL_LOAD_PORT' => $config['port'] ?? '',
             'HYPERVEL_LOAD_USER' => $config['username'] ?? '',
             'MYSQL_PWD' => $config['password'] ?? '',

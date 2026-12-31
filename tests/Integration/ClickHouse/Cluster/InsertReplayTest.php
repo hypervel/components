@@ -16,7 +16,7 @@ use Hypervel\ClickHouse\Query\InsertOptions;
 use Hypervel\ClickHouse\Query\InsertResult;
 use Hypervel\ClickHouse\Query\SqlLexer;
 use Hypervel\ClickHouse\Schema\Blueprint;
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use Hypervel\Support\Str;
 use Hypervel\Tests\Integration\ClickHouse\Fixtures\LostInsertAcknowledgementTransport;
 use JMac\Testing\Double;

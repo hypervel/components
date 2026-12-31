@@ -124,12 +124,26 @@ class PassportServiceProviderTest extends PassportTestCase
     public function testCacheDefaultsMatchTheShippedConfig(): void
     {
         $config = $this->withEnvironmentValues(
-            ['PASSPORT_CACHE_TTL' => null, 'PASSPORT_CACHE_PREFIX' => null],
+            ['PASSPORT_CACHE_ENABLED' => 'off', 'PASSPORT_CACHE_TTL' => null, 'PASSPORT_CACHE_PREFIX' => null],
             fn (): array => require dirname(__DIR__, 3) . '/src/passport/config/passport.php',
         );
 
+        $this->assertFalse($config['cache']['enabled']);
         $this->assertSame(Passport::DEFAULT_CACHE_TTL, $config['cache']['ttl']);
         $this->assertSame(Passport::DEFAULT_CACHE_PREFIX, $config['cache']['prefix']);
+    }
+
+    public function testInvalidCacheDurationsCannotBecomeValidSeconds(): void
+    {
+        $config = $this->withEnvironmentValues([
+            'PASSPORT_CACHE_TTL' => '5m',
+            'PASSPORT_CLIENT_KEYS_TTL' => '3_600',
+            'PASSPORT_CLIENT_KEYS_REFRESH_INTERVAL' => 'true',
+        ], fn (): array => require dirname(__DIR__, 3) . '/src/passport/config/passport.php');
+
+        $this->assertNull($config['cache']['ttl']);
+        $this->assertNull($config['client_keys']['ttl']);
+        $this->assertNull($config['client_keys']['refresh_interval']);
     }
 
     public function testPartialCacheConfigUsesPackageDefaultsAtStartup(): void
@@ -191,6 +205,18 @@ class PassportServiceProviderTest extends PassportTestCase
         yield 'invalid cache flag' => [
             ['passport.cache.enabled' => 'yes'],
             'Configuration value for key [passport.cache.enabled] must be a boolean, string given.',
+        ];
+        yield 'empty client key store with token caching disabled' => [
+            ['passport.cache.enabled' => false, 'passport.cache.store' => ''],
+            'passport.cache.store cannot be empty. Use null for the default store.',
+        ];
+        yield 'invalid client key store with token caching disabled' => [
+            ['passport.cache.enabled' => false, 'passport.cache.store' => []],
+            'Configuration value for key [passport.cache.store] must be a string or null, array given.',
+        ];
+        yield 'invalid client key prefix with token caching disabled' => [
+            ['passport.cache.enabled' => false, 'passport.cache.prefix' => null],
+            'Configuration value for key [passport.cache.prefix] must be a string, NULL given.',
         ];
         yield 'null cache TTL' => [
             ['passport.cache.enabled' => true, 'passport.cache.ttl' => null],

@@ -8,12 +8,15 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
 use Hypervel\Foundation\Application;
 use Hypervel\Horizon\Console\SnapshotCommand;
+use Hypervel\Horizon\Horizon;
 use Hypervel\Horizon\HorizonServiceProvider;
 use Hypervel\Horizon\Repositories\RedisJobRepository;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function dirname;
 
@@ -102,7 +105,43 @@ class HorizonConfigTest extends TestCase
         (new HorizonServiceProviderForTesting($app->instance()))->configureForTest();
 
         $this->assertSame('redis.internal', $config->get('database.redis.horizon.host'));
-        $this->assertSame('jobs:', $config->get('database.redis.horizon.prefix'));
+        $this->assertSame('jobs:', $config->get('database.redis.horizon.options.prefix'));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testDottedSourceUsesTheClusterModeFromItsUrl(bool $inherited): void
+    {
+        $source = ['url' => 'redis://host:6379?cluster[enabled]=true&cluster[seeds][]=host:6379&options[prefix]=other:'];
+        $config = new ConfigRepository([
+            'database' => ['redis' => [
+                'jobs.primary' => $inherited ? ['base' => $source] : $source,
+                'jobs' => ['primary' => ['host' => 'other']],
+            ]],
+            'horizon' => ['prefix' => 'jobs:'],
+        ]);
+        $app = new Container;
+        $app->instance('config', $config);
+        Container::setInstance($app);
+
+        Horizon::use('jobs.primary');
+
+        $this->assertSame('{jobs:}', $config->string('horizon.prefix'));
+        $this->assertSame('host', $config->string('database.redis.horizon.host'));
+        $this->assertSame('{jobs:}', $config->string('database.redis.horizon.options.prefix'));
+    }
+
+    #[TestWith(['', 'cannot be empty'])]
+    #[TestWith(['clusters', 'is reserved'])]
+    public function testInvalidRedisNamesAreRejectedBeforeLookup(string $name, string $message): void
+    {
+        $app = new Container;
+        $app->instance('config', new ConfigRepository(['database' => ['redis' => []]]));
+        Container::setInstance($app);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+        Horizon::use($name);
     }
 
     public function testMissingAndBlankPrefixUseApplicationScopedDefault(): void

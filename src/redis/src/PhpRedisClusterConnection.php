@@ -10,7 +10,6 @@ use LogicException;
 use Redis;
 use RedisCluster;
 use RedisException;
-use SensitiveParameter;
 use Throwable;
 
 use function array_any;
@@ -118,7 +117,12 @@ class PhpRedisClusterConnection extends PhpRedisConnection
      */
     protected function callScan(mixed &$cursor, mixed ...$arguments): mixed
     {
+        if ($cursor === 0 || $cursor === '0') {
+            return false;
+        }
+
         $options = $this->getScanOptions($arguments);
+        $this->connection->clearLastError();
 
         if (isset($options['node'])) {
             $result = $this->connection->scan(
@@ -128,11 +132,7 @@ class PhpRedisClusterConnection extends PhpRedisConnection
                 $options['count'] ?? 10
             );
 
-            if ($result === false) {
-                $result = [];
-            }
-
-            return $cursor === 0 && empty($result) ? false : [$cursor, $result];
+            return $this->formatScanResult($cursor, $result);
         }
 
         $masters = $this->masters();
@@ -182,7 +182,11 @@ class PhpRedisClusterConnection extends PhpRedisConnection
                 $options['count'] ?? 10
             );
 
-            if ((string) $nodeCursor === '0') {
+            if ($result === false) {
+                $this->throwScanFailure();
+            }
+
+            if ($nodeCursor === 0 || $nodeCursor === '0') {
                 $scanned[] = $node;
                 $node = null;
             }
@@ -392,16 +396,14 @@ class PhpRedisClusterConnection extends PhpRedisConnection
                 null,
                 $this->config['cluster']['seeds'],
                 $this->config['timeout'],
-                $this->config['read_timeout'],
+                $this->config['options']['read_timeout'],
                 false,
                 $this->formatClusterPassword(),
             ];
 
             if ($this->config['scheme'] === 'tls') {
                 // RedisCluster needs the context argument to carry TLS to endpoints discovered after bootstrapping.
-                $parameters[] = $this->normalizeClusterContext(
-                    $this->config['context']
-                );
+                $parameters[] = $this->config['context'];
             }
 
             swoole_clear_error();
@@ -421,27 +423,6 @@ class PhpRedisClusterConnection extends PhpRedisConnection
         }
 
         return $redis;
-    }
-
-    /**
-     * Normalize the SSL context for a Redis Cluster connection.
-     *
-     * RedisCluster::__construct() expects a flat context ['verify_peer' => false, ...].
-     *
-     * @param array<string, mixed> $context
-     * @return array<string, mixed>
-     */
-    protected function normalizeClusterContext(#[SensitiveParameter] array $context): array
-    {
-        if (isset($context['ssl']) && is_array($context['ssl'])) {
-            return $context['ssl'];
-        }
-
-        if (isset($context['stream']) && is_array($context['stream'])) {
-            return $context['stream'];
-        }
-
-        return $context;
     }
 
     /**

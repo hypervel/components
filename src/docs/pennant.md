@@ -1072,7 +1072,7 @@ The `database` driver can share stored values between your servers through a [ca
 ],
 ```
 
-The `ttl` defaults to one hour and must be a positive integer.
+Set `store` to a nonempty cache store name. The `ttl` defaults to one hour and must be a positive integer. To disable shared caching, omit `cache` or set it to `null`.
 
 The database remains the source of truth. Only values stored in the database are cached: values returned by [`before` methods](#intercepting-feature-checks) and the `false` result of unknown features are never cached. When a cached value expires or is evicted, Pennant reads it from the database again rather than resolving it again, so the cache never changes a feature's stored value.
 

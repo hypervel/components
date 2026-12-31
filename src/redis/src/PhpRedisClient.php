@@ -48,7 +48,8 @@ class PhpRedisClient extends Redis
      */
     public function exec(): Redis|array|false
     {
-        // @TODO Remove once the minimum PhpRedis drains refused pipelines (#3027) and closes on partial replies (#2961).
+        // @TODO Remove once PhpRedis drains replies after a refused pipelined MULTI (#3027)
+        // and reports cancellation and client limits instead of returning false.
         $mode = $this->getMode();
         swoole_clear_error();
 

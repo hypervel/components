@@ -6,11 +6,13 @@ namespace Hypervel\Tests\Integration\Foundation\Console;
 
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Support\DotenvManager;
 use Hypervel\Tests\Integration\Generators\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use LogicException;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
@@ -168,6 +170,51 @@ class ConfigCacheCommandTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame($originalInstance, Container::getInstance());
+    }
+
+    #[TestWith(['--env', '', 'The --env option requires an environment name.'])]
+    #[TestWith(['--env=doctor', 'APP_DEBUG=unknown', 'APP_DEBUG must be a boolean.'])]
+    #[TestWith(['--env=doctor', 'DB_PASSWORD=private value', 'Invalid environment file'])]
+    public function testStartupFailureReportsTheCauseBeforeLoggingIsAvailable(string $option, string $contents, string $error): void
+    {
+        (new Filesystem)->put($this->app->basePath('.env.doctor'), $contents);
+        $process = new Process(
+            [PHP_BINARY, $this->app->basePath('artisan'), 'config:cache', '-vvv', $option],
+            $this->app->basePath(),
+            [
+                'HYPERVEL_AUTOLOAD_PATH' => dirname(__DIR__, 4) . '/vendor/autoload.php',
+                'APP_DEBUG' => false,
+            ],
+        );
+
+        $this->assertSame(1, $process->run());
+        $this->assertStringContainsString($error, $process->getErrorOutput());
+        $this->assertStringNotContainsString('private value', $process->getErrorOutput());
+        $this->assertFileDoesNotExist($this->app->getCachedConfigPath());
+    }
+
+    public function testRebuildReadsEditedValuesWithoutInheritingTheFilesEnvironmentSelection(): void
+    {
+        $files = new Filesystem;
+        $path = $this->app->basePath('.env');
+        $files->put($path, "APP_ENV=doctor\nCACHE_BUILD_VALUE=before\nCACHE_BUILD_OVERRIDE=file\n");
+        $files->put($this->app->basePath('.env.doctor'), "CACHE_BUILD_VALUE=wrong-file\n");
+        $files->put($this->app->configPath('testconfig.php'), "<?php return [env('CACHE_BUILD_VALUE'), env('CACHE_BUILD_OVERRIDE')];");
+
+        $this->withEnvironmentValues(['APP_ENV' => null, 'CACHE_BUILD_OVERRIDE' => null], function () use ($files, $path): void {
+            $_ENV['CACHE_BUILD_OVERRIDE'] = 'external';
+            DotenvManager::reload([$this->app->basePath()]);
+
+            try {
+                $files->put($path, "CACHE_BUILD_VALUE=after\nCACHE_BUILD_OVERRIDE=file\n");
+                $this->artisan('config:cache')->assertSuccessful();
+
+                $cached = require $this->app->getCachedConfigPath();
+                $this->assertSame(['after', 'external'], $cached['testconfig']);
+            } finally {
+                DotenvManager::flushState();
+            }
+        });
     }
 
     public function testCachedCommandForwardsExplicitEnvironmentToItsBuildProcess(): void

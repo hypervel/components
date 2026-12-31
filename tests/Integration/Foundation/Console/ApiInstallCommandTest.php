@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\ApiInstallCommand;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\PendingProcess;
+use Hypervel\Support\DotenvManager;
 use Hypervel\Support\Facades\Process;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
@@ -245,7 +246,10 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $original = $files->get($artisan);
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
         $tester = $this->commandTester(new TestableApiInstallCommand);
-        $files->put($artisan, '<?php fwrite(STDOUT, implode(" ", $argv)); fwrite(STDERR, "child diagnostic"); exit(' . $exitCode . ');');
+        $this->createdFiles[] = $this->app->basePath('.env.installer');
+        $files->put($this->app->basePath('.env.installer'), 'INSTALLER_PARENT_VALUE=stale');
+        DotenvManager::reload([$this->app->basePath()], '.env.installer');
+        $files->put($artisan, '<?php fwrite(STDOUT, implode(" ", $argv)); fwrite(STDERR, "child diagnostic" . getenv("INSTALLER_PARENT_VALUE")); exit(' . $exitCode . ');');
 
         try {
             try {
@@ -258,6 +262,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
             $output = $tester->getDisplay();
             $this->assertStringContainsString('passport:install --without-migration-prompt --no-interaction', $output);
             $this->assertStringContainsString('child diagnostic', $output);
+            $this->assertStringNotContainsString('stale', $output);
             $this->assertSame($exitCode === 0, str_contains($output, 'API scaffolding installed.'));
         } finally {
             $files->put($artisan, $original);

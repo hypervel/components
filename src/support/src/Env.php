@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Closure;
-use Dotenv\Parser\Entry;
-use Dotenv\Parser\EntryParser;
-use Dotenv\Parser\Lines;
 use Dotenv\Repository\Adapter\AdapterInterface;
 use Dotenv\Repository\Adapter\PutenvAdapter;
 use Dotenv\Repository\RepositoryBuilder;
@@ -21,25 +18,16 @@ use PhpOption\None;
 use PhpOption\Option;
 use PhpOption\Some;
 use RuntimeException;
+use SensitiveParameter;
 
-use function addslashes;
 use function array_filter;
 use function array_map;
-use function array_merge;
-use function array_slice;
-use function array_splice;
 use function array_values;
-use function clearstatcache;
-use function count;
 use function explode;
-use function implode;
 use function is_null;
 use function is_string;
 use function preg_match;
-use function realpath;
-use function str_contains;
 use function str_replace;
-use function str_starts_with;
 use function strtolower;
 
 class Env
@@ -67,7 +55,7 @@ class Env
     /**
      * The list of custom adapters for loading environment variables.
      *
-     * @var array<Closure>
+     * @var array<Closure(): (AdapterInterface|class-string<AdapterInterface>)>
      */
     protected static array $customAdapters = [];
 
@@ -81,20 +69,12 @@ class Env
     public static function enablePutenv(): void
     {
         static::$putenv = true;
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
-     * Flush the environment repository.
-     *
-     * Clears the worker-wide repository cache; concurrent env lookups may
-     * rebuild with different adapter state.
-     *
-     * Clears the cached repository so the next getRepository() call creates
-     * a fresh instance with a new ImmutableWriter. This is required before
-     * reloading env files — the ImmutableWriter tracks which keys it loaded
-     * and refuses to overwrite "externally defined" keys. Flushing creates
-     * a clean writer that treats all keys as writable.
+     * Rebuild the worker's repository on the next read. The new immutable
+     * writer treats existing variables as externally defined.
      */
     #[BootOrTestsOnly]
     public static function flushRepository(): void
@@ -104,19 +84,18 @@ class Env
     }
 
     /**
-     * Delete the given environment variable keys from all adapters.
-     *
-     * Bypasses the repository's ImmutableWriter and deletes directly
-     * from each adapter. This is used during env reload to clear
-     * previously loaded values before re-reading the env file.
-     *
-     * Also clears the keys from the default adapter superglobals
-     * ($_SERVER, $_ENV) which are always present via createWithDefaultAdapters().
+     * Delete even externally defined values from every configured adapter.
      *
      * @param array<array-key, non-empty-string> $keys
      */
     public static function deleteMany(array $keys): void
     {
+        if ($keys === []) {
+            return;
+        }
+
+        static::getRepository();
+
         foreach ($keys as $key) {
             unset($_SERVER[$key], $_ENV[$key]);
         }
@@ -138,7 +117,7 @@ class Env
     public static function disablePutenv(): void
     {
         static::$putenv = false;
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
@@ -146,6 +125,8 @@ class Env
      *
      * Custom adapters persist in a static property for the worker lifetime
      * and affect every subsequent env repository build.
+     *
+     * @param Closure(): (AdapterInterface|class-string<AdapterInterface>) $callback
      */
     #[BootOnly]
     public static function extend(Closure $callback, ?string $name = null): void
@@ -156,7 +137,7 @@ class Env
             static::$customAdapters[] = $callback;
         }
 
-        static::$repository = null;
+        static::flushRepository();
     }
 
     /**
@@ -267,12 +248,12 @@ class Env
     /**
      * Write an array of key-value pairs to the environment file.
      *
-     * @param array<string, mixed> $variables
+     * @param array<array-key, bool|EnvTemplate|float|int|string> $variables
      *
      * @throws RuntimeException
      * @throws FileNotFoundException
      */
-    public static function writeVariables(array $variables, string $pathToFile, bool $overwrite = false): void
+    public static function writeVariables(#[SensitiveParameter] array $variables, string $pathToFile, bool $overwrite = false): void
     {
         $filesystem = new Filesystem;
 
@@ -280,14 +261,7 @@ class Env
             throw new RuntimeException("The file [{$pathToFile}] does not exist.");
         }
 
-        $pathToFile = realpath($pathToFile) ?: $pathToFile;
-        $lines = explode(PHP_EOL, $filesystem->get($pathToFile));
-
-        foreach ($variables as $key => $value) {
-            $lines = self::addVariableToEnvContents($key, $value, $lines, $overwrite);
-        }
-
-        $filesystem->replace($pathToFile, implode(PHP_EOL, $lines), self::fileMode($pathToFile));
+        (new EnvFile($filesystem, $pathToFile))->write($variables, $overwrite);
     }
 
     /**
@@ -296,140 +270,23 @@ class Env
      * @throws RuntimeException
      * @throws FileNotFoundException
      */
-    public static function writeVariable(string $key, mixed $value, string $pathToFile, bool $overwrite = false): void
+    public static function writeVariable(string $key, #[SensitiveParameter] bool|float|int|string|EnvTemplate $value, string $pathToFile, bool $overwrite = false): void
     {
-        $filesystem = new Filesystem;
-
-        if ($filesystem->missing($pathToFile)) {
-            throw new RuntimeException("The file [{$pathToFile}] does not exist.");
-        }
-
-        $pathToFile = realpath($pathToFile) ?: $pathToFile;
-        $envContent = $filesystem->get($pathToFile);
-
-        $lines = explode(PHP_EOL, $envContent);
-        $lines = self::addVariableToEnvContents($key, $value, $lines, $overwrite);
-
-        $filesystem->replace($pathToFile, implode(PHP_EOL, $lines), self::fileMode($pathToFile));
+        self::writeVariables([$key => $value], $pathToFile, $overwrite);
     }
 
     /**
-     * Add a variable to the environment file contents.
+     * Quote a value for a dotenv entry.
      *
-     * @param array<int, string> $envLines
-     * @return array<int, string>
+     * @internal
      */
-    protected static function addVariableToEnvContents(string $key, mixed $value, array $envLines, bool $overwrite): array
+    public static function quoteValue(#[SensitiveParameter] string|EnvTemplate $value): string
     {
-        $prefix = explode('_', $key)[0] . '_';
-        $lastPrefixIndex = -1;
-        $lastReferenceIndex = -1;
-        $assignment = null;
-
-        $stringValue = (string) $value;
-        $shouldQuote = preg_match('/^[a-zA-Z0-9]+$/', $stringValue) === 0;
-        $resolvesReferences = is_string($value) && str_contains($stringValue, '${') && ! str_contains($stringValue, '"');
-
-        $lineToAdd = $key . '=' . ($shouldQuote && is_string($value) ? self::prepareQuotedValue($value) : $value);
-
-        if ($value === '') {
-            $lineToAdd = $key . '=';
-        }
-
-        foreach (self::parseEnvEntries($envLines) as $entry) {
-            $name = $entry['entry']->getName();
-
-            if (str_starts_with($name, $prefix)) {
-                $lastPrefixIndex = $entry['end'];
-            }
-
-            if ($resolvesReferences && str_contains($stringValue, '${' . $name . '}')) {
-                $lastReferenceIndex = $entry['end'];
-            }
-
-            // The loader uses the last assignment, so later duplicates replace earlier matches.
-            if ($name === $key) {
-                $assignment = $entry;
-            }
-        }
-
-        if ($assignment !== null) {
-            $currentValue = $assignment['entry']->getValue()->getOrElse(null);
-
-            // A value that references other variables is never equal to a literal value.
-            if ($currentValue !== null && $currentValue->getVars() === [] && $currentValue->getChars() === $stringValue) {
-                return $envLines;
-            }
-
-            if ($currentValue !== null && $currentValue->getChars() !== '' && ! $overwrite) {
-                return $envLines;
-            }
-
-            $export = preg_match('/^\s*export\s/', $envLines[$assignment['start']]) === 1 ? 'export ' : '';
-            $lineToAdd = $export . $lineToAdd;
-            $span = $assignment['end'] - $assignment['start'] + 1;
-
-            if ($lastReferenceIndex > $assignment['end']) {
-                // Dotenv resolves ${VAR} top-to-bottom, so move rewritten assignments past later definitions they reference.
-                array_splice($envLines, $lastReferenceIndex + 1, 0, [$lineToAdd]);
-                array_splice($envLines, $assignment['start'], $span);
-
-                return $envLines;
-            }
-
-            array_splice($envLines, $assignment['start'], $span, [$lineToAdd]);
-
-            return $envLines;
-        }
-
-        if ($lastPrefixIndex === -1 || $lastPrefixIndex < $lastReferenceIndex) {
-            if (count($envLines) && $envLines[count($envLines) - 1] !== '') {
-                $envLines[] = '';
-            }
-
-            return array_merge($envLines, [$lineToAdd]);
-        }
-
-        return array_merge(
-            array_slice($envLines, 0, $lastPrefixIndex + 1),
-            [$lineToAdd],
-            array_slice($envLines, $lastPrefixIndex + 1)
-        );
-    }
-
-    /**
-     * Parse the environment file lines into entries with the line span of each entry.
-     *
-     * Multiline values are grouped by the dotenv parser, so text inside a value is
-     * never mistaken for an assignment. Entries the parser rejects are skipped.
-     *
-     * @param array<int, string> $envLines
-     * @return list<array{start: int, end: int, entry: Entry}>
-     */
-    protected static function parseEnvEntries(array $envLines): array
-    {
-        $entries = [];
-        $index = 0;
-
-        foreach (Lines::process($envLines) as $rawEntry) {
-            $rawLines = explode("\n", $rawEntry);
-
-            // Only comments and blank lines are skipped, and an entry never starts with one.
-            while ($envLines[$index] !== $rawLines[0]) {
-                ++$index;
-            }
-
-            $end = $index + count($rawLines) - 1;
-            $entry = EntryParser::parse($rawEntry)->success();
-
-            if ($entry->isDefined()) {
-                $entries[] = ['start' => $index, 'end' => $end, 'entry' => $entry->get()];
-            }
-
-            $index = $end + 1;
-        }
-
-        return $entries;
+        return '"' . str_replace(
+            ['\\', '"', '$', "\n", "\r", "\f", "\t", "\v"],
+            ['\\\\', '\"', $value instanceof EnvTemplate ? '$' : '\$', '\n', '\r', '\f', '\t', '\v'],
+            $value instanceof EnvTemplate ? $value->text : $value,
+        ) . '"';
     }
 
     /**
@@ -455,55 +312,12 @@ class Env
     }
 
     /**
-     * Wrap a string in quotes, choosing double or single quotes.
-     */
-    protected static function prepareQuotedValue(string $input): string
-    {
-        return str_contains($input, '"')
-            ? "'" . self::addSlashesExceptFor($input, ['"']) . "'"
-            : '"' . self::addSlashesExceptFor($input, ["'"]) . '"';
-    }
-
-    /**
-     * Escape a string using addslashes, excluding the specified characters from being escaped.
-     *
-     * @param array<int, string> $except
-     */
-    protected static function addSlashesExceptFor(string $value, array $except = []): string
-    {
-        $escaped = addslashes($value);
-
-        foreach ($except as $character) {
-            $escaped = str_replace('\\' . $character, $character, $escaped);
-        }
-
-        return $escaped;
-    }
-
-    /**
-     * Get the basic permission bits for an environment file.
-     */
-    protected static function fileMode(string $path): int
-    {
-        clearstatcache(true, $path);
-
-        $mode = @fileperms($path);
-
-        if ($mode === false) {
-            throw new RuntimeException("Unable to read permissions for environment file [{$path}].");
-        }
-
-        return $mode & 0777;
-    }
-
-    /**
      * Flush all static state.
      */
     public static function flushState(): void
     {
         static::$putenv = true;
-        static::$repository = null;
-        static::$adapters = [];
+        static::flushRepository();
         static::$customAdapters = [];
     }
 }

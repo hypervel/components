@@ -167,13 +167,15 @@ Configure a connection pool inside its queue connection definition:
 ],
 ```
 
+For SQS, omitting the queue or passing `''` selects the configured default. That default must be nonempty when selected. A forward must also resolve to a nonempty name before the suffix applies. A full queue URL bypasses the prefix and suffix.
+
 Hypervel uses a complete `key` and `secret` pair when both are configured, including the optional `token` as a temporary AWS session credential. When both static values are null, the AWS SDK's default credential chain is used. Configure both static values together.
 
 The optional `credentials` setting takes precedence and may contain an AWS credential value or a supported `ecs` or `instance` provider. If your configuration contains objects or closures, set `pool.fingerprint` because these values cannot form an automatic pool identity. String callables and static-method arrays can form an automatic identity. The optional `version` setting defaults to `latest`. Within the optional `http` array, `timeout` and `connect_timeout` each default to 60 seconds, and additional AWS SDK HTTP options are preserved.
 
 Calls to the same custom credential provider run one at a time, including when it is shared with S3 or SES. Hypervel does not cache provider results. If your provider fetches the same credentials remotely for every caller, wrap it with the AWS SDK's `CredentialProvider::memoize()` to reuse them until they need refreshing. Do not share a memoized provider between callers that need different credentials, such as different tenants.
 
-When credentials come from the `ecs` or `instance` provider or from the AWS SDK's default credential chain, you may enable the optional `credential_cache` setting so that the processes and pooled connections on the same host or container share the credentials they fetch, instead of each fetching its own copy:
+When credentials come from the `ecs` or `instance` provider or from the AWS SDK's default credential chain, set `credential_cache.enabled` to `true` to share fetched credentials across processes and pooled connections on the same host or container.
 
 ```php
 'credential_cache' => [
@@ -182,6 +184,8 @@ When credentials come from the `ecs` or `instance` provider or from the AWS SDK'
     'fallback_store' => 'file',
 ],
 ```
+
+Omit `credential_cache` or set it to `null` to disable sharing. In a supplied array, `enabled` defaults to false and must be a boolean. When enabled, set `store` and `fallback_store` to nonempty strings or `null`. Both default to `null`. A null fallback disables the secondary store.
 
 A `null` store uses your default cache store, and the optional `fallback_store` is tried when the primary store is unavailable. Credentials are only shared between processes that use the same cache store, so a store local to one process, such as `array`, shares nothing. When the store supports [atomic locks](/docs/{{version}}/cache#atomic-locks), one process refreshes expiring credentials while the others wait for the result, although a lock timeout or an expired lock can still lead to an extra fetch. Cache failures never prevent a connection from fetching its credentials directly. Static `key` and `secret` values and custom credential values, such as arrays, objects, and callables, are never cached. Credentials that never expire, such as keys from environment variables or a shared credentials file, are not stored in the shared cache either, because they have no expiration time to limit how long a shared copy may be used. Each connection's AWS client still keeps them for as long as the client exists.
 
@@ -675,7 +679,7 @@ If a debounced job is superseded by a newer dispatch, Hypervel will dispatch the
 <a name="encrypted-jobs"></a>
 ### Encrypted Jobs
 
-Hypervel allows you to ensure the privacy and integrity of a job's data via [encryption](/docs/{{version}}/encryption). To get started, simply add the `ShouldBeEncrypted` interface to the job class. Once this interface has been added to the class, Hypervel will automatically encrypt your job before pushing it onto a queue:
+Implement `ShouldBeEncrypted` to [encrypt](/docs/{{version}}/encryption) the serialized command before storing it. Dispatch fails if the encrypter is unavailable. Keep secrets out of job names, context and other queue metadata, which remain readable.
 
 ```php
 <?php
@@ -2032,7 +2036,7 @@ class ProcessPodcast implements ShouldQueue
 
 Hypervel supports [Amazon SQS FIFO (First-In-First-Out)](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fifo-queues.html) and [fair](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues.html) queues. FIFO queues preserve message order within a group and use deduplication IDs to prevent duplicate sends.
 
-SQS FIFO queues do not support per-message delays. Hypervel rejects a positive delay on a FIFO job instead of silently sending the job immediately. Use a standard SQS queue or another queue transport when individual jobs need delayed delivery.
+SQS FIFO queues do not support per-message delays. Use a standard SQS queue when individual jobs need delayed delivery. Hypervel checks the forwarded queue name and connection suffix. For example, `hooks` with suffix `-prod.fifo` targets `hooks-prod.fifo`. A full queue URL bypasses the suffix.
 
 FIFO queues require a message group ID to determine which jobs can be processed in parallel. Jobs with the same group ID are processed sequentially, while messages with different group IDs can be processed concurrently.
 
@@ -2757,7 +2761,9 @@ php artisan queue:prune-batches --hours=48
 
 Batches that allow failures finish once every job has run, so they are pruned along with other finished batches. If jobs are cleared before they run, their batch may remain unfinished.
 
-The automatic schedule only prunes finished batches. You may also pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these options according to your application's retry policy.
+The automatic schedule only prunes finished batches. Pass `--unfinished=72` or `--cancelled=72` to remove unfinished or cancelled batches older than 72 hours. Choose these values according to your retry policy.
+
+All three options take nonnegative whole hours. In PHP, pass an integer or a decimal digit string. Passing `true` as a switch fails the command before it prunes any batches. Zero removes the retention delay for that category.
 
 <a name="storing-batch-results-in-redis"></a>
 ### Storing Batch Results in Redis
@@ -3552,7 +3558,7 @@ You may prune the records in your application's `failed_jobs` table by invoking 
 php artisan queue:prune-failed
 ```
 
-By default, all the failed job records that are more than 24 hours old will be pruned. If you provide the `--hours` option to the command, only the failed job records that were inserted within the last N number of hours will be retained. For example, the following command will delete all the failed job records that were inserted more than 48 hours ago:
+The command deletes failures older than 24 hours by default. Pass a nonnegative whole number of hours to change the cutoff. This command keeps the last 48 hours of failures.
 
 ```shell
 php artisan queue:prune-failed --hours=48

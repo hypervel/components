@@ -6,6 +6,7 @@ declare(strict_types=1);
 use Hypervel\Coroutine\Waiter;
 use Hypervel\Database\Pool\PoolManager as DatabasePools;
 use Hypervel\Redis\Pool\PoolManager as RedisPools;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Testbench\Bootstrapper;
 use Hypervel\Testbench\Foundation\Application;
 use Hypervel\Tests\Benchmarks\QueueOutbox\Fixtures\OutboxBenchmarkJob;
@@ -119,9 +120,11 @@ function main(): void
             $config->set('queue.outbox', ['databases' => [$source], 'table' => 'bench_outbox_' . $identifier, 'retry_after' => 3600]);
         }
 
-        $redisConfig = $config->array("database.redis.{$redis}");
+        $connections = $config->array('database.redis');
+        $redisConfig = RedisConfig::parseConnection($redis, $connections);
         $redisConfig['pool'] = array_replace($redisConfig['pool'] ?? [], ['max_connections' => $settings['pool_size'], 'heartbeat_interval' => null, 'idle_check_interval' => null]);
-        $config->set("database.redis.{$redis}", $redisConfig);
+        $connections[$redis] = $redisConfig;
+        $config->set('database.redis', $connections);
         $config->set('cache.default', $settings['cache_store']);
         $config->set('queue.connections.benchmark', $target === 'redis'
             ? ['driver' => 'redis', 'connection' => $redis, 'queue' => $queue, 'retry_after' => 3600, 'block_for' => null, 'after_commit' => false]
@@ -209,13 +212,15 @@ function main(): void
                     'backend' => inFreshCoroutine(fn () => $workload?->backend()),
                     'redis' => $settings['target'] === 'redis' && in_array($settings['case'], ['direct', 'relay'], true)
                         ? inFreshCoroutine(function () use ($application, $redis): array {
-                            $profile = $application->make('config')->array("database.redis.{$redis}");
+                            $profile = $application->make(RedisConfig::class)->connectionConfig($redis);
+                            $standalone = ! ($profile['cluster']['enabled'] ?? false) && ! ($profile['sentinel']['enabled'] ?? false);
                             $information = $application->make('redis')->connection($redis)->info('server');
 
                             return [
                                 'version' => $information['redis_version'] ?? $information['Server']['redis_version'] ?? null,
-                                'host' => $profile['host'] ?? null, 'port' => $profile['port'] ?? null,
-                                'database' => $profile['database'] ?? null,
+                                'host' => $standalone ? $profile['host'] : null,
+                                'port' => $standalone ? $profile['port'] : null,
+                                'database' => $profile['database'] ?? 0,
                             ];
                         }) : null,
                     'seconds' => $elapsed, 'jobs_per_second' => $settings['jobs'] / $elapsed,

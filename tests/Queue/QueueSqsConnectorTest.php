@@ -79,6 +79,20 @@ class QueueSqsConnectorTest extends TestCase
         parent::tearDown();
     }
 
+    #[TestWith([[], true])]
+    #[TestWith([['credentials' => 'ecs'], true])]
+    #[TestWith([['credentials' => ['provider' => 'instance']], true])]
+    #[TestWith([['key' => 'key', 'secret' => 'secret'], false])]
+    #[TestWith([['credentials' => 'getenv'], false])]
+    #[TestWith([['credentials' => ['key' => 'key', 'secret' => 'secret']], false])]
+    #[TestWith([['credentials' => false], false])]
+    public function testCredentialSharingRequiresAProviderThatUsesTheCache(array $settings, bool $expected): void
+    {
+        $cache = SqsConnector::credentialCacheConfiguration($settings + ['credential_cache' => ['enabled' => true]]);
+
+        $this->assertSame($expected, $cache['enabled']);
+    }
+
     public function testCredentialsAreWrappedWithASharedCacheProviderWhenCachingIsEnabled(): void
     {
         $config = $this->credentials([
@@ -95,11 +109,12 @@ class QueueSqsConnectorTest extends TestCase
         $this->assertNull($config['credentials']);
     }
 
-    public function testCredentialsAreNotWrappedWhenCachingIsDisabled(): void
+    #[TestWith([null])]
+    #[TestWith([['enabled' => false]])]
+    #[TestWith([['store' => '']])]
+    public function testCredentialsAreNotWrappedWhenCachingIsDisabled(?array $cache): void
     {
-        $config = $this->credentials([
-            'credential_cache' => ['enabled' => false],
-        ]);
+        $config = $this->credentials(['credential_cache' => $cache]);
 
         $this->assertNull($config['credentials']);
     }
@@ -645,28 +660,38 @@ class QueueSqsConnectorTest extends TestCase
         ], $config['credential_cache']);
     }
 
-    #[DataProvider('credentialCacheEnabledSettings')]
-    public function testCredentialCacheEnabledSettingIsNormalizedToABoolean(mixed $enabled, bool $expected): void
+    #[TestWith([false, 'credential_cache'])]
+    #[TestWith([['enabled' => 1], 'credential_cache.enabled'])]
+    #[TestWith([['enabled' => '1'], 'credential_cache.enabled'])]
+    #[TestWith([['enabled' => '0'], 'credential_cache.enabled'])]
+    #[TestWith([['enabled' => 'false'], 'credential_cache.enabled'])]
+    #[TestWith([['enabled' => null], 'credential_cache.enabled'])]
+    #[TestWith([['enabled' => true, 'store' => 42], 'credential_cache.store'])]
+    #[TestWith([['enabled' => true, 'fallback_store' => ''], 'credential_cache.fallback_store'])]
+    public function testInvalidCredentialCacheSettingsAreRejected(mixed $cache, string $setting): void
     {
-        $config = (new QueueSqsConnectorStub)->defaultConfiguration([
-            'credential_cache' => ['enabled' => $enabled],
-        ]);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains($setting);
 
-        $this->assertSame($expected, $config['credential_cache']['enabled']);
+        $this->credentials(['credential_cache' => $cache]);
     }
 
-    /**
-     * Get raw credential cache settings and their normalized values.
-     */
-    public static function credentialCacheEnabledSettings(): array
+    public function testCredentialFallbackStoreCanBeNamedZero(): void
     {
-        return [
-            'true' => [true, true],
-            'integer one' => [1, true],
-            'string one' => ['1', true],
-            'string zero' => ['0', false],
-            'null' => [null, false],
-        ];
+        $credentials = new Credentials('key', 'secret', expires: time() + 3600);
+        $fallback = Double::for(Repository::class)->strict();
+        $fallback->expects('get')->returns($credentials);
+        $cache = Double::for(Factory::class)->strict();
+        $cache->expects('store')->with(null)->returns(new Repository(new ArrayStore));
+        $cache->expects('store')->with('0')->returns($fallback);
+        Container::getInstance()->instance('cache', $cache);
+
+        $provider = (new QueueSqsConnectorStub)->resolveCredentials([
+            'credential_cache' => ['enabled' => true, 'fallback_store' => '0'],
+            'credentials' => ['provider' => 'instance', 'client' => fn () => $this->fail('Unexpected metadata request.')],
+        ]);
+
+        $this->assertSame($credentials, $provider()->wait());
     }
 
     #[DataProvider('incompleteStaticCredentials')]

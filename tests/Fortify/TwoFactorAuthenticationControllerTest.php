@@ -342,7 +342,7 @@ class TwoFactorAuthenticationControllerTest extends TestCase
 
         $this->actingAs($user)->post('/user/confirmed-two-factor-authentication', $input)
             ->assertRedirect()
-            ->assertSessionHasErrorsIn($bag, ['one_time_password'])
+            ->assertSessionHasErrors('one_time_password', errorBag: $bag)
             ->assertSessionHas('two_factor_confirmation_failed', true)
             ->assertSessionMissingInput('one_time_password');
     }

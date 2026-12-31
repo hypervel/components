@@ -15,12 +15,10 @@ use Hypervel\Queue\Middleware\ThrottlesExceptions;
 use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
 use function serialize;
 
-#[RequiresPhpExtension('redis')]
 class ThrottlesExceptionsRedisStoreTest extends TestCase
 {
     use InteractsWithRedis;

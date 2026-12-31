@@ -104,6 +104,14 @@ class HypervelIntegrationsConfigOptionTest extends TestCase
         ]);
     }
 
+    public function testIntegrationAliasResolvingToAScalarReportsTheActualType(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Sentry integration [env] must implement ' . IntegrationInterface::class . ', got string.');
+
+        $this->resetApplicationWithConfig(['sentry.integrations' => ['env']]);
+    }
+
     public function testDisabledIntegrationsAreNotPresent(): void
     {
         $client = $this->getSentryClientFromContainer();

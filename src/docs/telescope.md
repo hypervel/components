@@ -155,7 +155,7 @@ When Telescope is enabled and its storage driver provides a `PrunableRepository`
 > [!WARNING]
 > Without regular cleanup, the Telescope entries table can grow quickly.
 
-You may also run the command manually:
+For a manual run, pass a nonnegative whole number of hours. Use `--keep-exceptions` to retain exceptions regardless of age.
 
 ```shell
 php artisan telescope:prune --hours=48 --keep-exceptions
@@ -499,7 +499,7 @@ By default, Telescope skips known oversized bodies before reading them and recor
 <a name="job-watcher"></a>
 ### Job Watcher
 
-The job watcher records the data and status of any [jobs](/docs/{{version}}/queues) dispatched by your application. When the [Context](/docs/{{version}}/context) facade contains data, Telescope stores that context with the job entry so queued work can be traced back to the request or command that dispatched it.
+The job watcher records [job](/docs/{{version}}/queues) data and status. For [encrypted jobs](/docs/{{version}}/queues#encrypted-jobs), it omits command properties and job tags while retaining status and batch links. Telescope records visible [context](/docs/{{version}}/context) separately and omits hidden entries.
 
 <a name="log-watcher"></a>
 ### Log Watcher

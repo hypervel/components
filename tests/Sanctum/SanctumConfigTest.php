@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Sanctum;
 
 use Hypervel\Sanctum\Sanctum;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function dirname;
 
@@ -15,30 +16,36 @@ class SanctumConfigTest extends TestCase
     {
         $config = $this->loadConfigWithEnvironmentValues([
             'SANCTUM_CACHE_TTL' => '600',
-            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => '120',
+            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => '0120',
         ]);
 
         $this->assertSame(600, $config['cache']['ttl']);
         $this->assertSame(120, $config['cache']['last_used_at_update_interval']);
     }
 
-    public function testBooleanEnvironmentValuesAreLoadedAsBooleans(): void
+    #[TestWith(['1', true])]
+    #[TestWith(['no', false])]
+    public function testBooleanEnvironmentValuesAreLoadedAsBooleans(string $enabled, bool $expected): void
     {
         $config = $this->loadConfigWithEnvironmentValues([
             'SANCTUM_LAST_USED_AT' => '0',
-            'SANCTUM_CACHE_ENABLED' => '1',
+            'SANCTUM_CACHE_ENABLED' => $enabled,
         ]);
 
         $this->assertFalse($config['last_used_at']);
-        $this->assertTrue($config['cache']['enabled']);
+        $this->assertSame($expected, $config['cache']['enabled']);
     }
 
-    public function testInvalidLastUsedUpdateIntervalRemainsInvalid(): void
+    #[TestWith(['5m', 'true'])]
+    #[TestWith(['true', 'not-an-interval'])]
+    public function testInvalidCacheDurationsCannotBecomeValidSeconds(string $ttl, string $interval): void
     {
         $config = $this->loadConfigWithEnvironmentValues([
-            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => 'not-an-interval',
+            'SANCTUM_CACHE_TTL' => $ttl,
+            'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => $interval,
         ]);
 
+        $this->assertNull($config['cache']['ttl']);
         $this->assertNull($config['cache']['last_used_at_update_interval']);
     }
 
@@ -66,12 +73,14 @@ class SanctumConfigTest extends TestCase
     {
         $config = $this->loadConfigWithEnvironmentValues([
             'SANCTUM_CACHE_TTL' => null,
+            'SANCTUM_CACHE_PREFIX' => null,
             'SANCTUM_LAST_USED_AT_UPDATE_INTERVAL' => null,
         ]);
 
         $this->assertTrue($config['routes']);
         $this->assertSame('sanctum', $config['prefix']);
         $this->assertSame(Sanctum::DEFAULT_CACHE_TTL, $config['cache']['ttl']);
+        $this->assertSame(Sanctum::DEFAULT_CACHE_PREFIX, $config['cache']['prefix']);
         $this->assertSame(
             Sanctum::DEFAULT_LAST_USED_AT_UPDATE_INTERVAL,
             $config['cache']['last_used_at_update_interval'],

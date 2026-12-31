@@ -8,6 +8,7 @@ use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Routing\CompiledRouteCollection;
 use Hypervel\Routing\Controller;
+use Hypervel\Support\DotenvManager;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testbench\TestCase;
@@ -291,9 +292,18 @@ class RouteCacheCommandTest extends TestCase
 
     public function testRouteCacheForwardsExplicitEnvironmentToItsBuildProcess(): void
     {
+        $environment = $this->app->basePath('.env.doctor');
+        $config = $this->app->configPath('routeenv.php');
+        $this->cacheFiles[] = $environment;
+        $this->cacheFiles[] = $config;
+        $this->files->put($config, "<?php return ['value' => env('ROUTE_BUILD_VALUE')];");
+        $this->files->put($environment, "ROUTE_BUILD_VALUE=before\n");
+        DotenvManager::reload([$this->app->basePath()], '.env.doctor');
+        $this->files->put($environment, "ROUTE_BUILD_VALUE=after\n");
+
         $this->defineTestbenchRoutes(
             <<<'PHP'
-            Route::get('/' . app()->environment(), fn () => 'ok')->name('environment.route');
+            Route::get('/' . app()->environment() . '/' . config('routeenv.value'), fn () => 'ok')->name('environment.route');
             PHP
         );
 
@@ -305,7 +315,7 @@ class RouteCacheCommandTest extends TestCase
 
             require $this->app->getCachedRoutesPath();
 
-            $this->assertSame('doctor', $this->app->make('router')->getRoutes()->getByName('environment.route')?->uri());
+            $this->assertSame('doctor/after', $this->app->make('router')->getRoutes()->getByName('environment.route')?->uri());
         } finally {
             $_SERVER['argv'] = $originalArguments;
         }

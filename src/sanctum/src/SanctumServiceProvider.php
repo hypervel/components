@@ -11,10 +11,13 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Http\Request;
 use Hypervel\Sanctum\Console\Commands\PruneExpired;
 use Hypervel\Sanctum\Http\Controllers\CsrfCookieController;
@@ -32,7 +35,7 @@ use function is_a;
 use function is_array;
 use function is_string;
 
-class SanctumServiceProvider extends ServiceProvider
+class SanctumServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register any package services.
@@ -136,6 +139,13 @@ class SanctumServiceProvider extends ServiceProvider
         }
     }
 
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (Sanctum::cacheEnabled(config())) {
+            $usage->cacheStore(Configured::string('sanctum.cache.store'));
+        }
+    }
+
     /**
      * Validate the configured token cache.
      */
@@ -146,6 +156,7 @@ class SanctumServiceProvider extends ServiceProvider
         }
 
         $store = $config->nullableString('sanctum.cache.store', null);
+        $config->string('sanctum.cache.prefix', Sanctum::DEFAULT_CACHE_PREFIX);
 
         $ttl = $config->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL);
 
@@ -165,7 +176,7 @@ class SanctumServiceProvider extends ServiceProvider
         }
 
         $this->app->make(ModelCacheStoreValidator::class)->validate(
-            $cache->store($store === '' ? null : $store),
+            $cache->store($store),
             'Sanctum token cache',
         );
     }

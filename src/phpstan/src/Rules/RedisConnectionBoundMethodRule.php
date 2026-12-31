@@ -83,7 +83,7 @@ class RedisConnectionBoundMethodRule implements Rule
 
         return [
             RuleErrorBuilder::message(sprintf(
-                'Redis connection method %s() must be called on a held Redis connection. Use Redis::withConnection() or Redis::withPinnedConnection().',
+                'Call %s() on the Redis connection passed to the withConnection() callback.',
                 $methodName,
             ))->identifier('hypervel.redisConnectionBoundMethod')->build(),
         ];

@@ -31,7 +31,6 @@ use function call_user_func;
 use function Hypervel\Support\enum_value;
 use function is_a;
 use function is_array;
-use function is_int;
 use function is_string;
 use function method_exists;
 use function preg_match;
@@ -252,13 +251,12 @@ class AuthServiceProvider extends ServiceProvider
                 continue;
             }
 
-            $cache = $provider['cache'] ?? null;
+            $cache = EloquentUserProvider::enabledCacheConfiguration(
+                $provider['cache'] ?? null,
+                "Authentication provider [{$name}]",
+            );
 
             if ($cache === null) {
-                continue;
-            }
-
-            if (! ($cache['enabled'] ?? false)) {
                 continue;
             }
 
@@ -277,14 +275,6 @@ class AuthServiceProvider extends ServiceProvider
             if (! is_string($store) && $store !== null) {
                 throw new InvalidArgumentException(
                     sprintf('Authentication provider [%s] cache store must be a string or null.', $name),
-                );
-            }
-
-            $ttl = $cache['ttl'] ?? EloquentUserProvider::DEFAULT_CACHE_TTL;
-
-            if (! is_int($ttl) || $ttl <= 0) {
-                throw new InvalidArgumentException(
-                    sprintf('Authentication provider [%s] cache TTL must be a positive integer.', $name),
                 );
             }
 

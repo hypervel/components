@@ -22,14 +22,18 @@ class RemovedMethodRuleTest extends RuleTestCase
     public function testSuggestsReplacementsOnlyForRemovedConsoleCalls(): void
     {
         $replacement = 'Use $this->artisan() on the test case. It runs immediately and returns a CommandResult.';
+        $client = 'Register a client resolver with DatabaseCliManager::extend() during boot.';
 
         $this->analyse([__DIR__ . '/data/console-results.php'], [
-            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 14],
-            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 15],
-            ['mockArtisan() was removed. ' . $replacement, 16],
-            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 17],
-            ['assertOk() was removed. Use assertSuccessful().', 18],
-            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 22],
+            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 15],
+            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 16],
+            ['mockArtisan() was removed. ' . $replacement, 17],
+            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 18],
+            ['assertOk() was removed. Use assertSuccessful().', 19],
+            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 23],
+            ['getCommand() was removed. ' . $client, 33],
+            ['commandArguments() was removed. ' . $client, 34],
+            ['commandEnvironment() was removed. ' . $client, 35],
         ]);
     }
 
@@ -56,6 +60,8 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['truncateExceptionsAt() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 57],
             ['dontTruncateExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 58],
             ['truncate() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 59],
+            ['assertSessionHasErrorsIn() was removed. Use assertSessionHasErrors($keys, errorBag: $errorBag).', 64],
+            ['assertJsonValidationErrorFor() was removed. Use assertJsonValidationErrors($key).', 65],
         ]);
     }
 

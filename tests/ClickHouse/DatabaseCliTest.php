@@ -9,6 +9,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -215,7 +216,7 @@ class DatabaseCliTest extends TestCase
         $input->bind($command->getDefinition());
         $command->setInput($input);
 
-        return $command->getConnection();
+        return $command->getConnection(new DatabaseCliManager);
     }
 
     #[DataProvider('invalidConfigurations')]

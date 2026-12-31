@@ -23,7 +23,6 @@ use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\RateLimiter\Fixtures\RateLimiterStoreContract;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Redis as PhpRedis;
 
 use function array_fill;
 use function array_filter;
@@ -568,8 +567,8 @@ class RedisStoreTest extends TestCase
 
         $connection = $this->createRedisConnectionWithOptions('rate_limiter_encoded', [
             'prefix' => 'rate-limiter-encoded:',
-            'serializer' => PhpRedis::SERIALIZER_PHP,
-            'compression' => PhpRedis::COMPRESSION_LZF,
+            'serializer' => 'php',
+            'compression' => 'lzf',
         ]);
         config([
             'rate-limiter.stores.encoded' => [

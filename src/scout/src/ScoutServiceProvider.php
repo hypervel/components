@@ -7,7 +7,10 @@ namespace Hypervel\Scout;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\PromiseInterface;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Contracts\Telescope\TelescopeTag;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Foundation\Application as HypervelApplication;
 use Hypervel\Http\Client\Guzzle\HandlerFactory;
 use Hypervel\Http\Client\Guzzle\ReleaseIdleDatabaseConnections;
@@ -35,8 +38,15 @@ use Typesense\Client as TypesenseClient;
 use function dirname;
 use function sprintf;
 
-class ScoutServiceProvider extends ServiceProvider
+class ScoutServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if ((Configured::array('scout.queue')['enabled'] ?? false) === true) {
+            $usage->queueConnection(Configured::string('scout.queue.connection'));
+        }
+    }
+
     /**
      * Register Scout services.
      */

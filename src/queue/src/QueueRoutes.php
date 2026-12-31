@@ -12,6 +12,8 @@ use UnitEnum;
 
 use function array_map;
 use function array_merge;
+use function array_unique;
+use function array_values;
 use function class_implements;
 use function class_parents;
 use function Hypervel\Support\enum_value;
@@ -126,18 +128,59 @@ class QueueRoutes
     }
 
     /**
+     * @internal
+     * @return list<string>
+     */
+    public function registeredConnections(): array
+    {
+        $connections = [];
+        foreach ([$this->routes, $this->forwards] as $routes) {
+            foreach ($routes as $route) {
+                if (is_array($route) && $route[0] !== null && $route[0] !== '') {
+                    $connections[] = $route[0];
+                }
+            }
+        }
+
+        return array_values(array_unique($connections));
+    }
+
+    /**
      * Get the route for a given queueable instance.
      *
      * @return null|array{null|string, null|string}|string
      */
     public function getRoute(object $queueable): array|string|null
     {
+        return $this->routeForClass($queueable::class);
+    }
+
+    /**
+     * @internal prepare a job's logical destination before the storage driver applies queue forwards
+     * @param class-string $job
+     * @return array{?string, string}
+     */
+    public function destinationFor(string $job, string $defaultQueue): array
+    {
+        $route = $this->routeForClass($job);
+        $queue = is_string($route) ? $route : ($route[1] ?? $defaultQueue);
+        $connection = is_array($route) ? $route[0] : null;
+
+        return [$connection ?? $this->forwardedConnection($queue), $queue];
+    }
+
+    /**
+     * @param class-string $queueable
+     * @return null|array{null|string, null|string}|string
+     */
+    private function routeForClass(string $queueable): array|string|null
+    {
         if (empty($this->routes)) {
             return null;
         }
 
         $classes = array_merge(
-            [$queueable::class],
+            [$queueable],
             class_parents($queueable) ?: [],
             class_implements($queueable) ?: [],
             class_uses_recursive($queueable)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Ssh;
 
 use Hypervel\Contracts\Console\Kernel;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Ssh\Console\BenchmarkCommand;
 use Hypervel\Ssh\Console\SoakCommand;
 use Hypervel\Ssh\Contracts\Factory;
@@ -24,6 +25,18 @@ class SshServiceProviderTest extends TestCase
         $this->assertInstanceOf(SshManager::class, $manager);
         $this->assertSame($manager, $this->app->make(Factory::class));
         $this->assertSame($manager, $this->app->make(SshManager::class));
+    }
+
+    public function testDoctorOnlyChecksRedisForConfiguredSharedLimits(): void
+    {
+        config(['ssh.governance.redis_connection' => 'leases']);
+        $this->assertContains('leases', ActiveDrivers::redisConnections());
+
+        config(['ssh.governance.per_target_concurrency' => 0]);
+        $this->assertNotContains('leases', ActiveDrivers::redisConnections());
+
+        config(['ssh.governance.per_group_rate' => 5]);
+        $this->assertContains('leases', ActiveDrivers::redisConnections());
     }
 
     /**

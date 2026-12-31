@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Integration\Cache\Redis;
 
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
@@ -19,14 +20,16 @@ use function usleep;
  * uses the same options. Lock release and refresh must pack the owner for
  * Lua with those options, since phpredis does not serialize eval() ARGV.
  */
+#[WithConfig('cache.stores.redis.connection', 'default')]
+#[WithConfig('cache.stores.redis.lock_connection', 'lock-test')]
 class PhpRedisCacheLockTest extends TestCase
 {
     use InteractsWithRedis;
 
     public function testRedisLockCanBeAcquiredAndReleasedWithoutSerializationAndCompression(): void
     {
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_NONE,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'none',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -34,8 +37,8 @@ class PhpRedisCacheLockTest extends TestCase
 
     public function testRedisLockCanBeAcquiredAndReleasedWithPhpSerialization(): void
     {
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_PHP,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'php',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -43,8 +46,8 @@ class PhpRedisCacheLockTest extends TestCase
 
     public function testRedisLockCanBeAcquiredAndReleasedWithJsonSerialization(): void
     {
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_JSON,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'json',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -52,8 +55,8 @@ class PhpRedisCacheLockTest extends TestCase
 
     public function testRedisLockCanBeRefreshedWithPhpSerialization(): void
     {
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_PHP,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'php',
         ]);
 
         $this->assertLockCanBeRefreshedWithExplicitTtl();
@@ -61,8 +64,8 @@ class PhpRedisCacheLockTest extends TestCase
 
     public function testRedisLockCanBeRefreshedWithJsonSerialization(): void
     {
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_JSON,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'json',
         ]);
 
         $this->assertLockCanBeRefreshedWithExplicitTtl();
@@ -74,8 +77,8 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the igbinary serializer.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_IGBINARY,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'igbinary',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -87,8 +90,8 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the msgpack serializer.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_MSGPACK,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'msgpack',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -100,9 +103,9 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lzf compression.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZF,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'none',
+            'compression' => 'lzf',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
@@ -116,9 +119,9 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the zstd compression.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_ZSTD,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'none',
+            'compression' => 'zstd',
             'compression_level' => constant(Redis::class . '::' . $compressionLevel),
         ]);
 
@@ -134,9 +137,9 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lz4 compression.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_NONE,
-            'compression' => Redis::COMPRESSION_LZ4,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'none',
+            'compression' => 'lz4',
             'compression_level' => $compressionLevel,
         ]);
 
@@ -149,26 +152,12 @@ class PhpRedisCacheLockTest extends TestCase
             $this->markTestSkipped('Redis extension is not configured to support the lzf compression.');
         }
 
-        $this->configureLockConnection([
-            'serializer' => Redis::SERIALIZER_PHP,
-            'compression' => Redis::COMPRESSION_LZF,
+        $this->createRedisConnectionWithOptions('lock-test', [
+            'serializer' => 'php',
+            'compression' => 'lzf',
         ]);
 
         $this->assertLockCanBeAcquiredAndReleased();
-    }
-
-    /**
-     * Configure a dedicated Redis connection for lock testing with the given options.
-     *
-     * @param array<string, mixed> $options
-     */
-    protected function configureLockConnection(array $options): void
-    {
-        $config = $this->app->make('config');
-        $config->set('cache.stores.redis.connection', 'default');
-        $config->set('cache.stores.redis.lock_connection', $this->createRedisConnectionWithOptions('lock-test', $options));
-
-        Cache::forgetDriver('redis');
     }
 
     /**

@@ -244,6 +244,14 @@ class Kernel implements KernelContract
             }
 
             try {
+                // LoadConfiguration binds env after loading the files needed by logging and command timing.
+                if (! $this->app->bound('env')) {
+                    $this->commandStartedAt = null;
+                    (new SymfonyApplication)->renderThrowable($e, $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output);
+
+                    return 1;
+                }
+
                 $this->reportException($e);
 
                 $this->renderException($output, $e);
@@ -287,7 +295,7 @@ class Kernel implements KernelContract
             }
         }
 
-        if ($cancellation === null && $this->commandStartedAt !== null) {
+        if ($cancellation === null && $this->commandStartedAt !== null && $this->commandLifecycleDurationHandlers !== []) {
             try {
                 // Resolving config runs application callbacks, whose cleanup can wrap cancellation.
                 $this->commandStartedAt = $this->commandStartedAt->setTimezone(

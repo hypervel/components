@@ -13,11 +13,13 @@ use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\RedisConnections;
 use Throwable;
 
+use function array_keys;
+
 class RedisConnectionsAreReachable extends Diagnostic
 {
     public string $name = 'Redis connects';
 
-    public string $group = 'cache';
+    public string $group = 'redis';
 
     /**
      * Get the diagnostic's named message definitions.
@@ -27,12 +29,12 @@ class RedisConnectionsAreReachable extends Diagnostic
     protected function messages(): array
     {
         return [
-            'not-configured' => 'The application is not using Redis-backed cache, queue, or session storage.',
+            'not-configured' => 'No active driver selects a Redis connection.',
             'unreachable' => Message::make(
-                summary: 'The application cannot reach every active Redis connection.',
+                summary: 'One or more Redis settings are invalid or a selected connection is unreachable.',
                 remediation: 'Check Redis host, port, credentials, and client configuration.',
             )->link(Link::docs('redis', 'configuration')),
-            'reachable' => 'The application can reach every active Redis connection.',
+            'reachable' => 'The application can reach every Redis connection selected by configuration or registered queue routes.',
         ];
     }
 
@@ -41,15 +43,15 @@ class RedisConnectionsAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $selectors = RedisConnections::selectors();
+        [$connections, $failures] = RedisConnections::resolve();
 
-        if ($selectors === []) {
+        if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
         }
 
-        [$connections, $failures] = RedisConnections::resolve($selectors);
+        foreach (array_keys($connections) as $name) {
+            $connection = (string) $name;
 
-        foreach ($connections as $connection) {
             try {
                 RedisConnections::ensureReachable($connection, includeName: false);
             } catch (Throwable $e) {

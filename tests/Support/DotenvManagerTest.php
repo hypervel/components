@@ -12,16 +12,15 @@ use Hypervel\Tests\TestCase;
 use PhpOption\Option;
 use PhpOption\Some;
 
+use function getenv;
+
 class DotenvManagerTest extends TestCase
 {
     protected function setUp(): void
     {
         parent::setUp();
 
-        // DotenvManager::load() is a one-shot method that returns early when
-        // cachedValues is already set. In the full suite, ClassLoader::init()
-        // calls load() during Testbench bootstrap, so our test's load() call
-        // would be a no-op. flushState() clears all static state so load() works fresh.
+        // Testbench may have already loaded its environment.
         DotenvManager::flushState();
     }
 
@@ -127,9 +126,9 @@ class DotenvManagerTest extends TestCase
         DotenvManager::load([__DIR__ . '/Fixtures/envs/oldEnv']);
         $this->assertSame('1.0', env('TEST_VERSION'));
 
+        Env::flushRepository();
         DotenvManager::flushState();
 
-        // After flush, the env vars are removed.
         $this->assertNull(env('TEST_VERSION'));
     }
 
@@ -146,10 +145,11 @@ class DotenvManagerTest extends TestCase
         $this->assertArrayHasKey('TEST_VERSION', $store);
         $this->assertSame('1.0', $store['TEST_VERSION']);
 
+        Env::disablePutenv();
+        Env::getRepository();
         DotenvManager::reload([__DIR__ . '/Fixtures/envs/newEnv']);
 
-        // After reload, the old key was deleted from the custom adapter
-        // and the new value was written.
+        $this->assertFalse(getenv('TEST_VERSION'));
         $store = $adapter->getStore();
         $this->assertSame('2.0', $store['TEST_VERSION']);
         $this->assertArrayNotHasKey('OLD_FLAG', $store);
@@ -168,6 +168,7 @@ class DotenvManagerTest extends TestCase
         DotenvManager::load([__DIR__ . '/Fixtures/envs/oldEnv'], '.env.testing');
 
         $this->assertSame('named_value', env('NAMED_KEY'));
+        $this->assertSame(['NAMED_KEY', 'NAMED_EMPTY'], DotenvManager::getLoadedVariableNames());
     }
 
     public function testReloadWithNameParameter(): void
@@ -213,13 +214,13 @@ class DotenvManagerTest extends TestCase
         $this->assertSame('named_value', env('NAMED_KEY'));
     }
 
-    public function testSafeLoadPopulatesCachedValuesForReload(): void
+    public function testReloadClearsValuesFromSafeLoadAfterRepositoryReset(): void
     {
         DotenvManager::safeLoad([__DIR__ . '/Fixtures/envs/oldEnv']);
         $this->assertSame('1.0', env('TEST_VERSION'));
         $this->assertTrue(env('OLD_FLAG'));
 
-        // Reload should clean up keys loaded by safeLoad.
+        Env::flushRepository();
         DotenvManager::reload([__DIR__ . '/Fixtures/envs/newEnv']);
         $this->assertSame('2.0', env('TEST_VERSION'));
         $this->assertNull(env('OLD_FLAG'));

@@ -345,6 +345,7 @@ class Redis extends Facade
             'release',
             'reset',
             'safeScan',
+            'selectedDatabase',
             'setOption',
             'shouldTransform',
             'ssubscribe',

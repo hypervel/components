@@ -10,24 +10,26 @@ use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Console\Concerns\ResolvesEnvironmentFile;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use RuntimeException;
 use SensitiveParameter;
 
 use function base64_decode;
+use function basename;
 use function dirname;
-use function explode;
 use function Hypervel\Prompts\password;
 use function intval;
 use function is_string;
 use function ltrim;
-use function str_replace;
 use function strpos;
 use function substr;
 
 class EnvironmentDecryptCommand extends Command
 {
+    use ResolvesEnvironmentFile;
+
     protected ?string $signature = 'env:decrypt
                     {--key= : The encryption key}
                     {--cipher= : The encryption cipher}
@@ -52,29 +54,29 @@ class EnvironmentDecryptCommand extends Command
      */
     public function handle(): void
     {
-        // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the key decrypts the environment file, so configuration cannot hold it)
-        $key = $this->option('key') ?: Env::get('HYPERVEL_ENV_ENCRYPTION_KEY');
+        $environmentFile = $this->targetEnvironmentFilePath();
+        $encryptedFile = $environmentFile . '.encrypted';
+        $outputFile = $this->outputFilePath($environmentFile);
 
-        if (! $key && $this->input->isInteractive()) {
-            $key = password('What is the decryption key?');
+        $hasKeyOption = $this->input->hasParameterOption('--key', true);
+        if ($hasKeyOption) {
+            $key = $this->option('key');
+        } else {
+            // @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (the key decrypts the environment file, so configuration cannot hold it)
+            $key = Env::get('HYPERVEL_ENV_ENCRYPTION_KEY');
+
+            if (($key === null || $key === '') && $this->input->isInteractive()) {
+                $key = password('What is the decryption key?');
+            }
         }
 
-        if (! $key) {
-            $this->fail('A decryption key is required.');
+        if (! is_string($key) || $key === '') {
+            $this->fail($hasKeyOption ? 'The --key option requires a value.' : 'A decryption key is required.');
         }
 
         $cipher = $this->option('cipher') ?: 'AES-256-CBC';
 
-        // @phpstan-ignore argument.type (the key variable holds a key)
         $key = $this->parseKey($key);
-
-        // The environment file may be in a subdirectory of the environment path, and the
-        // bootstrapper loads named environment files beside it.
-        $encryptedFile = ($this->option('env')
-            ? Str::finish(dirname($this->hypervel->environmentFilePath()), DIRECTORY_SEPARATOR) . '.env.' . $this->option('env')
-            : $this->hypervel->environmentFilePath()) . '.encrypted';
-
-        $outputFile = $this->outputFilePath();
 
         if (Str::endsWith($outputFile, '.encrypted')) {
             $this->fail('Invalid filename.');
@@ -142,7 +144,7 @@ class EnvironmentDecryptCommand extends Command
     {
         $result = '';
 
-        foreach (Lines::process(explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))) as $entry) {
+        foreach (Lines::process($this->readableEnvironmentLines($contents)) as $entry) {
             $pos = strpos($entry, '=');
 
             if ($pos === false) {
@@ -173,13 +175,11 @@ class EnvironmentDecryptCommand extends Command
     /**
      * Get the output file path that should be used for the command.
      */
-    protected function outputFilePath(): string
+    protected function outputFilePath(string $environmentFile): string
     {
-        $path = Str::finish($this->option('path') ?: dirname($this->hypervel->environmentFilePath()), DIRECTORY_SEPARATOR);
+        $path = $this->environmentFileOption('path') ?? dirname($environmentFile);
+        $filename = $this->environmentFileOption('filename') ?? basename($environmentFile);
 
-        $outputFile = $this->option('filename') ?: ('.env' . ($this->option('env') ? '.' . $this->option('env') : ''));
-        $outputFile = ltrim($outputFile, DIRECTORY_SEPARATOR);
-
-        return $path . $outputFile;
+        return Str::finish($path, DIRECTORY_SEPARATOR) . ltrim($filename, DIRECTORY_SEPARATOR);
     }
 }

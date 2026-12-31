@@ -7,11 +7,12 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Arr;
+use Hypervel\Support\DotenvManager;
 use LogicException;
 use RuntimeException;
-use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -61,6 +62,8 @@ class ConfigCacheCommand extends Command
      */
     public function handle(): int
     {
+        $environment = EnvironmentDetector::ensureStartupEnvironment($this->input);
+
         // Subprocess branch: invoked internally via --dump-to, not by the user.
         // Boots a fresh app against a guaranteed-unused cache path, builds and
         // validates the cache contents, then writes them for the parent to read.
@@ -87,7 +90,7 @@ class ConfigCacheCommand extends Command
         }
 
         $configPath = $this->hypervel->getCachedConfigPath();
-        $contents = $this->getFreshConfigurationCacheContentsFromSubprocess();
+        $contents = $this->getFreshConfigurationCacheContentsFromSubprocess($environment);
         $mode = null;
 
         if ($this->files->exists($configPath)) {
@@ -110,7 +113,7 @@ class ConfigCacheCommand extends Command
     /**
      * Get fresh configuration cache contents from an isolated child process.
      */
-    protected function getFreshConfigurationCacheContentsFromSubprocess(): string
+    protected function getFreshConfigurationCacheContentsFromSubprocess(?string $environment): string
     {
         $dumpPath = @tempnam(sys_get_temp_dir(), 'hypervel-config-');
         $buildPath = null;
@@ -134,8 +137,8 @@ class ConfigCacheCommand extends Command
                 '--dump-to=' . $dumpPath,
             ];
 
-            if (($input = new ArgvInput)->hasParameterOption('--env')) {
-                $arguments[] = '--env=' . $input->getParameterOption('--env');
+            if ($environment !== null) {
+                $arguments[] = '--env=' . $environment;
             }
 
             $process = new Process(
@@ -144,7 +147,7 @@ class ConfigCacheCommand extends Command
                 [
                     'APP_CONFIG_CACHE' => $buildPath,
                     'HYPERVEL_AUTOLOAD_PATH' => $this->resolveSubprocessAutoloadPath(),
-                ],
+                ] + DotenvManager::freshProcessEnvironment(),
             );
 
             $process->setTimeout(null);

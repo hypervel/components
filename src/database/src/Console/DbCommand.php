@@ -5,23 +5,26 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console;
 
 use Hypervel\Console\Command;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Connectors\MySqlConnector;
+use Hypervel\Database\Connectors\PostgresConnector;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
+use Hypervel\Database\MySqlClientTls;
+use Hypervel\Support\ConfigurationUrlParser;
+use InvalidArgumentException;
+use SensitiveParameter;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
 use function array_filter;
+use function array_first;
 use function array_key_exists;
 use function array_merge;
-use function array_values;
 use function is_array;
-use function method_exists;
-use function ucfirst;
 
-class DbCommand extends Command
+final class DbCommand extends Command
 {
     /**
      * The name and signature of the console command.
@@ -40,35 +43,20 @@ class DbCommand extends Command
      */
     public function handle(): int
     {
-        $connection = $this->getConnection();
-        $configuration = $this->hypervel->make(DatabaseCliManager::class)->resolve($connection);
+        $clients = $this->hypervel->make(DatabaseCliManager::class);
+        try {
+            $connection = $this->getConnection($clients);
+        } catch (InvalidArgumentException $exception) {
+            $this->components->error($exception->getMessage());
 
-        if ($configuration === null) {
-            $command = $this->getCommand($connection);
-
-            // MySQL sockets and PostgreSQL without a host key connect locally. An empty host list has no endpoint.
-            $declaresHost = array_key_exists('host', $connection);
-            $requiresHost = match ($connection['driver']) {
-                'sqlite' => false,
-                'mysql', 'mariadb' => empty($connection['unix_socket']) || $declaresHost,
-                default => $declaresHost,
-            };
-
-            if ($requiresHost && ! isset($connection['host'])) {
-                $this->components->error('No host specified for this database connection.');
-                $this->newLine();
-
-                return self::FAILURE;
-            }
-
-            $configuration = new DatabaseCliConfiguration(
-                $command,
-                $this->commandArguments($connection),
-                $this->commandEnvironment($connection) ?? [],
-            );
+            return self::FAILURE;
         }
 
+        $configuration = $clients->resolve($connection);
+
         try {
+            $configuration ??= $this->nativeClient($connection);
+
             // Container resolution lets tests replace the process without class overloading.
             $this->hypervel->make(Process::class, [
                 'command' => array_merge([$configuration->command], $configuration->arguments),
@@ -81,7 +69,9 @@ class DbCommand extends Command
                 throw $e;
             }
 
-            $this->error("{$configuration->command} not found in path.");
+            // The mysql version probe can fail before the client configuration exists.
+            $command = $configuration->command ?? $connection['driver'];
+            $this->error("{$command} not found in path.");
 
             return self::FAILURE;
         }
@@ -94,9 +84,10 @@ class DbCommand extends Command
      *
      * @return array<string, mixed>
      *
+     * @throws InvalidArgumentException for invalid endpoint settings
      * @throws UnexpectedValueException
      */
-    public function getConnection(): array
+    public function getConnection(DatabaseCliManager $clients): array
     {
         $config = $this->hypervel->make('config');
         $connectionName = $this->argument('connection') ?? $config->string('database.default');
@@ -106,7 +97,7 @@ class DbCommand extends Command
             throw new UnexpectedValueException("Invalid database connection [{$connectionName}].");
         }
 
-        if (! empty($connection['url'])) {
+        if (array_key_exists('url', $connection)) {
             $connection = (new ConfigurationUrlParser)->parseConfiguration($connection);
         }
 
@@ -118,61 +109,47 @@ class DbCommand extends Command
             throw new UnexpectedValueException("Specify exactly one of --read or --write for database connection [{$connectionName}].");
         }
 
+        $custom = $clients->hasResolver(ConnectionFactory::requiredDriver($connection, $connectionName));
         if ($split) {
             /** @var ConnectionFactory $factory */
             $factory = $this->hypervel->make('db.factory');
-            $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
+            $endpoints = $custom
+                ? $factory->configuredEndpoints($factory->parseConfig($connection, $connectionName))
+                : $factory->endpoints($connection, $connectionName);
+            $connection = $endpoints[$read ? 'read' : 'write'][0];
+        }
+
+        if (! $custom) {
+            ConnectionFactory::validateEndpoint($connection, $connectionName);
         }
 
         if (is_array($connection['host'] ?? null)) {
-            $connection['host'] = $connection['host'][0] ?? null;
+            $connection['host'] = array_first($connection['host']);
         }
 
         return $connection;
     }
 
     /**
-     * Get the arguments for the database client command.
-     *
      * @param array<string, mixed> $connection
-     * @return list<string>
+     * @throws ProcessFailedException if the client version check fails
+     * @throws UnexpectedValueException for an unsupported driver
      */
-    public function commandArguments(array $connection): array
-    {
-        $driver = ucfirst($connection['driver']);
-
-        return $this->{"get{$driver}Arguments"}($connection);
-    }
-
-    /**
-     * Get the environment variables for the database client command.
-     *
-     * @param array<string, mixed> $connection
-     * @return null|array<string, scalar>
-     */
-    public function commandEnvironment(array $connection): ?array
-    {
-        $driver = ucfirst($connection['driver']);
-
-        if (method_exists($this, "get{$driver}Environment")) {
-            return $this->{"get{$driver}Environment"}($connection);
-        }
-
-        return null;
-    }
-
-    /**
-     * Get the database client command to run.
-     *
-     * @param array<string, mixed> $connection
-     */
-    public function getCommand(array $connection): string
+    private function nativeClient(#[SensitiveParameter] array $connection): DatabaseCliConfiguration
     {
         return match ($connection['driver']) {
-            'mysql' => 'mysql',
-            'mariadb' => 'mariadb',
-            'pgsql' => 'psql',
-            'sqlite' => 'sqlite3',
+            'mysql', 'mariadb' => $this->mysqlClient($connection),
+            'pgsql' => new DatabaseCliConfiguration(
+                'psql',
+                [$connection['connect_via_database'] ?? $connection['database']],
+                array_filter([
+                    'PGUSER' => $connection['username'] ?? null,
+                    'PGHOST' => $connection['host'] ?? null,
+                    'PGPORT' => $connection['connect_via_port'] ?? $connection['port'] ?? null,
+                    'PGPASSWORD' => $connection['password'] ?? null,
+                ], static fn ($value) => $value !== null && $value !== '') + PostgresConnector::sslEnvironment($connection),
+            ),
+            'sqlite' => new DatabaseCliConfiguration('sqlite3', [$connection['database']]),
             default => throw new UnexpectedValueException(
                 "Unsupported database CLI driver [{$connection['driver']}]. Register a resolver using DatabaseCliManager::extend()."
             ),
@@ -180,114 +157,47 @@ class DbCommand extends Command
     }
 
     /**
-     * Get the arguments for the MySQL CLI.
-     *
      * @param array<string, mixed> $connection
-     * @return list<string>
      */
-    protected function getMysqlArguments(array $connection): array
+    private function mysqlClient(#[SensitiveParameter] array $connection): DatabaseCliConfiguration
     {
-        // Like the connector, a configured socket replaces the TCP host and port. The explicit host
-        // and protocol keep a client option file from selecting TCP instead.
-        $transport = empty($connection['unix_socket'])
-            ? $this->getOptionalArguments([
-                'host' => '--host=' . ($connection['host'] ?? ''),
-                'port' => '--port=' . ($connection['port'] ?? ''),
-            ], $connection)
-            : ['--host=localhost', '--protocol=SOCKET', '--socket=' . $connection['unix_socket']];
+        $command = $connection['driver'];
+        $arguments = [];
 
-        return array_merge($transport, $this->getOptionalArguments([
-            'username' => '--user=' . ($connection['username'] ?? ''),
-            'charset' => '--default-character-set=' . ($connection['charset'] ?? ''),
-        ], $connection), [$connection['database']]);
-    }
+        // Without pdo_mysql the shipped options are empty and the TLS constants are unavailable.
+        if (! empty($connection['options'])) {
+            $tls = MySqlClientTls::options($connection);
+            if ($tls['requested']) {
+                $mariaDb = $command === 'mariadb' || MySqlClientTls::isMariaDbClient(
+                    $this->hypervel->make(Process::class, ['command' => [$command, '--version']])->mustRun()->getOutput()
+                );
+                $arguments = MySqlClientTls::arguments($tls, $mariaDb);
+            }
+        }
 
-    /**
-     * Get the arguments for the MariaDB CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return list<string>
-     */
-    protected function getMariaDbArguments(array $connection): array
-    {
-        return $this->getMysqlArguments($connection);
-    }
+        $socket = MySqlConnector::socketPath($connection);
+        if ($socket === null) {
+            $arguments[] = '--host=' . $connection['host'];
+            if (isset($connection['port'])) {
+                $arguments[] = '--port=' . $connection['port'];
+            }
+        } else {
+            // Override client option files that would otherwise select TCP.
+            $arguments[] = '--host=localhost';
+            $arguments[] = '--protocol=SOCKET';
+            $arguments[] = '--socket=' . $socket;
+        }
 
-    /**
-     * Get the arguments for the Postgres CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return list<string>
-     */
-    protected function getPgsqlArguments(array $connection): array
-    {
-        return [$connection['database']];
-    }
+        if (($connection['username'] ?? '') !== '') {
+            $arguments[] = '--user=' . $connection['username'];
+        }
+        if (($connection['charset'] ?? '') !== '') {
+            $arguments[] = '--default-character-set=' . $connection['charset'];
+        }
 
-    /**
-     * Get the arguments for the SQLite CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return list<string>
-     */
-    protected function getSqliteArguments(array $connection): array
-    {
-        return [$connection['database']];
-    }
+        $arguments[] = $connection['database'];
+        $password = $connection['password'] ?? '';
 
-    /**
-     * Get the environment variables for the MySQL CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return null|array<string, scalar>
-     */
-    protected function getMysqlEnvironment(array $connection): ?array
-    {
-        return array_merge(...$this->getOptionalArguments([
-            'password' => ['MYSQL_PWD' => $connection['password'] ?? ''],
-        ], $connection));
-    }
-
-    /**
-     * Get the environment variables for the MariaDB CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return null|array<string, scalar>
-     */
-    protected function getMariaDbEnvironment(array $connection): ?array
-    {
-        return $this->getMysqlEnvironment($connection);
-    }
-
-    /**
-     * Get the environment variables for the Postgres CLI.
-     *
-     * @param array<string, mixed> $connection
-     * @return null|array<string, scalar>
-     */
-    protected function getPgsqlEnvironment(array $connection): ?array
-    {
-        return array_merge(...$this->getOptionalArguments([
-            'username' => ['PGUSER' => $connection['username'] ?? ''],
-            'host' => ['PGHOST' => $connection['host'] ?? ''],
-            'port' => ['PGPORT' => $connection['port'] ?? ''],
-            'password' => ['PGPASSWORD' => $connection['password'] ?? ''],
-        ], $connection));
-    }
-
-    /**
-     * Get the optional arguments based on the connection configuration.
-     *
-     * @template TValue
-     *
-     * @param array<string, TValue> $args
-     * @param array<string, mixed> $connection
-     * @return list<TValue>
-     */
-    protected function getOptionalArguments(array $args, array $connection): array
-    {
-        return array_values(array_filter($args, function ($key) use ($connection) {
-            return isset($connection[$key]) && $connection[$key] !== '';
-        }, ARRAY_FILTER_USE_KEY));
+        return new DatabaseCliConfiguration($command, $arguments, $password === '' ? [] : ['MYSQL_PWD' => $password]);
     }
 }

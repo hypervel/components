@@ -265,21 +265,7 @@ class FeatureManager
         }
 
         foreach ($this->configuredDatabaseStores() as $storeName => $store) {
-            if ($store['cache'] === null || $store['table'] !== $table) {
-                continue;
-            }
-
-            $storeIsPartitionedTenant = $this->tenancy !== null && $store['partitioned'];
-
-            if ($isPartitionedTenantStore !== $storeIsPartitionedTenant) {
-                continue;
-            }
-
-            $storeConnection = $store['connection'];
-
-            if ($connection !== null
-                && $storeConnection !== null
-                && ConnectionName::withoutWriteType($connection) !== ConnectionName::withoutWriteType($storeConnection)) {
+            if ($store['cache'] === null || ! $this->sharesRows($store, $table, $connection, $isPartitionedTenantStore)) {
                 continue;
             }
 
@@ -299,6 +285,57 @@ class FeatureManager
         return $own === null
             ? new StoredValueCache($table, $targets)
             : new StoredValueCache($table, $targets, $cache->store($own[0]), $own[1]);
+    }
+
+    /**
+     * @param array{table: string, connection: ?string, partitioned: bool, ...} $store
+     */
+    private function sharesRows(array $store, string $table, ?string $connection, bool $tenantPartitioned): bool
+    {
+        return $store['table'] === $table
+            && ($this->tenancy !== null && $store['partitioned']) === $tenantPartitioned
+            && ($connection === null || $store['connection'] === null
+                || ConnectionName::withoutWriteType($connection) === ConnectionName::withoutWriteType($store['connection']));
+    }
+
+    /**
+     * @internal
+     * @return list<string> cache stores used by the default store or tenant invalidation
+     */
+    public function activeCacheStores(): array
+    {
+        $defaultName = $this->getDefaultDriver();
+        if ($this->tenancy === null) {
+            $driver = $this->getConfig($defaultName)['driver'] ?? null;
+            if (! is_string($driver) || ! $this->isBuiltInDriver($driver, 'database')) {
+                return [];
+            }
+        }
+
+        $stores = $this->configuredDatabaseStores();
+        $default = $stores[$defaultName] ?? null;
+        $targets = [];
+
+        foreach ($stores as $name => $store) {
+            if ($store['cache'] === null) {
+                continue;
+            }
+
+            // Tenant imports and purges rotate every partitioned profile, even on other tables.
+            $tenantTarget = $this->tenancy !== null && $store['partitioned'];
+            $defaultTarget = $default !== null && $this->sharesRows(
+                $store,
+                $default['table'],
+                $default['connection'],
+                $this->tenancy !== null && $default['partitioned'],
+            );
+
+            if ($tenantTarget || $defaultTarget) {
+                $targets[] = $this->resolveCacheProfile((string) $name, $store['cache'])[0];
+            }
+        }
+
+        return $targets;
     }
 
     /**
@@ -375,10 +412,15 @@ class FeatureManager
      * @param array<string, mixed> $cache
      * @return array{string, int}
      *
-     * @throws InvalidArgumentException when the TTL is not a positive integer
+     * @throws InvalidArgumentException for an invalid store name or TTL
      */
     protected function cacheProfile(string $name, array $cache): array
     {
+        $store = $cache['store'] ?? null;
+        if (! is_string($store) || $store === '') {
+            throw new InvalidArgumentException("The cache of Pennant store [{$name}] requires a non-empty string [store].");
+        }
+
         $ttl = $cache['ttl'] ?? StoredValueCache::DEFAULT_TTL;
 
         // The cache treats a non-positive TTL as a delete, and values must not be cached forever.
@@ -386,7 +428,7 @@ class FeatureManager
             throw new InvalidArgumentException("The cache TTL of Pennant store [{$name}] must be a positive integer.");
         }
 
-        return [$cache['store'], $ttl];
+        return [$store, $ttl];
     }
 
     /**

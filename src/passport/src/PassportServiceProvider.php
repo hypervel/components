@@ -14,6 +14,9 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Http\Request as HttpRequest;
 use Hypervel\Passport\Contracts\ApprovedDeviceAuthorizationResponse as ApprovedDeviceAuthorizationResponseContract;
 use Hypervel\Passport\Contracts\DeniedDeviceAuthorizationResponse as DeniedDeviceAuthorizationResponseContract;
@@ -37,7 +40,7 @@ use League\OAuth2\Server\ResourceServer;
 
 use function array_intersect;
 
-class PassportServiceProvider extends ServiceProvider
+class PassportServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Bootstrap the application services.
@@ -240,6 +243,13 @@ class PassportServiceProvider extends ServiceProvider
         });
     }
 
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        // Remote client keys and replay protection are independent of token caching.
+        $usage->cacheStore(Configured::string('passport.cache.store'));
+        $usage->cacheStore(Configured::string('passport.replay.store'));
+    }
+
     /**
      * Allow cached Passport models to be restored by the cache store.
      */
@@ -312,6 +322,14 @@ class PassportServiceProvider extends ServiceProvider
             throw new InvalidArgumentException('Passport pushed authorization request lifetime must be a positive integer.');
         }
 
+        // Remote client keys use the store and prefix even when token caching is disabled.
+        $store = $config->nullableString('passport.cache.store', null);
+        if ($store === '') {
+            throw new InvalidArgumentException('passport.cache.store cannot be empty. Use null for the default store.');
+        }
+
+        $config->string('passport.cache.prefix', Passport::DEFAULT_CACHE_PREFIX);
+
         if ($config->integer('passport.client_keys.ttl') <= 0 || $config->integer('passport.client_keys.refresh_interval') <= 0) {
             throw new InvalidArgumentException('Passport client key cache TTL and refresh interval must be positive integers.');
         }
@@ -359,10 +377,8 @@ class PassportServiceProvider extends ServiceProvider
             throw new InvalidArgumentException('Passport cache TTL must be a positive integer.');
         }
 
-        $store = $config->nullableString('passport.cache.store', null);
-
         $this->app->make(ModelCacheStoreValidator::class)->validate(
-            $this->app->make(CacheManager::class)->store($store === '' ? null : $store),
+            $this->app->make(CacheManager::class)->store($store),
             'Passport token and client cache',
         );
     }

@@ -150,7 +150,7 @@ return [
 
     'cache' => [
         'expiration_seconds' => 86400,
-        'store' => env('PERMISSION_CACHE_STORE', 'default'),
+        'store' => env('PERMISSION_CACHE_STORE'),
         'keys' => [
             'roles' => 'hypervel.permission.cache.roles', // Role and permission catalog.
             'model_roles' => 'hypervel.permission.cache.model.roles', // Per-model role assignments.

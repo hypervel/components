@@ -53,14 +53,13 @@ class RedisManager implements FactoryContract, ConnectionContract
             $name = (string) enum_value($name);
         }
 
-        $name = $name === null || $name === '' ? 'default' : $name;
+        $name ??= 'default';
 
         if (isset($this->connections[$name])) {
             return $this->connections[$name];
         }
 
-        // Validate the connection exists in config before creating the proxy.
-        // Throws InvalidArgumentException if the name is not configured.
+        // Reject invalid or missing connections before caching a lazy proxy.
         $this->config->connectionConfig($name);
 
         return $this->connections[$name] = new RedisProxy(
@@ -87,7 +86,8 @@ class RedisManager implements FactoryContract, ConnectionContract
             $name = (string) enum_value($name);
         }
 
-        $name = $name === null || $name === '' ? 'default' : $name;
+        $name ??= 'default';
+        RedisConfig::validateConnectionName($name);
 
         $proxy = $this->connections[$name] ?? null;
         unset($this->connections[$name]);

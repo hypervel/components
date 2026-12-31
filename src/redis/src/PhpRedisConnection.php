@@ -11,16 +11,12 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use Redis;
 use RedisException;
 use SensitiveParameter;
 use Throwable;
 
-use function is_array;
 use function is_string;
-use function parse_url;
-use function strcasecmp;
 use function strtoupper;
 use function swoole_clear_error;
 
@@ -36,6 +32,8 @@ class PhpRedisConnection extends RedisConnection
      */
     public function __construct(Container $container, ConnectionPool $pool, #[SensitiveParameter] array $config)
     {
+        RedisRequirements::ensureClientSupported();
+
         parent::__construct($container, $pool, $config);
 
         $this->reconnect();
@@ -50,12 +48,7 @@ class PhpRedisConnection extends RedisConnection
     public function reconnect(): bool
     {
         try {
-            $database = ! $this->invalid
-                && isset($this->connection)
-                && $this->connection instanceof Redis
-                && $this->connection->isConnected()
-                ? $this->connection->getDBNum()
-                : ($this->database ?? $this->config['database']);
+            $database = $this->selectedDatabase();
 
             try {
                 $redis = $this->connectClient($database);
@@ -234,16 +227,16 @@ class PhpRedisConnection extends RedisConnection
     protected function createRedis(#[SensitiveParameter] array $config): Redis
     {
         $parameters = [
-            $this->formatHost($config),
+            $config['scheme'] === null ? $config['host'] : "{$config['scheme']}://{$config['host']}",
             $config['port'],
             $config['timeout'],
             null,
             0, // Hypervel applies the complete retry policy through setOptions().
-            $config['read_timeout'],
+            $config['options']['read_timeout'],
         ];
 
         if ($config['context'] !== []) {
-            $parameters[] = $this->normalizeContext($config['context']);
+            $parameters[] = ['stream' => $config['context']];
         }
 
         // The pool owns connection reuse, so use a nonpersistent connection.
@@ -253,59 +246,6 @@ class PhpRedisConnection extends RedisConnection
         }
 
         return $redis;
-    }
-
-    /**
-     * Format the host using the scheme if available.
-     *
-     * @param array<string, mixed> $config
-     */
-    protected function formatHost(#[SensitiveParameter] array $config): string
-    {
-        $host = $config['host'] ?? null;
-
-        if (! is_string($host) || $host === '') {
-            throw new InvalidArgumentException('Redis host must be a non-empty string.');
-        }
-
-        $hostScheme = parse_url($host, PHP_URL_SCHEME);
-
-        if (isset($config['scheme'])) {
-            if (is_string($hostScheme)) {
-                if (strcasecmp($hostScheme, $config['scheme']) !== 0) {
-                    throw new InvalidArgumentException(
-                        'The scheme configured in the Redis host option must match the scheme option.'
-                    );
-                }
-
-                return $host;
-            }
-
-            return Str::start($host, "{$config['scheme']}://");
-        }
-
-        return $host;
-    }
-
-    /**
-     * Normalize the SSL context for a standalone Redis connection.
-     *
-     * Redis::connect() expects the context as ['stream' => ['verify_peer' => false, ...]].
-     *
-     * @param array<string, mixed> $context
-     * @return array<string, mixed>
-     */
-    protected function normalizeContext(#[SensitiveParameter] array $context): array
-    {
-        if (isset($context['stream'])) {
-            return $context;
-        }
-
-        if (isset($context['ssl']) && is_array($context['ssl'])) {
-            return ['stream' => $context['ssl']];
-        }
-
-        return ['stream' => $context];
     }
 
     /**
@@ -325,7 +265,7 @@ class PhpRedisConnection extends RedisConnection
                 'host' => $host,
                 'port' => $port,
                 'timeout' => $this->config['timeout'],
-                'read_timeout' => $this->config['read_timeout'],
+                'options' => $this->config['options'],
                 'context' => $this->config['context'],
             ]);
         } catch (Throwable $exception) {

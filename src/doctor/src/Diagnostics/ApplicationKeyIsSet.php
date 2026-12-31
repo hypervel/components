@@ -14,7 +14,6 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
-use Hypervel\Support\Env;
 use Hypervel\Support\Facades\Artisan;
 
 use function is_file;
@@ -76,10 +75,6 @@ class ApplicationKeyIsSet extends Diagnostic implements Fixable
             return $this->fixFailed('generation-failed')
                 ->withDetails(sprintf('The application environment file [%s] could not be updated.', $path));
         }
-
-        // key:generate can only replace an existing APP_KEY entry. This leaves
-        // existing values untouched while adding the blank entry it requires.
-        Env::writeVariable('APP_KEY', '', $path);
 
         if (Artisan::call('key:generate', ['--force' => true]) !== 0 || ! $this->keyIsConfigured()) {
             return $this->fixFailed('generation-failed')

@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Reverb;
 
 use Hypervel\Contracts\Bus\Dispatcher as BusDispatcher;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Coordinator\Timer;
 use Hypervel\Core\Events\AfterWorkerStart;
+use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\Core\Events\OnPipeMessage;
 use Hypervel\Core\Events\OnWorkerExit;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\RateLimiter\KeyResolver;
 use Hypervel\RateLimiter\Limiter;
@@ -56,25 +61,30 @@ use Hypervel\Reverb\Webhooks\Contracts\WebhookDispatcher;
 use Hypervel\Reverb\Webhooks\Contracts\WebhookSender;
 use Hypervel\Reverb\Webhooks\DeferredWebhookManager;
 use Hypervel\Reverb\Webhooks\HttpWebhookDispatcher;
-use Hypervel\Reverb\Webhooks\Jobs\FlushWebhookBatchJob;
 use Hypervel\Reverb\Webhooks\QueuedWebhookSender;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
+use Hypervel\Reverb\Webhooks\WebhookFlushScheduler;
 use Hypervel\Server\Event;
 use Hypervel\Server\ServerInterface;
 use Hypervel\Server\TlsOptions;
 use Hypervel\Support\Facades\Log;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\ServiceProvider;
+use InvalidArgumentException;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Swoole\Table;
 use Throwable;
 
+use function array_key_exists;
 use function array_keys;
 use function array_replace;
+use function filter_var;
+use function is_array;
+use function is_string;
 use function sprintf;
 
-class ReverbServiceProvider extends ServiceProvider
+class ReverbServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register any application services.
@@ -86,7 +96,12 @@ class ReverbServiceProvider extends ServiceProvider
             'reverb'
         );
 
-        if (! $this->app->make('config')->boolean('reverb.enabled')) {
+        $config = $this->app->make('config');
+        if ($config->has('reverb.servers.reverb.scaling.connection')) {
+            throw new InvalidArgumentException('Replace reverb.servers.reverb.scaling.connection with reverb.redis_connection.');
+        }
+
+        if (! $config->boolean('reverb.enabled')) {
             return;
         }
 
@@ -124,22 +139,71 @@ class ReverbServiceProvider extends ServiceProvider
             ));
 
         $this->app->singleton(WebhookDispatcher::class, HttpWebhookDispatcher::class);
-        $this->app->singleton(WebhookSender::class, QueuedWebhookSender::class);
+        $this->app->singletonIf(WebhookSender::class, QueuedWebhookSender::class);
         $this->app->singleton(DeferredWebhookManager::class);
 
-        $this->app->singleton(WebhookBatchBuffer::class, function ($app) {
-            $connectionName = $app->make('config')
-                ->string('reverb.servers.reverb.scaling.connection');
-
-            /** @var RedisFactory $redis */
-            $redis = $app->make('redis');
+        $this->app->singleton(WebhookBatchBuffer::class, static function (Container $app): WebhookBatchBuffer {
+            $connectionName = $app->make('config')->string('reverb.redis_connection');
 
             return new WebhookBatchBuffer(
-                $redis->connection($connectionName)
+                $app->make(RedisFactory::class)->connection($connectionName)
             );
         });
 
         $this->app->make(ServerProviderManager::class)->register();
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if (! config()->boolean('reverb.enabled')) {
+            return;
+        }
+
+        $scaling = Configured::string('reverb.default') === 'reverb'
+            && config()->boolean('reverb.servers.reverb.scaling.enabled');
+
+        if ($scaling) {
+            $usage->connectionSetting('reverb.redis_connection');
+            return;
+        }
+
+        if (Configured::string('reverb.apps.provider') !== 'config') {
+            return;
+        }
+
+        foreach (Configured::array('reverb.apps.apps') ?? [] as $app) {
+            $webhooks = is_array($app) ? $app['webhooks'] ?? null : null;
+            if (! is_array($webhooks) || ! is_array($webhooks['batching'] ?? null)) {
+                continue;
+            }
+            $url = $webhooks['url'] ?? null;
+            $enabled = $webhooks['batching']['enabled'] ?? false;
+            if (is_string($url) && $url !== '' && filter_var($enabled, FILTER_VALIDATE_BOOLEAN)) {
+                $usage->connectionSetting('reverb.redis_connection');
+                return;
+            }
+        }
+    }
+
+    private function prepareWebhookQueues(): void
+    {
+        $config = $this->app->make('config');
+        if ($config->string('reverb.apps.provider') !== 'config') {
+            return;
+        }
+
+        foreach ($config->array('reverb.apps.apps') as $app) {
+            $webhooks = $app['webhooks'] ?? [];
+            $url = $webhooks['url'] ?? null;
+            if (! is_string($url) || $url === '') {
+                continue;
+            }
+
+            $sender ??= $this->app->make(WebhookSender::class);
+            if (array_key_exists('batching', $webhooks) && Application::batchingEnabled($webhooks['batching'])) {
+                $scheduler ??= $this->app->make(WebhookFlushScheduler::class);
+            }
+        }
     }
 
     /**
@@ -251,6 +315,12 @@ class ReverbServiceProvider extends ServiceProvider
         $this->registerRoutes($this->app->make(ReverbRouter::class));
 
         $this->app->make(ServerProviderManager::class)->boot();
+
+        $this->app->make('events')->listen(BeforeServerStart::class, function (BeforeServerStart $event): void {
+            if ($event->serverName === 'reverb') {
+                $this->prepareWebhookQueues();
+            }
+        });
 
         $this->registerPeriodicTasks();
         $this->registerPipeMessageListener();
@@ -479,7 +549,6 @@ class ReverbServiceProvider extends ServiceProvider
     protected function scheduleWebhookFlushes(): void
     {
         $apps = $this->app->make(ApplicationProvider::class)->all();
-        $buffer = $this->app->make(WebhookBatchBuffer::class);
 
         foreach ($apps as $app) {
             if (! $app->hasWebhooks()) {
@@ -492,10 +561,12 @@ class ReverbServiceProvider extends ServiceProvider
                 continue;
             }
 
+            $scheduler ??= $this->app->make(WebhookFlushScheduler::class);
+            $buffer ??= $this->app->make(WebhookBatchBuffer::class);
+
             try {
                 if ($buffer->shouldScheduleFlush($app->id())) {
-                    FlushWebhookBatchJob::dispatch($app->id(), $webhooks)
-                        ->onQueue('reverb-webhook-flush');
+                    $scheduler->schedule($app->id(), $buffer);
                 }
             } catch (Throwable $exception) {
                 // An unavailable Redis Cluster slot must not stop other applications' flushes.

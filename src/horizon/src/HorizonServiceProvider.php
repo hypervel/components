@@ -8,6 +8,8 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Horizon\Connectors\RedisConnector;
 use Hypervel\Horizon\Integrations\Tenancy\TenancyIntegration;
 use Hypervel\Queue\QueueManager;
@@ -20,7 +22,7 @@ use function define;
 use function defined;
 use function realpath;
 
-class HorizonServiceProvider extends ServiceProvider
+class HorizonServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     use EventMap;
     use ServiceBindings;
@@ -173,6 +175,11 @@ class HorizonServiceProvider extends ServiceProvider
         $this->registerQueueConnectors();
 
         Horizon::registerDevCommands();
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        $usage->connection('horizon', 'Horizon');
     }
 
     /**

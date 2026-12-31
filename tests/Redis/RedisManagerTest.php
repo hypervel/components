@@ -23,6 +23,7 @@ use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
@@ -70,11 +71,29 @@ class RedisManagerTest extends TestCase
 
         $withNull = $manager->connection(null);
         $withoutArg = $manager->connection();
-        $withEmptyString = $manager->connection('');
 
         $this->assertSame($withNull, $withoutArg);
-        $this->assertSame($withNull, $withEmptyString);
         $this->assertSame('default', $withNull->getName());
+    }
+
+    #[TestWith(['connection', ''])]
+    #[TestWith(['purge', ''])]
+    #[TestWith(['connection', 'options'])]
+    #[TestWith(['purge', 'client'])]
+    #[TestWith(['connection', 'clusters'])]
+    public function testInvalidNamesCannotSelectOrPurgeConnections(string $method, string $name): void
+    {
+        $manager = $this->createManager(['default']);
+        $default = $manager->connection();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains($name === '' ? 'empty' : 'reserved');
+
+        try {
+            $manager->{$method}($name);
+        } finally {
+            $this->assertSame($default, $manager->connection());
+        }
     }
 
     public function testPurgeAcceptsUnitEnum(): void
@@ -117,7 +136,7 @@ class RedisManagerTest extends TestCase
 
         $first = $manager->connection('default');
 
-        $manager->purge('');
+        $manager->purge();
 
         // Context should be cleared
         $this->assertFalse(CoroutineContext::has($this->contextKey($first)));

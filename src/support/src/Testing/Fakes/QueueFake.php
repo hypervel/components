@@ -439,6 +439,14 @@ class QueueFake extends QueueManager implements Fake, Queue
         return isset($this->jobs[$job]) && ! empty($this->jobs[$job]);
     }
 
+    /** @internal */
+    public function resolveDurableRoute(string $job, string $defaultQueue, bool $requiresDelay): array
+    {
+        return $this->queue instanceof QueueManager
+            ? $this->queue->resolveDurableRoute($job, $defaultQueue, $requiresDelay)
+            : parent::resolveDurableRoute($job, $defaultQueue, $requiresDelay);
+    }
+
     /**
      * Resolve a queue connection instance.
      */

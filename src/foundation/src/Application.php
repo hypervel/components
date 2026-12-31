@@ -34,6 +34,7 @@ use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
+use InvalidArgumentException;
 use JsonException;
 use ReflectionClass;
 use RuntimeException;
@@ -75,6 +76,7 @@ use function property_exists;
 use function realpath;
 use function rtrim;
 use function str_starts_with;
+use function trim;
 use function usort;
 
 class Application extends Container implements ApplicationContract
@@ -709,7 +711,7 @@ class Application extends Container implements ApplicationContract
      */
     public function environmentPath(): ?string
     {
-        return $this->environmentPath ?: $this->basePath;
+        return $this->environmentPath ?? $this->basePath;
     }
 
     /**
@@ -722,6 +724,10 @@ class Application extends Container implements ApplicationContract
     #[BootOnly(whenShared: true)]
     public function useEnvironmentPath(string $path): static
     {
+        if (trim($path) === '') {
+            throw new InvalidArgumentException('The environment directory cannot be blank.');
+        }
+
         $this->environmentPath = $path;
 
         return $this;
@@ -737,6 +743,10 @@ class Application extends Container implements ApplicationContract
     #[BootOnly(whenShared: true)]
     public function loadEnvironmentFrom(string $file): static
     {
+        if (trim($file) === '') {
+            throw new InvalidArgumentException('The environment filename cannot be blank.');
+        }
+
         $this->environmentFile = $file;
 
         return $this;
@@ -747,7 +757,7 @@ class Application extends Container implements ApplicationContract
      */
     public function environmentFile(): string
     {
-        return $this->environmentFile ?: '.env';
+        return $this->environmentFile ?? '.env';
     }
 
     /**

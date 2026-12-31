@@ -35,7 +35,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => ['channel_occupied'],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
@@ -58,7 +58,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => ['channel_occupied'],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'member_added', ['channel' => 'test-channel']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -70,13 +70,13 @@ class HttpWebhookDispatcherTest extends TestCase
 
         $app = $this->makeApp();
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
     }
 
-    public function testJobUsesRedisConnectionAndDedicatedQueue(): void
+    public function testJobUsesDefaultConnectionAndDedicatedQueue(): void
     {
         Queue::fake();
 
@@ -85,11 +85,11 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => ['channel_occupied'],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
-            return $job->connection === 'redis'
+            return $job->connection === 'database'
                 && $job->queue === 'reverb-webhooks';
         });
     }
@@ -103,7 +103,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => [],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'member_added', ['channel' => 'presence-chat', 'user_id' => '42']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
@@ -122,7 +122,7 @@ class HttpWebhookDispatcherTest extends TestCase
         ]));
         $connection = new FakeConnection;
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'client_event', [
             'event' => 'client-typing',
             'channel' => 'private-chat',
@@ -152,7 +152,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-2-chat']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -170,7 +170,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-1-chat']);
 
         Queue::assertPushed(WebhookDeliveryJob::class);
@@ -188,7 +188,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'any-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class);
@@ -206,7 +206,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-1-notifications']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -224,7 +224,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-1-chat']);
 
         Queue::assertPushed(WebhookDeliveryJob::class);
@@ -242,7 +242,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'any-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class);
@@ -261,7 +261,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
 
         // Matches both — should pass
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-1-chat']);
@@ -281,7 +281,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-1-notifications']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -300,7 +300,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'tenant-2-chat']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -316,7 +316,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'headers' => ['Authorization' => 'Bearer test-token'],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class, function (WebhookDeliveryJob $job) {
@@ -343,15 +343,14 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
-        // WebhookDeliveryJob should NOT be dispatched immediately
         Queue::assertNotPushed(WebhookDeliveryJob::class);
 
-        // FlushWebhookBatchJob should be dispatched (lock was acquired)
         Queue::assertPushed(FlushWebhookBatchJob::class, function (FlushWebhookBatchJob $job) {
             return $job->appId === 'app-1'
+                && $job->delay !== null
                 && $job->queue === 'reverb-webhook-flush';
         });
     }
@@ -373,7 +372,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
@@ -401,7 +400,7 @@ class HttpWebhookDispatcherTest extends TestCase
                 'enabled' => true,
             ]),
         ]));
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
 
         $exceptionHandler = Double::for(ExceptionHandler::class)->strict();
         $exceptionHandler->expects('report')->with(Argument::same($failure));
@@ -434,7 +433,7 @@ class HttpWebhookDispatcherTest extends TestCase
         $webhooks['events'] = ['channel_occupied'];
         $webhooks['batching']['enabled'] = true;
 
-        (new HttpWebhookDispatcher)->dispatch($this->makeApp(webhooks: $webhooks), 'channel_occupied');
+        (new HttpWebhookDispatcher($this->app))->dispatch($this->makeApp(webhooks: $webhooks), 'channel_occupied');
     }
 
     public function testBatchingDoesNotClearALockOwnedByAnotherDispatch(): void
@@ -454,7 +453,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        (new HttpWebhookDispatcher)->dispatch(
+        (new HttpWebhookDispatcher($this->app))->dispatch(
             $app,
             'channel_occupied',
             ['channel' => 'test-channel'],
@@ -473,7 +472,7 @@ class HttpWebhookDispatcherTest extends TestCase
             ]),
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertPushed(WebhookDeliveryJob::class);
@@ -497,7 +496,7 @@ class HttpWebhookDispatcherTest extends TestCase
         );
         $this->app->instance(WebhookSender::class, $sender);
 
-        (new HttpWebhookDispatcher)->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
+        (new HttpWebhookDispatcher($this->app))->dispatch($app, 'channel_occupied', ['channel' => 'test-channel']);
 
         Queue::assertNotPushed(WebhookDeliveryJob::class);
     }
@@ -511,7 +510,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => [],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'subscription_count', [
             'channel' => 'test-channel',
             'subscription_count' => 42,
@@ -536,7 +535,7 @@ class HttpWebhookDispatcherTest extends TestCase
             'events' => ['channel_occupied'],
         ]));
 
-        $dispatcher = new HttpWebhookDispatcher;
+        $dispatcher = new HttpWebhookDispatcher($this->app);
         $dispatcher->dispatch($app, 'subscription_count', [
             'channel' => 'test-channel',
             'subscription_count' => 5,

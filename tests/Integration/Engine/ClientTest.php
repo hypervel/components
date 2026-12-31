@@ -8,6 +8,7 @@ use GuzzleHttp;
 use Hypervel\Engine\Exceptions\HttpClientException;
 use Hypervel\Engine\Http\Client;
 use Swoole\Coroutine\Http\Client as NativeClient;
+use Swoole\Coroutine\Socket;
 use Swoole\Exception as SwooleException;
 use Throwable;
 
@@ -32,15 +33,18 @@ class ClientTest extends EngineIntegrationTestCase
 
     public function testClientSocketConnectionRefused(): void
     {
+        $socket = new Socket(AF_INET, SOCK_STREAM, 0);
+        $socket->bind('127.0.0.1', 0);
+
         try {
-            // Use a port that definitely has no server running
-            $client = new Client('127.0.0.1', 29501);
+            $client = new Client('127.0.0.1', $socket->getsockname()['port']);
             $client->request('GET', '/timeout?time=1');
             $this->fail('Expected HttpClientException to be thrown');
-        } catch (Throwable $exception) {
-            $this->assertInstanceOf(HttpClientException::class, $exception);
+        } catch (HttpClientException $exception) {
             $this->assertSame(SOCKET_ECONNREFUSED, $exception->getCode());
             $this->assertSame('Connection refused', $exception->getMessage());
+        } finally {
+            $socket->close();
         }
     }
 

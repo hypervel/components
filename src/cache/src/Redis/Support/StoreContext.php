@@ -158,7 +158,7 @@ class StoreContext
             $connection->clearLastError();
         }
 
-        $page = $connection->withoutScanPrefix($scan);
+        $page = $scan();
         if (! is_array($page)) {
             throw new RedisException($connection->getLastError() ?? 'Redis tag scan failed.');
         }
@@ -176,7 +176,7 @@ class StoreContext
         $registry = (new TagKeyBuilder(TagMode::Any, $this->prefix))->registryKey();
         $cursor = null;
         $scan = static function () use ($connection, $registry, &$cursor, $count): mixed {
-            return $connection->zscan($registry, $cursor, '*', $count);
+            return $connection->zscan($registry, $cursor, null, $count);
         };
 
         // Standalone scripts write raw names. Restore normal decoding before yielding.

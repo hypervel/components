@@ -44,6 +44,7 @@ use Hypervel\Tests\Queue\Fixtures\FakeSqsJobWithMessageGroup;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use Hypervel\Tests\Queue\Fixtures\UnitQueueName;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -513,6 +514,28 @@ class QueueSqsQueueTest extends TestCase
         $this->assertEquals($queueUrl, $queue->getQueue('test'));
     }
 
+    public function testBlankDefaultCannotSelectTheSuffixAlone(): void
+    {
+        $queue = new SqsQueue($this->sqs, '', $this->prefix, 'orders');
+        $this->assertSame($this->queueUrl, $queue->getQueue($this->queueUrl));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('non-empty');
+        $queue->getQueue('');
+    }
+
+    public function testBlankForwardIsRejectedBeforeOverflowStorage(): void
+    {
+        $routes = new QueueRoutes;
+        $routes->forward('jobs', '');
+        Container::getInstance()->instance('queue.routes', $routes);
+        $queue = new SqsQueue($this->sqs, 'default', $this->prefix, 'orders', overflowStorage: ['enabled' => true, 'always' => true]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('non-empty');
+        $queue->pushRaw('{"uuid":"invalid-destination"}', 'jobs');
+    }
+
     public function testGetQueueProperlyResolvesFifoUrlWithPrefix(): void
     {
         $this->queueName = 'emails.fifo';
@@ -556,6 +579,20 @@ class QueueSqsQueueTest extends TestCase
         $this->assertSame("{$this->prefix}emails-staging.fifo", $queue->getQueue(null));
         $queueUrl = $this->baseUrl . '/' . $this->account . '/test' . $suffix . '.fifo';
         $this->assertEquals($queueUrl, $queue->getQueue('test.fifo'));
+    }
+
+    public function testFifoSuffixControlsDelaysAndOptionsOnlyForQueueNames(): void
+    {
+        $queue = new SqsQueue($this->sqs, 'hooks', $this->prefix, '-prod.fifo');
+
+        $this->assertSame($this->prefix . 'hooks-prod.fifo', $queue->getQueue('hooks-prod.fifo'));
+        $this->assertSame($queue->getQueue('hooks.fifo'), $queue->getQueue(null));
+        $this->assertArrayHasKey('MessageDeduplicationId', $queue->getQueueableOptions('job', null, 'payload'));
+        $this->assertSame(['DelaySeconds' => 3], $queue->getQueueableOptions('job', $this->queueUrl, 'payload', 3));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('FIFO');
+        $queue->later(3, 'job');
     }
 
     public function testForwardedQueueNameIsUsedWhenPushing(): void
@@ -1365,6 +1402,7 @@ class QueueSqsQueueTest extends TestCase
         $cache->expects('store')->with('database')->returns($store);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
+        $container->allows('bound')->with('queue.routes')->returns(false);
         $container->allows('make')->with(QueueRoutes::class)->returns(new QueueRoutes);
         $container->expects('make')->with('cache')->returns($cache);
 
@@ -1423,6 +1461,7 @@ class QueueSqsQueueTest extends TestCase
         $cache->expects('store')->with('database')->returns($store);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
+        $container->allows('bound')->with('queue.routes')->returns(false);
         $container->allows('make')->with(QueueRoutes::class)->returns(new QueueRoutes);
         $container->expects('make')->with('cache')->returns($cache);
 

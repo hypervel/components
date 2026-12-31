@@ -6,7 +6,6 @@ namespace Hypervel\Database\Connectors;
 
 use Closure;
 use Hypervel\Contracts\Container\Container;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\MariaDbConnection;
@@ -17,15 +16,21 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
+use Hypervel\Support\ConfigurationUrlParser;
+use Hypervel\Support\Number;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
 use PDOException;
 use SensitiveParameter;
 
+use function array_all;
 use function array_key_exists;
 use function array_merge;
 use function call_user_func;
+use function in_array;
+use function is_string;
+use function trim;
 
 class ConnectionFactory
 {
@@ -201,6 +206,57 @@ class ConnectionFactory
     }
 
     /**
+     * @internal
+     * @param array<string, mixed> $config
+     */
+    public static function validateEndpoint(#[SensitiveParameter] array $config, ?string $name, ?Container $container = null): void
+    {
+        $driver = $config['driver'] ?? null;
+        if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
+            return;
+        }
+
+        if ($driver !== 'pgsql' && MySqlConnector::socketPath($config, $name) !== null) {
+            return;
+        }
+
+        $portKey = $driver === 'pgsql' && isset($config['connect_via_port']) ? 'connect_via_port' : 'port';
+        if (array_key_exists($portKey, $config)) {
+            $port = Number::tryParseNonNegativeInteger($config[$portKey]);
+            if ($port === null || $port < 1 || $port > 65535) {
+                $target = $name === null ? '' : " [{$name}]";
+                throw new InvalidArgumentException("Database connection{$target} requires a valid [{$portKey}] from 1 to 65535.");
+            }
+        }
+
+        if ($driver === 'pgsql') {
+            foreach (['connect_via_database', ...PostgresConnector::SSL_OPTIONS] as $key) {
+                if (isset($config[$key]) && (! is_string($config[$key]) || trim($config[$key]) === '')) {
+                    $target = $name === null ? '' : " [{$name}]";
+                    throw new InvalidArgumentException("Database connection{$target} requires a valid [{$key}]. Supply a nonblank string or omit it.");
+                }
+            }
+            if (! array_key_exists('host', $config)) {
+                return;
+            }
+        }
+
+        $hosts = Arr::wrap($config['host'] ?? null);
+        if ($hosts !== [] && array_all($hosts, static fn ($host) => is_string($host) && trim($host) !== '')) {
+            return;
+        }
+
+        // A custom PDO connector can supply the host. Schema tools still read the
+        // driver's port and TLS settings, and the built-in CLI needs its own host.
+        if ($container?->bound("db.connector.{$driver}")) {
+            return;
+        }
+
+        $target = $name === null ? '' : " [{$name}]";
+        throw new InvalidArgumentException("Database connection{$target} requires a host. Set a nonempty host or supply a URL with a host.");
+    }
+
+    /**
      * Determine if the configuration has a read side.
      *
      * @param array<string, mixed> $config
@@ -249,6 +305,8 @@ class ConnectionFactory
             return $this->createReadWriteConnection($config);
         }
 
+        self::validateEndpoint($config, $config['name'], $this->container);
+
         return $this->createSingleConnection($config);
     }
 
@@ -260,7 +318,7 @@ class ConnectionFactory
     protected function createSingleConnection(#[SensitiveParameter] array $config): PdoConnection
     {
         return $this->createConnection(
-            $this->requiredDriver($config),
+            self::requiredDriver($config),
             $this->createPdoResolver($config),
             $config['database'],
             $config['prefix'],
@@ -292,15 +350,39 @@ class ConnectionFactory
      */
     public function endpoints(#[SensitiveParameter] array $config, ?string $name = null): array
     {
-        $config = $this->parseConfig($config, $name);
+        return $this->resolveEndpoints($this->parseConfig($config, $name), validate: true);
+    }
+
+    /**
+     * Resolve roles for offline analysis and custom clients that own their transport.
+     *
+     * @internal
+     * @param array<string, mixed> $config parsed connection configuration
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
+     */
+    public function configuredEndpoints(#[SensitiveParameter] array $config): array
+    {
+        return $this->resolveEndpoints($config, validate: false);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
+     */
+    private function resolveEndpoints(#[SensitiveParameter] array $config, bool $validate): array
+    {
+        $name = $config['name'];
+        $extension = $this->getExtension($config, $name) !== null;
 
         if (! isset($config['read']) && ! isset($config['write'])) {
+            if ($validate && ! $extension) {
+                self::validateEndpoint($config, $name, $this->container);
+            }
+
             return ['read' => [$config], 'write' => [$config]];
         }
 
-        $name = $config['name'];
-        $extension = $this->getExtension($config, $name) !== null;
-        $driver = $extension ? ($config['driver'] ?? null) : $this->requiredDriver($config);
+        $driver = $extension ? ($config['driver'] ?? null) : self::requiredDriver($config);
 
         if (! $extension && ! isset($config['read'], $config['write'])) {
             $target = $name === null ? '' : " on database connection [{$name}]";
@@ -333,6 +415,10 @@ class ConnectionFactory
                     );
                 }
 
+                if ($validate && ! $extension) {
+                    self::validateEndpoint($endpoint, $name, $this->container);
+                }
+
                 $endpoints[$role][] = $endpoint;
             }
         }
@@ -361,6 +447,10 @@ class ConnectionFactory
      */
     protected function createPdoResolver(#[SensitiveParameter] array $config): Closure
     {
+        if (in_array($config['driver'], ['mysql', 'mariadb'], true) && MySqlConnector::socketPath($config) !== null) {
+            return $this->createPdoResolverWithoutHosts($config);
+        }
+
         return array_key_exists('host', $config)
             ? $this->createPdoResolverWithHosts($config)
             : $this->createPdoResolverWithoutHosts($config);
@@ -406,8 +496,9 @@ class ConnectionFactory
     {
         $hosts = Arr::wrap($config['host']);
 
-        if (empty($hosts)) {
-            throw new InvalidArgumentException('Database hosts array is empty.');
+        if ($hosts === []) {
+            $name = isset($config['name']) ? " [{$config['name']}]" : '';
+            throw new InvalidArgumentException("Database connection{$name} requires a host. Set its host or supply a URL with a host.");
         }
 
         return $hosts;
@@ -424,14 +515,14 @@ class ConnectionFactory
     }
 
     /**
-     * Get the driver declared on a PDO connection.
-     *
+     * @internal
      * @param array<string, mixed> $config
      */
-    private function requiredDriver(#[SensitiveParameter] array $config): string
+    public static function requiredDriver(#[SensitiveParameter] array $config, ?string $name = null): string
     {
-        if (! isset($config['driver']) || $config['driver'] === '') {
-            $target = isset($config['name']) ? " [{$config['name']}]" : '';
+        if (! is_string($config['driver'] ?? null) || $config['driver'] === '') {
+            $name ??= $config['name'] ?? null;
+            $target = $name === null ? '' : " [{$name}]";
 
             throw new InvalidArgumentException("Specify a driver or URL on the database connection{$target}.");
         }
@@ -448,7 +539,7 @@ class ConnectionFactory
      */
     public function createConnector(#[SensitiveParameter] array $config): ConnectorInterface
     {
-        $driver = $this->requiredDriver($config);
+        $driver = self::requiredDriver($config);
 
         if ($this->container->bound($key = "db.connector.{$driver}")) {
             return $this->container->make($key);

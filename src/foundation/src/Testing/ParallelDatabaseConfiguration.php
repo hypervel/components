@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Testing;
 
-use Hypervel\Database\ConfigurationUrlParser;
+use Hypervel\Support\ConfigurationUrlParser;
 use InvalidArgumentException;
 
 use function array_key_exists;

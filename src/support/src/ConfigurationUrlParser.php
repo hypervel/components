@@ -22,8 +22,12 @@ use function parse_url;
 use function preg_last_error_msg;
 use function preg_replace;
 use function rawurldecode;
+use function strtolower;
 use function substr;
 
+/**
+ * @phpstan-type UrlComponents array{scheme?: string, host?: ?string, port?: int, user?: string, pass?: string, path?: string, query?: string, fragment?: string}
+ */
 class ConfigurationUrlParser
 {
     /**
@@ -62,7 +66,7 @@ class ConfigurationUrlParser
 
         $url = Arr::pull($config, 'url');
 
-        if (! $url) {
+        if ($url === null || $url === '') {
             return $config;
         }
 
@@ -88,7 +92,7 @@ class ConfigurationUrlParser
     /**
      * Get the primary database connection options.
      *
-     * @param array<string, mixed> $url
+     * @param UrlComponents $url
      * @return array<string, mixed>
      */
     protected function getPrimaryOptions(#[SensitiveParameter] array $url): array
@@ -106,15 +110,15 @@ class ConfigurationUrlParser
     /**
      * Get the database driver from the URL.
      *
-     * @param array<string, mixed> $url
+     * @param UrlComponents $url
      */
     protected function getDriver(#[SensitiveParameter] array $url): ?string
     {
-        $alias = $url['scheme'] ?? null;
-
-        if (! $alias) {
+        if (! isset($url['scheme'])) {
             return null;
         }
+
+        $alias = strtolower($url['scheme']);
 
         return static::$driverAliases[$alias] ?? $alias;
     }
@@ -122,7 +126,7 @@ class ConfigurationUrlParser
     /**
      * Get the database name from the URL.
      *
-     * @param array<string, mixed> $url
+     * @param UrlComponents $url
      */
     protected function getDatabase(#[SensitiveParameter] array $url): ?string
     {
@@ -134,7 +138,7 @@ class ConfigurationUrlParser
     /**
      * Get all of the additional database options from the query string.
      *
-     * @param array<string, mixed> $url
+     * @param UrlComponents $url
      * @return array<string, mixed>
      */
     protected function getQueryOptions(#[SensitiveParameter] array $url): array
@@ -155,13 +159,13 @@ class ConfigurationUrlParser
     /**
      * Parse the string URL to an array of components.
      *
-     * @return array<string, mixed>
+     * @return array<string, int|string>&UrlComponents
      *
      * @throws InvalidArgumentException
      */
     protected function parseUrl(#[SensitiveParameter] string $url): array
     {
-        $url = preg_replace('#^(sqlite3?):///#', '$1://null/', $url) ?? throw new RuntimeException(preg_last_error_msg());
+        $url = preg_replace('#^(sqlite3?):///#i', '$1://null/', $url) ?? throw new RuntimeException(preg_last_error_msg());
 
         $parsedUrl = parse_url($url);
 
@@ -213,7 +217,7 @@ class ConfigurationUrlParser
     #[BootOnly]
     public static function addDriverAlias(string $alias, string $driver): void
     {
-        static::$driverAliases[$alias] = $driver;
+        static::$driverAliases[strtolower($alias)] = $driver;
     }
 
     /**

@@ -58,10 +58,7 @@ abstract class RedisCacheIntegrationTestCase extends TestCase
     }
 
     /**
-     * Set the tag mode on the store.
-     *
-     * When setting to Any mode, checks version requirements and skips
-     * the test if phpredis < 6.3.0 or Redis < 8.0 / Valkey < 9.0.
+     * Skip any-mode tests on servers without hash-field expiration.
      */
     protected function setTagMode(TagMode|string $mode): void
     {

@@ -6,6 +6,7 @@ use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Sanctum\Http\Middleware\AuthenticateSession;
 use Hypervel\Sanctum\Sanctum;
+use Hypervel\Support\Number;
 
 return [
     /*
@@ -119,14 +120,13 @@ return [
     */
 
     'cache' => [
-        'enabled' => (bool) env('SANCTUM_CACHE_ENABLED', false),
+        'enabled' => filter_var(env('SANCTUM_CACHE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            ?? throw new InvalidArgumentException('SANCTUM_CACHE_ENABLED must be a boolean.'),
         'store' => env('SANCTUM_CACHE_STORE'),
-        'ttl' => (int) env('SANCTUM_CACHE_TTL', 300),
+        'ttl' => Number::tryParseNonNegativeInteger(env('SANCTUM_CACHE_TTL', 300)),
         'prefix' => env('SANCTUM_CACHE_PREFIX', 'sanctum'),
-        'last_used_at_update_interval' => filter_var(
+        'last_used_at_update_interval' => Number::tryParseNonNegativeInteger(
             env('SANCTUM_LAST_USED_AT_UPDATE_INTERVAL', 300),
-            FILTER_VALIDATE_INT,
-            FILTER_NULL_ON_FAILURE,
         ),
     ],
 

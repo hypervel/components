@@ -116,7 +116,7 @@ Run matched sixteen-stream controls and candidates with `--filter 'testBroadcast
 
 ## Redis embedding cache
 
-`Fixtures/EmbeddingCacheBenchmark.php` compares the existing JSON cache format with phpredis connection compression disabled or set to LZ4. Both use the default `SERIALIZER_NONE`, so the cache store handles PHP serialization and its allowed-class policy. It calls the real pending-generation, provider and cache APIs; a local gateway returns deterministic, distinct 1,536-dimensional vectors without HTTP calls or recorded fake history. The vectors use synthetic values with up to eight decimal places, so compression ratios describe this fixture, not every model's output.
+`Fixtures/EmbeddingCacheBenchmark.php` compares the existing JSON cache format with phpredis connection compression disabled or set to LZ4. Both use the default `options.serializer` value of `none`, so the cache store handles PHP serialization and its allowed-class policy. It calls the real pending-generation, provider and cache APIs; a local gateway returns deterministic, distinct 1,536-dimensional vectors without HTTP calls or recorded fake history. The vectors use synthetic values with up to eight decimal places, so compression ratios describe this fixture, not every model's output.
 
 Use a disposable standalone Redis instance; the fixture rejects `REDIS_CLUSTER_HOSTS_AND_PORTS`, including values loaded from `.env`, before Redis setup. The existing Redis test trait flushes its selected test database before and after each case; miss/partial cases also clear it between operations. Never point this harness at an application cache:
 

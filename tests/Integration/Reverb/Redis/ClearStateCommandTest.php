@@ -39,7 +39,7 @@ class ClearStateCommandTest extends TestCase
     {
         parent::defineEnvironment($app);
 
-        $app->make('config')->set('reverb.servers.reverb.scaling.connection', 'default');
+        $app->make('config')->set('reverb.redis_connection', 'default');
     }
 
     public function testDryRunAndClearAffectOnlyRedisSharedState(): void

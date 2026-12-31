@@ -5,70 +5,76 @@ declare(strict_types=1);
 namespace Hypervel\Foundation;
 
 use Closure;
+use Hypervel\Console\ManuallyFailedException;
+use InvalidArgumentException;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputInterface;
 
-use function explode;
-use function is_null;
 use function str_starts_with;
 use function substr;
+use function trim;
 
 class EnvironmentDetector
 {
     /**
      * Detect the application's current environment.
      *
+     * @param Closure(): string $callback
      * @param null|array<int, string> $consoleArgs
      */
     public function detect(Closure $callback, ?array $consoleArgs = null): string
     {
-        if ($consoleArgs) {
-            return $this->detectConsoleEnvironment($callback, $consoleArgs);
+        return self::getEnvironmentArgument($consoleArgs ?? []) ?? $callback();
+    }
+
+    /** @internal */
+    public static function startupEnvironmentOption(): ?string
+    {
+        return self::getEnvironmentArgument((new ArgvInput)->getRawTokens());
+    }
+
+    /**
+     * A cache or repair uses the booted application's paths. Switching only
+     * the child process would publish another environment's configuration there.
+     *
+     * @internal
+     */
+    public static function ensureStartupEnvironment(InputInterface $input): ?string
+    {
+        $environment = self::startupEnvironmentOption();
+
+        if ($input->hasParameterOption('--env', true) && ($environment === null || $input->getOption('env') !== $environment)) {
+            throw new ManuallyFailedException('The environment is selected at startup. Run Artisan with --env in a separate process.');
         }
 
-        return $this->detectWebEnvironment($callback);
+        return $environment;
     }
 
     /**
-     * Set the application environment for a web request.
-     */
-    protected function detectWebEnvironment(Closure $callback): string
-    {
-        return $callback();
-    }
-
-    /**
-     * Set the application environment from command-line arguments.
-     *
      * @param array<int, string> $args
      */
-    protected function detectConsoleEnvironment(Closure $callback, array $args): string
+    private static function getEnvironmentArgument(array $args): ?string
     {
-        // First we will check if an environment argument was passed via console arguments
-        // and if it was that automatically overrides as the environment. Otherwise, we
-        // will check the environment as a "web" request like a typical HTTP request.
-        if (! is_null($value = $this->getEnvironmentArgument($args))) {
-            return $value;
-        }
+        $environment = null;
 
-        return $this->detectWebEnvironment($callback);
-    }
-
-    /**
-     * Get the environment argument from the console.
-     *
-     * @param array<int, string> $args
-     */
-    protected function getEnvironmentArgument(array $args): ?string
-    {
-        foreach ($args as $i => $value) {
-            if ($value === '--env') {
-                return $args[$i + 1] ?? null;
+        foreach ($args as $index => $argument) {
+            if ($argument === '--') {
+                break;
             }
 
-            if (str_starts_with($value, '--env=')) {
-                return explode('=', substr($value, 6))[0];
+            if ($argument === '--env') {
+                $environment = $args[$index + 1] ?? '';
+            } elseif (str_starts_with($argument, '--env=')) {
+                $environment = substr($argument, 6);
+            } else {
+                continue;
+            }
+
+            if (trim($environment) === '' || str_starts_with($environment, '-')) {
+                throw new InvalidArgumentException('The --env option requires an environment name.');
             }
         }
 
-        return null;
+        return $environment;
     }
 }

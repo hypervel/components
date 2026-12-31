@@ -7,8 +7,6 @@ namespace Hypervel\Foundation\Testing\Concerns;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Attributes\TestsOnly;
 
-use function phpversion;
-
 /**
  * Skips tests when the environment doesn't support Redis hash field
  * expiration.
@@ -50,20 +48,11 @@ trait RequiresHashFieldExpiration
      */
     private function checkHashFieldExpirationSupport(): bool
     {
-        $error = RedisRequirements::hashFieldExpirationClientError($this->detectedPhpredisVersion())
-            ?? RedisRequirements::hashFieldExpirationServerError($this->detectedServerInfo());
+        $error = RedisRequirements::serverError($this->detectedServerInfo(), hashFieldExpiration: true);
 
         self::$hashFieldExpirationSkipReason = $error ?? '';
 
         return $error === null;
-    }
-
-    /**
-     * Detect the installed phpredis version. Overridable for tests.
-     */
-    protected function detectedPhpredisVersion(): string
-    {
-        return phpversion('redis') ?: '0';
     }
 
     /**

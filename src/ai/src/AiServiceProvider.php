@@ -20,6 +20,9 @@ use Hypervel\Ai\Responses\Data\BooleanAnswer;
 use Hypervel\Ai\Responses\Data\RankedDocument;
 use Hypervel\Ai\Storage\DatabaseConversationStore;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Http\Client\Factory;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
@@ -34,8 +37,15 @@ use function is_int;
 use function is_null;
 use function json_encode;
 
-class AiServiceProvider extends ServiceProvider
+class AiServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        if ((Configured::array('ai.caching.embeddings')['cache'] ?? false) === true) {
+            $usage->cacheStore(Configured::string('ai.caching.embeddings.store'));
+        }
+    }
+
     /**
      * Register the package's services.
      */

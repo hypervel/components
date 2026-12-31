@@ -96,6 +96,12 @@ jobs:
       - name: Run Permission suite with the database cache store
         run: CACHE_STORE=database vendor/bin/paratest -c phpunit.xml.dist tests/Permission
 
+      - name: Check framework boot and Redis diagnostics without PhpRedis
+        timeout-minutes: 1
+        run: |
+          mv "$PHP_INI_DIR/conf.d/docker-php-ext-redis.ini" "$PHP_INI_DIR/redis.ini.disabled"
+          vendor/bin/phpunit --no-progress --fail-on-skipped --fail-on-empty-test-suite tests/Redis/WithoutPhpRedisTest.php
+
   package_tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20

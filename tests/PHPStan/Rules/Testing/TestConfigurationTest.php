@@ -56,7 +56,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 71, 76, 82, 83, 84], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -64,14 +64,21 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('wasSkippedDueToOverlapping()', $errors[9]->getMessage());
 
         $this->assertStringContainsString('totalProcessCount()', $errors[10]->getMessage());
-        $this->assertStringContainsString('Pass lockSeconds', $errors[11]->getMessage());
-        $this->assertStringContainsString('supportsFlushingLocks()', $errors[13]->getMessage());
+        $this->assertStringContainsString('RedisRequirements::clientError', $errors[11]->getMessage());
+        $this->assertStringContainsString('hashFieldExpiration: true', $errors[12]->getMessage());
+        $this->assertStringContainsString('RedisConnections::resolve()', $errors[13]->getMessage());
+        $this->assertStringContainsString('Pass lockSeconds', $errors[14]->getMessage());
+        $this->assertStringContainsString('supportsFlushingLocks()', $errors[16]->getMessage());
 
-        $this->assertStringContainsString('staleWhileRevalidate()', $errors[15]->getMessage());
-        $this->assertStringContainsString('staleWhileRevalidateNullable()', $errors[16]->getMessage());
+        $this->assertStringContainsString('staleWhileRevalidate()', $errors[18]->getMessage());
+        $this->assertStringContainsString('staleWhileRevalidateNullable()', $errors[19]->getMessage());
+        $this->assertStringContainsString('build()', $errors[21]->getMessage());
+        $this->assertStringContainsString('build()', $errors[23]->getMessage());
+        $this->assertStringContainsString('cache.default', $errors[25]->getMessage());
+        $this->assertStringContainsString('store()', $errors[27]->getMessage());
 
         foreach ($errors as $error) {
-            $this->assertSame($error->getLine() === 58 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());
+            $this->assertSame($error->getLine() === 67 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());
         }
     }
 }

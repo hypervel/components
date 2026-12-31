@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Testing;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Redis\RedisConfig;
+use Hypervel\Redis\RedisUrlParser;
 use Hypervel\Support\Env;
 use RuntimeException;
 
@@ -94,22 +96,23 @@ class RedisTestConfiguration
         $database = static::primaryDatabase($token);
         $clusterSeeds = $usesCluster ? static::clusterSeeds() : [];
 
-        foreach ($config->array('database.redis') as $name => $connection) {
+        $connections = $config->array('database.redis');
+        foreach ($connections as $name => $connection) {
             if (in_array($name, ['client', 'options'], true) || ! is_array($connection)) {
                 continue;
             }
 
-            $url = $connection['url'] ?? null;
-
-            if ($url !== null && $url !== '') {
+            RedisConfig::validateConnectionName((string) $name);
+            if (($connection['url'] ?? '') !== '' || ($connection['base']['url'] ?? '') !== '') {
                 throw new RuntimeException(
                     "Redis connection [{$name}] must not use a URL during integration tests because the test topology is configured through REDIS_HOST or REDIS_CLUSTER_HOSTS_AND_PORTS."
                 );
             }
 
+            $connection = (new RedisUrlParser((string) $name))->parseConfiguration($connection);
+
             if ($usesCluster) {
                 unset(
-                    $connection['url'],
                     $connection['host'],
                     $connection['port'],
                     $connection['database'],
@@ -125,7 +128,9 @@ class RedisTestConfiguration
                 $connection['database'] = $database;
             }
 
-            $config->set("database.redis.{$name}", $connection);
+            $connections[$name] = $connection;
         }
+
+        $config->set('database.redis', $connections);
     }
 }

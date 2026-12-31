@@ -441,8 +441,8 @@ class CacheStoreIsReachableTest extends TestCase
                 'first' => $healthy, 'second' => $healthy,
             ], 'pass'],
             'named stack' => [[
-                'selected' => ['driver' => 'stack', 'stores' => ['first' => ['ttl' => 20], 'second' => []]],
-                'first' => $healthy, 'second' => $healthy,
+                'selected' => ['driver' => 'stack', 'stores' => ['0' => ['ttl' => 20], 'second' => []]],
+                '0' => $healthy, 'second' => $healthy,
             ], 'pass'],
             'enum stack' => [[
                 'selected' => ['driver' => 'stack', 'stores' => [DoctorCacheStoreName::Zero]],
@@ -553,11 +553,12 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config([
             'cache.default' => 'array',
-            'cache.stores.selected' => ['driver' => 'stack', 'stores' => [DoctorCacheStoreName::Zero, null]],
+            'cache.stores.selected' => ['driver' => 'stack', 'stores' => [DoctorCacheStoreName::Zero, null, '2' => ['ttl' => 60]]],
             'cache.stores.0' => ['driver' => 'array'],
+            'cache.stores.2' => ['driver' => 'array'],
         ]);
 
-        $this->assertSame(['0', 'array'], ActiveDrivers::cacheStores('selected'));
+        $this->assertSame(['0', 'array', '2'], ActiveDrivers::cacheStores('selected'));
     }
 
     #[DataProvider('databaseCreationConfigurations')]

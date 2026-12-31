@@ -9,10 +9,9 @@ use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Passport\Passport;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Date;
-use InvalidArgumentException;
+use Hypervel\Support\Number;
 
 use function array_filter;
-use function filter_var;
 use function implode;
 use function sprintf;
 
@@ -38,19 +37,17 @@ class PurgeCommand extends Command
      */
     public function handle(): void
     {
-        $hours = filter_var($this->option('hours'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $hours = Number::tryParseNonNegativeInteger($this->option('hours'));
 
-        if ($hours === false) {
-            throw new InvalidArgumentException('The --hours option must be a non-negative integer.');
+        if ($hours === null) {
+            $this->fail('The --hours option must be a non-negative integer.');
         }
 
-        $revoked = $this->option('revoked') || ! $this->option('expired');
-
-        $expired = $this->option('expired') || ! $this->option('revoked')
-            ? Date::now()->subHours($hours)
-            : false;
-
         $now = Date::now();
+        $revoked = $this->option('revoked') || ! $this->option('expired');
+        $expired = $this->option('expired') || ! $this->option('revoked')
+            ? $now->subHours($hours)
+            : false;
 
         $constraint = fn (Builder $query): Builder => $query
             ->when($revoked, fn () => $query->orWhere('revoked', true))

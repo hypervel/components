@@ -116,7 +116,7 @@ class ConnectionConfigResolverTest extends PHPStanTestCase
     public function itResolvesTheConnectionMigrationsRunOn(): void
     {
         $this->withConfig([
-            'database.connections.pooler' => ['driver' => 'pgsql', 'database' => 'app', 'migrations_connection' => 'direct'],
+            'database.connections.pooler' => ['driver' => 'pgsql', 'host' => null, 'database' => 'app', 'migrations_connection' => 'direct'],
             'database.connections.direct' => ['driver' => 'pgsql', 'database' => 'app'],
         ], function (): void {
             $resolver = new ConnectionConfigResolver([]);

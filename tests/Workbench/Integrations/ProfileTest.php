@@ -93,7 +93,7 @@ class ProfileTest extends TestCase
             ]);
 
         $response
-            ->assertSessionHasErrorsIn('userDeletion', 'password')
+            ->assertSessionHasErrors('password', errorBag: 'userDeletion')
             ->assertRedirect('/profile');
 
         $this->assertNotNull($user->fresh());

@@ -209,9 +209,10 @@ You may enable the cache per Eloquent provider in your application's `config/aut
         'driver' => 'eloquent',
         'model' => env('AUTH_MODEL', App\Models\User::class),
         'cache' => [
-            'enabled' => (bool) env('AUTH_USER_CACHE_ENABLED', false),
+            'enabled' => filter_var(env('AUTH_USER_CACHE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                ?? throw new InvalidArgumentException('AUTH_USER_CACHE_ENABLED must be a boolean.'),
             'store' => env('AUTH_USER_CACHE_STORE'),
-            'ttl' => (int) env('AUTH_USER_CACHE_TTL', 300),
+            'ttl' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('AUTH_USER_CACHE_TTL', 300)),
             'prefix' => env('AUTH_USER_CACHE_PREFIX', 'auth_user'),
             'tags' => null,
         ],
@@ -219,7 +220,9 @@ You may enable the cache per Eloquent provider in your application's `config/aut
 ],
 ```
 
-Omitting the `cache` record or setting it to `null` disables caching. Within a supplied record, omitted members use the displayed defaults: caching remains disabled, the default cache store is used for 300 seconds under the `auth_user` prefix, and no tags are applied. The `ttl` value must be a positive integer.
+Omitting `cache`, setting it to `null` or omitting `enabled` disables caching. An explicit `enabled` must be a boolean. See the [accepted environment values](/docs/{{version}}/configuration#retrieving-environment-configuration).
+
+When enabled, the provider uses the default store for 300 seconds under the `auth_user` prefix with no tags unless you override those settings. The `ttl` must be a positive integer. Use a string for `prefix`. Null or an empty string selects the default prefix.
 
 Hypervel automatically allows configured provider models and its standard Eloquent collection and pivot classes to be restored from the cache. If your cached user contains application-owned relations, custom collections or pivots, or other nested objects, declare those classes from a service provider:
 
@@ -255,7 +258,7 @@ The `swoole` and `file` stores are available only within their shared local scop
 
 Cache hits do not acquire a lock or query the database. On a miss, Hypervel coordinates the database read and cache write with the user's invalidation lock. Cache fills use the write database connection so a committed user change is not replaced by data read from a lagging replica.
 
-For Redis, `SERIALIZER_NONE`, native PHP, and available igbinary serializers preserve model types. Msgpack is accepted only with `msgpack.php_only=1`. JSON, non-PHP msgpack, and unknown modes are rejected because they can return arrays instead of models. Native serializers bypass `cache.serializable_classes`; use `SERIALIZER_NONE` when class-policy enforcement is required.
+Use `options.serializer` set to `none` on the Redis connection to enforce `cache.serializable_classes`. See [model-safe serializers](/docs/{{version}}/cache#serializable-cached-objects) for supported native alternatives.
 
 Auth cache configuration is read during process startup and must not be changed while a worker is serving requests.
 

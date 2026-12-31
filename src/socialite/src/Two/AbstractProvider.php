@@ -13,6 +13,7 @@ use Hypervel\Socialite\Two\Exceptions\InvalidAudienceException;
 use Hypervel\Socialite\Two\Exceptions\InvalidCodeException;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Number;
 use Hypervel\Support\Str;
 use SensitiveParameter;
 
@@ -20,19 +21,15 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function base64_encode;
-use function ctype_digit;
 use function explode;
-use function filter_var;
 use function hash;
 use function hash_equals;
 use function http_build_query;
 use function implode;
 use function in_array;
 use function is_array;
-use function is_int;
 use function is_string;
 use function json_decode;
-use function ltrim;
 use function rtrim;
 use function str_contains;
 use function strtr;
@@ -387,20 +384,7 @@ abstract class AbstractProvider extends BaseProvider implements ProviderInterfac
      */
     protected function parseExpiresIn(#[SensitiveParameter] array $response): ?int
     {
-        $expiresIn = Arr::get($response, 'expires_in');
-
-        if (is_int($expiresIn)) {
-            return $expiresIn >= 0 ? $expiresIn : null;
-        }
-
-        if (! is_string($expiresIn) || ! ctype_digit($expiresIn)) {
-            return null;
-        }
-
-        $normalized = ltrim($expiresIn, '0');
-        $parsed = filter_var($normalized === '' ? '0' : $normalized, FILTER_VALIDATE_INT);
-
-        return $parsed === false ? null : $parsed;
+        return Number::tryParseNonNegativeInteger($response['expires_in'] ?? null);
     }
 
     /**

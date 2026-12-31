@@ -26,6 +26,7 @@ use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Redis\Operations\FlushByPattern;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\RedisProxy;
@@ -401,9 +402,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     /**
      * Set the tag mode.
      *
-     * Any mode requires Redis 8.0 or later, Valkey 9.0 or later, and
-     * PhpRedis 6.3.0 or later. These additional requirements do not apply
-     * to all mode.
+     * Any mode requires hash-field expiration on Redis 8.0+ or Valkey 9.0+.
      *
      * Mutates state on a per-worker singleton; runtime mutation races
      * across coroutines.
@@ -472,7 +471,9 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     #[BootOnly(whenShared: true)]
     public function setConnection(?string $connection): void
     {
-        $this->connection = $connection ?? 'default';
+        $connection ??= 'default';
+        RedisConfig::validateConnectionName($connection);
+        $this->connection = $connection;
         $this->clearCachedInstances();
     }
 
@@ -487,6 +488,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     #[BootOnly(whenShared: true)]
     public function setLockConnection(string $connection): static
     {
+        RedisConfig::validateConnectionName($connection);
         $this->lockConnection = $connection;
 
         return $this;

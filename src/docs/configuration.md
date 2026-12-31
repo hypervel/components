@@ -4,6 +4,7 @@
 - [Environment Configuration](#environment-configuration)
     - [Environment Variable Types](#environment-variable-types)
     - [Retrieving Environment Configuration](#retrieving-environment-configuration)
+    - [Writing Environment Files](#writing-environment-files)
     - [Application ID](#application-id)
     - [Determining the Current Environment](#determining-the-current-environment)
     - [Encrypting Environment Files](#encrypting-environment-files)
@@ -82,9 +83,9 @@ However, it is possible to encrypt your environment file using Hypervel's built-
 <a name="additional-environment-files"></a>
 #### Additional Environment Files
 
-Before loading your application's environment variables, Hypervel determines if an `APP_ENV` environment variable has been externally provided or if the `--env` CLI argument has been specified. If so, Hypervel will attempt to load an `.env.[APP_ENV]` file if it exists. If it does not exist, the default `.env` file will be loaded.
+At startup, `--env` selects the environment. If you omit it, Hypervel checks the external `APP_ENV` variable. For example, `php artisan serve --env=staging` selects `.env.staging`. If that file is missing, Hypervel uses the configured base file (normally `.env`), even if `APP_ENV` names another environment. External variables still override values in the file.
 
-The `--env` option also applies when starting the application server, for example `php artisan serve --env=staging`.
+Supply a nonblank name with `--env`. The value `0` is a valid name. Arguments after `--` do not select an environment.
 
 <a name="environment-variable-types"></a>
 ### Environment Variable Types
@@ -115,13 +116,16 @@ APP_NAME="My Application"
 <a name="retrieving-environment-configuration"></a>
 ### Retrieving Environment Configuration
 
-All of the variables listed in the `.env` file will be loaded into the `$_ENV` PHP super-global when your application boots. For HTTP traffic, this happens when Hypervel's workers boot, not once per request. However, you may use the `env` function to retrieve values from these variables in your configuration files. In fact, if you review the Hypervel configuration files, you will notice many of the options are already using this function:
+Read environment variables with `env()` in configuration files. Hypervel loads them when each worker boots. The second argument supplies the default when the variable is missing.
+
+Use a boolean filter for flags. A PHP boolean cast turns the string `off` into `true`.
 
 ```php
-'debug' => (bool) env('APP_DEBUG', false),
+'debug' => filter_var(env('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+    ?? throw new InvalidArgumentException('APP_DEBUG must be a boolean.'),
 ```
 
-The second value passed to the `env` function is the "default value". This value will be returned if no environment variable exists for the given key.
+The shipped `APP_DEBUG`, `AUTH_USER_CACHE_ENABLED`, `SANCTUM_CACHE_ENABLED` and `PASSPORT_CACHE_ENABLED` settings default to false. Use `true`, `yes`, `on` or `1` to enable them. Use `false`, `no`, `off`, `0` or a blank value to disable them. The filter ignores case. Unrecognized text stops configuration loading and the error names the variable.
 
 For comma-separated environment values, you may use the `env_array` function. Values are trimmed, empty values are removed, and missing, `null`, or `empty` environment values return the default array:
 
@@ -136,6 +140,30 @@ For values that must be present while configuration files are loading, you may u
 ```
 
 If the required environment variable is missing, application boot will fail.
+
+<a name="writing-environment-files"></a>
+### Writing Environment Files
+
+Use `Env::writeVariables()` to update an existing file from an installer or command. Pass strings, integers, floats or booleans. Strings are literal, including `${NAME}`. Use `EnvTemplate` for values that Dotenv should expand when it loads the file. Supply the referenced variables first.
+
+```php
+use Hypervel\Support\Env;
+use Hypervel\Support\EnvTemplate;
+
+Env::writeVariables([
+    'REVERB_HOST' => 'ws.example.com',
+    'REVERB_PORT' => 443,
+    'VITE_SOCKET_URL' => new EnvTemplate('wss://${REVERB_HOST}:${REVERB_PORT}'),
+], $app->environmentFilePath());
+```
+
+For one value, use `Env::writeVariable('APP_DEBUG', false, $path, overwrite: true)`. Both methods fill missing or empty entries. Pass `overwrite: true` to replace a nonempty value. Only the last assignment of a repeated name is updated. The writer preserves indentation, `export`, trailing comments and line endings. If Dotenv rejects an entry, the writer reports its line number and leaves the file unchanged.
+
+Pass plain variable names such as `APP_NAME`. Dotenv must accept the name unchanged. A bad name anywhere in a batch prevents the entire write.
+
+Dotenv expands references in file order. The writer moves an updated template after the variables it references. If that would move it past another entry that uses it, the entire write fails. Move the dependencies above the template and try again.
+
+Writing changes the file only. The [reserved values](#environment-variable-types) still apply when reading with `env()`. Rebuild cached configuration and restart long-running processes to pick up changes.
 
 <a name="application-id"></a>
 ### Application ID
@@ -282,7 +310,7 @@ Or, the key may be provided directly to the command via the `--key` option:
 php artisan env:decrypt --key=3UVsEgGVK36XN82KKeyLFMhvosbZN1aF
 ```
 
-When the `env:decrypt` command is invoked, Hypervel will decrypt the contents of the `.env.encrypted` file and place the decrypted contents in the `.env` file.
+By default, `env:decrypt` restores the selected file under its original name. For example, `.env.staging.encrypted` becomes `.env.staging`. Omit optional arguments to use their defaults. The commands reject missing values for `--env`, `--key`, `--path` and `--filename` so a blank value cannot redirect a write or select another key.
 
 The `--cipher` option may be provided to the `env:decrypt` command in order to use a custom encryption cipher:
 
@@ -394,9 +422,11 @@ To give your application a speed boost, you should cache all of your configurati
 
 You should typically run the `php artisan config:cache` command as part of your production deployment process. The command should not be run during local development as configuration options will frequently need to be changed during the course of your application's development.
 
-Once the configuration has been cached, your application's `.env` file will not be loaded by the framework during requests or Artisan commands; therefore, the `env` function will only return external, system level environment variables.
+With cached configuration, normal requests and Artisan commands skip loading `.env`. The `env()` helper can still read external variables. Call `env()` only in configuration files and [read configuration values](#accessing-configuration-values) elsewhere.
 
-For this reason, you should ensure you are only calling the `env` function from within your application's configuration (`config`) files. You can see many examples of this by examining Hypervel's default configuration files. Configuration values may be accessed from anywhere in your application using the `config` function [described above](#accessing-configuration-values).
+`config:cache` rebuilds from source in a fresh process that reads the selected file again. `route:cache` uses cached configuration when present, so rebuild configuration before routes.
+
+Start `config:cache`, `route:cache`, `optimize` and `doctor` in the target environment. Passing a different `--env` to an in-process call fails because the running application already selected its paths. Start a separate process instead, for example `php artisan optimize --env=staging`.
 
 The `config:clear` command may be used to purge the cached configuration:
 

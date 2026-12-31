@@ -7,6 +7,7 @@ namespace Hypervel\Oidc;
 use Hypervel\Contracts\Routing\Registrar;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Passport\Client;
+use Hypervel\Support\Number;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
 use function array_any;
@@ -14,7 +15,6 @@ use function array_filter;
 use function array_key_exists;
 use function array_values;
 use function explode;
-use function filter_var;
 use function in_array;
 use function is_string;
 
@@ -59,9 +59,9 @@ class AuthorizationRequestValidator
         $maxAge = $client->getAttribute('default_max_age');
 
         if (array_key_exists('max_age', $parameters)) {
-            $maxAge = filter_var($this->parameter($parameters, 'max_age'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            $maxAge = Number::tryParseNonNegativeInteger($this->parameter($parameters, 'max_age'));
 
-            if ($maxAge === false) {
+            if ($maxAge === null) {
                 throw OAuthServerException::invalidRequest('max_age');
             }
         }

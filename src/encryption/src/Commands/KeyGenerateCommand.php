@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace Hypervel\Encryption\Commands;
 
+use Dotenv\Exception\InvalidFileException;
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Encryption\Encrypter;
 use Hypervel\Filesystem\Filesystem;
-use RuntimeException;
+use Hypervel\Support\DotenvManager;
+use Hypervel\Support\Env;
+use Hypervel\Support\EnvFile;
 use SensitiveParameter;
 
 use function base64_encode;
-use function clearstatcache;
-use function preg_quote;
-use function preg_replace;
-use function strlen;
+use function in_array;
 
 class KeyGenerateCommand extends Command
 {
@@ -35,16 +36,13 @@ class KeyGenerateCommand extends Command
      */
     protected string $description = 'Set the application key';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): int
+    public function handle(Repository $config, Filesystem $files): int
     {
         if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
-        $key = $this->generateRandomKey();
+        $key = 'base64:' . base64_encode(Encrypter::generateKey($config->string('app.cipher')));
 
         if ($this->option('show')) {
             $this->line('<comment>' . $key . '</comment>');
@@ -52,100 +50,56 @@ class KeyGenerateCommand extends Command
             return self::SUCCESS;
         }
 
-        // Next, we will replace the application key in the environment file so it is
-        // automatically setup for this developer. This key gets generated using a
-        // secure random byte generator and is later base64 encoded for storage.
-        if (! $this->setKeyInEnvironmentFile($key)) {
+        if (! $this->setKeyInEnvironmentFile($key, $config, $files)) {
             return self::FAILURE;
         }
 
-        $this->hypervel->make('config')->set('app.key', $key);
-
+        $config->set('app.key', $key);
         $this->components->info('Application key set successfully.');
 
         return self::SUCCESS;
     }
 
-    /**
-     * Generate a random key for the application.
-     */
-    protected function generateRandomKey(): string
+    protected function setKeyInEnvironmentFile(#[SensitiveParameter] string $key, Repository $config, Filesystem $files): bool
     {
-        return 'base64:' . base64_encode(
-            Encrypter::generateKey($this->hypervel->make('config')->string('app.cipher'))
-        );
+        if (Env::getRepository()->has('APP_KEY') && ! in_array('APP_KEY', DotenvManager::getLoadedVariableNames(), true)) {
+            $this->components->error('APP_KEY is set outside the environment file. Update it at its source.');
+
+            return false;
+        }
+
+        $currentKey = $config->nullableString('app.key') ?? '';
+
+        if ($currentKey !== '' && ! $this->confirmToProceed()) {
+            return false;
+        }
+
+        return $this->writeNewEnvironmentFileWith($key, $currentKey, $files);
     }
 
-    /**
-     * Set the application key in the environment file.
-     */
-    protected function setKeyInEnvironmentFile(#[SensitiveParameter] string $key): bool
-    {
-        $currentKey = $this->hypervel->make('config')->nullableString('app.key') ?? '';
+    protected function writeNewEnvironmentFileWith(
+        #[SensitiveParameter]
+        string $key,
+        #[SensitiveParameter]
+        string $currentKey,
+        Filesystem $files,
+    ): bool {
+        try {
+            $file = new EnvFile($files, $this->hypervel->environmentFilePath());
+        } catch (InvalidFileException $exception) {
+            $this->components->error($exception->getMessage());
 
-        if (strlen($currentKey) !== 0 && (! $this->confirmToProceed())) {
             return false;
         }
 
-        if (! $this->writeNewEnvironmentFileWith($key)) {
+        if (($file->value('APP_KEY') ?? '') !== $currentKey) {
+            $this->components->error('APP_KEY does not match the loaded configuration. Check the environment file and configuration cache.');
+
             return false;
         }
+
+        $file->write(['APP_KEY' => $key], overwrite: true);
 
         return true;
-    }
-
-    /**
-     * Write a new environment file with the given key.
-     */
-    protected function writeNewEnvironmentFileWith(#[SensitiveParameter] string $key): bool
-    {
-        $path = $this->hypervel->environmentFilePath();
-        $filesystem = $this->hypervel->make(Filesystem::class);
-
-        $replaced = preg_replace(
-            $this->keyReplacementPattern(),
-            'APP_KEY=' . $key,
-            $input = $filesystem->get($path)
-        );
-
-        if ($replaced === $input || $replaced === null) {
-            if (isset($_ENV['APP_KEY'])) {
-                $this->components->error('Unable to set application key. APP_KEY is already present in the environment.');
-            } else {
-                $this->components->error('Unable to set application key. No APP_KEY variable was found in the .env file.');
-            }
-
-            return false;
-        }
-
-        $filesystem->replace($path, $replaced, $this->fileMode($path));
-
-        return true;
-    }
-
-    /**
-     * Get a regex pattern matching the current APP_KEY assignment, excluding ignored trailing whitespace or comments.
-     */
-    protected function keyReplacementPattern(): string
-    {
-        $escaped = preg_quote($this->hypervel->make('config')->nullableString('app.key') ?? '', '/');
-
-        return "/^(?:[ \\t]*export[ \\t]+)?\\KAPP_KEY=([\"']?){$escaped}\\1(?=[ \\t]*(?:#.*)?\\r?$)/m";
-    }
-
-    /**
-     * Get the basic permission bits for the environment file.
-     */
-    protected function fileMode(string $path): int
-    {
-        clearstatcache(true, $path);
-
-        $mode = @fileperms($path);
-
-        if ($mode === false) {
-            throw new RuntimeException("Unable to read permissions for environment file [{$path}].");
-        }
-
-        return $mode & 0777;
     }
 }

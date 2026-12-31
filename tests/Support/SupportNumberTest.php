@@ -493,6 +493,16 @@ class SupportNumberTest extends TestCase
         $this->assertSame(1234.56, Number::parse('1 234,56', locale: 'fr'));
     }
 
+    public function testTryParseNonNegativeIntegerRequiresWholeDecimalDigitsInRange(): void
+    {
+        $this->assertSame(PHP_INT_MAX, Number::tryParseNonNegativeInteger('00' . PHP_INT_MAX));
+        $this->assertNull(Number::tryParseNonNegativeInteger(PHP_INT_MAX . '0'));
+        $this->assertNull(Number::tryParseNonNegativeInteger('+5'));
+        $this->assertNull(Number::tryParseNonNegativeInteger(' 5 '));
+        $this->assertNull(Number::tryParseNonNegativeInteger('1e3'));
+        $this->assertNull(Number::tryParseNonNegativeInteger(5.0));
+    }
+
     #[RequiresPhpExtension('intl')]
     public function testParseInt(): void
     {

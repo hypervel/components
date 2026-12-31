@@ -56,7 +56,7 @@ class RedisJobRepositoryTest extends IntegrationTestCase
     #[TestWith([70_000])]
     public function testSerializedJobsKeepTheirPayloadAndIndexesThroughCompletion(int $size): void
     {
-        config()->set('database.redis.horizon.options.serializer', PhpRedis::SERIALIZER_PHP);
+        config()->set('database.redis.horizon.options.serializer', 'php');
         $redis = Redis::connection('horizon');
         $repository = $this->app->make(JobRepository::class);
         $payload = new JobPayload(json_encode(['id' => '0', 'displayName' => 'foo', 'data' => str_repeat('a', $size)]));

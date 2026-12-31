@@ -15,6 +15,7 @@ use Hypervel\Routing\Router;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
+use Hypervel\Support\Env as SupportEnv;
 use Hypervel\Support\ProcessUtils;
 use Hypervel\Testbench\Contracts\Config as ConfigContract;
 use Hypervel\Testbench\Exceptions\ApplicationNotAvailableException;
@@ -60,7 +61,6 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function trim;
 use function version_compare;
 
 /**
@@ -365,27 +365,13 @@ function parse_environment_variables(iterable $variables): array
                 $value = '(null)';
             } else {
                 $value = (string) $value;
-                $value = $key === 'APP_DEBUG'
-                    ? sprintf('(%s)', trim($value, '()'))
-                    : ($value === '' ? '(empty)' : quote_environment_value($value));
+                $value = $value === '' ? '(empty)' : SupportEnv::quoteValue($value);
             }
 
             return "{$key}={$value}";
         })
         ->values()
         ->all();
-}
-
-/**
- * Quote a string for a dotenv entry.
- */
-function quote_environment_value(string $value): string
-{
-    return '"' . str_replace(
-        ['\\', '"', '$', "\n", "\r", "\f", "\t", "\v"],
-        ['\\\\', '\"', '\$', '\n', '\r', '\f', '\t', '\v'],
-        $value,
-    ) . '"';
 }
 
 /**

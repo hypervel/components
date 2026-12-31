@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Encryption;
 
+use Dotenv\Dotenv;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Encryption\Commands\KeyGenerateCommand;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Prompts\Prompt;
+use Hypervel\Support\DotenvManager;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Throwable;
 
@@ -84,9 +87,7 @@ class KeyGenerateCommandTest extends TestCase
             ->assertSuccessful();
 
         $envContents = file_get_contents($this->envDir . '/.env');
-        $this->assertStringStartsWith('APP_KEY=base64:', $envContents);
-
-        // Config should also be updated
+        $this->assertSame($config->string('app.key'), Dotenv::parse($envContents)['APP_KEY']);
         $this->assertStringStartsWith('base64:', $config->get('app.key'));
     }
 
@@ -103,26 +104,25 @@ class KeyGenerateCommandTest extends TestCase
             ->assertSuccessful();
 
         $envContents = file_get_contents($this->envDir . '/.env');
-        $this->assertStringStartsWith('APP_KEY=base64:', $envContents);
+        $this->assertSame($config->string('app.key'), Dotenv::parse($envContents)['APP_KEY']);
         $this->assertStringStartsWith('base64:', $config->get('app.key'));
     }
 
     public function testForceOptionBypassesConfirmationInProduction(): void
     {
         $this->app->instance('env', 'production');
-        $this->app->make('config')->set('app.key', 'base64:' . base64_encode(str_repeat('a', 16)));
-
-        file_put_contents($this->envDir . '/.env', 'APP_KEY=base64:' . base64_encode(str_repeat('a', 16)));
-        $this->app->useEnvironmentPath($this->envDir);
+        $current = 'base64:' . base64_encode(str_repeat('a', 16));
+        config(['app.key' => $current]);
+        file_put_contents($this->app->environmentFilePath(), 'APP_KEY=' . $current);
+        DotenvManager::reload([$this->envDir]);
 
         $this->artisan('key:generate', ['--force' => true])
             ->assertOutputContains('Application key set successfully.')
             ->assertSuccessful();
 
-        // Key should have been replaced
         $envContents = file_get_contents($this->envDir . '/.env');
-        $this->assertStringStartsWith('APP_KEY=base64:', $envContents);
-        $this->assertStringNotContainsString(base64_encode(str_repeat('a', 16)), $envContents);
+        $this->assertStringStartsWith('base64:', Dotenv::parse($envContents)['APP_KEY']);
+        $this->assertStringNotContainsString($current, $envContents);
     }
 
     public function testDecliningConfirmationDoesNotReplaceTheKey(): void
@@ -143,16 +143,34 @@ class KeyGenerateCommandTest extends TestCase
         $this->assertSame($key, config('app.key'));
     }
 
-    public function testErrorWhenEnvFileHasNoAppKeyLine(): void
+    public function testMissingKeyIsAddedWithoutChangingMultilineValues(): void
     {
-        $this->app->make('config')->set('app.key', '');
+        config(['app.key' => null]);
+        $path = $this->app->environmentFilePath();
+        $original = "APP_NOTES=\"example\r\nAPP_KEY=\r\nend\"\r\n";
+        file_put_contents($path, $original);
 
-        file_put_contents($this->envDir . '/.env', 'APP_NAME=Hypervel');
-        $this->app->useEnvironmentPath($this->envDir);
+        $this->artisan('key:generate')->assertSuccessful();
 
-        $this->artisan('key:generate')
-            ->assertOutputContains('No APP_KEY variable was found in the .env file.')
-            ->assertFailed();
+        $this->assertSame($original . 'APP_KEY="' . config()->string('app.key') . "\"\r\n", file_get_contents($path));
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['external'])]
+    public function testExternalKeyPreventsReplacementEvenWithForce(string $key): void
+    {
+        config(['app.key' => $key]);
+        $path = $this->app->environmentFilePath();
+        file_put_contents($path, 'APP_KEY=' . $key);
+
+        $this->withEnvironmentValue('APP_KEY', $key, function (): void {
+            $this->artisan('key:generate', ['--force' => true])
+                ->assertOutputContains('APP_KEY is set outside')
+                ->assertFailed();
+        });
+
+        $this->assertSame('APP_KEY=' . $key, file_get_contents($path));
+        $this->assertSame($key, config('app.key'));
     }
 
     public function testGeneratedKeyHasCorrectLengthForCipher(): void
@@ -170,7 +188,7 @@ class KeyGenerateCommandTest extends TestCase
 
         // AES-256 needs a 32-byte key, which base64-encodes to 44 characters
         $envContents = file_get_contents($this->envDir . '/.env');
-        preg_match('/APP_KEY=base64:(.+)/', $envContents, $matches);
+        preg_match('/^base64:(.+)$/', Dotenv::parse($envContents)['APP_KEY'], $matches);
         $this->assertNotEmpty($matches[1]);
         $this->assertSame(32, strlen(base64_decode($matches[1])));
     }
@@ -208,7 +226,7 @@ class KeyGenerateCommandTest extends TestCase
 
         $this->assertIsString($generatedKey);
         $this->assertStringStartsWith('base64:', $generatedKey);
-        $this->assertSame("{$prefix}APP_KEY={$generatedKey}{$suffix}", $contents);
+        $this->assertSame("{$prefix}APP_KEY=\"{$generatedKey}\"{$suffix}", $contents);
     }
 
     /**
@@ -220,6 +238,9 @@ class KeyGenerateCommandTest extends TestCase
     {
         return [
             'empty double quotes' => ['', 'APP_KEY=""', ''],
+            'quoted spaced name' => ['', '  "APP_KEY" = ""', '', '  '],
+            'last duplicate' => ['base64:current', "APP_KEY=older\nAPP_KEY=base64:current", '', "APP_KEY=older\n"],
+            'quoted hash' => ['has#hash', 'APP_KEY="has#hash" # keep # both', ' # keep # both'],
             'empty single quotes' => ['', "APP_KEY=''", ''],
             'quoted current key' => ['base64:current', 'APP_KEY="base64:current"', ''],
             'CRLF quoted current key' => ['base64:current', "APP_KEY=\"base64:current\"\r\nAPP_NAME=Hypervel", "\r\nAPP_NAME=Hypervel"],
@@ -261,7 +282,25 @@ class KeyGenerateCommandTest extends TestCase
             'longer prefixed key' => ['APP_KEY=base64:currentsuffix'],
             'mismatched quotes' => ['APP_KEY="base64:current\''],
             'exported different key' => ['export APP_KEY=base64:other'],
+            'missing key' => ['APP_NAME=Hypervel'],
+            'stale earlier duplicate' => ["APP_KEY=base64:current\nAPP_KEY=base64:other"],
         ];
+    }
+
+    public function testMalformedFileFailsWithoutShowingItsContents(): void
+    {
+        config(['app.key' => null]);
+        $path = $this->app->environmentFilePath();
+        $contents = "APP_KEY=\nSECRET=\"private value";
+        file_put_contents($path, $contents);
+
+        $this->artisan('key:generate', ['--force' => true])
+            ->assertOutputContains("Invalid environment entry at line 2 in [{$path}]")
+            ->assertOutputMissing('private value')
+            ->assertFailed();
+
+        $this->assertSame($contents, file_get_contents($path));
+        $this->assertNull(config('app.key'));
     }
 
     public function testMissingEnvironmentFileThrowsTheFilesystemException(): void

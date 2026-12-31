@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Tenancy\Fixtures;
 
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Hypervel\Database\ConfigurationUrlParser;
 use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseManager;
+use Hypervel\Support\ConfigurationUrlParser;
 use Throwable;
 
 use function array_reverse;

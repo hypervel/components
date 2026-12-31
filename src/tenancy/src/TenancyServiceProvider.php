@@ -27,6 +27,8 @@ use Hypervel\Contracts\Filesystem\Filesystem;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Http\Kernel as KernelContract;
 use Hypervel\Contracts\Queue\Job;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Contracts\Routing\UrlGenerator as FrameworkUrlGenerator;
 use Hypervel\Contracts\Security\SecurityEvent;
 use Hypervel\Core\Events\BeforeMainServerStart;
@@ -37,6 +39,7 @@ use Hypervel\Database\Events\MigrationsEnded;
 use Hypervel\Database\Events\MigrationsStarted;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Doctor\Doctor;
+use Hypervel\Doctor\Support\Configured;
 use Hypervel\Filesystem\FilesystemManager;
 use Hypervel\Http\Middleware\HandleCors;
 use Hypervel\Http\Middleware\TrustHosts;
@@ -92,6 +95,7 @@ use Hypervel\Tenancy\Database\Archive\TenantRootTransformer;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicy;
 use Hypervel\Tenancy\Database\Graph\TenantTablePolicyRegistrar;
 use Hypervel\Tenancy\Database\Graph\WarnOnUnclassifiedTablesAfterMigrate;
+use Hypervel\Tenancy\Database\Purge\TenantExternalStatePurger;
 use Hypervel\Tenancy\Database\Rls\RlsSessionConfigurator;
 use Hypervel\Tenancy\Database\Schema\TenancyBlueprints;
 use Hypervel\Tenancy\Doctor\Diagnostics\TenantDataOperationQueueIsValid;
@@ -134,6 +138,7 @@ use Hypervel\Tenancy\Urls\TenantUrlGenerator;
 use Hypervel\Tenancy\Validation\TenantPresenceConditions;
 use Hypervel\Validation\Factory as ValidationFactory;
 
+use function array_keys;
 use function dirname;
 use function is_array;
 use function is_int;
@@ -141,7 +146,7 @@ use function is_string;
 use function preg_quote;
 use function rtrim;
 
-class TenancyServiceProvider extends ServiceProvider
+class TenancyServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     /**
      * Register tenancy services.
@@ -169,12 +174,9 @@ class TenancyServiceProvider extends ServiceProvider
         $this->configureUsing(static function (ConfigRepository $config): void {
             if (! $config->has('queue.connections.tenancy-data')) {
                 $redisQueue = $config->nullableArray('queue.connections.redis', null);
-                $redisConnection = is_array($redisQueue)
-                    && ($redisQueue['driver'] ?? null) === 'redis'
-                    && is_string($redisQueue['connection'] ?? null)
-                    && $redisQueue['connection'] !== ''
-                        ? $redisQueue['connection']
-                        : 'default';
+                $redisConnection = ($redisQueue['driver'] ?? null) === 'redis'
+                    ? ($redisQueue['connection'] ?? 'default')
+                    : 'default';
 
                 $config->set('queue.connections.tenancy-data', [
                     'driver' => 'redis',
@@ -862,6 +864,24 @@ class TenancyServiceProvider extends ServiceProvider
                     ->handleMigrationsEnded($event);
             },
         );
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        $config = config();
+        $usage->cacheStore($config->string('tenancy.cache.store'));
+
+        // Purge clears every tenant store, even if the app never selects it directly.
+        foreach (TenantExternalStatePurger::tenantCacheStores($config->array('cache.stores')) as $name) {
+            $usage->cacheStore($config->string("cache.stores.{$name}.store"));
+        }
+
+        foreach (array_keys($config->array('tenancy.redis.purge_connections')) as $index) {
+            $usage->connectionSetting("tenancy.redis.purge_connections.{$index}");
+        }
+
+        $usage->cacheLockStore(Configured::string('tenancy.data_operations.lock_store'));
+        $usage->queueConnection(Configured::string('tenancy.data_operations.connection'));
     }
 
     /**

@@ -28,13 +28,19 @@ jobs:
       matrix:
         php: ["8.5"]
         target:
-          - { name: Redis 8, service: redis, timeout: 10 }
+          - { name: Redis 7.2, service: redis, redis: "7.2", timeout: 10 }
+          - { name: Redis 8.0, service: redis, redis: "8.0", timeout: 10 }
+          - { name: Redis 8, service: redis, redis: "8", timeout: 10 }
           - { name: Redis Cluster, service: cluster, timeout: 30 }
-          - { name: Valkey 9, service: valkey, timeout: 10 }
+          - { name: Valkey 8.0, service: valkey, valkey: "8.0", timeout: 10 }
+          - { name: Valkey 9.0, service: valkey, valkey: "9.0", timeout: 10 }
+          - { name: Valkey 9, service: valkey, valkey: "9", timeout: 10 }
 
     name: ${{ matrix.target.name }} (PHP ${{ matrix.php }})
     env:
       PHP_VERSION: ${{ matrix.php }}
+      REDIS_TEST_VERSION: ${{ matrix.target.redis }}
+      VALKEY_TEST_VERSION: ${{ matrix.target.valkey }}
       SWOOLE_IMAGE_TAG: ${{ inputs.swoole || 'swoole6.3.3' }}
 
     steps:

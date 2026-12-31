@@ -327,6 +327,8 @@ In addition to silencing individual job classes, Horizon also supports silencing
 ],
 ```
 
+For [encrypted jobs](/docs/{{version}}/queues#encrypted-jobs), Horizon skips model tags and never calls `tags()`. Silence these jobs by class or by tags already in the queue metadata, such as tenant tags. These tags remain readable.
+
 If either silencing option is omitted, Horizon treats it as an empty list.
 
 Alternatively, the job you wish to silence can implement the `Hypervel\Horizon\Contracts\Silenced` interface. If a job implements this interface, it will automatically be silenced, even if it is not present in the `silenced` configuration array:

@@ -436,7 +436,7 @@ class ConnectionConfigResolver
 
         try {
             $config = $factory->parseConfig($config, $connectionName->base);
-            $endpoints = $factory->endpoints($config);
+            $endpoints = $factory->configuredEndpoints($config);
         } catch (InvalidArgumentException) {
             return null;
         }

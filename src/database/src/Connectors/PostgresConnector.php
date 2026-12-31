@@ -16,12 +16,16 @@ use function extract;
 use function implode;
 use function is_null;
 use function str_replace;
+use function strtoupper;
 
 class PostgresConnector extends Connector implements ConnectorInterface
 {
     use ParsesSearchPath;
 
     protected const string MINIMUM_VERSION = '17';
+
+    /** @internal */
+    public const array SSL_OPTIONS = ['sslmode', 'sslcert', 'sslkey', 'sslrootcert'];
 
     /**
      * The value of Pdo\Pgsql::ATTR_DISABLE_PREPARES.
@@ -208,13 +212,30 @@ class PostgresConnector extends Connector implements ConnectorInterface
      */
     protected function addSslOptions(string $dsn, #[SensitiveParameter] array $config): string
     {
-        foreach (['sslmode', 'sslcert', 'sslkey', 'sslrootcert'] as $option) {
+        foreach (self::SSL_OPTIONS as $option) {
             if (isset($config[$option])) {
                 $dsn .= ";{$option}=" . $this->quoteConnectionValue((string) $config[$option]);
             }
         }
 
         return $dsn;
+    }
+
+    /**
+     * @internal
+     * @param array<string, mixed> $config
+     * @return array<string, string>
+     */
+    public static function sslEnvironment(#[SensitiveParameter] array $config): array
+    {
+        $environment = [];
+        foreach (self::SSL_OPTIONS as $option) {
+            if (isset($config[$option]) && $config[$option] !== '') {
+                $environment['PG' . strtoupper($option)] = (string) $config[$option];
+            }
+        }
+
+        return $environment;
     }
 
     /**

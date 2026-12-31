@@ -6,6 +6,8 @@ namespace Hypervel\Tests\Foundation;
 
 use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class FoundationEnvironmentDetectorTest extends TestCase
 {
@@ -39,14 +41,21 @@ class FoundationEnvironmentDetectorTest extends TestCase
         $this->assertSame('local', $result);
     }
 
-    public function testConsoleEnvironmentDetectionWithNoValue(): void
+    #[TestWith([['--env']])]
+    #[TestWith([['--env=']])]
+    #[TestWith([['--env', '  ']])]
+    #[TestWith([['--env', '--force']])]
+    public function testConsoleEnvironmentRequiresAValue(array $arguments): void
     {
-        $env = new EnvironmentDetector;
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('--env');
 
-        $result = $env->detect(function () {
-            return 'foobar';
-        }, ['--env']);
-        $this->assertSame('foobar', $result);
+        (new EnvironmentDetector)->detect(fn () => 'fallback', $arguments);
+    }
+
+    public function testEnvironmentSelectionStopsAtTheArgumentSeparator(): void
+    {
+        $this->assertSame('fallback', (new EnvironmentDetector)->detect(fn () => 'fallback', ['--', '--env=other']));
     }
 
     public function testConsoleEnvironmentDetectionDoesNotUseArgumentThatStartsWithEnv(): void

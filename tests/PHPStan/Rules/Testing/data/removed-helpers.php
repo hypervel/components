@@ -49,6 +49,15 @@ function countWorkers(Supervisor $supervisor): int
     return $supervisor->totalSystemProcessCount();
 }
 
+namespace RedisConsumer;
+
+use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Redis\RedisRequirements;
+
+RedisRequirements::hashFieldExpirationClientError('6.4.0');
+RedisRequirements::hashFieldExpirationServerError(['redis_version' => '8.0.0']);
+RedisConnections::selectors();
+
 namespace QueueConsumer;
 
 use Hypervel\Queue\Middleware\WithoutOverlapping;
@@ -82,4 +91,16 @@ function refresh(Repository $repository, CacheManager $manager): void
     $repository->flexible('key', [5, 10], fn () => 1);
     $manager->flexibleNullable('key', [5, 10], fn () => null);
     Cache::flexible('key', [5, 10], fn () => 1);
+}
+
+function resetStore(CacheManager $cache): void
+{
+    $cache->purge('array');
+    Cache::purge('array');
+    $cache->forgetDriver();
+    Cache::forgetDriver('array');
+    $cache->setDefaultDriver('array');
+    Cache::setDefaultDriver('array');
+    $cache->getDefaultDriver();
+    Cache::getDefaultDriver();
 }

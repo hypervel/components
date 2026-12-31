@@ -10,6 +10,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\DoctorServiceProvider;
 use Hypervel\Doctor\Results\Status;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Schema;
@@ -74,6 +75,48 @@ class DoctorDiagnosticsTest extends TestCase
         $this->assertSame(Status::Skip, $outcomes[2]->result->status);
         $this->assertSame('Tenant export storage is valid', $outcomes[2]->diagnostic->name);
         $this->assertSame('tenant-export-storage-is-valid.not-configured', $outcomes[2]->result->code);
+    }
+
+    public function testRedisChecksIncludeTenancyWhenTheApplicationDefaultsDoNotUseRedis(): void
+    {
+        config([
+            'cache.default' => 'database',
+            'queue.default' => 'database',
+            'session.driver' => 'database',
+            'tenancy.cache.store' => 'stack',
+            'cache.stores.redis.connection' => 'cache',
+            'cache.stores.redis.lock_connection' => 'cache',
+            'tenancy.data_operations.connection' => 'tenancy-data',
+        ]);
+        $this->assertEqualsCanonicalizing(['default', 'cache', 'queue'], ActiveDrivers::redisConnections());
+
+        config([
+            'tenancy.redis.purge_connections' => ['cleanup'],
+            'queue.connections.tenancy-data.connection' => 'jobs',
+            'tenancy.data_operations.lock_store' => 'leases',
+            'cache.stores.leases' => ['driver' => 'redis', 'connection' => 'unused', 'lock_connection' => 'locks'],
+            'cache.stores.0' => ['driver' => 'tenant', 'store' => 'backing'],
+            'cache.stores.backing' => ['driver' => 'redis', 'connection' => 'secondary'],
+        ]);
+        $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary'], ActiveDrivers::redisConnections());
+
+        config(['tenancy.data_operations.connection' => null]);
+        $this->assertContains('cleanup', ActiveDrivers::redisConnections());
+    }
+
+    public function testRedisChecksSkipTenancyWithNonRedisStoresAndNoPurgeTargets(): void
+    {
+        config([
+            'cache.default' => 'array',
+            'queue.default' => 'sync',
+            'session.driver' => 'file',
+            'tenancy.redis.purge_connections' => [],
+            'tenancy.data_operations.connection' => 'database',
+            'tenancy.data_operations.lock_store' => 'database',
+            'cache.stores.tenant' => null,
+        ]);
+
+        $this->assertSame([], ActiveDrivers::redisConnections());
     }
 
     public function testTenantSchemaDiagnosticReportsUnclassifiedAndArchivePortabilityFailures(): void

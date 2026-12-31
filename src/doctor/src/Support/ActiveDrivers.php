@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Support;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function array_keys;
 use function array_map;
 use function array_push;
 use function array_search;
@@ -29,7 +30,7 @@ final class ActiveDrivers
      * @param list<string> $seen
      * @return list<string>
      */
-    public static function cacheStores(string $store, array $seen = []): array
+    public static function cacheStores(string $store, array $seen = [], bool $locksOnly = false): array
     {
         if (($cycleStart = array_search($store, $seen, true)) !== false) {
             throw new InvalidArgumentException('Circular cache store definition detected: ' . implode(' -> ', [...array_slice($seen, $cycleStart), $store]) . '.');
@@ -45,17 +46,27 @@ final class ActiveDrivers
             return [$store];
         }
 
-        $active = [];
+        $layers = config()->array("cache.stores.{$store}.stores");
+        if ($layers === []) {
+            throw new InvalidArgumentException("Cache stack [{$store}] requires at least one store layer.");
+        }
 
-        foreach (config()->array("cache.stores.{$store}.stores") as $name => $configuration) {
-            $nested = is_array($configuration) ? $name : $configuration;
+        $active = [];
+        foreach ($layers as $name => $configuration) {
+            $nested = is_array($configuration) ? (string) $name : $configuration;
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested ??= config()->string('cache.default');
 
-            array_push($active, ...self::cacheStores($nested, [...$seen, $store]));
+            // The manager builds every layer, but only the bottom one supplies locks.
+            $stores = self::cacheStores($nested, [...$seen, $store], $locksOnly);
+            if ($locksOnly) {
+                $active = $stores;
+            } else {
+                array_push($active, ...$stores);
+            }
         }
 
-        return array_values(array_unique($active));
+        return $locksOnly ? $active : array_values(array_unique($active));
     }
 
     /**
@@ -164,12 +175,18 @@ final class ActiveDrivers
     }
 
     /**
-     * Get the Redis connections used by active cache, queue, and session drivers.
+     * Get the Redis connections selected by active drivers.
      *
      * @return list<string>
      */
     public static function redisConnections(): array
     {
-        return array_values(array_unique(array_map(RedisConnections::name(...), RedisConnections::selectors())));
+        [$connections, $failures] = RedisConnections::resolve();
+
+        if ($failures !== []) {
+            throw new InvalidArgumentException(Details::failures($failures));
+        }
+
+        return array_map(strval(...), array_keys($connections));
     }
 }

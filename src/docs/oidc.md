@@ -138,7 +138,9 @@ MCP's specialized registration endpoint is not an OIDC registration endpoint, so
 
 The identity fields include subject type, sector URI, ID-token signing algorithm, logout destinations and authentication defaults. ID tokens use RS256. Signed or encrypted UserInfo responses, encrypted ID tokens and request objects are not supported.
 
-`default_max_age` is a nonnegative integer age in seconds; a request's `max_age` overrides it. `default_acr_values` is an ordered list of assurance preferences, overridden by request assurance values or concrete values in an `acr` claim request. Requesting `acr` without specifying values preserves those preferences. These defaults apply to authorization-endpoint requests, including pushed requests, rather than device approval. `require_auth_time` requires a known authentication time in the ID token.
+`default_max_age` is a nonnegative integer age in seconds. To override it, send `max_age` as a string of decimal digits. Leading zeros are accepted. Signs, spaces and fractions produce `invalid_request`.
+
+`default_acr_values` is an ordered list of assurance preferences, overridden by request assurance values or concrete values in an `acr` claim request. Requesting `acr` without specifying values preserves those preferences. These defaults apply to authorization-endpoint requests, including pushed requests. Device approval ignores them. `require_auth_time` requires a known authentication time in the ID token.
 
 Post-logout callbacks use Passport's HTTPS and native-application URI rules. Back-channel logout destinations require HTTPS and cannot contain a fragment; query parameters are preserved. Server-to-server destinations use Passport's destination policy, including its restrictions on private addresses.
 

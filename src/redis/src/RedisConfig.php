@@ -4,27 +4,44 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use Hypervel\Config\Repository as OptionRepository;
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\ConfigurationUrlParser;
+use Hypervel\Support\Number;
 use InvalidArgumentException;
 use SensitiveParameter;
 
 use function array_key_exists;
 use function array_map;
 use function array_replace;
-use function array_unique;
-use function array_values;
 use function count;
+use function explode;
 use function in_array;
 use function is_array;
+use function is_bool;
+use function is_finite;
+use function is_float;
+use function is_int;
 use function is_string;
-use function preg_match;
 use function sprintf;
+use function str_contains;
+use function str_starts_with;
 use function strtolower;
 
 class RedisConfig
 {
+    private const array ENUM_OPTIONS = [
+        'backoff_algorithm' => BackoffAlgorithm::class,
+        'serializer' => RedisSerializer::class,
+        'compression' => RedisCompression::class,
+        'failover' => ClusterFailover::class,
+    ];
+
+    private const array INTEGER_OPTIONS = ['max_retries', 'backoff_base', 'backoff_cap', 'tcp_keepalive'];
+
+    private const array BOOLEAN_OPTIONS = ['scan_retry', 'scan_prefix', 'reply_literal', 'pack_ignore_numbers', 'null_multibulk_as_null'];
+
     /**
      * The worker-wide event enablement override.
      */
@@ -40,82 +57,193 @@ class RedisConfig
     /**
      * Get a normalized Redis connection configuration.
      *
-     * @return array<string, mixed>
+     * @return array{options: array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}, pool: mixed, timeout: mixed, ...<string, mixed>}
      */
     public function connectionConfig(string $name): array
     {
         $redisConfig = $this->all();
-        $connectionConfig = $redisConfig[$name] ?? null;
+        $connectionConfig = self::parseConnection($name, $redisConfig);
 
-        if (! is_array($connectionConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
-        }
-
-        $connectionConfig = $this->parseConnectionConfiguration($connectionConfig);
         $connectionConfig += [
             'scheme' => null,
+            'database' => 0,
+            'context' => [],
+        ];
+
+        $connectionConfig['database'] = Number::tryParseNonNegativeInteger($connectionConfig['database'])
+            ?? throw new InvalidArgumentException("The redis connection [{$name}] database must be a non-negative integer.");
+
+        $this->normalizeConnectionConfig($name, $connectionConfig);
+
+        $connectionConfig += [
             'username' => null,
             'password' => null,
             'timeout' => null,
-            'read_timeout' => 0.0,
-            'context' => [],
             'options' => [],
-            'prefix' => null,
             'events' => false,
-            'max_retries' => 3,
-            'backoff_algorithm' => 'decorrelated_jitter',
-            'backoff_base' => 100,
-            'backoff_cap' => 1000,
-            'tcp_keepalive' => 0,
             'pool' => [],
         ];
-
-        $sentinelConfig = $connectionConfig['sentinel'] ?? null;
-
-        if (is_array($sentinelConfig) && ($sentinelConfig['enabled'] ?? false)) {
-            $sentinelConfig += [
-                'username' => null,
-                'password' => null,
-                'timeout' => 0.0,
-                'read_timeout' => 0.0,
-                'context' => [],
-            ];
-            $connectionConfig['sentinel'] = $sentinelConfig;
-        }
-
-        $this->validateConnectionConfig($name, $connectionConfig);
-
-        if ((bool) ($connectionConfig['cluster']['enabled'] ?? false)) {
-            $connectionConfig = $this->normalizeClusterConfiguration($name, $connectionConfig);
-        } else {
-            $connectionConfig += [
-                'database' => 0,
-                'name' => null,
-            ];
-            $connectionConfig['database'] = (int) $connectionConfig['database'];
-        }
-
-        $sharedOptions = $redisConfig['options'];
-        if (! is_array($sharedOptions)) {
-            throw new InvalidArgumentException('The redis options config must be an array.');
-        }
-
-        $connectionOptions = $connectionConfig['options'];
-        if (! is_array($connectionOptions)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] options must be an array.', $name));
-        }
-
-        $connectionConfig['options'] = array_replace($sharedOptions, $connectionOptions);
-
-        if (isset($connectionConfig['prefix'])) {
-            $connectionConfig['options']['prefix'] = $connectionConfig['prefix'];
-        }
+        $connectionConfig['options'] = $this->resolveOptions($name, $connectionConfig);
 
         if ($this->eventsOverride !== null) {
             $connectionConfig['events'] = $this->eventsOverride;
         }
 
         return $connectionConfig;
+    }
+
+    private static function isOption(string $key): bool
+    {
+        return isset(self::ENUM_OPTIONS[$key])
+            || in_array($key, self::INTEGER_OPTIONS, true)
+            || in_array($key, self::BOOLEAN_OPTIONS, true)
+            || in_array($key, ['read_timeout', 'prefix', 'compression_level', 'scan'], true);
+    }
+
+    /**
+     * @param array<string, mixed> $connection
+     * @return array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}
+     */
+    private function resolveOptions(string $name, #[SensitiveParameter] array $connection): array
+    {
+        $configured = array_replace($this->config->array('database.redis.options'), $connection['options']);
+        $reader = new OptionRepository($configured);
+        $options = $configured + [
+            'read_timeout' => 0.0,
+            'tcp_keepalive' => 0,
+            'max_retries' => 3,
+            'backoff_algorithm' => BackoffAlgorithm::DecorrelatedJitter,
+            'backoff_base' => 100,
+            'backoff_cap' => 1000,
+        ];
+
+        foreach ($configured as $key => $value) {
+            if (! is_string($key)) {
+                throw new InvalidRedisOptionException("Use named Redis options on [{$name}] instead of PhpRedis integer constants.");
+            }
+
+            try {
+                $options[$key] = match (true) {
+                    isset(self::ENUM_OPTIONS[$key]) => $reader->enum($key, self::ENUM_OPTIONS[$key]),
+                    in_array($key, self::BOOLEAN_OPTIONS, true) => $reader->boolean($key),
+                    in_array($key, self::INTEGER_OPTIONS, true) => Number::tryParseNonNegativeInteger($value)
+                        ?? throw new InvalidArgumentException("Option [{$key}] must be a nonnegative integer."),
+                    $key === 'prefix' => $reader->string($key),
+                    $key === 'compression_level' => $reader->integer($key),
+                    $key === 'read_timeout' => (is_float($value) || is_int($value)) && is_finite($value) && $value >= 0
+                        ? (float) $value
+                        : throw new InvalidArgumentException('Option [read_timeout] must be a nonnegative number of seconds.'),
+                    strtolower($key) === 'scan' => throw new InvalidArgumentException('Replace scan with the scan_retry and scan_prefix boolean options.'),
+                    default => throw new InvalidArgumentException("Invalid Redis option [{$key}]. Use lower snake_case option names."),
+                };
+            } catch (InvalidArgumentException $exception) {
+                throw new InvalidRedisOptionException("Redis connection [{$name}]: " . $exception->getMessage(), previous: $exception);
+            }
+        }
+
+        $cluster = $connection['cluster']['enabled'] ?? false;
+        if ($options['tcp_keepalive'] !== 0) {
+            if ($cluster) {
+                throw new InvalidRedisOptionException("Redis Cluster connection [{$name}] does not support tcp_keepalive. Set it to 0.");
+            }
+            if (! ($connection['sentinel']['enabled'] ?? false) && $connection['port'] === 0) {
+                throw new InvalidRedisOptionException("Redis Unix socket [{$name}] does not support tcp_keepalive. Set it to 0.");
+            }
+        }
+        if (! $cluster && ($options['failover'] ?? ClusterFailover::None) !== ClusterFailover::None) {
+            throw new InvalidRedisOptionException("Redis option [failover] on [{$name}] requires a Cluster connection.");
+        }
+
+        return $options;
+    }
+
+    /** @internal */
+    public static function validateContext(#[SensitiveParameter] mixed $context, string $setting = 'Redis subscriber context'): void
+    {
+        if (! is_array($context)) {
+            throw new InvalidArgumentException("{$setting} must be an array.");
+        }
+
+        if (array_key_exists('ssl', $context) || array_key_exists('stream', $context)) {
+            throw new InvalidArgumentException("{$setting} requires flat TLS options. Remove the ssl or stream wrapper.");
+        }
+    }
+
+    /** @internal */
+    public static function validateConnectionName(string $name): void
+    {
+        if ($name === '') {
+            throw new InvalidArgumentException('Redis connection names cannot be empty. Omit the name to use the default connection.');
+        }
+
+        if (in_array($name, ['client', 'options', 'clusters'], true)) {
+            throw new InvalidArgumentException("Redis connection name [{$name}] is reserved. Choose a different name.");
+        }
+    }
+
+    /**
+     * Resolve the URL and mode before Horizon chooses a prefix or a pool selects its client.
+     *
+     * @internal
+     * @param array<array-key, mixed> $connections
+     * @return array<string, mixed>
+     */
+    public static function parseConnection(string $name, #[SensitiveParameter] array $connections): array
+    {
+        self::validateConnectionName($name);
+        $connection = $connections[$name] ?? throw new InvalidArgumentException("Redis connection [{$name}] has not been configured.");
+        if (! is_array($connection)) {
+            throw new InvalidArgumentException("The redis connection [{$name}] must be an array.");
+        }
+
+        $connection = (new RedisUrlParser($name))->parseConfiguration($connection);
+        if (array_key_exists('options', $connection) && ! is_array($connection['options'])) {
+            throw new InvalidArgumentException(sprintf('The redis connection [%s] options must be an array.', $name));
+        }
+
+        if (array_key_exists('context', $connection)) {
+            self::validateContext($connection['context'], "The redis connection [{$name}] context");
+        }
+
+        foreach ($connection as $key => $_) {
+            if (! is_string($key)) {
+                throw new InvalidRedisOptionException("Use named settings on Redis connection [{$name}]. Put client settings under options.");
+            }
+            $option = strtolower($key);
+            if (self::isOption($option)) {
+                $replacement = $option === 'scan' ? 'options.scan_retry and options.scan_prefix' : "options.{$option}";
+                throw new InvalidRedisOptionException("Move [{$key}] on Redis connection [{$name}] to {$replacement}.");
+            }
+        }
+
+        if (array_key_exists('driver', $connection)) {
+            throw new InvalidArgumentException("Remove driver from Redis connection [{$name}]. Set the transport with scheme or the URL scheme.");
+        }
+
+        if (array_key_exists('events', $connection) && ! is_bool($connection['events'])) {
+            throw new InvalidArgumentException("Redis connection [{$name}] events must be a boolean.");
+        }
+
+        foreach (['cluster', 'sentinel'] as $mode) {
+            $settings = $connection[$mode] ?? [];
+            if (! is_array($settings)) {
+                throw new InvalidArgumentException("The redis connection [{$name}] {$mode} config must be an array.");
+            }
+
+            if (array_key_exists('enabled', $settings) && ! is_bool($settings['enabled'])) {
+                throw new InvalidArgumentException("Redis connection [{$name}] {$mode}.enabled must be a boolean.");
+            }
+        }
+
+        if (array_key_exists('context', $connection['sentinel'] ?? [])) {
+            self::validateContext($connection['sentinel']['context'], "Redis connection [{$name}] sentinel.context");
+        }
+
+        if (($connection['cluster']['enabled'] ?? false) && ($connection['sentinel']['enabled'] ?? false)) {
+            throw new InvalidArgumentException("The redis connection [{$name}] cannot enable both cluster and sentinel.");
+        }
+
+        return $connection;
     }
 
     /**
@@ -143,32 +271,6 @@ class RedisConfig
     }
 
     /**
-     * Parse and normalize a Redis connection configuration.
-     *
-     * Handles URL-based configuration and translates the `driver` key
-     * produced by the URL parser into a `scheme` key for transport
-     * protocol selection (tcp/tls). The `driver` key is removed since
-     * Redis connections don't have a driver concept like databases.
-     *
-     * @param array<string, mixed> $config
-     * @return array<string, mixed>
-     */
-    private function parseConnectionConfiguration(#[SensitiveParameter] array $config): array
-    {
-        $parsed = (new ConfigurationUrlParser)->parseConfiguration($config);
-
-        $driver = strtolower((string) ($parsed['driver'] ?? ''));
-
-        if (in_array($driver, ['tcp', 'tls'], true)) {
-            $parsed['scheme'] = $driver;
-        }
-
-        unset($parsed['driver']);
-
-        return $parsed;
-    }
-
-    /**
      * Get all Redis config.
      *
      * @return array<string, mixed>
@@ -191,14 +293,10 @@ class RedisConfig
     }
 
     /**
-     * Validate a Redis connection config entry.
+     * @param array<string, mixed> $connectionConfig
      */
-    private function validateConnectionConfig(string $name, #[SensitiveParameter] mixed $connectionConfig): void
+    private function normalizeConnectionConfig(string $name, #[SensitiveParameter] array &$connectionConfig): void
     {
-        if (! is_array($connectionConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] must be an array.', $name));
-        }
-
         $scheme = $connectionConfig['scheme'];
 
         if ($scheme !== null && (! is_string($scheme) || ! in_array($scheme, ['tcp', 'tls'], true))) {
@@ -208,128 +306,150 @@ class RedisConfig
             ));
         }
 
-        if (isset($connectionConfig['context']) && ! is_array($connectionConfig['context'])) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] context must be an array.', $name));
-        }
-
         $clusterConfig = $connectionConfig['cluster'] ?? [];
-        if (! is_array($clusterConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] cluster config must be an array.', $name));
-        }
+        if ($clusterConfig['enabled'] ?? false) {
+            if ($connectionConfig['database'] !== 0) {
+                throw new InvalidArgumentException("Redis Cluster only supports database 0. Check the database setting for connection [{$name}].");
+            }
+            unset($connectionConfig['database']);
 
-        $sentinelConfig = $connectionConfig['sentinel'] ?? [];
-        if (! is_array($sentinelConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] sentinel config must be an array.', $name));
-        }
-
-        $clusterEnabled = (bool) ($clusterConfig['enabled'] ?? false);
-        $sentinelEnabled = (bool) ($sentinelConfig['enabled'] ?? false);
-
-        if ($clusterEnabled && $sentinelEnabled) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] cannot enable both cluster and sentinel.', $name));
-        }
-
-        if ($clusterEnabled) {
             $seeds = $clusterConfig['seeds'] ?? null;
             if (! is_array($seeds) || $seeds === []) {
                 throw new InvalidArgumentException(sprintf('The redis connection [%s] cluster seeds must be a non-empty array.', $name));
             }
 
-            foreach ($seeds as $seed) {
-                if (! is_string($seed) || $seed === '') {
-                    throw new InvalidArgumentException(sprintf('The redis connection [%s] cluster seeds must all be non-empty strings.', $name));
-                }
-            }
+            [$connectionConfig['scheme'], $clusterConfig['seeds']] = $this->normalizeClusterSeeds(
+                $name,
+                $seeds,
+                $scheme,
+                $connectionConfig['context'] !== [],
+            );
+            $connectionConfig['cluster'] = $clusterConfig;
 
             return;
         }
 
-        if ($sentinelEnabled) {
-            $nodes = $sentinelConfig['nodes'] ?? null;
-            $masterName = $sentinelConfig['master_name'] ?? null;
+        $connectionConfig['name'] ??= null;
 
-            if (! is_array($nodes) || $nodes === []) {
-                throw new InvalidArgumentException(sprintf('The redis connection [%s] sentinel nodes must be a non-empty array.', $name));
-            }
-
-            foreach ($nodes as $node) {
-                if (! is_string($node) || $node === '') {
-                    throw new InvalidArgumentException(sprintf('The redis connection [%s] sentinel nodes must all be non-empty strings.', $name));
-                }
-            }
-
-            if (! is_string($masterName) || $masterName === '') {
-                throw new InvalidArgumentException(sprintf('The redis connection [%s] sentinel master name must be configured.', $name));
-            }
+        $sentinelConfig = $connectionConfig['sentinel'] ?? [];
+        if ($sentinelConfig['enabled'] ?? false) {
+            $connectionConfig['sentinel'] = $this->normalizeSentinelConfig($name, $sentinelConfig);
 
             return;
         }
 
-        if (! array_key_exists('host', $connectionConfig) || ! array_key_exists('port', $connectionConfig)) {
-            throw new InvalidArgumentException(sprintf('The redis connection [%s] must define host and port.', $name));
-        }
+        $this->normalizeStandaloneEndpoint($name, $connectionConfig);
     }
 
     /**
-     * Normalize the transport shared by all nodes in a Redis Cluster.
-     *
-     * @param array<string, mixed> $connectionConfig
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $sentinel
+     * @return array<array-key, mixed>
      */
-    private function normalizeClusterConfiguration(string $name, #[SensitiveParameter] array $connectionConfig): array
+    private function normalizeSentinelConfig(string $name, #[SensitiveParameter] array $sentinel): array
     {
-        /** @var null|'tcp'|'tls' $scheme */
-        $scheme = $connectionConfig['scheme'];
-        /** @var array<array-key, mixed> $context */
-        $context = $connectionConfig['context'];
-        /** @var array<array-key, string> $seeds */
-        $seeds = $connectionConfig['cluster']['seeds'];
+        $nodes = $sentinel['nodes'] ?? null;
+        if (! is_array($nodes) || $nodes === []) {
+            throw new InvalidArgumentException("The redis connection [{$name}] sentinel nodes must be a non-empty array.");
+        }
 
-        $seedSchemes = [];
-
-        foreach ($seeds as $seed) {
-            if (preg_match('/^([a-z][a-z0-9+.-]*):\/\//i', $seed, $matches) !== 1) {
-                continue;
+        $endpoints = [];
+        foreach ($nodes as $node) {
+            $endpoint = RedisEndpoint::tryParseNode($node);
+            if ($endpoint === null || ! in_array($endpoint['scheme'], [null, 'tcp', 'tls'], true)) {
+                $position = count($endpoints) + 1;
+                throw new InvalidArgumentException("Redis connection [{$name}] sentinel node {$position} requires host:port (1–65535) with optional tcp:// or tls://. Bracket IPv6 addresses and configure credentials separately.");
             }
 
-            $seedScheme = strtolower($matches[1]);
+            $endpoints[] = [
+                'host' => $endpoint['scheme'] === null ? $endpoint['host'] : "{$endpoint['scheme']}://{$endpoint['host']}",
+                'port' => $endpoint['port'],
+            ];
+        }
 
-            if (! in_array($seedScheme, ['tcp', 'tls', 'ssl'], true)) {
+        $masterName = $sentinel['master_name'] ?? null;
+        if (! is_string($masterName) || $masterName === '') {
+            throw new InvalidArgumentException("The redis connection [{$name}] sentinel master name must be configured.");
+        }
+
+        $sentinel['nodes'] = $endpoints;
+
+        return $sentinel + [
+            'username' => null,
+            'password' => null,
+            'timeout' => 0.0,
+            'read_timeout' => 0.0,
+            'context' => [],
+        ];
+    }
+
+    /** @param array<string, mixed> $connectionConfig */
+    private function normalizeStandaloneEndpoint(string $name, #[SensitiveParameter] array &$connectionConfig): void
+    {
+        if (! array_key_exists('host', $connectionConfig) || ! array_key_exists('port', $connectionConfig)) {
+            throw new InvalidArgumentException(sprintf('The redis connection [%s] must define host and port.', $name));
+        }
+
+        $host = $connectionConfig['host'];
+        if (! is_string($host) || $host === '') {
+            throw new InvalidArgumentException("The redis connection [{$name}] host must be a non-empty string.");
+        }
+
+        $scheme = $connectionConfig['scheme'];
+        if (str_starts_with($host, '/')) {
+            if ($scheme !== null || Number::tryParseNonNegativeInteger($connectionConfig['port']) !== 0) {
+                throw new InvalidArgumentException("The redis connection [{$name}] must use port 0 and no scheme for a Unix socket.");
+            }
+
+            $connectionConfig['port'] = 0;
+
+            return;
+        }
+
+        if (str_contains($host, '://')) {
+            [$transport, $host] = explode('://', $host, 2);
+            $transport = strtolower($transport);
+            if (! in_array($transport, ['tcp', 'tls'], true) || ($scheme !== null && $scheme !== $transport)) {
+                throw new InvalidArgumentException("The redis connection [{$name}] host must use tcp or tls and match the configured scheme.");
+            }
+
+            $connectionConfig['scheme'] = $transport;
+        }
+
+        $connectionConfig['host'] = RedisEndpoint::tryParseHost($host)
+            ?? throw new InvalidArgumentException("The redis connection [{$name}] host is invalid. Set the port and credentials separately.");
+        $connectionConfig['port'] = RedisEndpoint::tryParsePort($connectionConfig['port'])
+            ?? throw new InvalidArgumentException("The redis connection [{$name}] port must be an integer from 1 to 65535.");
+    }
+
+    /**
+     * @param array<array-key, mixed> $seeds
+     * @return array{string, array<array-key, string>}
+     */
+    private function normalizeClusterSeeds(string $name, #[SensitiveParameter] array $seeds, ?string $scheme, bool $hasContext): array
+    {
+        $transport = $hasContext ? 'tls' : $scheme;
+        $endpoints = [];
+
+        foreach ($seeds as $key => $seed) {
+            $node = RedisEndpoint::tryParseNode($seed);
+            if ($node === null || ! in_array($node['scheme'], [null, 'tcp', 'tls'], true)) {
+                $position = count($endpoints) + 1;
+                throw new InvalidArgumentException("Redis connection [{$name}] cluster seed {$position} requires host:port (1–65535) with optional tcp:// or tls://. Bracket IPv6 addresses.");
+            }
+
+            $transport ??= $node['scheme'];
+            if (($scheme !== null && $scheme !== $transport) || ($node['scheme'] !== null && $node['scheme'] !== $transport)) {
                 throw new InvalidArgumentException(sprintf(
-                    'The redis connection [%s] cluster seeds may only use tcp, tls, or ssl schemes.',
+                    'The redis connection [%s] cluster transport is inconsistent. PhpRedis applies one stream context to every discovered node; use a single tcp or tls transport across scheme, context, and seeds.',
                     $name,
                 ));
             }
 
-            $seedSchemes[] = $seedScheme === 'ssl' ? 'tls' : $seedScheme;
+            $endpoints[$key] = "{$node['host']}:{$node['port']}";
         }
 
-        $seedSchemes = array_values(array_unique($seedSchemes));
-        $seedScheme = count($seedSchemes) === 1 ? $seedSchemes[0] : null;
-        $selectedScheme = $scheme ?? ($context !== [] ? 'tls' : ($seedScheme ?? 'tcp'));
+        $transport ??= 'tcp';
 
-        if (count($seedSchemes) > 1
-            || ($seedScheme !== null && $seedScheme !== $selectedScheme)
-            || ($context !== [] && $selectedScheme !== 'tls')) {
-            throw new InvalidArgumentException(sprintf(
-                'The redis connection [%s] cluster transport is inconsistent. PhpRedis applies one stream context to every discovered node; use a single tcp or tls transport across scheme, context, and seeds.',
-                $name,
-            ));
-        }
-
-        $connectionConfig['scheme'] = $selectedScheme;
-        $connectionConfig['context'] = $context;
-        $connectionConfig['cluster']['seeds'] = array_map(
-            static function (string $seed) use ($selectedScheme): string {
-                if (preg_match('/^[a-z][a-z0-9+.-]*(:\/\/.*)$/i', $seed, $matches) === 1) {
-                    return $selectedScheme . $matches[1];
-                }
-
-                return $selectedScheme . '://' . $seed;
-            },
-            $seeds,
-        );
-
-        return $connectionConfig;
+        return [$transport, array_map(static fn (string $endpoint): string => "{$transport}://{$endpoint}", $endpoints)];
     }
 }

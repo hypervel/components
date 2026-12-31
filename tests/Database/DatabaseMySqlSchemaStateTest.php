@@ -230,12 +230,15 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         ];
     }
 
-    public function testBaseVariablesAcceptAnOmittedUsername(): void
+    public function testBaseVariablesUseTheFirstConfiguredHostAndAllowAnOmittedUsername(): void
     {
         $state = new MySqlSchemaState($this->createStub(MySqlConnection::class));
 
-        $variables = (new ReflectionMethod($state, 'baseVariables'))->invoke($state, ['host' => '127.0.0.1', 'database' => 'forge']);
+        $variables = (new ReflectionMethod($state, 'baseVariables'))->invoke($state, [
+            'host' => [1 => '127.0.0.1', '127.0.0.2'], 'database' => 'forge',
+        ]);
 
+        $this->assertSame('127.0.0.1', $variables['HYPERVEL_LOAD_HOST']);
         $this->assertSame('', $variables['HYPERVEL_LOAD_USER']);
     }
 
@@ -321,12 +324,9 @@ class DatabaseMySqlSchemaStateTest extends TestCase
         $script = <<<'PHP'
             require $argv[1] . '/vendor/autoload.php';
 
-            use Hypervel\Database\MySqlConnection;
-            use Hypervel\Database\Schema\MySqlSchemaState;
+            use Hypervel\Database\MySqlClientTls;
             use Pdo\Mysql;
 
-            $state = new MySqlSchemaState(new MySqlConnection(static fn () => throw new LogicException('No connection is needed.')));
-            $method = new ReflectionMethod($state, 'sslOptions');
             $results = [];
             foreach ([
                 'defaults' => [Mysql::ATTR_SSL_CERT => 'client.pem'],
@@ -335,13 +335,13 @@ class DatabaseMySqlSchemaStateTest extends TestCase
                 'both explicit' => [Mysql::ATTR_SSL_CA => 'connection-ca.pem', Mysql::ATTR_SSL_CAPATH => 'connection-certs'],
                 'plaintext' => [],
             ] as $name => $options) {
-                $ssl = $method->invoke($state, ['options' => $options]);
+                $ssl = MySqlClientTls::options(['options' => $options]);
                 $results[$name] = [$ssl['requested'], $ssl['ca'], $ssl['capath']];
             }
             $locations = openssl_get_cert_locations();
             putenv($locations['default_cert_file_env'] . '=' . $argv[1] . '/missing-ca.pem');
             putenv($locations['default_cert_dir_env'] . '=' . $argv[1] . '/missing-certs');
-            $ssl = $method->invoke($state, ['options' => [Mysql::ATTR_SSL_CERT => 'client.pem']]);
+            $ssl = MySqlClientTls::options(['options' => [Mysql::ATTR_SSL_CERT => 'client.pem']]);
             $results['unavailable defaults'] = [$ssl['requested'], $ssl['ca'], $ssl['capath']];
             echo json_encode($results, JSON_THROW_ON_ERROR);
             PHP;

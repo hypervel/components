@@ -9,6 +9,7 @@ use Hypervel\Foundation\Console\ClosureCommand;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class OptimizeCommandTest extends TestCase
 {
@@ -33,6 +34,19 @@ class OptimizeCommandTest extends TestCase
     protected function getPackageProviders(ApplicationContract $app): array
     {
         return [ServiceProviderWithOptimize::class];
+    }
+
+    #[TestWith(['config:cache'])]
+    #[TestWith(['route:cache'])]
+    #[TestWith(['optimize'])]
+    public function testCannotBuildForAnotherEnvironmentInTheCurrentProcess(string $command): void
+    {
+        $this->artisan($command, ['--env' => 'other-environment'])
+            ->assertOutputContains('separate process')
+            ->assertFailed();
+
+        $this->assertFileDoesNotExist($this->app->getCachedConfigPath());
+        $this->assertFileDoesNotExist($this->app->getCachedRoutesPath());
     }
 
     public function testCanRunOptimizeWithPackageRegisteredCommand(): void

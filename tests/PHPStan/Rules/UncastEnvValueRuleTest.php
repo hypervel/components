@@ -21,7 +21,7 @@ class UncastEnvValueRuleTest extends RuleTestCase
         $error = static fn (string $reader, string $type, int $line): array => [
             $reader . ' can return a string, but its default is ' . $type . '.',
             $line,
-            "Cast it in the config file to its default's type, such as (int) env('DB_PORT', 3306). When the variable holds a name or other text, use a string default instead.",
+            "Convert it in the config file to the default's type. For flags, use FILTER_VALIDATE_BOOLEAN with FILTER_NULL_ON_FAILURE and reject unknown values. For text, use a string default.",
         ];
 
         // The readers fixture declares an Env subclass with its own get().

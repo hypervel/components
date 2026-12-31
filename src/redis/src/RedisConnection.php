@@ -33,9 +33,7 @@ use Throwable;
 
 use function array_is_list;
 use function array_map;
-use function array_merge;
 use function array_pop;
-use function array_replace;
 use function array_values;
 use function count;
 use function defined;
@@ -49,17 +47,13 @@ use function is_int;
 use function is_string;
 use function max;
 use function method_exists;
-use function phpversion;
 use function sha1;
-use function sprintf;
 use function str_contains;
 use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function swoole_clear_error;
-use function swoole_last_error;
 use function ucfirst;
-use function version_compare;
 
 /**
  * Base class for pooled Redis connections.
@@ -337,18 +331,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         __call as macroCall;
     }
 
-    /**
-     * Top-level connection config keys that should be applied through setOption.
-     */
-    private const array CONNECTION_LEVEL_PHPREDIS_OPTIONS = [
-        'read_timeout',
-        'max_retries',
-        'backoff_algorithm',
-        'backoff_base',
-        'backoff_cap',
-        'tcp_keepalive',
-    ];
-
     private const int MAX_SCRIPT_DIGESTS = 256;
 
     private const int MAX_CACHED_SCRIPT_BYTES = 16_384;
@@ -380,9 +362,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected array $config;
 
-    /**
-     * Current redis database.
-     */
+    /** Last successful SELECT, retained if the socket fails. */
     protected ?int $database = null;
 
     /**
@@ -580,6 +560,20 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         return $this->pool->getName();
     }
 
+    public function selectedDatabase(): int
+    {
+        if ($this->isCluster()) {
+            return 0;
+        }
+
+        return ! $this->invalid
+            && isset($this->connection)
+            && $this->connection instanceof Redis
+            && $this->connection->isConnected()
+            ? $this->connection->getDBNum()
+            : ($this->database ?? $this->config['database']);
+    }
+
     /**
      * Get the event dispatcher instance.
      */
@@ -612,126 +606,36 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      */
     protected function setOptions(Redis|RedisCluster $redis): void
     {
-        $options = $this->configuredPhpRedisOptions();
-        $compressionConfigured = false;
-
-        foreach ($options as $name => $value) {
-            if (is_string($name)) {
-                $name = strtolower($name);
-
-                if ($name === 'pack_ignore_numbers'
-                    && ! defined(Redis::class . '::OPT_PACK_IGNORE_NUMBERS')) {
-                    throw new InvalidRedisOptionException(
-                        'The redis option `pack_ignore_numbers` requires PhpRedis 6.2 or later.'
-                    );
-                }
-
-                if ($name === 'backoff_algorithm') {
-                    $value = $this->parseBackoffAlgorithm($value);
-                }
-
-                $name = $this->phpRedisOption($name);
-            }
-
-            // PhpRedis does not apply TCP keepalive to Cluster node connections, so only a
-            // disabled value is accepted, and it is never passed to the native client.
-            if ($name === Redis::OPT_TCP_KEEPALIVE && $redis instanceof RedisCluster) {
-                if (empty($value)) {
-                    continue;
-                }
-
-                throw new InvalidRedisOptionException(
-                    'The redis option `tcp_keepalive` is not supported for Redis Cluster connections.'
-                );
-            }
-
-            $redis->setOption($name, $value);
-            if ($name === Redis::OPT_COMPRESSION) {
-                $compressionConfigured = true;
-            }
-        }
-
-        // @TODO Remove when the minimum PhpRedis version reaches 6.4.0. Before
-        // 6.4.0RC1, compressed JSON could be returned undecoded.
-        // https://github.com/phpredis/phpredis/commit/cf95cd0a79be69943292d34e7ec1d700cd06761d
-        // @phpstan-ignore argument.type (a native client requires the extension)
-        if ($compressionConfigured && version_compare(phpversion('redis'), '6.4.0RC1', '<')
-            && $redis->getOption(Redis::OPT_SERIALIZER) === Redis::SERIALIZER_JSON
-            && $redis->getOption(Redis::OPT_COMPRESSION) !== Redis::COMPRESSION_NONE) {
-            throw new InvalidRedisOptionException(
-                'PhpRedis may return compressed JSON without decoding it. Disable compression, use another serializer or upgrade to PhpRedis 6.4.'
-            );
-        }
-    }
-
-    /**
-     * Get the phpredis options configured on the connection.
-     *
-     * @return array<int|string, mixed>
-     */
-    protected function configuredPhpRedisOptions(): array
-    {
-        $connectionOptions = [];
-
-        foreach (self::CONNECTION_LEVEL_PHPREDIS_OPTIONS as $key) {
-            $value = $this->config[$key];
-
-            if (($key === 'read_timeout' || $key === 'tcp_keepalive') && empty($value)) {
+        foreach ($this->config['options'] as $name => $value) {
+            // The socket already opened with the effective read timeout.
+            if ($name === 'read_timeout' || ($name === 'tcp_keepalive' && $value === 0)
+                || ($name === 'failover' && $redis instanceof Redis)) {
                 continue;
             }
 
-            $connectionOptions[$key] = $value;
+            $applied = match ($name) {
+                'prefix' => $redis->setOption(Redis::OPT_PREFIX, $value),
+                'serializer' => $redis->setOption(Redis::OPT_SERIALIZER, $value->nativeValue()),
+                'compression' => $redis->setOption(Redis::OPT_COMPRESSION, $value->nativeValue()),
+                'compression_level' => $redis->setOption(Redis::OPT_COMPRESSION_LEVEL, $value),
+                'failover' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
+                'tcp_keepalive' => $redis->setOption(Redis::OPT_TCP_KEEPALIVE, $value),
+                'scan_retry' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_RETRY : Redis::SCAN_NORETRY),
+                'scan_prefix' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_PREFIX : Redis::SCAN_NOPREFIX),
+                'reply_literal' => $redis->setOption(Redis::OPT_REPLY_LITERAL, $value),
+                'null_multibulk_as_null' => $redis->setOption(Redis::OPT_NULL_MULTIBULK_AS_NULL, $value),
+                'pack_ignore_numbers' => $redis->setOption(Redis::OPT_PACK_IGNORE_NUMBERS, $value),
+                'max_retries' => $redis->setOption(Redis::OPT_MAX_RETRIES, $value),
+                'backoff_algorithm' => $redis->setOption(Redis::OPT_BACKOFF_ALGORITHM, $value->nativeValue()),
+                'backoff_base' => $redis->setOption(Redis::OPT_BACKOFF_BASE, $value),
+                'backoff_cap' => $redis->setOption(Redis::OPT_BACKOFF_CAP, $value),
+                default => false,
+            };
+
+            if (! $applied) {
+                throw new InvalidRedisOptionException("PhpRedis rejected the [{$name}] option.");
+            }
         }
-
-        return array_replace($connectionOptions, $this->config['options']);
-    }
-
-    /**
-     * Resolve a phpredis option name to its native option constant.
-     */
-    protected function phpRedisOption(string $name): int
-    {
-        return match ($name) {
-            'serializer' => Redis::OPT_SERIALIZER,
-            'prefix' => Redis::OPT_PREFIX,
-            'read_timeout' => Redis::OPT_READ_TIMEOUT,
-            'scan' => Redis::OPT_SCAN,
-            'failover' => RedisCluster::OPT_SLAVE_FAILOVER,
-            'tcp_keepalive' => Redis::OPT_TCP_KEEPALIVE,
-            'compression' => Redis::OPT_COMPRESSION,
-            'reply_literal' => Redis::OPT_REPLY_LITERAL,
-            'compression_level' => Redis::OPT_COMPRESSION_LEVEL,
-            'pack_ignore_numbers' => Redis::OPT_PACK_IGNORE_NUMBERS,
-            'max_retries' => Redis::OPT_MAX_RETRIES,
-            'backoff_algorithm' => Redis::OPT_BACKOFF_ALGORITHM,
-            'backoff_base' => Redis::OPT_BACKOFF_BASE,
-            'backoff_cap' => Redis::OPT_BACKOFF_CAP,
-            default => throw new InvalidRedisOptionException(sprintf('The redis option key `%s` is invalid.', $name)),
-        };
-    }
-
-    /**
-     * Parse a friendly phpredis backoff algorithm name.
-     *
-     * @throws InvalidRedisOptionException
-     */
-    protected function parseBackoffAlgorithm(mixed $algorithm): int
-    {
-        if (is_int($algorithm)) {
-            return $algorithm;
-        }
-
-        return match ($algorithm) {
-            'default' => Redis::BACKOFF_ALGORITHM_DEFAULT,
-            'decorrelated_jitter' => Redis::BACKOFF_ALGORITHM_DECORRELATED_JITTER,
-            'equal_jitter' => Redis::BACKOFF_ALGORITHM_EQUAL_JITTER,
-            'exponential' => Redis::BACKOFF_ALGORITHM_EXPONENTIAL,
-            'uniform' => Redis::BACKOFF_ALGORITHM_UNIFORM,
-            'constant' => Redis::BACKOFF_ALGORITHM_CONSTANT,
-            default => throw new InvalidRedisOptionException(
-                sprintf('Algorithm [%s] is not a valid PhpRedis backoff algorithm.', (string) $algorithm)
-            ),
-        };
     }
 
     /**
@@ -1748,8 +1652,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     }
 
     /**
-     * Get the Redis scan options.
-     *
      * @param array<array-key, mixed> $arguments
      * @return array<string, mixed>
      */
@@ -1757,167 +1659,98 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
     {
         return is_array($arguments[0] ?? null)
             ? $arguments[0]
-            : [
-                'match' => $arguments[0] ?? '*',
-                'count' => $arguments[1] ?? 10,
-            ];
+            : ['match' => $arguments[0] ?? null, 'count' => $arguments[1] ?? 10];
     }
 
-    /**
-     * Scan all keys based on options.
-     */
     public function scan(mixed &$cursor, mixed ...$arguments): mixed
     {
-        return $this->runScan('scan', array_merge([&$cursor], $arguments));
+        return $this->__call('scan', [&$cursor, ...$arguments]);
     }
 
-    /**
-     * Execute the transformed SCAN command.
-     */
     protected function callScan(mixed &$cursor, mixed ...$arguments): mixed
     {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->scan(
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given set for all values based on options.
-     *
-     * @param string $key
-     */
-    public function zscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('zScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed ZSCAN command.
-     */
-    protected function callZscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->zscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given hash for all values based on options.
-     *
-     * @param string $key
-     */
-    public function hscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('hScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed HSCAN command.
-     */
-    protected function callHscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->hscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Scan the given set for all values based on options.
-     *
-     * @param string $key
-     */
-    public function sscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        return $this->runScan('sScan', array_merge([$key, &$cursor], $arguments));
-    }
-
-    /**
-     * Execute the transformed SSCAN command.
-     */
-    protected function callSscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
-    {
-        $options = $this->getScanOptions($arguments);
-
-        $result = $this->connection->sscan(
-            $key,
-            $cursor,
-            $options['match'] ?? '*',
-            $options['count'] ?? 10
-        );
-
-        return $this->formatScanResult($cursor, $result);
-    }
-
-    /**
-     * Format a scan page while preserving a refusal on a later page.
-     *
-     * @return array{mixed, mixed}|false
-     */
-    private function formatScanResult(mixed $cursor, mixed $result): array|false
-    {
-        if ($cursor === 0 && empty($result)) {
+        if ($cursor === 0 || $cursor === '0') {
             return false;
         }
 
-        if ($result === false) {
-            // On error PhpRedis keeps the previous cursor, hiding the refusal from __call().
-            PhpRedisClient::throwIfClientLimitReached($this->connection, $this->connection->getLastError());
-            $result = [];
-        }
+        $options = $this->getScanOptions($arguments);
+        $this->connection->clearLastError();
+        $result = $this->connection->scan($cursor, $options['match'] ?? '*', $options['count'] ?? 10);
 
-        return [$cursor, $result];
+        return $this->formatScanResult($cursor, $result);
+    }
+
+    public function zscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('zScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callZscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('zscan', $key, $cursor, $arguments);
+    }
+
+    public function hscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('hScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callHscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('hscan', $key, $cursor, $arguments);
+    }
+
+    public function sscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->__call('sScan', [$key, &$cursor, ...$arguments]);
+    }
+
+    protected function callSscan(mixed $key, mixed &$cursor, mixed ...$arguments): mixed
+    {
+        return $this->scanCollection('sscan', $key, $cursor, $arguments);
     }
 
     /**
-     * Detect interrupted reads even when a transformed scan returns an empty page.
-     *
      * @param array<array-key, mixed> $arguments
+     * @return array{mixed, mixed}|false
      */
-    private function runScan(string $method, array $arguments): mixed
+    private function scanCollection(string $method, mixed $key, mixed &$cursor, array $arguments): array|false
     {
-        $result = $this->__call($method, $arguments);
-
-        // @TODO Remove once the minimum PhpRedis closes on partial reply headers (#2941, #2961).
-        // A timeout partway through the header can leave the rest of the reply on the socket.
-        $emptyPage = $this->shouldTransform && is_array($result) && ($result[1] ?? null) === [];
-        if (! $this->connection instanceof Redis || ($result !== false && ! $emptyPage)) {
-            return $result;
+        if ($cursor === 0 || $cursor === '0') {
+            return false;
         }
 
-        $canceled = RedisCancellation::socketWasCanceled();
-        if ((! $canceled && swoole_last_error() !== SOCKET_ETIMEDOUT) || static::hasMacro($method)) {
-            return $result;
+        $options = $this->getScanOptions($arguments);
+        $pattern = $options['match'] ?? null;
+        $count = $options['count'] ?? 10;
+        $this->connection->clearLastError();
+
+        // PhpRedis also prefixes MATCH on fields and members. Omit MATCH for unfiltered pages.
+        $result = $pattern === null
+            ? $this->connection->{$method}($key, $cursor, null, $count)
+            : $this->withoutScanPrefix(function () use ($method, $key, &$cursor, $pattern, $count) {
+                return $this->connection->{$method}($key, $cursor, $pattern, $count);
+            });
+
+        return $this->formatScanResult($cursor, $result);
+    }
+
+    /** @return array{mixed, mixed}|false */
+    protected function formatScanResult(mixed $cursor, mixed $result): array|false
+    {
+        if ($result === false) {
+            $this->throwScanFailure();
         }
 
-        $connection = $this->connection;
-        $this->markInvalid();
-        if ($connection->isConnected()) {
-            $connection->close();
-        }
+        return ($cursor === 0 || $cursor === '0') && $result === [] ? false : [$cursor, $result];
+    }
 
-        throw $canceled
-            ? new CanceledException('Scanning Redis was canceled.')
-            : new RedisException('Redis scan timed out.');
+    protected function throwScanFailure(): never
+    {
+        $error = $this->connection->getLastError();
+        PhpRedisClient::throwIfClientLimitReached($this->connection, $error);
+
+        throw new RedisException($error ?? 'Redis scan failed.');
     }
 
     /**
@@ -2122,8 +1955,6 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
      *
      * Unlike regular Redis commands where phpredis auto-serializes,
      * Lua ARGV parameters must be pre-serialized strings.
-     *
-     * Requires phpredis 6.0+ which provides the _pack() method.
      *
      * @template TKey of array-key
      * @param array<TKey, mixed> $values

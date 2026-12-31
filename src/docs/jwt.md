@@ -106,6 +106,8 @@ You may protect the private key with a passphrase using `--passphrase`, or promp
 php artisan jwt:generate-certs --ask-passphrase
 ```
 
+Enter the passphrase as-is at the prompt. The command [writes it literally](/docs/{{version}}/configuration#writing-environment-files), including quotes, backslashes and `${NAME}`. Avoid [reserved environment values](/docs/{{version}}/configuration#environment-variable-types) and matching quote marks around the entire passphrase because `env()` interprets them when loading the JWT configuration.
+
 <a name="configuration"></a>
 ## Configuration
 

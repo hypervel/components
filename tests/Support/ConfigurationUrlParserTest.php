@@ -73,6 +73,13 @@ class ConfigurationUrlParserTest extends TestCase
                     'driver' => 'sqlite',
                 ],
             ],
+            'sqlite alias preserves path case without a host' => [
+                'SQLITE3:////tmp/App.sqlite',
+                [
+                    'database' => '/tmp/App.sqlite',
+                    'driver' => 'sqlite',
+                ],
+            ],
             'sqlite memory' => [
                 'sqlite:///:memory:',
                 [
@@ -194,7 +201,7 @@ class ConfigurationUrlParserTest extends TestCase
                 ],
             ],
             'URL with postgresql alias driver' => [
-                'postgresql://null',
+                'PostgreSQL://null',
                 [
                     'driver' => 'pgsql',
                 ],
@@ -543,7 +550,7 @@ class ConfigurationUrlParserTest extends TestCase
             'valkeys' => 'tls',
         ], ConfigurationUrlParser::getDriverAliases());
 
-        ConfigurationUrlParser::addDriverAlias('some-particular-alias', 'mysql');
+        ConfigurationUrlParser::addDriverAlias('Some-Particular-Alias', 'CustomDriver');
 
         $this->assertEquals([
             'mssql' => 'sqlsrv',
@@ -555,11 +562,11 @@ class ConfigurationUrlParserTest extends TestCase
             'rediss' => 'tls',
             'valkey' => 'tcp',
             'valkeys' => 'tls',
-            'some-particular-alias' => 'mysql',
+            'some-particular-alias' => 'CustomDriver',
         ], ConfigurationUrlParser::getDriverAliases());
 
         $this->assertEquals([
-            'driver' => 'mysql',
+            'driver' => 'CustomDriver',
         ], (new ConfigurationUrlParser)->parseConfiguration('some-particular-alias://null'));
     }
 

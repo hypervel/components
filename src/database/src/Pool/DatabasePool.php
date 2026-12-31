@@ -15,6 +15,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -279,8 +280,9 @@ class DatabasePool extends ConnectionPool
             $driver = $endpoint['driver'] ?? null;
 
             // A MySQL socket identifies the server on its own, with or without a host, which it then ignores.
-            if (in_array($driver, ['mysql', 'mariadb'], true) && ! empty($endpoint['unix_socket'])) {
-                $servers[json_encode([(string) $endpoint['unix_socket']])] = true;
+            $socket = in_array($driver, ['mysql', 'mariadb'], true) ? MySqlConnector::socketPath($endpoint) : null;
+            if ($socket !== null) {
+                $servers[json_encode([$socket])] = true;
 
                 continue;
             }

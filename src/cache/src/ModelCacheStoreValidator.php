@@ -8,15 +8,11 @@ use Hypervel\Cache\Exceptions\UnsupportedModelCacheStoreException;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Redis\RedisConfig;
-use Redis;
+use Hypervel\Redis\RedisSerializer;
 
-use function constant;
-use function defined;
 use function filter_var;
 use function ini_get;
-use function is_string;
 use function sprintf;
-use function strtolower;
 
 class ModelCacheStoreValidator
 {
@@ -108,80 +104,19 @@ class ModelCacheStoreValidator
     private function validateRedisStore(RedisStore $store, string $feature): void
     {
         $connection = $store->getContext()->connectionName();
-        /** @var array<array-key, mixed> $options */
-        $options = $this->redisConfig->connectionConfig($connection)['options'];
-        $serializer = Redis::SERIALIZER_NONE;
+        $serializer = $this->redisConfig->connectionConfig($connection)['options']['serializer'] ?? RedisSerializer::None;
+        $reason = match ($serializer) {
+            RedisSerializer::None, RedisSerializer::Php, RedisSerializer::Igbinary => null,
+            RedisSerializer::Json => 'the JSON serializer converts model objects to arrays',
+            RedisSerializer::MsgPack => filter_var(ini_get('msgpack.php_only'), FILTER_VALIDATE_BOOL)
+                ? null
+                : 'msgpack.php_only=1 is required to preserve model objects',
+        };
 
-        foreach ($options as $option => $value) {
-            if ((is_string($option) && strtolower($option) === 'serializer')
-                || $option === Redis::OPT_SERIALIZER) {
-                $serializer = (int) $value;
-            }
-        }
-
-        if ($serializer === Redis::SERIALIZER_NONE
-            || $serializer === Redis::SERIALIZER_PHP
-            || $this->isSerializer($serializer, 'SERIALIZER_IGBINARY')) {
-            return;
-        }
-
-        if ($this->isSerializer($serializer, 'SERIALIZER_MSGPACK')) {
-            if (filter_var(ini_get('msgpack.php_only'), FILTER_VALIDATE_BOOL) === true) {
-                return;
-            }
-
-            $this->rejectRedisSerializer(
-                $feature,
-                $connection,
-                $serializer,
-                'msgpack.php_only=1 is required to preserve model objects',
+        if ($reason !== null) {
+            throw new UnsupportedModelCacheStoreException(
+                "{$feature} does not support Redis cache connection [{$connection}] with serializer [{$serializer->value}] because {$reason}.",
             );
         }
-
-        if ($serializer === Redis::SERIALIZER_JSON) {
-            $this->rejectRedisSerializer(
-                $feature,
-                $connection,
-                $serializer,
-                'the JSON serializer converts model objects to arrays',
-            );
-        }
-
-        $this->rejectRedisSerializer(
-            $feature,
-            $connection,
-            $serializer,
-            'the serializer is not verified to preserve model objects',
-        );
-    }
-
-    /**
-     * Determine whether a build-dependent Redis serializer matches.
-     */
-    private function isSerializer(int $serializer, string $constant): bool
-    {
-        $name = Redis::class . '::' . $constant;
-
-        return defined($name) && $serializer === constant($name);
-    }
-
-    /**
-     * Throw an unsupported Redis serializer exception.
-     *
-     * @throws UnsupportedModelCacheStoreException
-     */
-    private function rejectRedisSerializer(
-        string $feature,
-        string $connection,
-        int $serializer,
-        string $reason,
-    ): never {
-        throw new UnsupportedModelCacheStoreException(sprintf(
-            '%s does not support Redis cache connection [%s] with serializer [%d] because %s.',
-            $feature,
-            $connection,
-            $serializer,
-            $reason,
-        ));
     }
 }

@@ -176,6 +176,10 @@ class OrderShipped implements ShouldBroadcast
 {
     public $queue = 'broadcasts';
 
+    public bool $failOnTimeout = true;
+
+    public bool $countCrashesAsExceptions = true;
+
     public function broadcastOn(): array|Channel|string
     {
         return 'orders';

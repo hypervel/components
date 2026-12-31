@@ -38,6 +38,7 @@ use PHPStan\Type\Type;
 
 use function array_all;
 use function array_column;
+use function array_diff;
 use function array_flip;
 use function array_is_list;
 use function array_keys;
@@ -199,7 +200,7 @@ class NoLegacyQueuePropertiesRule implements Rule
             [$settings, $methods] = [$common, ['backoff' => 'backoff', 'delay' => 'withDelay']];
         } elseif ($classReflection->is(ShouldBroadcast::class) && ! $classReflection->is(ShouldBroadcastNow::class)) {
             $broadcast = true;
-            $settings = ['connection', 'queue', 'tries', 'timeout', 'backoff', 'maxExceptions', 'deleteWhenMissingModels'];
+            $settings = array_diff($common, ['delay']);
             $methods = ['queue' => 'broadcastQueue', 'uniqueFor' => 'uniqueFor'];
 
             if ($classReflection->is(ShouldBeUniqueBroadcast::class)) {

@@ -79,6 +79,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function extension_loaded;
+use function get_debug_type;
 use function implode;
 use function is_array;
 use function is_callable;
@@ -237,6 +238,7 @@ class SentryServiceProvider extends ServiceProvider
         $this->app->bind(ClientBuilder::class, function () use ($configRoot): ClientBuilder {
             $basePath = base_path();
             $userConfig = $this->getUserConfig();
+            $userConfig['dsn'] = SentryConfig::configuredDsn($userConfig['dsn'], $configRoot);
             $userConfig['data_collection'] = $this->app->make(SentryConfig::class)->dataCollection($userConfig);
 
             foreach (static::HYPERVEL_SPECIFIC_OPTIONS as $optionName) {
@@ -894,9 +896,6 @@ class SentryServiceProvider extends ServiceProvider
      */
     private function resolveIntegrationsFromUserConfig(array $userIntegrations): array
     {
-        // sentry-laravel merges DEFAULT_INTEGRATIONS from Tracing\ServiceProvider here.
-        // We have no default tracing integrations (LighthouseIntegration is not applicable).
-
         $integrations = [];
 
         foreach ($userIntegrations as $userIntegration) {
@@ -908,9 +907,10 @@ class SentryServiceProvider extends ServiceProvider
                 if (! $resolvedIntegration instanceof IntegrationInterface) {
                     throw new RuntimeException(
                         sprintf(
-                            'Sentry integrations must be an instance of `%s` got `%s`.',
+                            'Sentry integration [%s] must implement %s, got %s.',
+                            $userIntegration,
                             IntegrationInterface::class,
-                            $resolvedIntegration::class
+                            get_debug_type($resolvedIntegration)
                         )
                     );
                 }

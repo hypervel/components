@@ -10,6 +10,7 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
+use Hypervel\Database\Connectors\MySqlConnector;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\SQLiteDatabase;
 use Hypervel\Tenancy\Models\Tenant;
@@ -202,9 +203,7 @@ class TenantConnectionCompatibility
                 'pgsql' => 5432,
                 default => '',
             });
-            $socket = (string) ($candidate['unix_socket'] ?? '');
-
-            if ($family === 'mysql' && $socket !== '') {
+            if ($family === 'mysql' && ($socket = MySqlConnector::socketPath($candidate)) !== null) {
                 $group = [[
                     'driver' => 'mysql',
                     'endpoint' => 'socket:' . $socket,

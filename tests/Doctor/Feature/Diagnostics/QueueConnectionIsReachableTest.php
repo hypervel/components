@@ -114,8 +114,8 @@ class QueueConnectionIsReachableTest extends TestCase
     }
 
     #[TestWith(['queue', 'queue'])]
-    #[TestWith(['', 'default'])]
-    public function testReportsRedisQueuesWhenTheServerRejectsThePing(string $configured, string $expected): void
+    #[TestWith([null, 'default'])]
+    public function testReportsRedisQueuesWhenTheServerRejectsThePing(?string $configured, string $expected): void
     {
         config([
             'queue.default' => 'redis',

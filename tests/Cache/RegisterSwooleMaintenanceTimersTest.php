@@ -40,7 +40,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
                 'eviction_interval' => 25000,
                 'interval_refresh_interval' => 3000,
             ],
-            'defaulted' => [
+            '0' => [
                 'driver' => 'swoole',
                 'eviction_interval' => 10000,
                 'interval_refresh_interval' => 1000,
@@ -50,7 +50,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
             ],
         ]);
 
-        $container = $this->containerWithSwooleStores('fast', 'defaulted');
+        $container = $this->containerWithSwooleStores('fast', '0');
         $timer = new FakeCoordinatorTimer;
 
         (new RegisterSwooleMaintenanceTimers($container, $timer, $config))
@@ -333,7 +333,7 @@ class RegisterSwooleMaintenanceTimersTest extends TestCase
     }
 
     /**
-     * @param array<string, array<string, mixed>> $stores
+     * @param array<array-key, array<string, mixed>> $stores
      */
     private function config(array $stores): Repository
     {

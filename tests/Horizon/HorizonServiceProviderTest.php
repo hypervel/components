@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Horizon;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Http\Middleware\TrustProxies;
 use Hypervel\Sentinel\Http\Middleware\SentinelMiddleware;
 
@@ -16,6 +17,11 @@ class HorizonServiceProviderTest extends TestCase
     protected function defineEnvironment(ApplicationContract $app): void
     {
         $app->make('config')->set('horizon.middleware', ['web', 'auth']);
+    }
+
+    public function testDoctorChecksTheReservedHorizonConnection(): void
+    {
+        $this->assertContains('horizon', ActiveDrivers::redisConnections());
     }
 
     public function testDashboardRoutesRunSentinelBeforeTheConfiguredMiddleware(): void

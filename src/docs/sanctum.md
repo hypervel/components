@@ -176,19 +176,18 @@ Token caching is disabled by default. You may enable and configure it in your ap
 
 ```php
 'cache' => [
-    'enabled' => (bool) env('SANCTUM_CACHE_ENABLED', false),
+    'enabled' => filter_var(env('SANCTUM_CACHE_ENABLED', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+        ?? throw new InvalidArgumentException('SANCTUM_CACHE_ENABLED must be a boolean.'),
     'store' => env('SANCTUM_CACHE_STORE'),
-    'ttl' => (int) env('SANCTUM_CACHE_TTL', 300),
+    'ttl' => Hypervel\Support\Number::tryParseNonNegativeInteger(env('SANCTUM_CACHE_TTL', 300)),
     'prefix' => env('SANCTUM_CACHE_PREFIX', 'sanctum'),
-    'last_used_at_update_interval' => filter_var(
+    'last_used_at_update_interval' => Hypervel\Support\Number::tryParseNonNegativeInteger(
         env('SANCTUM_LAST_USED_AT_UPDATE_INTERVAL', 300),
-        FILTER_VALIDATE_INT,
-        FILTER_NULL_ON_FAILURE,
     ),
 ],
 ```
 
-The cache record and each of its members are optional. Omitting the record disables caching. When caching is enabled, omitted members use the default cache store, a 300-second TTL, the `sanctum` prefix, and a 300-second last-used update interval.
+The cache record and each of its members are optional. Omitting the record disables caching. When caching is enabled, omitted members use the default cache store, a 300-second TTL, the `sanctum` prefix, and a 300-second last-used update interval. An explicit `prefix` must be a string. Sanctum checks it at startup.
 
 When caching is enabled, Sanctum adds the selected personal access token model, Eloquent models used by configured Sanctum guard providers, and Hypervel's standard Eloquent collection and pivot classes to the cache class policy automatically. Declare custom-provider morph targets, nested `$with` relations, custom collections or pivots, and other application-owned objects from a service provider:
 
@@ -216,7 +215,7 @@ Sanctum supports Redis, database, file, and Swoole cache stores that provide ato
 
 Choose a cache store whose values and locks are shared by every process that authenticates tokens, revokes them, or changes their owners, including queue workers and console commands. Redis and database stores can be shared across servers. Use a file store only when those processes share its disk, and a Swoole store only when every reader and writer runs within the same server.
 
-For Redis, `SERIALIZER_NONE`, native PHP, and available igbinary serializers preserve model types. Msgpack is accepted only with `msgpack.php_only=1`. JSON, non-PHP msgpack, and unknown modes are rejected because they can return arrays instead of models. Native serializers bypass `cache.serializable_classes`; use `SERIALIZER_NONE` when class-policy enforcement is required.
+Use `options.serializer` set to `none` on the Redis connection to enforce `cache.serializable_classes`. See [model-safe serializers](/docs/{{version}}/cache#serializable-cached-objects) for supported native alternatives.
 
 Sanctum cache settings and `sanctum.last_used_at` are read during process startup and must not be changed while a worker is serving requests.
 
@@ -482,7 +481,9 @@ return $user->createToken(
 )->plainTextToken;
 ```
 
-Sanctum schedules `sanctum:prune-expired` daily at 01:37. It removes tokens that have been expired for 24 hours, including tokens with an individual `expires_at` even if you have no global expiry. In `config/sanctum.php`, use `pruning.hours` to change the retention period, `pruning.schedule` to change the time, or `pruning.enabled` to disable the task. You may also run `php artisan sanctum:prune-expired --hours=24` manually.
+Sanctum schedules `sanctum:prune-expired` daily at 01:37. It removes tokens that have been expired for more than 24 hours, including tokens with an individual `expires_at` even if you have no global expiry. In `config/sanctum.php`, use `pruning.hours` to change the retention period, `pruning.schedule` to change the time, or `pruning.enabled` to disable the task.
+
+For a manual run, pass a nonnegative whole number of hours to `php artisan sanctum:prune-expired --hours=24`. Zero removes the delay after expiry.
 
 <a name="spa-authentication"></a>
 ## SPA Authentication

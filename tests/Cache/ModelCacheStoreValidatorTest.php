@@ -21,13 +21,15 @@ use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
+use Hypervel\Redis\Exceptions\InvalidRedisOptionException;
 use Hypervel\Redis\RedisConfig;
+use Hypervel\Redis\RedisSerializer;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
 
-use function constant;
 use function defined;
 use function ini_get;
 use function ini_set;
@@ -139,9 +141,7 @@ class ModelCacheStoreValidatorTest extends TestCase
     {
         foreach ([
             [],
-            ['serializer' => Redis::SERIALIZER_NONE],
-            ['SeRiAlIzEr' => Redis::SERIALIZER_NONE, 'compression' => 1],
-            [Redis::OPT_SERIALIZER => Redis::SERIALIZER_NONE],
+            ['serializer' => RedisSerializer::None],
         ] as $options) {
             $redis = Double::for(RedisFactory::class)->strict();
             $redis->expects('connection')->never();
@@ -157,20 +157,14 @@ class ModelCacheStoreValidatorTest extends TestCase
     public function testAcceptsTheNativePhpSerializer(): void
     {
         $this->validator(
-            connectionOptions: ['serializer' => Redis::SERIALIZER_PHP],
+            connectionOptions: ['serializer' => RedisSerializer::Php],
         )->validate($this->repository($this->redisStore()), 'Auth user cache');
     }
 
-    public function testAcceptsIgbinaryWhenTheRedisBuildSupportsIt(): void
+    public function testAcceptsIgbinaryWithoutResolvingTheNativeCodec(): void
     {
-        if (! defined(Redis::class . '::SERIALIZER_IGBINARY')) {
-            $this->markTestSkipped('The phpredis build does not support igbinary.');
-        }
-
         $this->validator(
-            connectionOptions: [
-                'serializer' => (int) constant(Redis::class . '::SERIALIZER_IGBINARY'),
-            ],
+            connectionOptions: ['serializer' => RedisSerializer::Igbinary],
         )->validate($this->repository($this->redisStore()), 'Auth user cache');
     }
 
@@ -189,7 +183,7 @@ class ModelCacheStoreValidatorTest extends TestCase
         try {
             $this->validator(
                 connectionOptions: [
-                    'serializer' => (int) constant(Redis::class . '::SERIALIZER_MSGPACK'),
+                    'serializer' => RedisSerializer::MsgPack,
                 ],
             )->validate($this->repository($this->redisStore()), 'Sanctum token cache');
         } finally {
@@ -213,7 +207,7 @@ class ModelCacheStoreValidatorTest extends TestCase
 
         try {
             $validator = $this->validator(connectionOptions: [
-                'serializer' => (int) constant(Redis::class . '::SERIALIZER_MSGPACK'),
+                'serializer' => RedisSerializer::MsgPack,
             ]);
 
             $this->expectException(UnsupportedModelCacheStoreException::class);
@@ -230,7 +224,7 @@ class ModelCacheStoreValidatorTest extends TestCase
     public function testRejectsJsonAndReportsTheConnectionAndSerializer(): void
     {
         $validator = $this->validator(
-            connectionOptions: ['serializer' => Redis::SERIALIZER_JSON],
+            connectionOptions: ['serializer' => RedisSerializer::Json],
         );
 
         try {
@@ -239,7 +233,7 @@ class ModelCacheStoreValidatorTest extends TestCase
         } catch (UnsupportedModelCacheStoreException $exception) {
             $this->assertStringContainsString('Auth user cache', $exception->getMessage());
             $this->assertStringContainsString('connection [cache]', $exception->getMessage());
-            $this->assertStringContainsString('serializer [' . Redis::SERIALIZER_JSON . ']', $exception->getMessage());
+            $this->assertStringContainsString('serializer [json]', $exception->getMessage());
             $this->assertStringContainsString('converts model objects to arrays', $exception->getMessage());
         }
     }
@@ -248,8 +242,8 @@ class ModelCacheStoreValidatorTest extends TestCase
     {
         $validator = $this->validator(connectionOptions: ['serializer' => PHP_INT_MAX]);
 
-        $this->expectException(UnsupportedModelCacheStoreException::class);
-        $this->expectExceptionMessageIsOrContains('not verified to preserve model objects');
+        $this->expectException(InvalidRedisOptionException::class);
+        $this->expectExceptionMessageIsOrContains('serializer');
 
         $validator->validate($this->repository($this->redisStore()), 'Auth user cache');
     }
@@ -257,30 +251,18 @@ class ModelCacheStoreValidatorTest extends TestCase
     public function testConnectionOptionsOverrideSharedOptions(): void
     {
         $this->validator(
-            sharedOptions: ['serializer' => Redis::SERIALIZER_JSON],
-            connectionOptions: ['serializer' => Redis::SERIALIZER_PHP],
+            sharedOptions: ['serializer' => 'json'],
+            connectionOptions: ['serializer' => 'php'],
         )->validate($this->repository($this->redisStore()), 'Auth user cache');
     }
 
-    public function testLastNumericRedisSerializerOptionWinsOverStringOption(): void
+    #[TestWith([['serializer' => 'json', 1 => 'php']])]
+    #[TestWith([[1 => 'php', 'serializer' => 'json']])]
+    #[TestWith([['SeRiAlIzEr' => 'none']])]
+    public function testAliasesCannotBypassModelSerializerValidation(array $options): void
     {
-        $this->validator(connectionOptions: [
-            'serializer' => Redis::SERIALIZER_JSON,
-            Redis::OPT_SERIALIZER => Redis::SERIALIZER_PHP,
-        ])->validate($this->repository($this->redisStore()), 'Auth user cache');
-    }
-
-    public function testLastStringRedisSerializerOptionWinsOverNumericOption(): void
-    {
-        $validator = $this->validator(connectionOptions: [
-            Redis::OPT_SERIALIZER => Redis::SERIALIZER_PHP,
-            'SERIALIZER' => Redis::SERIALIZER_JSON,
-        ]);
-
-        $this->expectException(UnsupportedModelCacheStoreException::class);
-        $this->expectExceptionMessageIsOrContains('serializer [' . Redis::SERIALIZER_JSON . ']');
-
-        $validator->validate($this->repository($this->redisStore()), 'Auth user cache');
+        $this->expectException(InvalidRedisOptionException::class);
+        $this->validator(connectionOptions: $options)->validate($this->repository($this->redisStore()), 'Auth user cache');
     }
 
     /**
