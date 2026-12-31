@@ -75,8 +75,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
     public function testPasswordConfirmationCanFailWithAnInvalidPassword(): void
     {
-        $response = $this->withoutExceptionHandling()
-            ->actingAs($this->user)
+        $response = $this->actingAs($this->user)
             ->from('/user/confirm-password')
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->post(
@@ -91,8 +90,7 @@ class ConfirmablePasswordControllerTest extends TestCase
 
     public function testPasswordConfirmationCanFailWithoutAPassword(): void
     {
-        $response = $this->withoutExceptionHandling()
-            ->actingAs($this->user)
+        $response = $this->actingAs($this->user)
             ->from('/user/confirm-password')
             ->withSession(['url.intended' => 'http://foo.com/bar'])
             ->post(

@@ -75,6 +75,17 @@ class PasswordResetLinkRequestControllerTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function testFailedResetLinkUsesTheConfiguredEmailField(): void
+    {
+        config(['fortify.email' => 'emailAddress']);
+        Password::shouldReceive('broker')->andReturn($broker = Double::for(PasswordBroker::class)->strict());
+        $broker->expects('sendResetLink')->returns(Password::INVALID_USER);
+
+        $this->post('/forgot-password', ['emailAddress' => 'taylor@laravel.com'])
+            ->assertSessionHasErrors(['emailAddress' => trans(Password::INVALID_USER)])
+            ->assertSessionHasInput('emailAddress', 'taylor@laravel.com');
+    }
+
     public function testResetLinkCanBeSuccessfullyRequestedWithCustomizedEmailField(): void
     {
         $this->app->make('config')->set('fortify.email', 'emailAddress');

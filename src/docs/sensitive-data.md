@@ -30,6 +30,8 @@ Pass the object in structured context, for example `Log::info('Payment attempted
 
 A constructor parameter mark covers the stored property with the same name. If the names differ, mark the property directly. Use PHP's `#[SensitiveParameter]` to hide an argument in stack traces. Hypervel also honors that attribute on constructor parameters.
 
+If you mark a stored property on a `Hypervel\Support\Collection` or `Hypervel\Support\Stringable` subclass, diagnostics show its public fields with sensitive values masked, or just its class name. Old input omits the object.
+
 Keep objects intact until recording. A property attribute cannot protect earlier HTTP input, a renamed field in a JSON response or a value copied into an array. Configure those names separately. Use model visibility rules to control serialization and encryption to protect stored values.
 
 <a name="field-names"></a>
@@ -69,7 +71,7 @@ Telescope, Inertia DevTools and Sentry skip the body when recording this respons
 
 Validation redirects, `withInput()` and `flashInput()` omit credentials and configured names instead of saving a placeholder. Uploaded files and arbitrary application objects are omitted too. A checkbox named `change_password` will lose its value even when the browser sends `1`. Use a name such as `change_password_requested` to keep that choice.
 
-Ordinary fields named `code` or `signature` can refill a form. Exclude a one-time code explicitly, for example with `back()->onlyInput(['email'])`. Configure its name if it must never refill. Typed text, including URLs, is preserved in allowed fields. See [flashing request input](/docs/{{version}}/requests#flashing-input-then-redirecting).
+Ordinary fields named `code` or `signature` can refill a form. Use `one_time_password` or `recovery_code` for two-factor credentials. Hypervel excludes both automatically. For a custom credential name, add it to `app.sensitive_fields`. Typed text, including URLs, is preserved in allowed fields. See [flashing request input](/docs/{{version}}/requests#flashing-input-then-redirecting).
 
 <a name="diagnostics"></a>
 ## Limit what gets recorded

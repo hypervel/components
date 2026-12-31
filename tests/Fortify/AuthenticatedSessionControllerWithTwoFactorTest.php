@@ -362,7 +362,7 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.guard' => 'web',
             'login.remember' => false,
         ])->withoutExceptionHandling()->post('/two-factor-challenge', [
-            'code' => $validOtp,
+            'one_time_password' => $validOtp,
         ]);
 
         Event::assertDispatched(ValidTwoFactorAuthenticationCodeProvided::class);
@@ -393,7 +393,7 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.guard' => 'web',
             'login.remember' => false,
         ])->withoutExceptionHandling()->post('/two-factor-challenge', [
-            'code' => $validOtp,
+            'one_time_password' => $validOtp,
         ]);
 
         Event::assertDispatched(ValidTwoFactorAuthenticationCodeProvided::class);
@@ -446,15 +446,16 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.id' => $user->id,
             'login.guard' => 'web',
             'login.remember' => false,
-        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
-            'code' => $previousOtp,
+        ])->post('/two-factor-challenge', [
+            'one_time_password' => $previousOtp,
         ]);
 
         Event::assertDispatched(TwoFactorAuthenticationFailed::class);
 
         $response->assertRedirect('/two-factor-challenge')
             ->assertSessionHas('login.id')
-            ->assertSessionHasErrors(['code']);
+            ->assertSessionHasErrors(['one_time_password'])
+            ->assertSessionMissingInput('one_time_password');
     }
 
     public function testTwoFactorChallengeCanBePassedViaRecoveryCode(): void
@@ -500,7 +501,7 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.id' => $user->id,
             'login.guard' => 'web',
             'login.remember' => false,
-        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
+        ])->post('/two-factor-challenge', [
             'recovery_code' => 'valid-code',
         ]);
 
@@ -513,7 +514,7 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.id' => $user->id,
             'login.guard' => 'web',
             'login.remember' => false,
-        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
+        ])->post('/two-factor-challenge', [
             'recovery_code' => 'valid-code',
         ]);
 
@@ -538,14 +539,33 @@ class AuthenticatedSessionControllerWithTwoFactorTest extends TestCase
             'login.id' => $user->id,
             'login.guard' => 'web',
             'login.remember' => false,
-        ])->withoutExceptionHandling()->post('/two-factor-challenge', [
+        ])->post('/two-factor-challenge', [
             'recovery_code' => 'missing-code',
         ]);
 
         $response->assertRedirect('/two-factor-challenge')
             ->assertSessionHas('login.id')
-            ->assertSessionHasErrors(['recovery_code']);
+            ->assertSessionHasErrors(['recovery_code'])
+            ->assertSessionMissingInput('recovery_code');
         $this->assertNull(Auth::getUser());
+    }
+
+    #[TestWith([[], ['one_time_password', 'recovery_code']])]
+    #[TestWith([['one_time_password' => '012345', 'recovery_code' => ['invalid']], ['recovery_code']])]
+    public function testInvalidChallengeInputReturnsToTheChallengeWithoutCredentials(array $input, array $errors): void
+    {
+        $this->from('/login')->post('/two-factor-challenge', $input)
+            ->assertRedirect('/two-factor-challenge')
+            ->assertSessionHasErrors($errors)
+            ->assertSessionMissingInput(['one_time_password', 'recovery_code']);
+    }
+
+    #[WithConfig('fortify.views', false)]
+    public function testJsonChallengeFailureDoesNotRequireAViewRoute(): void
+    {
+        $this->postJson('/two-factor-challenge', ['one_time_password' => '012345'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('one_time_password');
     }
 
     public function testTwoFactorChallengeRequiresAChallengedUser(): void

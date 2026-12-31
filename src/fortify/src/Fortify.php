@@ -28,6 +28,7 @@ use Hypervel\Fortify\Contracts\VerifyEmailViewResponse;
 use Hypervel\Fortify\Http\Responses\SimpleViewResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\Facades\Route;
 use RuntimeException;
 
 use function is_string;
@@ -85,6 +86,11 @@ class Fortify
     public static function email(): string
     {
         return self::config()->string('fortify.email');
+    }
+
+    public static function twoFactorChallengeUrl(): ?string
+    {
+        return Route::has('two-factor.login') ? route('two-factor.login') : null;
     }
 
     /**

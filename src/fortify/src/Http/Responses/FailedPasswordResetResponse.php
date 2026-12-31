@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Fortify\Http\Responses;
 
 use Hypervel\Fortify\Contracts\FailedPasswordResetResponse as FailedPasswordResetResponseContract;
+use Hypervel\Fortify\Fortify;
 use Hypervel\Http\Request;
 use Hypervel\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,14 +27,8 @@ class FailedPasswordResetResponse implements FailedPasswordResetResponseContract
      */
     public function toResponse(Request $request): Response
     {
-        if ($request->wantsJson()) {
-            throw ValidationException::withMessages([
-                'email' => [trans($this->status)],
-            ]);
-        }
-
-        return back()
-            ->onlyInput('email')
-            ->withErrors(['email' => trans($this->status)]);
+        throw ValidationException::withMessages([
+            Fortify::email() => [trans($this->status)],
+        ]);
     }
 }

@@ -18,14 +18,8 @@ class FailedPasswordConfirmationResponse implements FailedPasswordConfirmationRe
      */
     public function toResponse(Request $request): Response
     {
-        $message = __('The provided password was incorrect.');
-
-        if ($request->wantsJson()) {
-            throw ValidationException::withMessages([
-                'password' => [$message],
-            ]);
-        }
-
-        return back()->withErrors(['password' => $message]);
+        throw ValidationException::withMessages([
+            'password' => [__('The provided password was incorrect.')],
+        ]);
     }
 }

@@ -8,36 +8,32 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Hypervel\Fortify\Contracts\TwoFactorConfirmedResponse;
-use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Routing\Controller;
 use Hypervel\Validation\ValidationException;
-
-use function is_int;
-use function is_string;
 
 class ConfirmedTwoFactorAuthenticationController extends Controller
 {
     /**
      * Confirm two factor authentication for the user.
      */
-    public function store(Request $request, ConfirmTwoFactorAuthentication $confirm): TwoFactorConfirmedResponse|RedirectResponse
+    public function store(Request $request, ConfirmTwoFactorAuthentication $confirm): TwoFactorConfirmedResponse
     {
         /** @var Authenticatable&Model $user */
         $user = $request->user();
 
-        $code = $request->input('code');
         try {
-            $confirm($user, is_string($code) || is_int($code) ? (string) $code : '');
+            $input = $request->validateWithBag('confirmTwoFactorAuthentication', [
+                'one_time_password' => ['required', 'string'],
+            ]);
+
+            $confirm($user, $input['one_time_password']);
         } catch (ValidationException $exception) {
-            if ($request->expectsJson()) {
-                throw $exception;
+            if ($request->hasSession()) {
+                $request->session()->flash('two_factor_confirmation_failed', true);
             }
 
-            $errorBag = $request->input('_error_bag');
-
-            return back()->with('two_factor_confirmation_failed', true)
-                ->withErrors($exception->errors(), is_string($errorBag) ? $errorBag : $exception->errorBag);
+            throw $exception;
         }
 
         return app(TwoFactorConfirmedResponse::class);
