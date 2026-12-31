@@ -140,7 +140,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'queue.default' => 'jobs',
             'queue.connections.jobs' => ['driver' => 'failover', 'connections' => ['jobs']],
             'cache.schedule_store' => 'schedule',
-            'cache.stores.schedule' => ['driver' => 'stack', 'stores' => ['schedule']],
+            'cache.stores.schedule' => ['driver' => 'stack', 'stores' => ['schedule', 'redis']],
             'session.block_store' => 'blocking',
             'cache.stores.blocking' => ['driver' => 'stack', 'stores' => []],
             'cache.default' => 'redis',
@@ -282,6 +282,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     {
         config([
             'pennant.default' => 'array',
+            'pennant.stores.database.partitioned' => 'invalid',
             'pennant.stores.database.cache' => ['store' => 'flags'],
             'pennant.stores.alias' => ['driver' => 'database', 'table' => 'features', 'cache' => ['store' => 'shared']],
             'pennant.stores.unused' => ['driver' => 'database', 'table' => 'other', 'cache' => ['store' => 'unused']],
@@ -291,7 +292,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         }
         $this->assertSame([], ActiveDrivers::redisConnections());
 
-        config(['pennant.default' => 'database']);
+        config(['pennant.default' => 'database', 'pennant.stores.database.partitioned' => true]);
         $this->assertEqualsCanonicalizing(['flags', 'shared'], ActiveDrivers::redisConnections());
     }
 

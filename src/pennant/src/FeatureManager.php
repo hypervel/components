@@ -304,8 +304,16 @@ class FeatureManager
      */
     public function activeCacheStores(): array
     {
+        $defaultName = $this->getDefaultDriver();
+        if ($this->tenancy === null) {
+            $driver = $this->getConfig($defaultName)['driver'] ?? null;
+            if (! is_string($driver) || ! $this->isBuiltInDriver($driver, 'database')) {
+                return [];
+            }
+        }
+
         $stores = $this->configuredDatabaseStores();
-        $default = $stores[$this->getDefaultDriver()] ?? null;
+        $default = $stores[$defaultName] ?? null;
         $targets = [];
 
         foreach ($stores as $name => $store) {

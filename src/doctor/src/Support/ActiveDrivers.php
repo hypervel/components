@@ -52,15 +52,21 @@ final class ActiveDrivers
         }
 
         $active = [];
-        foreach ($locksOnly ? array_slice($layers, -1, 1, true) : $layers as $name => $configuration) {
+        foreach ($layers as $name => $configuration) {
             $nested = is_array($configuration) ? (string) $name : $configuration;
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested ??= config()->string('cache.default');
 
-            array_push($active, ...self::cacheStores($nested, [...$seen, $store], $locksOnly));
+            // The manager builds every layer, but only the bottom one supplies locks.
+            $stores = self::cacheStores($nested, [...$seen, $store], $locksOnly);
+            if ($locksOnly) {
+                $active = $stores;
+            } else {
+                array_push($active, ...$stores);
+            }
         }
 
-        return array_values(array_unique($active));
+        return $locksOnly ? $active : array_values(array_unique($active));
     }
 
     /**
