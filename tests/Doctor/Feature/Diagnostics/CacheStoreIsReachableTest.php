@@ -4,20 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Cache\ArrayLock;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository;
+use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Store;
-use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Doctor\Diagnostics\CacheStoreIsReachable;
-use Hypervel\Doctor\Results\DiagnosticResult;
-use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Support\ActiveDrivers;
-use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Cache;
-use Hypervel\Support\Facades\File;
-use Hypervel\Support\Facades\Schema;
-use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -26,49 +21,14 @@ use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Throwable;
 
-use function array_key_exists;
-use function file_put_contents;
-use function is_file;
-
 class CacheStoreIsReachableTest extends TestCase
 {
     use VerifiesDoubles;
 
-    private string $directory;
-
-    private ?string $originalEnvironmentFile;
-
-    /**
-     * Create isolated cache and environment directories.
-     */
     protected function setUp(): void
     {
         parent::setUp();
-        $this->directory = ParallelTesting::tempDir('DoctorCacheStore');
-        File::deleteDirectory($this->directory);
-        File::makeDirectory($this->directory . '/cache', 0775, true);
-        File::makeDirectory($this->directory . '/database/migrations', 0775, true);
-        $this->app->useEnvironmentPath($this->app->basePath());
-        $path = $this->app->environmentFilePath();
-        $this->originalEnvironmentFile = is_file($path) ? File::get($path) : null;
-        File::delete($path);
-        $this->app->useDatabasePath($this->directory . '/database');
-    }
-
-    /**
-     * Remove the diagnostic's files.
-     */
-    protected function tearDown(): void
-    {
-        try {
-            File::deleteDirectory($this->directory);
-            $path = $this->app->basePath('.env');
-            $this->originalEnvironmentFile === null
-                ? File::delete($path)
-                : File::put($path, $this->originalEnvironmentFile);
-        } finally {
-            parent::tearDown();
-        }
+        $this->app->detectEnvironment(static fn (): string => 'local');
     }
 
     public function testPassesWhenTheDefaultCacheStoreCanBeReached(): void
@@ -78,7 +38,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.array' => ['driver' => 'array'],
         ]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -87,257 +47,61 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config(['cache.default' => 'missing']);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('cache', 'configuration')], $result->links);
     }
 
-    public function testOffersWorkingAlternativeStoresWhenTheDefaultStoreIsUnreachableLocally(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        $path = $this->directory . '/cache';
-
-        config(['cache' => [
-            'default' => 'broken',
-            'prefix' => '',
-            'stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'file' => ['driver' => 'file', 'path' => $path],
-            ],
-        ]]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame('fail', $result->status->value);
-        $this->assertSame('The application cannot reach the default cache store [broken].', $result->summary);
-        $this->assertTrue($result->fixable);
-        $this->assertSame(['file' => 'File'], $result->fixOptions);
-        $this->assertSame('Keep Broken (repair it manually)', $result->fixDeclineLabel);
-        $this->assertSame('Which cache store should the application use?', $result->confirmation);
-    }
-
-    public function testExcludesCandidatesSharingTheFailingDriverEvenUnderACustomStoreName(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache' => [
-                'default' => 'custom',
-                'prefix' => '',
-                'stores' => [
-                    'custom' => ['driver' => 'database', 'table' => 'cache', 'connection' => null],
-                    'database' => ['driver' => 'database', 'table' => 'cache', 'connection' => null],
-                ],
-            ],
-        ]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame('fail', $result->status->value);
-        $this->assertFalse($result->fixable);
-        $this->assertSame([], $result->fixOptions);
-    }
-
-    public function testLeavesTheFailureNonFixableWhenNoAlternativeStoresAreViable(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        config(['cache' => [
-            'default' => 'broken',
-            'prefix' => '',
-            'stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-            ],
-        ]]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame('fail', $result->status->value);
-        $this->assertFalse($result->fixable);
-        $this->assertSame([], $result->fixOptions);
-        $this->assertSame('Check CACHE_STORE and the backing cache service configuration.', $result->remediation);
-    }
-
-    public function testOffersTheDatabaseStoreWithASetupLabelWhenTheCacheTablesAreMissing(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache' => [
-                'default' => 'broken',
-                'prefix' => '',
-                'stores' => [
-                    'broken' => ['driver' => 'broken-driver'],
-                    'database' => ['driver' => 'database', 'table' => 'cache', 'connection' => null],
-                ],
-            ],
-        ]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertTrue($result->fixable);
-        $this->assertSame(['database' => 'Database (creates cache tables and runs all pending migrations)'], $result->fixOptions);
-    }
-
-    #[DataProvider('migrationStates')]
-    public function testCreatesTheCacheTablesBeforeSwitchingToTheDatabaseStore(bool $alreadyGenerated): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        $basePath = $this->app->environmentPath();
-        file_put_contents($basePath . '/.env', "CACHE_STORE=broken\n");
-
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache' => [
-                'default' => 'broken',
-                'prefix' => '',
-                'stores' => [
-                    'broken' => ['driver' => 'broken-driver'],
-                    'database' => ['driver' => 'database', 'table' => 'cache', 'connection' => null],
-                ],
-            ],
-        ]);
-
-        $diagnostic = new CacheStoreIsReachable;
-        $result = $diagnostic->check();
-
-        $this->assertSame(['database' => 'Database (creates cache tables and runs all pending migrations)'], $result->fixOptions);
-
-        if ($alreadyGenerated) {
-            $this->assertSame(0, Artisan::call('make:cache-table'));
-        }
-
-        $fix = $this->fixCacheStore($result, 'database');
-
-        $this->assertSame('pass', $fix->status->value, $fix->details ?? '');
-        $this->assertSame('The default cache store was switched to [database].', $fix->summary);
-        $this->assertTrue(Schema::hasTable('cache'));
-        $this->assertTrue(Schema::hasTable('cache_locks'));
-        $this->assertStringContainsString('CACHE_STORE=database', file_get_contents($basePath . '/.env'));
-        $this->assertSame('database', config('cache.default'));
-        $this->assertSame('pass', (new CacheStoreIsReachable)->check()->status->value);
-    }
-
-    /**
-     * Provide generated and ungenerated migration states.
-     */
-    public static function migrationStates(): array
-    {
-        return ['new migrations' => [false], 'pending migrations' => [true]];
-    }
-
-    #[DataProvider('persistentSwitchCases')]
-    public function testSwitchesTheDefaultStoreByWritingTheEnvironmentFile(bool $cached, ?string $externalStore): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-
-        $environmentPath = $this->app->environmentPath();
-        $cachePath = $this->directory . '/cache';
-
-        file_put_contents($environmentPath . '/.env', "CACHE_STORE=broken\n");
-
-        config(['cache' => [
-            'default' => 'broken',
-            'prefix' => '',
-            'stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'file' => ['driver' => 'file', 'path' => $cachePath],
-            ],
-        ]]);
-
-        $diagnostic = new CacheStoreIsReachable;
-
-        try {
-            if ($cached) {
-                $this->assertSame(0, Artisan::call('config:cache'));
-            }
-
-            $fix = $this->fixCacheStore($diagnostic->check(), 'file', $externalStore);
-
-            $this->assertSame($externalStore === null ? 'pass' : 'fail', $fix->status->value, $fix->details ?? '');
-            $this->assertSame('cache-store-is-reachable.fix.' . ($externalStore === null ? 'switched' : 'switch-failed'), $fix->code);
-            $this->assertStringContainsString('CACHE_STORE=file', file_get_contents($environmentPath . '/.env'));
-            $this->assertSame($externalStore ?? 'file', config('cache.default'));
-
-            if ($cached) {
-                $this->assertSame($externalStore ?? 'file', (require $this->app->getCachedConfigPath())['cache']['default']);
-            }
-        } finally {
-            File::delete($this->app->getCachedConfigPath());
-        }
-    }
-
-    /**
-     * Provide cached and externally overridden store selections.
-     */
-    public static function persistentSwitchCases(): array
-    {
-        return [
-            'uncached' => [false, null],
-            'cached' => [true, null],
-            'external override' => [false, 'array'],
-            'cached external override' => [true, 'array'],
-        ];
-    }
-
-    public function testFailsTheSwitchWhenTheEnvironmentFileCannotBeUpdated(): void
-    {
-        $environmentPath = $this->directory;
-
-        $this->app->useEnvironmentPath($environmentPath);
-
-        $fix = (new CacheStoreIsReachable)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
-
-        $this->assertSame('fail', $fix->status->value);
-        $this->assertSame('cache-store-is-reachable.fix.switch-failed', $fix->code);
-        $this->assertStringContainsString($environmentPath, $fix->details);
-    }
-
-    public function testDoesNotSwitchToAStoreThatFailsItsReProbe(): void
-    {
-        $environmentPath = $this->directory;
-        file_put_contents($environmentPath . '/.env', "CACHE_STORE=broken\n");
-
-        $this->app->useEnvironmentPath($environmentPath);
-
-        config(['cache.stores.file' => ['driver' => 'broken-driver']]);
-
-        $fix = (new CacheStoreIsReachable)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
-
-        $this->assertSame('fail', $fix->status->value);
-        $this->assertSame('cache-store-is-reachable.fix.switch-failed', $fix->code);
-        $this->assertStringNotContainsString('CACHE_STORE=file', file_get_contents($environmentPath . '/.env'));
-    }
-
-    public function testDoesNotProbeOrOfferAlternativeStoresForProductionFailures(): void
+    public function testRejectsWorkerLocalCoordinationInProduction(): void
     {
         $this->app->detectEnvironment(fn (): string => 'production');
+        config(['cache.default' => 'array', 'cache.coordination_store' => 'worker-array']);
 
-        $path = $this->directory . '/cache';
-
-        config(['cache' => [
-            'default' => 'broken',
-            'prefix' => '',
-            'stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'file' => ['driver' => 'file', 'path' => $path],
-            ],
-        ]]);
-
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertFalse($result->fixable);
-        $this->assertSame([], $result->fixOptions);
-        $this->assertSame('Check CACHE_STORE and the backing cache service configuration.', $result->remediation);
+        $this->assertStringContainsString('coordination', $result->summary);
+        $this->assertStringContainsString('shared store', $result->details);
+    }
+
+    public function testMalformedCoordinationSettingDoesNotBlameTheDefaultStore(): void
+    {
+        config(['cache.default' => 'array', 'cache.coordination_store' => false]);
+
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringNotContainsString('[array]', $result->summary);
+        $this->assertStringContainsString('cache.coordination_store', $result->details);
+    }
+
+    public function testChecksLocksOnTheSeparateCoordinationStore(): void
+    {
+        config(['cache.default' => 'array', 'cache.coordination_store' => 'signals', 'cache.stores.signals' => ['driver' => 'probe']]);
+        Cache::extend('probe', fn (): Repository => new Repository(new class extends WorkerArrayStore {
+            public function lock(string $name, int $seconds = 0, ?string $owner = null): ArrayLock
+            {
+                throw new RuntimeException('Locks unavailable.');
+            }
+        }));
+
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('signals', $result->summary);
+        $this->assertSame('Locks unavailable.', $result->details);
+    }
+
+    public function testDisabledDataCacheDoesNotHideInvalidCoordination(): void
+    {
+        config(['cache.default' => 'null', 'cache.coordination_store' => null]);
+
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('CACHE_COORDINATION_STORE', $result->details);
     }
 
     #[DataProvider('probeFailures')]
@@ -346,7 +110,7 @@ class CacheStoreIsReachableTest extends TestCase
         config(['cache.default' => 'probe', 'cache.stores.probe' => ['driver' => 'probe']]);
         Cache::extend('probe', fn (): Repository => new Repository(new DoctorProbeStore($mode)));
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString($detail, $result->details);
@@ -383,7 +147,7 @@ class CacheStoreIsReachableTest extends TestCase
         $result = null;
 
         try {
-            $result = (new CacheStoreIsReachable)->check();
+            $result = $this->app->make(CacheStoreIsReachable::class)->check();
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -408,19 +172,19 @@ class CacheStoreIsReachableTest extends TestCase
     public function testNullStoreIsSkippedAndSessionStoreCanRoundTrip(): void
     {
         config(['cache.default' => 'null']);
-        $this->assertSame('skip', (new CacheStoreIsReachable)->check()->status->value);
+        $this->assertSame('skip', $this->app->make(CacheStoreIsReachable::class)->check()->status->value);
 
         config(['cache.default' => 'session', 'session.driver' => 'array']);
-        $this->assertSame('pass', (new CacheStoreIsReachable)->check()->status->value);
+        $this->assertSame('pass', $this->app->make(CacheStoreIsReachable::class)->check()->status->value);
     }
 
     #[DataProvider('wrapperConfigurations')]
     public function testChecksStackOperations(array $stores, string $expected): void
     {
-        config(['cache.default' => 'selected', 'cache.stores' => $stores]);
+        config(['cache.default' => 'selected', 'cache.stores' => $stores + ['worker-array' => ['driver' => 'worker-array']]]);
         Cache::extend('false-write', fn (): Repository => new Repository(new DoctorProbeStore('false-write')));
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->make(CacheStoreIsReachable::class)->check();
 
         $this->assertSame($expected, $result->status->value, $result->details ?? '');
     }
@@ -460,95 +224,6 @@ class CacheStoreIsReachableTest extends TestCase
         ];
     }
 
-    #[DataProvider('partialTableNames')]
-    public function testPartiallyMissingTablesRequireManualRepair(string $existingTable): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache.default' => 'broken',
-            'cache.stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'database' => ['driver' => 'database', 'table' => 'cache'],
-            ],
-        ]);
-        Schema::create($existingTable, function (Blueprint $table): void {
-            $table->string('key')->primary();
-            $table->text('value');
-            $table->integer('expiration');
-        });
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame([], $result->fixOptions);
-        File::put($this->app->environmentFilePath(), "CACHE_STORE=broken\n");
-
-        $fix = (new CacheStoreIsReachable)->fix($result, 'database');
-
-        $this->assertSame('fail', $fix->status->value);
-        $this->assertStringContainsString('both its data and lock tables', $fix->details);
-        $this->assertSame("CACHE_STORE=broken\n", File::get($this->app->environmentFilePath()));
-        $this->assertSame([], File::files($this->directory . '/database/migrations'));
-    }
-
-    /**
-     * Provide either half of the required database cache schema.
-     */
-    public static function partialTableNames(): array
-    {
-        return [['cache'], ['cache_locks']];
-    }
-
-    public function testDoesNotSwitchWhenRecordedMigrationsLeaveTablesMissing(): void
-    {
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache.default' => 'broken',
-            'cache.stores.database' => ['driver' => 'database', 'table' => 'cache'],
-        ]);
-        File::put($this->app->environmentFilePath(), "CACHE_STORE=broken\n");
-        $this->assertSame(0, Artisan::call('make:cache-table'));
-        $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
-        Schema::drop('cache');
-        Schema::drop('cache_locks');
-
-        $diagnostic = new CacheStoreIsReachable;
-        $fix = $diagnostic->fix($diagnostic->check(), 'database');
-
-        $this->assertSame('fail', $fix->status->value);
-        $this->assertStringContainsString('both its data and lock tables', $fix->details);
-        $this->assertSame('broken', config('cache.default'));
-        $this->assertSame("CACHE_STORE=broken\n", File::get($this->app->environmentFilePath()));
-    }
-
-    public function testExistingCustomDatabaseTablesRemainSelectable(): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache.default' => 'broken',
-            'cache.stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'database' => ['driver' => 'database', 'table' => 'custom_cache', 'lock_table' => 'custom_locks'],
-            ],
-        ]);
-        Schema::create('custom_cache', function (Blueprint $table): void {
-            $table->string('key')->primary();
-            $table->text('value');
-            $table->integer('expiration');
-        });
-        Schema::create('custom_locks', function (Blueprint $table): void {
-            $table->string('key')->primary();
-            $table->string('owner');
-            $table->integer('expiration');
-        });
-
-        $this->assertSame(['database' => 'Database'], (new CacheStoreIsReachable)->check()->fixOptions);
-    }
-
     public function testActiveCacheDiscoveryNormalizesEnumAndDefaultStackEntries(): void
     {
         config([
@@ -558,60 +233,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.2' => ['driver' => 'array'],
         ]);
 
-        $this->assertSame(['0', 'array', '2'], ActiveDrivers::cacheStores('selected'));
-    }
-
-    #[DataProvider('databaseCreationConfigurations')]
-    public function testOnlyOffersTableCreationForTheGeneratorLayout(array $overrides, bool $eligible): void
-    {
-        $this->app->detectEnvironment(fn (): string => 'local');
-        config([
-            'database.default' => 'sqlite',
-            'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
-            'cache.default' => 'broken',
-            'cache.stores' => [
-                'broken' => ['driver' => 'broken-driver'],
-                'database' => [...['driver' => 'database', 'table' => 'cache'], ...$overrides],
-            ],
-        ]);
-
-        $result = (new CacheStoreIsReachable)->check();
-
-        $this->assertSame($eligible, array_key_exists('database', $result->fixOptions));
-    }
-
-    /**
-     * Provide supported defaults and layouts the generator cannot create.
-     */
-    public static function databaseCreationConfigurations(): array
-    {
-        return [
-            'omitted optional values' => [[], true],
-            'null optional values' => [['connection' => null, 'lock_table' => null, 'lock_connection' => null], true],
-            'explicit default connection' => [['connection' => 'sqlite', 'lock_connection' => 'sqlite'], true],
-            'different data table' => [['table' => 'custom_cache'], false],
-            'different lock table' => [['lock_table' => 'custom_locks'], false],
-            'different data connection' => [['connection' => 'other'], false],
-            'different lock connection' => [['lock_connection' => 'other'], false],
-            'missing required table' => [['table' => null], false],
-            'different configured driver' => [['driver' => 'unavailable'], false],
-        ];
-    }
-
-    /**
-     * Repair with a fresh application and an optional external store override.
-     */
-    private function fixCacheStore(DiagnosticResult $result, string $option, ?string $externalStore = null): FixResult
-    {
-        return $this->withEnvironmentValues([
-            'CACHE_STORE' => $externalStore,
-        ], function () use ($result, $option, $externalStore): FixResult {
-            if ($externalStore !== null) {
-                $_SERVER['CACHE_STORE'] = $_ENV['CACHE_STORE'] = $externalStore;
-            }
-
-            return (new CacheStoreIsReachable)->fix($result, $option);
-        });
+        $this->assertSame(['0', 'array', '2'], ActiveDrivers::cacheStores($this->app->make('cache'), 'selected'));
     }
 }
 

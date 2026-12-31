@@ -11,8 +11,6 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Support\Traits\Conditionable;
 use LogicException;
 
-use function is_string;
-
 /**
  * @phpstan-type BeforeDiagnostic Closure(Diagnostic): void
  * @phpstan-type AfterDiagnostic Closure(DiagnosticOutcome): void
@@ -33,7 +31,7 @@ class PendingRun
     /**
      * The callback that determines whether a failing diagnostic should be fixed.
      *
-     * @var null|(Closure(DiagnosticOutcome): (bool|string))
+     * @var null|(Closure(DiagnosticOutcome): bool)
      */
     protected ?Closure $fix = null;
 
@@ -118,11 +116,7 @@ class PendingRun
     /**
      * Apply fixes approved by the given callback.
      *
-     * The callback may return false to skip the fix, true to apply a plain
-     * fix, or one of the result's fix option values to apply the fix with
-     * that choice.
-     *
-     * @param Closure(DiagnosticOutcome): (bool|string) $callback
+     * @param Closure(DiagnosticOutcome): bool $callback
      */
     public function fixUsing(Closure $callback): self
     {
@@ -271,16 +265,16 @@ class PendingRun
     /**
      * Apply a diagnostic fix while allowing it to be observed.
      */
-    protected function applyFix(DiagnosticOutcome $outcome, ?string $option): DiagnosticFixOutcome
+    protected function applyFix(DiagnosticOutcome $outcome): DiagnosticFixOutcome
     {
         if ($this->fixObserver === null) {
-            return $this->doctor->fix($outcome, $option);
+            return $this->doctor->fix($outcome);
         }
 
         $fix = null;
 
-        ($this->fixObserver)($outcome, function () use (&$fix, $outcome, $option): DiagnosticFixOutcome {
-            return $fix = $this->doctor->fix($outcome, $option);
+        ($this->fixObserver)($outcome, function () use (&$fix, $outcome): DiagnosticFixOutcome {
+            return $fix = $this->doctor->fix($outcome);
         });
 
         return $fix ?? throw new LogicException('A fix observer must invoke its continuation.');
@@ -289,7 +283,7 @@ class PendingRun
     /**
      * Apply the approved fixes for the report's failing diagnostics.
      *
-     * @param Closure(DiagnosticOutcome): (bool|string) $fix
+     * @param Closure(DiagnosticOutcome): bool $fix
      * @return list<DiagnosticFixOutcome>
      */
     protected function fixes(DiagnosticReport $report, Closure $fix): array
@@ -301,13 +295,11 @@ class PendingRun
                 continue;
             }
 
-            $decision = $fix($outcome);
-
-            if ($decision === false) {
+            if ($fix($outcome) !== true) {
                 continue;
             }
 
-            $fixes[] = $this->applyFix($outcome, is_string($decision) ? $decision : null);
+            $fixes[] = $this->applyFix($outcome);
         }
 
         return $fixes;

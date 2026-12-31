@@ -106,7 +106,7 @@ class MigrationsAreUpToDate extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         try {
             if (Artisan::call('migrate', ['--no-interaction' => true]) !== 0) {

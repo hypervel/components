@@ -10,12 +10,16 @@ use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
+use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Doctor\Results\DiagnosticOutcome;
+use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
@@ -31,11 +35,13 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
+use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
@@ -71,6 +77,8 @@ class RemovedMethodRule implements Rule
     private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
 
     private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
+
+    private const string COORDINATION = 'Set cache.coordination_store to a shared cache store for locks and signals.';
 
     private const array DATABASE_CLIENT = [[DbCommand::class], 'Register a client resolver with DatabaseCliManager::extend() during boot.'];
 
@@ -138,6 +146,13 @@ class RemovedMethodRule implements Rule
         'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],
+        'setstore' => [self::CACHE, self::CACHE_RESET],
+        'setcache' => [[Worker::class], self::COORDINATION],
+        'usecache' => [[Schedule::class, ScheduleFacade::class], self::COORDINATION],
+        'usestore' => [[CommandMutex::class, EventMutex::class, SchedulingMutex::class], self::COORDINATION],
+        'preventoverlapsusing' => [[Event::class], self::COORDINATION],
+        'fixoptions' => [[DiagnosticResult::class], 'Offer one fix for confirmation or provide manual remediation steps.'],
+        'fixrequiresoption' => [[DiagnosticOutcome::class], 'Use fixable() to check whether Doctor can offer a fix.'],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
         'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],

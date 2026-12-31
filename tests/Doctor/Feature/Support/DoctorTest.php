@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Support;
 
+use ArgumentCountError;
 use Closure;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
@@ -22,7 +23,6 @@ use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\FixesSharedStateDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\LocalOnlyFixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\NoticeDiagnostic;
-use Hypervel\Tests\Doctor\Fixtures\Diagnostics\OptionFixableDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PackagedDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PassingDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\SharedStateWasFixedDiagnostic;
@@ -265,80 +265,15 @@ class DoctorTest extends TestCase
         $this->assertTrue($outcome->fixable());
     }
 
-    public function testAppliesAFixWithTheOptionChosenByTheCallback(): void
+    public function testRejectsFixOptions(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(OptionFixableDiagnostic::class);
-
-        $report = $doctor
-            ->fixUsing(fn (DiagnosticOutcome $outcome): string => 'a')
-            ->run();
-
-        $this->assertCount(1, $report->fixes());
-        $this->assertSame('The option diagnostic was fixed with [a].', $report->fixes()[0]->result->summary);
-        $this->assertSame('a', config('doctor-testing.option-fixed'));
-        $this->assertFalse($report->hasFailures());
-    }
-
-    public function testSkipsOptionFixesDeclinedByTheCallback(): void
-    {
-        $doctor = (new Doctor($this->app))->diagnostic(OptionFixableDiagnostic::class);
-
-        $report = $doctor
-            ->fixUsing(fn (DiagnosticOutcome $outcome): bool => false)
-            ->run();
-
-        $this->assertSame([], $report->fixes());
-        $this->assertTrue($report->hasFailures());
-        $this->assertNull(config('doctor-testing.option-fixed'));
-    }
-
-    public function testRejectsPlainApprovalForOutcomesThatRequireAFixOption(): void
-    {
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessageIsOrContains('requires a fix option');
-        (new Doctor($this->app))
-            ->diagnostic(OptionFixableDiagnostic::class)
-            ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
-            ->run();
-    }
-
-    public function testRejectsUndeclaredFixOptionValues(): void
-    {
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessageIsOrContains('is not declared');
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
-            new OptionFixableDiagnostic,
-            (new OptionFixableDiagnostic)->check(),
-        ), 'nope');
-    }
-
-    public function testRejectsFixOptionsForOutcomesThatDoNotDeclareThem(): void
-    {
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessageIsOrContains('does not accept a fix option');
+        $this->expectException(ArgumentCountError::class);
+        $this->expectExceptionMessageIsOrContains('accepts only the diagnostic outcome');
+        // @phpstan-ignore hypervel.extraArguments (verify runtime rejection of the removed option)
         (new Doctor($this->app))->fix(new DiagnosticOutcome(
             new FixableDiagnostic,
             (new FixableDiagnostic)->check(),
         ), 'a');
-    }
-
-    public function testDeterminesWhetherAFixRequiresAnOption(): void
-    {
-        $plain = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
-        $options = new DiagnosticOutcome(new OptionFixableDiagnostic, (new OptionFixableDiagnostic)->check());
-        $scoped = new DiagnosticOutcome(
-            new OptionFixableDiagnostic,
-            DiagnosticResult::fail('The option diagnostic failed.')
-                ->fixable(EnvironmentMode::Local)
-                ->fixOptions(['a' => 'Option A']),
-        );
-
-        $this->assertFalse($plain->fixRequiresOption());
-        $this->assertTrue($options->fixRequiresOption());
-
-        $this->app->detectEnvironment(fn (): string => 'production');
-
-        $this->assertFalse($scoped->fixRequiresOption());
     }
 
     public function testTurnsFixExceptionsIntoHelpfulErrorResults(): void
@@ -665,7 +600,7 @@ class DoctorTest extends TestCase
             /**
              * Simulate a canceled repair.
              */
-            public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+            public function fix(DiagnosticResult $result): FixResult
             {
                 throw $this->cancellation;
             }

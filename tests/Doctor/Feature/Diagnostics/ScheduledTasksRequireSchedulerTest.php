@@ -13,7 +13,7 @@ class ScheduledTasksRequireSchedulerTest extends TestCase
 {
     public function testPassesWhenNoScheduledTasksAreRegistered(): void
     {
-        $this->app->instance(Schedule::class, new Schedule);
+        $this->app->instance(Schedule::class, new Schedule($this->app->make('cache')));
 
         $result = (new ScheduledTasksRequireScheduler)->check();
 
@@ -23,7 +23,7 @@ class ScheduledTasksRequireSchedulerTest extends TestCase
 
     public function testNoticesWhenScheduledTasksAreRegistered(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->app->make('cache'));
         $schedule->call(fn (): bool => true)->everyMinute();
 
         $this->app->instance(Schedule::class, $schedule);

@@ -27,7 +27,7 @@ class ThrowingFixableDiagnostic extends Diagnostic implements Fixable
     /**
      * Apply the diagnostic fix.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         return FixResult::pass('The diagnostic was fixed.');
     }

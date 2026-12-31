@@ -27,12 +27,8 @@ final class RedisConnections
     {
         $usage = new RedisUsage;
         $usage->cacheStore(Configured::string('cache.default'));
-        $usage->cacheLockStore(Configured::string('cache.schedule_store'));
+        $usage->cacheStore(Configured::string('cache.coordination_store'));
         $usage->cacheLockStore(Configured::string('session.block_store'));
-
-        if (Configured::string('app.maintenance.driver') === 'cache') {
-            $usage->cacheStore(Configured::string('app.maintenance.store'));
-        }
 
         $pruning = Configured::array('cache.pruning.stale_tags');
         if (($pruning['enabled'] ?? false) === true && is_array($pruning['stores'] ?? null)) {
@@ -168,10 +164,11 @@ final class RedisConnections
             $usage->connectionSetting('session.connection', required: false);
         }
 
+        $cache = app()->make('cache');
         $stores = [];
         foreach ($usage->stores as $root => $usesData) {
             try {
-                foreach (ActiveDrivers::cacheStores((string) $root, locksOnly: ! $usesData) as $store) {
+                foreach (ActiveDrivers::cacheStores($cache, (string) $root, locksOnly: ! $usesData) as $store) {
                     $stores[$store] = $usesData || ($stores[$store] ?? false);
                 }
             } catch (InvalidArgumentException $exception) {
@@ -179,28 +176,29 @@ final class RedisConnections
             }
         }
 
-        $settings = [];
-        $dataStores = [];
+        $connections = [];
         foreach ($stores as $store => $usesData) {
-            $configuration = Configured::array("cache.stores.{$store}");
-            if ($store === 'null' || ($configuration['driver'] ?? null) !== 'redis') {
+            $configuration = $cache->getStoreConfig((string) $store);
+            if (($configuration['driver'] ?? null) !== 'redis' || $cache->hasCustomCreator('redis')) {
                 continue;
             }
 
-            $key = "cache.stores.{$store}";
-            if ($usesData) {
-                $settings["{$key}.connection"] = false;
-                $dataStores["{$key}.connection"] = (string) $store;
-            }
             $lock = isset($configuration['lock_connection']) ? 'lock_connection' : 'connection';
-            $settings["{$key}.{$lock}"] = false;
+            foreach ($usesData && $lock !== 'connection' ? ['connection', $lock] : [$lock] as $field) {
+                $key = "cache.stores.{$store}.{$field}";
+                $name = $configuration[$field] ?? 'default';
+                if (! is_string($name) || $name === '') {
+                    $failures[$key] = "The Redis connection [{$key}] must be a non-empty string.";
+                    continue;
+                }
+
+                $connections[$name][$key] = $usesData && $field === 'connection' ? (string) $store : null;
+            }
         }
 
-        $connections = [];
-
-        foreach ($settings + $usage->settings as $key => $required) {
+        foreach ($usage->settings as $key => $required) {
             try {
-                $connections[self::name($key, $required)][$key] = $dataStores[$key] ?? null;
+                $connections[self::name($key, $required)][$key] ??= null;
             } catch (InvalidArgumentException $exception) {
                 $failures[$key] = $exception->getMessage();
             }

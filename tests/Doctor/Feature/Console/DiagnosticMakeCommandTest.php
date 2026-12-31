@@ -50,7 +50,7 @@ class DiagnosticMakeCommandTest extends TestCase
         $this->assertStringContainsString('use Hypervel\Doctor\Contracts\Fixable;', $source);
         $this->assertStringContainsString('class HorizonIsRunning extends Diagnostic implements Fixable', $source);
         $this->assertStringContainsString('->fixable()', $source);
-        $this->assertStringContainsString('public function fix(DiagnosticResult $result, ?string $option = null): FixResult', $source);
+        $this->assertStringContainsString('public function fix(DiagnosticResult $result): FixResult', $source);
     }
 
     public function testPromptsForTheNameAndFixabilityWhenNoInputIsGiven(): void

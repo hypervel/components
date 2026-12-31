@@ -4,39 +4,33 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Hypervel\Cache\Console\CacheTableCommand;
-use Hypervel\Cache\DatabaseStore;
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\NullStore;
+use Hypervel\Cache\WorkerArrayStore;
+use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
-use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Doctor\Support\EnvironmentConfiguration;
-use Hypervel\Support\Env;
-use Hypervel\Support\Facades\Artisan;
-use Hypervel\Support\Facades\Cache;
-use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Schema;
-use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
 
-use function is_file;
-use function is_writable;
-use function sprintf;
 use function str_replace;
-use function trim;
 use function uniqid;
 
-class CacheStoreIsReachable extends Diagnostic implements Fixable
+final class CacheStoreIsReachable extends Diagnostic
 {
     public string $name = 'Cache connects';
 
     public string $group = 'cache';
+
+    public function __construct(private readonly CacheManager $cache)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -46,221 +40,51 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     protected function messages(): array
     {
         return [
-            'not-configured' => 'The application does not have a default cache store configured.',
             'unreachable' => Message::make(
-                summary: 'The application cannot reach the default cache store [{store}].',
-                remediation: 'Check CACHE_STORE and the backing cache service configuration.',
-                confirmation: 'Which cache store should the application use?',
+                summary: 'The application cannot use the {role} cache store{store}.',
+                remediation: 'Check CACHE_STORE, CACHE_COORDINATION_STORE and the backing services.',
             )->link(Link::docs('cache', 'configuration')),
-            'reachable' => 'The application can reach the default cache store.',
-            'disabled' => 'The null cache store intentionally does not retain values.',
-            'switched' => 'The default cache store was switched to [{store}].',
-            'switch-failed' => 'The default cache store could not be switched.',
+            'reachable' => 'The application can use the default and coordination stores.',
+            'disabled' => 'The default cache is disabled. The coordination store is reachable.',
         ];
     }
 
-    /**
-     * Run the diagnostic.
-     */
     public function check(): DiagnosticResult
     {
-        $store = Configured::string('cache.default');
-
-        if ($store === null) {
-            return $this->skip('not-configured');
-        }
-
-        if ($store === 'null' || Configured::string("cache.stores.{$store}.driver") === 'null') {
-            return $this->skip('disabled');
-        }
+        $role = 'default';
+        $store = $defaultName = Configured::string('cache.default');
 
         try {
-            $this->probe($store);
+            $default = $this->cache->store();
+            $disabled = $default->getStore() instanceof NullStore;
+            if (! $disabled) {
+                $this->probe($default);
+            }
+
+            $role = 'coordination';
+            $store = null;
+            $store = config()->nullableString('cache.coordination_store', null) ?? $defaultName;
+            $coordination = $this->cache->coordinationStore();
+            if ($coordination->getStore() instanceof WorkerArrayStore && EnvironmentMode::current()->isProduction()) {
+                throw new RuntimeException('The worker-array store only coordinates one process. Select a shared store for production.');
+            }
+
+            if ($coordination !== $default) {
+                $this->probe($coordination);
+            }
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
             }
 
-            $result = $this->fail('unreachable', ['store' => $store])->withDetails($exception->getMessage());
-
-            // Building the option list probes candidate stores, so production
-            // failures skip the work the fixable(Local) scope would discard.
-            if (! EnvironmentMode::current()->isProduction() && ($options = $this->fixOptions($store)) !== []) {
-                $result->fixable(EnvironmentMode::Local)->fixOptions(
-                    $options,
-                    decline: sprintf('Keep %s (repair it manually)', Str::headline($store)),
-                );
-            }
-
-            return $result;
+            return $this->fail('unreachable', ['role' => $role, 'store' => $store === null || $store === '' ? '' : " [{$store}]"])->withDetails($exception->getMessage());
         }
 
-        return $this->pass('reachable');
+        return $disabled ? $this->skip('disabled') : $this->pass('reachable');
     }
 
-    /**
-     * Fix the diagnostic by switching the application to the chosen store.
-     */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    private function probe(Repository $repository): void
     {
-        /** @var string $option */
-        $path = app()->environmentFilePath();
-
-        if (! is_file($path) || ! is_writable($path)) {
-            return $this->fixFailed('switch-failed')
-                ->withDetails(sprintf('The application environment file [%s] could not be updated.', $path));
-        }
-
-        if ($option === 'database' && $this->cacheTableIsMissing()) {
-            $failure = $this->createCacheTable();
-
-            if ($failure !== null) {
-                return $failure;
-            }
-        }
-
-        try {
-            $this->ensureDatabaseTablesExist($option);
-
-            $this->probe($option);
-        } catch (Throwable $e) {
-            if (Coroutine::causedByCancellation($e)) {
-                throw $e;
-            }
-
-            return $this->fixFailed('switch-failed')
-                ->withDetails($e->getMessage());
-        }
-
-        Env::writeVariable('CACHE_STORE', $option, $path, overwrite: true);
-
-        if (($failure = EnvironmentConfiguration::refresh('cache.default', $option)) !== null) {
-            return $this->fixFailed('switch-failed')->withDetails($failure);
-        }
-
-        return $this->fixed('switched', ['store' => $option]);
-    }
-
-    /**
-     * Get the viable alternative stores for the fix, keyed by store name.
-     *
-     * A candidate must be configured, use a different driver than the failing
-     * store, and survive a probe. The database store is also offered when its
-     * connection works but both default tables are missing, since the fix
-     * creates the tables before switching.
-     *
-     * @return array<string, string>
-     */
-    private function fixOptions(string $failing): array
-    {
-        $failingDriver = Configured::string(sprintf('cache.stores.%s.driver', $failing));
-
-        $options = [];
-
-        foreach (['file' => 'File', 'database' => 'Database', 'redis' => 'Redis'] as $store => $label) {
-            $driver = Configured::string(sprintf('cache.stores.%s.driver', $store));
-
-            if ($driver === null || $driver === $failingDriver) {
-                continue;
-            }
-
-            $needsTables = $store === 'database' && $this->cacheTableIsMissing();
-
-            try {
-                $this->ensureDatabaseTablesExist($store);
-
-                $this->probe($store);
-            } catch (Throwable $exception) {
-                if (Coroutine::causedByCancellation($exception)) {
-                    throw $exception;
-                }
-
-                if (! $needsTables) {
-                    continue;
-                }
-            }
-
-            $options[$store] = $needsTables
-                ? 'Database (creates cache tables and runs all pending migrations)'
-                : $label;
-        }
-
-        return $options;
-    }
-
-    /**
-     * Determine whether both tables in the default database cache layout are missing.
-     */
-    private function cacheTableIsMissing(): bool
-    {
-        try {
-            $configuration = Configured::array('cache.stores.database');
-            $defaultConnection = DB::getDefaultConnection();
-
-            if ($configuration === null
-                || ($configuration['driver'] ?? null) !== 'database'
-                || ($configuration['table'] ?? null) !== CacheTableCommand::TABLE
-                || ($configuration['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE) !== DatabaseStore::DEFAULT_LOCK_TABLE
-                || ($configuration['connection'] ?? $defaultConnection) !== $defaultConnection
-                || (($configuration['lock_connection'] ?? null) ?: $defaultConnection) !== $defaultConnection) {
-                return false;
-            }
-
-            $schema = Schema::connection($defaultConnection);
-
-            return ! $schema->hasTable(CacheTableCommand::TABLE)
-                && ! $schema->hasTable(DatabaseStore::DEFAULT_LOCK_TABLE);
-        } catch (Throwable $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
-            }
-
-            return false;
-        }
-    }
-
-    /**
-     * Ensure a database candidate has both its data and lock tables.
-     */
-    private function ensureDatabaseTablesExist(string $store): void
-    {
-        $configuration = config()->array("cache.stores.{$store}");
-
-        if ($configuration['driver'] !== 'database') {
-            return;
-        }
-
-        $connection = $configuration['connection'] ?? null;
-        $lockConnection = ($configuration['lock_connection'] ?? null) ?: $connection;
-        $lockTable = $configuration['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE;
-
-        if (! Schema::connection($connection)->hasTable($configuration['table'])
-            || ! Schema::connection($lockConnection)->hasTable($lockTable)) {
-            throw new RuntimeException('The database cache requires both its data and lock tables. Repair the missing tables before selecting this store.');
-        }
-    }
-
-    /**
-     * Create the database store's cache and lock tables.
-     */
-    private function createCacheTable(): ?FixResult
-    {
-        foreach (['make:cache-table' => [], 'migrate' => ['--force' => true]] as $command => $parameters) {
-            if (Artisan::call($command, $parameters) !== 0) {
-                return $this->fixFailed('switch-failed')
-                    ->withDetails(trim(Artisan::output()));
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Probe a cache store with a short-lived key.
-     */
-    private function probe(string $store): void
-    {
-        $repository = Cache::store($store);
         $key = $this->key();
         $failure = null;
 
@@ -282,6 +106,13 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
 
         if ($failure !== null) {
             throw $failure;
+        }
+
+        if ($repository->supportsLocks()) {
+            $lock = $repository->lock($key, 10);
+            if (! $lock->acquire() || ! $lock->release()) {
+                throw new RuntimeException('The cache store could not acquire and release the probe lock.');
+            }
         }
     }
 
