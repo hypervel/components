@@ -20,6 +20,11 @@ class ConsoleTest extends TestCase
         $this->get('/missing')->assertNotFound(404);
         new class extends TestResponse {};
         new TestResponse(request: null);
+        $response = $this->get('/profile');
+        echo $response['name'];
+        (void) isset($response['name']);
+        (void) isset($response->json()['name']);
+        $response->offsetGet('name');
     }
 }
 

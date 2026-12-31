@@ -202,17 +202,14 @@ class TestViewTest extends TestCase
     {
         $this->expectException(AssertionFailedError::class);
 
-        $this->makeTestView([], 'rendered')->assertViewEmpty();
+        $this->makeTestView([], '0')->assertViewEmpty();
     }
 
     public function testRenderedComponentAssertionsSupportArraysHtmlAndNormalizedText(): void
     {
-        $view = Double::for(View::class)->strict();
-        $view->allows('render')->returns('<main><p>Hello&nbsp;<strong>World</strong></p><span>0</span></main>');
-
         $component = new TestComponent(
             new TestViewComponent,
-            $view,
+            '<main><p>Hello&nbsp;<strong>World</strong></p><span>0</span></main>',
         );
 
         $component

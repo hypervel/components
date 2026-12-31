@@ -8,20 +8,27 @@ use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
+use Hypervel\Console\MigrationGeneratorCommand;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithContainer;
+use Hypervel\Foundation\Testing\Concerns\InteractsWithExceptionHandling;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
+use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
+use Hypervel\Foundation\Testing\Wormhole;
 use Hypervel\Horizon\Supervisor;
 use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\PendingRequest;
@@ -37,12 +44,17 @@ use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Session as SessionFacade;
+use Hypervel\Support\Facades\View as ViewFacade;
 use Hypervel\Telescope\Telescope;
+use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\Contracts\TestCase;
 use Hypervel\Testing\CommandResult;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Testing\TestView;
+use Hypervel\View\Component;
+use Hypervel\View\Engines\CompilerEngine;
+use Hypervel\View\Factory as ViewFactory;
 use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
@@ -57,6 +69,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_any;
+use function in_array;
 
 /** @implements Rule<CallLike> */
 #[RegisteredRule(level: 0)]
@@ -93,6 +106,14 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'matchingmigrationfiles' => [[MigrationGeneratorCommand::class], 'Use $this->files->glob($pattern).'],
+        'matchingfiles' => [[MigrationCreator::class], 'Use $this->files->glob($pattern).'],
+        'resolveview' => [[Component::class], 'Use render() for the view or Blade::renderComponent() for the HTML.'],
+        'factory' => [[Component::class], 'Inject Hypervel\Contracts\View\Factory into the component.'],
+        'forgetfactory' => [[Component::class], 'Resolve the view factory from the current application.'],
+        'flushcache' => [[Component::class], 'Use view:clear to clear compiled views.'],
+        'flushstate' => [[CompilerEngine::class], 'Use forgetCompiledOrNotExpired() on the active engine.'],
+        'flushfindercache' => [[ViewFactory::class, ViewFactoryContract::class, ViewFacade::class], 'Use getFinder()->flush() on the concrete view factory.'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
@@ -151,8 +172,13 @@ class RemovedMethodRule implements Rule
         'followingredirects' => [self::HTTP_TESTS, 'Check the destination with assertRedirect() or redirectTarget(), then make the next request explicitly.'],
         'followredirects' => [self::HTTP_TESTS, 'Read redirectTarget() and make the next request explicitly.'],
         'assertsessionhasall' => [[TestResponse::class], 'Pass the array to assertSessionHas().'],
-        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($keys, errorBag: $errorBag).'],
+        'assertsessionhaserrorsin' => [[TestResponse::class], 'Use assertSessionHasErrors($errors, errorBag: $errorBag).'],
         'assertjsonvalidationerrorfor' => [[TestResponse::class], 'Use assertJsonValidationErrors($key).'],
+        'assertvalid' => [[TestResponse::class], 'Use assertJsonMissingValidationErrors() or assertSessionDoesntHaveErrors().'],
+        'assertinvalid' => [[TestResponse::class], 'Use assertJsonValidationErrors() or assertSessionHasErrors().'],
+        'assertonlyinvalid' => [[TestResponse::class], 'Use assertOnlyJsonValidationErrors() or assertSessionHasOnlyErrors().'],
+        'assertredirectbackwitherrors' => [[TestResponse::class], 'Use assertRedirectBack()->assertSessionHasErrors().'],
+        'assertredirectbackwithouterrors' => [[TestResponse::class], 'Use assertRedirectBack()->assertSessionHasNoErrors().'],
         'assertviewhasall' => [[TestResponse::class, TestView::class], 'Pass the array to assertViewHas().'],
         'hasall' => [[AssertableJson::class], 'Call has() for each property.'],
         'missingall' => [[AssertableJson::class], 'Call missing() for each property.'],
@@ -161,6 +187,16 @@ class RemovedMethodRule implements Rule
         'asserthasto' => [[Mailable::class], 'Use assertTo() for one recipient.'],
         'collect' => [[TestResponse::class], 'Read the value with json().'],
         'decoderesponsejson' => [[TestResponse::class], 'Use json() or the JSON assertions on the response.'],
+        'swap' => [[InteractsWithContainer::class], 'Use instance() on the test case.'],
+        'prepareapplicationforcachedstate' => [[FoundationTestCase::class], 'Use prepareTestApplication($app).'],
+        'handlecallback' => [[Wormhole::class], 'Pass the callback to the time unit method.'],
+        'handleexceptions' => [[InteractsWithExceptionHandling::class], 'Use withoutExceptionHandling($exceptions).'],
+        'handlevalidationexceptions' => [[InteractsWithExceptionHandling::class], 'Use withoutExceptionHandling([ValidationException::class]).'],
+        'assertdoesntthrow' => [[InteractsWithExceptionHandling::class], 'Run the code directly. PHPUnit reports any uncaught exception.'],
+        'assertfiledoesnotcontains' => [[InteractsWithPublishedFiles::class], 'Use assertFileNotContains().'],
+        'assertfilenamedoesnotexists' => [[InteractsWithPublishedFiles::class], 'Use assertFilenameNotExists().'],
+        'assertmigrationfiledoesnotcontains' => [[InteractsWithPublishedFiles::class], 'Use assertMigrationFileNotContains().'],
+        'assertmigrationfiledoesnotexists' => [[InteractsWithPublishedFiles::class], 'Use assertMigrationFileNotExists().'],
         'mockartisan' => [self::TEST_CASES, self::ARTISAN],
         'realartisan' => [self::TEST_CASES, self::ARTISAN],
         'withoutmockingconsoleoutput' => [self::TEST_CASES, self::ARTISAN],
@@ -218,7 +254,8 @@ class RemovedMethodRule implements Rule
             return [];
         }
 
-        $entry = self::METHODS[$node->name->toLowerString()] ?? null;
+        $name = $node->name->toLowerString();
+        $entry = self::METHODS[$name] ?? null;
         if ($entry === null) {
             return [];
         }
@@ -233,6 +270,11 @@ class RemovedMethodRule implements Rule
         $classes = $receiver->getObjectClassReflections();
         if ($classes === [] || $receiver->hasMethod($method)->yes()) {
             return [];
+        }
+
+        if (in_array($name, ['offsetget', 'offsetexists', 'offsetset', 'offsetunset'], true) && $classes[0]->is(TestResponse::class)) {
+            $receivers = [TestResponse::class];
+            $replacement = 'Read the response with json() or viewData().';
         }
 
         foreach ($classes as $class) {

@@ -70,7 +70,7 @@ class TestView implements Stringable
      */
     public function assertViewEmpty(): static
     {
-        PHPUnit::assertEmpty($this->rendered);
+        PHPUnit::assertSame('', $this->rendered);
 
         return $this;
     }

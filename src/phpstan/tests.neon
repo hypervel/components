@@ -6,6 +6,7 @@ parameters:
 rules:
     - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
     - Hypervel\PHPStan\Rules\RemovedMethodRule
+    - Hypervel\PHPStan\Rules\ObjectOffsetAccessRule
     - PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule
 
 services:
@@ -32,6 +33,7 @@ services:
                 - hypervel.implicitDoubleMode
                 - hypervel.extraArguments
                 - hypervel.removedMethod
+                - hypervel.objectOffsetAccess
                 - method.resultDiscarded
         tags:
             - phpstan.ignoreErrorExtension

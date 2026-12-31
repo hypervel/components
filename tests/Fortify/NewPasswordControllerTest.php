@@ -39,7 +39,7 @@ class NewPasswordControllerTest extends TestCase
     {
         $this->get('/reset-password')->assertNotFound();
         $this->get('/reset-password?token[]=value')->assertNotFound();
-        $this->postJson('/reset-password', ['token' => ['value']])->assertInvalid(['token']);
+        $this->postJson('/reset-password', ['token' => ['value']])->assertJsonValidationErrors(['token']);
     }
 
     public function testPasswordCanBeReset(): void

@@ -63,4 +63,35 @@ function checkValidation(TestResponse $response): void
 {
     $response->assertSessionHasErrorsIn('profile', 'name');
     $response->assertJsonValidationErrorFor('email');
+    $response->assertValid();
+    $response->assertInvalid('email');
+    $response->assertOnlyInvalid('email');
+}
+
+abstract class PackageTest extends TestCase
+{
+    use \Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
+
+    public function checkHelpers(TestResponse $response): void
+    {
+        $this->handleExceptions([]);
+        $this->handleValidationExceptions();
+        $this->assertDoesntThrow(fn () => null);
+        $this->assertFileDoesNotContains(['a'], 'file');
+        $this->assertFilenameDoesNotExists('file');
+        $this->assertMigrationFileDoesNotContains(['a'], 'file');
+        $this->assertMigrationFileDoesNotExists('file');
+        $this->swap('service', new \stdClass);
+        $response->assertRedirectBackWithErrors();
+        $response->assertRedirectBackWithoutErrors();
+    }
+}
+
+abstract class Field extends \Hypervel\View\Component
+{
+    public function checkViews(): void
+    {
+        $this->factory()->shared('errors');
+        $this->resolveView();
+    }
 }

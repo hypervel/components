@@ -47,7 +47,7 @@ trait AssertsStatusCodes
     {
         $this->assertStatus($status);
 
-        PHPUnit::assertEmpty($this->getContent(), 'Response content is not empty.');
+        PHPUnit::assertSame('', $this->getContent(), 'Response content is not empty.');
 
         return $this;
     }
