@@ -203,7 +203,9 @@ php artisan telescope:publish --force
 <a name="managing-telescope"></a>
 ## Managing Telescope
 
-You may pause Telescope recording without disabling the package entirely using the `telescope:pause` command:
+Telescope uses the [coordination store](/docs/{{version}}/cache#coordination-store) for pause, resume and live dump signals. Point the dashboard, commands and workers at the same store.
+
+Pause recording while leaving Telescope enabled.
 
 ```shell
 php artisan telescope:pause

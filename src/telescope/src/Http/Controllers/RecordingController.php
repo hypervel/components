@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Http\Controllers;
 
-use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Cache\CacheManager;
 
 class RecordingController
 {
@@ -12,7 +12,7 @@ class RecordingController
      * Create a new controller instance.
      */
     public function __construct(
-        protected Repository $cache
+        private readonly CacheManager $cache
     ) {
     }
 
@@ -23,10 +23,11 @@ class RecordingController
      */
     public function toggle(): array
     {
-        if ($this->cache->get('telescope:pause-recording')) {
-            $this->cache->forget('telescope:pause-recording');
+        $cache = $this->cache->coordinationStore();
+        if ($cache->get('telescope:pause-recording')) {
+            $cache->forget('telescope:pause-recording');
         } else {
-            $this->cache->put('telescope:pause-recording', true, now()->addDays(30));
+            $cache->put('telescope:pause-recording', true, now()->addDays(30));
         }
 
         return [

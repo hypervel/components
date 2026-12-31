@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope\Http;
 
-use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Cache\NullStore;
+use Hypervel\Cache\Repository;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\EntryType;
+use Hypervel\Telescope\Http\Controllers\DumpController;
 use Hypervel\Telescope\Http\Controllers\RecordingController;
 use Hypervel\Telescope\Http\Middleware\Authorize;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\TestResponse;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -75,9 +78,10 @@ class RouteTest extends FeatureTestCase
         ];
     }
 
-    public function testDumpEntriesRemainReadableWhenCachingIsDisabled(): void
+    public function testDumpEntriesRemainReadableWhenTheWatcherFlagIsRefused(): void
     {
-        config(['cache.default' => 'disabled', 'cache.stores.disabled.driver' => 'null']);
+        $cache = CoordinationCache::using(new Repository(new NullStore));
+        $this->app->instance(DumpController::class, new DumpController($cache));
         $entry = EntryModelFactory::new()->create(['type' => EntryType::DUMP]);
 
         $this->post('/telescope/telescope-api/dumps')
@@ -131,9 +135,9 @@ class RouteTest extends FeatureTestCase
         $this->assertCount(51, $response->json('batch'));
     }
 
-    public function testRecordingControllerUsesTheCacheRepository(): void
+    public function testRecordingControllerUsesTheCoordinationStore(): void
     {
-        $cache = $this->app->make(Repository::class);
+        $cache = $this->app->make('cache')->coordinationStore();
         $cache->forget('telescope:pause-recording');
         $controller = $this->app->make(RecordingController::class);
 

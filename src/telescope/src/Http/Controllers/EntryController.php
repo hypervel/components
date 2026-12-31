@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Http\Controllers;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Http\Request;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Storage\EntryQueryOptions;
 
 abstract class EntryController
 {
-    public function __construct(protected CacheFactory $cache)
+    public function __construct(protected readonly CacheManager $cache)
     {
     }
 
@@ -65,7 +65,7 @@ abstract class EntryController
             return 'disabled';
         }
 
-        if ($this->cache->store()->get('telescope:pause-recording', false)) {
+        if ($this->cache->coordinationStore()->get('telescope:pause-recording', false)) {
             return 'paused';
         }
 

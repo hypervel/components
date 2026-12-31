@@ -385,7 +385,7 @@ class TelescopeTest extends FeatureTestCase
     {
         Telescope::stopRecording();
         $cache = Double::for(new CacheManager($this->app))->passthru();
-        $cache->expects('store')->throws(new RuntimeException('Cache unavailable.'));
+        $cache->expects('coordinationStore')->throws(new RuntimeException('Cache unavailable.'));
 
         Telescope::startRecording($cache);
 
@@ -399,7 +399,7 @@ class TelescopeTest extends FeatureTestCase
         $repository = Double::for(CacheRepository::class)->strict();
         $repository->expects('get')->with('telescope:pause-recording', false)->throws($failure);
         $cache = Double::for(new CacheManager($this->app))->passthru();
-        $cache->expects('store')->returns($repository);
+        $cache->expects('coordinationStore')->returns($repository);
         $caught = null;
 
         try {

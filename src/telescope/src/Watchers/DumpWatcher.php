@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Watchers;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Redactor;
@@ -31,7 +31,7 @@ class DumpWatcher extends Watcher
      */
     public function __construct(
         Redactor $redactor,
-        protected CacheFactory $cache,
+        protected readonly CacheManager $cache,
         array $options = []
     ) {
         parent::__construct($redactor, $options);
@@ -87,7 +87,7 @@ class DumpWatcher extends Watcher
         }
 
         try {
-            return (bool) $this->cache->store()->get('telescope:dump-watcher');
+            return (bool) $this->cache->coordinationStore()->get('telescope:dump-watcher');
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;

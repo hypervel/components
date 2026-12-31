@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testing\PHPUnit;
 
 use Carbon\CarbonInterface;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\ConnectionPool\Connection as PoolConnection;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Coroutine\Coroutine;
@@ -609,7 +609,7 @@ PHP;
         DumpWatcher::flushState();
         VarDumper::setHandler(static function (): void {
         });
-        (new DumpWatcher(new Redactor, Double::for(CacheFactory::class)->strict(), ['always' => true]))
+        (new DumpWatcher(new Redactor, Double::for(CacheManager::class)->strict(), ['always' => true]))
             ->register(Double::for(ApplicationContract::class, override: true)->strict()->instance());
 
         $handler = new ReflectionProperty(VarDumper::class, 'handler');

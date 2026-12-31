@@ -6,9 +6,9 @@ namespace Hypervel\Telescope;
 
 use Closure;
 use Exception;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
@@ -193,7 +193,7 @@ class Telescope
     /**
      * Start recording entries.
      */
-    public static function startRecording(CacheFactory $cache): void
+    public static function startRecording(CacheManager $cache): void
     {
         if (CoroutineContext::get(static::SHOULD_RECORD_CONTEXT_KEY, null)) {
             return;
@@ -203,7 +203,7 @@ class Telescope
 
         try {
             $recordingPaused = static::withoutRecording(
-                static fn () => $cache->store()->get('telescope:pause-recording', false)
+                static fn () => $cache->coordinationStore()->get('telescope:pause-recording', false)
             );
         } catch (Exception $exception) {
             if (Coroutine::causedByCancellation($exception)) {
@@ -844,7 +844,7 @@ class Telescope
     /**
      * Get the JS for the Telescope dashboard.
      */
-    public static function js(CacheFactory $cache): HtmlString
+    public static function js(CacheManager $cache): HtmlString
     {
         if (($js = @file_get_contents(__DIR__ . '/../dist/app.js')) === false) {
             throw new RuntimeException('Unable to load the Telescope dashboard JavaScript.');
@@ -866,12 +866,12 @@ class Telescope
      *
      * @return array{path: string, timezone: string, recording: bool}
      */
-    public static function scriptVariables(CacheFactory $cache): array
+    public static function scriptVariables(CacheManager $cache): array
     {
         return [
             'path' => config()->string('telescope.path'),
             'timezone' => config()->string('app.timezone'),
-            'recording' => ! $cache->store()->get('telescope:pause-recording'),
+            'recording' => ! $cache->coordinationStore()->get('telescope:pause-recording'),
         ];
     }
 

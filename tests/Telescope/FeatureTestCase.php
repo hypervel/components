@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Telescope;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactoryContract;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Foundation\Testing\RefreshDatabase;
@@ -75,8 +75,8 @@ abstract class FeatureTestCase extends TestCase
     {
         parent::setUp();
 
-        $cache = $this->app->make(CacheFactoryContract::class);
-        $cache->store()->put('telescope:dump-watcher', true, ttl: null);
+        $cache = $this->app->make(CacheManager::class);
+        $cache->coordinationStore()->put('telescope:dump-watcher', true, ttl: null);
         $this->app->instance('env', 'production');
 
         // Clear any entries recorded during bootstrap (e.g. migrations).
