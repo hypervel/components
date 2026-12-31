@@ -161,6 +161,8 @@ For one value, use `Env::writeVariable('APP_DEBUG', false, $path, overwrite: tru
 
 Pass plain variable names such as `APP_NAME`. Dotenv must accept the name unchanged. A bad name anywhere in a batch prevents the entire write.
 
+Dotenv expands references in file order. The writer moves an updated template after the variables it references. If that would move it past another entry that uses it, the entire write fails. Move the dependencies above the template and try again.
+
 Writing changes the file only. The [reserved values](#environment-variable-types) still apply when reading with `env()`. Rebuild cached configuration and restart long-running processes to pick up changes.
 
 <a name="application-id"></a>

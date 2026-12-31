@@ -14,6 +14,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function file_get_contents;
 use function file_put_contents;
@@ -124,6 +125,29 @@ class EnvFileTest extends TestCase
         $this->assertSame($text, Dotenv::parse((string) file_get_contents($this->envPath))['COPY']);
     }
 
+    public function testMovingATemplateCannotBreakAnExistingReference(): void
+    {
+        $original = implode("\n", [
+            'VITE_HOST=old.example.test',
+            'COPY="préfixe-${VITE_HOST}"',
+            'URL="${COPY}/app"',
+            'COPY=other',
+            'HOST=localhost',
+        ]);
+        file_put_contents($this->envPath, $original);
+
+        try {
+            Env::writeVariables(['PORT' => 8080, 'VITE_HOST' => new EnvTemplate('${HOST}')], $this->envPath, overwrite: true);
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('VITE_HOST', $exception->getMessage());
+            $this->assertStringContainsString('COPY', $exception->getMessage());
+            $this->assertSame($original, file_get_contents($this->envPath));
+            return;
+        }
+
+        $this->fail('The move would break COPY.');
+    }
+
     public function testWriteVariablesPlacesReferencesAfterLaterDefinitions(): void
     {
         file_put_contents($this->envPath, implode(PHP_EOL, [
@@ -133,6 +157,7 @@ class EnvFileTest extends TestCase
             '',
             'VITE_APP_NAME="${APP_NAME}"',
             'export VITE_REVERB_URL=',
+            'LITERAL=\'${VITE_REVERB_URL}\'',
             '',
             'REVERB_HOST=ws.example.test',
             'SOCKET_URL="${VITE_REVERB_URL}/app"',

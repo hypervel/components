@@ -7,6 +7,7 @@ namespace Hypervel\Support;
 use Dotenv\Exception\InvalidFileException;
 use Dotenv\Parser\EntryParser;
 use Dotenv\Parser\Lines;
+use Dotenv\Parser\Parser;
 use Dotenv\Parser\Value;
 use Hypervel\Filesystem\Filesystem;
 use InvalidArgumentException;
@@ -20,6 +21,8 @@ use function explode;
 use function is_bool;
 use function is_string;
 use function max;
+use function mb_strlen;
+use function mb_substr;
 use function preg_match;
 use function preg_split;
 use function rtrim;
@@ -137,6 +140,7 @@ final readonly class EnvFile
             }
 
             // Dotenv expands references in file order. Move the assignment after its last dependency.
+            self::ensureMovePreservesReferences($key, substr($contents, $assignment['end'], $lastReference - $assignment['end']));
             $contents = substr_replace($contents, $newline . $line, $lastReference, 0);
             $length += substr($contents, $assignment['end'], 2) === "\r\n" ? 2 : 1;
 
@@ -158,6 +162,24 @@ final readonly class EnvFile
         $separator = $contents === $newline || str_ends_with($contents, $newline . $newline) ? '' : $newline;
 
         return $contents . $separator . $line . $newline;
+    }
+
+    private static function ensureMovePreservesReferences(string $key, #[SensitiveParameter] string $crossed): void
+    {
+        $reference = '${' . $key . '}';
+        if (! str_contains($crossed, $reference)) {
+            return;
+        }
+
+        // The assignment map keeps only the last definition. Earlier ones can still expand this key.
+        foreach ((new Parser)->parse($crossed) as $entry) {
+            $value = $entry->getValue()->getOrElse(null);
+            foreach ($value?->getVars() ?? [] as $offset) {
+                if (mb_substr($value->getChars(), $offset, mb_strlen($reference, 'UTF-8'), 'UTF-8') === $reference) {
+                    throw new RuntimeException("Cannot move [{$key}] past [{$entry->getName()}], which references it. Move the dependencies of [{$key}] above it first.");
+                }
+            }
+        }
     }
 
     private static function suffix(#[SensitiveParameter] string $raw): string
