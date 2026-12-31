@@ -7,6 +7,7 @@ namespace Hypervel\Horizon\Events;
 use Hypervel\Horizon\JobPayload;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Support\Collection;
+use SensitiveParameter;
 
 class JobsMigrated
 {
@@ -32,7 +33,7 @@ class JobsMigrated
      *
      * @param array<int, string> $payloads
      */
-    public function __construct(array $payloads)
+    public function __construct(#[SensitiveParameter] array $payloads)
     {
         $jobs = [];
 

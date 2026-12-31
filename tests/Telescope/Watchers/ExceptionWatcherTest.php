@@ -139,7 +139,7 @@ class ExceptionWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('********', $entry->content['extra']['auth']['access_token']);
+        $this->assertSame('REDACTED', $entry->content['extra']['auth']['access_token']);
         $this->assertSame(42, $entry->content['extra']['tenant_id']);
     }
 

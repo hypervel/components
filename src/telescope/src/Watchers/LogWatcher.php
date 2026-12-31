@@ -9,14 +9,10 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Arr;
 use Hypervel\Telescope\IncomingEntry;
-use Hypervel\Telescope\JsonNormalizer;
 use Hypervel\Telescope\Telescope;
 use Psr\Log\LogLevel;
-use Stringable;
 use Throwable;
 
-use function array_key_exists;
-use function array_replace;
 use function is_scalar;
 use function str_contains;
 use function strtr;
@@ -57,25 +53,10 @@ class LogWatcher extends Watcher
 
         $context = Arr::except($event->context, ['telescope']);
         $message = $event->message;
-        $interpolate = str_contains($message, '{');
-        $snapshots = [];
-        if ($interpolate) {
-            foreach ($context as $key => $value) {
-                if ($value instanceof Stringable && $key !== 'url' && ! self::isHiddenField($key)
-                    && str_contains($message, '{' . $key . '}')) {
-                    $snapshots[$key] = JsonNormalizer::normalize($value);
-                }
-            }
-        }
-
-        $masked = self::hideParameters($snapshots === [] ? $context : array_replace($context, $snapshots));
-        if ($interpolate) {
+        if (str_contains($message, '{')) {
             $replace = [];
-            foreach ($masked as $key => $value) {
-                // An object's text could reintroduce a field masked in its snapshot.
-                if (array_key_exists($key, $snapshots) && $value === $snapshots[$key] && $value !== Telescope::PURGED_VALUE) {
-                    $replace['{' . $key . '}'] = $context[$key];
-                } elseif (is_scalar($value)) {
+            foreach ($context as $key => $value) {
+                if (is_scalar($value)) {
                     $replace['{' . $key . '}'] = $value;
                 }
             }
@@ -85,11 +66,11 @@ class LogWatcher extends Watcher
         $content = [
             'level' => $event->level,
             'message' => $message,
-            'context' => $masked,
+            'context' => $context,
         ];
 
         if ($event->extra) {
-            $content['extra'] = self::hideParameters($event->extra);
+            $content['extra'] = $event->extra;
         }
 
         Telescope::recordLog(

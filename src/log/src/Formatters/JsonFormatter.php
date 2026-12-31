@@ -7,6 +7,7 @@ namespace Hypervel\Log\Formatters;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Support\Redactor;
 use Monolog\Formatter\JsonFormatter as MonologJsonFormatter;
 use Override;
 use Throwable;
@@ -45,7 +46,8 @@ class JsonFormatter extends MonologJsonFormatter
             return $response;
         }
 
-        $context = $this->normalize($handler->buildContextForException($e), $depth + 1);
+        $context = Container::getInstance()->make(Redactor::class)->fields($handler->buildContextForException($e));
+        $context = $this->normalize($context, $depth + 1);
 
         // @phpstan-ignore return.type (the handler's exception context is merged into the result)
         return is_array($context) ? array_replace($context, $response) : $response;
@@ -63,7 +65,8 @@ class JsonFormatter extends MonologJsonFormatter
         }
 
         try {
-            $exceptionContext = $this->normalize($e->context(), $depth + 1);
+            $context = Container::getInstance()->make(Redactor::class)->snapshot($e->context());
+            $exceptionContext = $this->normalize($context, $depth + 1);
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;

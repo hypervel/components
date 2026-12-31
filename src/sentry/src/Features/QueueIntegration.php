@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Sentry\Features;
 
 use Closure;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobExceptionOccurred;
@@ -21,6 +22,7 @@ use Hypervel\Queue\WorkerStopReason;
 use Hypervel\Sentry\Features\Concerns\TracksPushedScopesAndSpans;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
 use Hypervel\Sentry\Integration;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Sentry\Breadcrumb;
 use Sentry\DataCollection\DataCollectionPolicy;
@@ -72,6 +74,11 @@ class QueueIntegration extends Feature
     private const string QUEUE_PAYLOAD_DESTINATION_NAME = 'sentry_destination_name';
 
     private const string QUEUE_SPAN_DATA_ARGUMENTS = 'messaging.message.body.data';
+
+    public function __construct(Container $container, private readonly Redactor $redactor)
+    {
+        parent::__construct($container);
+    }
 
     /**
      * Indicate if the feature is applicable to the current environment.
@@ -478,7 +485,7 @@ class QueueIntegration extends Feature
 
         $filter = new KeyValueDataFilter(KeyValueCollectionBehavior::denyList());
         // @phpstan-ignore argument.type (the data collection options above come from these options)
-        $filtered = $filter->filterKeyValueData($data, [new Serializer($policy->getOptions()), 'serialize']);
+        $filtered = $filter->filterKeyValueData($this->redactor->fields($data), [new Serializer($policy->getOptions()), 'serialize']);
 
         return [
             self::QUEUE_SPAN_DATA_ARGUMENTS => json_encode($filtered) ?: KeyValueDataFilter::FILTERED_VALUE,

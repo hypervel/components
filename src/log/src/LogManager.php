@@ -21,6 +21,7 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\RebindsCallbacksToSelf;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
 use Monolog\Formatter\FormatterInterface;
@@ -126,7 +127,8 @@ class LogManager implements LoggerInterface
 
         return (new Logger(
             $monolog,
-            $this->app->make('events')
+            $this->app->make('events'),
+            redactor: $this->app->make(Redactor::class),
         ))->withContext($this->sharedContext());
     }
 
@@ -186,7 +188,7 @@ class LogManager implements LoggerInterface
 
             $logger = $this->tap(
                 $config,
-                new Logger($this->resolve($name, $config), $this->app->make('events'), $cache)
+                new Logger($this->resolve($name, $config), $this->app->make('events'), $cache, $this->app->make(Redactor::class))
             )->withContext($this->sharedContext());
 
             $underlyingLogger = $logger->getLogger();
@@ -209,7 +211,7 @@ class LogManager implements LoggerInterface
             $logger = $this->createEmergencyLogger();
 
             if (! $logger instanceof Logger) {
-                $logger = new Logger($logger, $this->app->make('events'));
+                $logger = new Logger($logger, $this->app->make('events'), redactor: $this->app->make(Redactor::class));
             }
 
             $logger->emergency('Unable to create configured logger. Using emergency logger.', [
@@ -260,7 +262,8 @@ class LogManager implements LoggerInterface
 
         return new Logger(
             new Monolog('hypervel', $this->prepareHandlers([$handler])),
-            $this->app->make('events')
+            $this->app->make('events'),
+            redactor: $this->app->make(Redactor::class),
         );
     }
 

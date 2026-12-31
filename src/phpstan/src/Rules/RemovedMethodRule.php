@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Console\CommandMutex;
@@ -20,6 +21,10 @@ use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
 use Hypervel\Horizon\Supervisor;
+use Hypervel\Http\Client\Factory as HttpFactory;
+use Hypervel\Http\Client\PendingRequest;
+use Hypervel\Http\Client\RequestException;
+use Hypervel\Http\Client\Response;
 use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
@@ -27,6 +32,7 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
+use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Session as SessionFacade;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Contracts\TestCase;
@@ -59,6 +65,12 @@ class RemovedMethodRule implements Rule
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
 
+    private const array HTTP_CLIENTS = [Http::class, HttpFactory::class, PendingRequest::class, ApiPendingRequest::class, Response::class];
+
+    private const string HTTP_ERROR = 'Inspect the response on the request exception. HTTP error messages omit response bodies.';
+
+    private const string SENSITIVE_FIELDS = 'Configure app.sensitive_fields in config/app.php.';
+
     private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
 
     private const array FUNCTIONS = [
@@ -72,10 +84,17 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
-        'hiderequestheaders' => [[Telescope::class], 'Use Telescope::hideHeaders().'],
-        'hiderequestparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
-        'hideresponseparameters' => [[Telescope::class], 'Use Telescope::hideFields().'],
-        'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Configure session.dont_flash in config/session.php.'],
+        'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'hideresponseparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],
+        'dontflash' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], self::SENSITIVE_FIELDS],
+        'truncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncateat' => [[RequestException::class], self::HTTP_ERROR],
+        'donttruncate' => [[RequestException::class], self::HTTP_ERROR],
+        'truncaterequestexceptionsat' => [[Exceptions::class], self::HTTP_ERROR],
+        'donttruncaterequestexceptions' => [[Exceptions::class], self::HTTP_ERROR],
+        'truncateexceptionsat' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
+        'donttruncateexceptions' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
         'clear' => [self::CACHE, 'Use flush().'],
         'delete' => [self::CACHE, 'Use forget().'],

@@ -21,6 +21,7 @@ use Hypervel\Sentry\Features\QueueIntegration;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\SentryConfig;
 use Hypervel\Sentry\State\CoroutineRuntimeContextStorage;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -152,7 +153,7 @@ class FlushLifecycleTest extends TestCase
             ->with(2)
             ->ordered()
             ->returns(new Result(ResultStatus::success()));
-        $feature = new QueueIntegration(Double::for(Container::class, override: true)->strict()->instance());
+        $feature = new QueueIntegration(Double::for(Container::class, override: true)->strict()->instance(), new Redactor);
 
         $this->withHub(
             new Hub($client),
@@ -167,7 +168,7 @@ class FlushLifecycleTest extends TestCase
         $client = Double::for(ClientInterface::class)->strict();
         $client->expects('getOptions')->never();
         $client->expects('flush')->never();
-        $feature = new QueueIntegration(Double::for(Container::class, override: true)->strict()->instance());
+        $feature = new QueueIntegration(Double::for(Container::class, override: true)->strict()->instance(), new Redactor);
 
         $this->withHub(new Hub($client), static function () use ($feature): void {
             $feature->handleWorkerStoppingQueueEvent(new WorkerStopping(terminatesImmediately: true));

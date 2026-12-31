@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Events;
 
+use SensitiveParameter;
 use Throwable;
 use UnitEnum;
 
@@ -32,6 +33,7 @@ class KeyWriteFailed extends CacheEvent
     public function __construct(
         ?string $storeName,
         UnitEnum|string $key,
+        #[SensitiveParameter]
         mixed $value,
         ?int $seconds = null,
         array $tags = [],

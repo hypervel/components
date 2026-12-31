@@ -42,7 +42,7 @@ try {
     $app->make('config')->set('database.redis.horizon', $connection);
     $redis = $app->make(RedisFactory::class);
 
-    $jobs = new RedisJobRepository($redis);
+    $jobs = $app->make(RedisJobRepository::class);
     $listener = new MarkJobsAsMigrated($jobs);
     $app->make(Dispatcher::class)->listen(JobsMigrated::class, $listener->handle(...));
     $scenarios = [];

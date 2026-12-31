@@ -18,6 +18,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphMany;
 use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use UnitEnum;
 
@@ -30,6 +31,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_replace;
+use function array_unique;
 use function array_values;
 use function explode;
 use function in_array;
@@ -257,14 +259,24 @@ trait LogsActivity
         }
 
         try {
-            return collect()
-                ->merge($this->fillableAttributes())
-                ->merge($this->unguardedAttributes())
-                ->merge($this->explicitAttributes())
-                ->diff($this->excludedAttributes())
-                ->unique()
-                ->values()
-                ->all();
+            $attributes = array_unique(array_diff(
+                array_merge($this->fillableAttributes(), $this->unguardedAttributes(), $this->explicitAttributes()),
+                $this->excludedAttributes(),
+            ));
+
+            $options = $this->resolvedActivityLogOptions();
+            if ($options->logFillable || $options->logUnguarded || in_array('*', $options->logAttributes, true)) {
+                $redactor = Container::getInstance()->make(Redactor::class);
+                $explicit = array_flip($options->logAttributes);
+
+                foreach ($attributes as $index => $attribute) {
+                    if (! isset($explicit[$attribute]) && $redactor->isCredential(str_replace('->', '.', $attribute))) {
+                        unset($attributes[$index]);
+                    }
+                }
+            }
+
+            return array_values($attributes);
         } finally {
             if ($restoreOptions) {
                 $this->activityLogOptions = null;

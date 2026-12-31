@@ -9,9 +9,10 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\Sentry\Features\Concerns\WorksWithSpans;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
-use Hypervel\Sentry\Http\SensitiveCookieFilter;
 use Sentry\DataCollection\DataCollectionPolicy;
+use Sentry\DataCollection\HttpBodyCollector;
 use Sentry\DataCollection\HttpMessageType;
 use Sentry\DataCollection\HttpSpanDataCollector;
 use Sentry\Profiling\Profiles;
@@ -55,6 +56,7 @@ class Middleware
      * Create a new tracing middleware instance.
      */
     public function __construct(
+        private readonly HttpData $httpData,
         private readonly bool $continueAfterResponse = true,
         private readonly bool $traceMissingRoutes = false,
     ) {
@@ -289,18 +291,19 @@ class Middleware
         $type = HttpMessageType::outgoingResponse();
         $data = [];
         if (! $collection->getHttpHeaders()['response']->isOff()) {
-            // @phpstan-ignore argument.type (the collector joins the values, and a response has no Referer header for it to parse)
-            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $response->headers->all());
+            $headers = $this->httpData->headers($policy, $type, $response->headers->all());
+            $data = HttpSpanDataCollector::collectHeaders($policy, $type, $headers);
         }
         if (! $collection->getCookies()->isOff()) {
             $cookies = [];
             foreach ($response->headers->getCookies() as $cookie) {
-                $cookies[] = [$cookie->getName(), SensitiveCookieFilter::filterValue($cookie->getName(), $cookie->getValue())];
+                $cookies[] = [$cookie->getName(), $this->httpData->cookie($cookie->getName(), $cookie->getValue())];
             }
             $data += HttpSpanDataCollector::collectCookiePairs($policy, $type, $cookies);
         }
-        if ($collection->shouldCollectHttpBody($type)) {
-            $data += HttpSpanDataCollector::collectBody($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type', ''));
+        if ($policy->getHttpBodyLimit($type) !== null && ! $response->headers->hasCacheControlDirective('no-store')) {
+            $body = HttpBodyCollector::collect($policy, $type, $response->getContent(), (string) $response->headers->get('Content-Type'));
+            $data += $this->httpData->spanBody($type, $body);
         }
 
         return $data;

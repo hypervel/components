@@ -11,8 +11,8 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Auth\Access\AuthorizesRequests;
 use Hypervel\Support\Facades\Gate;
+use Hypervel\Support\Redactor;
 use Hypervel\Telescope\EntryType;
-use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\Watchers\GateWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Telescope\FeatureTestCase;
@@ -77,15 +77,15 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertEmpty($entry->content['arguments']);
     }
 
+    #[WithConfig('app.sensitive_fields', ['pin'])]
     public function testEachGateArgumentIsMaskedAtItsOwnRoot(): void
     {
-        Telescope::hideFields(['credentials.pin']);
         Gate::define('verify', static fn (User $user, array $profile, string $token): bool => true);
-        Gate::forUser(new User('allow'))->check('verify', [['credentials' => ['pin' => '1234']], 'token' => 'private']);
+        Gate::forUser(new User('allow'))->check('verify', [['billing' => ['pin' => '1234']], 'token' => 'private']);
 
         $arguments = $this->loadTelescopeEntries()->sole()->content['arguments'];
-        $this->assertSame('********', $arguments[0]['credentials']['pin']);
-        $this->assertSame('********', $arguments['token']);
+        $this->assertSame('REDACTED', $arguments[0]['billing']['pin']);
+        $this->assertSame('REDACTED', $arguments['token']);
     }
 
     public function testGateWatcherRegistersDeniedEntries(): void
@@ -211,7 +211,7 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame((new ReflectionMethod(TestController::class, 'create'))->getStartLine() + 2, $entry->content['line']);
         $this->assertSame('create', $entry->content['ability']);
         $this->assertSame('allowed', $entry->content['result']);
-        $this->assertSame([[]], $entry->content['arguments']);
+        $this->assertSame([TestResource::class], $entry->content['arguments']);
         $this->assertNull($entry->content['message']);
     }
 
@@ -256,18 +256,18 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame((new ReflectionMethod(TestController::class, 'update'))->getStartLine() + 2, $entry->content['line']);
         $this->assertSame('update', $entry->content['ability']);
         $this->assertSame('denied', $entry->content['result']);
-        $this->assertSame([[]], $entry->content['arguments']);
+        $this->assertSame([TestResource::class], $entry->content['arguments']);
         $this->assertNull($entry->content['message']);
     }
 
-    public function testGateWatcherCallsFormatForTelescopeMethodIfItExists(): void
+    public function testGateWatcherUsesStoredObjectFields(): void
     {
         $this->app->setBasePath(dirname(__FILE__, 4));
 
-        Gate::policy(TestResourceWithFormatForTelescope::class, TestPolicy::class);
+        Gate::policy(TestResourceWithFields::class, TestPolicy::class);
 
         try {
-            (new TestController)->update(new TestResourceWithFormatForTelescope);
+            (new TestController)->update(new TestResourceWithFields);
         } catch (Exception $ex) {
             // ignore
         }
@@ -279,7 +279,7 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame((new ReflectionMethod(TestController::class, 'update'))->getStartLine() + 2, $entry->content['line']);
         $this->assertSame('update', $entry->content['ability']);
         $this->assertSame('denied', $entry->content['result']);
-        $this->assertSame([['Telescope', 'Laravel', 'PHP']], $entry->content['arguments']);
+        $this->assertSame([['topics' => ['Telescope', 'Laravel', 'PHP']]], $entry->content['arguments']);
     }
 
     public function testGateWatcherRegistersAllowedResponsePolicyEntries(): void
@@ -301,7 +301,7 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame((new ReflectionMethod(TestController::class, 'view'))->getStartLine() + 2, $entry->content['line']);
         $this->assertSame('view', $entry->content['ability']);
         $this->assertSame('allowed', $entry->content['result']);
-        $this->assertSame([[]], $entry->content['arguments']);
+        $this->assertSame([TestResource::class], $entry->content['arguments']);
         $this->assertSame('this action is allowed', $entry->content['message']);
     }
 
@@ -324,13 +324,13 @@ class GateWatcherTest extends FeatureTestCase
         $this->assertSame((new ReflectionMethod(TestController::class, 'delete'))->getStartLine() + 2, $entry->content['line']);
         $this->assertSame('delete', $entry->content['ability']);
         $this->assertSame('denied', $entry->content['result']);
-        $this->assertSame([[]], $entry->content['arguments']);
+        $this->assertSame([TestResource::class], $entry->content['arguments']);
         $this->assertSame('this action is denied', $entry->content['message']);
     }
 
     public function testGateWatcherUsesConfiguredPackageAndPathStackFilters(): void
     {
-        $watcher = new class(['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends GateWatcher {
+        $watcher = new class($this->app->make(Redactor::class), ['ignore_packages' => true, 'ignore_paths' => ['/custom/path']]) extends GateWatcher {
             public function stackTraceIgnoredPaths(): array
             {
                 return $this->ignoredPaths();
@@ -405,16 +405,9 @@ class TestResource
 {
 }
 
-class TestResourceWithFormatForTelescope
+class TestResourceWithFields
 {
-    public function formatForTelescope(): array
-    {
-        return [
-            'Telescope',
-            'Laravel',
-            'PHP',
-        ];
-    }
+    public array $topics = ['Telescope', 'Laravel', 'PHP'];
 }
 
 class TestController

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Events;
 
+use SensitiveParameter;
+
 class WritingManyKeys extends CacheEvent
 {
     /**
@@ -32,7 +34,7 @@ class WritingManyKeys extends CacheEvent
      * @param array<int, mixed> $values
      * @param array<int, string> $tags
      */
-    public function __construct(?string $storeName, array $keys, array $values, ?int $seconds = null, array $tags = [])
+    public function __construct(?string $storeName, array $keys, #[SensitiveParameter] array $values, ?int $seconds = null, array $tags = [])
     {
         parent::__construct($storeName, $keys[0] ?? '', $tags);
 

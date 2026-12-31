@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Log\Events;
 
-class MessageLogged
+use Hypervel\Support\Redactor;
+
+final readonly class MessageLogged
 {
+    /** @var array<array-key, mixed> */
+    public array $context;
+
+    /** @var array<array-key, mixed> */
+    public array $extra;
+
     /**
      * Create a new event instance.
      *
@@ -15,8 +23,11 @@ class MessageLogged
     public function __construct(
         public string $level,
         public string $message,
-        public array $context = [],
-        public array $extra = [],
+        array $context = [],
+        array $extra = [],
+        Redactor $redactor = new Redactor,
     ) {
+        $this->context = $redactor->logContext($context);
+        $this->extra = $redactor->fields($extra);
     }
 }

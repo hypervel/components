@@ -24,6 +24,7 @@ use Hypervel\Routing\Events\ResponsePrepared;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Integration;
 use Hypervel\Sentry\Tracing\EventHandler as TracingEventHandler;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Ai\Fixtures\Agents\RememberingAssistantAgent;
 use Hypervel\Tests\Ai\Fixtures\FakeConversationStore;
 use PDO;
@@ -80,7 +81,7 @@ class CoroutineSafetyTest extends TestCase
     public function testForkInheritsTheActiveSpanWithoutOwningItsParentsWork(): void
     {
         $transaction = $this->startTransaction();
-        $handler = new TracingEventHandler(config()->array('sentry.tracing'));
+        $handler = new TracingEventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
         $connection = new SQLiteConnection(new PDO('sqlite::memory:'));
         $request = Request::create('/parent');
         $handler->responsePreparing(new PreparingResponse($request, 'payload'));

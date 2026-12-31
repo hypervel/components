@@ -15,6 +15,7 @@ use Hypervel\Inertia\DevTools\RequestAttribute;
 use Hypervel\Inertia\DevTools\RequestRecorder;
 use Hypervel\Inertia\DevTools\SourceLocator;
 use Hypervel\Inertia\Support\Header;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Inertia\TestCase;
 use JsonSerializable;
 use RuntimeException;
@@ -52,7 +53,7 @@ class IncomingEntryBuilderMatrixTest extends TestCase
      */
     protected function builder(): IncomingEntryBuilder
     {
-        return new IncomingEntryBuilder(new SourceLocator);
+        return $this->app->make(IncomingEntryBuilder::class);
     }
 
     /**
@@ -195,10 +196,9 @@ class IncomingEntryBuilderMatrixTest extends TestCase
         $this->assertSame(['status' => 'empty'], $this->build($this->request(), $empty)->http['responseBody']);
 
         $json = new Response('{"token":"secret","name":"John"}', 200, ['Content-Type' => 'application/json']);
-        config()->set('inertia.devtools.redact.keys', ['token']);
         $this->assertSame([
             'status' => 'present',
-            'value' => ['token' => '[REDACTED]', 'name' => 'John'],
+            'value' => ['token' => 'REDACTED', 'name' => 'John'],
         ], $this->build($this->request(), $json)->http['responseBody']);
 
         $text = new Response('plain body', 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
@@ -244,17 +244,16 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
         $entry = $this->build($request, new Response);
         $this->assertSame(1, $profile->reads);
-        $this->assertSame(['name' => 'Alex', 'password' => '[REDACTED]'], $entry->propValues['profile']);
+        $this->assertSame(['name' => 'Alex', 'password' => 'REDACTED'], $entry->propValues['profile']);
         $this->assertSame($entry->propValues, $entry->http['responseBody']['value']['props']);
     }
 
     public function testInertiaPageBodyRedactsConfiguredKeys(): void
     {
-        config()->set('inertia.devtools.redact.keys', ['token']);
         $array = $this->request(payload: ['responseBody' => ['props' => ['token' => 'secret', 'name' => 'John']]]);
         $this->assertSame([
             'status' => 'present',
-            'value' => ['props' => ['token' => '[REDACTED]', 'name' => 'John']],
+            'value' => ['props' => ['token' => 'REDACTED', 'name' => 'John']],
         ], $this->build($array, new Response)->http['responseBody']);
     }
 
@@ -267,8 +266,6 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
     public function testInertiaJsonRequestBodyIsRedacted(): void
     {
-        config()->set('inertia.devtools.redact.keys', ['password']);
-
         $request = Request::create('http://localhost/save', 'POST', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_X_INERTIA' => 'true',
@@ -276,7 +273,7 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
         $this->assertSame([
             'status' => 'present',
-            'value' => ['password' => '[REDACTED]', 'name' => 'John'],
+            'value' => ['password' => 'REDACTED', 'name' => 'John'],
         ], $this->build($request, new Response)->http['requestBody']);
     }
 
@@ -318,8 +315,6 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
     public function testHeadersAreFlattenedToStringsAndSensitiveValuesRedacted(): void
     {
-        config()->set('inertia.devtools.redact.headers', ['authorization']);
-
         $request = $this->request(headers: [
             'Authorization' => 'Bearer secret',
             'Token' => 'secret',
@@ -331,9 +326,9 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
         $entry = $this->build($request, $response);
 
-        $this->assertSame('[REDACTED]', $entry->http['requestHeaders']['authorization']);
-        $this->assertSame('[REDACTED]', $entry->http['requestHeaders']['token']);
-        $this->assertSame('[REDACTED]', $entry->http['responseHeaders']['secret']);
+        $this->assertSame('REDACTED', $entry->http['requestHeaders']['authorization']);
+        $this->assertSame('REDACTED', $entry->http['requestHeaders']['token']);
+        $this->assertSame('REDACTED', $entry->http['responseHeaders']['secret']);
         $this->assertSame('application/json', $entry->http['requestHeaders']['accept']);
         $this->assertSame('a, b', $entry->http['requestHeaders']['x-multi']);
         $this->assertSame('x, y', $entry->http['responseHeaders']['x-response-multi']);
@@ -361,7 +356,7 @@ class IncomingEntryBuilderMatrixTest extends TestCase
 
     public function testRecorderNeverLetsABuilderFailure500TheResponse(): void
     {
-        $this->app->instance(IncomingEntryBuilder::class, new ThrowingIncomingEntryBuilder(new SourceLocator));
+        $this->app->instance(IncomingEntryBuilder::class, new ThrowingIncomingEntryBuilder(new SourceLocator, new Redactor));
 
         $request = $this->request();
         $response = new Response('real response body', 200);

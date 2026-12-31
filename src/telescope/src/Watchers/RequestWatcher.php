@@ -15,7 +15,6 @@ use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\Support\Json;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
-use Hypervel\Telescope\ExtractProperties;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -23,7 +22,6 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 use function array_map;
-use function array_replace;
 use function array_replace_recursive;
 use function array_values;
 use function array_walk_recursive;
@@ -78,7 +76,7 @@ class RequestWatcher extends Watcher
 
         Telescope::recordRequest(IncomingEntry::make([
             'ip_address' => $event->request->ip(),
-            'uri' => self::hideQueryParameters(str_replace($event->request->root(), '', $event->request->fullUrl()) ?: '/'),
+            'uri' => $this->redactor->url(str_replace($event->request->root(), '', $event->request->fullUrl()) ?: '/'),
             'method' => $event->request->method(),
             'controller_action' => $event->request->route()?->getActionName(),
             // Closure middleware would otherwise be stored as an empty JSON object.
@@ -86,10 +84,10 @@ class RequestWatcher extends Watcher
                 static fn (Closure|string $middleware): string => $middleware instanceof Closure ? 'Closure' : $middleware,
                 array_values($event->request->route()?->gatherMiddleware() ?? []),
             ),
-            'headers' => $this->headers($event->request->headers->all()),
+            'headers' => $this->redactor->headers($event->request->headers->all()),
             'payload' => $this->payload($this->input($event->request)),
             'session' => $this->sessionVariables($event->request),
-            'response_headers' => $this->headers($event->response->headers->all()),
+            'response_headers' => $this->redactor->headers($event->response->headers->all()),
             'response_status' => $event->response->getStatusCode(),
             'response' => $this->response($event->response),
             'context' => $this->facadeContext(),
@@ -148,7 +146,7 @@ class RequestWatcher extends Watcher
             return $this->contentWithinLimits($payload) ? $payload : Telescope::PURGED_VALUE;
         }
 
-        return self::hideParameters($payload, request: true);
+        return $this->redactor->fields($payload, httpInput: true);
     }
 
     /**
@@ -162,14 +160,7 @@ class RequestWatcher extends Watcher
             return [];
         }
 
-        $session = $request->session()->all();
-
-        $url = $session['url']['intended'] ?? null;
-        if (is_string($url) && ($masked = self::hideQueryParameters($url)) !== $url) {
-            $session = array_replace($session, ['url' => array_replace($session['url'], ['intended' => $masked])]);
-        }
-
-        return self::hideParameters($session);
+        return $this->redactor->fields($request->session()->all());
     }
 
     /**
@@ -210,7 +201,7 @@ class RequestWatcher extends Watcher
     protected function response(Response $response): array|string
     {
         if ($response instanceof RedirectResponse) {
-            return 'Redirected to ' . self::hideQueryParameters($response->getTargetUrl());
+            return 'Redirected to ' . $this->redactor->url($response->getTargetUrl());
         }
 
         if ($response->headers->hasCacheControlDirective('no-store')) {
@@ -238,7 +229,10 @@ class RequestWatcher extends Watcher
             $jsonError = json_last_error();
 
             if (is_array($decoded) && $jsonError === JSON_ERROR_NONE) {
-                return self::hideParameters($decoded);
+                $data = $this->redactor->fields($decoded);
+                $encoded = json_encode($data, Telescope::CONTENT_JSON_FLAGS, $maximumContainers);
+
+                return $encoded !== false && $this->contentWithinLimits($encoded) ? $data : Telescope::PURGED_VALUE;
             }
 
             if ($jsonError === JSON_ERROR_DEPTH) {
@@ -273,16 +267,8 @@ class RequestWatcher extends Watcher
     /** @return array<array-key, mixed>|string */
     protected function extractDataFromView(View $view): array|string
     {
-        $remainingBytes = (int) (($this->options['size_limit'] ?? 64) * 1024);
-        $data = [];
-        foreach ($view->getData() as $key => $value) {
-            $data[$key] = ExtractProperties::value($key, $value, $remainingBytes);
-            if ($remainingBytes < 0) {
-                return Telescope::PURGED_VALUE;
-            }
-        }
-
-        $encoded = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
+        $data = $this->redactor->fields($view->getData());
+        $encoded = json_encode($data, Telescope::CONTENT_JSON_FLAGS, Json::MAXIMUM_NESTING_DEPTH - 2);
 
         return $encoded !== false && $this->contentWithinLimits($encoded) ? $data : Telescope::PURGED_VALUE;
     }

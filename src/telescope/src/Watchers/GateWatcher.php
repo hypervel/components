@@ -8,15 +8,9 @@ use Hypervel\Auth\Access\Events\GateEvaluated;
 use Hypervel\Auth\Access\Response;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Support\Str;
-use Hypervel\Telescope\FormatModel;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
-
-use function is_object;
-use function is_string;
-use function method_exists;
 
 class GateWatcher extends Watcher
 {
@@ -56,7 +50,7 @@ class GateWatcher extends Watcher
             'ability' => $ability,
             'result' => $this->gateResult($result),
             'message' => $this->gateMessage($result),
-            'arguments' => $this->formatArguments($arguments),
+            'arguments' => $this->redactor->fields($arguments),
             'file' => $caller['file'] ?? null,
             'line' => $caller['line'] ?? null,
         ]));
@@ -94,34 +88,5 @@ class GateWatcher extends Watcher
         }
 
         return null;
-    }
-
-    /**
-     * Format the given arguments.
-     *
-     * @param array<array-key, mixed> $arguments
-     * @return array<array-key, mixed>
-     */
-    private function formatArguments(array $arguments): array
-    {
-        $formatted = [];
-        foreach ($arguments as $key => $argument) {
-            if (is_string($key) && self::isHiddenField($key)) {
-                $formatted[$key] = Telescope::REDACTED_VALUE;
-                continue;
-            }
-
-            if (is_object($argument) && method_exists($argument, 'formatForTelescope')) {
-                $argument = $argument->formatForTelescope();
-            } elseif ($argument instanceof Model) {
-                $argument = FormatModel::given($argument);
-            }
-
-            $formatted[$key] = is_string($key)
-                ? self::hideParameters([$key => $argument])[$key]
-                : self::maskPayload($argument);
-        }
-
-        return $formatted;
     }
 }

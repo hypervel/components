@@ -22,6 +22,7 @@ use Hypervel\Sanctum\Events as Sanctum;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Hypervel\Sentry\Tracing\Middleware;
 use Hypervel\Sentry\Transport\HttpPoolTransport;
+use Hypervel\Support\Redactor;
 use RuntimeException;
 use Sentry\Breadcrumb;
 use Sentry\Client;
@@ -86,6 +87,7 @@ class EventHandler
     public function __construct(
         private readonly Container $container,
         array $config,
+        private readonly Redactor $redactor,
     ) {
         $breadcrumbs = $config['breadcrumbs'];
 
@@ -188,7 +190,9 @@ class EventHandler
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        $data += DatabaseDataCollector::collectQueryData($policy, $query->bindings);
+        if ($query->bindings !== [] && $policy->shouldCollectDatabaseQueryData()) {
+            $data += DatabaseDataCollector::collectQueryData($policy, $this->redactor->fields($query->bindings));
+        }
 
         Integration::addBreadcrumb(new Breadcrumb(
             Breadcrumb::LEVEL_INFO,

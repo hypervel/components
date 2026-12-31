@@ -6,16 +6,12 @@ namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Log\Context\Repository as ContextRepository;
-use Hypervel\Telescope\MasksFields;
-use Hypervel\Telescope\Telescope;
-
-use function implode;
-use function is_array;
-use function strtolower;
+use Hypervel\Support\Redactor;
+use Hypervel\Telescope\ExtractTags;
 
 abstract class Watcher
 {
-    use MasksFields;
+    protected readonly ExtractTags $extractTags;
 
     /**
      * Create a new watcher instance.
@@ -23,8 +19,10 @@ abstract class Watcher
      * @param array<string, mixed> $options the configured watcher options
      */
     public function __construct(
-        public array $options = []
+        protected readonly Redactor $redactor,
+        public array $options = [],
     ) {
+        $this->extractTags = new ExtractTags($redactor);
     }
 
     /**
@@ -44,50 +42,13 @@ abstract class Watcher
         return $this;
     }
 
-    /**
-     * @param array<array-key, array<array-key, null|string>|string> $headers
-     * @return array<array-key, string>
-     */
-    protected function headers(array $headers): array
-    {
-        $result = [];
-        foreach ($headers as $name => $values) {
-            $name = strtolower((string) $name);
-            if (isset(Telescope::$hiddenHeaders[$name])) {
-                $result[$name] = Telescope::REDACTED_VALUE;
-                continue;
-            }
-
-            $value = is_array($values) ? implode(', ', $values) : $values;
-            $result[$name] = match ($name) {
-                'location', 'referer', 'x-inertia-location', 'x-inertia-redirect' => self::hideQueryParameters($value),
-                default => $value,
-            };
-        }
-
-        return $result;
-    }
-
-    /**
-     * @return null|array{data: array<array-key, mixed>, hidden: array<array-key, mixed>}
-     */
+    /** @return null|array{data: array<array-key, mixed>} */
     protected function facadeContext(): ?array
     {
-        if (! ContextRepository::hasInstance()) {
+        if (! ContextRepository::hasInstance() || ($data = ContextRepository::getInstance()->all()) === []) {
             return null;
         }
 
-        $repository = ContextRepository::getInstance();
-        $data = $repository->all();
-        $hidden = $repository->allHidden();
-
-        if (! $data && ! $hidden) {
-            return null;
-        }
-
-        return [
-            'data' => self::hideParameters($data),
-            'hidden' => self::hideParameters($hidden),
-        ];
+        return ['data' => $this->redactor->fields($data)];
     }
 }

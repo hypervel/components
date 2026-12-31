@@ -9,13 +9,16 @@ use Hypervel\Tests\Sentry\TestCase;
 use Sentry\EventType;
 use Sentry\Serializer\PayloadSerializer;
 
+use function json_encode;
 use function Sentry\captureMessage;
+use function str_repeat;
 
 class RequestDataCollectionTest extends TestCase
 {
     public function testUrlHeadersAndCookiesAreFiltered(): void
     {
         $this->resetApplicationWithConfig([
+            'app.sensitive_fields' => ['pin'],
             'sentry.data_collection' => [
                 'user_info' => true,
                 'cookies' => ['mode' => 'denyList'],
@@ -26,21 +29,23 @@ class RequestDataCollectionTest extends TestCase
 
         $sessionCookie = config()->string('session.cookie');
 
-        $request = $this->captureRequestData('GET', '/data-collection?token=secret&page=5', [], [
+        $request = $this->captureRequestData('GET', '/data-collection?token=secret&page=5&code=123', [], [
             $sessionCookie => 'foo',
             'remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d' => 'bar',
             'remember_' => 'empty-suffix',
             'XSRF-TOKEN' => 'token',
             'theme' => 'dark',
+            'pin' => '1234',
         ], [
             'REMOTE_ADDR' => '1.2.3.4',
             'HTTP_AUTHORIZATION' => 'Bearer foo',
             'HTTP_X_REQUEST_ID' => 'bar',
+            'HTTP_PIN' => '1234',
             'HTTP_COOKIE' => 'theme=dark',
         ]);
 
-        $this->assertSame('http://localhost/data-collection?token=[Filtered]&page=5', $request['url']);
-        $this->assertSame('token=[Filtered]&page=5', $request['query_string']);
+        $this->assertSame('http://localhost/data-collection?token=[Filtered]&page=5&code=REDACTED', $request['url']);
+        $this->assertSame('token=[Filtered]&page=5&code=REDACTED', $request['query_string']);
         $this->assertSame(['REMOTE_ADDR' => '1.2.3.4'], $request['env']);
         $this->assertSame([
             $sessionCookie => '[Filtered]',
@@ -48,9 +53,11 @@ class RequestDataCollectionTest extends TestCase
             'remember_' => '[Filtered]',
             'XSRF-TOKEN' => '[Filtered]',
             'theme' => 'dark',
+            'pin' => '[Filtered]',
         ], $request['cookies']);
         $this->assertSame(['[Filtered]'], $request['headers']['authorization']);
         $this->assertSame(['bar'], $request['headers']['x-request-id']);
+        $this->assertSame(['REDACTED'], $request['headers']['pin']);
         $this->assertArrayNotHasKey('cookie', $request['headers']);
         $this->assertArrayNotHasKey('data', $request);
     }
@@ -63,9 +70,22 @@ class RequestDataCollectionTest extends TestCase
 
         $request = $this->captureRequestData('POST', '/data-collection', [], [], [
             'CONTENT_TYPE' => 'application/json',
-        ], '{"username":"jane","password":"secret"}');
+        ], '{"username":"jane","password":"secret","code":"123"}');
 
-        $this->assertSame(['username' => 'jane', 'password' => '[Filtered]'], $request['data']);
+        $this->assertSame(['username' => 'jane', 'password' => '[Filtered]', 'code' => 'REDACTED'], $request['data']);
+    }
+
+    public function testMaskingDoesNotCountAgainstTheIncomingBodyLimit(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
+            'sentry.max_request_body_size' => 'small',
+        ]);
+
+        $content = json_encode(['code' => 'x', 'text' => str_repeat('a', 975)]);
+        $request = $this->captureRequestData('POST', '/data-collection', server: ['CONTENT_TYPE' => 'application/json'], content: $content);
+
+        $this->assertSame('REDACTED', $request['data']['code']);
     }
 
     public function testFormBodyIsFiltered(): void
@@ -80,6 +100,14 @@ class RequestDataCollectionTest extends TestCase
         ]);
 
         $this->assertSame(['username' => 'jane', 'password' => '[Filtered]'], $request['data']);
+    }
+
+    public function testNonApplicationJsonIsFiltered(): void
+    {
+        $this->resetApplicationWithConfig(['sentry.data_collection' => ['http_bodies' => ['incomingRequest']]]);
+        $request = $this->captureRequestData('POST', '/data-collection', server: ['CONTENT_TYPE' => 'model/gltf+json'], content: '{"id":42}');
+
+        $this->assertSame('[Filtered]', $request['data']);
     }
 
     public function testRawBodyIsReplaced(): void

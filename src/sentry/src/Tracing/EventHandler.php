@@ -10,6 +10,7 @@ use Hypervel\Database\Events as DatabaseEvents;
 use Hypervel\Routing\Events as RoutingEvents;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
 use Hypervel\Sentry\Integration;
+use Hypervel\Support\Redactor;
 use RuntimeException;
 use Sentry\DataCollection\DatabaseDataCollector;
 use Sentry\DataCollection\DataCollectionPolicy;
@@ -61,8 +62,10 @@ class EventHandler
      *
      * @param array<string, mixed> $config
      */
-    public function __construct(array $config)
-    {
+    public function __construct(
+        array $config,
+        private readonly Redactor $redactor,
+    ) {
         $this->traceSqlQueries = $config['sql_queries'] === true;
         $this->traceSqlQueryOrigin = $config['sql_origin'] === true;
         $this->traceSqlQueryOriginThresholdMs = $config['sql_origin_threshold_ms'];
@@ -174,7 +177,9 @@ class EventHandler
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
 
-        $context->setData(array_merge($context->getData(), DatabaseDataCollector::collectQueryData($policy, $query->bindings)));
+        if ($query->bindings !== [] && $policy->shouldCollectDatabaseQueryData()) {
+            $context->setData(array_merge($context->getData(), DatabaseDataCollector::collectQueryData($policy, $this->redactor->fields($query->bindings))));
+        }
 
         if ($this->traceSqlQueryOrigin
             && $query->time !== null

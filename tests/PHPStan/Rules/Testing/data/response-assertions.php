@@ -49,4 +49,12 @@ function checkSensitiveFields(Exceptions $exceptions): void
     Telescope::hideRequestHeaders(['X-Secret']);
     Telescope::hideRequestParameters(['token']);
     Telescope::hideResponseParameters(['token']);
+    $exceptions->dontTruncateRequestExceptions();
+}
+
+function checkHttpExceptions(Response $response): void
+{
+    $response->truncateExceptionsAt(10);
+    \Hypervel\Support\Facades\Http::dontTruncateExceptions();
+    \Hypervel\Http\Client\RequestException::truncate();
 }

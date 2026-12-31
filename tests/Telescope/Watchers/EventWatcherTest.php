@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Watchers;
 
 use Closure;
+use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Auth\User;
+use Hypervel\Queue\Events\JobRetryRequested;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Telescope;
@@ -80,21 +82,36 @@ class EventWatcherTest extends FeatureTestCase
         $payload = $this->loadTelescopeEntries()->sole()->content['payload'];
         $this->assertSame(User::class . ':42', $payload[0]);
         $this->assertSame($payload[0], $payload['user']);
-        $this->assertSame(['Telescope', 'Laravel', 'PHP'], $payload[1]['properties']);
+        $this->assertSame(['Telescope', 'Laravel', 'PHP'], $payload[1]['topics']);
         $this->assertSame($payload[1], $payload['object']);
     }
 
+    #[WithConfig('app.sensitive_fields', ['pin'])]
     public function testEventCredentialsAreMaskedInStorage(): void
     {
-        Telescope::hideFields(['credentials.pin']);
-        Event::dispatch('account.updated', [['current_password' => 'private'], (object) ['credentials' => ['pin' => '1234']]]);
+        Event::dispatch('account.updated', [['current_password' => 'private'], (object) ['billing' => ['pin' => '1234']]]);
 
         $payload = $this->loadTelescopeEntries()->sole()->content['payload'];
-        $this->assertSame(['current_password' => '********'], $payload[0]);
-        $this->assertSame('********', $payload[1]['properties']['credentials']['pin']);
+        $this->assertSame(['current_password' => 'REDACTED'], $payload[0]);
+        $this->assertSame('REDACTED', $payload[1]['billing']['pin']);
     }
 
-    public function testEventWatcherWithObjectPropertyCallsFormatForTelescopeMethodIfItExists(): void
+    public function testFrameworkEventsCannotExposeCacheValuesOrEncodedJobs(): void
+    {
+        Telescope::recordFrameworkEvents();
+        $watcher = $this->app->make(EventWatcher::class);
+        $watcher->recordEvent(CacheHit::class, [new CacheHit('array', 'password', 'private')]);
+        $retry = new JobRetryRequested((object) ['payload' => '{"data":{"command":"private"}}']);
+        $retry->payload();
+        $watcher->recordEvent(JobRetryRequested::class, [$retry]);
+
+        $payloads = $this->loadTelescopeEntries()->pluck('content.payload', 'content.name');
+        $this->assertSame('REDACTED', $payloads[CacheHit::class]['value']);
+        $this->assertSame(['payload' => 'REDACTED', 'job' => 'REDACTED'], $payloads[JobRetryRequested::class]);
+        $this->assertSame('private', $retry->payload()['data']['command']);
+    }
+
+    public function testEventWatcherWithObjectPropertyUsesStoredObjectFields(): void
     {
         Event::listen(DummyEventWithObject::class, function ($payload) {
         });
@@ -106,10 +123,9 @@ class EventWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::EVENT, $entry->type);
         $this->assertSame(DummyEventWithObject::class, $entry->content['name']);
         $this->assertArrayHasKey('thing', $entry->content['payload']);
-        $this->assertSame(DummyObject::class, $entry->content['payload']['thing']['class']);
-        $this->assertContains('Telescope', $entry->content['payload']['thing']['properties']);
-        $this->assertContains('Laravel', $entry->content['payload']['thing']['properties']);
-        $this->assertContains('PHP', $entry->content['payload']['thing']['properties']);
+        $this->assertContains('Telescope', $entry->content['payload']['thing']['topics']);
+        $this->assertContains('Laravel', $entry->content['payload']['thing']['topics']);
+        $this->assertContains('PHP', $entry->content['payload']['thing']['topics']);
     }
 
     public function testEventWatcherRegistersEventsAndStoresPayloadsWithSubscriberMethods(): void
@@ -262,7 +278,7 @@ class EventWatcherTest extends FeatureTestCase
             [(object) ['nested' => $nested]],
         );
 
-        $this->assertSame($nested, $payload[0]['properties']['nested']);
+        $this->assertSame($nested, $payload[0]['nested']);
     }
 
     public function testEventWatcherPurgesLiftedDeepPayloadWithoutLosingTheEntry(): void
@@ -279,7 +295,7 @@ class EventWatcherTest extends FeatureTestCase
         $this->assertSame([], $entry->content['listeners']);
     }
 
-    public function testPlainObjectPayloadUsesPartialOutputAndInvalidUtf8Substitution(): void
+    public function testPlainObjectPayloadLeavesInvalidUtf8ForStorage(): void
     {
         $payload = (new ReflectionMethod(EventWatcher::class, 'extractPayload'))->invoke(
             $this->app->make(EventWatcher::class),
@@ -287,10 +303,10 @@ class EventWatcherTest extends FeatureTestCase
             [(object) ['number' => NAN, 'text' => "invalid\xB1"]],
         );
 
-        $this->assertSame(['number' => 0, 'text' => 'invalid�'], $payload[0]['properties']);
+        $this->assertSame(['number' => 'NaN', 'text' => "invalid\xB1"], $payload[0]);
     }
 
-    public function testPlainObjectPayloadBeyondTheJsonNestingLimitIsPurged(): void
+    public function testPlainObjectPayloadBeyondTheJsonNestingLimitIsOmitted(): void
     {
         $payload = (new ReflectionMethod(EventWatcher::class, 'extractPayload'))->invoke(
             $this->app->make(EventWatcher::class),
@@ -298,7 +314,12 @@ class EventWatcherTest extends FeatureTestCase
             [(object) ['nested' => $this->nestedValue(513)]],
         );
 
-        $this->assertSame(Telescope::PURGED_VALUE, $payload[0]['properties']);
+        $value = $payload[0]['nested'];
+        while (\is_array($value)) {
+            $value = $value['value'];
+        }
+
+        $this->assertSame('OMITTED', $value);
     }
 
     private function nestedValue(int $depth): array
@@ -341,14 +362,7 @@ class DummyEventWithObject
 
 class DummyObject
 {
-    public function formatForTelescope(): array
-    {
-        return [
-            'Telescope',
-            'Laravel',
-            'PHP',
-        ];
-    }
+    public array $topics = ['Telescope', 'Laravel', 'PHP'];
 }
 
 class DummyEventSubscriber

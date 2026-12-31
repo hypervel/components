@@ -16,6 +16,7 @@ require $options['root'] . '/vendor/autoload.php';
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\RequestContext;
+use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Http\Request;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Sentry\ClientBuilder;
@@ -23,6 +24,7 @@ use Sentry\Event;
 use Sentry\Integration\RequestIntegration;
 use Sentry\SentrySdk;
 
+Container::getInstance()->alias('config', ConfigRepository::class);
 Container::getInstance()->instance('config', new Repository(['session' => ['cookie' => 'session']]));
 
 /**

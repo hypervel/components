@@ -22,7 +22,6 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Queue\SerializesModels;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
-use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\Watchers\JobWatcher;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\Attributes\WithMigration;
@@ -117,7 +116,7 @@ class JobWatcherTest extends FeatureTestCase
         // (JobFailed) while the original worker eventually completes it (JobProcessed).
         // Both events target the same telescope_uuid, so the processed update must not
         // leave behind the failure's exception payload or "failed" tag.
-        $watcher = new JobWatcher;
+        $watcher = $this->app->makeTransient(JobWatcher::class);
 
         $entry = $watcher->recordJob('redis', 'default', [
             'job' => 'Hypervel\Queue\CallQueuedHandler@call',
@@ -184,8 +183,8 @@ class JobWatcherTest extends FeatureTestCase
         ['command' => 'backup:run', 'commandName' => 'backup:run', 'batchId' => ['external' => 42]],
     ], 'caller metadata names')]
     #[TestWith(['', ['']], 'default string data')]
-    #[TestWith([['credentials' => ['token' => 'private']], ['credentials' => ['token' => '********']]], 'nested credentials')]
-    #[TestWith([new PushedJobData, ['command' => 'backup:run']], 'JSON serializable data')]
+    #[TestWith([['credentials' => ['token' => 'private']], ['credentials' => 'REDACTED']], 'nested credentials')]
+    #[TestWith([new PushedJobData, [PushedJobData::class]], 'JSON serializable data')]
     public function testStringJobsPreserveCallerDataWithoutInterpretingItAsMetadata(mixed $data, array $expectedData): void
     {
         $this->app->make(QueueManager::class)
@@ -230,9 +229,9 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertSame(sprintf('%s:%s', get_class($user), $user->getKey()), $entry->content['data']['user']);
     }
 
+    #[WithConfig('app.sensitive_fields', ['batchId'])]
     public function testJobRegistersProcessingEntryWithBatchFamilyHash(): void
     {
-        Telescope::hideFields(['batchId']);
         $batch = Double::for(Batch::class)->strict();
         $batch->expects('loadMissingJobCounts')->returns($batch);
         $batch->expects('toArray')->returns(['foo' => 'bar']);
@@ -249,14 +248,14 @@ class JobWatcherTest extends FeatureTestCase
 
         $this->assertSame(EntryType::JOB, $entry->type);
         $this->assertSame('batch-id', $entry->family_hash);
-        $this->assertSame('********', $entry->content['data']['batchId']);
+        $this->assertSame('REDACTED', $entry->content['data']['batchId']);
         $this->assertSame('processed', $entry->content['status']);
         $this->assertSame('sync', $entry->content['connection']);
         $this->assertSame('default', $entry->content['queue']);
         $this->assertSame(MockedSyncBatchableJob::class, $entry->content['name']);
     }
 
-    public function testJobRecordsDispatchTimeContextInDataHiddenShape(): void
+    public function testJobOnlyRecordsVisibleDispatchTimeContext(): void
     {
         ContextRepository::getInstance()->add('trace_id', 'abc-123');
         ContextRepository::getInstance()->addHidden('api_key', 'secret');
@@ -267,7 +266,7 @@ class JobWatcherTest extends FeatureTestCase
 
         $this->assertIsArray($entry->content['context']);
         $this->assertSame(['trace_id' => 'abc-123'], $entry->content['context']['data']);
-        $this->assertSame(['api_key' => Telescope::REDACTED_VALUE], $entry->content['context']['hidden']);
+        $this->assertArrayNotHasKey('hidden', $entry->content['context']);
     }
 
     public function testJobProcessedUpdateOverwritesDispatchTimeContext(): void
@@ -302,7 +301,7 @@ class JobWatcherTest extends FeatureTestCase
         $this->assertNull($entry->content['context']);
     }
 
-    public function testJobHiddenOnlyContextIsPreserved(): void
+    public function testJobHiddenOnlyContextIsOmitted(): void
     {
         ContextRepository::getInstance()->addHidden('secret_key', 'secret_value');
 
@@ -310,9 +309,7 @@ class JobWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertIsArray($entry->content['context']);
-        $this->assertSame([], $entry->content['context']['data']);
-        $this->assertSame(['secret_key' => Telescope::REDACTED_VALUE], $entry->content['context']['hidden']);
+        $this->assertNull($entry->content['context']);
     }
 
     public function testJobPreservesFalsyFields(): void

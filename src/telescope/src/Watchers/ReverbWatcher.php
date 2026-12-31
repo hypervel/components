@@ -14,11 +14,14 @@ use Hypervel\Reverb\Events\ConnectionEstablished;
 use Hypervel\Reverb\Events\ConnectionPruned;
 use Hypervel\Reverb\Events\MessageReceived;
 use Hypervel\Reverb\Events\MessageSent;
+use Hypervel\Reverb\Loggers\MessagePayload;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
 use function class_exists;
+use function json_encode;
+use function ltrim;
 use function mb_strcut;
 use function property_exists;
 use function strlen;
@@ -147,6 +150,12 @@ class ReverbWatcher extends Watcher
      */
     protected function truncateMessage(string $message): string
     {
+        $first = ltrim($message)[0] ?? '';
+        if ($first === '{' || $first === '[') {
+            $frame = $this->redactor->fields(MessagePayload::decode($message));
+            $message = json_encode($frame, Telescope::CONTENT_JSON_FLAGS) ?: Telescope::PURGED_VALUE;
+        }
+
         $limit = ($this->options['message_size_limit'] ?? 64) * 1024;
 
         if (strlen($message) <= $limit) {

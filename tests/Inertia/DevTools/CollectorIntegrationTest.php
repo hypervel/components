@@ -150,9 +150,9 @@ class CollectorIntegrationTest extends TestCase
         $entry = $this->latestRecordedEntry();
         $propValues = $entry['propValues'];
 
-        $this->assertSame('[REDACTED]', $propValues['token']);
+        $this->assertSame('REDACTED', $propValues['token']);
         $this->assertSame('John', $propValues['auth']['user']['name']);
-        $this->assertSame('[REDACTED]', $propValues['auth']['user']['api_key']);
+        $this->assertSame('REDACTED', $propValues['auth']['user']['api_key']);
 
         // Only the value is secret: the prop's metadata is kept under its name.
         $this->assertFalse($entry['props']['token']['shared']);
@@ -176,11 +176,11 @@ class CollectorIntegrationTest extends TestCase
 
         $propValues = $this->latestRecordedEntry()['propValues'];
 
-        $this->assertSame('[REDACTED]', $propValues['auth.token']);
+        $this->assertSame('REDACTED', $propValues['auth.token']);
         $this->assertSame('John', $propValues['auth.name']);
-        $this->assertSame('/reset?token=%5BREDACTED%5D', $propValues['auth.url']);
-        $this->assertSame('[REDACTED]', $propValues['secret.hint']);
-        $this->assertSame('[REDACTED]', $propValues['secret']);
+        $this->assertSame('/reset?token=REDACTED', $propValues['auth.url']);
+        $this->assertSame('REDACTED', $propValues['secret.hint']);
+        $this->assertSame('REDACTED', $propValues['secret']);
     }
 
     public function testMergeDirectionAndDeepMergeAreRecorded(): void

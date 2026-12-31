@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Sentry\Http;
 
+use GuzzleHttp\Psr7\Query;
+use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Http\Request;
@@ -16,7 +18,11 @@ use Sentry\Integration\RequestFetcherInterface;
 use Sentry\SentrySdk;
 
 use function explode;
+use function is_array;
 use function is_numeric;
+use function json_decode;
+use function preg_match;
+use function strlen;
 use function strtolower;
 use function trim;
 
@@ -53,26 +59,36 @@ class HypervelRequestFetcher implements RequestFetcherInterface
         }
 
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
-        $bodyLimit = $policy->getHttpBodyLimit(HttpMessageType::incomingRequest());
+        $type = HttpMessageType::incomingRequest();
+        $bodyLimit = $policy->getHttpBodyLimit($type);
         $collection = $policy->getDataCollection();
-        $length = $bodyLimit === null ? null : $request->headers->get('Content-Length');
-        $canCollectBody = $bodyLimit !== null && (! is_numeric($length) || (int) $length <= $bodyLimit);
-        $body = $canCollectBody ? $request->getContent() : '';
+        $includeQuery = $collection !== null && ! $collection->getUrlQueryParams()->isOff();
+        $includeHeaders = $collection !== null && ! $collection->getHttpHeaders()['request']->isOff();
+        $includeCookies = $collection !== null && ! $collection->getCookies()->isOff();
+
         $method = $request->getMethod();
         $uri = $request->getSchemeAndHttpHost() . $request->getBaseUrl() . $request->getPathInfo();
-        if ($collection !== null && ! $collection->getUrlQueryParams()->isOff()) {
+        $server = $policy->shouldCollectUserInfo() ? ['REMOTE_ADDR' => $request->server->get('REMOTE_ADDR')] : [];
+        if (! $includeQuery && ! $includeHeaders && ! $includeCookies && $bodyLimit === null) {
+            return new ServerRequest($method, $uri, serverParams: $server);
+        }
+
+        // @TODO: Inject HttpData once sentry/sentry uses the active client's
+        // RequestIntegration. Its global processor retains the first request fetcher across app reloads.
+        $httpData = Container::getInstance()->make(HttpData::class);
+        if ($includeQuery) {
             $query = $request->server->getString('QUERY_STRING');
             if ($query !== '') {
-                $uri .= '?' . $query;
+                $uri .= '?' . $httpData->redactor->query($query);
             }
         }
 
-        $server = $policy->shouldCollectUserInfo() ? ['REMOTE_ADDR' => $request->server->get('REMOTE_ADDR')] : [];
-        $headers = [];
-        if ($collection !== null && ! $collection->getHttpHeaders()['request']->isOff()) {
-            $headers = $request->headers->all();
-        } elseif ($canCollectBody && ($contentType = $request->headers->all('Content-Type')) !== []) {
-            $headers['Content-Type'] = $contentType;
+        $headers = $includeHeaders ? $httpData->headers($policy, $type, $request->headers->all()) : [];
+
+        $body = '';
+        $parsed = null;
+        if ($bodyLimit !== null) {
+            [$body, $parsed] = $this->collectBody($request, $bodyLimit, $httpData, $headers);
         }
 
         try {
@@ -83,40 +99,77 @@ class HypervelRequestFetcher implements RequestFetcherInterface
 
             foreach ($headers as $name => $values) {
                 try {
-                    // @phpstan-ignore argument.type (PSR-7 rejects a null header value and the catch skips it)
                     $serverRequest = $serverRequest->withHeader((string) $name, $values);
                 } catch (InvalidArgumentException) {
-                    // Skip the headers PSR-7 rejects, such as null values, so they cannot drop the event
+                    // Invalid headers must not drop the event.
                 }
             }
         }
 
-        if ($collection !== null && ! $collection->getCookies()->isOff()) {
+        if ($includeCookies) {
             $cookies = [];
             foreach ($request->cookies->all() as $name => $value) {
-                $cookies[$name] = SensitiveCookieFilter::filterValue($name, $value);
+                $cookies[$name] = $httpData->cookie($name, $value);
             }
             $serverRequest = $serverRequest->withCookieParams($cookies);
         }
 
-        return $canCollectBody && $this->isFormRequest($request)
-            ? $serverRequest->withParsedBody($request->request->all())
-            : $serverRequest;
+        return $parsed === null ? $serverRequest : $serverRequest->withParsedBody($parsed);
     }
 
     /**
-     * Determine if the request body is a form.
+     * @param array<array-key, list<string>> $headers
+     * @return array{string, null|array<array-key, mixed>}
      */
-    private function isFormRequest(Request $request): bool
+    private function collectBody(Request $request, int $limit, HttpData $httpData, array &$headers): array
     {
-        $contentType = $request->headers->get('Content-Type');
-
-        if ($contentType === null || $contentType === '') {
-            return false;
+        $length = $request->headers->get('Content-Length');
+        if (is_numeric($length) && (int) $length > $limit) {
+            return ['', null];
         }
 
-        $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
+        $body = $request->getContent();
+        $size = strlen($body);
+        if ($size > $limit) {
+            return ['', null];
+        }
 
-        return $mediaType === 'application/x-www-form-urlencoded' || $mediaType === 'multipart/form-data';
+        $contentType = (string) $request->headers->get('Content-Type');
+        $fields = $this->bodyFields($request, $body, $contentType);
+        if ($fields === null) {
+            if ($headers === [] && $contentType !== '') {
+                $headers['content-type'] = [$contentType];
+            }
+
+            return [$body, null];
+        }
+
+        // Otherwise the SDK measures the encoded, masked array against the raw request limit.
+        if ($size > 0) {
+            $headers['content-length'] ??= [(string) $size];
+        }
+
+        return ['', $httpData->redactor->fields($fields, httpInput: true)];
+    }
+
+    /** @return null|array<array-key, mixed> */
+    private function bodyFields(Request $request, string $body, string $contentType): ?array
+    {
+        $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
+        if ($mediaType === 'application/x-www-form-urlencoded') {
+            return $request->request->all() ?: Query::parse($body);
+        }
+        if ($mediaType === 'multipart/form-data') {
+            return $request->request->all();
+        }
+
+        if ($mediaType !== 'application/json' && ! preg_match('{^application/[^/;\s]+\+json$}', $mediaType)) {
+            return null;
+        }
+
+        $decoded = json_decode($body, true);
+
+        // Sentry reads the stream for empty arrays, scalars and malformed JSON.
+        return is_array($decoded) && $decoded !== [] ? $decoded : null;
     }
 }

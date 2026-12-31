@@ -768,7 +768,9 @@ Review custom models, actions, callbacks, and tests for these public differences
 <a name="security"></a>
 ## Security
 
-An activity log is sensitive application data. Store only the attribute and property values you intend to retain:
+When selecting all, fillable or unguarded attributes, Activity Log excludes names protected by the [old input rules](/docs/{{version}}/sensitive-data#old-input). Explicitly selected names take precedence. Selection checks attribute names, so review the contents of nested JSON attributes too.
+
+Store only the attribute and property values you intend to retain:
 
 - use `logOnly()` to select safe fields, then `logExcept()` and `default_except_attributes` to exclude passwords, tokens, secrets, encrypted payloads, payment details, and unnecessary personal data;
 - redact or replace values in a custom action/global callback before persistence;

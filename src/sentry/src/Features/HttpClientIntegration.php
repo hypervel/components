@@ -11,8 +11,10 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\TransferStats;
 use GuzzleHttp\Utils;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Sentry\Features\Concerns\ResolvesEventOrigin;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Integration;
 use Hypervel\Support\Attributes\BootOnly;
 use Psr\Http\Message\RequestInterface;
@@ -22,7 +24,6 @@ use SensitiveParameter;
 use Sentry\Breadcrumb;
 use Sentry\DataCollection\DataCollectionPolicy;
 use Sentry\DataCollection\HttpMessageType;
-use Sentry\DataCollection\HttpSpanDataCollector;
 use Sentry\DataCollection\HttpUrlCollector;
 use Sentry\SentrySdk;
 use Sentry\State\HubInterface;
@@ -63,6 +64,11 @@ class HttpClientIntegration extends Feature
     private bool $traceOrigin;
 
     private int $traceOriginThresholdMs;
+
+    public function __construct(Container $container, private readonly HttpData $httpData)
+    {
+        parent::__construct($container);
+    }
 
     /**
      * Indicate if the feature is applicable to the current environment.
@@ -190,6 +196,9 @@ class HttpClientIntegration extends Feature
             $uri = $uri->withFragment('');
         }
         $policy = DataCollectionPolicy::fromHub(SentrySdk::getCurrentHub());
+        if ($uri->getQuery() !== '' && $policy->getDataCollection()?->getUrlQueryParams()->isOff() === false) {
+            $uri = $uri->withQuery($this->httpData->redactor->query($uri->getQuery()));
+        }
         $data = [
             'url' => self::buildPartialUri($uri),
             'http.fragment' => $uri->getFragment(),
@@ -206,14 +215,14 @@ class HttpClientIntegration extends Feature
             $span->setDescription($request->getMethod() . ' ' . $data['url']);
             $span->setData([
                 ...$data,
-                ...HttpSpanDataCollector::collectPsr7Request($policy, HttpMessageType::outgoingRequest(), $request),
+                ...$this->httpData->clientSpan($policy, HttpMessageType::outgoingRequest(), $request),
                 ...$responseData,
             ]);
 
             if ($response === null) {
                 $span->setStatus(SpanStatus::internalError());
             } else {
-                $span->setData(HttpSpanDataCollector::collectPsr7Response($policy, HttpMessageType::incomingResponse(), $response));
+                $span->setData($this->httpData->clientSpan($policy, HttpMessageType::incomingResponse(), $response));
                 $span->setHttpStatus($response->getStatusCode());
             }
 

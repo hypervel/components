@@ -10,7 +10,6 @@ use Hypervel\Log\Events\MessageLogged;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Collection;
 use Hypervel\Telescope\ExceptionContext;
-use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingExceptionEntry;
 use Hypervel\Telescope\Telescope;
 use Throwable;
@@ -50,13 +49,13 @@ class ExceptionWatcher extends Watcher
             'file' => $exception->getFile(),
             'line' => $exception->getLine(),
             'message' => $exception->getMessage(),
-            'context' => $context === [] ? null : self::hideParameters($context),
+            'context' => $context === [] ? null : $context,
             'trace' => $trace,
             'line_preview' => ExceptionContext::get($exception),
         ];
 
         if ($event->extra) {
-            $content['extra'] = self::hideParameters($event->extra);
+            $content['extra'] = $event->extra;
         }
 
         Telescope::recordException(
@@ -72,7 +71,7 @@ class ExceptionWatcher extends Watcher
     protected function tags(MessageLogged $event): array
     {
         return array_merge(
-            ExtractTags::from($event->context['exception']),
+            $this->extractTags->from($event->context['exception']),
             $event->context['telescope'] ?? []
         );
     }

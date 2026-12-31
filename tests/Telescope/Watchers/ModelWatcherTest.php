@@ -51,7 +51,7 @@ class ModelWatcherTest extends FeatureTestCase
         $changes = $this->loadTelescopeEntries()->last()->content['changes'];
         $this->assertSame('Ada', $changes['name']);
         foreach (['email', 'password', 'remember_token'] as $key) {
-            $this->assertSame(Telescope::REDACTED_VALUE, $changes[$key]);
+            $this->assertSame('REDACTED', $changes[$key]);
         }
     }
 

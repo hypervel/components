@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Inertia\DevTools;
 
 use Hypervel\Inertia\DevTools\IncomingEntryBuilder;
 use Hypervel\Inertia\DevTools\SourceLocator;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\Inertia\TestCase;
 
 class IncomingEntryBuilderTest extends TestCase
@@ -15,7 +16,7 @@ class IncomingEntryBuilderTest extends TestCase
      */
     protected function makeBuilder(): ExposedIncomingEntryBuilder
     {
-        return new ExposedIncomingEntryBuilder(new SourceLocator);
+        return new ExposedIncomingEntryBuilder(new SourceLocator, new Redactor);
     }
 
     public function testCaptureBodyValueKeepsEncodablePayloads(): void

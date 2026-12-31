@@ -9,12 +9,14 @@ use GuzzleHttp\Exception\ResponseException;
 use GuzzleHttp\Exception\ResponseTransferException;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Json;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
@@ -40,12 +42,12 @@ use function json_last_error;
 use function mb_check_encoding;
 use function mb_strcut;
 use function parse_str;
+use function preg_match;
 use function str_contains;
 use function str_starts_with;
 use function strlen;
 use function strspn;
 use function strtolower;
-use function substr;
 
 class ClientRequestWatcher extends Watcher
 {
@@ -126,8 +128,8 @@ class ClientRequestWatcher extends Watcher
         $request = $stats?->getRequest() ?? $request;
         $content = [
             'method' => $request->getMethod(),
-            'uri' => self::hideQueryParameters((string) $request->getUri()),
-            'headers' => $this->headers($request->getHeaders()),
+            'uri' => $this->redactor->url((string) $request->getUri()),
+            'headers' => $this->redactor->headers($request->getHeaders()),
             'payload' => $this->buildPayload($request, $options),
         ];
 
@@ -208,14 +210,14 @@ class ClientRequestWatcher extends Watcher
         foreach ($data as $part) {
             $name = $part['name'];
             $value = $part['contents'];
-            if (self::isHiddenInput((string) $name)) {
-                $value = Telescope::REDACTED_VALUE;
+            if ($this->redactor->isSensitive((string) $name, httpInput: true)) {
+                $value = Redactor::REDACTED;
             } elseif ($value instanceof UploadedFile || $value instanceof StreamInterface || (is_string($value) && ! mb_check_encoding($value, 'UTF-8'))) {
                 $size = is_string($value) ? strlen($value) : $value->getSize();
                 $value = [
                     'name' => $part['filename'] ?? ($value instanceof UploadedFile ? $value->getClientOriginalName() : null),
                     'size' => $size !== null ? ($size / 1000) . 'KB' : null,
-                    'headers' => $this->headers($part['headers'] ?? []),
+                    'headers' => $this->redactor->headers($part['headers'] ?? []),
                 ];
             }
 
@@ -256,11 +258,11 @@ class ClientRequestWatcher extends Watcher
      */
     protected function formatStructuredPayload(array $payload, int $sizeLimit, bool $request = false): array|string
     {
-        $masked = self::hideParameters($payload, $request);
+        $masked = $this->redactor->fields($payload, httpInput: $request);
 
         // One container of the storage limit is reserved for the entry-content root.
         $maximumContainers = Json::MAXIMUM_NESTING_DEPTH - 1;
-        $encoded = json_encode($masked, JSON_INVALID_UTF8_SUBSTITUTE, $maximumContainers);
+        $encoded = json_encode($masked, Telescope::CONTENT_JSON_FLAGS, $maximumContainers);
 
         if ($encoded === false) {
             return Telescope::PURGED_VALUE;
@@ -268,11 +270,31 @@ class ClientRequestWatcher extends Watcher
 
         if (strlen($encoded) >= $sizeLimit) {
             return ($this->options['truncate_oversized'] ?? false)
-                ? substr($encoded, 0, $sizeLimit) . ' (truncated...)'
+                ? mb_strcut($encoded, 0, $sizeLimit, 'UTF-8') . ' (truncated...)'
                 : Telescope::PURGED_VALUE;
         }
 
         return $masked;
+    }
+
+    private function readBody(StreamInterface $stream, int $sizeLimit, bool $truncate): ?string
+    {
+        $size = $truncate ? null : $stream->getSize();
+        if (! $truncate && ($sizeLimit <= 0 || ($size !== null && $size >= $sizeLimit))) {
+            return null;
+        }
+
+        $position = $stream->tell();
+        try {
+            $stream->rewind();
+            $content = ! $truncate && $size === null
+                ? Utils::copyToString($stream, $sizeLimit)
+                : $stream->getContents();
+
+            return ! $truncate && strlen($content) >= $sizeLimit ? null : $content;
+        } finally {
+            $stream->seek($position);
+        }
     }
 
     /**
@@ -290,19 +312,15 @@ class ClientRequestWatcher extends Watcher
         $stream = $request->getBody();
         $truncate = $this->options['truncate_oversized'] ?? false;
 
-        try {
-            if ($stream->isSeekable()) {
-                $stream->rewind();
-            }
+        if (! $stream->isSeekable()) {
+            return Telescope::PURGED_VALUE;
+        }
 
+        try {
             $sizeLimit = ($this->options['request_size_limit'] ?? self::DEFAULT_REQUEST_SIZE_LIMIT) * 1024;
 
-            if (! $truncate && $stream->getSize() >= $sizeLimit) {
-                return Telescope::PURGED_VALUE;
-            }
-
-            $content = $stream->getContents();
-            if (! $truncate && strlen($content) >= $sizeLimit) {
+            $content = $this->readBody($stream, $sizeLimit, $truncate);
+            if ($content === null) {
                 return Telescope::PURGED_VALUE;
             }
 
@@ -348,10 +366,6 @@ class ClientRequestWatcher extends Watcher
             }
 
             return Telescope::PURGED_VALUE . ': ' . $e->getMessage();
-        } finally {
-            if ($stream->isSeekable()) {
-                $stream->rewind();
-            }
         }
     }
 
@@ -364,7 +378,7 @@ class ClientRequestWatcher extends Watcher
     {
         return [
             'response_status' => $response->getStatusCode(),
-            'response_headers' => $this->headers($response->getHeaders()),
+            'response_headers' => $this->redactor->headers($response->getHeaders()),
             'response' => $this->getResponsePayload($response),
         ];
     }
@@ -376,6 +390,14 @@ class ClientRequestWatcher extends Watcher
      */
     protected function getResponsePayload(ResponseInterface $response): array|string
     {
+        $statusCode = $response->getStatusCode();
+        if ($statusCode >= 300 && $statusCode < 400) {
+            return 'Redirected to ' . $this->redactor->url($response->getHeaderLine('Location'));
+        }
+        if (preg_match('/(?:^|,)\s*no-store\s*(?:,|$)/i', $response->getHeaderLine('Cache-Control'))) {
+            return Telescope::PURGED_VALUE;
+        }
+
         $stream = $response->getBody();
         if (! $stream->isSeekable()) {
             return 'Streamed Response';
@@ -384,21 +406,10 @@ class ClientRequestWatcher extends Watcher
         $truncate = $this->options['truncate_oversized'] ?? false;
 
         try {
-            $statusCode = $response->getStatusCode();
-            if ($statusCode >= 300 && $statusCode < 400) {
-                return 'Redirected to ' . self::hideQueryParameters($response->getHeaderLine('Location'));
-            }
-
             $sizeLimit = ($this->options['response_size_limit'] ?? 64) * 1024;
             $contentType = strtolower($response->getHeaderLine('content-type'));
-            $size = $truncate ? null : $stream->getSize();
-            if ($size !== null && $size >= $sizeLimit) {
-                return str_starts_with($contentType, 'text/html') ? 'HTML Response' : Telescope::PURGED_VALUE;
-            }
-
-            $stream->rewind();
-            $content = $stream->getContents();
-            if (! $truncate && $size === null && strlen($content) >= $sizeLimit) {
+            $content = $this->readBody($stream, $sizeLimit, $truncate);
+            if ($content === null) {
                 return str_starts_with($contentType, 'text/html') ? 'HTML Response' : Telescope::PURGED_VALUE;
             }
 
@@ -435,10 +446,6 @@ class ClientRequestWatcher extends Watcher
             }
 
             return Telescope::PURGED_VALUE . ': ' . $e->getMessage();
-        } finally {
-            if ($stream->isSeekable()) {
-                $stream->rewind();
-            }
         }
 
         return 'HTML Response';

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Horizon\Events;
 
 use Hypervel\Queue\Jobs\Job;
+use SensitiveParameter;
 use Throwable;
 
 class JobFailed extends RedisEvent
@@ -18,6 +19,7 @@ class JobFailed extends RedisEvent
     public function __construct(
         public Throwable $exception,
         public Job $job,
+        #[SensitiveParameter]
         string $payload
     ) {
         parent::__construct($payload);

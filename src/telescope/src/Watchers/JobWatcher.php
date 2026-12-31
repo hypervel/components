@@ -16,8 +16,6 @@ use Hypervel\Support\Arr;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\EntryUpdate;
 use Hypervel\Telescope\ExceptionContext;
-use Hypervel\Telescope\ExtractProperties;
-use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 
@@ -194,12 +192,10 @@ class JobWatcher extends Watcher
     {
         if (! JobName::hasJobObject($payload)) {
             // String handlers accept arbitrary JSON data; the entry's display contract requires an array.
-            return Arr::wrap(self::maskPayload($payload['data']));
+            return Arr::wrap($this->redactor->snapshot($payload['data']));
         }
 
-        return ExtractProperties::from(
-            $payload['data']['command']
-        );
+        return $this->redactor->properties($payload['data']['command']);
     }
 
     /**
@@ -214,9 +210,7 @@ class JobWatcher extends Watcher
             return [];
         }
 
-        return ExtractTags::fromJob(
-            $payload['data']['command']
-        );
+        return $this->extractTags->fromJob($payload['data']['command']);
     }
 
     /** @param array<string, mixed> $payload */

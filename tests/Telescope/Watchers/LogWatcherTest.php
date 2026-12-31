@@ -191,9 +191,9 @@ class LogWatcherTest extends FeatureTestCase
     public static function interpolationProvider()
     {
         $stringableObject = new class {
-            public function __toString()
+            public function __toString(): string
             {
-                return 'Stringable Object';
+                return 'private';
             }
         };
 
@@ -221,12 +221,12 @@ class LogWatcherTest extends FeatureTestCase
             'stringable object value' => [
                 'Object: {obj}.',
                 ['obj' => $stringableObject],
-                'Object: Stringable Object.',
+                'Object: ' . $stringableObject::class . '.',
             ],
-            'date uses its string representation' => [
+            'date includes its offset' => [
                 'Expires at {at}',
                 ['at' => new CarbonImmutable('2026-12-30 12:00:00', 'UTC')],
-                'Expires at 2026-12-30 12:00:00',
+                'Expires at 2026-12-30T12:00:00.000000+00:00',
             ],
             'no placeholders present in context' => [
                 'Message with {unprovided} placeholder.',
@@ -255,20 +255,18 @@ class LogWatcherTest extends FeatureTestCase
                 return $this->password;
             }
         };
-        $url = new class {
-            public function __toString(): string
-            {
-                return '/reset?token=private';
-            }
-        };
-        $this->app->make(LoggerInterface::class)->info('User {credentials} at {url}', compact('profile', 'credentials', 'url'));
+        $url = '/reset?token=private';
+        $clean = ['name' => 'Sam'];
+        $this->app->make(LoggerInterface::class)->info('User {credentials} at {url}', compact('profile', 'credentials', 'url') + ['row' => &$clean]);
         $profile->name = 'changed';
+        $clean['password'] = 'private';
 
         $content = $this->loadTelescopeEntries()->sole()->content;
         $this->assertSame('Alex', $content['context']['profile']['name']);
-        $this->assertSame('********', $content['context']['credentials']['password']);
-        $this->assertSame('/reset?token=********', $content['context']['url']);
-        $this->assertSame('User {credentials} at /reset?token=********', $content['message']);
+        $this->assertSame(['name' => 'Sam'], $content['context']['row']);
+        $this->assertSame('REDACTED', $content['context']['credentials']);
+        $this->assertSame('/reset?token=REDACTED', $content['context']['url']);
+        $this->assertSame('User REDACTED at /reset?token=REDACTED', $content['message']);
     }
 
     #[WithConfig('telescope.watchers', [LogWatcher::class => true])]
@@ -282,9 +280,9 @@ class LogWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('Rejected ********', $entry->content['message']);
-        $this->assertSame('********', $entry->content['context']['password']);
-        $this->assertSame('********', $entry->content['extra']['token']);
+        $this->assertSame('Rejected REDACTED', $entry->content['message']);
+        $this->assertSame('REDACTED', $entry->content['context']['password']);
+        $this->assertSame('REDACTED', $entry->content['extra']['token']);
         $this->assertSame('abc-123', $entry->content['extra']['trace_id']);
     }
 

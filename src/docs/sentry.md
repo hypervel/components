@@ -489,6 +489,8 @@ Use explicit `request` and `response` settings for headers. For each header dire
 
 Use `user_info` for authenticated user details and IP addresses. The `database_query_data` switch covers SQL bindings and Redis command parameters together. The active session key stays redacted. The `http_bodies` list takes `incomingRequest`, `outgoingResponse`, `outgoingRequest` and `incomingResponse`. Request bodies also respect `max_request_body_size`.
 
+Hypervel applies [shared field rules](/docs/{{version}}/sensitive-data#field-names) to captured HTTP data, log context, exception context, named SQL bindings and queue arguments. Sentry can filter additional values. Positional SQL parameters have no field names. Responses with `Cache-Control: no-store` never contribute a body to HTTP traces.
+
 Automatic log breadcrumbs include the level and message only. The [Sentry log channels](#logging) can send log context when you select them explicitly.
 
 Keep secrets out of URL paths, cache keys, raw SQL, log and exception messages, file paths and custom span data. These can appear even with the default settings. Filesystem instrumentation omits file contents and operation options.

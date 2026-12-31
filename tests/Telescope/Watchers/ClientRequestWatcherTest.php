@@ -21,7 +21,6 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\TransferStats;
 use Hypervel\Contracts\Telescope\TelescopeTag;
 use Hypervel\Http\UploadedFile;
-use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Json;
 use Hypervel\Telescope\EntryType;
@@ -75,11 +74,9 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertContains('hypervel.org', $tags);
     }
 
+    #[WithConfig('app.sensitive_fields', ['X-Zero', 'zero', 'false', 'empty', 'null'])]
     public function testClientRequestWatcherHidesNestedFalseySecrets(): void
     {
-        Telescope::hideHeaders(['X-Zero']);
-        Telescope::hideFields(['profile.zero', 'profile.false', 'profile.empty', 'profile.null']);
-
         $payload = ['profile.zero' => 0, 'profile' => [
             'zero' => 0,
             'false' => false,
@@ -98,15 +95,15 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
         $masked = [
-            'zero' => '********',
-            'false' => '********',
-            'empty' => '********',
-            'null' => '********',
+            'zero' => 'REDACTED',
+            'false' => 'REDACTED',
+            'empty' => 'REDACTED',
+            'null' => 'REDACTED',
         ];
 
-        $this->assertSame('********', $entry->content['headers']['x-zero']);
-        $this->assertSame('********', $entry->content['payload']['profile.zero']);
-        $this->assertSame('********', $entry->content['response']['profile.zero']);
+        $this->assertSame('REDACTED', $entry->content['headers']['x-zero']);
+        $this->assertSame('REDACTED', $entry->content['payload']['profile.zero']);
+        $this->assertSame('REDACTED', $entry->content['response']['profile.zero']);
         $this->assertSame($masked, $entry->content['payload']['profile']);
         $this->assertSame($masked, $entry->content['response']['profile']);
     }
@@ -122,7 +119,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame(Telescope::REDACTED_VALUE, $entry->content['headers'][strtolower($header)]);
+        $this->assertSame('REDACTED', $entry->content['headers'][strtolower($header)]);
         $this->assertSame('application/json', $entry->content['headers']['content-type']);
     }
 
@@ -164,17 +161,17 @@ class ClientRequestWatcherTest extends FeatureTestCase
             'web identity' => [
                 'application/x-www-form-urlencoded',
                 ['Action' => 'AssumeRoleWithWebIdentity', 'WebIdentityToken' => 'jwt'],
-                ['Action' => 'AssumeRoleWithWebIdentity', 'WebIdentityToken' => Telescope::REDACTED_VALUE],
+                ['Action' => 'AssumeRoleWithWebIdentity', 'WebIdentityToken' => 'REDACTED'],
             ],
             'OAuth refresh' => [
                 'application/x-www-form-urlencoded',
                 ['grant_type' => 'refresh_token', 'client_secret' => 'secret', 'refresh_token' => 'refresh'],
-                ['grant_type' => 'refresh_token', 'client_secret' => Telescope::REDACTED_VALUE, 'refresh_token' => Telescope::REDACTED_VALUE],
+                ['grant_type' => 'refresh_token', 'client_secret' => 'REDACTED', 'refresh_token' => 'REDACTED'],
             ],
             'SSO refresh' => [
                 'application/json',
                 ['clientId' => 'client', 'clientSecret' => 'secret', 'refreshToken' => 'refresh'],
-                ['clientId' => 'client', 'clientSecret' => Telescope::REDACTED_VALUE, 'refreshToken' => Telescope::REDACTED_VALUE],
+                ['clientId' => 'client', 'clientSecret' => 'REDACTED', 'refreshToken' => 'REDACTED'],
             ],
         ];
     }
@@ -199,37 +196,37 @@ class ClientRequestWatcherTest extends FeatureTestCase
             'instance metadata' => [
                 'text/plain',
                 ['AccessKeyId' => 'key', 'SecretAccessKey' => 'secret', 'Token' => 'session', 'Expiration' => '2026-10-15T00:00:00Z'],
-                ['AccessKeyId' => 'key', 'SecretAccessKey' => Telescope::REDACTED_VALUE, 'Token' => Telescope::REDACTED_VALUE, 'Expiration' => '2026-10-15T00:00:00Z'],
+                ['AccessKeyId' => 'REDACTED', 'SecretAccessKey' => 'REDACTED', 'Token' => 'REDACTED', 'Expiration' => '2026-10-15T00:00:00Z'],
             ],
             'SSO credentials' => [
                 'application/json',
                 ['roleCredentials' => ['accessKeyId' => 'key', 'secretAccessKey' => 'secret', 'sessionToken' => 'session', 'expiration' => 1792022400000]],
-                ['roleCredentials' => ['accessKeyId' => 'key', 'secretAccessKey' => Telescope::REDACTED_VALUE, 'sessionToken' => Telescope::REDACTED_VALUE, 'expiration' => 1792022400000]],
+                ['roleCredentials' => 'REDACTED'],
             ],
             'SSO refresh' => [
                 'application/json',
                 ['accessToken' => 'access', 'refreshToken' => 'refresh', 'tokenType' => 'Bearer'],
-                ['accessToken' => Telescope::REDACTED_VALUE, 'refreshToken' => Telescope::REDACTED_VALUE, 'tokenType' => 'Bearer'],
+                ['accessToken' => 'REDACTED', 'refreshToken' => 'REDACTED', 'tokenType' => 'Bearer'],
             ],
             'OAuth token' => [
                 'application/json',
                 ['access_token' => 'access', 'refresh_token' => 'refresh', 'id_token' => 'identity', 'token_type' => 'Bearer'],
-                ['access_token' => Telescope::REDACTED_VALUE, 'refresh_token' => Telescope::REDACTED_VALUE, 'id_token' => Telescope::REDACTED_VALUE, 'token_type' => 'Bearer'],
+                ['access_token' => 'REDACTED', 'refresh_token' => 'REDACTED', 'id_token' => 'REDACTED', 'token_type' => 'Bearer'],
             ],
         ];
     }
 
+    #[WithConfig('app.sensitive_fields', ['zero'])]
     public function testClientRequestWatcherHidesQueryCredentialsWithoutChangingOtherParameters(): void
     {
-        Telescope::hideFields(['custom_secret', 'profile.zero', 'credentials[token]']);
         $uri = 'https://graph.facebook.com/me?access%5Ftoken=secret&access_token[]=first&access_token%5B0%5D=second&custom_secret%5Bvalue%5D=third&profile[zero]=fourth&profile%5Bzero%5D%5Bchild%5D=fifth&credentials%5Btoken%5D=sixth&profile[one]=public&fields=name,email&user.fields=id&tag=x&tag=y#fragment';
         $client = $this->makeClient([new Response(200, [], '{}')]);
         $this->executeTransfer($client, new Request('GET', $uri, ['Referer' => $uri]));
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('https://graph.facebook.com/me?access%5Ftoken=********&access_token%5B%5D=********&access_token%5B0%5D=********&custom_secret%5Bvalue%5D=********&profile%5Bzero%5D=********&profile%5Bzero%5D%5Bchild%5D=********&credentials%5Btoken%5D=********&profile%5Bone%5D=public&fields=name,email&user.fields=id&tag=x&tag=y#fragment', $entry->content['uri']);
-        $this->assertSame('https://graph.facebook.com/me?access%5Ftoken=********&access_token[]=********&access_token%5B0%5D=********&custom_secret%5Bvalue%5D=********&profile[zero]=********&profile%5Bzero%5D%5Bchild%5D=********&credentials%5Btoken%5D=********&profile[one]=public&fields=name,email&user.fields=id&tag=x&tag=y#fragment', $entry->content['headers']['referer']);
+        $this->assertSame('https://graph.facebook.com/me?access%5Ftoken=REDACTED&access_token%5B%5D=REDACTED&access_token%5B0%5D=REDACTED&custom_secret%5Bvalue%5D=REDACTED&profile%5Bzero%5D=REDACTED&profile%5Bzero%5D%5Bchild%5D=REDACTED&credentials%5Btoken%5D=REDACTED&profile%5Bone%5D=public&fields=name,email&user.fields=id&tag=x&tag=y#fragment', $entry->content['uri']);
+        $this->assertSame('https://graph.facebook.com/me?access%5Ftoken=REDACTED&access_token[]=REDACTED&access_token%5B0%5D=REDACTED&custom_secret%5Bvalue%5D=REDACTED&profile[zero]=REDACTED&profile%5Bzero%5D%5Bchild%5D=REDACTED&credentials%5Btoken%5D=REDACTED&profile[one]=public&fields=name,email&user.fields=id&tag=x&tag=y#fragment', $entry->content['headers']['referer']);
     }
 
     public function testCredentialsAreMaskedOnlyInAuthoritiesAndSensitiveQueryFields(): void
@@ -239,8 +236,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->executeTransfer($client, new Request('GET', 'https:' . $url, ['Referer' => $url]));
 
         $entry = $this->loadTelescopeEntries()->sole();
-        $this->assertSame('/done#access_token=********&ok=1', $entry->content['response_headers']['location']);
-        $this->assertSame('//********@example.com/@user?items[][token]=********&contact=x@y#@end', $entry->content['headers']['referer']);
+        $this->assertSame('/done#access_token=REDACTED&ok=1', $entry->content['response_headers']['location']);
+        $this->assertSame('//REDACTED@example.com/@user?items[][token]=REDACTED&contact=x@y#@end', $entry->content['headers']['referer']);
         $this->assertStringNotContainsString('private', Json::encode($entry->content));
     }
 
@@ -262,9 +259,9 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('********', $entry->content['payload']['password']);
+        $this->assertSame('REDACTED', $entry->content['payload']['password']);
         $this->assertSame($payload['nested'], $entry->content['payload']['nested']);
-        $this->assertSame('********', $entry->content['response']['password']);
+        $this->assertSame('REDACTED', $entry->content['response']['password']);
         $this->assertSame($payload['nested'], $entry->content['response']['nested']);
     }
 
@@ -307,7 +304,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertSame([
-            'password' => '********',
+            'password' => 'REDACTED',
             'name' => 'Taylor',
         ], $entry->content['payload']);
     }
@@ -317,9 +314,9 @@ class ClientRequestWatcherTest extends FeatureTestCase
     public function testBodyProducerCancellationEscapesRecording(bool $response): void
     {
         $failure = new RuntimeException('Body cleanup failed.', previous: new CanceledException);
-        $body = new PumpStream(static fn () => throw $failure);
+        $body = new CachingStream(new PumpStream(static fn () => throw $failure));
         $client = $this->makeClient([
-            new Response(200, ['Content-Type' => 'text/plain'], $response ? new CachingStream($body) : 'ok'),
+            new Response(200, ['Content-Type' => 'text/plain'], $response ? $body : 'ok'),
         ]);
         $request = new Request('POST', 'https://example.com', [], $response ? '' : $body);
         $caught = null;
@@ -333,6 +330,40 @@ class ClientRequestWatcherTest extends FeatureTestCase
         }
 
         $this->assertSame($failure, $caught);
+    }
+
+    public function testRecordingRestoresBothStreamPositions(): void
+    {
+        $request = new Request('POST', 'https://example.com', [], 'request');
+        $response = new Response(200, ['Content-Type' => 'text/plain'], 'response');
+        $request->getBody()->seek(2);
+        $response->getBody()->seek(3);
+
+        $this->executeTransfer($this->makeClient([$response]), $request);
+
+        $content = $this->loadTelescopeEntries()->sole()->content;
+        $this->assertSame('request', $content['payload']);
+        $this->assertSame('response', $content['response']);
+        $this->assertSame(2, $request->getBody()->tell());
+        $this->assertSame(3, $response->getBody()->tell());
+    }
+
+    public function testRecordingNeverReadsAStreamingRequestOrNoStoreResponse(): void
+    {
+        $reads = 0;
+        $producer = static function () use (&$reads): false {
+            ++$reads;
+            return false;
+        };
+        $request = new Request('POST', 'https://example.com', [], new PumpStream($producer));
+        $response = new Response(200, ['Cache-Control' => 'private, no-store'], new CachingStream(new PumpStream($producer)));
+
+        $this->executeTransfer($this->makeClient([$response]), $request);
+
+        $content = $this->loadTelescopeEntries()->sole()->content;
+        $this->assertSame(0, $reads);
+        $this->assertSame(Telescope::PURGED_VALUE, $content['payload']);
+        $this->assertSame(Telescope::PURGED_VALUE, $content['response']);
     }
 
     public function testRawJsonRequestRetainsAndMasksAtTheEntryContentChildLimit(): void
@@ -350,7 +381,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('********', $entry->content['payload']['password']);
+        $this->assertSame('REDACTED', $entry->content['payload']['password']);
         $this->assertSame($payload['nested'], $entry->content['payload']['nested']);
     }
 
@@ -436,7 +467,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entries = $this->loadTelescopeEntries()->keyBy(fn ($entry) => $entry->content['uri']);
 
-        $this->assertSame('********', $entries['https://hypervel.org/shallow']->content['payload']['password']);
+        $this->assertSame('REDACTED', $entries['https://hypervel.org/shallow']->content['payload']['password']);
         $this->assertSame('Purged By Telescope', $entries['https://hypervel.org/deep']->content['payload']);
     }
 
@@ -456,8 +487,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('********', $entry->content['payload']['password']);
-        $this->assertSame('********', $entry->content['payload']['account']['password']);
+        $this->assertSame('REDACTED', $entry->content['payload']['password']);
+        $this->assertSame('REDACTED', $entry->content['payload']['account']['password']);
         $this->assertSame('Taylor', $entry->content['payload']['name']);
     }
 
@@ -489,19 +520,19 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertSame('42', $entry->content['payload']);
     }
 
-    public function testUnencodableStructuredRequestIsPurged(): void
+    public function testNonFiniteRequestValuesPreserveTheRestOfThePayload(): void
     {
         $client = $this->makeClient([new Response(204)]);
 
         $this->executeTransfer(
             $client,
             new Request('POST', 'https://hypervel.org/invalid'),
-            ['hypervel_data' => ['invalid' => INF]],
+            ['hypervel_data' => ['invalid' => INF, 'count' => 2]],
         );
 
         $entry = $this->loadTelescopeEntries()->first();
 
-        $this->assertSame('Purged By Telescope', $entry->content['payload']);
+        $this->assertSame(['invalid' => 'INF', 'count' => 2], $entry->content['payload']);
     }
 
     #[DataProvider('redirectLocations')]
@@ -528,8 +559,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
     public static function redirectLocations(): array
     {
         return [
-            'signed query' => ['https://foo.bar?expires=123&signature=secret', 'https://foo.bar?expires=123&signature=********'],
-            'fragment-only question mark' => ['https://foo.bar/#/reset?access_token=client-state', 'https://foo.bar/#/reset?access_token=client-state'],
+            'signed query' => ['https://foo.bar?expires=123&signature=secret', 'https://foo.bar?expires=123&signature=REDACTED'],
+            'fragment-only question mark' => ['https://foo.bar/#/reset?access_token=client-state', 'https://foo.bar/#/reset?access_token=REDACTED'],
         ];
     }
 
@@ -619,7 +650,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertSame([
             '_links' => ['self' => ['href' => '/api/users/1']],
             'name' => 'Test',
-            'access_token' => '********',
+            'access_token' => 'REDACTED',
             'expires_in' => 3600,
         ], $entry->content['response']);
     }
@@ -676,8 +707,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
         $this->assertSame('POST', $entry->content['method']);
         $this->assertSame('telescope@hypervel.org', $entry->content['payload']['email']);
-        $this->assertSame('********', $entry->content['payload']['password']);
-        $this->assertSame('********', $entry->content['payload']['password_confirmation']);
+        $this->assertSame('REDACTED', $entry->content['payload']['password']);
+        $this->assertSame('REDACTED', $entry->content['payload']['password_confirmation']);
     }
 
     public function testClientRequestWatcherHidesAuthorization(): void
@@ -696,7 +727,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
         $this->assertSame('POST', $entry->content['method']);
         $this->assertSame('application/json', $entry->content['headers']['content-type']);
-        $this->assertSame('********', $entry->content['headers']['authorization']);
+        $this->assertSame('REDACTED', $entry->content['headers']['authorization']);
     }
 
     public function testClientRequestWatcherHidesPhpAuthPw(): void
@@ -713,7 +744,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
         $this->assertSame('POST', $entry->content['method']);
-        $this->assertSame('********', $entry->content['headers']['php-auth-pw']);
+        $this->assertSame('REDACTED', $entry->content['headers']['php-auth-pw']);
     }
 
     public function testClientRequestWatcherHandlesFormRequest(): void
@@ -744,8 +775,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
 
         $payload = $this->loadTelescopeEntries()->sole()->content['payload'];
         $this->assertSame(['a', 'b'], $payload['tag']);
-        $this->assertSame('********', $payload['profile[password]']);
-        $this->assertSame(['cookie' => '********'], $payload['file']['headers']);
+        $this->assertSame('REDACTED', $payload['profile[password]']);
+        $this->assertSame(['cookie' => 'REDACTED'], $payload['file']['headers']);
     }
 
     public function testRawMultipartAndOversizedResponseAreNotRead(): void
@@ -926,7 +957,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertNotNull($entry);
         $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
         $this->assertSame('GET', $entry->content['method']);
-        $this->assertSame('https://unreachable.example.com/api?access_token=********&fields=id', $entry->content['uri']);
+        $this->assertSame('https://unreachable.example.com/api?access_token=REDACTED&fields=id', $entry->content['uri']);
         $this->assertArrayNotHasKey('response_status', $entry->content);
     }
 
@@ -1070,7 +1101,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertStringEndsWith('(truncated...)', $entry->content['payload']);
-        $this->assertStringContainsString('********', $entry->content['payload']);
+        $this->assertStringContainsString('REDACTED', $entry->content['payload']);
         $this->assertStringNotContainsString('secret', $entry->content['payload']);
     }
 
@@ -1096,7 +1127,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertStringEndsWith('(truncated...)', $entry->content['payload']);
-        $this->assertStringContainsString('********', $entry->content['payload']);
+        $this->assertStringContainsString('REDACTED', $entry->content['payload']);
         $this->assertStringNotContainsString('secret', $entry->content['payload']);
     }
 
@@ -1121,7 +1152,7 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $entry = $this->loadTelescopeEntries()->first();
 
         $this->assertStringEndsWith('(truncated...)', $entry->content['response']);
-        $this->assertStringContainsString('********', $entry->content['response']);
+        $this->assertStringContainsString('REDACTED', $entry->content['response']);
         $this->assertStringNotContainsString('secret', $entry->content['response']);
     }
 
@@ -1387,21 +1418,8 @@ class ClientRequestWatcherTest extends FeatureTestCase
         $this->assertNotNull($entry);
         $this->assertSame(EntryType::CLIENT_REQUEST, $entry->type);
         $this->assertSame('GET', $entry->content['method']);
-        $this->assertSame('https://unreachable.example.com/api?access_token=********&fields=id', $entry->content['uri']);
+        $this->assertSame('https://unreachable.example.com/api?access_token=REDACTED&fields=id', $entry->content['uri']);
         $this->assertArrayNotHasKey('response_status', $entry->content);
-    }
-
-    /**
-     * Get the stored tags of an entry.
-     *
-     * @return list<string>
-     */
-    private function entryTags(string $uuid): array
-    {
-        return DB::table('telescope_entries_tags')
-            ->where('entry_uuid', $uuid)
-            ->pluck('tag')
-            ->all();
     }
 
     /**

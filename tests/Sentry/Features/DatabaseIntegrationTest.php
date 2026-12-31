@@ -152,11 +152,12 @@ class DatabaseIntegrationTest extends TestCase
 
         $span = $this->executeQueryAndRetrieveSpan(
             'SELECT %',
-            ['email' => 'foo@example.com', 'api_token' => 'secret']
+            ['email' => 'foo@example.com', 'api_token' => 'secret', 'code_verifier' => 'secret']
         );
 
         $this->assertSame('foo@example.com', $span->getData()['db.query.parameter.email']);
         $this->assertSame('[Filtered]', $span->getData()['db.query.parameter.api_token']);
+        $this->assertSame('REDACTED', $span->getData()['db.query.parameter.code_verifier']);
     }
 
     public function testSqlQueryDataIsNotRecordedWhenDisabled(): void

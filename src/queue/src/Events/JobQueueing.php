@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Events;
 
 use Closure;
 use JsonException;
+use SensitiveParameter;
 
 use function json_decode;
 
@@ -21,6 +22,7 @@ class JobQueueing
         public string $connectionName,
         public ?string $queue,
         public object|string $job,
+        #[SensitiveParameter]
         public string $payload,
         public ?int $delay
     ) {

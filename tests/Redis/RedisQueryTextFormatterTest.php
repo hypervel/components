@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\OpenTelemetry\Support;
+namespace Hypervel\Tests\Redis;
 
-use Hypervel\OpenTelemetry\Support\RedisQueryTextFormatter;
+use Hypervel\Redis\RedisQueryTextFormatter;
 use Hypervel\Tests\TestCase;
 use RuntimeException;
 
@@ -37,6 +37,7 @@ class RedisQueryTextFormatterTest extends TestCase
         $formatter = new RedisQueryTextFormatter;
 
         $this->assertSame('SET customer:1', $formatter->format('SET', ['customer:1', 'private-value']));
+        $this->assertSame('SET', $formatter->format('SET', ['value' => 'private-value', 'key' => 'customer:1']));
         $this->assertSame('PUBLISH orders', $formatter->format('PUBLISH', ['orders', 'private-message']));
         $this->assertSame('AUTH', $formatter->format('AUTH', ['username', 'password']));
         $this->assertSame('ECHO', $formatter->format('ECHO', ['private-message']));

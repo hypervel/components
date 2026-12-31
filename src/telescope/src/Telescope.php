@@ -20,7 +20,7 @@ use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Js;
-use Hypervel\Support\SensitiveFields;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\Contracts\TerminableRepository;
@@ -29,8 +29,6 @@ use RuntimeException;
 use Throwable;
 
 use function array_all;
-use function array_fill_keys;
-use function array_map;
 use function array_merge;
 use function call_user_func;
 use function in_array;
@@ -42,64 +40,9 @@ class Telescope
     use ListensForStorageOpportunities;
     use RegistersWatchers;
 
-    protected const array DEFAULT_HIDDEN_HEADERS = [
-        'authorization' => true,
-        'php-auth-pw' => true,
-        'api-key' => true,
-        'x-api-key' => true,
-        'x-goog-api-key' => true,
-        'xi-api-key' => true,
-        'x-algolia-api-key' => true,
-        'x-typesense-api-key' => true,
-        'x-amz-security-token' => true,
-        'x-amz-sso_bearer_token' => true,
-        'cookie' => true,
-        'set-cookie' => true,
-        'x-csrf-token' => true,
-        'x-xsrf-token' => true,
-        'proxy-authorization' => true,
-        'dpop' => true,
-    ];
-
-    protected const array DEFAULT_HIDDEN_FIELDS = [
-        'names' => [
-            'password' => true,
-            'password_confirmation' => true,
-            'client_secret' => true,
-            'refresh_token' => true,
-            'clientSecret' => true,
-            'refreshToken' => true,
-            'WebIdentityToken' => true,
-            'access_token' => true,
-            'signature' => true,
-            'X-Amz-Signature' => true,
-            'X-Amz-Security-Token' => true,
-            '_token' => true,
-            'token' => true,
-            'current_password' => true,
-            'id_token' => true,
-            'accessToken' => true,
-            'SecretAccessKey' => true,
-            'Token' => true,
-            'secret' => true,
-            'secretKey' => true,
-            'secret_key' => true,
-            'apiKey' => true,
-            'api_key' => true,
-            'recovery_code' => true,
-            'code_verifier' => true,
-        ],
-        'paths' => [
-            '_old_input' => ['code' => true],
-            'roleCredentials.secretAccessKey' => true,
-            'roleCredentials.sessionToken' => true,
-            'roleCredentials' => ['secretAccessKey' => true, 'sessionToken' => true],
-        ],
-    ];
-
     public const string PURGED_VALUE = 'Purged By Telescope';
 
-    public const string REDACTED_VALUE = '********';
+    public const int CONTENT_JSON_FLAGS = JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 
     public const string SHOULD_RECORD_CONTEXT_KEY = '__telescope.should_record';
 
@@ -140,12 +83,6 @@ class Telescope
      */
     public static array $tagUsing = [];
 
-    /** @var array<string, true> */
-    public private(set) static array $hiddenHeaders = self::DEFAULT_HIDDEN_HEADERS;
-
-    /** @var array{names: array<array-key, true>, paths: array<array-key, array<array-key, mixed>|true>} */
-    public private(set) static array $hiddenFields = self::DEFAULT_HIDDEN_FIELDS;
-
     /**
      * Indicates if Telescope should ignore events fired by Hypervel.
      */
@@ -185,7 +122,7 @@ class Telescope
 
         static::registerWatchers($app);
 
-        static::registerMailableTagExtractor();
+        static::registerMailableTagExtractor($app->make(ExtractTags::class));
 
         static::$started = true;
         static::$store = $app->make(EntriesRepository::class);
@@ -635,7 +572,7 @@ class Telescope
             $events->dispatch(new MessageLogged('error', $e->getMessage(), [
                 'exception' => $e,
                 'telescope' => $tags,
-            ]));
+            ], redactor: Container::getInstance()->make(Redactor::class)));
         }
     }
 
@@ -837,28 +774,6 @@ class Telescope
     }
 
     /**
-     * Header names apply to every request and response in the worker.
-     *
-     * @param list<string> $headers
-     */
-    #[BootOnly]
-    public static function hideHeaders(array $headers): void
-    {
-        self::$hiddenHeaders += array_fill_keys(array_map('strtolower', $headers), true);
-    }
-
-    /**
-     * Field names and paths apply across all recordings in the worker.
-     *
-     * @param list<string> $fields
-     */
-    #[BootOnly]
-    public static function hideFields(array $fields): void
-    {
-        self::$hiddenFields = SensitiveFields::add(self::$hiddenFields, $fields);
-    }
-
-    /**
      * Specifies that Telescope should record events fired by Hypervel.
      *
      * The flag persists in a static property for the worker lifetime and
@@ -991,8 +906,6 @@ class Telescope
         static::$afterRecordingHook = null;
         static::$afterStoringHooks = [];
         static::$tagUsing = [];
-        static::$hiddenHeaders = self::DEFAULT_HIDDEN_HEADERS;
-        static::$hiddenFields = self::DEFAULT_HIDDEN_FIELDS;
         static::$ignoreFrameworkEvents = true;
         static::$useDarkTheme = false;
         static::$started = false;

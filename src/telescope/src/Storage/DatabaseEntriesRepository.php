@@ -215,7 +215,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     protected function encodeContent(array $content): string
     {
         try {
-            return Json::encode($content, JSON_INVALID_UTF8_SUBSTITUTE);
+            return Json::encode($content, Telescope::CONTENT_JSON_FLAGS);
         } catch (JsonException $exception) {
             if ($exception->getCode() !== JSON_ERROR_DEPTH) {
                 throw $exception;
@@ -225,7 +225,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
         // A one-key wrapper has the same root depth as the field in the full content array.
         foreach ($content as $key => $value) {
             try {
-                Json::encode([$key => $value], JSON_INVALID_UTF8_SUBSTITUTE);
+                Json::encode([$key => $value], Telescope::CONTENT_JSON_FLAGS);
             } catch (JsonException $exception) {
                 if ($exception->getCode() !== JSON_ERROR_DEPTH) {
                     throw $exception;
@@ -235,7 +235,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
             }
         }
 
-        return Json::encode($content, JSON_INVALID_UTF8_SUBSTITUTE);
+        return Json::encode($content, Telescope::CONTENT_JSON_FLAGS);
     }
 
     /**

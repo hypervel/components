@@ -6,6 +6,7 @@ namespace Hypervel\Tests\OpenTelemetry\Support;
 
 use GuzzleHttp\Psr7\Uri;
 use Hypervel\OpenTelemetry\Support\HttpTelemetryAttributes;
+use Hypervel\Support\Redactor;
 use Hypervel\Tests\TestCase;
 
 class HttpTelemetryAttributesTest extends TestCase
@@ -14,9 +15,8 @@ class HttpTelemetryAttributesTest extends TestCase
     {
         $attributes = new HttpTelemetryAttributes(
             false,
-            [],
-            ['x-private'],
-            ['x-request-id', 'authorization', 'x-private'],
+            new Redactor(['x-private']),
+            ['x-request-id', 'authorization', 'x-private', 'referer'],
             ['x-response-id', 'set-cookie'],
         );
 
@@ -24,10 +24,12 @@ class HttpTelemetryAttributesTest extends TestCase
             'http.request.header.x-request-id' => ['123'],
             'http.request.header.authorization' => ['REDACTED'],
             'http.request.header.x-private' => ['REDACTED'],
+            'http.request.header.referer' => ['https://example.com/', '/other'],
         ], $attributes->requestHeaderAttributes([
             'x-request-id' => ['123'],
             'authorization' => ['Bearer secret'],
             'x-private' => ['secret'],
+            'referer' => ['https://example.com/?token=secret', '/other?safe=yes'],
             'x-ignored' => ['ignored'],
             123 => ['numeric'],
         ]));
@@ -42,18 +44,18 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testRedactsDefaultAndConfiguredQueryParametersWithoutChangingOtherEncoding(): void
     {
-        $attributes = new HttpTelemetryAttributes(true, ['tenant_secret'], [], [], []);
+        $attributes = new HttpTelemetryAttributes(true, new Redactor(['tenant_id']), [], []);
 
         $this->assertSame(
-            'q=hello+world&ToKeN=REDACTED;x=1&tenant_secret=REDACTED&encoded%5Fname=value',
-            $attributes->query('q=hello+world&ToKeN=secret;x=1&tenant_secret=private&encoded%5Fname=value'),
+            'q=hello+world&ToKeN=REDACTED&tenant_id=REDACTED&encoded%5Fname=value',
+            $attributes->query('q=hello+world&ToKeN=secret;x=1&tenant_id=private&encoded%5Fname=value'),
         );
     }
 
     public function testOmitsQueryWhenCaptureIsDisabledOrNoQueryExists(): void
     {
-        $disabled = new HttpTelemetryAttributes(false, [], [], [], []);
-        $enabled = new HttpTelemetryAttributes(true, [], [], [], []);
+        $disabled = new HttpTelemetryAttributes(false, new Redactor, [], []);
+        $enabled = new HttpTelemetryAttributes(true, new Redactor, [], []);
 
         $this->assertNull($disabled->query('token=secret'));
         $this->assertNull($enabled->query(null));
@@ -62,10 +64,10 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testBuildsAFullUrlWithoutCredentialsOrDisabledQueryDetail(): void
     {
-        $attributes = new HttpTelemetryAttributes(false, [], [], [], []);
+        $attributes = new HttpTelemetryAttributes(false, new Redactor, [], []);
 
         $this->assertSame(
-            'https://REDACTED:REDACTED@example.test:8443/users/1#profile',
+            'https://REDACTED@example.test:8443/users/1#profile',
             $attributes->fullUrl(new Uri('https://alice:secret@example.test:8443/users/1?token=secret#profile')),
         );
         $this->assertSame(
@@ -76,7 +78,7 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testBuildsAFullUrlWithRedactedEnabledQueryDetail(): void
     {
-        $attributes = new HttpTelemetryAttributes(true, [], [], [], []);
+        $attributes = new HttpTelemetryAttributes(true, new Redactor, [], []);
 
         $this->assertSame(
             'https://example.test/users?q=hello&Signature=REDACTED#id_token=REDACTED',
@@ -86,7 +88,7 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testBuildsStandardSpanNamesForKnownAndUnknownMethods(): void
     {
-        $attributes = new HttpTelemetryAttributes(false, [], [], [], []);
+        $attributes = new HttpTelemetryAttributes(false, new Redactor, [], []);
 
         $this->assertSame('GET', $attributes->spanName('GET'));
         $this->assertSame('GET /users/{user}', $attributes->spanName('GET', '/users/{user}'));
@@ -96,7 +98,7 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testNormalizesServerProtocolVersions(): void
     {
-        $attributes = new HttpTelemetryAttributes(false, [], [], [], []);
+        $attributes = new HttpTelemetryAttributes(false, new Redactor, [], []);
 
         $this->assertSame('1.1', $attributes->protocolVersion('HTTP/1.1'));
         $this->assertSame('2', $attributes->protocolVersion('HTTP/2'));
@@ -106,7 +108,7 @@ class HttpTelemetryAttributesTest extends TestCase
 
     public function testAcceptsOnlyNonNegativeIntegerContentLengths(): void
     {
-        $attributes = new HttpTelemetryAttributes(false, [], [], [], []);
+        $attributes = new HttpTelemetryAttributes(false, new Redactor, [], []);
 
         $this->assertSame(0, $attributes->contentLength('0'));
         $this->assertSame(42, $attributes->contentLength('42'));

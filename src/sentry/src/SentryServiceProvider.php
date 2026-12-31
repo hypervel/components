@@ -29,6 +29,7 @@ use Hypervel\Sentry\Console\TestCommand;
 use Hypervel\Sentry\Features\Ai\AiTracingScope;
 use Hypervel\Sentry\Features\Feature;
 use Hypervel\Sentry\Http\FlushEventsMiddleware;
+use Hypervel\Sentry\Http\HttpData;
 use Hypervel\Sentry\Http\HypervelRequestFetcher;
 use Hypervel\Sentry\Http\SetRequestIpMiddleware;
 use Hypervel\Sentry\Integration\ExceptionContextIntegration;
@@ -46,6 +47,7 @@ use Hypervel\Sentry\Tracing\ViewEngineDecorator;
 use Hypervel\Sentry\Transport\HttpPoolTransport;
 use Hypervel\Sentry\Transport\HttpTransportPool;
 use Hypervel\ServerProcess\Events\BeforeProcessHandle;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Tenancy\TenancyManager;
 use Hypervel\View\Engines\EngineResolver;
@@ -326,7 +328,8 @@ class SentryServiceProvider extends ServiceProvider
                 $userIntegrations = $this->resolveIntegrationsFromUserConfig($integrationOption);
             }
 
-            $options->setIntegrations(static function (array $integrations) use ($options, $userIntegrations, $configureIntegrations): array {
+            $redactor = $this->app->make(Redactor::class);
+            $options->setIntegrations(static function (array $integrations) use ($options, $redactor, $userIntegrations, $configureIntegrations): array {
                 if ($options->hasDefaultIntegrations()) {
                     // Remove the default error and fatal exception listeners to let Hypervel handle those
                     // itself. These events still bubble up through the documented changes in the user's
@@ -361,17 +364,15 @@ class SentryServiceProvider extends ServiceProvider
                         return true;
                     });
 
-                    $integrations[] = new SdkIntegration\RequestIntegration(
-                        new HypervelRequestFetcher
-                    );
+                    $integrations[] = new SdkIntegration\RequestIntegration(new HypervelRequestFetcher);
                 }
 
                 $integrations = array_merge(
                     $integrations,
                     [
                         new Integration,
-                        new HypervelContextIntegration,
-                        new ExceptionContextIntegration,
+                        new HypervelContextIntegration($redactor),
+                        new ExceptionContextIntegration($redactor),
                     ],
                     $userIntegrations
                 );
@@ -517,7 +518,7 @@ class SentryServiceProvider extends ServiceProvider
     {
         $userConfig = $this->getUserConfig();
 
-        $handler = new EventHandler($this->app, $userConfig);
+        $handler = new EventHandler($this->app, $userConfig, $this->app->make(Redactor::class));
 
         /** @var Dispatcher $dispatcher */
         $dispatcher = $this->app->make('events');
@@ -578,11 +579,14 @@ class SentryServiceProvider extends ServiceProvider
     {
         $tracingConfig = $this->getUserConfig()['tracing'];
 
+        $httpData = $this->app->make(HttpData::class);
+
         // Register the tracing middleware as scoped so each coroutine gets its own instance.
         // Per-request state ($transaction, $appSpan, $didRouteMatch) is isolated between concurrent requests.
         $this->app->scoped(
             TracingMiddleware::class,
             static fn (): TracingMiddleware => new TracingMiddleware(
+                $httpData,
                 $tracingConfig['continue_after_response'] === true,
                 $tracingConfig['missing_routes'] === true,
             ),
@@ -604,7 +608,7 @@ class SentryServiceProvider extends ServiceProvider
      */
     private function bindTracingEvents(array $tracingConfig): void
     {
-        $handler = new TracingEventHandler($tracingConfig);
+        $handler = new TracingEventHandler($tracingConfig, $this->app->make(Redactor::class));
 
         /** @var Dispatcher $dispatcher */
         $dispatcher = $this->app->make('events');

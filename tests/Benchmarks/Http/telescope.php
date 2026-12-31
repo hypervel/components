@@ -8,6 +8,7 @@ use Hypervel\Http\Request;
 use Hypervel\Http\Response;
 use Hypervel\HttpServer\Events\RequestHandled;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\IncomingEntry;
@@ -55,14 +56,15 @@ try {
 
     $request = Request::create('/items?q=book');
     $event = new RequestHandled($request, new Response('ok'));
-    $requestWatcher = new RequestWatcher;
-    $queryWatcher = new QueryWatcher(['ignore_paths' => [__FILE__]]);
+    $redactor = $application->make(Redactor::class);
+    $requestWatcher = new RequestWatcher($redactor);
+    $queryWatcher = new QueryWatcher($redactor, ['ignore_paths' => [__FILE__]]);
     $caller = (new ReflectionMethod($queryWatcher, 'getCallerFromStackTrace'))->getClosure($queryWatcher);
-    $ignore = (new ReflectionMethod(EventWatcher::class, 'shouldIgnore'))->getClosure(new EventWatcher);
+    $ignore = (new ReflectionMethod(EventWatcher::class, 'shouldIgnore'))->getClosure(new EventWatcher($redactor));
     $method = (new ReflectionMethod($requestWatcher, 'shouldIgnoreHttpMethod'))->getClosure($requestWatcher);
-    $headers = (new ReflectionMethod($requestWatcher, 'headers'))->getClosure($requestWatcher);
+    $headers = $redactor->headers(...);
     $session = (new ReflectionMethod($requestWatcher, 'sessionVariables'))->getClosure($requestWatcher);
-    $hide = (new ReflectionMethod($requestWatcher, 'hideParameters'))->getClosure($requestWatcher);
+    $hide = (new ReflectionMethod($requestWatcher, 'payload'))->getClosure($requestWatcher);
     $values = $request->headers->all();
 
     $scenarios = [];
@@ -85,7 +87,7 @@ try {
         };
     }
 
-    $watcher = new ModelWatcher(['hydrations' => true]);
+    $watcher = new ModelWatcher($redactor, ['hydrations' => true]);
     $models = [new Chirp];
     $scenarios['retrieved'] = static function (int $operations) use ($watcher, $models, $application): void {
         Telescope::startRecording($application->make('cache'));

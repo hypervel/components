@@ -22,7 +22,7 @@ class ContextServiceProvider extends ServiceProvider
         // Keep the coroutine repository as the single owner, including in copied contexts.
         $this->app->bind(Repository::class, static fn (): Repository => Repository::getInstance());
 
-        $this->app->bind(ContextLogProcessorContract::class, fn () => new ContextLogProcessor);
+        $this->app->bind(ContextLogProcessorContract::class, ContextLogProcessor::class);
     }
 
     /**

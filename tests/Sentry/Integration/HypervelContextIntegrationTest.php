@@ -80,6 +80,7 @@ class HypervelContextIntegrationTest extends TestCase
     {
         Context::flush();
         Context::add('foo', 'bar');
+        Context::add('account', ['token' => 'secret']);
         Context::addHidden('hidden', 'value');
     }
 
@@ -90,6 +91,7 @@ class HypervelContextIntegrationTest extends TestCase
     {
         $this->assertArrayHasKey('hypervel', $context);
         $this->assertArrayHasKey('foo', $context['hypervel']);
+        $this->assertSame(['token' => 'REDACTED'], $context['hypervel']['account']);
         $this->assertArrayNotHasKey('hidden', $context['hypervel']);
         $this->assertEquals('bar', $context['hypervel']['foo']);
     }

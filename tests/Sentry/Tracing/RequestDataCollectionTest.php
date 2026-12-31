@@ -58,9 +58,10 @@ class RequestDataCollectionTest extends TestCase
         $data = $this->getTransactionDataForRequest('POST', [
             'username' => 'jane',
             'password' => 'secret',
+            'code' => '1234',
         ]);
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
+        $this->assertSame('{"username":"jane","password":"[Filtered]","code":"REDACTED"}', $data['http.request.body.data']);
     }
 
     public function testRawRequestBodyIsReplaced(): void

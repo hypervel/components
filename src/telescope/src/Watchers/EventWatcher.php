@@ -11,8 +11,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
-use Hypervel\Telescope\ExtractProperties;
-use Hypervel\Telescope\ExtractTags;
 use Hypervel\Telescope\IncomingEntry;
 use Hypervel\Telescope\Telescope;
 use ReflectionFunction;
@@ -66,7 +64,7 @@ class EventWatcher extends Watcher
             'broadcast' => class_exists($event)
                 ? in_array(ShouldBroadcast::class, class_implements($event), true)
                 : false,
-        ])->tags(class_exists($event) && is_object($payload[0] ?? null) ? ExtractTags::from($payload[0]) : []));
+        ])->tags(class_exists($event) && is_object($payload[0] ?? null) ? $this->extractTags->from($payload[0]) : []));
     }
 
     /**
@@ -78,15 +76,10 @@ class EventWatcher extends Watcher
     protected function extractPayload(string $event, array $payload): array
     {
         if (class_exists($event) && isset($payload[0]) && is_object($payload[0])) {
-            return ExtractProperties::from($payload[0]);
+            return $this->redactor->properties($payload[0]);
         }
 
-        $data = [];
-        foreach ($payload as $key => $value) {
-            $data[$key] = ExtractProperties::value(is_string($key) ? $key : null, $value);
-        }
-
-        return $data;
+        return $this->redactor->fields($payload);
     }
 
     /**

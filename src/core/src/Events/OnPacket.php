@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Core\Events;
 
+use SensitiveParameter;
 use Swoole\Server;
 
 class OnPacket
@@ -15,6 +16,7 @@ class OnPacket
      */
     public function __construct(
         public readonly Server $server,
+        #[SensitiveParameter]
         public readonly string $data,
         public readonly array $clientInfo,
     ) {

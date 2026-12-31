@@ -56,16 +56,18 @@ class HypervelRequestFetcherTest extends TestCase
         $this->assertSame([], $this->fetchRequest($request)->getParsedBody());
     }
 
-    public function testParsedBodyIsDroppedForRequestsThatAreNotFormsWithDataCollection(): void
+    public function testJsonIsProtectedBeforeItReachesTheSdk(): void
     {
         $this->resetApplicationWithConfig([
             'sentry.data_collection' => ['http_bodies' => ['incomingRequest']],
         ]);
 
-        // The PSR-7 bridge uses the decoded payload as the parsed body of JSON requests
-        $request = Request::create('http://localhost/', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"token":"secret"}');
+        $request = Request::create('http://localhost/', 'POST', server: ['CONTENT_TYPE' => 'application/problem+json'], content: '{"token":"secret","id":1}');
+        $request->request->set('id', 2);
 
-        $this->assertNull($this->fetchRequest($request)->getParsedBody());
+        $fetched = $this->fetchRequest($request);
+        $this->assertSame(['token' => 'REDACTED', 'id' => 1], $fetched->getParsedBody());
+        $this->assertSame('', (string) $fetched->getBody());
     }
 
     public function testParsedBodyIsKeptForFormsWithDataCollection(): void
@@ -153,8 +155,8 @@ class HypervelRequestFetcherTest extends TestCase
             $fetchedRequest = $this->fetchRequest($request);
 
             $this->assertSame($eligible ? 1 : 0, $request->contentReads);
-            $this->assertSame($eligible ? $content : '', (string) $fetchedRequest->getBody());
-            $this->assertNull($fetchedRequest->getParsedBody());
+            $this->assertSame('', (string) $fetchedRequest->getBody());
+            $this->assertSame($eligible ? ['foo' => 'bar'] : null, $fetchedRequest->getParsedBody());
         } finally {
             fclose($stream);
         }

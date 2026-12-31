@@ -115,17 +115,44 @@ class HttpClientDataCollectionTest extends TestCase
     public function testSpanJsonBodiesAreFiltered(): void
     {
         $this->resetApplicationWithConfig([
+            'app.sensitive_fields' => ['pin'],
             'sentry.data_collection' => ['http_bodies' => ['outgoingRequest', 'incomingResponse']],
         ]);
 
         $data = $this->executeCallbackAndReturnSpan(static function (): void {
             Http::fake([
-                'example.com/*' => Http::response(['token' => 'secret', 'id' => 1]),
-            ])->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret']);
+                'example.com/*' => Http::response(['token' => 'secret', 'id' => 1, 'pin' => '456', 'sid' => 'private']),
+            ])->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret', 'code' => '123']);
         })->getData();
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
-        $this->assertSame('{"token":"[Filtered]","id":1}', $data['http.response.body.data']);
+        $this->assertSame('{"username":"jane","password":"REDACTED","code":"REDACTED"}', $data['http.request.body.data']);
+        $this->assertSame('{"token":"REDACTED","id":1,"pin":"REDACTED","sid":"[Filtered]"}', $data['http.response.body.data']);
+    }
+
+    public function testNoStoreResponseAndSensitiveUrlAreProtected(): void
+    {
+        $this->resetApplicationWithConfig([
+            'sentry.data_collection' => [
+                'http_bodies' => ['incomingResponse'],
+                'url_query_params' => ['mode' => 'denyList'],
+                'http_headers' => ['response' => ['mode' => 'denyList']],
+            ],
+        ]);
+
+        $data = $this->executeCallbackAndReturnSpan(static function (): void {
+            Http::fake([
+                'example.com/*' => Http::response(['value' => 'private'], 200, [
+                    'Cache-Control' => 'private, no-store',
+                    'Location' => '/next?code=123&token=secret',
+                    'X-Note' => 'ready?',
+                ]),
+            ])->get('https://example.com/login?code=123');
+        })->getData();
+
+        $this->assertSame('ready?', $data['http.response.header.x-note']);
+        $this->assertSame('code=REDACTED', $data['http.query']);
+        $this->assertSame('/next?code=REDACTED&token=[Filtered]', $data['http.response.header.location']);
+        $this->assertArrayNotHasKey('http.response.body.data', $data);
     }
 
     public function testSpanFormBodyIsFiltered(): void
@@ -138,7 +165,7 @@ class HttpClientDataCollectionTest extends TestCase
             Http::fake()->asForm()->post('https://example.com/login', ['username' => 'jane', 'password' => 'secret']);
         })->getData();
 
-        $this->assertSame('{"username":"jane","password":"[Filtered]"}', $data['http.request.body.data']);
+        $this->assertSame('{"username":"jane","password":"REDACTED"}', $data['http.request.body.data']);
     }
 
     public function testSpanRawBodiesAreReplaced(): void

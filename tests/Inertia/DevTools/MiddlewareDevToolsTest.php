@@ -19,6 +19,7 @@ use Hypervel\Inertia\Support\Header;
 use Hypervel\Inertia\Testing\AssertableInertia;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Route;
+use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Inertia\Fixtures\DevToolsRootViewMiddleware;
 use Hypervel\Tests\Inertia\TestCase;
 use JsonSerializable;
@@ -272,7 +273,7 @@ class MiddlewareDevToolsTest extends TestCase
         $this->assertNotNull($entry);
         $this->assertSame([
             'status' => 'present',
-            'value' => ['token' => '[REDACTED]', 'name' => 'alice'],
+            'value' => ['token' => 'REDACTED', 'name' => 'alice'],
         ], $entry['http']['responseBody']);
     }
 
@@ -326,8 +327,6 @@ class MiddlewareDevToolsTest extends TestCase
 
     public function testPasswordAndTokenFieldsAreReplacedWithRedactedMarker(): void
     {
-        config()->set('inertia.devtools.redact.keys', ['password', 'token']);
-
         Route::middleware(Middleware::class)->post('/devtools-api', fn (): string => 'ok');
 
         $this->postJson('/devtools-api', ['password' => 'sekret', 'token' => 't', 'name' => 'alice'], [
@@ -338,15 +337,14 @@ class MiddlewareDevToolsTest extends TestCase
 
         $this->assertNotNull($entry);
         $this->assertSame('present', $entry['http']['requestBody']['status']);
-        $this->assertSame('[REDACTED]', $entry['http']['requestBody']['value']['password']);
-        $this->assertSame('[REDACTED]', $entry['http']['requestBody']['value']['token']);
+        $this->assertSame('REDACTED', $entry['http']['requestBody']['value']['password']);
+        $this->assertSame('REDACTED', $entry['http']['requestBody']['value']['token']);
         $this->assertSame('alice', $entry['http']['requestBody']['value']['name']);
     }
 
+    #[WithConfig('app.sensitive_fields', ['id', 'name', 'value'])]
     public function testConfiguredKeysThatNamePartsOfTheEntryOnlyRedactApplicationValues(): void
     {
-        config()->set('inertia.devtools.redact.keys', ['id', 'name', 'value']);
-
         Route::middleware(Middleware::class)
             ->get('/devtools-user', fn (): Response => Inertia::render('Users/Show', ['id' => 7, 'name' => 'Alice']))
             ->name('users.show');
@@ -360,8 +358,8 @@ class MiddlewareDevToolsTest extends TestCase
         $this->assertSame($response->headers->get(DevToolsHeader::DEVTOOLS_ID), $entry['__meta']['id']);
         $this->assertSame('users.show', $entry['route']['name']);
         $this->assertSame('present', $entry['http']['responseBody']['status']);
-        $this->assertSame('[REDACTED]', $entry['http']['responseBody']['value']['props']['id']);
-        $this->assertSame('[REDACTED]', $entry['propValues']['id']);
+        $this->assertSame('REDACTED', $entry['http']['responseBody']['value']['props']['id']);
+        $this->assertSame('REDACTED', $entry['propValues']['id']);
     }
 
     public function testUploadedFilesAreSummarizedInsteadOfSerialized(): void
@@ -638,9 +636,9 @@ class MiddlewareDevToolsTest extends TestCase
 
         $headers = $this->lastSavedEntry()['http']['requestHeaders'];
 
-        $this->assertSame('[REDACTED]', $headers['authorization']);
-        $this->assertSame('[REDACTED]', $headers['cookie']);
-        $this->assertSame('[REDACTED]', $headers['x-xsrf-token']);
+        $this->assertSame('REDACTED', $headers['authorization']);
+        $this->assertSame('REDACTED', $headers['cookie']);
+        $this->assertSame('REDACTED', $headers['x-xsrf-token']);
         $this->assertSame('application/json', $headers['accept']);
     }
 }

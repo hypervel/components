@@ -48,10 +48,14 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['missingAll() was removed. Call missing() for each property.', 41],
             ['whereAll() was removed. Call where() for each property.', 42],
             ['whereAllType() was removed. Call whereType() for each property.', 43],
-            ['dontFlash() was removed. Configure session.dont_flash in config/session.php.', 48],
-            ['hideRequestHeaders() was removed. Use Telescope::hideHeaders().', 49],
-            ['hideRequestParameters() was removed. Use Telescope::hideFields().', 50],
-            ['hideResponseParameters() was removed. Use Telescope::hideFields().', 51],
+            ['dontFlash() was removed. Configure app.sensitive_fields in config/app.php.', 48],
+            ['hideRequestHeaders() was removed. Configure app.sensitive_fields in config/app.php.', 49],
+            ['hideRequestParameters() was removed. Configure app.sensitive_fields in config/app.php.', 50],
+            ['hideResponseParameters() was removed. Configure app.sensitive_fields in config/app.php.', 51],
+            ['dontTruncateRequestExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 52],
+            ['truncateExceptionsAt() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 57],
+            ['dontTruncateExceptions() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 58],
+            ['truncate() was removed. Inspect the response on the request exception. HTTP error messages omit response bodies.', 59],
         ]);
     }
 

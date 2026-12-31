@@ -41,13 +41,14 @@ class QueueDataCollectionTest extends TestCase
     public function testArrayPayloadIsCollected(): void
     {
         $this->resetApplicationWithConfig([
+            'app.sensitive_fields' => ['pin'],
             'sentry.data_collection' => ['queues' => true],
         ]);
 
-        $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1, 'password' => 'secret']);
+        $transaction = $this->pushJob(QueueDataCollectionTestHandler::class, ['user_id' => 1, 'pin' => '1234', 'password' => 'secret']);
 
-        $this->assertSame('{"user_id":1,"password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.publish')['messaging.message.body.data']);
-        $this->assertSame('{"user_id":1,"password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.process')['messaging.message.body.data']);
+        $this->assertSame('{"user_id":1,"pin":"REDACTED","password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.publish')['messaging.message.body.data']);
+        $this->assertSame('{"user_id":1,"pin":"REDACTED","password":"[Filtered]"}', $this->getSpanData($transaction, 'queue.process')['messaging.message.body.data']);
     }
 
     public function testSerializedJobIsNotCollected(): void
