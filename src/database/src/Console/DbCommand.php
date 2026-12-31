@@ -9,12 +9,12 @@ use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseCliConfiguration;
 use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Support\ConfigurationUrlParser;
+use InvalidArgumentException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
 use function array_filter;
-use function array_key_exists;
 use function array_merge;
 use function array_values;
 use function is_array;
@@ -40,26 +40,18 @@ class DbCommand extends Command
      */
     public function handle(): int
     {
-        $connection = $this->getConnection();
+        try {
+            $connection = $this->getConnection();
+        } catch (InvalidArgumentException $exception) {
+            $this->components->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
         $configuration = $this->hypervel->make(DatabaseCliManager::class)->resolve($connection);
 
         if ($configuration === null) {
             $command = $this->getCommand($connection);
-
-            // MySQL sockets and PostgreSQL without a host key connect locally. An empty host list has no endpoint.
-            $declaresHost = array_key_exists('host', $connection);
-            $requiresHost = match ($connection['driver']) {
-                'sqlite' => false,
-                'mysql', 'mariadb' => empty($connection['unix_socket']) || $declaresHost,
-                default => $declaresHost,
-            };
-
-            if ($requiresHost && ! isset($connection['host'])) {
-                $this->components->error('No host specified for this database connection.');
-                $this->newLine();
-
-                return self::FAILURE;
-            }
 
             $configuration = new DatabaseCliConfiguration(
                 $command,
@@ -94,6 +86,7 @@ class DbCommand extends Command
      *
      * @return array<string, mixed>
      *
+     * @throws InvalidArgumentException for invalid endpoint settings
      * @throws UnexpectedValueException
      */
     public function getConnection(): array
@@ -123,6 +116,8 @@ class DbCommand extends Command
             $factory = $this->hypervel->make('db.factory');
             $connection = $factory->endpoints($connection, $connectionName)[$read ? 'read' : 'write'][0];
         }
+
+        ConnectionFactory::validateHosts($connection, $connectionName);
 
         if (is_array($connection['host'] ?? null)) {
             $connection['host'] = $connection['host'][0] ?? null;

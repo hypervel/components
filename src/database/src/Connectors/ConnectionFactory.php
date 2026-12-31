@@ -23,9 +23,13 @@ use PDO;
 use PDOException;
 use SensitiveParameter;
 
+use function array_all;
 use function array_key_exists;
 use function array_merge;
 use function call_user_func;
+use function in_array;
+use function is_string;
+use function trim;
 
 class ConnectionFactory
 {
@@ -201,6 +205,36 @@ class ConnectionFactory
     }
 
     /**
+     * @internal
+     * @param array<string, mixed> $config
+     */
+    public static function validateHosts(#[SensitiveParameter] array $config, ?string $name, ?Container $container = null): void
+    {
+        $driver = $config['driver'] ?? null;
+        if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
+            return;
+        }
+
+        $socket = $driver !== 'pgsql' && ! empty($config['unix_socket']);
+        if (($driver === 'pgsql' || $socket) && ! array_key_exists('host', $config)) {
+            return;
+        }
+
+        $hosts = Arr::wrap($config['host'] ?? null);
+        if ($hosts !== [] && ($socket || array_all($hosts, static fn ($host) => is_string($host) && trim($host) !== ''))) {
+            return;
+        }
+
+        // A custom PDO connector can supply its own transport. The built-in CLI cannot use it.
+        if ($container?->bound("db.connector.{$driver}")) {
+            return;
+        }
+
+        $target = $name === null ? '' : " [{$name}]";
+        throw new InvalidArgumentException("Database connection{$target} requires a host. Set a nonempty host or supply a URL with a host.");
+    }
+
+    /**
      * Determine if the configuration has a read side.
      *
      * @param array<string, mixed> $config
@@ -249,6 +283,8 @@ class ConnectionFactory
             return $this->createReadWriteConnection($config);
         }
 
+        self::validateHosts($config, $config['name'], $this->container);
+
         return $this->createSingleConnection($config);
     }
 
@@ -292,14 +328,38 @@ class ConnectionFactory
      */
     public function endpoints(#[SensitiveParameter] array $config, ?string $name = null): array
     {
-        $config = $this->parseConfig($config, $name);
+        return $this->resolveEndpoints($this->parseConfig($config, $name), validateHosts: true);
+    }
+
+    /**
+     * Schema analysis needs the same role and URL overrides even without deployment credentials.
+     *
+     * @internal
+     * @param array<string, mixed> $config parsed connection configuration
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
+     */
+    public function schemaEndpoints(#[SensitiveParameter] array $config): array
+    {
+        return $this->resolveEndpoints($config, validateHosts: false);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return array{read: list<array<string, mixed>>, write: list<array<string, mixed>>}
+     */
+    private function resolveEndpoints(#[SensitiveParameter] array $config, bool $validateHosts): array
+    {
+        $name = $config['name'];
+        $extension = $this->getExtension($config, $name) !== null;
 
         if (! isset($config['read']) && ! isset($config['write'])) {
+            if ($validateHosts && ! $extension) {
+                self::validateHosts($config, $name, $this->container);
+            }
+
             return ['read' => [$config], 'write' => [$config]];
         }
 
-        $name = $config['name'];
-        $extension = $this->getExtension($config, $name) !== null;
         $driver = $extension ? ($config['driver'] ?? null) : $this->requiredDriver($config);
 
         if (! $extension && ! isset($config['read'], $config['write'])) {
@@ -331,6 +391,10 @@ class ConnectionFactory
                     throw new InvalidArgumentException(
                         "The [{$role}] driver [{$actual}] must match the connection driver [{$driver}]{$target}. Use a separate named connection for a different driver."
                     );
+                }
+
+                if ($validateHosts && ! $extension) {
+                    self::validateHosts($endpoint, $name, $this->container);
                 }
 
                 $endpoints[$role][] = $endpoint;

@@ -7,10 +7,10 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Config\Repository;
 use Hypervel\Console\OutputStyle;
 use Hypervel\Console\View\Components\Factory;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\DbCommand;
-use Hypervel\Database\DatabaseCliManager;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
@@ -131,7 +131,7 @@ class DatabaseDbCommandTest extends TestCase
     }
 
     #[DataProvider('hostConfigurations')]
-    public function testHostListsAreNormalizedAfterRoleSelection(array $configuration, array $input, ?string $expected): void
+    public function testHostListsAreNormalizedAfterRoleSelection(array $configuration, array $input, string $expected): void
     {
         $connection = $this->getConnection([
             'mysql' => ['driver' => 'mysql'] + $configuration,
@@ -141,16 +141,13 @@ class DatabaseDbCommandTest extends TestCase
     }
 
     /**
-     * Provide base and role host lists, including empty effective lists.
+     * Provide base and role host lists.
      */
     public static function hostConfigurations(): array
     {
         return [
             'base hosts' => [['host' => ['first', 'second']], [], 'first'],
             'empty read override' => [['write' => [], 'host' => ['first', 'second'], 'read' => []], ['--read' => true], 'first'],
-            'empty base hosts' => [['host' => []], [], null],
-            'empty role hosts' => [['write' => [], 'read' => ['host' => []]], ['--read' => true], null],
-            'empty inherited hosts' => [['write' => [], 'host' => [], 'read' => ['username' => 'reader']], ['--read' => true], null],
         ];
     }
 
@@ -411,8 +408,9 @@ class DatabaseDbCommandTest extends TestCase
     {
         $command = new DbCommand;
         $connection = $this->mysqlConfig([
-            'driver' => 'pgsql', 'host' => '', 'port' => null, 'username' => '',
+            'driver' => 'pgsql', 'port' => null, 'username' => '',
         ]);
+        unset($connection['host']);
 
         $this->assertSame([], $command->commandEnvironment($connection));
     }
@@ -440,7 +438,6 @@ class DatabaseDbCommandTest extends TestCase
     {
         $command = new DbCommand;
         $application = $this->applicationWithConfig(['mysql' => $connection]);
-        $application->expects('make')->with(DatabaseCliManager::class)->returns(new DatabaseCliManager);
         $command->setHypervel($application->instance());
 
         $input = $this->inputFor($command, $options);
@@ -451,7 +448,7 @@ class DatabaseDbCommandTest extends TestCase
         (new ReflectionProperty($command, 'components'))->setValue($command, new Factory($style));
 
         $this->assertSame(DbCommand::FAILURE, $command->handle());
-        $this->assertStringContainsString('No host specified for this database connection.', $output->fetch());
+        $this->assertStringContainsString('Database connection [mysql] requires a host.', $output->fetch());
     }
 
     /**
@@ -460,7 +457,12 @@ class DatabaseDbCommandTest extends TestCase
     public static function connectionsWithoutAnEndpoint(): array
     {
         return [
-            // The connector rejects an empty host list; only an omitted host means a local server.
+            'missing mysql host' => [['driver' => 'mysql', 'database' => 'app'], []],
+            'empty base hosts' => [['driver' => 'mysql', 'host' => []], []],
+            'empty role hosts' => [['driver' => 'mysql', 'write' => [], 'read' => ['host' => []]], ['--read' => true]],
+            'empty inherited hosts' => [['driver' => 'mysql', 'write' => [], 'host' => [], 'read' => ['username' => 'reader']], ['--read' => true]],
+            'blank postgres host' => [['driver' => 'pgsql', 'host' => '', 'database' => 'app'], []],
+            'blank alternate host' => [['driver' => 'mariadb', 'host' => ['primary', ''], 'database' => 'app'], []],
             'empty mysql host list with a socket' => [['driver' => 'mysql', 'host' => [], 'unix_socket' => '/tmp/mysql.sock', 'database' => 'app'], []],
             'selected mysql socket with empty hosts' => [
                 ['driver' => 'mysql', 'database' => 'app', 'read' => ['host' => [], 'unix_socket' => '/tmp/read.sock'], 'write' => []],
@@ -489,7 +491,7 @@ class DatabaseDbCommandTest extends TestCase
     private function applicationWithConfig(array $connections): DoubleInterface
     {
         $application = Double::for(Application::class, override: true)->strict();
-        $application->allows('make')->with('db.factory')->returns(new ConnectionFactory($application->instance()));
+        $application->allows('make')->with('db.factory')->returns(new ConnectionFactory(new Container));
         $application->expects('make')
             ->with('config')
             ->returns(new Repository([

@@ -131,7 +131,7 @@ class DatabaseConnectionFactoryTest extends TestCase
     public function testEndpointsResolveEveryCandidateIncludingInheritedSettingsAndUrlOverrides(): void
     {
         $factory = new ConnectionFactory(new Container);
-        $config = ['url' => 'mysql://writer/app'];
+        $config = ['url' => 'mysql://writer/app', 'host' => ''];
         $endpoints = $factory->endpoints($config, 'primary');
 
         $this->assertSame($endpoints['read'], $endpoints['write']);
@@ -145,6 +145,37 @@ class DatabaseConnectionFactoryTest extends TestCase
 
         $this->assertSame($endpoints['write'], $split['write']);
         $this->assertSame(['first', 'second'], array_column($split['read'], 'host'));
+    }
+
+    #[TestWith(['pgsql', ''])]
+    #[TestWith(['mysql', ['primary', '   ']])]
+    #[TestWith(['mariadb', ['primary', false]])]
+    public function testRejectsInvalidHostsBeforeSelectingAReplica(string $driver, array|string $host): void
+    {
+        $factory = new ConnectionFactory(new Container);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[orders] requires a host');
+        $factory->make([
+            'driver' => $driver,
+            'database' => 'orders',
+            'write' => ['host' => 'primary'],
+            'read' => [['host' => 'replica'], ['host' => $host]],
+        ], 'orders');
+    }
+
+    public function testRoleOverridesAndSocketSelectionPrecedeHostValidation(): void
+    {
+        $factory = new ConnectionFactory(new Container);
+        $endpoints = $factory->endpoints([
+            'driver' => 'mysql',
+            'host' => '',
+            'write' => ['unix_socket' => '/tmp/mysql.sock'],
+            'read' => ['host' => '0'],
+        ]);
+
+        $this->assertSame('/tmp/mysql.sock', $endpoints['write'][0]['unix_socket']);
+        $this->assertSame('0', $endpoints['read'][0]['host']);
     }
 
     public function testExtensionEndpointsInheritWritersForReadsAndBaseSettingsForWrites(): void
@@ -380,6 +411,7 @@ class DatabaseConnectionFactoryTest extends TestCase
         $connection = $factory->make([
             'driver' => 'mysql',
             'database' => 'app',
+            'host' => 'primary',
             'prefix' => 'app_',
             'read' => ['url' => 'mysql://replica/app?prefix=null'],
             'write' => ['prefix' => null, 'name' => null],

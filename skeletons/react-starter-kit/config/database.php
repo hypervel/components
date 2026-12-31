@@ -195,8 +195,7 @@ return [
         'pgsql-pooled' => [
             'driver' => 'pgsql',
             'url' => env('DB_POOLED_URL'),
-            // An empty host lets the PostgreSQL CLI choose its own destination.
-            'host' => ($host = env('DB_POOLED_HOST', env('DB_HOST'))) === '' ? null : $host,
+            'host' => env('DB_POOLED_HOST', env('DB_HOST')),
             'port' => (int) env('DB_POOLED_PORT', 6432),
             'database' => env('DB_POOLED_DATABASE', env('DB_DATABASE', 'hypervel')),
             'username' => env('DB_POOLED_USERNAME', env('DB_USERNAME', 'root')),

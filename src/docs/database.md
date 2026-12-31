@@ -192,6 +192,10 @@ driver://username:password@host:port/database?options
 
 The connection's `url` overrides the individual settings it supplies, including credentials. The shipped direct connections read `DB_URL`. PostgreSQL poolers use `DB_POOLED_URL`.
 
+MySQL and MariaDB require a host or an explicit Unix socket. Set `DB_SOCKET` to use a local socket in place of TCP. For PostgreSQL, use the socket directory as the host or omit the `host` key in your connection config to use the local default.
+
+Every TCP host must be a nonblank string. Hypervel checks every host in a list after applying URL and role overrides. A blank `DB_HOST` can send different clients to different destinations.
+
 <a name="read-and-write-connections"></a>
 ### Read and Write Connections
 

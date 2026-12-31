@@ -546,10 +546,9 @@ class FoundationConfigTest extends TestCase
             'DB_POOLED_URL' => null,
         ], fn () => require dirname(__DIR__, 2) . '/src/foundation/config/database.php');
 
-        $connection = $this->app->make('db.factory')->make($config['connections']['pgsql-pooled'], 'pgsql-pooled');
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('[pgsql-pooled] requires a host');
-        $connection->getPdo();
+        $this->app->make('db.factory')->make($config['connections']['pgsql-pooled'], 'pgsql-pooled');
     }
 
     public function testHashingConfigNormalizesAlgorithmOptions(): void
