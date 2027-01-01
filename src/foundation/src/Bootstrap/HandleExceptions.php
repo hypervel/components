@@ -258,22 +258,18 @@ class HandleExceptions
         ]);
     }
 
-    /**
-     * Handle an uncaught exception from the application.
-     *
-     * Note: Most exceptions can be handled via the try / catch block in
-     * the HTTP and Console kernels. But, fatal error exceptions must
-     * be handled differently since they are not normal exceptions.
-     */
     public function handleException(Throwable $e): void
+    {
+        $this->reportAndRender($e, shuttingDown: false);
+    }
+
+    private function reportAndRender(Throwable $e, bool $shuttingDown): void
     {
         static::$reservedMemory = null;
 
         try {
             $this->getExceptionHandler()->report($e);
         } catch (Throwable) {
-            $exceptionHandlerFailed = true;
-
             try {
                 error_log((string) $e);
             } catch (Throwable) {
@@ -288,7 +284,8 @@ class HandleExceptions
 
         $this->renderForConsole($e);
 
-        if ($exceptionHandlerFailed ?? false) {
+        // PHP already sets a fatal exit status. Exiting during shutdown would skip later callbacks.
+        if (! $shuttingDown) {
             exit(1);
         }
     }
@@ -309,7 +306,7 @@ class HandleExceptions
         static::$reservedMemory = null;
 
         if (! is_null($error = error_get_last()) && $this->isFatal($error['type'])) {
-            $this->handleException($this->fatalErrorFromPhpError($error, 0));
+            $this->reportAndRender($this->fatalErrorFromPhpError($error, 0), shuttingDown: true);
         }
     }
 

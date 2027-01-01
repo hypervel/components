@@ -41,7 +41,7 @@ Register reporters in `bootstrap/app.php` with `$exceptions->report()`. Type the
 
 Hypervel calls the [exception's own report method](#renderable-exceptions), then each matching reporter, then the default logger. Return values are ignored. Pass `skipDefaultLog: true` to skip the default logger when that reporter succeeds. Other reporters, including Sentry and OpenTelemetry, still run.
 
-If a filter, throttle, reporter or context callback throws, Hypervel writes the failure to the PHP error log and continues processing the original exception. Coroutine cancellation still propagates.
+If a filter, throttle, reporter or context callback throws, Hypervel writes the failure to the PHP error log and continues processing the original exception. If the default logger fails, the PHP error log receives both errors and rendering continues. Coroutine cancellation still propagates. An uncaught console exception exits with a failure status even when logging succeeds.
 
 ```php
 use App\Exceptions\InvalidOrderException;
@@ -128,6 +128,8 @@ report($e, ['order_id' => $order->id]);
 #### Deduplicating Reported Exceptions
 
 Hypervel makes one reporting decision per exception object in the current execution. Reporting it again, even through a different wrapper mapped to the same cause, does not repeat sampling, consume another rate limit or replace the first report's context or severity. Distinct exceptions with the same message are separate reports.
+
+Call `report()` directly. Before the first report, `Exceptions::shouldReport($exception)` checks the mapped exception against exclusions without sampling or spending a rate limit. Afterward it returns the recorded decision.
 
 <a name="exception-log-levels"></a>
 ### Exception Log Levels

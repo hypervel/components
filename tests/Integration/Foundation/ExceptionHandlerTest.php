@@ -378,8 +378,32 @@ class ExceptionHandlerTest extends TestCase
         $this->assertSame('HTTP request returned status code 500 (GET laravel.test)', $recordedLogs[0]['message']);
     }
 
+    public function testFatalConsoleErrorStillRunsLaterShutdownCallbacks(): void
+    {
+        $basePath = static::applicationBasePath();
+        $process = new PhpProcess(<<<PHP
+            <?php
+
+            require 'vendor/autoload.php';
+
+            \$app = Hypervel\\Testbench\\Foundation\\Application::create(basePath: '{$basePath}');
+            \$app->make(Hypervel\\Contracts\\Console\\Kernel::class)->bootstrap();
+            register_shutdown_function(static fn () => print 'cleanup ran');
+            ini_set('log_errors', '0');
+            ini_set('display_errors', '0');
+
+            new class implements Countable {};
+            PHP, __DIR__ . '/../../../', ['APP_RUNNING_IN_CONSOLE' => true]);
+
+        $process->run();
+
+        $this->assertFalse($process->isSuccessful());
+        $this->assertStringContainsString('Countable::count', $process->getErrorOutput());
+        $this->assertStringContainsString('cleanup ran', $process->getOutput());
+    }
+
     #[DataProvider('exitCodesProvider')]
-    public function testItReturnsNonZeroExitCodesForUncaughtExceptions(array $providers, bool $successful): void
+    public function testItReturnsNonZeroExitCodesForUncaughtExceptions(array $providers): void
     {
         $basePath = static::applicationBasePath();
         $providers = json_encode($providers);
@@ -399,14 +423,15 @@ EOF, __DIR__ . '/../../../', ['APP_RUNNING_IN_CONSOLE' => true]);
 
         $process->run();
 
-        $this->assertSame($successful, $process->isSuccessful());
+        $this->assertSame(1, $process->getExitCode());
+        $this->assertStringContainsString('Thrown inside ThrowExceptionCommand', $process->getErrorOutput());
     }
 
     public static function exitCodesProvider(): array
     {
         return [
-            'Throw exception' => [[Fixtures\Providers\ThrowUncaughtExceptionServiceProvider::class], false],
-            'Do not throw exception' => [[Fixtures\Providers\ThrowExceptionServiceProvider::class], true],
+            'Failing logger' => [[Fixtures\Providers\ThrowUncaughtExceptionServiceProvider::class]],
+            'Working logger' => [[Fixtures\Providers\ThrowExceptionServiceProvider::class]],
         ];
     }
 }

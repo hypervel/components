@@ -326,7 +326,7 @@ class ExampleTest extends TestCase
 <a name="exception-handling"></a>
 ### Exception Handling
 
-Sometimes you may need to test that your application is throwing a specific exception. To accomplish this, you may "fake" the exception handler via the `Exceptions` facade. Once the exception handler has been faked, you may utilize the `assertReported` and `assertNotReported` methods to make assertions against exceptions that were thrown during the request:
+Use `Exceptions::fake()` to inspect reports. The fake applies [exception mapping and reporting rules](/docs/{{version}}/errors#reporting-exceptions), including throttling. Pass a class to `fake()` to intercept only that type and its subclasses. Selection and assertions use the mapped exception.
 
 ```php
 <?php
@@ -339,37 +339,22 @@ use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_exception_is_thrown(): void
+    public function testInvalidOrderIsReported(): void
     {
         Exceptions::fake();
 
         $this->get('/order/1');
 
-        // Assert an exception was thrown...
         Exceptions::assertReported(InvalidOrderException::class);
 
-        // Assert against the exception...
-        Exceptions::assertReported(function (InvalidOrderException $e) {
+        Exceptions::assertReported(static function (InvalidOrderException $e): bool {
             return $e->getMessage() === 'The order was invalid.';
         });
     }
 }
 ```
 
-The `assertNotReported`, `assertNothingReported`, and `assertReportedCount` methods may be used to assert that a given exception was not thrown during the request, that no exceptions were thrown, or that a given number of exceptions were thrown:
-
-```php
-Exceptions::assertNotReported(InvalidOrderException::class);
-
-Exceptions::assertNothingReported();
-
-Exceptions::assertReportedCount(1);
-```
-
-You may totally disable exception handling for a given request by invoking the `withoutExceptionHandling` method before making your request:
+Use `assertNotReported()` to exclude a type or a matching predicate, `assertNothingReported()` for no reports and `assertReportedCount()` for the total. A thrown exception can be excluded from reporting. To let it reach the test, disable exception handling before the request.
 
 ```php
 $response = $this->withoutExceptionHandling()->get('/');

@@ -11,7 +11,7 @@ use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Testing\Concerns\WithoutExceptionHandlingHandler;
 use Hypervel\Http\Request;
 use Hypervel\Support\Traits\ForwardsCalls;
-use Hypervel\Support\Traits\ReflectsClosures;
+use Hypervel\Support\Traits\MatchesExceptionTypes;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\ExpectationFailedException;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -19,10 +19,10 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use WeakMap;
 
+use function array_any;
 use function array_map;
 use function count;
 use function implode;
-use function in_array;
 use function is_string;
 use function sprintf;
 
@@ -32,7 +32,7 @@ use function sprintf;
 class ExceptionHandlerFake implements ExceptionHandler, Fake
 {
     use ForwardsCalls;
-    use ReflectsClosures;
+    use MatchesExceptionTypes;
 
     private const string DECISIONS_CONTEXT_KEY = '__support.fake_exception_decisions';
 
@@ -106,7 +106,6 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function assertNotReported(Closure|string $exception): void
     {
-        // Keep callback assertions outside the catch so their failures reach the test.
         [$class, $reported] = $this->findReportedException($exception);
 
         try {
@@ -126,14 +125,15 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     private function findReportedException(Closure|string $exception): array
     {
-        $class = is_string($exception) ? $exception : $this->firstClosureParameterType($exception);
+        $types = is_string($exception) ? [$exception] : self::exceptionTypes($exception, 1);
+        $class = implode('|', array_map(static fn (string|array $type): string => is_string($type) ? $type : implode('&', $type), $types));
 
         foreach ($this->reported as $reported) {
-            if ($reported::class !== $class) {
+            if (! self::matchesException($reported, $types)) {
                 continue;
             }
 
-            // @phpstan-ignore argument.type (the reported class exactly matches the callback's first parameter)
+            // @phpstan-ignore argument.type (matchesException checked the predicate's parameter type)
             if (is_string($exception) || $exception($reported) === true) {
                 return [$class, true];
             }
@@ -163,17 +163,24 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
     {
-        if (! $this->isFakedException($e)) {
-            $this->handler->report($e, $context, $level);
-
-            return;
-        }
-
         $decisions = $this->decisions();
         if (! isset($decisions[$e])) {
-            $decisions[$e] = $this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e);
-            if ($decisions[$e]) {
-                $this->reported[] = $e;
+            $handler = $this->handler;
+            $mapped = $handler instanceof Handler ? $handler->mapForReporting($e) : $e;
+            if (! $this->isFakedException($mapped)) {
+                $handler->report($e, $context, $level);
+
+                return;
+            }
+
+            if ($handler instanceof Handler) {
+                $accepted = $handler->admitForReporting($e, $mapped, $decisions);
+            } else {
+                $accepted = $decisions[$e] = $this->runningWithoutExceptionHandling() || $handler->shouldReport($e);
+            }
+
+            if ($accepted) {
+                $this->reported[] = $mapped;
             }
         }
 
@@ -187,7 +194,7 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     protected function isFakedException(Throwable $e): bool
     {
-        return $this->exceptions === [] || in_array($e::class, $this->exceptions, true);
+        return $this->exceptions === [] || array_any($this->exceptions, static fn (string $type): bool => $e instanceof $type);
     }
 
     /**
@@ -195,7 +202,20 @@ class ExceptionHandlerFake implements ExceptionHandler, Fake
      */
     public function shouldReport(Throwable $e): bool
     {
-        return $this->decisions()[$e] ?? ($this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e));
+        $decisions = $this->decisions();
+        if (isset($decisions[$e])) {
+            return $decisions[$e];
+        }
+
+        if (! $this->handler instanceof Handler) {
+            return $this->runningWithoutExceptionHandling() || $this->handler->shouldReport($e);
+        }
+
+        $mapped = $this->handler->mapForReporting($e);
+
+        return $this->isFakedException($mapped)
+            ? $this->handler->shouldReportMapped($mapped, $decisions)
+            : $this->handler->shouldReport($e);
     }
 
     /**

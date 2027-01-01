@@ -161,6 +161,25 @@ class FoundationExceptionsHandlerTest extends TestCase
         $this->handler->report($cancellation);
     }
 
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testDefaultLoggerFailureKeepsBothErrorsVisible(bool $resolutionFails): void
+    {
+        $failure = new RuntimeException('logger unavailable');
+        if ($resolutionFails) {
+            $this->container->bind(LoggerInterface::class, static fn () => throw $failure);
+        } else {
+            $logger = Double::for(LoggerInterface::class)->strict();
+            $logger->expects('error')->throws($failure);
+            $this->container->instance(LoggerInterface::class, $logger);
+        }
+
+        $log = $this->reportAndReadErrorLog(new RuntimeException('original failure'));
+
+        $this->assertStringContainsString('original failure', $log);
+        $this->assertStringContainsString('logger unavailable', $log);
+    }
+
     #[DataProvider('cancellations')]
     public function testHandlerPreservesCancellationFromLoggerResolution(Throwable $cancellation): void
     {
@@ -1392,6 +1411,7 @@ class FoundationExceptionsHandlerTest extends TestCase
         $logger = $this->getRealLogger();
         $exception = new RuntimeException;
 
+        $this->assertTrue($this->handler->shouldReport($exception));
         $this->handler->report($exception);
         $this->handler->report($exception);
 

@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Support\Testing\Fakes;
 
+use Exception;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Support\Facades\Exceptions;
+use Hypervel\Support\Lottery;
 use Hypervel\Support\Testing\Fakes\ExceptionHandlerFake;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use PHPUnit\Framework\ExpectationFailedException;
 use Psr\Log\LogLevel;
 use RuntimeException;
+use Throwable;
+use UnexpectedValueException;
 
 class ExceptionHandlerFakeTest extends TestCase
 {
@@ -123,13 +127,13 @@ class ExceptionHandlerFakeTest extends TestCase
     public function testAssertNotReportedWithClosureFails(): void
     {
         $this->expectException(ExpectationFailedException::class);
-        $this->expectExceptionMessageIs('The expected [RuntimeException] exception was reported.');
+        $this->expectExceptionMessageIs('The expected [Throwable] exception was reported.');
 
         Exceptions::fake();
 
         Exceptions::report(new RuntimeException('test message'));
 
-        Exceptions::assertNotReported(fn (RuntimeException $e) => $e->getMessage() === 'test message');
+        Exceptions::assertNotReported(fn (Throwable $e) => $e->getMessage() === 'test message');
     }
 
     public function testAssertNotReportedPropagatesAssertionFailuresFromTheCallback(): void
@@ -192,6 +196,47 @@ class ExceptionHandlerFakeTest extends TestCase
         Exceptions::assertNotReported(InvalidArgumentException::class);
     }
 
+    public function testFakeSelectsAndRecordsTheMappedExceptionOnce(): void
+    {
+        $failure = new InvalidArgumentException;
+        $mapped = new UnexpectedValueException('mapped', previous: $failure);
+        $calls = 0;
+        Exceptions::map(static function (InvalidArgumentException $exception) use (&$calls, $mapped): Throwable {
+            ++$calls;
+
+            return $mapped;
+        });
+        $fake = Exceptions::fake([RuntimeException::class]);
+
+        $fake->report($failure);
+        $fake->report($failure);
+        $fake->report($mapped);
+
+        $this->assertSame(1, $calls);
+        $fake->assertReportedCount(1);
+        $fake->assertReported(static fn (RuntimeException|InvalidArgumentException $exception): bool => $exception === $mapped);
+        $fake->assertReported(Throwable::class);
+    }
+
+    public function testFakeHonorsMappedExclusionsAndThrottling(): void
+    {
+        Exceptions::map(static fn (InvalidArgumentException $exception): Throwable => $exception->getPrevious() ?? new RuntimeException);
+        Exceptions::dontReport(RuntimeException::class);
+        Exceptions::throttleUsing(static fn (Throwable $exception): Lottery => Lottery::odds(0, 1));
+        $fake = Exceptions::fake();
+        $ignored = new InvalidArgumentException;
+        $sampled = new Exception;
+
+        $this->assertFalse($fake->shouldReport($ignored));
+        $this->assertTrue($fake->shouldReport($sampled));
+        $fake->report($ignored);
+        $fake->report($sampled);
+
+        $this->assertFalse($fake->shouldReport($sampled));
+        $this->assertFalse($fake->shouldReport(new InvalidArgumentException(previous: $sampled)));
+        $fake->assertNothingReported();
+    }
+
     public function testThrowOnReport(): void
     {
         Exceptions::fake()->throwOnReport();
@@ -232,11 +277,13 @@ class ExceptionHandlerFakeTest extends TestCase
     public function testUnfakedReportsForwardContextAndLevel(): void
     {
         $exception = new InvalidArgumentException('test');
-        $handler = $this->createMock(ExceptionHandler::class);
+        $handler = $this->createPartialMock(Handler::class, ['shouldReport', 'report']);
+        $handler->expects($this->once())->method('shouldReport')->with($exception)->willReturn(false);
         $handler->expects($this->once())->method('report')->with($exception, ['id' => 1], LogLevel::WARNING);
 
         Exceptions::fake([RuntimeException::class])->setHandler($handler);
 
+        $this->assertFalse(Exceptions::shouldReport($exception));
         Exceptions::report($exception, ['id' => 1], LogLevel::WARNING);
 
         Exceptions::assertNothingReported();

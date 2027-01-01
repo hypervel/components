@@ -23,7 +23,7 @@ interface ExceptionHandler
     public function report(Throwable $e, array $context = [], ?string $level = null): void;
 
     /**
-     * Determine if the exception should be reported.
+     * Return the recorded decision or check eligibility without consuming a throttle limit.
      */
     public function shouldReport(Throwable $e): bool;
 

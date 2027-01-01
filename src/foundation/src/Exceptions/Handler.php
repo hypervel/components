@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Exceptions;
 
 use Closure;
-use Exception;
 use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\AuthManager;
@@ -41,18 +40,14 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Lottery;
-use Hypervel\Support\Reflector;
 use Hypervel\Support\Str;
+use Hypervel\Support\Traits\MatchesExceptionTypes;
 use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Validation\ValidationException;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
-use ReflectionFunction;
-use ReflectionIntersectionType;
-use ReflectionNamedType;
-use ReflectionUnionType;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Exception\CommandNotFoundException;
@@ -69,13 +64,11 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 use WeakMap;
 
-use function array_all;
 use function array_merge;
 use function array_replace;
 use function array_unique;
 use function array_values;
 use function call_user_func;
-use function in_array;
 use function is_a;
 use function is_array;
 use function is_callable;
@@ -86,10 +79,11 @@ use function rtrim;
 use function substr;
 
 /**
- * @phpstan-type ExceptionTypes list<string|list<string>>
+ * @phpstan-import-type ExceptionTypes from MatchesExceptionTypes
  */
 class Handler implements ExceptionHandlerContract
 {
+    use MatchesExceptionTypes;
     use ReflectsClosures;
 
     /**
@@ -424,56 +418,6 @@ class Handler implements ExceptionHandlerContract
     }
 
     /**
-     * Each entry is an alternative. An intersection requires every type in that entry.
-     *
-     * @return ExceptionTypes
-     */
-    private static function exceptionTypes(Closure $callback, int $argumentCount, bool $allowUntyped = false): array
-    {
-        $reflection = new ReflectionFunction($callback);
-        if ($reflection->getNumberOfRequiredParameters() > $argumentCount) {
-            throw new InvalidArgumentException("Too many required parameters for the exception callback. The maximum is {$argumentCount}.");
-        }
-
-        $parameter = $reflection->getParameters()[0] ?? null;
-        $type = $parameter?->getType();
-        if ($allowUntyped && ($type === null || ($type instanceof ReflectionNamedType && in_array($type->getName(), ['mixed', 'object'], true)))) {
-            return [Throwable::class];
-        }
-
-        $types = $parameter === null ? [] : Reflector::getParameterClassNames($parameter);
-        foreach ($type instanceof ReflectionUnionType ? $type->getTypes() : [$type] as $member) {
-            if ($member instanceof ReflectionIntersectionType) {
-                $intersection = [];
-                foreach ($member->getTypes() as $part) {
-                    $intersection[] = $part->getName();
-                }
-                $types[] = $intersection;
-            }
-        }
-
-        if ($types === []) {
-            throw new InvalidArgumentException('Declare the exception type on the first parameter of the callback.');
-        }
-
-        return $types;
-    }
-
-    /**
-     * @param ExceptionTypes $types
-     */
-    private static function matchesException(Throwable $exception, array $types): bool
-    {
-        foreach ($types as $type) {
-            if (is_string($type) ? $exception instanceof $type : array_all($type, static fn (string $part): bool => $exception instanceof $part)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Set the log level for the given exception type.
      *
      * The level persists on the shared handler and affects how later exceptions
@@ -498,29 +442,49 @@ class Handler implements ExceptionHandlerContract
      */
     public function report(Throwable $e, array $context = [], ?string $level = null): void
     {
-        // Cancellation must not reach user-defined exception mappers.
-        // @phpstan-ignore hypervel.cancellation.exactType (a direct cancellation is never reported; a failure carrying it is reported once below)
+        // @phpstan-ignore hypervel.cancellation.exactType (direct cancellation needs no reporting state, but cleanup failures are reported)
         if ($e instanceof CanceledException) {
             return;
         }
 
         $decisions = $this->reportedExceptionMap();
-        if (isset($decisions[$e])) {
+        if ($decisions === null) {
+            /** @var WeakMap<Throwable, bool> $decisions */
+            $decisions = new WeakMap;
+            CoroutineContext::set(self::REPORTED_EXCEPTION_MAP_CONTEXT_KEY, $decisions);
+        } elseif (isset($decisions[$e])) {
             return;
         }
 
-        $original = $e;
-        $e = $this->mapException($e);
-        if ($e !== $original && isset($decisions[$e])) {
-            $decisions[$original] = $decisions[$e];
+        $mapped = $this->mapException($e);
+        if ($this->admitForReporting($e, $mapped, $decisions)) {
+            $this->reportThrowable($mapped, $context, $level);
+        }
+    }
 
-            return;
+    /** @internal */
+    public function mapForReporting(Throwable $exception): Throwable
+    {
+        // @phpstan-ignore hypervel.cancellation.exactType (only direct cancellation must bypass user mappers)
+        return $exception instanceof CanceledException ? $exception : $this->mapException($exception);
+    }
+
+    /**
+     * @internal
+     * @param WeakMap<Throwable, bool> $decisions
+     */
+    public function admitForReporting(Throwable $original, Throwable $mapped, WeakMap $decisions): bool
+    {
+        if ($original !== $mapped && isset($decisions[$mapped])) {
+            $decisions[$original] = $decisions[$mapped];
+
+            return false;
         }
 
-        $decisions[$original] = $decisions[$e] = ! $this->shouldntReport($e);
-        if ($decisions[$e]) {
-            $this->reportThrowable($e, $context, $level);
-        }
+        $accepted = ! $this->shouldntReport($mapped) && ! $this->isThrottled($mapped);
+        $decisions[$original] = $decisions[$mapped] = $accepted;
+
+        return $accepted;
     }
 
     /**
@@ -565,21 +529,20 @@ class Handler implements ExceptionHandlerContract
 
         try {
             $logger = $this->newLogger();
-        } catch (Exception $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
+            $level ??= $this->mapLogLevel($e);
+
+            $this->whileReporting($e, function () use ($logger, $level, $e, $context): void {
+                method_exists($logger, $level)
+                    ? $logger->{$level}($e->getMessage(), $context)
+                    : $logger->log($level, $e->getMessage(), $context);
+            });
+        } catch (Throwable $failure) {
+            if (Coroutine::causedByCancellation($failure)) {
+                throw $failure;
             }
 
-            throw $e;
+            FailureReporter::log($e, $failure);
         }
-
-        $level ??= $this->mapLogLevel($e);
-
-        $this->whileReporting($e, function () use ($logger, $level, $e, $context): void {
-            method_exists($logger, $level)
-                ? $logger->{$level}($e->getMessage(), $context)
-                : $logger->log($level, $e->getMessage(), $context);
-        });
     }
 
     /**
@@ -631,18 +594,13 @@ class Handler implements ExceptionHandlerContract
     }
 
     /**
-     * @return WeakMap<Throwable, bool>
+     * @return null|WeakMap<Throwable, bool>
      */
-    protected function reportedExceptionMap(): WeakMap
+    protected function reportedExceptionMap(): ?WeakMap
     {
         $map = CoroutineContext::get(self::REPORTED_EXCEPTION_MAP_CONTEXT_KEY);
 
-        if (! $map instanceof WeakMap) {
-            $map = new WeakMap;
-            CoroutineContext::set(self::REPORTED_EXCEPTION_MAP_CONTEXT_KEY, $map);
-        }
-
-        return $map;
+        return $map instanceof WeakMap ? $map : null;
     }
 
     /**
@@ -650,8 +608,18 @@ class Handler implements ExceptionHandlerContract
      */
     public function shouldReport(Throwable $e): bool
     {
-        // Later checks must not sample or consume a rate limit again after a reporting decision.
-        return $this->reportedExceptionMap()[$e] ?? ! $this->shouldntReport($e);
+        $decisions = $this->reportedExceptionMap();
+
+        return $decisions[$e] ?? $this->shouldReportMapped($this->mapForReporting($e), $decisions);
+    }
+
+    /**
+     * @internal
+     * @param null|WeakMap<Throwable, bool> $decisions
+     */
+    public function shouldReportMapped(Throwable $mapped, ?WeakMap $decisions): bool
+    {
+        return $decisions[$mapped] ?? ! $this->shouldntReport($mapped);
     }
 
     /**
@@ -684,6 +652,11 @@ class Handler implements ExceptionHandlerContract
             }
         }
 
+        return false;
+    }
+
+    private function isThrottled(Throwable $e): bool
+    {
         try {
             $throttle = $this->throttle($e);
             if ($throttle instanceof Unlimited || $throttle === null) {
