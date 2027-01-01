@@ -5,18 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Saloon\RateLimit\Hypervel\Feature;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Queue\Events\JobProcessed;
+use Hypervel\Queue\CallQueuedHandler;
+use Hypervel\Queue\Jobs\FakeJob;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\LimitResult;
 use Hypervel\Saloon\Facades\Saloon;
 use Hypervel\Saloon\RateLimit\Exceptions\RateLimitReachedException;
 use Hypervel\Saloon\RateLimit\Queue\ReleaseOnRateLimit;
 use Hypervel\Support\Facades\Http;
-use Hypervel\Support\Facades\Queue;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Connectors\TestConnector;
 use Hypervel\Tests\Saloon\RateLimit\Fixtures\Jobs\ApiRateLimitedJob;
 use Hypervel\Tests\Saloon\TestCase;
 use RuntimeException;
+
+use function serialize;
 
 class JobMiddlewareTest extends TestCase
 {
@@ -36,25 +38,22 @@ class JobMiddlewareTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['*' => Http::response(['name' => 'Sam'])]);
 
-        $jobs = [];
-
-        Queue::after(static function (JobProcessed $event) use (&$jobs): void {
-            $jobs[] = $event->job;
-        });
-
-        ApiRateLimitedJob::dispatchSync($connector);
-        ApiRateLimitedJob::dispatchSync($connector);
-        ApiRateLimitedJob::dispatchSync($connector);
-        ApiRateLimitedJob::dispatchSync($connector);
-
-        $this->assertCount(4, $jobs);
-        $this->assertFalse($jobs[0]->isReleased());
-        $this->assertFalse($jobs[1]->isReleased());
-        $this->assertFalse($jobs[2]->isReleased());
-        $this->assertTrue($jobs[3]->isReleased());
+        $handler = $this->app->make(CallQueuedHandler::class);
+        $payload = ['command' => serialize(new ApiRateLimitedJob($connector))];
+        foreach ([false, false, false, true] as $released) {
+            $job = new FakeJob;
+            $handler->call($job, $payload);
+            $this->assertSame($released, $job->isReleased());
+            $this->assertSame(! $released, $job->isDeleted());
+        }
 
         $this->assertTrue(Saloon::inspectRateLimit($connector, $limit)->denied());
-        Http::assertSentCount(3);
+        try {
+            ApiRateLimitedJob::dispatchSync($connector);
+            $this->fail('A synchronous job cannot retry the request.');
+        } catch (RateLimitReachedException) {
+            Http::assertSentCount(3);
+        }
     }
 
     public function testSuccessfulJobsPassThroughAndReturnTheirResult(): void

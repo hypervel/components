@@ -32,6 +32,7 @@ use RuntimeException;
 use Throwable;
 
 use function array_merge;
+use function class_exists;
 use function is_a;
 use function is_null;
 use function is_string;
@@ -68,10 +69,7 @@ class CallQueuedHandler
     public function call(Job $job, array $data): void
     {
         try {
-            $command = $this->setJobInstanceIfNecessary(
-                $job,
-                $this->getCommand($data)
-            );
+            $command = $this->restoreCommand($job, $data);
         } catch (ModelNotFoundException $e) {
             $this->handleModelNotFound($job, $e);
             return;
@@ -110,22 +108,59 @@ class CallQueuedHandler
         }
 
         // Leave the attempt to the worker's timeout policy if the command caught cancellation and returned.
-        if ($interrupted && ! $job->isDeletedOrReleased() && ! $job->hasFailed()) {
+        if ($job->isReleased() || $job->hasFailed() || $job->hasLostReservation() || ($interrupted && ! $job->isDeleted())) {
             return;
         }
 
-        if (! $job->isReleased() && ! $this->commandShouldBeUniqueUntilProcessing($command)) {
+        $this->completeCommand($job, $command);
+
+        if (! $job->isDeleted()) {
+            $job->delete();
+        }
+    }
+
+    /**
+     * A listener already deleted the job. Its continuation still lives in the command.
+     *
+     * @internal
+     * @param array<string, mixed> $data
+     */
+    public function completeDeleted(Job $job, array $data): void
+    {
+        try {
+            $command = $this->restoreCommand($job, $data);
+        } catch (ModelNotFoundException) {
+            $this->completeWithoutCommand($job, $job->payload());
+            return;
+        }
+
+        if ($command instanceof __PHP_Incomplete_Class) {
+            $this->completeWithoutCommand($job, $job->payload());
+            return;
+        }
+
+        if ($this->commandShouldBeDebounced($command, $job)) {
+            return;
+        }
+
+        $this->releaseProcessingLocks($job, $command);
+        $this->completeCommand($job, $command);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function restoreCommand(Job $job, array $data): object
+    {
+        return $this->setJobInstanceIfNecessary($job, $this->getCommand($data));
+    }
+
+    private function completeCommand(Job $job, object $command): void
+    {
+        if (! $this->commandShouldBeUniqueUntilProcessing($command)) {
             $this->ensureUniqueJobLockIsReleased($command, job: $job);
         }
 
-        if (! $job->hasFailed() && ! $job->isReleased()) {
-            $this->ensureNextJobInChainIsDispatched($command);
-            $this->ensureSuccessfulBatchJobIsRecorded($command);
-        }
-
-        if (! $job->isDeletedOrReleased()) {
-            $job->delete();
-        }
+        $this->ensureNextJobInChainIsDispatched($command);
+        $this->ensureSuccessfulBatchJobIsRecorded($command);
     }
 
     /**
@@ -172,7 +207,8 @@ class CallQueuedHandler
         } finally {
             // Middleware can replace the command or stop early. The original command still owns any unreleased lock.
             if (! $lockReleased && $this->commandShouldBeUniqueUntilProcessing($command)
-                && ! $job->isReleased() && $this->uniqueJobLockShouldBeReleased($job, $command)
+                && ! $job->isReleased() && ! $job->hasFailed() && ! $job->hasLostReservation()
+                && $this->uniqueJobLockShouldBeReleased($job, $command)
             ) {
                 $this->ensureUniqueJobLockIsReleased($command, job: $job);
             }
@@ -184,6 +220,13 @@ class CallQueuedHandler
      */
     private function dispatchCommand(Job $job, mixed $command, bool &$lockReleased): mixed
     {
+        $this->releaseProcessingLocks($job, $command, $lockReleased);
+
+        return $this->dispatcher->dispatchNow($command, $this->resolveHandler($job, $command));
+    }
+
+    private function releaseProcessingLocks(Job $job, object $command, bool &$lockReleased = false): void
+    {
         if ($this->commandShouldBeUniqueUntilProcessing($command) && $this->uniqueJobLockShouldBeReleased($job, $command)) {
             $this->ensureUniqueJobLockIsReleased($command, job: $job);
             $lockReleased = true;
@@ -192,8 +235,6 @@ class CallQueuedHandler
         if (($command->debounceOwner ?? '') !== '') {
             (new DebounceLock($this->container->make(Cache::class), $job->getConnectionName()))->releaseMaxWait($command);
         }
-
-        return $this->dispatcher->dispatchNow($command, $this->resolveHandler($job, $command));
     }
 
     /**
@@ -373,7 +414,9 @@ class CallQueuedHandler
      */
     protected function deleteDebouncedJob(Job $job, mixed $command): void
     {
-        if ($this->container->bound('events')) {
+        $job->delete();
+
+        if (! $job->hasLostReservation() && $this->container->bound('events')) {
             /** @var EventDispatcher $events */
             $events = $this->container->make('events');
 
@@ -381,8 +424,6 @@ class CallQueuedHandler
                 $events->dispatch(new JobDebounced($job->getConnectionName(), $job, $command));
             }
         }
-
-        $job->delete();
     }
 
     /**
@@ -411,9 +452,7 @@ class CallQueuedHandler
         $payload = $job->payload();
 
         if ($payload['deleteWhenMissingModels'] ?? false) {
-            $this->ensureUniqueJobLockIsReleasedForMissingModel($job, $payload, beforeProcessing: true);
-            $this->ensureSuccessfulBatchJobIsRecordedForMissingModel($job, $job->resolveQueuedJobClass());
-
+            $this->completeWithoutCommand($job, $payload);
             $job->delete();
 
             return;
@@ -539,11 +578,14 @@ class CallQueuedHandler
     }
 
     /**
-     * Record a potentially batched job as successful when deleted because models were missing.
+     * @param array<string, mixed> $payload
      */
-    protected function ensureSuccessfulBatchJobIsRecordedForMissingModel(Job $job, string $class): void
+    private function completeWithoutCommand(Job $job, array $payload): void
     {
-        if (! isset(class_uses_recursive($class)[Batchable::class])) {
+        $this->ensureUniqueJobLockIsReleasedForMissingModel($job, $payload, beforeProcessing: true);
+
+        $class = $job->resolveQueuedJobClass();
+        if (class_exists($class) && ! isset(class_uses_recursive($class)[Batchable::class])) {
             return;
         }
 
@@ -551,7 +593,7 @@ class CallQueuedHandler
             return;
         }
 
-        $data = $job->payload()['data'] ?? [];
+        $data = $payload['data'] ?? [];
         $batchId = $data['batchId'] ?? null;
         $jobId = $data['batchPositionId'] ?? Batch::jobIdFor($job);
 

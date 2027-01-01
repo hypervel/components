@@ -7,6 +7,7 @@ namespace Hypervel\Queue\Middleware;
 use Closure;
 use Hypervel\Container\Container;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\Support\SafeCaller;
@@ -134,6 +135,9 @@ class ThrottlesExceptions
             }
 
             $result = $limiter->consume($policy);
+            if ($queueJob instanceof SyncJob) {
+                throw $throwable;
+            }
 
             return $job->release(
                 $result->denied()

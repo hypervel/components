@@ -349,13 +349,18 @@ class QueueIntegration extends Feature
 
         $state->jobFrames[$index]['ended'] = true;
         // @phpstan-ignore offsetAccess.notFound (the frame found above holds its span)
-        if ($state->jobFrames[$index]['span'] !== null && ($event->canceled || $event->job->hasLostReservation())) {
+        if ($state->jobFrames[$index]['span'] !== null && ($event->canceled || $event->job->hasLostReservation() || $event->job->hasFailed())) {
             $state->jobFrames[$index]['span'] = null;
             $this->maybeFinishSpan(match (true) {
                 ! $event->canceled => SpanStatus::internalError(),
                 $event->exception !== null => $this->cancellationStatus($event->exception),
                 default => null,
             });
+        }
+
+        // A manual failure can return normally. Only a propagating error still needs the breadcrumbs.
+        if (! $event->canceled && $event->exception === null) {
+            $this->discardEndedJobScopes($state);
         }
     }
 

@@ -29,6 +29,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use RuntimeException;
 use Swoole\Coroutine\Channel;
@@ -223,20 +224,10 @@ class CallQueuedHandlerTest extends TestCase
         $dispatcher->allows('dispatchNow');
         $dispatcher->allows('getCommandHandler')->returns(null);
 
-        $job = Double::for(Job::class)->strict();
-        $job->allows('isReleased')->returns(false);
-        $job->allows('hasFailed')->returns(false);
-        $job->allows('isDeletedOrReleased')->returns(false);
-        $job->allows('payload')->returns([]);
-        $job->allows('getConnectionName')->returns('sync');
-        $job->expects('delete');
-
-        // Serialize before setting the mock job (mocks aren't serializable)
-        $command = new CallQueuedHandlerTestUniqueJob;
-        $serialized = serialize($command);
-
+        $job = new FakeJob;
         $handler = new CallQueuedHandler($dispatcher, $container->instance());
-        $handler->call($job, ['command' => $serialized]);
+        $handler->call($job, ['command' => serialize(new CallQueuedHandlerTestUniqueJob)]);
+        $this->assertTrue($job->isDeleted());
     }
 
     public function testUniqueUntilProcessingRetryDoesNotReleaseLockAgain(): void
@@ -248,18 +239,12 @@ class CallQueuedHandlerTest extends TestCase
         $dispatcher->expects('dispatchNow');
         $dispatcher->allows('getCommandHandler')->returns(null);
 
-        $job = Double::for(Job::class)->strict();
-        $job->allows('isReleased')->returns(false);
-        $job->allows('attempts')->returns(2);
-        $job->allows('hasFailed')->returns(false);
-        $job->allows('isDeletedOrReleased')->returns(false);
-        $job->expects('delete');
-
-        $command = new CallQueuedHandlerTestUniqueUntilProcessingJob;
-        $serialized = serialize($command);
+        $job = new FakeJob;
+        $job->attempts = 2;
 
         $handler = new CallQueuedHandler($dispatcher, $container->instance());
-        $handler->call($job, ['command' => $serialized]);
+        $handler->call($job, ['command' => serialize(new CallQueuedHandlerTestUniqueUntilProcessingJob)]);
+        $this->assertTrue($job->isDeleted());
     }
 
     #[DataProvider('middlewareRetryLockOwners')]
@@ -279,15 +264,12 @@ class CallQueuedHandlerTest extends TestCase
         $dispatcher = Double::for(BusDispatcher::class)->strict();
         $dispatcher->expects('dispatchNow')->never();
 
-        $job = Double::for(Job::class)->strict();
-        $job->allows('isReleased')->returns(false);
-        $job->allows('attempts')->returns(2);
-        $job->allows('getConnectionName')->returns('sync');
-        $job->allows('payload')->returns([
+        $job = new FakeJob([
             'hypervel:log:context' => [
                 'hidden' => ['hypervel:queue:unique:owner' => serialize('original-owner')],
             ],
         ]);
+        $job->attempts = 2;
 
         $handler = new CallQueuedHandler($dispatcher, $container->instance());
 
@@ -378,11 +360,7 @@ class CallQueuedHandlerTest extends TestCase
             $command->handle();
         });
 
-        $job = Double::for(Job::class)->strict();
-        $job->allows('isReleased')->returns(false);
-        $job->allows('hasFailed')->returns(false);
-        $job->allows('isDeletedOrReleased')->returns(false);
-        $job->expects('delete');
+        $job = new FakeJob;
 
         $handler = new CallQueuedHandler($dispatcher, $container->instance());
         CallQueuedHandlerTestRunningCommandJob::$handler = $handler;
@@ -390,6 +368,7 @@ class CallQueuedHandlerTest extends TestCase
 
         try {
             $handler->call($job, ['command' => serialize(new CallQueuedHandlerTestRunningCommandJob)]);
+            $this->assertTrue($job->isDeleted());
 
             $this->assertInstanceOf(
                 CallQueuedHandlerTestRunningCommandJob::class,
@@ -433,15 +412,13 @@ class CallQueuedHandlerTest extends TestCase
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->allows('make')->with(Cache::class)->returns($cache);
         $container->allows('bound')->with('events')->returns(false);
-
-        $job = Double::for(Job::class)->strict();
-        $job->allows('getConnectionName')->returns('sync');
-        $job->expects('delete');
+        $job = new FakeJob;
 
         $handler = new CallQueuedHandler(Double::for(BusDispatcher::class)->strict(), $container->instance());
 
         $handler->call($job, ['command' => serialize(new CallQueuedHandlerTestDebouncedJob)]);
 
+        $this->assertTrue($job->isDeleted());
         $this->assertNull($handler->getRunningCommand());
     }
 
@@ -455,7 +432,9 @@ class CallQueuedHandlerTest extends TestCase
         ]);
     }
 
-    public function testNextChainJobIsDispatchedBeforeCurrentJobIsDeleted(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testNextChainJobIsDispatchedBeforeDeletionUnlessReservationWasLost(bool $lostReservation): void
     {
         CallQueuedHandlerTestChainJob::$order = [];
 
@@ -469,8 +448,9 @@ class CallQueuedHandlerTest extends TestCase
             $job = Double::for(Job::class)->strict();
             $job->allows('isReleased')->returns(false);
             $job->allows('hasFailed')->returns(false);
-            $job->allows('isDeletedOrReleased')->returns(false);
-            $job->expects('delete')->resolves(function (): void {
+            $job->allows('hasLostReservation')->returns($lostReservation);
+            $job->allows('isDeleted')->returns($lostReservation);
+            $job->expects('delete')->times($lostReservation ? 0 : 1)->resolves(function (): void {
                 CallQueuedHandlerTestChainJob::$order[] = 'delete';
             });
 
@@ -479,7 +459,7 @@ class CallQueuedHandlerTest extends TestCase
                 Double::for(ContainerContract::class, override: true)->strict()->instance(),
             ))->call($job, ['command' => serialize(new CallQueuedHandlerTestChainJob)]);
 
-            $this->assertSame(['handle', 'chain', 'delete'], CallQueuedHandlerTestChainJob::$order);
+            $this->assertSame($lostReservation ? ['handle'] : ['handle', 'chain', 'delete'], CallQueuedHandlerTestChainJob::$order);
         } finally {
             CallQueuedHandlerTestChainJob::$order = [];
         }

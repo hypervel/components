@@ -2589,7 +2589,7 @@ public function middleware(): array
 }
 ```
 
-The middleware catches only `RateLimitReachedException`. Other exceptions continue through the normal queue failure path. Each release consumes a job attempt, so configure the job's `$tries` or `retryUntil` method for the amount of time it may continue waiting on a limited API.
+On a persistent queue, the middleware releases the job only for `RateLimitReachedException`. Each release consumes a job attempt, so set `$tries` or `retryUntil` to cover the wait. The sync, deferred and background queues cannot retry, so the original exception propagates.
 
 <a name="multi-tenant-integrations"></a>
 ## Multi-Tenant Integrations

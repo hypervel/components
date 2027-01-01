@@ -64,7 +64,7 @@ use Hypervel\Queue\Events\WorkerStarting;
 use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\InvalidPayloadException;
-use Hypervel\Queue\Jobs\SyncJob;
+use Hypervel\Queue\Jobs\Job as BaseJob;
 use Hypervel\Queue\MaxAttemptsExceededException;
 use Hypervel\Queue\Middleware\ThrottlesExceptions;
 use Hypervel\Queue\Queue as BaseQueue;
@@ -112,7 +112,6 @@ use function ini_set;
 use function is_float;
 use function is_numeric;
 use function json_encode;
-use function str_contains;
 use function substr_count;
 use function time;
 
@@ -2552,12 +2551,8 @@ class QueueWorkerTest extends TestCase
         };
 
         $first = new WorkerLifecycleJob($this->container, static function (WorkerLifecycleJob $job) use ($handoff, $failure): void {
-            if ($handoff === 'release-before-fire') {
-                return;
-            }
-
-            if ($handoff === 'fail-before-fire') {
-                throw new RuntimeException('The failed job must not run.');
+            if ($handoff === 'release-before-fire' || $handoff === 'fail-before-fire') {
+                throw new RuntimeException('The listener already finished this attempt.');
             }
 
             if ($handoff === 'exception') {
@@ -2853,9 +2848,6 @@ class QueueWorkerTest extends TestCase
         $job->allows('payload')->returns(['countCrashesAsExceptions' => true]);
         $job->allows('uuid')->returns('unsupported');
         $job->allows('maxExceptions')->returns(2);
-        $job->expects('fail')->with(Argument::satisfies(static fn (Throwable $exception): bool => $exception instanceof LogicException
-            && str_contains($exception->getMessage(), JobLifecycleCallbacks::class)));
-        $job->allows('hasFailed')->returns(true);
         $job->expects('fire')->never();
         $job->expects('release')->never();
 
@@ -2866,6 +2858,7 @@ class QueueWorkerTest extends TestCase
             $this->fail('An unsupported job must fail before execution.');
         } catch (LogicException $exception) {
             $this->assertStringContainsString(JobLifecycleCallbacks::class, $exception->getMessage());
+            $job->received('fail')->with(Argument::same($exception))->times(1);
         }
 
         $this->assertNull($cache->get('job-processing:unsupported::0'));
@@ -4644,8 +4637,10 @@ class ShouldntRetryExceptionHandler implements ExceptionHandlerContract
     }
 }
 
-class WorkerLifecycleJob extends SyncJob
+class WorkerLifecycleJob extends BaseJob
 {
+    private readonly string $payload;
+
     public ?Closure $onReleased = null;
 
     public int $attempt = 1;
@@ -4660,14 +4655,27 @@ class WorkerLifecycleJob extends SyncJob
      */
     public function __construct(ContainerContract $container, protected Closure $callback, int $timeout = 0)
     {
-        parent::__construct($container, json_encode([
+        $this->container = $container;
+        $this->connectionName = 'default';
+        $this->queue = 'queue';
+        $this->payload = json_encode([
             'uuid' => 'uuid',
             'job' => self::class . '@handle',
             'data' => [],
             'maxExceptions' => 3,
             'countCrashesAsExceptions' => true,
             'timeout' => $timeout,
-        ], JSON_THROW_ON_ERROR), 'default', 'queue');
+        ], JSON_THROW_ON_ERROR);
+    }
+
+    public function getJobId(): string
+    {
+        return '';
+    }
+
+    public function getRawBody(): string
+    {
+        return $this->payload;
     }
 
     /**
@@ -4921,6 +4929,8 @@ class WorkerFakeJob implements Job, JobLifecycleCallbacks
 
 class WorkerContractOnlyJob implements Job
 {
+    private bool $failed = false;
+
     public function uuid(): ?string
     {
         return null;
@@ -4975,15 +4985,17 @@ class WorkerContractOnlyJob implements Job
 
     public function hasFailed(): bool
     {
-        return false;
+        return $this->failed;
     }
 
     public function markAsFailed(): void
     {
+        $this->failed = true;
     }
 
     public function fail(?Throwable $e = null): void
     {
+        $this->markAsFailed();
     }
 
     public function maxTries(): ?int

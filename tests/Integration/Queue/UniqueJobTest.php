@@ -23,6 +23,7 @@ use Hypervel\Foundation\Auth\User;
 use Hypervel\Foundation\Bus\Dispatchable;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Queue\Connectors\ConnectorInterface;
+use Hypervel\Queue\Events\JobProcessing;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\NullQueue;
@@ -127,13 +128,19 @@ class UniqueJobTest extends QueueTestCase
         Bus::assertDispatched(UniqueViaJob::class);
     }
 
-    public function testLockIsReleasedForSuccessfulJobs(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testLockIsReleasedForSuccessfulJobs(bool $skip): void
     {
+        if ($skip) {
+            Queue::before(static fn (JobProcessing $event) => $event->job->delete());
+        }
+
         UniqueTestJob::$handled = false;
         dispatch($job = new UniqueTestJob);
         $this->runQueueWorkerCommand(['--once' => true]);
 
-        $this->assertTrue($job::$handled);
+        $this->assertSame(! $skip, $job::$handled);
         $this->assertTrue($this->app->get(Cache::class)->lock($this->getLockKey($job), 10)->get());
     }
 

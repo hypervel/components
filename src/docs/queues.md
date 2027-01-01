@@ -2299,7 +2299,7 @@ class CheckPaymentStatus implements ShouldQueue
 
 After releasing a job, return from its handler. On a worker-processed job, `fail()` after release has no effect. The worker reports exceptions thrown after release without counting them toward `maxExceptions` or failing or releasing the attempt again. The next delivery checks the attempt limit as usual.
 
-The sync, deferred and background queues cannot redeliver a released job. If its handler then throws, the job still runs its failure callbacks and dispatches `JobFailed`.
+The sync, deferred and background queues throw `LogicException` on `release()` because they cannot redeliver jobs. On these queues, `ThrottlesExceptions` rethrows the original exception when it would otherwise retry. Use a persistent queue for retries. If rate-limited or overlapping jobs can be discarded, use `dontRelease()` on the middleware.
 
 <a name="manually-failing-a-job"></a>
 #### Manually Failing a Job
@@ -4145,7 +4145,7 @@ class AppServiceProvider extends ServiceProvider
 }
 ```
 
-The `duration` property of the `JobProcessed` event contains the number of milliseconds the job took to run. It is `null` when the worker skips the job because it was already deleted, such as by a `JobProcessing` listener.
+If a `JobProcessing` listener deletes, releases or fails the job, the worker skips the attempt limits and handler. Use `delete()` to skip the job and continue its chain, or `fail()` to stop the chain. A deletion or release still emits `JobProcessed` with a null `duration`. Otherwise the duration is the handler time in milliseconds. A failed job or a known lost reservation never emits `JobProcessed`.
 
 If you would like to be notified when a job takes too long to run, you may use the `whenJobRunsLongerThan` method. Provide a threshold in milliseconds, or a `CarbonInterval`, and a closure that receives the job and the number of milliseconds the attempt took. The closure is invoked for each attempt that exceeds the threshold, whether or not the attempt succeeds, except an attempt stopped by coroutine cancellation:
 

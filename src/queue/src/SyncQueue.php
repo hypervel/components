@@ -261,6 +261,7 @@ class SyncQueue extends Queue
     protected function processPayload(string $payload, ?string $queue = null): int
     {
         $queueJob = $this->resolveJob($payload, $queue);
+        $duration = null;
         $cancellation = null;
         $restorers = [];
         $primaryFailure = null;
@@ -271,15 +272,25 @@ class SyncQueue extends Queue
 
                 $this->raiseBeforeJobEvent($queueJob);
 
-                $startedAt = hrtime(true);
-
-                try {
-                    $queueJob->fire();
-                } finally {
-                    $duration = round((hrtime(true) - $startedAt) / 1e6, 2);
+                if ($queueJob->hasFailed()) {
+                    return 0;
                 }
 
-                $this->raiseAfterJobEvent($queueJob, $duration);
+                if ($queueJob->isDeleted()) {
+                    $queueJob->completeDeleted();
+                } else {
+                    $startedAt = hrtime(true);
+
+                    try {
+                        $queueJob->fire();
+                    } finally {
+                        $duration = round((hrtime(true) - $startedAt) / 1e6, 2);
+                    }
+                }
+
+                if (! $queueJob->hasFailed()) {
+                    $this->raiseAfterJobEvent($queueJob, $duration);
+                }
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {
                     $cancellation = $e;
@@ -300,11 +311,11 @@ class SyncQueue extends Queue
                 }
             } finally {
                 if ($cancellation === null) {
-                    $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? null, $duration ?? null);
+                    $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? null, $duration);
                 } else {
                     // Telemetry that JobProcessing began must end; the unwinding cancellation keeps precedence.
                     try {
-                        $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? $cancellation, $duration ?? null, canceled: true);
+                        $this->raiseJobAttemptedEvent($queueJob, $exceptionOccurred ?? $cancellation, $duration, canceled: true);
                     } catch (Throwable $exception) {
                         FailureReporter::report($exception);
                     }

@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Queue\Redis\RateLimitedRedisStoreTest;
 
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
-use Hypervel\Contracts\Queue\Job;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
@@ -17,8 +16,6 @@ use Hypervel\RateLimiter\RateLimiter;
 use Hypervel\RateLimiter\Unlimited;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
 use function serialize;
 use function unserialize;
@@ -26,7 +23,6 @@ use function unserialize;
 class RateLimitedRedisStoreTest extends TestCase
 {
     use InteractsWithRedis;
-    use VerifiesDoubles;
 
     public function testUnlimitedJobsAreExecuted(): void
     {
@@ -234,17 +230,15 @@ class RateLimitedRedisStoreTest extends TestCase
         $testJob::$handled = false;
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
-        $job = Double::for(Job::class)->strict();
-
-        $job->expects('hasFailed')->returns(false);
-        $job->expects('release')->with($delay);
-        $job->expects('isReleased')->times(2)->returns(true);
-        $job->expects('isDeletedOrReleased')->returns(true);
+        $job = new FakeJob;
 
         $instance->call($job, [
             'command' => serialize($testJob),
         ]);
 
+        $this->assertTrue($job->isReleased());
+        $this->assertSame($delay, $job->releaseDelay);
+        $this->assertFalse($job->isDeleted());
         $this->assertFalse($testJob::$handled);
     }
 

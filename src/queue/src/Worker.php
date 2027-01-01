@@ -45,6 +45,7 @@ use Hypervel\Queue\Events\WorkerQueueResumed;
 use Hypervel\Queue\Events\WorkerResuming;
 use Hypervel\Queue\Events\WorkerStarting;
 use Hypervel\Queue\Events\WorkerStopping;
+use Hypervel\Queue\Jobs\Job;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\CarbonImmutable;
@@ -1391,10 +1392,20 @@ class Worker
 
                 Queue::establishJobContext($job, $restorers);
 
-                // First we will raise the before job event and determine if the job has already run
-                // over its maximum attempt limits, which could primarily happen when this job is
-                // continually timing out and not actually throwing any exceptions from itself.
                 $this->raiseBeforeJobEvent($connectionName, $job);
+
+                if ($job->hasFailed() || $job->hasLostReservation()) {
+                    return;
+                }
+
+                if ($job->isDeletedOrReleased()) {
+                    if ($job instanceof Job && ! $job->isReleased()) {
+                        $job->completeDeleted();
+                    }
+
+                    $this->raiseAfterJobEvent($connectionName, $job);
+                    return;
+                }
 
                 $this->markJobAsFailedIfAlreadyExceedsMaxAttempts(
                     $connectionName,
@@ -1404,21 +1415,8 @@ class Worker
 
                 $processingMarker = $this->prepareJobProcessingMarker($connectionName, $job);
 
-                if ($job->hasLostReservation()) {
-                    return;
-                }
-
-                if ($job->isDeleted()) {
-                    $this->raiseAfterJobEvent($connectionName, $job);
-                    return;
-                }
-
-                // Next we will register this job to running jobs for timeout monitoring.
                 $runningJobId = $this->registerCoroutineJob($job, $options, $processingMarker);
 
-                // Here we will fire off the job and let it process. We will catch any exceptions, so
-                // they can be reported to the developer's logs, etc. Once the job is finished the
-                // proper events will be fired to let any listeners know this job has completed.
                 $startedAt = $this->currentTime();
 
                 try {
@@ -1460,17 +1458,8 @@ class Worker
                     return;
                 }
 
-                if ($job->hasLostReservation()) {
-                    return;
-                }
-
-                $this->raiseAfterJobEvent($connectionName, $job, $duration);
-
-                if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
-                    $this->events->dispatch(new JobReleased(
-                        $connectionName,
-                        $job
-                    ));
+                if (! $job->hasFailed() && ! $job->hasLostReservation()) {
+                    $this->raiseAfterJobEvent($connectionName, $job, $duration);
                 }
             } catch (Throwable $e) {
                 if ($canceled) {
@@ -1600,7 +1589,7 @@ class Worker
      */
     protected function prepareJobProcessingMarker(string $connectionName, JobContract $job): ?JobProcessingMarker
     {
-        if (! $this->shouldCountCrashesAsExceptions($job) || $job->isDeletedOrReleased()) {
+        if (! $this->shouldCountCrashesAsExceptions($job)) {
             return null;
         }
 
@@ -1909,6 +1898,10 @@ class Worker
                 $job,
                 $duration
             ));
+        }
+
+        if ($job->isReleased() && ! $job->isDeleted() && $this->events->hasListeners(JobReleased::class)) {
+            $this->events->dispatch(new JobReleased($connectionName, $job));
         }
     }
 

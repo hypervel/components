@@ -14,6 +14,7 @@ use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\InteractsWithQueue;
 use Hypervel\Queue\Jobs\FakeJob;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Queue\Middleware\FailOnException;
 use Hypervel\Queue\Middleware\ThrottlesExceptions;
 use Hypervel\RateLimiter\Limit;
@@ -517,6 +518,16 @@ class ThrottlesExceptionsTest extends TestCase
         (new ThrottlesExceptions)->backoff(1)->report()->handle($job, static fn () => throw $failure);
 
         $job->assertReleased(60)->assertNotFailed();
+    }
+
+    public function testSynchronousJobRethrowsTheOriginalFailureInsteadOfReleasing(): void
+    {
+        $job = new CircuitBreakerTestJob;
+        $job->setJob(new SyncJob($this->app, '{}', 'sync', 'default'));
+        $failure = new RuntimeException('Job failed.');
+
+        $this->expectExceptionObject($failure);
+        (new ThrottlesExceptions)->handle($job, static fn () => throw $failure);
     }
 
     #[TestWith(['release'])]

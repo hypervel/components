@@ -14,9 +14,11 @@ use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\JobLifecycleCallbacks;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\ObjectPool\Lease;
+use Hypervel\Queue\CallQueuedHandler;
 use Hypervel\Queue\Events\JobFailed;
 use Hypervel\Queue\InvalidPayloadException;
 use Hypervel\Queue\ManuallyFailedException;
+use Hypervel\Queue\Queue;
 use Hypervel\Queue\TimeoutExceededException;
 use Hypervel\Support\InteractsWithTime;
 use JsonException;
@@ -207,6 +209,17 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         ($this->instance = $this->resolve($class))->{$method}($this, $payload['data']);
     }
 
+    /** @internal Complete a job deleted by a JobProcessing listener. */
+    public function completeDeleted(): void
+    {
+        $payload = $this->payload();
+        if (! JobName::hasJobObject($payload) || $payload['job'] !== Queue::protocol()->objectJobHandler) {
+            return;
+        }
+
+        $this->resolve(CallQueuedHandler::class)->completeDeleted($this, $payload['data']);
+    }
+
     /**
      * Delete the job from the queue.
      */
@@ -315,8 +328,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function fail(?Throwable $e = null): void
     {
-        // SyncJob records release without handing the job to another worker.
-        if ($this->isReleased() && ! $this instanceof SyncJob) {
+        if ($this->isReleased()) {
             return;
         }
 
