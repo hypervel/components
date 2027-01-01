@@ -693,25 +693,61 @@ class PermissionCacheTransactionTest extends TestCase
         $this->assertSame(self::STORAGE_CONNECTION, AliasedPermissionRolePivot::$createdOnConnection);
     }
 
-    public function testSubjectRollbackDoesNotDeleteCommittedPermissionAssignments(): void
+    #[TestWith([self::SUBJECT_CONNECTION])]
+    #[TestWith([self::STORAGE_CONNECTION . '::write'])]
+    public function testSubjectRollbackDoesNotDeleteCommittedPermissionAssignments(string $connection): void
     {
-        [$subjectConnection, $permissionConnection] = $this->setUpAliasedPermissionStorage();
+        [, $permissionConnection] = $this->setUpAliasedPermissionStorage();
         [$user, $role] = $this->createAliasedPermissionFixtures();
         $user->assignRole($role);
+        $subjectConnection = $user->setConnection($connection)->getConnection();
+        $permissionConnection->statement('PRAGMA busy_timeout = 0');
 
         $subjectConnection->beginTransaction();
-        $user->delete();
+        try {
+            $user->delete();
+            $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
+        } finally {
+            $subjectConnection->rollBack();
+        }
 
-        $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
-
-        $subjectConnection->rollBack();
-
-        $user = AliasedPermissionUser::findOrFail($user->getKey());
+        $user = AliasedPermissionUser::on($connection)->findOrFail($user->getKey());
         $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
 
         $user->delete();
 
         $this->assertSame(0, $permissionConnection->table('model_has_roles')->count());
+    }
+
+    public function testDeferredAssignmentsKeepTheDatabaseSelectedAtSaveAndDelete(): void
+    {
+        [$subject, $storage] = $this->setUpAliasedPermissionStorage();
+        config()->set([
+            'permission.models.permission' => DynamicAliasedPermission::class,
+            'permission.models.role' => Role::class,
+        ]);
+        $this->flushPermissionState();
+
+        $database = $this->app->make(DatabaseManager::class);
+        $main = $database->connection();
+        $user = new AliasedPermissionUser(['email' => 'scoped@example.com']);
+
+        $subject->transaction(static fn () => $database->usingConnection(
+            self::STORAGE_CONNECTION,
+            static function () use ($user): void {
+                $user->assignRole(Role::create(['name' => 'site-editor']));
+                $user->save();
+            },
+        ));
+
+        $this->assertSame(0, $main->table('model_has_roles')->count());
+        $assignment = $storage->table('model_has_roles')->sole();
+        $main->table('model_has_roles')->insert((array) $assignment);
+
+        $subject->transaction(static fn () => $database->usingConnection(self::STORAGE_CONNECTION, $user->delete(...)));
+
+        $this->assertSame(0, $storage->table('model_has_roles')->count());
+        $this->assertSame(1, $main->table('model_has_roles')->count());
     }
 
     public function testQueuedAssignmentsRemainAvailableAfterSubjectRollback(): void

@@ -20,6 +20,7 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
@@ -69,6 +70,7 @@ use function array_map;
 use function array_shift;
 use function array_slice;
 use function array_values;
+use function assert;
 use function class_exists;
 use function count;
 use function Hypervel\Support\enum_value;
@@ -2046,13 +2048,26 @@ class PermissionRegistrar
         Connection $subjectConnection,
         Closure $mutation,
     ): void {
-        if (($subjectConnection->getName() ?? '') === ($this->getPermissionConnection()->getName() ?? '')) {
+        if (! $subjectConnection->hasApplicableTransaction()) {
             $mutation();
 
             return;
         }
 
-        $subjectConnection->afterCommitOrNow($mutation);
+        $permission = new $this->permissionClass;
+
+        if ($permission->hasApplicableTransaction() && $permission->getConnection() === $subjectConnection) {
+            $mutation();
+
+            return;
+        }
+
+        // The subject can commit after the caller's usingConnection() scope has ended.
+        $database = $this->app->make(DatabaseManager::class);
+        $default = $database->getDefaultConnection();
+        assert($default !== null);
+
+        $subjectConnection->afterCommit(static fn () => $database->usingConnection($default, $mutation));
     }
 
     /**
