@@ -19,6 +19,9 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestReceived;
 use Hypervel\Log\Events\MessageLogged;
+use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Events\JobProcessing;
+use Hypervel\Queue\Jobs\SyncJob;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Facades\Auth;
 use Hypervel\Support\Str;
@@ -368,6 +371,50 @@ class TelescopeTest extends FeatureTestCase
         );
 
         $this->assertFalse(Telescope::isRecording());
+    }
+
+    public function testOnlyTheOwningAttemptFinishesRecordingEvenWhenItWillRetry(): void
+    {
+        Telescope::stopRecording();
+        $events = $this->app->make(EventDispatcher::class);
+        $payload = '{"job":"Example","data":{}}';
+        $job = new SyncJob($this->app, $payload, 'background', 'default', runsInline: false);
+        $events->dispatch(new JobProcessing('background', $job));
+        Telescope::recordLog($entry = IncomingEntry::make(['message' => 'retry']));
+        $inline = new SyncJob($this->app, $payload, 'custom', 'default');
+        $events->dispatch(new JobProcessing('custom', $inline));
+        $events->dispatch(new JobAttempted('custom', $inline));
+        $this->assertTrue(Telescope::isRecording());
+        $this->assertFalse(EntryModel::query()->where('uuid', $entry->uuid)->exists());
+
+        $events->dispatch(new JobAttempted('background', $job, new RuntimeException));
+        $this->assertFalse(Telescope::isRecording());
+        $this->assertSame(1, EntryModel::query()->where('uuid', $entry->uuid)->count());
+    }
+
+    public function testCanceledJobLeavesStorageToCoroutineExit(): void
+    {
+        $earlier = IncomingEntry::make(['message' => 'earlier']);
+        $entry = IncomingEntry::make(['message' => 'canceled']);
+        $batches = [];
+        Telescope::afterStoring(static function (array $entries) use (&$batches): void {
+            $batches[] = array_column($entries, 'uuid');
+        });
+        $afterAttempt = null;
+        $id = Coroutine::fork(function () use ($entry, $earlier, &$afterAttempt, &$batches): void {
+            Telescope::recordLog($earlier);
+            Telescope::stopRecording();
+            $events = $this->app->make(EventDispatcher::class);
+            $job = new SyncJob($this->app, '{"job":"Example","data":{}}', 'deferred', 'default', runsInline: false);
+            $events->dispatch(new JobProcessing('deferred', $job));
+            Telescope::recordLog($entry);
+            $events->dispatch(new JobAttempted('deferred', $job, new CanceledException, canceled: true));
+            $afterAttempt = [Telescope::isRecording(), $batches];
+        });
+        Coroutine::join([$id]);
+
+        $this->assertSame([false, []], $afterAttempt);
+        $this->assertSame([[$earlier->uuid, $entry->uuid]], $batches);
     }
 
     public function testFlushStateClearsShouldListenCallback(): void

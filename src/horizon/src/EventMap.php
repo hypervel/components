@@ -27,7 +27,6 @@ trait EventMap
 
         Events\JobReleased::class => [
             Listeners\MarkJobAsReleased::class,
-            Listeners\ForgetJobTimer::class,
         ],
 
         Events\JobDeleted::class => [
@@ -39,12 +38,7 @@ trait EventMap
             Listeners\MarkJobsAsMigrated::class,
         ],
 
-        \Hypervel\Queue\Events\JobExceptionOccurred::class => [
-            Listeners\ForgetJobTimer::class,
-        ],
-
         \Hypervel\Queue\Events\JobFailed::class => [
-            Listeners\ForgetJobTimer::class,
             Listeners\MarshalFailedEvent::class,
         ],
 

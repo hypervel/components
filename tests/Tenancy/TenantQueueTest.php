@@ -21,7 +21,7 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Events\CallQueuedListener;
-use Hypervel\Foundation\Testing\RefreshDatabase;
+use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Log\Context\Repository as ContextRepository;
 use Hypervel\Queue\Events\JobAttempted;
 use Hypervel\Queue\Events\JobFailed;
@@ -93,7 +93,7 @@ use function unserialize;
 #[WithMigration('queue')]
 class TenantQueueTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
     use VerifiesDoubles;
 
     /**

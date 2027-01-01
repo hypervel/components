@@ -9,18 +9,14 @@ use Hypervel\Contracts\Container\Container;
 class SyncJob extends Job
 {
     /**
-     * The class name of the job.
-     */
-    protected string $job;
-
-    /**
      * Create a new job instance.
      */
     public function __construct(
         protected Container $container,
         protected string $payload,
         protected string $connectionName,
-        protected string $queue
+        protected string $queue,
+        public readonly bool $runsInline = true,
     ) {
     }
 

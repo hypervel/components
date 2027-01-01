@@ -61,6 +61,8 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     protected bool $deleted = false;
 
+    protected bool $lostReservation = false;
+
     /**
      * Indicates if the job has been released.
      */
@@ -267,6 +269,11 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         return $this->isDeleted() || $this->isReleased();
     }
 
+    public function hasLostReservation(): bool
+    {
+        return $this->lostReservation;
+    }
+
     /**
      * Determine if the job has been marked as a failure.
      */
@@ -308,6 +315,11 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
      */
     public function fail(?Throwable $e = null): void
     {
+        // SyncJob records release without handing the job to another worker.
+        if ($this->isReleased() && ! $this instanceof SyncJob) {
+            return;
+        }
+
         if ($this->isDeleted()) {
             $this->markAsFailed();
 
@@ -358,12 +370,9 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
         $canceled = false;
 
         try {
-            // If the job has failed, we will delete it, call the "failed" method and then call
-            // an event indicating the job has failed so it can be logged if needed. This is
-            // to allow every developer to better keep monitor of their failed queue jobs.
             $this->delete();
 
-            if ($this->payloadException === null) {
+            if (! $this->hasLostReservation() && $this->payloadException === null) {
                 $this->failed($e);
             }
         } catch (Throwable $exception) {
@@ -371,7 +380,7 @@ abstract class Job implements JobContract, JobLifecycleCallbacks
 
             throw $exception;
         } finally {
-            if (! $canceled) {
+            if (! $canceled && ! $this->hasLostReservation()) {
                 $events = $this->resolve(Dispatcher::class);
 
                 if ($events->hasListeners(JobFailed::class)) {

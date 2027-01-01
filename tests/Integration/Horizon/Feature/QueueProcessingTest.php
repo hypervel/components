@@ -16,6 +16,12 @@ use Hypervel\Horizon\Events\JobsMigrated;
 use Hypervel\Horizon\Events\RedisEvent;
 use Hypervel\Horizon\RedisQueue;
 use Hypervel\Horizon\Stopwatch;
+use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Events\JobExceptionOccurred;
+use Hypervel\Queue\Events\JobFailed;
+use Hypervel\Queue\Events\JobProcessed;
+use Hypervel\Queue\Events\JobProcessing;
+use Hypervel\Queue\Events\JobReleasedAfterException;
 use Hypervel\Queue\Jobs\RedisJob;
 use Hypervel\Queue\Queue as BaseQueue;
 use Hypervel\Redis\Exceptions\LuaScriptException;
@@ -24,11 +30,14 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\BasicJob;
+use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\FailingJob;
 use Hypervel\Tests\Integration\Horizon\Feature\Fixtures\Jobs\LegacyJob;
 use Hypervel\Tests\Integration\Horizon\IntegrationTestCase;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionMethod;
 use RuntimeException;
+use WeakReference;
 
 use function array_column;
 use function json_decode;
@@ -272,6 +281,72 @@ class QueueProcessingTest extends IntegrationTestCase
         $this->assertSame('reserved', $status);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAnExpiredWorkerCannotPublishAnOutcomeForTheNewReservation(bool $fail): void
+    {
+        CarbonImmutable::setTestNow($now = CarbonImmutable::now());
+        $id = Queue::push(new BasicJob);
+        $expired = Queue::pop();
+        CarbonImmutable::setTestNow($now->addSeconds(91));
+        $current = Queue::pop();
+        $this->assertInstanceOf(RedisJob::class, $current);
+        $outcomes = [];
+        Event::listen([JobProcessed::class, JobFailed::class, JobDeleted::class, JobAttempted::class], static function ($event) use (&$outcomes): void {
+            $outcomes[] = $event;
+        });
+        if ($fail) {
+            Event::listen(JobProcessing::class, static function (JobProcessing $event): void {
+                $event->job->fail(new RuntimeException('Old attempt failed.'));
+            });
+        }
+
+        $this->worker()->process('redis', $expired, $this->workerOptions());
+
+        $this->assertTrue($expired->hasLostReservation());
+        $this->assertCount(1, $outcomes);
+        $this->assertInstanceOf(JobAttempted::class, $outcomes[0]);
+        $this->assertFalse($outcomes[0]->successful());
+        $this->assertSame('reserved', Redis::connection('horizon')->hget($id, 'status'));
+        $this->assertNotNull($this->app->make(Stopwatch::class)->check($current));
+        $current->delete();
+        $this->assertSame('completed', Redis::connection('horizon')->hget($id, 'status'));
+    }
+
+    public function testWorkerReportsReservationLossWhenTheQueueIsClearedDuringExecution(): void
+    {
+        Queue::push(new BasicJob);
+        Event::listen(JobProcessing::class, static function (): void {
+            Queue::connection('redis')->clear();
+        });
+
+        $this->artisan('queue:work', ['--once' => true, '--json' => true, '--memory' => 1024])
+            ->assertSuccessful()
+            ->assertOutputContains('"status":"reservation_lost","result":"reservation_lost"')
+            ->assertOutputMissing('"status":"success"');
+    }
+
+    public function testExceptionAfterReservationLossReportsTheErrorWithoutAnnouncingARelease(): void
+    {
+        Queue::push(new FailingJob);
+        Event::listen(JobProcessing::class, static function (): void {
+            Queue::connection('redis')->clear();
+        });
+        $events = [];
+        Event::listen([JobExceptionOccurred::class, JobReleasedAfterException::class, JobAttempted::class], static function ($event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $this->artisan('queue:work', ['--once' => true, '--tries' => 2, '--memory' => 1024])
+            ->assertSuccessful()
+            ->assertOutputContains('RESERVATION LOST');
+        $this->assertCount(2, $events);
+        $this->assertInstanceOf(JobExceptionOccurred::class, $events[0]);
+        $this->assertInstanceOf(JobAttempted::class, $events[1]);
+        $this->assertSame($events[0]->exception, $events[1]->exception);
+        $this->assertFalse($events[1]->successful());
+    }
+
     public function testReleasedJobsDoNotLeaveATimerBehind(): void
     {
         Queue::push(new BasicJob);
@@ -279,11 +354,13 @@ class QueueProcessingTest extends IntegrationTestCase
         $job = Queue::pop();
         $stopwatch = $this->app->make(Stopwatch::class);
 
-        $this->assertCount(1, $stopwatch->timers);
+        $this->assertNotNull($stopwatch->check($job));
+        $reference = WeakReference::create($job);
 
         $job->release(0);
+        unset($job);
 
-        $this->assertSame([], $stopwatch->timers);
+        $this->assertNull($reference->get());
     }
 
     public function testStaleReservedJobsAreMarkedAsPendingAfterMigrating(): void

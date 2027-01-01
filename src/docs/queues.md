@@ -1903,9 +1903,9 @@ class ProcessPodcast implements ShouldQueue
 
 In this example, the job is released for ten seconds if the application is unable to obtain a Redis lock and will continue to be retried up to 25 times. However, the job will fail if three unhandled exceptions are thrown by the job.
 
-`MaxExceptions` tracks failures on your default cache store. Use a shared store with atomic counters. If that store uses Redis with PhpRedis serialization, configure counters as described in the [cache increment and decrement documentation](/docs/{{version}}/cache#incrementing-decrementing-values).
+`MaxExceptions` tracks failures on your default cache store. Use a shared store with [atomic counters](/docs/{{version}}/cache#incrementing-decrementing-values). The worker clears the counter when it confirms a terminal failure under a retry or timeout policy.
 
-If the counter update throws, the worker reports the error. If `increment()` returns `false`, the failure goes uncounted. In both cases the worker checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
+If the counter update fails, the worker reports the error and checks the other retry limits. Set `Tries` or `retryUntil()` to bound retries during a cache outage.
 
 <a name="counting-worker-crashes"></a>
 #### Counting Worker Crashes
@@ -1926,7 +1926,7 @@ class ProcessPodcast implements ShouldQueue
 }
 ```
 
-When this attribute is present, the worker stores a marker in the cache while the job is processing. If the marker still exists when the job is next attempted, the previous attempt is counted as an exception. By default, workers use your default cache store, which must be shared by your workers and keep its data when they restart. Markers expire after 24 hours; an expired or removed marker cannot identify an interrupted attempt.
+With crash counting enabled, the worker writes a cache marker for each attempt. On a retry, it checks for the previous attempt's marker. If present, it removes that marker and counts one exception. Workers use your default cache store, which must be shared by your workers and keep its data when they restart. Markers expire after 24 hours. An expired or removed marker cannot identify an interrupted attempt.
 
 You may also use this attribute on queued listeners, mailables, and notifications, or set their public `$countCrashesAsExceptions` property to `true`. A maximum exception count must be configured for crash counting to take effect.
 
@@ -2297,7 +2297,9 @@ class CheckPaymentStatus implements ShouldQueue
 }
 ```
 
-After releasing a job, return from its handler. If a worker-processed job throws after release, the worker reports the exception but does not fail or release that attempt again. Exceptions thrown after release do not count toward `maxExceptions`. The next delivery checks the job's attempt limit as usual.
+After releasing a job, return from its handler. On a worker-processed job, `fail()` after release has no effect. The worker reports exceptions thrown after release without counting them toward `maxExceptions` or failing or releasing the attempt again. The next delivery checks the attempt limit as usual.
+
+The sync, deferred and background queues cannot redeliver a released job. If its handler then throws, the job still runs its failure callbacks and dispatches `JobFailed`.
 
 <a name="manually-failing-a-job"></a>
 #### Manually Failing a Job
@@ -3122,6 +3124,8 @@ In this mode, the job must yield to the event loop for the worker to detect its 
 
 > [!WARNING]
 > Keep `--timeout` comfortably shorter than `retry_after`, with room for the monitor interval, cancellation, and failure cleanup. A timeout is not a guarantee that cleanup or process termination finishes before the reservation expires. Jobs may be delivered again after a worker stops, so make jobs safe to retry and set timeouts on external calls as well.
+
+Redis and database workers check ownership when deleting or releasing a job. If another worker has taken the reservation, the old attempt cannot delete or requeue its replacement. This check cannot undo work the handler has already performed.
 
 <a name="pausing-and-resuming-queue-workers"></a>
 ### Pausing and Resuming Queue Workers
@@ -4096,7 +4100,9 @@ $job->assertNotFailed();
 <a name="job-events"></a>
 ## Job Events
 
-Using the `before` and `after` methods on the `Queue` [facade](/docs/{{version}}/facades), you may specify callbacks to be executed before or after a queued job is processed. These callbacks are a great opportunity to perform additional logging or increment statistics for a dashboard. Typically, you should call these methods from the `boot` method of a [service provider](/docs/{{version}}/providers). For example, we may use the `AppServiceProvider` that is included with Hypervel:
+For timing or cleanup, start tracking the job on `JobProcessing` and finish on `JobAttempted` for the same job object. Completion, failure, exception and release events each describe a particular outcome. An attempt can end without any of them, for example after cancellation or a lost reservation.
+
+Register `Queue::before()` and `Queue::after()` in a [service provider](/docs/{{version}}/providers) to listen for `JobProcessing` and `JobProcessed`:
 
 ```php
 <?php
@@ -4152,7 +4158,9 @@ Queue::whenJobRunsLongerThan(1000, function (Job $job, float $duration) {
 });
 ```
 
-You may listen for `JobAttempted` to inspect an attempt's `connectionName`, `job`, `exception`, `duration`, and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event is dispatched in the job's coroutine. If coroutine cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`; normal completion steps and deferred callbacks are skipped. The event cannot be dispatched if the coroutine remains blocked until the worker exits.
+`JobAttempted` exposes the attempt's `connectionName`, `job`, `exception`, `duration` and `memoryUsage`. Queue workers report PHP's peak allocated memory in megabytes for the worker process. Earlier and concurrent jobs can contribute to that peak. Synchronous jobs leave `memoryUsage` as `null`. The event runs in the job's coroutine. If cancellation stops the attempt, including a job killed by its timeout, `canceled` is `true` and `successful()` returns `false`. The worker skips normal completion steps and deferred callbacks. It cannot dispatch the event if the coroutine remains blocked until the worker exits.
+
+When a Redis or database job loses its reservation, `$event->job->hasLostReservation()` returns `true` and `$event->successful()` returns `false` on `JobAttempted`. The worker reports `reservation_lost` in JSON output and skips completion, release and failure events for that stale attempt. Custom implementations of `Hypervel\Contracts\Queue\Job` must return `true` from `hasLostReservation()` only when the backend confirms the loss.
 
 Hypervel dispatches a `JobQueueing` event immediately before a job is sent to its queue and a `JobQueued` event after the queue accepts it. If the enqueue attempt throws an exception, a `JobQueueingFailed` event is dispatched with the original exception instead. Its `sendAttempted` property is `false` when the attempt failed before the job was handed to the queue backend.
 

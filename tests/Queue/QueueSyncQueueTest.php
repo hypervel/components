@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Queue;
 
-use Exception;
 use Hypervel\Bus\Dispatcher as BusDispatcher;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Container\Container;
@@ -247,7 +246,9 @@ class QueueSyncQueueTest extends TestCase
         $this->assertInstanceOf(SyncJob::class, $_SERVER['__sync.test'][0]);
     }
 
-    public function testFailedJobGetsHandledWhenAnExceptionIsThrown(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedJobGetsHandledWhenAnExceptionIsThrown(bool $releaseFirst): void
     {
         unset($_SERVER['__sync.failed']);
 
@@ -264,9 +265,10 @@ class QueueSyncQueueTest extends TestCase
         $sync->setContainer($container);
 
         try {
-            $sync->push(FailingSyncQueueTestHandler::class, ['foo' => 'bar']);
-        } catch (Exception) {
-            $this->assertTrue($_SERVER['__sync.failed']);
+            $sync->push(FailingSyncQueueTestHandler::class, ['release' => $releaseFirst]);
+            $this->fail('The synchronous job did not throw.');
+        } catch (LogicException) {
+            $this->assertTrue($_SERVER['__sync.failed'] ?? false);
         }
 
         $this->assertSame([
@@ -725,7 +727,11 @@ class FailingSyncQueueTestHandler
      */
     public function fire(SyncJob $job, array $data): never
     {
-        throw new Exception;
+        if ($data['release']) {
+            $job->release();
+        }
+
+        throw new LogicException;
     }
 
     /**

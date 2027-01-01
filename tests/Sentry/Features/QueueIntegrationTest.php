@@ -338,6 +338,27 @@ class QueueIntegrationTest extends TestCase
     }
 
     #[DefineEnvironment('withTracingEnabled')]
+    public function testLostReservationFinishesTheProcessSpanWithoutACompletionEvent(): void
+    {
+        $transaction = $this->startTransaction();
+        $queue = (new QueueFeatureTestQueue)->setContainer($this->app)->setConnectionName('test');
+        $job = new class($this->app, $queue->enqueueForTest(new QueueEventsTestJob), 'test', 'default') extends QueueFeatureResolvedQueueJob {
+            public function hasLostReservation(): bool
+            {
+                return true;
+            }
+        };
+
+        $this->dispatchHypervelEvent(new JobProcessing('test', $job));
+        $span = $this->getSentryHubFromContainer()->getSpan();
+        $this->dispatchHypervelEvent(new JobAttempted('test', $job));
+
+        $this->assertSame($transaction, $this->getSentryHubFromContainer()->getSpan());
+        $this->assertSame(SpanStatus::internalError(), $span->getStatus());
+        $this->assertNotNull($span->getEndTimestamp());
+    }
+
+    #[DefineEnvironment('withTracingEnabled')]
     public function testUnterminatedPublishSpanIsFinishedAtCoroutineExit(): void
     {
         $span = wait(function (): Span {

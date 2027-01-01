@@ -96,9 +96,8 @@ class ActivityLogServiceProvider extends ServiceProvider
                 /** @var JobAttempted $attempt */
                 $attempt = $payload[0];
 
-                // Sync jobs share their caller's coroutine and buffer, so the
-                // enclosing HTTP or console boundary owns the flush.
-                if ($attempt->job instanceof SyncJob) {
+                // Inline work shares the enclosing request or command's buffer.
+                if ($attempt->job instanceof SyncJob && $attempt->job->runsInline) {
                     return;
                 }
 

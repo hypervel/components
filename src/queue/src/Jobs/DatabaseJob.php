@@ -26,9 +26,13 @@ class DatabaseJob extends Job
      */
     public function release(int $delay = 0): void
     {
+        if ($this->isDeletedOrReleased()) {
+            return;
+        }
+
         parent::release($delay);
 
-        $this->database->deleteAndRelease($this->queue, $this, $delay);
+        $this->lostReservation = ! $this->database->deleteAndRelease($this->queue, $this, $delay);
     }
 
     /**
@@ -36,9 +40,13 @@ class DatabaseJob extends Job
      */
     public function delete(): void
     {
+        if ($this->isDeletedOrReleased()) {
+            return;
+        }
+
         parent::delete();
 
-        $this->database->deleteReserved($this->queue, $this);
+        $this->lostReservation = ! $this->database->deleteReserved($this->queue, $this);
     }
 
     /**

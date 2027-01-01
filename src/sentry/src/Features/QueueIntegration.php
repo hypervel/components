@@ -335,8 +335,8 @@ class QueueIntegration extends Feature
      * Mark the job attempt as ended.
      *
      * A failed job can keep running and dispatch other jobs, so a retained
-     * scope is only discarded once its attempt has ended. A canceled attempt
-     * skipped the processed and failed events, so its span finishes here.
+     * scope is only discarded once its attempt has ended. Cancellation and
+     * lost reservations can both skip the processed and failed events.
      */
     public function handleJobAttemptedEvent(JobAttempted $event): void
     {
@@ -349,9 +349,13 @@ class QueueIntegration extends Feature
 
         $state->jobFrames[$index]['ended'] = true;
         // @phpstan-ignore offsetAccess.notFound (the frame found above holds its span)
-        if ($event->canceled && $state->jobFrames[$index]['span'] !== null) {
+        if ($state->jobFrames[$index]['span'] !== null && ($event->canceled || $event->job->hasLostReservation())) {
             $state->jobFrames[$index]['span'] = null;
-            $this->maybeFinishSpan($event->exception === null ? null : $this->cancellationStatus($event->exception));
+            $this->maybeFinishSpan(match (true) {
+                ! $event->canceled => SpanStatus::internalError(),
+                $event->exception !== null => $this->cancellationStatus($event->exception),
+                default => null,
+            });
         }
     }
 

@@ -112,11 +112,7 @@ class JobWatcherTest extends FeatureTestCase
 
     public function testProcessedJobClearsStaleFailureStateLeftByADuplicateReservation(): void
     {
-        // A long-running job whose runtime exceeds the queue's retry_after can be
-        // reserved twice: a second worker fails it with MaxAttemptsExceededException
-        // (JobFailed) while the original worker eventually completes it (JobProcessed).
-        // Both events target the same telescope_uuid, so the processed update must not
-        // leave behind the failure's exception payload or "failed" tag.
+        // Duplicate outbox deliveries can report different outcomes for the same telescope_uuid.
         $watcher = $this->app->makeTransient(JobWatcher::class);
 
         $entry = $watcher->recordJob('redis', 'default', [

@@ -27,6 +27,8 @@ use function round;
 
 class SyncQueue extends Queue
 {
+    protected const bool RUNS_INLINE = true;
+
     /**
      * The name of the default queue.
      */
@@ -332,7 +334,7 @@ class SyncQueue extends Queue
     {
         $queue = $queue === null || $queue === '' ? $this->default : $queue;
 
-        return new SyncJob($this->container, $payload, $this->connectionName, $queue);
+        return new SyncJob($this->container, $payload, $this->connectionName, $queue, static::RUNS_INLINE);
     }
 
     /**

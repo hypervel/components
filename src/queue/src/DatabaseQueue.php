@@ -729,26 +729,32 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
      *
      * @throws Throwable
      */
-    public function deleteReserved(string $queue, DatabaseJob $job): void
+    public function deleteReserved(string $queue, DatabaseJob $job): bool
     {
-        $this->getDatabase()->transaction(function () use ($job) {
-            if ($this->lockReservation($job)) {
-                $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
-            }
-        });
+        return $this->removeReservation($queue, $job, null);
     }
 
     /**
      * Delete a reserved job from the reserved queue and release it.
      */
-    public function deleteAndRelease(string $queue, DatabaseJob $job, int $delay): void
+    public function deleteAndRelease(string $queue, DatabaseJob $job, int $delay): bool
     {
-        $this->getDatabase()->transaction(function () use ($queue, $job, $delay) {
-            if ($this->lockReservation($job)) {
-                $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
+        return $this->removeReservation($queue, $job, $delay);
+    }
 
+    private function removeReservation(string $queue, DatabaseJob $job, ?int $delay): bool
+    {
+        return $this->getDatabase()->transaction(function () use ($queue, $job, $delay): bool {
+            if (! $this->lockReservation($job)) {
+                return false;
+            }
+
+            $this->getDatabase()->table($this->table)->where('id', $job->getJobId())->delete();
+            if ($delay !== null) {
                 $this->release($queue, $job->getJobRecord(), $delay);
             }
+
+            return true;
         });
     }
 

@@ -987,17 +987,8 @@ class Worker
                         $e = $this->timeoutExceededException($job)
                     );
 
-                    $this->markJobAsFailedIfWillExceedMaxExceptions(
-                        $job->getConnectionName(),
-                        $job,
-                        $e
-                    );
-
-                    $this->markJobAsFailedIfItShouldFailOnTimeout(
-                        $job->getConnectionName(),
-                        $job,
-                        $e
-                    );
+                    $this->markJobAsFailedIfWillExceedMaxExceptions($job->getConnectionName(), $job, $e);
+                    $this->markJobAsFailedIfItShouldFailOnTimeout($job->getConnectionName(), $job, $e);
                 }
             } catch (Throwable $exception) {
                 $this->reportUnlessCanceled($exception);
@@ -1398,8 +1389,6 @@ class Worker
                     return;
                 }
 
-                $processingMarker = $this->prepareJobProcessingMarker($job);
-
                 Queue::establishJobContext($job, $restorers);
 
                 // First we will raise the before job event and determine if the job has already run
@@ -1413,7 +1402,11 @@ class Worker
                     (int) $options->maxTries
                 );
 
-                $this->markJobAsFailedIfAlreadyExceedsMaxExceptions($connectionName, $job);
+                $processingMarker = $this->prepareJobProcessingMarker($connectionName, $job);
+
+                if ($job->hasLostReservation()) {
+                    return;
+                }
 
                 if ($job->isDeleted()) {
                     $this->raiseAfterJobEvent($connectionName, $job);
@@ -1464,6 +1457,10 @@ class Worker
                         throw $exceptionOccurred;
                     }
 
+                    return;
+                }
+
+                if ($job->hasLostReservation()) {
                     return;
                 }
 
@@ -1601,9 +1598,9 @@ class Worker
     /**
      * Prepare cleanup shared by the job's handoffs and its timeout monitor.
      */
-    protected function prepareJobProcessingMarker(JobContract $job): ?JobProcessingMarker
+    protected function prepareJobProcessingMarker(string $connectionName, JobContract $job): ?JobProcessingMarker
     {
-        if (! $this->shouldCountCrashesAsExceptions($job)) {
+        if (! $this->shouldCountCrashesAsExceptions($job) || $job->isDeletedOrReleased()) {
             return null;
         }
 
@@ -1617,7 +1614,20 @@ class Worker
             throw $exception;
         }
 
-        $marker = new JobProcessingMarker($this->cache, 'job-processing:' . $job->uuid());
+        $cache = $this->cache;
+        [$key, $previous] = JobProcessingMarker::keys($job);
+        if ($previous !== null && $cache->has($previous)) {
+            $cache->forget($previous);
+            $exception = $this->maxAttemptsExceededException($job);
+            $this->markJobAsFailedIfWillExceedMaxExceptions($connectionName, $job, $exception);
+
+            if ($job->hasFailed()) {
+                throw $exception;
+            }
+        }
+
+        $cache->put($key, true, 86_400);
+        $marker = new JobProcessingMarker($cache, $key);
         $job->beforeReleasing($marker->clear(...));
         $job->beforeFailing($marker->clear(...));
 
@@ -1676,11 +1686,7 @@ class Worker
         $canceled = false;
 
         try {
-            // First, we will go ahead and mark the job as failed if it will exceed the maximum
-            // attempts it is allowed to run the next time we process it. If so we will just
-            // go ahead and mark it as failed now so we do not have to release this again.
-            // A released attempt no longer owns the reservation; the next delivery
-            // enforces its limits without publishing a second outcome here.
+            // Once released, only the next delivery can enforce the limits.
             if (! $job->hasFailed() && ! $job->isDeletedOrReleased()) {
                 $this->markJobAsFailedIfWillExceedMaxAttempts(
                     $connectionName,
@@ -1689,17 +1695,8 @@ class Worker
                     $e
                 );
 
-                $this->markJobAsFailedIfWillExceedMaxExceptions(
-                    $connectionName,
-                    $job,
-                    $e
-                );
-
-                $this->markJobAsFailedIfItShouldntBeRetried(
-                    $connectionName,
-                    $job,
-                    $e
-                );
+                $this->markJobAsFailedIfWillExceedMaxExceptions($connectionName, $job, $e);
+                $this->markJobAsFailedIfItShouldntBeRetried($connectionName, $job, $e);
 
                 if ($e instanceof TimeoutExceededException) {
                     $this->markJobAsFailedIfItShouldFailOnTimeout($connectionName, $job, $e);
@@ -1724,7 +1721,7 @@ class Worker
 
                 $job->release($backoff);
 
-                if ($this->events->hasListeners(JobReleasedAfterException::class)) {
+                if (! $job->hasLostReservation() && $this->events->hasListeners(JobReleasedAfterException::class)) {
                     $this->events->dispatch(new JobReleasedAfterException(
                         $connectionName,
                         $job,
@@ -1765,36 +1762,6 @@ class Worker
     }
 
     /**
-     * Mark the given job as failed if it has exceeded the maximum allowed exceptions.
-     *
-     * This will likely be because the worker previously died while processing the job.
-     *
-     * @throws Throwable
-     */
-    protected function markJobAsFailedIfAlreadyExceedsMaxExceptions(string $connectionName, JobContract $job): void
-    {
-        // A before-job listener may already have failed or released the job and published a retry.
-        if (! $this->shouldCountCrashesAsExceptions($job) || $job->isDeletedOrReleased()) {
-            return;
-        }
-
-        // If the previous attempt's marker is still present, that attempt never finished...
-        if ($this->cache->add('job-processing:' . $job->uuid(), true, CarbonImmutable::now()->addDay())) {
-            return;
-        }
-
-        $this->markJobAsFailedIfWillExceedMaxExceptions(
-            $connectionName,
-            $job,
-            $exception = $this->maxAttemptsExceededException($job)
-        );
-
-        if ($job->hasFailed()) {
-            throw $exception;
-        }
-    }
-
-    /**
      * Mark the given job as failed if it has exceeded the maximum allowed attempts.
      */
     protected function markJobAsFailedIfWillExceedMaxAttempts(string $connectionName, JobContract $job, int $maxTries, Throwable $e): void
@@ -1815,27 +1782,22 @@ class Worker
      */
     protected function markJobAsFailedIfWillExceedMaxExceptions(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if (! $this->cache || is_null($uuid = $job->uuid())
+        if (! $this->cache || $job->hasFailed() || is_null($uuid = $job->uuid())
             || is_null($maxExceptions = $job->maxExceptions())
         ) {
             return;
         }
 
         $key = 'job-exceptions:' . $uuid;
-        $limitReached = false;
-
         try {
             $exceptions = $this->cache->add($key, 1, 86_400) ? 1 : $this->cache->increment($key);
-            $limitReached = $exceptions >= $maxExceptions;
-
-            if ($limitReached) {
-                $this->cache->forget($key);
-            }
         } catch (Throwable $exception) {
             $this->reportUnlessCanceled($exception);
+
+            return;
         }
 
-        if ($limitReached) {
+        if ($exceptions >= $maxExceptions) {
             $this->failJob($job, $e);
         }
     }
@@ -1845,7 +1807,7 @@ class Worker
      */
     protected function markJobAsFailedIfItShouldntBeRetried(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if ($this->exceptions->shouldStopRetries($e)) {
+        if (! $job->hasFailed() && $this->exceptions->shouldStopRetries($e)) {
             $this->failJob($job, $e);
         }
     }
@@ -1855,7 +1817,7 @@ class Worker
      */
     protected function markJobAsFailedIfItShouldFailOnTimeout(string $connectionName, JobContract $job, Throwable $e): void
     {
-        if ($job->shouldFailOnTimeout()) {
+        if (! $job->hasFailed() && $job->shouldFailOnTimeout()) {
             $this->failJob($job, $e);
         }
     }
@@ -1866,6 +1828,16 @@ class Worker
     protected function failJob(JobContract $job, Throwable $e): void
     {
         $job->fail($e);
+
+        if ($this->cache !== null && $job->hasFailed() && ! $job->hasLostReservation()
+            && $job->maxExceptions() !== null && ($uuid = $job->uuid()) !== null
+        ) {
+            try {
+                $this->cache->forget('job-exceptions:' . $uuid);
+            } catch (Throwable $exception) {
+                $this->reportUnlessCanceled($exception);
+            }
+        }
     }
 
     /**

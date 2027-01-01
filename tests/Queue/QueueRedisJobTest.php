@@ -34,7 +34,7 @@ class QueueRedisJobTest extends TestCase
     {
         $job = $this->getJob();
         $job->getRedisQueue()->expects('deleteReserved')
-            ->with('default', Argument::same($job));
+            ->with('default', Argument::same($job))->returns(true);
 
         $job->delete();
     }
@@ -43,7 +43,7 @@ class QueueRedisJobTest extends TestCase
     {
         $job = $this->getJob();
         $job->getRedisQueue()->expects('deleteAndRelease')
-            ->with('default', Argument::same($job), 1);
+            ->with('default', Argument::same($job), 1)->returns(true);
 
         $job->release(1);
     }
@@ -115,6 +115,7 @@ class QueueRedisJobTest extends TestCase
             'connection-name',
             'default',
             $attempts,
+            $attempts === null ? null : 'token',
         );
     }
 }

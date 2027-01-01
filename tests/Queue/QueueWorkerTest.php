@@ -287,6 +287,7 @@ class QueueWorkerTest extends TestCase
             }
         });
         $job->payload = ['countCrashesAsExceptions' => true];
+        $job->attempts = 1;
         $job->maxExceptions = 2;
         $worker = $this->getWorker('default', ['queue' => [$job]]);
         $worker->setCache($cache = new Repository(new WorkerArrayStore));
@@ -316,7 +317,7 @@ class QueueWorkerTest extends TestCase
             JobAttempted::class,
             static fn (JobAttempted $event): bool => $event->canceled && $event->exception === $caught && ! $event->successful() && $event->memoryUsage > 0,
         );
-        $this->assertTrue($cache->get('job-processing:' . $job->uuid));
+        $this->assertTrue($cache->get('job-processing:' . $job->uuid . '::1'));
     }
 
     #[TestWith([false])]
@@ -747,6 +748,8 @@ class QueueWorkerTest extends TestCase
         $expired->allows('timeout')->returns(5);
         $expired->maxExceptions = 2;
         $expired->payload = ['countCrashesAsExceptions' => true];
+        $expired->attempts = 1;
+        $expired->maxTries = 2;
         $expired->backoff = 7;
         $other = Double::for(WorkerFakeJob::class)->passthru(new WorkerFakeJob(static fn (): mixed => $otherGate->pop()));
         $other->allows('timeout')->returns(0);
@@ -786,7 +789,7 @@ class QueueWorkerTest extends TestCase
             $this->assertSame(7, $expired->releaseAfter);
             $this->assertFalse($expired->failed);
             $this->assertSame(1, $cache->get('job-exceptions:' . $expired->uuid));
-            $this->assertNull($cache->get('job-processing:' . $expired->uuid));
+            $this->assertNull($cache->get('job-processing:' . $expired->uuid . '::1'));
             $this->assertFalse($worker->shouldQuit);
             $this->assertFalse($worker->hasTimeoutJobsForTest());
             $this->assertCount(1, $worker->runningJobsForTest());
@@ -1065,7 +1068,7 @@ class QueueWorkerTest extends TestCase
             $this->assertSame($throws, $job->released);
             $this->assertSame($throws ? 7 : null, $job->releaseAfter);
             $this->assertSame($throws ? 1 : null, $cache->get('job-exceptions:' . $job->uuid));
-            $this->assertNull($cache->get('job-processing:' . $job->uuid));
+            $this->assertNull($cache->get('job-processing:' . $job->uuid . '::1'));
             $this->assertCount(1, $attempted);
             $this->assertSame($throws ? $failure : null, $attempted[0]->exception);
             $this->assertSame(! $throws, $attempted[0]->successful());
@@ -1260,7 +1263,7 @@ class QueueWorkerTest extends TestCase
         if ($failurePhase === 'marker clear') {
             $cache->setEventDispatcher($cacheEvents = new EventsDispatcher($this->container));
             $cacheEvents->listen(ForgettingKey::class, static function (ForgettingKey $event) use ($error): void {
-                if ($event->key === 'job-processing:first') {
+                if ($event->key === 'job-processing:first::1') {
                     throw $error;
                 }
             });
@@ -1309,8 +1312,8 @@ class QueueWorkerTest extends TestCase
             $this->assertSame([], $unexpected);
             $this->assertSame($failurePhase === 'failed callback' ? $jobs : [$jobs[1]], $failedJobs);
             $this->assertSame($jobs, $timedOutJobs);
-            $this->assertSame($failurePhase === 'marker clear', $cache->has('job-processing:first'));
-            $this->assertFalse($cache->has('job-processing:second'));
+            $this->assertSame($failurePhase === 'marker clear', $cache->has('job-processing:first::1'));
+            $this->assertFalse($cache->has('job-processing:second::1'));
             if ($reportingThrows) {
                 $contents = file_get_contents($errorLog);
                 $this->assertStringContainsString('Timeout handling failed.', $contents);
@@ -2240,9 +2243,13 @@ class QueueWorkerTest extends TestCase
     {
         $job = new WorkerFakeJob;
         $job->payload = ['countCrashesAsExceptions' => true];
+        $job->attempts = 2;
+        $job->maxTries = 0;
         $job->maxExceptions = 2;
         $cancellation = new CanceledException;
         $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('has')->with('job-processing:fake-uu-id::1')->returns(true);
+        $cache->expects('forget')->with('job-processing:fake-uu-id::1');
         $cache->allows('add')->returns(false);
         $cache->expects('increment')->throws($cancellation);
 
@@ -2323,6 +2330,7 @@ class QueueWorkerTest extends TestCase
 
     public function testJobIsNotReleasedIfItHasExceededMaxAttempts(): void
     {
+        Worker::$pausable = false;
         $e = new RuntimeException;
 
         $job = new WorkerFakeJob(function ($job) use ($e) {
@@ -2333,10 +2341,14 @@ class QueueWorkerTest extends TestCase
         });
 
         $job->attempts = 1;
+        $job->maxExceptions = 4;
+        $cache = new Repository(new WorkerArrayStore);
+        $cache->put('job-exceptions:' . $job->uuid, 1, 60);
 
-        $worker = $this->getWorker('default', ['queue' => [$job]]);
+        $worker = $this->getWorker('default', ['queue' => [$job]])->setCache($cache);
         $worker->runNextJob('default', 'queue', $this->workerOptions(['maxTries' => 1]));
 
+        $this->assertNull($cache->get('job-exceptions:' . $job->uuid));
         $this->assertNull($job->releaseAfter);
         $this->assertTrue($job->deleted);
         $this->assertEquals($e, $job->failedWith);
@@ -2403,8 +2415,9 @@ class QueueWorkerTest extends TestCase
         $job->uuid = 'uuid';
         $job->maxExceptions = 1;
 
-        $cache->put('job-processing:uuid', true, ttl: null);
-        $worker->process('default', $job, $this->workerOptions());
+        $job->attempts = 2;
+        $cache->put('job-processing:uuid::1', true, ttl: null);
+        $worker->process('default', $job, new WorkerOptions(maxTries: 0));
 
         $this->assertTrue($job->fired);
         $this->assertFalse($job->hasFailed());
@@ -2421,25 +2434,58 @@ class QueueWorkerTest extends TestCase
         $first->uuid = $second->uuid = 'uuid';
         $first->maxExceptions = $second->maxExceptions = 2;
         $first->payload = $second->payload = ['countCrashesAsExceptions' => true];
+        $first->attempts = 2;
+        $second->attempts = 3;
+        $options = new WorkerOptions(maxTries: 0);
 
         // Simulate the worker dying during the previous attempt by leaving its marker behind...
-        $cache->put('job-processing:uuid', true, ttl: null);
-        $worker->process('default', $first, $this->workerOptions());
+        $cache->put('job-processing:uuid::1', true, ttl: null);
+        $worker->process('default', $first, $options);
 
         $this->assertTrue($first->fired);
         $this->assertFalse($first->hasFailed());
         $this->assertSame(1, $cache->get('job-exceptions:uuid'));
 
-        $cache->put('job-processing:uuid', true, ttl: null);
+        $cache->put('job-processing:uuid::2', true, ttl: null);
 
         try {
-            $worker->process('default', $second, $this->workerOptions());
+            $worker->process('default', $second, $options);
         } catch (MaxAttemptsExceededException) {
         }
 
         $this->assertFalse($second->fired);
         $this->assertInstanceOf(MaxAttemptsExceededException::class, $second->failedWith);
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::2'));
+        $this->assertNull($cache->get('job-processing:uuid::3'));
+    }
+
+    public function testExpiredAttemptCannotClearTheNextWorkersCrashMarker(): void
+    {
+        $worker = $this->getWorker()->setCache($cache = new Repository(new WorkerArrayStore));
+        $options = new WorkerOptions(maxTries: 0);
+        $interrupted = new CanceledException;
+        $second = new WorkerFakeJob(static function () use ($interrupted): never {
+            throw $interrupted;
+        });
+        $first = new WorkerFakeJob(function (WorkerFakeJob $job) use ($worker, $options, $second, $interrupted): void {
+            try {
+                $worker->process('default', $second, $options);
+            } catch (CanceledException $exception) {
+                $this->assertSame($interrupted, $exception);
+            }
+
+            $job->release();
+        });
+        $third = new WorkerFakeJob;
+        foreach ([$first, $second, $third] as $index => $attempt) {
+            $attempt->attempts = $index + 1;
+            $attempt->payload = ['countCrashesAsExceptions' => true];
+            $attempt->maxExceptions = 3;
+        }
+
+        $worker->process('default', $first, $options);
+        $worker->process('default', $third, $options);
+        $this->assertSame(2, $cache->get('job-exceptions:' . $third->uuid()));
     }
 
     public function testAttemptsThatFinishDoNotLeaveTheirMarkerBehind(): void
@@ -2452,11 +2498,13 @@ class QueueWorkerTest extends TestCase
         $released->uuid = $thrown->uuid = 'uuid';
         $released->maxExceptions = $thrown->maxExceptions = 2;
         $released->payload = $thrown->payload = ['countCrashesAsExceptions' => true];
+        $released->attempts = $thrown->attempts = 1;
+        $released->maxTries = $thrown->maxTries = 2;
 
         $worker->process('default', $released, $this->workerOptions());
 
         $this->assertNull($cache->get('job-exceptions:uuid'));
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::1'));
 
         try {
             $worker->process('default', $thrown, $this->workerOptions());
@@ -2465,7 +2513,7 @@ class QueueWorkerTest extends TestCase
 
         $this->assertFalse($thrown->hasFailed());
         $this->assertSame(1, $cache->get('job-exceptions:uuid'));
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::1'));
     }
 
     #[TestWith(['release'])]
@@ -2491,10 +2539,12 @@ class QueueWorkerTest extends TestCase
                 throw new RuntimeException('The next attempt was not allowed to finish.');
             }
         });
-        $startNext = static function () use ($worker, $next, &$nextCoroutine, &$failures): void {
+        $next->attempt = in_array($handoff, ['fail', 'fail-before-fire'], true) ? 1 : 2;
+        $startNext = function () use ($cache, $worker, $next, &$nextCoroutine, &$failures): void {
+            $this->assertNull($cache->get('job-processing:uuid::1'));
             $nextCoroutine = Coroutine::create(static function () use ($worker, $next, &$failures): void {
                 try {
-                    $worker->process('default', $next, new WorkerOptions);
+                    $worker->process('default', $next, new WorkerOptions(maxTries: 2));
                 } catch (Throwable $exception) {
                     $failures[] = $exception;
                 }
@@ -2540,7 +2590,7 @@ class QueueWorkerTest extends TestCase
 
         try {
             try {
-                $worker->process('default', $first, new WorkerOptions);
+                $worker->process('default', $first, new WorkerOptions(maxTries: 2));
                 $this->assertNotSame('exception', $handoff);
             } catch (RuntimeException $exception) {
                 $this->assertSame('exception', $handoff);
@@ -2549,7 +2599,7 @@ class QueueWorkerTest extends TestCase
 
             $this->assertTrue($started->pop(5));
             $this->assertSame($handoff === 'exception' ? 1 : null, $cache->get('job-exceptions:uuid'));
-            $this->assertTrue($cache->get('job-processing:uuid'));
+            $this->assertTrue($cache->get('job-processing:uuid::' . $next->attempt));
         } finally {
             $finish->push(true, 1);
             if ($nextCoroutine !== null) {
@@ -2558,7 +2608,7 @@ class QueueWorkerTest extends TestCase
         }
 
         $this->assertSame([], $failures);
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::' . $next->attempt));
     }
 
     public function testFailedMarkerCleanupDoesNotPreventTheWorkersReleaseRetry(): void
@@ -2573,7 +2623,7 @@ class QueueWorkerTest extends TestCase
         $failedEvents = [];
 
         $this->events->listen(ForgettingKey::class, static function (ForgettingKey $event) use (&$forgetCalls, $failure): void {
-            if ($event->key === 'job-processing:uuid' && ++$forgetCalls === 1) {
+            if ($event->key === 'job-processing:uuid::1' && ++$forgetCalls === 1) {
                 throw $failure;
             }
         });
@@ -2595,7 +2645,7 @@ class QueueWorkerTest extends TestCase
         $this->assertTrue($job->isReleased());
         $this->assertSame([], $failedEvents);
         $this->assertSame(2, $forgetCalls);
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::1'));
     }
 
     #[TestWith([false, 'release', null])]
@@ -2715,7 +2765,7 @@ class QueueWorkerTest extends TestCase
         $coroutines = [];
 
         $cacheEvents->listen(ForgettingKey::class, static function (ForgettingKey $event) use (&$forgetCalls, $forgetEntered, $allowForget): void {
-            if ($event->key !== 'job-processing:uuid' || ++$forgetCalls !== 1) {
+            if ($event->key !== 'job-processing:uuid::1' || ++$forgetCalls !== 1) {
                 return;
             }
 
@@ -2731,6 +2781,7 @@ class QueueWorkerTest extends TestCase
                 throw new RuntimeException('The next attempt was not allowed to finish.');
             }
         });
+        $next->attempt = 2;
         $first = Double::for(WorkerLifecycleJob::class)->passthru(new WorkerLifecycleJob($this->container, static function () use ($releaseGate, $releaseStarted): void {
             if (! $releaseGate->pop(5)) {
                 throw new RuntimeException('The first attempt was not allowed to release.');
@@ -2746,7 +2797,7 @@ class QueueWorkerTest extends TestCase
             $handedOff = true;
             $coroutines[] = Coroutine::create(static function () use ($worker, $next, &$failures): void {
                 try {
-                    $worker->process('default', $next, new WorkerOptions);
+                    $worker->process('default', $next, new WorkerOptions(maxTries: 2));
                 } catch (Throwable $exception) {
                     $failures[] = $exception;
                 }
@@ -2783,7 +2834,8 @@ class QueueWorkerTest extends TestCase
             $this->assertSame(1, $forgetCalls);
             $this->assertNull($monitorException);
             $this->assertNull($cache->get('job-exceptions:uuid'));
-            $this->assertTrue($cache->get('job-processing:uuid'));
+            $this->assertNull($cache->get('job-processing:uuid::1'));
+            $this->assertTrue($cache->get('job-processing:uuid::2'));
         } finally {
             $releaseGate->push(true, 0.01);
             $allowForget->push(true, 0.01);
@@ -2792,7 +2844,7 @@ class QueueWorkerTest extends TestCase
         }
 
         $this->assertSame([], $failures);
-        $this->assertNull($cache->get('job-processing:uuid'));
+        $this->assertNull($cache->get('job-processing:uuid::2'));
     }
 
     public function testCrashCountingRejectsJobsWithoutLifecycleCallbacksBeforeExecution(): void
@@ -2816,7 +2868,7 @@ class QueueWorkerTest extends TestCase
             $this->assertStringContainsString(JobLifecycleCallbacks::class, $exception->getMessage());
         }
 
-        $this->assertNull($cache->get('job-processing:unsupported'));
+        $this->assertNull($cache->get('job-processing:unsupported::0'));
     }
 
     public function testJobIsFailedIfItHasAlreadyExpired(): void
@@ -4596,6 +4648,13 @@ class WorkerLifecycleJob extends SyncJob
 {
     public ?Closure $onReleased = null;
 
+    public int $attempt = 1;
+
+    public function attempts(): int
+    {
+        return $this->attempt;
+    }
+
     /**
      * Create a job using the real lifecycle callback implementation.
      */
@@ -4786,6 +4845,11 @@ class WorkerFakeJob implements Job, JobLifecycleCallbacks
         return $this->deleted || $this->released;
     }
 
+    public function hasLostReservation(): bool
+    {
+        return false;
+    }
+
     public function attempts(): int
     {
         return $this->attempts;
@@ -4895,6 +4959,11 @@ class WorkerContractOnlyJob implements Job
     }
 
     public function isDeletedOrReleased(): bool
+    {
+        return false;
+    }
+
+    public function hasLostReservation(): bool
     {
         return false;
     }

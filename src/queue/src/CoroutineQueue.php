@@ -22,6 +22,8 @@ use function max;
 /** @phpstan-import-type LockSnapshot from DispatchLockContext */
 abstract class CoroutineQueue extends SyncQueue
 {
+    protected const bool RUNS_INLINE = false;
+
     /**
      * The exception callback that should be used for handling uncaught exceptions.
      *

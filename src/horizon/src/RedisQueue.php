@@ -167,7 +167,7 @@ class RedisQueue extends BaseQueue
             /** @var null|RedisJob $result */
             if ($result && $this->hasEventListeners(JobReserved::class)) {
                 try {
-                    $event = new JobReserved($result->getReservedJob());
+                    $event = new JobReserved($result);
                 } catch (InvalidPayloadException) {
                     return;
                 }
@@ -226,42 +226,50 @@ class RedisQueue extends BaseQueue
      * Delete a reserved job from the queue.
      */
     #[Override]
-    public function deleteReserved(string $queue, RedisJob $job): void
+    public function deleteReserved(string $queue, RedisJob $job): bool
     {
-        parent::deleteReserved($queue, $job);
+        if (! parent::deleteReserved($queue, $job)) {
+            return false;
+        }
 
         if (! $this->hasEventListeners(JobDeleted::class)) {
-            return;
+            return true;
         }
 
         try {
             $event = new JobDeleted($job, $job->getReservedJob());
         } catch (InvalidPayloadException) {
-            return;
+            return true;
         }
 
         $this->event($this->getQueue($queue), $event);
+
+        return true;
     }
 
     /**
      * Delete a reserved job from the reserved queue and release it.
      */
     #[Override]
-    public function deleteAndRelease(string $queue, RedisJob $job, DateInterval|DateTimeInterface|int $delay): void
+    public function deleteAndRelease(string $queue, RedisJob $job, DateInterval|DateTimeInterface|int $delay): bool
     {
-        parent::deleteAndRelease($queue, $job, $delay);
+        if (! parent::deleteAndRelease($queue, $job, $delay)) {
+            return false;
+        }
 
         if (! $this->hasEventListeners(JobReleased::class)) {
-            return;
+            return true;
         }
 
         try {
             $event = new JobReleased($job->getReservedJob(), $this->secondsUntil($delay));
         } catch (InvalidPayloadException) {
-            return;
+            return true;
         }
 
         $this->event($this->getQueue($queue), $event);
+
+        return true;
     }
 
     /**

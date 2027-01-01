@@ -87,7 +87,7 @@ LUA, 2, "queues:{$name}", "queues:{$name}:notify");
 
     $name = 'bench-' . bin2hex(random_bytes(8));
     $payload = json_encode(['id' => $name, 'displayName' => $name], JSON_THROW_ON_ERROR);
-    $job = new RedisJob($app, new HorizonQueue($redis), $payload, $payload, 'redis', $name, 1);
+    $job = new RedisJob($app, new HorizonQueue($redis), $payload, $payload, 'redis', $name, 1, 'token');
     $event = new JobDeleted($job, $payload);
     $scenarios['horizon-status'] = static function (int $operations) use ($jobs, $event, $redis, $name): void {
         for ($index = 0; $index < $operations; ++$index) {
@@ -108,7 +108,7 @@ LUA, 2, "queues:{$name}", "queues:{$name}:notify");
         static $completed = 0;
 
         for ($index = 0; $index < $operations; ++$index) {
-            $watch->start($name);
+            $watch->start($event->job);
             $update->handle($event);
         }
 

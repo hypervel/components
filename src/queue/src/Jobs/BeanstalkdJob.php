@@ -96,17 +96,8 @@ class BeanstalkdJob extends Job
      */
     public function attempts(): int
     {
-        if ($this->poolLeaseIsFinalized()) {
-            if ($this->attempts === null) {
-                throw new RuntimeException('The pooled Beanstalkd job attempt count was not initialized before its backend lease was finalized.');
-            }
-
-            return $this->attempts;
-        }
-
-        $stats = $this->getPheanstalk()->statsJob($this->job);
-
-        return $this->attempts = (int) $stats->reserves;
+        // After the lease expires, statsJob can describe another worker's attempt.
+        return $this->attempts ??= (int) $this->getPheanstalk()->statsJob($this->job)->reserves;
     }
 
     /**

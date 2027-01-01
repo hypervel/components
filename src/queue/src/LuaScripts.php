@@ -44,6 +44,8 @@ if job ~= false then
         if currentAttempts ~= nil then
             attempts = currentAttempts + 1
             payload['attempts'] = attempts
+            -- Identical deliveries must occupy distinct sorted-set members.
+            payload['hypervel:reservation'] = ARGV[#ARGV]
             reserved = cjson.encode(payload)
         end
     end
@@ -161,6 +163,7 @@ LUA;
      * KEYS[2] - The queue to place reserved jobs on, for example: queues:foo:reserved
      * KEYS[3] - The notify queue
      * ARGV[1] - The time at which the reserved job will expire
+     * ARGV[2] - A unique token for this reservation
      */
     public static function pop(): string
     {
@@ -177,6 +180,7 @@ LUA;
      * ARGV[3] - The migration limit for each sorted set
      * ARGV[4] - Whether to retry expired reservations (1 or 0)
      * ARGV[5] - Whether to also return the migrated delayed and expired jobs (1 or 0)
+     * ARGV[6] - A unique token for this reservation
      */
     public static function migrateAndPop(): string
     {
@@ -215,13 +219,14 @@ LUA;
     public static function release(): string
     {
         return <<<'LUA'
--- Remove the job from the current queue...
-redis.call('zrem', KEYS[2], ARGV[1])
+-- A later attempt may have finished while this worker was still running.
+if redis.call('zrem', KEYS[2], ARGV[1]) == 0 then
+    return 0
+end
 
--- Add the job onto the "delayed" queue...
 redis.call('zadd', KEYS[1], ARGV[2], ARGV[1])
 
-return true
+return 1
 LUA;
     }
 

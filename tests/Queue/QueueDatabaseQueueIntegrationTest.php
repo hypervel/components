@@ -165,6 +165,8 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
             $this->assertSame($handler->exception, $exception);
         }
 
+        $first->fail($handler->exception);
+        $this->assertFalse($first->hasFailed());
         $this->assertSame([], $handler->failures);
         $this->assertSame([], $failures);
         $this->assertSame(1, $this->queue->size());
@@ -319,10 +321,12 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         [$stale, $current] = $this->reserveAgainAfterExpiry();
 
         $stale->delete();
+        $this->assertTrue($stale->hasLostReservation());
 
         $this->assertSame(2, (int) $this->rows()->sole()->attempts);
 
         $current->delete();
+        $this->assertFalse($current->hasLostReservation());
 
         $this->assertCount(0, $this->rows());
     }
@@ -340,6 +344,7 @@ class QueueDatabaseQueueIntegrationTest extends TestCase
         }
 
         $stale->release();
+        $this->assertTrue($stale->hasLostReservation());
 
         $this->assertEquals($reserved, $this->rows());
     }
