@@ -46,6 +46,15 @@ class Cursor implements Arrayable
     }
 
     /**
+     * Determine whether the cursor holds a value for the given parameter.
+     */
+    public function hasParameter(string $parameterName): bool
+    {
+        // A null value cannot bound a page: comparing a column with null matches no row.
+        return isset($this->parameters[$parameterName]);
+    }
+
+    /**
      * Get the given parameter from the cursor.
      *
      * @throws UnexpectedValueException

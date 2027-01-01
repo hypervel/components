@@ -167,7 +167,8 @@ However, cursor pagination has the following limitations:
 - Like `simplePaginate`, cursor pagination can only be used to display "Next" and "Previous" links and does not support generating links with page numbers.
 - It requires that the ordering is based on at least one unique column or a combination of columns that are unique. Columns with `null` values are not supported.
 - Ordering added by a global scope is not part of the cursor, so the ordering set on the query itself must be unique.
-- Select each ordered expression separately with an explicit `as` alias, then pass the alias to `orderBy`. For example, use `select('id')->selectRaw('id + 1 as next_id')->orderBy('next_id')`. The cursor does not include ordering added with `orderByRaw`, so using it can skip rows. Aliases without `as` and ordered expressions in multi-column raw selections are not supported.
+- Select each ordered expression separately with an explicit `as` alias, then pass the alias to `orderBy`. For example, use `select('id')->selectRaw('id + 1 as next_id')->orderBy('next_id')`. `cursorPaginate` throws `InvalidArgumentException` before running the query when an order is not a column or selected alias with a direction, which covers `orderByRaw`, `inOrderOf`, `inRandomOrder` and `orderBy` with an expression or subquery. Aliases without `as` and ordered expressions in multi-column raw selections are not supported.
+- A cursor from the request or an encoded string must hold a value for every ordered column. One that does not, such as a link saved before the ordering changed, throws `Hypervel\Pagination\InvalidCursorException`, which the application renders as a 400 response.
 - Query expressions with parameters are not supported.
 
 <a name="manually-creating-a-paginator"></a>
