@@ -7,11 +7,11 @@ namespace Hypervel\Foundation\Console;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\View\Engines\CompilerEngine;
 use RuntimeException;
 use Throwable;
 
 use function Hypervel\Filesystem\glob_quote;
-use function is_callable;
 
 class ViewClearCommand extends Command
 {
@@ -67,7 +67,7 @@ class ViewClearCommand extends Command
 
         if ($this->hypervel->resolved('view.engine.resolver')) {
             $engine = $this->hypervel->make('view.engine.resolver')->getResolved('blade');
-            if (is_callable([$engine, 'forgetCompiledOrNotExpired'])) {
+            if ($engine instanceof CompilerEngine) {
                 $engine->forgetCompiledOrNotExpired();
             }
         }

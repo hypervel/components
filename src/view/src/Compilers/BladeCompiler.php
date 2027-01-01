@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\View\Compilers;
 
+use ArgumentCountError;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Contracts\View\Factory as ViewFactory;
-use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Support\Arr;
+use Hypervel\Contracts\View\ViewCompilationException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
@@ -18,6 +18,7 @@ use Hypervel\Support\Traits\ReflectsClosures;
 use Hypervel\View\Component;
 use InvalidArgumentException;
 use ParseError;
+use ReflectionMethod;
 use RuntimeException;
 
 use function array_last;
@@ -25,6 +26,7 @@ use function array_reverse;
 use function call_user_func;
 use function count;
 use function explode;
+use function func_num_args;
 use function hash;
 use function implode;
 use function in_array;
@@ -35,16 +37,14 @@ use function ltrim;
 use function method_exists;
 use function preg_last_error_msg;
 use function preg_match;
-use function preg_match_all;
 use function preg_replace_callback;
 use function str_contains;
 use function str_ends_with;
-use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function strpos;
+use function strtr;
 use function substr;
-use function substr_replace;
 use function token_get_all;
 use function touch;
 use function trim;
@@ -79,21 +79,6 @@ class BladeCompiler extends Compiler
     public const string DEFAULT_ECHO_FORMAT = 'e(%s)';
 
     /**
-     * Temporarily store the raw blocks found in the template.
-     */
-    protected const string RAW_BLOCKS_CONTEXT_KEY = '__view.raw_blocks';
-
-    /**
-     * Footer lines to be added to the template.
-     */
-    protected const string FOOTER_CONTEXT_KEY = '__view.footer';
-
-    /**
-     * The file currently being compiled.
-     */
-    protected const string PATH_CONTEXT_KEY = '__view.path';
-
-    /**
      * The temporary echo format override for the current coroutine.
      */
     protected const string ECHO_FORMAT_CONTEXT_KEY = '__view.echo_format';
@@ -119,24 +104,11 @@ class BladeCompiler extends Compiler
      */
     protected array $conditions = [];
 
-    /**
-     * The registered string preparation callbacks.
-     *
-     * @var list<callable>
-     */
+    /** @var list<callable(string): string> */
     protected array $prepareStringsForCompilationUsing = [];
 
-    /**
-     * All of the registered precompilers.
-     *
-     * @var list<callable>
-     */
+    /** @var list<callable(string): string> */
     protected array $precompilers = [];
-
-    /**
-     * Intentionally unset until a path exists so getPath() fails fast.
-     */
-    protected string $path;
 
     /**
      * All of the available compiler functions.
@@ -240,30 +212,25 @@ class BladeCompiler extends Compiler
     /**
      * Compile the view at the given path.
      */
-    public function compile(?string $path = null): void
+    public function compile(string $path): void
     {
-        if ($path !== null) {
-            $this->setPath($path);
-        }
-
         try {
-            $source = $this->files->get($this->getPath());
+            $source = $this->files->get($path);
         } catch (FileNotFoundException $exception) {
             // A worker can retain inline view names after view:clear deletes their generated sources.
-            $path = $this->getPath();
             $source = $this->inlineViewSources[$path] ?? throw $exception;
             $this->files->ensureDirectoryExists($this->cachePath);
             $this->files->replace($path, $source);
         }
 
-        $contents = $this->compileString($source);
+        $contents = $this->transformTemplate($source, $path);
 
-        if ($this->getPath() !== '') {
-            $contents = $this->appendFilePath($contents);
+        if ($path !== '') {
+            $contents = $this->appendFilePath($contents, $path);
         }
 
         $this->ensureCompiledDirectoryExists(
-            $compiledPath = $this->getCompiledPath($this->getPath())
+            $compiledPath = $this->getCompiledPath($path)
         );
 
         if (! $this->files->exists($compiledPath)) {
@@ -280,7 +247,7 @@ class BladeCompiler extends Compiler
             return;
         }
 
-        $sourceModified = $this->files->lastModified($this->getPath());
+        $sourceModified = $this->files->lastModified($path);
         $compiledModified = $this->files->lastModified($compiledPath);
 
         if ($compiledModified === false) {
@@ -297,7 +264,7 @@ class BladeCompiler extends Compiler
     /**
      * Append the file path to the compiled string.
      */
-    protected function appendFilePath(string $contents): string
+    private function appendFilePath(string $contents, string $path): string
     {
         $tokens = $this->getOpenAndClosingPhpTokens($contents);
 
@@ -305,7 +272,7 @@ class BladeCompiler extends Compiler
             $contents .= ' ?>';
         }
 
-        return $contents . "<?php /**PATH {$this->getPath()} ENDPATH**/ ?>";
+        return $contents . "<?php /**PATH {$path} ENDPATH**/ ?>";
     }
 
     /**
@@ -329,30 +296,22 @@ class BladeCompiler extends Compiler
     /**
      * Get the path currently being compiled.
      */
-    public function getPath(): string
+    public function getPath(): ?string
     {
-        return CoroutineContext::get(static::PATH_CONTEXT_KEY) ?? $this->path;
+        return CompilationState::existing()?->path;
     }
 
-    /**
-     * Set the path currently being compiled.
-     */
-    public function setPath(string $path): void
-    {
-        CoroutineContext::set(static::PATH_CONTEXT_KEY, $path);
-    }
-
-    /**
-     * Compile the given Blade template contents.
-     */
     public function compileString(string $value): string
     {
-        // Raw blocks are pass-owned; component hashes may be publicly seeded for this pass.
-        CoroutineContext::setMany([
-            static::LAST_SECTION_CONTEXT_KEY => '',
-            static::FOOTER_CONTEXT_KEY => [],
-            static::RAW_BLOCKS_CONTEXT_KEY => [],
-        ]);
+        return $this->transformTemplate($value, null);
+    }
+
+    /** @internal */
+    public function transformTemplate(string $value, ?string $path): string
+    {
+        $previous = CompilationState::existing();
+        $state = new CompilationState($value, $path ?? $previous?->path, $path === null ? $previous : null);
+        CoroutineContext::set(CompilationState::CONTEXT_KEY, $state);
 
         try {
             $result = '';
@@ -363,32 +322,21 @@ class BladeCompiler extends Compiler
 
             $value = $this->storeUncompiledBlocks($value);
 
-            // First we will compile the Blade component tags. This is a precompile style
-            // step which compiles the component Blade tags into @component directives
-            // that may be used by Blade. Then we should call any other precompilers.
-            $value = $this->compileComponentTags(
-                $this->compileComments($value)
-            );
+            $value = $this->compileComponentTags($this->compileComments($value));
 
             foreach ($this->precompilers as $precompiler) {
                 $value = $precompiler($value);
             }
 
-            // Here we will loop through all of the tokens returned by the Zend lexer and
-            // parse each one into the corresponding valid PHP. We will then have this
-            // template as the correctly rendered PHP that can be rendered natively.
             foreach (token_get_all($value) as $token) {
                 $result .= is_array($token) ? $this->parseToken($token) : $token;
             }
 
-            if (CoroutineContext::get(static::RAW_BLOCKS_CONTEXT_KEY, []) !== []) {
+            if ($state->rawBlocks !== []) {
                 $result = $this->restoreRawContent($result);
             }
 
-            // If there are any footer lines that need to get added to a template we will
-            // add them here at the end of the template. This gets used mainly for the
-            // template inheritance via the extends keyword that should be appended.
-            if (CoroutineContext::get(static::FOOTER_CONTEXT_KEY, []) !== []) {
+            if ($state->footers !== []) {
                 $result = $this->addFooters($result);
             }
 
@@ -396,37 +344,35 @@ class BladeCompiler extends Compiler
                 $result = $this->addBladeCompilerVariable($result);
             }
 
-            return str_replace(
-                ['##BEGIN-COMPONENT-CLASS##', '##END-COMPONENT-CLASS##'],
-                '',
-                $result
-            );
+            return $result;
         } finally {
-            // Caught failures must not accumulate pass state in coroutine or process-global context.
-            CoroutineContext::setMany([
-                static::RAW_BLOCKS_CONTEXT_KEY => [],
-                static::COMPONENT_HASH_STACK_CONTEXT_KEY => [],
-            ]);
+            if ($previous === null) {
+                CoroutineContext::forget(CompilationState::CONTEXT_KEY);
+            } else {
+                CoroutineContext::set(CompilationState::CONTEXT_KEY, $previous);
+            }
         }
     }
 
     /**
-     * Evaluate and render a Blade string to HTML.
-     *
+     * @param literal-string $string
      * @param array<string, mixed> $data
      */
-    public static function render(string $string, array $data = [], bool $deleteCachedView = false): string
+    public static function render(string $string, array $data = []): string
     {
-        $factory = Container::getInstance()->make('view');
-        if ($deleteCachedView) {
-            return $factory->withTemporaryView(
-                $string,
-                $data,
-                static fn (ViewContract $view): string => $view->render(),
-            );
+        if (func_num_args() > 2) {
+            throw new ArgumentCountError('Use Blade::renderUncached() for one-off templates.');
         }
 
-        return $factory->inlineView($string, $data)->render();
+        return Container::getInstance()->make('view')->inlineView($string, $data)->render();
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public static function renderUncached(string $template, array $data = []): string
+    {
+        return Container::getInstance()->make('view')->uncachedView($template, $data)->render();
     }
 
     /**
@@ -478,23 +424,11 @@ class BladeCompiler extends Compiler
      */
     protected function storeRawBlock(string $value): string
     {
-        return $this->getRawPlaceholder(
-            $this->pushRawBlock($value) - 1
-        );
-    }
+        $state = CompilationState::current();
+        $placeholder = '@__raw_block_' . $state->prefix . count($state->rawBlocks) . '__@';
+        $state->rawBlocks[$placeholder] = $value;
 
-    /**
-     * Temporarily store the raw block found in the template.
-     *
-     * @return int the number of raw blocks in the stack after pushing the new one
-     */
-    protected function pushRawBlock(string $value): int
-    {
-        $stack = CoroutineContext::get(static::RAW_BLOCKS_CONTEXT_KEY, []);
-        $stack[] = $value;
-        CoroutineContext::set(static::RAW_BLOCKS_CONTEXT_KEY, $stack);
-
-        return count($stack);
+        return $placeholder;
     }
 
     /**
@@ -530,23 +464,7 @@ class BladeCompiler extends Compiler
      */
     protected function restoreRawContent(string $result): string
     {
-        $rawBlocks = CoroutineContext::get(static::RAW_BLOCKS_CONTEXT_KEY, []);
-
-        $result = preg_replace_callback('/' . $this->getRawPlaceholder('(\d+)') . '/', function ($matches) use ($rawBlocks) {
-            return $rawBlocks[$matches[1]];
-        }, $result) ?? throw new RuntimeException(preg_last_error_msg());
-
-        CoroutineContext::set(static::RAW_BLOCKS_CONTEXT_KEY, []);
-
-        return $result;
-    }
-
-    /**
-     * Get a placeholder to temporarily mark the position of raw blocks.
-     */
-    protected function getRawPlaceholder(int|string $replace): string
-    {
-        return str_replace('#', (string) $replace, '@__raw_block_#__@');
+        return strtr($result, CompilationState::current()->rawBlocks);
     }
 
     /**
@@ -554,7 +472,7 @@ class BladeCompiler extends Compiler
      */
     protected function addFooters(string $result): string
     {
-        $footers = CoroutineContext::get(static::FOOTER_CONTEXT_KEY, []);
+        $footers = CompilationState::current()->footers;
 
         return ltrim($result, "\n")
                 . "\n" . implode("\n", array_reverse($footers));
@@ -565,9 +483,7 @@ class BladeCompiler extends Compiler
      */
     protected function pushFooter(string $footer): void
     {
-        $footers = CoroutineContext::get(static::FOOTER_CONTEXT_KEY, []);
-        $footers[] = $footer;
-        CoroutineContext::set(static::FOOTER_CONTEXT_KEY, $footers);
+        CompilationState::current()->footers[] = $footer;
     }
 
     /**
@@ -605,73 +521,56 @@ class BladeCompiler extends Compiler
      */
     protected function compileStatements(string $template): string
     {
-        preg_match_all('/\B@(@?\w+(?:::\w+)?)([ \t]*)(\( ( [\S\s]*? ) \))?/x', $template, $matches);
-
         $offset = 0;
+        $result = '';
 
-        for ($i = 0; isset($matches[0][$i]); ++$i) {
-            $match = [
-                $matches[0][$i],
-                $matches[1][$i],
-                $matches[2][$i],
-                $matches[3][$i] ?: null,
-                $matches[4][$i] ?: null,
-            ];
-
-            // Here we check to see if we have properly found the closing parenthesis by
-            // regex pattern or not, and will recursively continue on to the next ")"
-            // then check again until the tokenizer confirms we find the right one.
-            while (isset($match[4])
-                   && Str::endsWith($match[0], ')')
-                   && ! $this->hasEvenNumberOfParentheses($match[0])) {
-                if (($after = Str::after($template, $match[0])) === $template) {
-                    break;
-                }
-
-                $rest = Str::before($after, ')');
-
-                if (isset($matches[0][$i + 1]) && Str::contains($rest . ')', $matches[0][$i + 1])) {
-                    unset($matches[0][$i + 1]);
-                    ++$i;
-                }
-
-                $match[0] = $match[0] . $rest . ')';
-                $match[3] = $match[3] . $rest . ')';
-                $match[4] = $match[4] . $rest;
+        while (true) {
+            $found = preg_match('/\B@(@?\w+(?:::\w+)?)([ \t]*)/', $template, $match, PREG_OFFSET_CAPTURE, $offset);
+            if ($found === false) {
+                throw new RuntimeException(preg_last_error_msg());
+            }
+            if ($found === 0) {
+                return $result . substr($template, $offset);
             }
 
-            [$template, $offset] = $this->replaceFirstStatement(
-                $match[0],
-                $this->compileStatement($match),
-                $template,
-                $offset
-            );
+            [[$statement, $start], [$name], [$space]] = $match;
+            $result .= substr($template, $offset, $start - $offset);
+            $offset = $start + strlen($statement);
+            $escaped = $name[0] === '@';
+            $custom = isset($this->customDirectives[$name]);
+            $method = 'compile' . ucfirst($name);
+            if (! $escaped && ! $custom && ! method_exists($this, $method)) {
+                $result .= $statement;
+                continue;
+            }
+
+            $expression = null;
+            if (($template[$offset] ?? null) === '('
+                && ($space === '' || $escaped || $custom || (new ReflectionMethod($this, $method))->getNumberOfParameters() > 0)
+            ) {
+                for ($end = strpos($template, ')', $offset); $end !== false; $end = strpos($template, ')', $end + 1)) {
+                    $candidate = substr($template, $offset, $end - $offset + 1);
+                    if ($this->hasEvenNumberOfParentheses($candidate)) {
+                        $expression = $candidate;
+                        $offset = $end + 1;
+                        break;
+                    }
+                }
+
+                if ($expression === null && ! $escaped) {
+                    throw new ViewCompilationException("Unclosed expression for @{$name}.");
+                }
+            }
+
+            $result .= match (true) {
+                $escaped => $name . $expression,
+                $custom => $this->callCustomDirective($name, $expression),
+                default => $this->{$method}($expression),
+            };
+            if ($expression === null) {
+                $result .= $space;
+            }
         }
-
-        return $template;
-    }
-
-    /**
-     * Replace the first match for a statement compilation operation.
-     *
-     * @return array{string, int}
-     */
-    protected function replaceFirstStatement(string $search, string $replace, string $subject, int $offset): array
-    {
-        if ($search === '') {
-            return [$subject, 0];
-        }
-
-        $position = strpos($subject, $search, $offset);
-
-        if ($position !== false) {
-            return [
-                substr_replace($subject, $replace, $position, strlen($search)),
-                $position + strlen($replace),
-            ];
-        }
-
-        return [$subject, 0];
     }
 
     /**
@@ -702,26 +601,6 @@ class BladeCompiler extends Compiler
         }
 
         return $opening === $closing;
-    }
-
-    /**
-     * Compile a single Blade @ statement.
-     *
-     * @param array{string, string, string, ?string, ?string} $match
-     */
-    protected function compileStatement(array $match): string
-    {
-        if (str_contains($match[1], '@')) {
-            $match[0] = isset($match[3]) ? $match[1] . $match[3] : $match[1];
-        } elseif (isset($this->customDirectives[$match[1]])) {
-            $match[0] = $this->callCustomDirective($match[1], Arr::get($match, 3));
-        } elseif (method_exists($this, $method = 'compile' . ucfirst($match[1]))) {
-            $match[0] = $this->{$method}(Arr::get($match, 3));
-        } else {
-            return $match[0];
-        }
-
-        return isset($match[3]) ? $match[0] : $match[0] . $match[2];
     }
 
     /**
@@ -1119,6 +998,7 @@ class BladeCompiler extends Compiler
      * The callback persists on the singleton BladeCompiler for the worker
      * lifetime and runs on every subsequent template compilation.
      *
+     * @param callable(string): string $callback
      * @return $this
      */
     #[BootOnly(whenShared: true)]
@@ -1134,6 +1014,8 @@ class BladeCompiler extends Compiler
      *
      * The precompiler persists on the singleton BladeCompiler for the worker
      * lifetime and runs on every subsequent template compilation.
+     *
+     * @param callable(string): string $precompiler
      */
     #[BootOnly(whenShared: true)]
     public function precompiler(callable $precompiler): void

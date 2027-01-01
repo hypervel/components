@@ -11,16 +11,17 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\CompilationState;
 use Hypervel\View\Compilers\Compiler;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClassConstant;
 use ReflectionProperty;
 use RuntimeException;
 
+use function basename;
 use function clearstatcache;
 use function hash;
 use function Hypervel\Coroutine\parallel;
@@ -37,7 +38,7 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsTrueIfCompiledFileDoesntExist(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(false);
         $this->assertTrue($compiler->isExpired('foo'));
     }
 
@@ -51,16 +52,16 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsTrueWhenModificationTimesWarrant(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(true);
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(true);
         $files->expects('lastModified')->with('foo')->returns(100);
-        $files->expects('lastModified')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(0);
+        $files->expects('lastModified')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(0);
         $this->assertTrue($compiler->isExpired('foo'));
     }
 
     public function testIsExpiredReturnsTrueWhenSourceFileDoesntExist(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $compiled = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiled = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $files->expects('exists')->with($compiled)->returns(true);
         $files->expects('lastModified')->with('foo')->returns(false);
 
@@ -70,7 +71,7 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsTrueWhenCompiledFileDisappearsBeforeTimestampRead(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $compiled = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiled = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $files->expects('exists')->with($compiled)->returns(true);
         $files->expects('lastModified')->with('foo')->returns(100);
         $files->expects('lastModified')->with($compiled)->returns(false);
@@ -81,7 +82,7 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsTrueWhenModificationTimesAreEqual(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $compiled = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiled = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $files->expects('exists')->with($compiled)->returns(true);
         $files->expects('lastModified')->with('foo')->returns(100);
         $files->expects('lastModified')->with($compiled)->returns(100);
@@ -92,9 +93,9 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsFalseWhenUseCacheIsTrueAndNoFileModification(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(true);
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(true);
         $files->expects('lastModified')->with('foo')->returns(0);
-        $files->expects('lastModified')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(100);
+        $files->expects('lastModified')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(100);
         $this->assertFalse($compiler->isExpired('foo'));
     }
 
@@ -107,14 +108,14 @@ class ViewBladeCompilerTest extends TestCase
     public function testIsExpiredReturnsFalseWhenIgnoreCacheTimestampsIsTrue(): void
     {
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__, shouldCheckTimestamps: false);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(true);
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(true);
         $this->assertFalse($compiler->isExpired('foo'));
     }
 
     public function testCompilePathIsProperlyCreated(): void
     {
         $compiler = new BladeCompiler($this->getFiles(), __DIR__);
-        $this->assertEquals(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', $compiler->getCompiledPath('foo'));
+        $this->assertEquals(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php', $compiler->getCompiledPath('foo'));
     }
 
     public function testGeneratedViewPathsRemainCorrectWhenThePathCacheIsFull(): void
@@ -127,7 +128,7 @@ class ViewBladeCompilerTest extends TestCase
 
         $before = $paths->getValue($compiler);
         $this->assertArrayHasKey('view-0', $before);
-        $this->assertSame(__DIR__ . '/' . hash('xxh128', 'v4extra') . '.php', $compiler->getCompiledPath('extra'));
+        $this->assertSame(__DIR__ . '/' . hash('xxh128', 'v5extra') . '.php', $compiler->getCompiledPath('extra'));
         $this->assertSame($before, $paths->getValue($compiler));
     }
 
@@ -148,8 +149,8 @@ class ViewBladeCompilerTest extends TestCase
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('foo')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(false);
+        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
         $compiler->compile('foo');
     }
 
@@ -170,14 +171,14 @@ class ViewBladeCompilerTest extends TestCase
         $files->expects('get')->with('foo')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(false);
         $files->expects('makeDirectory')->with(__DIR__, 0777, true, true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(false);
+        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
         $compiler->compile('foo');
     }
 
     public function testCompileUpdatesCacheIfChanged(): void
     {
-        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('foo')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(true);
@@ -189,7 +190,7 @@ class ViewBladeCompilerTest extends TestCase
 
     public function testCompileKeepsCacheIfUnchanged(): void
     {
-        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('foo')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(true);
@@ -207,7 +208,7 @@ class ViewBladeCompilerTest extends TestCase
         int|false $compiledModified,
         bool $shouldRepublish
     ): void {
-        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v4foo') . '.php';
+        $compiledPath = __DIR__ . '/' . hash('xxh128', 'v5foo') . '.php';
         $contents = 'Hello World<?php /**PATH foo ENDPATH**/ ?>';
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('foo')->returns('Hello World');
@@ -282,40 +283,39 @@ class ViewBladeCompilerTest extends TestCase
         }
     }
 
-    public function testCompileCompilesAndGetThePath(): void
+    public function testNestedCompilationsRestoreTheSourceAndRawBlocks(): void
     {
-        $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $files->expects('get')->with('foo')->returns('Hello World');
-        $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
-        $compiler->compile('foo');
-        $this->assertSame('foo', $compiler->getPath());
-    }
+        $files = new Filesystem;
+        $directory = ParallelTesting::tempDir('NestedBladeCompilation');
+        $files->ensureDirectoryExists($directory);
+        $compiler = new BladeCompiler($files, $directory);
+        $outer = $directory . '/outer.blade.php';
+        $inner = $directory . '/inner.blade.php';
 
-    public function testCompileSetAndGetThePath(): void
-    {
-        $compiler = new BladeCompiler($this->getFiles(), __DIR__);
-        $compiler->setPath('foo');
-        $this->assertSame('foo', $compiler->getPath());
-    }
+        try {
+            $files->put($outer, '@verbatim{{ outer }}@endverbatim @nested');
+            $files->put($inner, '@source');
+            $compiler->directive('source', fn (): string => basename($compiler->getPath()));
+            $compiler->directive('nested', function () use ($compiler, $inner): string {
+                $compiler->compile($inner);
 
-    public function testCompileWithPathSetBefore(): void
-    {
-        $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
-        $files->expects('get')->with('foo')->returns('Hello World');
-        $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', 'Hello World<?php /**PATH foo ENDPATH**/ ?>');
-        $compiler->setPath('foo');
-        $compiler->compile();
-        $this->assertSame('foo', $compiler->getPath());
+                return $compiler->compileString('@source');
+            });
+
+            $compiler->compile($outer);
+
+            $this->assertSame("inner.blade.php<?php /**PATH {$inner} ENDPATH**/ ?>", $files->get($compiler->getCompiledPath($inner)));
+            $this->assertSame("{{ outer }} outer.blade.php<?php /**PATH {$outer} ENDPATH**/ ?>", $files->get($compiler->getCompiledPath($outer)));
+            $this->assertNull($compiler->getPath());
+        } finally {
+            $files->deleteDirectory($directory);
+        }
     }
 
     public function testCompilePathsAreIsolatedBetweenConcurrentCoroutines(): void
     {
-        $firstCompiledPath = __DIR__ . '/' . hash('xxh128', 'v4first') . '.php';
-        $secondCompiledPath = __DIR__ . '/' . hash('xxh128', 'v4second') . '.php';
+        $firstCompiledPath = __DIR__ . '/' . hash('xxh128', 'v5first') . '.php';
+        $secondCompiledPath = __DIR__ . '/' . hash('xxh128', 'v5second') . '.php';
 
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('first')->resolves(function (): string {
@@ -394,10 +394,8 @@ class ViewBladeCompilerTest extends TestCase
             $caught = $exception;
         }
 
-        $contextKey = (new ReflectionClassConstant(BladeCompiler::class, 'RAW_BLOCKS_CONTEXT_KEY'))->getValue();
-
         $this->assertSame($failure, $caught);
-        $this->assertSame([], CoroutineContext::get($contextKey, []));
+        $this->assertFalse(CoroutineContext::has(CompilationState::CONTEXT_KEY));
         $this->assertSame(' {{ $fresh }} ', $compiler->compileString('@verbatim {{ $fresh }} @endverbatim'));
     }
 
@@ -489,10 +487,13 @@ class ViewBladeCompilerTest extends TestCase
     {
         $compiler = new TestableBladeCompiler($this->getFiles(), __DIR__);
 
-        $compiler->pushTestFooter('first');
-        $compiler->pushTestFooter('second');
+        $compiler->directive('footer', function (string $expression) use ($compiler): string {
+            $compiler->pushTestFooter($expression);
 
-        $this->assertSame("body\nsecond\nfirst", $compiler->addTestFooters("\nbody"));
+            return '';
+        });
+
+        $this->assertSame("body\nsecond\nfirst", $compiler->compileString("\n@footer(first)@footer(second)body"));
     }
 
     public function testEndDirectiveExtensionContracts(): void
@@ -530,8 +531,8 @@ class ViewBladeCompilerTest extends TestCase
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('foo')->returns($content);
         $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4foo') . '.php', $compiled);
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php')->returns(false);
+        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v5foo') . '.php', $compiled);
 
         $compiler->compile('foo');
     }
@@ -588,10 +589,9 @@ class ViewBladeCompilerTest extends TestCase
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v4') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v4') . '.php', 'Hello World');
-        $compiler->setPath('');
-        $compiler->compile();
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v5') . '.php')->returns(false);
+        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v5') . '.php', 'Hello World');
+        $compiler->compile('');
     }
 
     public function testIncludesZeroPath(): void
@@ -599,10 +599,10 @@ class ViewBladeCompilerTest extends TestCase
         $compiler = new BladeCompiler($files = $this->getFiles(), __DIR__);
         $files->expects('get')->with('0')->returns('Hello World');
         $files->expects('exists')->with(__DIR__)->returns(true);
-        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v40') . '.php')->returns(false);
-        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v40') . '.php', 'Hello World<?php /**PATH 0 ENDPATH**/ ?>');
+        $files->expects('exists')->with(__DIR__ . '/' . hash('xxh128', 'v50') . '.php')->returns(false);
+        $files->expects('replace')->with(__DIR__ . '/' . hash('xxh128', 'v50') . '.php', 'Hello World<?php /**PATH 0 ENDPATH**/ ?>');
         $compiler->compile('0');
-        $this->assertSame('0', $compiler->getPath());
+        $this->assertNull($compiler->getPath());
     }
 
     public function testShouldStartFromStrictTypesDeclaration(): void
@@ -694,14 +694,6 @@ class ViewBladeCompilerTest extends TestCase
 
 class TestableBladeCompiler extends BladeCompiler
 {
-    /**
-     * Append the stored footers to the compiled template.
-     */
-    public function addTestFooters(string $result): string
-    {
-        return $this->addFooters($result);
-    }
-
     /**
      * Store a footer for the current compilation.
      */

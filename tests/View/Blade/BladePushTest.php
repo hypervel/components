@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
-use Hypervel\Support\Str;
-use Symfony\Component\Uid\Uuid;
-
 class BladePushTest extends AbstractBladeTestCase
 {
     public function testPushIsCompiled(): void
@@ -37,7 +34,7 @@ test
 test
 @endPushOnce';
 
-        $expected = '<?php if (! $__env->hasRenderedOnce(\'bar\')): $__env->markAsRenderedOnce(\'bar\');
+        $expected = '<?php if ($__env->markAsRenderedOnce(\'bar\')):
 $__env->startPush(\'foo\'); ?>
 test
 <?php $__env->stopPush(); endif; ?>';
@@ -47,13 +44,11 @@ test
 
     public function testPushOnceIsCompiledWhenIdIsMissing(): void
     {
-        Str::createUuidsUsing(fn () => Uuid::fromString('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f'));
-
         $string = '@pushOnce(\'foo\')
 test
 @endPushOnce';
 
-        $expected = '<?php if (! $__env->hasRenderedOnce(\'e60e8f77-9ac3-4f71-9f8e-a044ef481d7f\')): $__env->markAsRenderedOnce(\'e60e8f77-9ac3-4f71-9f8e-a044ef481d7f\');
+        $expected = '<?php if ($__env->markAsRenderedOnce(\'679b8f5cbee09565751ea267ff7acbbd\')):
 $__env->startPush(\'foo\'); ?>
 test
 <?php $__env->stopPush(); endif; ?>';
@@ -63,7 +58,7 @@ test
 
     public function testPushOnceCompilesCommaBearingStackWithExplicitId(): void
     {
-        $expected = "<?php if (! \$__env->hasRenderedOnce('id')): \$__env->markAsRenderedOnce('id');\n"
+        $expected = "<?php if (\$__env->markAsRenderedOnce('id')):\n"
             . "\$__env->startPush('body,end'); ?>";
 
         $this->assertSame($expected, $this->compiler->compileString("@pushOnce('body,end', 'id')"));
@@ -71,10 +66,7 @@ test
 
     public function testPushOnceCompilesNestedCommaExpressionWithGeneratedId(): void
     {
-        Str::createUuidsUsing(fn () => Uuid::fromString('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f'));
-
-        $expected = "<?php if (! \$__env->hasRenderedOnce('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f')): "
-            . "\$__env->markAsRenderedOnce('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f');\n"
+        $expected = "<?php if (\$__env->markAsRenderedOnce('7b44159b3c66ebb6e894202784a70f8a')):\n"
             . "\$__env->startPush(config('view.stack', 'fallback')); ?>";
 
         $this->assertSame($expected, $this->compiler->compileString("@pushOnce(config('view.stack', 'fallback'))"));

@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Integration\Foundation\Console;
 use Closure;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Sentry\Tracing\ViewEngineDecorator;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -117,10 +116,6 @@ class ViewClearCommandTest extends TestCase
 
     public function testViewClearCommandInvalidatesFreshnessEvenWhenDeletionFails(): void
     {
-        $resolver = $this->app->make('view.engine.resolver');
-        $engine = $resolver->resolve('blade');
-        $resolver->register('blade', static fn () => new ViewEngineDecorator($engine));
-
         $source = $this->compiledPath . '/example.blade.php';
         $view = $this->app->make('blade.compiler')->getCompiledPath($source);
         $factory = $this->app->make('view');

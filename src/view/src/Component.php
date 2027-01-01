@@ -74,13 +74,6 @@ abstract class Component implements Transient
     protected static array $constructorParametersCache = [];
 
     /**
-     * The cache of ignored parameter names.
-     *
-     * @var array<class-string, array<int, string>>
-     */
-    protected static array $ignoredParameterNames = [];
-
-    /**
      * Return a view name for a file or a RawTemplate for inline Blade.
      */
     abstract public function render(): ViewContract|Htmlable|RawTemplate|Closure|string;
@@ -263,7 +256,6 @@ abstract class Component implements Transient
             'withAttributes',
             'flushState',
             'forgetComponentsResolver',
-            'ignoredParameterNames',
             'resolveComponentsUsing',
         ], $this->except);
     }
@@ -326,17 +318,6 @@ abstract class Component implements Transient
     }
 
     /**
-     * Get the cached set of anonymous component constructor parameter names to exclude.
-     *
-     * @return array<int, string>
-     */
-    public static function ignoredParameterNames(): array
-    {
-        // Attribute filtering uses the declared constructor even when a subclass customizes resolution.
-        return static::$ignoredParameterNames[static::class] ??= self::extractConstructorParameters();
-    }
-
-    /**
      * Forget the component's resolver callback.
      *
      * Clears the worker-wide resolver shared by every coroutine; next
@@ -374,7 +355,6 @@ abstract class Component implements Transient
         static::$constructorParametersCache = [];
         static::$methodCache = [];
         static::$propertyCache = [];
-        static::$ignoredParameterNames = [];
         static::forgetComponentsResolver();
     }
 }

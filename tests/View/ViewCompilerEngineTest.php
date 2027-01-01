@@ -7,7 +7,6 @@ namespace Hypervel\Tests\View;
 use Error;
 use ErrorException;
 use Exception;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Tests\TestCase;
@@ -60,7 +59,7 @@ class ViewCompilerEngineTest extends TestCase
         $engine->get(__DIR__ . '/Fixtures/foo.php');
     }
 
-    public function testCancellationIsNotWrappedAndCompiledPathIsPopped(): void
+    public function testCancellationIsNotWrapped(): void
     {
         $path = __DIR__ . '/Fixtures/foo.php';
         $compiled = __DIR__ . '/Fixtures/basic.php';
@@ -78,8 +77,6 @@ class ViewCompilerEngineTest extends TestCase
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
         }
-
-        $this->assertSame([], CoroutineContext::get(CompilerEngine::COMPILED_PATH_CONTEXT_KEY, []));
     }
 
     public function testHttpExceptionsAreNotReThrownAsViewExceptions(): void
@@ -291,37 +288,6 @@ class ViewCompilerEngineTest extends TestCase
 
         $this->assertSame('default', $engine->get($path));
         $this->assertSame('custom', $engine->get($path));
-    }
-
-    public function testCompiledPathIsPoppedAfterSuccessfulRender(): void
-    {
-        $path = __DIR__ . '/Fixtures/foo.php';
-        $engine = $this->getEngine();
-
-        $engine->getCompiler()->expects('isExpired')->with($path)->returns(false);
-        $engine->getCompiler()->expects('getCompiledPath')->with($path)->returns(__DIR__ . '/Fixtures/basic.php');
-
-        $engine->get($path);
-
-        $this->assertSame([], CoroutineContext::get(CompilerEngine::COMPILED_PATH_CONTEXT_KEY, []));
-    }
-
-    public function testCompiledPathIsPoppedAfterCaughtRenderFailure(): void
-    {
-        $path = __DIR__ . '/Fixtures/foo.php';
-        $engine = $this->getEngine();
-
-        $engine->getCompiler()->expects('isExpired')->with($path)->returns(false);
-        $engine->getCompiler()->expects('getCompiledPath')->with($path)->returns(__DIR__ . '/Fixtures/regular-exception.php');
-
-        try {
-            $engine->get($path);
-            $this->fail('The view should have failed to render.');
-        } catch (ViewException $exception) {
-            $this->assertStringContainsString('regular exception message', $exception->getMessage());
-        }
-
-        $this->assertSame([], CoroutineContext::get(CompilerEngine::COMPILED_PATH_CONTEXT_KEY, []));
     }
 
     /**

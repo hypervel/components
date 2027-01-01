@@ -4,17 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Sentry\Features;
 
-use Hypervel\Contracts\View\Engine;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Sentry\SentryServiceProvider;
-use Hypervel\Sentry\Tracing\ViewEngineDecorator;
+use Hypervel\Sentry\Tracing\ViewObserver;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Sentry\TestCase;
-use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\Factory;
 use Override;
 use PHPUnit\Framework\Attributes\TestWith;
-use ReflectionProperty;
 use RuntimeException;
 use Sentry\SentrySdk;
 use Sentry\Tracing\Span;
@@ -24,12 +20,12 @@ use Swoole\Coroutine\CanceledException;
 use Throwable;
 
 use function array_filter;
-use function count;
+use function compact;
 use function end;
 use function Hypervel\Coroutine\parallel;
 use function usleep;
 
-class ViewEngineDecoratorTest extends TestCase
+class ViewObserverTest extends TestCase
 {
     protected array $defaultSetupConfig = [
         'sentry.traces_sample_rate' => 1.0,
@@ -48,7 +44,7 @@ class ViewEngineDecoratorTest extends TestCase
         parent::setUp();
 
         $this->filesystem = new Filesystem;
-        $this->viewPath = ParallelTesting::tempDir('SentryViewEngineDecoratorTest');
+        $this->viewPath = ParallelTesting::tempDir('SentryViewObserverTest');
 
         $this->filesystem->deleteDirectory($this->viewPath);
         $this->filesystem->ensureDirectoryExists($this->viewPath);
@@ -65,67 +61,51 @@ class ViewEngineDecoratorTest extends TestCase
         parent::tearDown();
     }
 
-    public function testViewEngineIsDecorated(): void
-    {
-        /** @var EngineResolver $engineResolver */
-        $engineResolver = $this->app->make('view.engine.resolver');
-
-        foreach (['file', 'php', 'blade'] as $engineName) {
-            $engine = $engineResolver->resolve($engineName);
-
-            $this->assertInstanceOf(ViewEngineDecorator::class, $engine, "Engine `{$engineName}` should be wrapped in a ViewEngineDecorator.");
-        }
-    }
-
-    public function testTracedTemporaryViewLeavesNoCompiledFile(): void
+    public function testNestedViewDataGetsAChildSpanAndKeepsTheOuterName(): void
     {
         $factory = $this->app->make(Factory::class);
-        $compiler = $this->app->make('blade.compiler');
-        $factory->creator('__components::*', static function ($view) use (&$path, $compiler): void {
-            $path = $compiler->getCompiledPath($view->getPath());
-        });
+        $this->filesystem->put($this->viewPath . '/outer.blade.php', 'Hello {{ $inner }}');
+        $factory->addNamespace('sentrytest', $this->viewPath);
+        $inner = $factory->uncachedView('World', []);
+        $transaction = $this->startTransaction();
+
+        $this->assertSame('Hello World', $factory->make('sentrytest::outer', ['inner' => $inner])->render());
+
+        $spans = $transaction->getSpanRecorder()->getSpans();
+        $this->assertCount(3, $spans);
+        $this->assertSame('sentrytest::outer', $spans[1]->getDescription());
+        $this->assertSame($inner->name(), $spans[2]->getDescription());
+        $this->assertSame($spans[1]->getSpanId(), $spans[2]->getParentSpanId());
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
+    }
+
+    public function testUnsampledViewDoesNotStartASpan(): void
+    {
+        $transaction = $this->startTransaction();
+        $transaction->setSampled(false);
 
         $this->blade('Hello')->assertSee('Hello');
 
-        $this->assertFileDoesNotExist($path);
+        $this->assertCount(1, $transaction->getSpanRecorder()->getSpans());
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
     }
 
-    public function testViewEngineIsNotDoubleDecorated(): void
+    public function testFailureBeforeStartingAnInnerSpanKeepsTheOuterSpanOpen(): void
     {
-        // Boot the service provider again to simulate the wrapping running a second time
-        (new SentryServiceProvider($this->app))->boot();
+        $transaction = $this->startTransaction();
+        $factory = $this->app->make(Factory::class);
+        $outer = $factory->uncachedView('Outer', []);
+        $inner = $factory->uncachedView('Inner', []);
+        $observer = new ViewObserver($this->app);
 
-        /** @var EngineResolver $engineResolver */
-        $engineResolver = $this->app->make('view.engine.resolver');
+        $observer->start($outer);
+        $span = SentrySdk::getCurrentHub()->getSpan();
+        $observer->finish($inner, new RuntimeException('Earlier observer failed'));
 
-        foreach (['file', 'php', 'blade'] as $engineName) {
-            $engine = $engineResolver->resolve($engineName);
-
-            $this->assertInstanceOf(ViewEngineDecorator::class, $engine, "Engine `{$engineName}` should be wrapped in a ViewEngineDecorator.");
-
-            $innerEngine = $this->getInnerEngine($engine);
-
-            $this->assertNotInstanceOf(ViewEngineDecorator::class, $innerEngine, "Engine `{$engineName}` should not be double wrapped in a ViewEngineDecorator.");
-        }
-    }
-
-    public function testViewComposerIsRegisteredOnlyOnceWhenEnginesAreRecreated(): void
-    {
-        /** @var EngineResolver $engineResolver */
-        $engineResolver = $this->app->make('view.engine.resolver');
-
-        $engineResolver->resolve('blade');
-
-        $before = $this->countRenderingObservers();
-
-        $this->assertGreaterThan(0, $before);
-
-        for ($i = 0; $i < 10; ++$i) {
-            $engineResolver->forget('blade');
-            $engineResolver->resolve('blade');
-        }
-
-        $this->assertSame($before, $this->countRenderingObservers());
+        $this->assertSame($span, SentrySdk::getCurrentHub()->getSpan());
+        $this->assertNull($span->getEndTimestamp());
+        $observer->finish($outer, null);
+        $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
     }
 
     public function testNamedViewUsesViewNameAsSpanDescription(): void
@@ -184,23 +164,12 @@ class ViewEngineDecoratorTest extends TestCase
             default => new RuntimeException('View rendering failed'),
         };
 
-        $throwingEngine = new class($expected) implements Engine {
-            public function __construct(
-                private readonly Throwable $exception,
-            ) {
-            }
-
-            public function get(string $path, array $data = []): string
-            {
-                throw $this->exception;
-            }
-        };
-
-        $decorator = new ViewEngineDecorator($throwingEngine);
+        $path = $this->viewPath . '/failure.php';
+        $this->filesystem->put($path, '<?php throw $failure;');
         $caught = null;
 
         try {
-            $decorator->get($this->viewPath . '/hello.blade.php');
+            $this->app->make('view')->file($path, ['failure' => $expected])->render();
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -223,19 +192,16 @@ class ViewEngineDecoratorTest extends TestCase
     {
         $transaction = $this->startTransaction();
 
-        $throwingEngine = new class implements Engine {
-            public function get(string $path, array $data = []): string
-            {
-                SentrySdk::getCurrentHub()->getSpan()->setStatus(SpanStatus::notFound());
+        $path = $this->viewPath . '/status.php';
+        $this->filesystem->put($path, '<?php $fail();');
+        $fail = static function (): never {
+            SentrySdk::getCurrentHub()->getSpan()->setStatus(SpanStatus::notFound());
 
-                throw new RuntimeException('View rendering failed');
-            }
+            throw new RuntimeException('View rendering failed');
         };
 
-        $decorator = new ViewEngineDecorator($throwingEngine);
-
         try {
-            $decorator->get($this->viewPath . '/hello.blade.php');
+            $this->app->make('view')->file($path, compact('fail'))->render();
             $this->fail('Expected RuntimeException to be thrown.');
         } catch (RuntimeException $exception) {
             $this->assertSame('View rendering failed', $exception->getMessage());
@@ -276,29 +242,6 @@ class ViewEngineDecoratorTest extends TestCase
 
         $this->assertSame('sentryrace::first', $results['first']);
         $this->assertSame('sentryrace::second', $results['second']);
-    }
-
-    /**
-     * Count the rendering observers registered on the view factory.
-     */
-    private function countRenderingObservers(): int
-    {
-        /** @var Factory $viewFactory */
-        $viewFactory = $this->app->make('view');
-
-        $property = new ReflectionProperty($viewFactory, 'renderingObservers');
-
-        return count($property->getValue($viewFactory));
-    }
-
-    /**
-     * Get the engine wrapped by the given decorator.
-     */
-    private function getInnerEngine(ViewEngineDecorator $decorator): object
-    {
-        $property = new ReflectionProperty(ViewEngineDecorator::class, 'engine');
-
-        return $property->getValue($decorator);
     }
 
     /**

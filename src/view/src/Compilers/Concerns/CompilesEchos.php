@@ -7,16 +7,24 @@ namespace Hypervel\View\Compilers\Concerns;
 use Closure;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Stringable;
+use Hypervel\View\Compilers\CompilationState;
 use RuntimeException;
 
 use function call_user_func;
+use function html_entity_decode;
+use function implode;
 use function is_iterable;
 use function is_object;
 use function preg_last_error_msg;
+use function preg_match_all;
 use function preg_replace_callback;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
+use function strlen;
+use function strtr;
 use function substr;
+use function var_export;
 
 trait CompilesEchos
 {
@@ -54,6 +62,50 @@ trait CompilesEchos
         }
 
         return $value;
+    }
+
+    /** @internal Build a raw string expression. Only the HTML writer escapes attribute values. */
+    public function attributeExpression(string $source): string
+    {
+        $parts = [];
+        $start = 0;
+
+        if (str_contains($source, '{')) {
+            $pattern = '/(@)?(?|{!!\s*(.+?)\s*!!}|{{{\s*(.+?)\s*}}}|{{\s*(.+?)\s*}})/s';
+
+            if (preg_match_all($pattern, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE) === false) {
+                throw new RuntimeException(preg_last_error_msg());
+            }
+
+            foreach ($matches as [[$echo, $offset], [$escaped], [$expression]]) {
+                if ($start < $offset) {
+                    $parts[] = $this->attributeLiteral(substr($source, $start, $offset - $start));
+                }
+
+                $parts[] = $escaped === ''
+                    ? '\Hypervel\View\ComponentAttributeBag::valueText(' . $this->wrapInEchoHandler($expression) . ')'
+                    : $this->attributeLiteral(substr($echo, 1));
+                $start = $offset + strlen($echo);
+            }
+        }
+
+        if ($start < strlen($source) || $parts === []) {
+            $parts[] = $this->attributeLiteral(substr($source, $start));
+        }
+
+        return implode('.', $parts);
+    }
+
+    private function attributeLiteral(string $text): string
+    {
+        // Quote the original text, including verbatim blocks passed in by an enclosing hook.
+        if (str_contains($text, '@__raw_block_')) {
+            for ($state = CompilationState::current(); $state !== null; $state = $state->enclosing) {
+                $text = strtr($text, $state->rawBlocks);
+            }
+        }
+
+        return var_export(html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'), true);
     }
 
     /**

@@ -50,11 +50,8 @@ final class RenderState implements ReplicableContext
     /** @var list<Closure|Htmlable|RawTemplate|string|ViewContract> */
     public array $componentStack = [];
 
-    /** @var array<int, array<string, mixed>> */
+    /** @var list<array<string, mixed>> Data stays active while collecting slots and rendering the component. */
     public array $componentData = [];
-
-    /** @var array<string, mixed> */
-    public array $currentComponentData = [];
 
     /** @var array<int, array<string, null|ComponentSlot|string>> */
     public array $slots = [];

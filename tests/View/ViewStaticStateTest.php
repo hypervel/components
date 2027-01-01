@@ -48,7 +48,7 @@ class ViewStaticStateTest extends TestCase
 
     public function testComponentFlushStateClearsAllStaticState(): void
     {
-        $properties = ['constructorParametersCache', 'methodCache', 'propertyCache', 'ignoredParameterNames'];
+        $properties = ['constructorParametersCache', 'methodCache', 'propertyCache'];
         foreach ($properties as $property) {
             (new ReflectionProperty(Component::class, $property))->setValue(null, ['cached']);
         }

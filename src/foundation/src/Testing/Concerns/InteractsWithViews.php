@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Testing\Concerns;
 
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\View\Factory as ViewFactory;
-use Hypervel\Contracts\View\View as ViewContract;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\ViewErrorBag;
 use Hypervel\Testing\TestComponent;
@@ -34,11 +33,7 @@ trait InteractsWithViews
      */
     protected function blade(string $template, Arrayable|array $data = []): TestView
     {
-        return $this->app->make(Factory::class)->withTemporaryView(
-            $template,
-            $data,
-            static fn (ViewContract $view): TestView => new TestView($view),
-        );
+        return new TestView($this->app->make(Factory::class)->uncachedView($template, $data));
     }
 
     /**

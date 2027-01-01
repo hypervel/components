@@ -300,18 +300,20 @@ class UnusedViewsRuleTest extends RuleTestCase
         (new Filesystem)->deleteDirectory($root);
         mkdir($root . '/views/dashboard', 0777, true);
         mkdir($root . '/views/widgets');
-        file_put_contents($root . '/views/page.blade.php', "<x-dashboard::panel />\n<x:ui::alert>\n</x:ui::alert>\n@include('mixed')\n");
+        file_put_contents($root . '/views/page.blade.php', "<x-dashboard::panel />\n<x:ui::alert>\n</x:ui::alert>\n<x-slot::notice />\n@include('mixed')\n");
         // The native if is only closed once Blade compiles @endif, so the view parses only once compiled.
         file_put_contents($root . '/views/mixed.blade.php', "<?php if (true): ?>\n@include('included')\n@endif\n");
         touch($root . '/views/included.blade.php');
         touch($root . '/views/dashboard/panel.blade.php');
         touch($root . '/views/widgets/alert.blade.php');
+        touch($root . '/views/widgets/notice.blade.php');
         touch($root . '/views/widgets/orphan.blade.php');
 
         $this->viewDirectories = [$root . '/views'];
         $finder->addLocation($root . '/views');
         $compiler->anonymousComponentPath($root . '/views/dashboard', 'dashboard');
         $compiler->anonymousComponentNamespace('widgets', 'ui');
+        $compiler->anonymousComponentNamespace('widgets', 'slot');
 
         try {
             $reports = array_map(

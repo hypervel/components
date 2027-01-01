@@ -111,11 +111,10 @@ class ViewFactoryTest extends TestCase
     public function testRenderingOnceChecks(): void
     {
         $factory = $this->getFactory();
-        $this->assertFalse($factory->hasRenderedOnce('foo'));
-        $factory->markAsRenderedOnce('foo');
-        $this->assertTrue($factory->hasRenderedOnce('foo'));
+        $this->assertTrue($factory->markAsRenderedOnce('foo'));
+        $this->assertFalse($factory->markAsRenderedOnce('foo'));
         $factory->flushState();
-        $this->assertFalse($factory->hasRenderedOnce('foo'));
+        $this->assertTrue($factory->markAsRenderedOnce('foo'));
     }
 
     public function testFirstCreatesNewViewInstanceWithProperPath(): void

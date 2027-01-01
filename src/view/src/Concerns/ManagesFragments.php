@@ -43,14 +43,6 @@ trait ManagesFragments
     }
 
     /**
-     * Get the contents of a fragment.
-     */
-    public function getFragment(string $name, ?string $default = null): mixed
-    {
-        return $this->getFragments()[$name] ?? $default;
-    }
-
-    /**
      * Get the entire array of rendered fragments.
      *
      * @return array<string, string>

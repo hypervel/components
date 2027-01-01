@@ -99,6 +99,8 @@ For an existing database, keep its migration history. Compare the installed tabl
 
 Check stored data as well as table layouts. For example, review [Passport client registrations](/docs/{{version}}/passport#porting-from-laravel) and [JWT revocations](/docs/{{version}}/jwt#blacklist) before switching authentication. Verify queue payloads and cache formats before sharing them between applications.
 
+Declare [anonymous component inputs](/docs/{{version}}/blade#data-properties-attributes) with `@props`. Forward [attributes to child components](/docs/{{version}}/blade#component-attributes) explicitly with `{{ $attributes }}`. Remove `e()` from attribute bindings and `merge()` values. The attribute bag escapes values on output, including `HtmlString` objects.
+
 Follow the [deployment guide](/docs/{{version}}/deployment) to run the Swoole server and restart long-lived workers when deploying changes.
 
 <a name="porting-packages"></a>

@@ -10,6 +10,7 @@ use Hypervel\PHPStan\Support\BladeScanner;
 use Hypervel\PHPStan\Support\ViewFileHelper;
 use Hypervel\PHPStan\Support\ViewParser;
 use Hypervel\Support\Facades\Lang;
+use Hypervel\View\Compilers\ComponentTagCompiler;
 use Hypervel\View\Compilers\Concerns\CompilesUseStatements;
 use PhpParser\ErrorHandler\Collecting;
 use PhpParser\NameContext;
@@ -46,31 +47,6 @@ class UsedTranslationViewCollector
     use CompilesUseStatements;
 
     private const string LOOKUP_NAMES = 'trans|__|lang|\b(?:use|namespace)\b';
-
-    /**
-     * Component tags, whose attributes are matched as Blade matches them.
-     */
-    private const string COMPONENT_TAG_REGEX = <<<'REGEXP'
-    /
-        <\s*x[-:][\w\-:.]*
-        (?<attributes>
-            (?:
-                \s+
-                (?:
-                    @(?:class|style)(?<parentheses>\((?:[^()]++|(?&parentheses))*\))
-                    |
-                    \{\{\s*\$attributes(?:[^}]+?)?\s*\}\}
-                    |
-                    :\$\w+
-                    |
-                    [\w\-:.@%]+(?:=(?:"[^"]*"|'[^']*'|[^'"=<>]+))?
-                )
-            )*
-            \s*
-        )
-        \/?>
-    /x
-    REGEXP;
 
     /**
      * Component attributes bound with a single colon or bind:, whose values are PHP expressions.
@@ -139,7 +115,7 @@ class UsedTranslationViewCollector
             $fragments[] = [$offset, "<?php {$code} ?>", 1 + substr_count($source, "\n", 0, $offset)];
         }
 
-        preg_match_all(self::COMPONENT_TAG_REGEX, $source, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        preg_match_all('~<' . ComponentTagCompiler::TAG_PATTERN . '~x', $source, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 
         foreach ($tags as $tag) {
             preg_match_all(self::BOUND_ATTRIBUTE_REGEX, $tag['attributes'][0], $attributes, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);

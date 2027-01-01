@@ -14,13 +14,13 @@ use Hypervel\Contracts\Support\MessageProvider;
 use Hypervel\Contracts\Support\Renderable;
 use Hypervel\Contracts\View\Engine;
 use Hypervel\Contracts\View\View as ViewContract;
-use Hypervel\Support\Collection;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\MessageBag;
 use Hypervel\Support\Str;
 use Hypervel\Support\Traits\Macroable;
 use Hypervel\Support\ViewErrorBag;
+use InvalidArgumentException;
 use Stringable;
 use Throwable;
 
@@ -28,8 +28,8 @@ use function array_key_exists;
 use function array_merge;
 use function array_slice;
 use function count;
+use function implode;
 use function is_array;
-use function is_null;
 use function sprintf;
 use function str_starts_with;
 use function substr;
@@ -68,11 +68,7 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function fragment(string $fragment): HtmlString
     {
-        $content = $this->doRender(function () use ($fragment) {
-            return $this->factory->getFragment($fragment);
-        });
-
-        return new HtmlString($content);
+        return new HtmlString($this->fragments([$fragment]));
     }
 
     /**
@@ -80,9 +76,35 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function fragments(?array $fragments = null): string
     {
-        return is_null($fragments)
-            ? $this->allFragments()
-            : (new Collection($fragments))->map(fn ($f) => $this->fragment($f))->implode('');
+        if ($fragments === []) {
+            return '';
+        }
+
+        $state = RenderState::existing();
+        if ($state !== null && $state->renderCount > 0) {
+            $parentFragments = $state->fragments;
+            $state->fragments = [];
+        }
+
+        try {
+            return $this->doRender(function () use ($fragments): string {
+                $rendered = $this->factory->getFragments();
+                if ($fragments === null) {
+                    return implode('', $rendered);
+                }
+
+                $content = '';
+                foreach ($fragments as $name) {
+                    $content .= $rendered[$name] ?? throw new InvalidArgumentException("Fragment [{$name}] not found in view [{$this->view}].");
+                }
+
+                return $content;
+            });
+        } finally {
+            if (isset($parentFragments)) {
+                RenderState::current()->fragments = $parentFragments;
+            }
+        }
     }
 
     /**
@@ -107,14 +129,6 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
         }
 
         return $this->render();
-    }
-
-    /**
-     * Get all fragments as a single string.
-     */
-    protected function allFragments(): string
-    {
-        return (new Collection($this->doRender(fn () => $this->factory->getFragments())))->implode('');
     }
 
     /**
@@ -306,10 +320,10 @@ class View implements ArrayAccess, Htmlable, Stringable, ViewContract
      */
     public function withErrors(MessageProvider|array|string $provider, string $bag = 'default'): static
     {
-        return $this->with('errors', (new ViewErrorBag)->put(
-            $bag,
-            $this->formatErrors($provider)
-        ));
+        $existing = $this->data['errors'] ?? $this->factory->shared('errors');
+        $errors = $existing instanceof ViewErrorBag ? clone $existing : new ViewErrorBag;
+
+        return $this->with('errors', $errors->put($bag, $this->formatErrors($provider)));
     }
 
     /**

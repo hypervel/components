@@ -11,6 +11,7 @@ use Hypervel\PHPStan\Support\ViewFileHelper;
 use Hypervel\PHPStan\Support\ViewParser;
 use Hypervel\Support\Str;
 use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\ComponentTagCompiler;
 use Hypervel\View\ViewName;
 use PhpParser\Node\ArrayItem;
 use PhpParser\Node\Expr;
@@ -23,6 +24,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function preg_match;
 use function preg_match_all;
 use function str_contains;
 use function str_starts_with;
@@ -53,12 +55,6 @@ class UsedViewInAnotherViewCollector
         'includeunless' => ['view' => 1],
         'includewhen' => ['view' => 1],
     ];
-
-    /**
-     * The names of opening Blade component tags, such as `<x-alert>`, `<x-forms.input />` and
-     * `<x-dashboard::panel>`, spelled as ComponentTagCompiler matches them.
-     */
-    private const string COMPONENT_TAG_REGEX = '/<\s*x[-:]([\w\-:.]+)/';
 
     /**
      * Create a new collector instance.
@@ -162,9 +158,9 @@ class UsedViewInAnotherViewCollector
      */
     private function componentViews(string $html): array
     {
-        preg_match_all(self::COMPONENT_TAG_REGEX, $html, $matches);
+        preg_match_all('~<' . ComponentTagCompiler::TAG_PATTERN . '~x', $html, $matches);
 
-        if ($matches[1] === []) {
+        if ($matches['tag'] === []) {
             return [];
         }
 
@@ -175,9 +171,8 @@ class UsedViewInAnotherViewCollector
         $paths = $compiler->getAnonymousComponentPaths();
         $usedViews = [];
 
-        foreach (array_unique($matches[1]) as $name) {
-            // Blade compiles slots before components.
-            if ($name === 'slot' || str_starts_with($name, 'slot:')) {
+        foreach (array_unique($matches['tag']) as $name) {
+            if (preg_match(ComponentTagCompiler::SLOT_PATTERN, $name)) {
                 continue;
             }
 

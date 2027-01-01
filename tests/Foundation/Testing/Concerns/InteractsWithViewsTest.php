@@ -16,6 +16,8 @@ use Hypervel\Testing\TestComponent;
 use Hypervel\View\Component;
 use Hypervel\View\RawTemplate;
 
+use function hash;
+
 class InteractsWithViewsTest extends TestCase
 {
     use InteractsWithViews;
@@ -27,7 +29,7 @@ class InteractsWithViewsTest extends TestCase
         $this->assertSame('test ', $string);
     }
 
-    public function testBladeRemovesItsTemporaryFiles(): void
+    public function testBladeComposesWithoutTemporaryFiles(): void
     {
         $finder = View::getFinder();
         $paths = $finder->getPaths();
@@ -36,10 +38,13 @@ class InteractsWithViewsTest extends TestCase
         View::composer('*', function (ViewContract $view) use ($compiler, &$path, &$compiled): void {
             $path = $view->getPath();
             $compiled = $compiler->getCompiledPath($path);
-            $this->assertFileExists($path);
+            $this->assertFileDoesNotExist($path);
+            $this->assertFileDoesNotExist($compiled);
+            $this->assertSame('__components::' . hash('xxh128', '{{ $title }}'), $view->name());
+            $view->with('title', 'Welcome');
         });
 
-        $this->blade('test');
+        $this->assertSame('Welcome', (string) $this->blade('{{ $title }}'));
 
         $this->assertFileDoesNotExist($path);
         $this->assertFileDoesNotExist($compiled);

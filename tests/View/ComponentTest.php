@@ -152,18 +152,13 @@ class ComponentTest extends TestCase
 
     public function testAttributeExclusionsUseTheDeclaredConstructorWhenResolutionIsCustomized(): void
     {
-        $component = new class extends TestInlineViewComponent {
-            /**
-             * Always use the default title.
-             */
-            protected static function extractConstructorParameters(): array
-            {
-                return [];
-            }
-        };
+        $compiler = new BladeCompiler($this->filesystem, $this->compiledPath);
+        $compiler->component('custom', CustomResolutionComponent::class);
+        $compiled = $compiler->compileString('<x-custom title="custom" id="example" />');
 
-        $this->assertSame('foo', $component::resolve(['title' => 'custom'])->title);
-        $this->assertSame(['title'], $component::ignoredParameterNames());
+        $this->assertSame('foo', CustomResolutionComponent::resolve(['title' => 'custom'])->title);
+        $this->assertStringContainsString("::resolve(['title' => 'custom'])", $compiled);
+        $this->assertStringContainsString("->withAttributes(['id' => 'example'])", $compiled);
     }
 
     public function testResolveDependenciesWithContainerIfNecessary(): void
@@ -314,6 +309,14 @@ class TestInlineViewComponent extends Component
     public function render(): RawTemplate
     {
         return new RawTemplate('Hello {{ $title }}');
+    }
+}
+
+final class CustomResolutionComponent extends TestInlineViewComponent
+{
+    protected static function extractConstructorParameters(): array
+    {
+        return [];
     }
 }
 

@@ -18,21 +18,18 @@ use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\FailureReporter;
 use Hypervel\Support\Traits\Macroable;
+use Hypervel\View\Engines\BladeStringEngine;
 use Hypervel\View\Engines\EngineResolver;
 use InvalidArgumentException;
-use RuntimeException;
 use Throwable;
 
 use function array_keys;
 use function array_merge;
-use function bin2hex;
 use function count;
 use function hash;
 use function is_array;
-use function random_bytes;
 use function str_ends_with;
 use function str_starts_with;
-use function strlen;
 use function substr;
 
 class Factory implements FactoryContract
@@ -147,41 +144,17 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Each render owns its files so overlapping renders of the same template cannot delete each other's source.
-     *
-     * @template TResult
-     *
      * @param array<string, mixed>|Arrayable<array<array-key, mixed>> $data
-     * @param Closure(ViewContract): TResult $render
-     * @return TResult
-     *
      * @internal
      */
-    public function withTemporaryView(string $template, Arrayable|array $data, Closure $render): mixed
+    public function uncachedView(string $template, Arrayable|array $data): ViewContract
     {
-        $hash = hash('xxh128', $template);
-        $directory = $this->container->make('config')->string('view.compiled');
-        $path = $directory . '/' . $hash . '-' . bin2hex(random_bytes(8)) . '.blade.php';
-        $files = $this->container->make('files');
-        $compiler = $this->container->make('blade.compiler');
-        $files->ensureDirectoryExists($directory);
+        $name = '__components::' . hash('xxh128', $template);
+        $engine = new BladeStringEngine($this->container->make('blade.compiler'), $template);
+        $view = new View($this, $engine, $name, $name, $this->parseData($data));
+        $this->callCreator($view);
 
-        try {
-            if ($files->put($path, $template) !== strlen($template)) {
-                throw new RuntimeException("Unable to write the complete temporary Blade view [{$path}].");
-            }
-
-            $view = $this->viewInstance('__components::' . $hash, $path, $this->parseData($data));
-            $this->callCreator($view);
-
-            return $render($view);
-        } finally {
-            unset($this->pathEngineCache[$path]);
-            @unlink($path);
-
-            @unlink($compiler->getCompiledPath($path));
-            $compiler->forgetCompiledPath($path);
-        }
+        return $view;
     }
 
     /**
@@ -473,19 +446,18 @@ class Factory implements FactoryContract
     }
 
     /**
-     * Determine if the given once token has been rendered.
+     * Return true only for the first use of this ID in the current render.
      */
-    public function hasRenderedOnce(string $id): bool
+    public function markAsRenderedOnce(string $id): bool
     {
-        return isset(RenderState::existing()->renderedOnce[$id]);
-    }
+        $state = RenderState::current();
+        if (isset($state->renderedOnce[$id])) {
+            return false;
+        }
 
-    /**
-     * Mark the given once token as having been rendered.
-     */
-    public function markAsRenderedOnce(string $id): void
-    {
-        RenderState::current()->renderedOnce[$id] = true;
+        $state->renderedOnce[$id] = true;
+
+        return true;
     }
 
     /**

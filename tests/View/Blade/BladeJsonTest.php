@@ -30,6 +30,13 @@ class BladeJsonTest extends AbstractBladeTestCase
         $this->assertSame($expected, $this->compiler->compileString($string));
     }
 
+    public function testJsonLdKeysAfterANestedCallAreNotDirectives(): void
+    {
+        $value = '["id" => url("/"), "@type" => "Person", "@context" => "https://schema.org"]';
+
+        $this->assertSame("<?php echo json_encode({$value}, 15, 512) ?>", $this->compiler->compileString("@json({$value})"));
+    }
+
     public function testInterpolatedStringsPreserveSafeDefaultEncodingOptions(): void
     {
         $string = 'var foo = @json(["name" => "{$prefix}-x", "id" => $id]);';

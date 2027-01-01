@@ -93,5 +93,18 @@ abstract class Field extends \Hypervel\View\Component
     {
         $this->factory()->shared('errors');
         $this->resolveView();
+        self::ignoredParameterNames();
+    }
+
+    public function checkCompiler(\Hypervel\View\Compilers\BladeCompiler $compiler): void
+    {
+        $compiler->setPath('example');
+        \Hypervel\Support\Facades\Blade::sanitizeComponentAttribute('example');
+        \Hypervel\Support\Facades\Blade::compileEndOnce();
+        $compiler->forgetCompiledPath('example');
+        \Hypervel\Support\Facades\View::hasRenderedOnce('example');
+        \Hypervel\Support\Facades\View::getFragment('example');
+        $compiler->getComponentTagCompiler()->compileTags('<x-example />');
+        $compiler->getComponentTagCompiler()->compileSlots('<x-slot>Body</x-slot>');
     }
 }

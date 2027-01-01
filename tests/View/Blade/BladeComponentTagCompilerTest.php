@@ -11,11 +11,11 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Support\Htmlable;
 use Hypervel\Contracts\View\Factory;
 use Hypervel\Contracts\View\View;
+use Hypervel\Contracts\View\ViewCompilationException;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Foundation\Application;
 use Hypervel\Pagination\Paginator;
 use Hypervel\View\Compilers\BladeCompiler;
-use Hypervel\View\Compilers\ComponentTagCompiler;
 use Hypervel\View\Component;
 use Hypervel\View\ComponentAttributeBag;
 use Hypervel\View\Factory as ViewFactory;
@@ -28,11 +28,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testSlotsCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot name="foo">
+        $result = $this->compiler->compileString('<x-slot name="foo">
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, []) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, []); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -40,11 +40,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testUnnamedSlotsUseTheDefaultSlotName(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot>
+        $result = $this->compiler->compileString('<x-slot>
 </x-slot>');
 
         $this->assertSame(
-            "@slot('slot', null, []) \n" . ' @endslot',
+            "<?php \$__env->slot('slot', null, []); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -52,11 +52,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testInlineSlotsCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot:foo>
+        $result = $this->compiler->compileString('<x-slot:foo>
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, []) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, []); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -64,11 +64,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testDynamicSlotsCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot :name="$foo">
+        $result = $this->compiler->compileString('<x-slot :name="$foo">
 </x-slot>');
 
         $this->assertSame(
-            "@slot(\$foo, null, []) \n" . ' @endslot',
+            "<?php \$__env->slot(\$foo, null, []); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -76,23 +76,38 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testDynamicSlotsCanBeCompiledWithKeyOfObjects(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot :name="$foo->name">
+        $result = $this->compiler->compileString('<x-slot :name="$foo->name">
 </x-slot>');
 
         $this->assertSame(
-            "@slot(\$foo->name, null, []) \n" . ' @endslot',
+            "<?php \$__env->slot(\$foo->name, null, []); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
+    }
+
+    public function testQuotedSlotExpressionAndAdjacentParenthesesArePreserved(): void
+    {
+        $this->assertSame(
+            '<?php $__env->slot($key . "Label", null, []); ?>Text<?php $__env->endSlot(); ?>(tail)',
+            $this->compiler->compileString('<x-slot :name=\'$key . "Label"\'>Text</x-slot>(tail)')
+        );
+    }
+
+    public function testSelfClosingSlotCannotStartAnUnclosedBuffer(): void
+    {
+        $this->expectException(ViewCompilationException::class);
+
+        $this->compiler->compileString('<x-slot:title />');
     }
 
     public function testSlotsWithAttributesCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot name="foo" class="font-bold">
+        $result = $this->compiler->compileString('<x-slot name="foo" class="font-bold">
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, ['class' => 'font-bold']) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, ['class' => 'font-bold']); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -100,11 +115,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testInlineSlotsWithAttributesCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot:foo class="font-bold">
+        $result = $this->compiler->compileString('<x-slot:foo class="font-bold">
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, ['class' => 'font-bold']) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, ['class' => 'font-bold']); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -112,11 +127,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testSlotsWithDynamicAttributesCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot name="foo" :class="$classes">
+        $result = $this->compiler->compileString('<x-slot name="foo" :class="$classes">
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, ['class' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\$classes)]) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, ['class' => \$classes]); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -124,11 +139,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testSlotsWithClassDirectiveCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot name="foo" @class($classes)>
+        $result = $this->compiler->compileString('<x-slot name="foo" @class($classes)>
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, ['class' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\\Hypervel\\Support\\Arr::toCssClasses(\$classes))]) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, ['class' => \\Hypervel\\Support\\Arr::toCssClasses(\$classes)]); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -136,11 +151,11 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     public function testSlotsWithStyleDirectiveCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler()->compileSlots('<x-slot name="foo" @style($styles)>
+        $result = $this->compiler->compileString('<x-slot name="foo" @style($styles)>
 </x-slot>');
 
         $this->assertSame(
-            "@slot('foo', null, ['style' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\\Hypervel\\Support\\Arr::toCssStyles(\$styles))]) \n" . ' @endslot',
+            "<?php \$__env->slot('foo', null, ['style' => \\Hypervel\\Support\\Arr::toCssStyles(\$styles)]); ?>\n" . '<?php $__env->endSlot(); ?>',
             \str_replace("\r\n", "\n", \trim($result))
         );
     }
@@ -149,19 +164,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     {
         $this->mockViewFactory();
 
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<div><x-alert type="foo" limit="5" @click="foo" wire:click="changePlan(\'{{ $plan }}\')" required x-intersect.margin.-50%.0px="visibleSection = \'profile\'" /><x-alert /></div>');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<div><x-alert type="foo" limit="5" @click="foo" wire:click="changePlan(\'{{ $plan }}\')" required x-intersect.margin.-50%.0px="visibleSection = \'profile\'" /><x-alert /></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['type' => 'foo','limit' => '5','@click' => 'foo','wire:click' => 'changePlan(\\''.e(\$plan).'\\')','required' => true,'x-intersect.margin.-50%.0px' => 'visibleSection = \\'profile\\'']); ?>\n"
-. "@endComponentClass##END-COMPONENT-CLASS####BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes(['type' => 'foo','limit' => '5','@click' => 'foo','wire:click' => 'changePlan(\\''.\\Hypervel\\View\\ComponentAttributeBag::valueText(\$plan).'\\')','required' => true,'x-intersect.margin.-50%.0px' => 'visibleSection = \\'profile\\''])") . $this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes([])") . '</div>', \trim($result));
     }
 
     public function testNestedDefaultComponentParsing(): void
@@ -174,14 +179,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $app->expects('getNamespace')->returns('App\\');
         Container::setInstance($container);
 
-        $result = $this->compiler()->compileTags('<div><x-card /></div>');
+        $result = $this->compiler->compileString('<div><x-card /></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('App\\View\\Components\\Card\\Card', 'card', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\App\\View\\Components\\Card\\Card::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\App\\View\\Components\\Card\\Card::resolve([])->withName('card')->withAttributes([])") . '</div>', \trim($result));
     }
 
     public function testCustomNamespaceNestedDefaultComponentParsing(): void
@@ -189,234 +189,151 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $this->mockViewFactory();
 
         $result = $this->compiler(namespaces: ['nightshade' => 'Nightshade\View\Components'])
-            ->compileTags('<div><x-nightshade::accordion /></div>');
+            ->compileString('<div><x-nightshade::accordion /></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('Nightshade\\View\\Components\\Accordion\\Accordion', 'nightshade::accordion', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Nightshade\\View\\Components\\Accordion\\Accordion::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\Nightshade\\View\\Components\\Accordion\\Accordion::resolve([])->withName('nightshade::accordion')->withAttributes([])") . '</div>', \trim($result));
     }
 
     public function testBasicComponentWithEmptyAttributesParsing(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<div><x-alert type="" limit=\'\' @click="" required /></div>');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<div><x-alert type="" limit=\'\' @click="" required /></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['type' => '','limit' => '','@click' => '','required' => true]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes(['type' => '','limit' => '','@click' => '','required' => true])") . '</div>', \trim($result));
     }
 
     public function testDataCamelCasing(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile user-id="1"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile user-id="1"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => '1'])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => '1'])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testColonData(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :user-id="1"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :user-id="1"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => 1])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => 1])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testColonDataShortSyntax(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :$userId></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :$userId></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => \$userId])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => \$userId])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testColonDataWithStaticClassProperty(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :userId="User::$id"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :userId="User::$id"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => User::\$id])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => User::\$id])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testColonDataWithStaticClassPropertyAndMultipleAttributes(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['input' => TestInputComponent::class])->compileTags('<x-input :label="Input::$label" :$name value="Joe"></x-input>');
+        $result = $this->compiler(['input' => TestInputComponent::class])->compileString('<x-input :label="Input::$label" :$name value="Joe"></x-input>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestInputComponent', 'input', ['label' => Input::\$label,'name' => \$name,'value' => 'Joe'])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::resolve(['label' => Input::\$label,'name' => \$name,'value' => 'Joe'])->withName('input')->withAttributes([])"), \trim($result));
 
-        $result = $this->compiler(['input' => TestInputComponent::class])->compileTags('<x-input value="Joe" :$name :label="Input::$label"></x-input>');
+        $result = $this->compiler(['input' => TestInputComponent::class])->compileString('<x-input value="Joe" :$name :label="Input::$label"></x-input>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestInputComponent', 'input', ['value' => 'Joe','name' => \$name,'label' => Input::\$label])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::resolve(['value' => 'Joe','name' => \$name,'label' => Input::\$label])->withName('input')->withAttributes([])"), \trim($result));
     }
 
     public function testSelfClosingComponentWithColonDataShortSyntax(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :$userId/>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :$userId/>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => \$userId])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => \$userId])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testSelfClosingComponentWithColonDataAndStaticClassPropertyShortSyntax(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :userId="User::$id"/>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :userId="User::$id"/>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => User::\$id])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => User::\$id])->withName('profile')->withAttributes([])"), \trim($result));
     }
 
     public function testSelfClosingComponentWithColonDataMultipleAttributesAndStaticClassPropertyShortSyntax(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['input' => TestInputComponent::class])->compileTags('<x-input :label="Input::$label" value="Joe" :$name />');
+        $result = $this->compiler(['input' => TestInputComponent::class])->compileString('<x-input :label="Input::$label" value="Joe" :$name />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestInputComponent', 'input', ['label' => Input::\$label,'value' => 'Joe','name' => \$name])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::resolve(['label' => Input::\$label,'value' => 'Joe','name' => \$name])->withName('input')->withAttributes([])"), \trim($result));
 
-        $result = $this->compiler(['input' => TestInputComponent::class])->compileTags('<x-input :$name :label="Input::$label" value="Joe" />');
+        $result = $this->compiler(['input' => TestInputComponent::class])->compileString('<x-input :$name :label="Input::$label" value="Joe" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestInputComponent', 'input', ['name' => \$name,'label' => Input::\$label,'value' => 'Joe'])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestInputComponent::resolve(['name' => \$name,'label' => Input::\$label,'value' => 'Joe'])->withName('input')->withAttributes([])"), \trim($result));
     }
 
     public function testEscapedColonAttribute(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :user-id="1" ::title="user.name"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :user-id="1" ::title="user.name"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', ['userId' => 1])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([':title' => 'user.name']); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve(['userId' => 1])->withName('profile')->withAttributes([':title' => 'user.name'])"), \trim($result));
     }
 
-    public function testColonAttributesIsEscapedIfStrings(): void
+    public function testBoundStringAttributesRemainRaw(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile :src="\'foo\'"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile :src="\'foo\'"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['src' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('foo')]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve([])->withName('profile')->withAttributes(['src' => 'foo'])"), \trim($result));
     }
 
     public function testClassDirective(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile @class(["bar"=>true])></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile @class(["bar"=>true])></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\\Hypervel\\Support\\Arr::toCssClasses(['bar'=>true]))]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve([])->withName('profile')->withAttributes(['class' => \\Hypervel\\Support\\Arr::toCssClasses([\"bar\"=>true])])"), \trim($result));
     }
 
     public function testStyleDirective(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile @style(["bar"=>true])></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile @style(["bar"=>true])></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['style' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\\Hypervel\\Support\\Arr::toCssStyles(['bar'=>true]))]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve([])->withName('profile')->withAttributes(['style' => \\Hypervel\\Support\\Arr::toCssStyles([\"bar\"=>true])])"), \trim($result));
     }
 
     public function testColonNestedComponentParsing(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['foo:alert' => TestAlertComponent::class])->compileTags('<x-foo:alert></x-foo:alert>');
+        $result = $this->compiler(['foo:alert' => TestAlertComponent::class])->compileString('<x-foo:alert></x-foo:alert>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'foo:alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('foo:alert')->withAttributes([])"), \trim($result));
     }
 
     public function testColonStartingNestedComponentParsing(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['foo:alert' => TestAlertComponent::class])->compileTags('<x:foo:alert></x-foo:alert>');
+        $result = $this->compiler(['foo:alert' => TestAlertComponent::class])->compileString('<x:foo:alert></x-foo:alert>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'foo:alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('foo:alert')->withAttributes([])"), \trim($result));
     }
 
     public function testSelfClosingComponentsCanBeCompiled(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<div><x-alert/></div>');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<div><x-alert/></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes([])") . '</div>', \trim($result));
     }
 
     public function testClassesCanBeFoundByComponents(): void
     {
         $this->mockViewFactory();
-        $compiler = $this->compiler(namespaces: ['nightshade' => 'Nightshade\View\Components']);
+        $compiler = $this->compiler(namespaces: ['nightshade' => 'Nightshade\View\Components'])->getComponentTagCompiler();
 
         $result = $compiler->findClassByComponent('nightshade::calendar');
         $this->assertSame('Nightshade\View\Components\Calendar', \trim($result));
@@ -433,7 +350,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $container->instance(ApplicationContract::class, $app->instance());
         Container::setInstance($container);
 
-        $result = $this->compiler()->guessClassName('alert');
+        $result = $this->compiler->getComponentTagCompiler()->guessClassName('alert');
 
         $this->assertSame('App\View\Components\Alert', \trim($result));
     }
@@ -446,7 +363,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $app->expects('getNamespace')->returns('App\\');
         Container::setInstance($container);
 
-        $result = $this->compiler()->guessClassName('base.alert');
+        $result = $this->compiler->getComponentTagCompiler()->guessClassName('base.alert');
 
         $this->assertSame('App\View\Components\Base\Alert', \trim($result));
     }
@@ -455,106 +372,68 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     {
         $this->mockViewFactory();
 
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<x-alert class="bar" wire:model="foo" x-on:click="bar" @click="baz" />');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<x-alert class="bar" wire:model="foo" x-on:click="bar" @click="baz" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => 'bar','wire:model' => 'foo','x-on:click' => 'bar','@click' => 'baz']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes(['class' => 'bar','wire:model' => 'foo','x-on:click' => 'bar','@click' => 'baz'])"), \trim($result));
     }
 
     public function testSelfClosingComponentsCanBeCompiledWithDataAndAttributes(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<x-alert title="foo" class="bar" wire:model="foo" />');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<x-alert title="foo" class="bar" wire:model="foo" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', ['title' => 'foo'])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => 'bar','wire:model' => 'foo']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve(['title' => 'foo'])->withName('alert')->withAttributes(['class' => 'bar','wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testComponentCanReceiveAttributeBag(): void
     {
         $this->mockViewFactory();
 
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile class="bar" {{ $attributes }} wire:model="foo"></x-profile>');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile class="bar" {{ $attributes }} wire:model="foo"></x-profile>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => 'bar','attributes' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\$attributes),'wire:model' => 'foo']); ?> @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\Compilers\\ComponentTagCompiler::resolveWithBag(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::class, 'profile', [], ['class' => 'bar','wire:model' => 'foo'], \$attributes, ['userId' => 'user-id'])"), \trim($result));
     }
 
     public function testSelfClosingComponentCanReceiveAttributeBag(): void
     {
         $this->mockViewFactory();
 
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<div><x-alert title="foo" class="bar" {{ $attributes->merge([\'class\' => \'test\']) }} wire:model="foo" /></div>');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<div><x-alert title="foo" class="bar" {{ $attributes->merge([\'class\' => \'test\']) }} wire:model="foo" /></div>');
 
-        $this->assertSame("<div>##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', ['title' => 'foo'])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => 'bar','attributes' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute(\$attributes->merge(['class' => 'test'])),'wire:model' => 'foo']); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##</div>', \trim($result));
+        $this->assertSame('<div>' . $this->componentPhp("\\Hypervel\\View\\Compilers\\ComponentTagCompiler::resolveWithBag(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::class, 'alert', ['title' => 'foo'], ['class' => 'bar','wire:model' => 'foo'], \$attributes->merge(['class' => 'test']), ['title' => 'title','userId' => 'user-id'])") . '</div>', \trim($result));
     }
 
     public function testComponentsCanHaveAttachedWord(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile></x-profile>Words');
+        $result = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile></x-profile>Words');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestProfileComponent', 'profile', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?> @endComponentClass##END-COMPONENT-CLASS##Words", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestProfileComponent::resolve([])->withName('profile')->withAttributes([])") . 'Words', \trim($result));
     }
 
     public function testSelfClosingComponentsCanHaveAttachedWord(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<x-alert/>Words');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<x-alert/>Words');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##Words', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes([])") . 'Words', \trim($result));
     }
 
     public function testSelfClosingComponentsCanBeCompiledWithBoundData(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<x-alert :title="$title" class="bar" />');
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<x-alert :title="$title" class="bar" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', ['title' => \$title])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['class' => 'bar']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve(['title' => \$title])->withName('alert')->withAttributes(['class' => 'bar'])"), \trim($result));
     }
 
     public function testPairedComponentTags(): void
     {
         $this->mockViewFactory();
-        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileTags('<x-alert>
+        $result = $this->compiler(['alert' => TestAlertComponent::class])->compileString('<x-alert>
 </x-alert>');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\Tests\\View\\Blade\\TestAlertComponent', 'alert', [])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>
- @endComponentClass##END-COMPONENT-CLASS##", \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\Tests\\View\\Blade\\TestAlertComponent::resolve([])->withName('alert')->withAttributes([])", "\n"), \trim($result));
     }
 
     public function testClasslessComponents(): void
@@ -568,14 +447,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $factory->expects('exists')->returns(true);
         Container::setInstance($container);
 
-        $result = $this->compiler()->compileTags('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
+        $result = $this->compiler->compileString('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'anonymous-component', ['view' => 'components.anonymous-component','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'components.anonymous-component'])->withName('anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithIndexView(): void
@@ -589,14 +463,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $factory->expects('exists')->times(2)->returns(false, true);
         Container::setInstance($container);
 
-        $result = $this->compiler()->compileTags('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
+        $result = $this->compiler->compileString('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'anonymous-component', ['view' => 'components.anonymous-component.index','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'components.anonymous-component.index'])->withName('anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithComponentView(): void
@@ -610,14 +479,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $factory->expects('exists')->times(3)->returns(false, false, true);
         Container::setInstance($container);
 
-        $result = $this->compiler()->compileTags('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
+        $result = $this->compiler->compileString('<x-anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'anonymous-component', ['view' => 'components.anonymous-component.anonymous-component','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'components.anonymous-component.anonymous-component'])->withName('anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testPackagesClasslessComponents(): void
@@ -631,14 +495,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $factory->expects('exists')->returns(true);
         Container::setInstance($container);
 
-        $result = $this->compiler()->compileTags('<x-package::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
+        $result = $this->compiler->compileString('<x-package::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'package::anonymous-component', ['view' => 'package::components.anonymous-component','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-. '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'package::components.anonymous-component'])->withName('package::anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithAnonymousComponentNamespace(): void
@@ -662,16 +521,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             'frontend' => 'public.frontend',
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-frontend::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $result = $compiler->compileTags('<x-frontend::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'frontend::anonymous-component', ['view' => 'public.frontend.anonymous-component','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'public.frontend.anonymous-component'])->withName('frontend::anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithAnonymousComponentNamespaceWithIndexView(): void
@@ -695,16 +547,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             'admin.auth' => 'admin.auth.components',
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-admin.auth::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $result = $compiler->compileTags('<x-admin.auth::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'admin.auth::anonymous-component', ['view' => 'admin.auth.components.anonymous-component.index','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'admin.auth.components.anonymous-component.index'])->withName('admin.auth::anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithAnonymousComponentNamespaceWithComponentView(): void
@@ -728,16 +573,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             'admin.auth' => 'admin.auth.components',
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-admin.auth::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
 
-        $result = $compiler->compileTags('<x-admin.auth::anonymous-component :name="\'Taylor\'" :age="31" wire:model="foo" />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'admin.auth::anonymous-component', ['view' => 'admin.auth.components.anonymous-component.anonymous-component','data' => ['name' => 'Taylor','age' => 31,'wire:model' => 'foo']])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes(['name' => \\Hypervel\\View\\Compilers\\BladeCompiler::sanitizeComponentAttribute('Taylor'),'age' => 31,'wire:model' => 'foo']); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => 'admin.auth.components.anonymous-component.anonymous-component'])->withName('admin.auth::anonymous-component')->withAttributes(['name' => 'Taylor','age' => 31,'wire:model' => 'foo'])"), \trim($result));
     }
 
     public function testClasslessComponentsWithAnonymousComponentPath(): void
@@ -759,16 +597,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             ['path' => 'test-directory', 'prefix' => null, 'prefixHash' => \hash('xxh128', 'test-directory')],
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-panel />');
 
-        $result = $compiler->compileTags('<x-panel />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'panel', ['view' => '" . \hash('xxh128', 'test-directory') . "::panel.index','data' => []])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => '" . \hash('xxh128', 'test-directory') . "::panel.index'])->withName('panel')->withAttributes([])"), \trim($result));
     }
 
     public function testAnonymousComponentPathGeneratesXxh128PrefixHash(): void
@@ -813,16 +644,9 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             ['path' => 'test-directory', 'prefix' => null, 'prefixHash' => \hash('xxh128', 'test-directory')],
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-panel />');
 
-        $result = $compiler->compileTags('<x-panel />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'panel', ['view' => '" . \hash('xxh128', 'test-directory') . "::panel.panel','data' => []])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => '" . \hash('xxh128', 'test-directory') . "::panel.panel'])->withName('panel')->withAttributes([])"), \trim($result));
     }
 
     public function testClasslessIndexComponentsWithAnonymousComponentPath(): void
@@ -844,19 +668,12 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
             ['path' => 'test-directory', 'prefix' => null, 'prefixHash' => \hash('xxh128', 'test-directory')],
         ]);
 
-        $compiler = $this->compiler([], [], $blade);
+        $result = $blade->compileString('<x-panel />');
 
-        $result = $compiler->compileTags('<x-panel />');
-
-        $this->assertSame("##BEGIN-COMPONENT-CLASS##@component('Hypervel\\View\\AnonymousComponent', 'panel', ['view' => '" . \hash('xxh128', 'test-directory') . "::panel','data' => []])
-<?php if (isset(\$attributes) && \$attributes instanceof Hypervel\\View\\ComponentAttributeBag): ?>
-<?php \$attributes = \$attributes->except(\\Hypervel\\View\\AnonymousComponent::ignoredParameterNames()); ?>
-<?php endif; ?>
-<?php \$component->withAttributes([]); ?>\n"
-            . '@endComponentClass##END-COMPONENT-CLASS##', \trim($result));
+        $this->assertSame($this->componentPhp("\\Hypervel\\View\\AnonymousComponent::resolve(['view' => '" . \hash('xxh128', 'test-directory') . "::panel'])->withName('panel')->withAttributes([])"), \trim($result));
     }
 
-    public function testAttributeSanitization(): void
+    public function testAttributesKeepTheirTypesUntilRendered(): void
     {
         $this->mockViewFactory();
         $class = new class implements Stringable {
@@ -875,12 +692,15 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
 
         $paginator = new Paginator([], 15);
 
-        $this->assertEquals(e('<hi>'), BladeCompiler::sanitizeComponentAttribute('<hi>'));
-        $this->assertEquals(e('1'), BladeCompiler::sanitizeComponentAttribute('1'));
-        $this->assertEquals(1, BladeCompiler::sanitizeComponentAttribute(1));
-        $this->assertEquals(e('<hi>'), BladeCompiler::sanitizeComponentAttribute($class));
-        $this->assertSame($model, BladeCompiler::sanitizeComponentAttribute($model));
-        $this->assertSame($paginator, BladeCompiler::sanitizeComponentAttribute($paginator));
+        $bag = new ComponentAttributeBag(['text' => '<hi>', 'string' => '1', 'number' => 1, 'object' => $class, 'model' => $model, 'paginator' => $paginator]);
+
+        $this->assertSame('<hi>', $bag->get('text'));
+        $this->assertSame('1', $bag->get('string'));
+        $this->assertSame(1, $bag->get('number'));
+        $this->assertSame($class, $bag->get('object'));
+        $this->assertSame($model, $bag->get('model'));
+        $this->assertSame($paginator, $bag->get('paginator'));
+        $this->assertSame('text="&lt;hi&gt;" string="1" number="1" object="&lt;hi&gt;"', (string) $bag->except(['model', 'paginator']));
     }
 
     public function testItThrowsAnExceptionForNonExistingAliases(): void
@@ -889,7 +709,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->compiler(['alert' => 'foo.bar'])->compileTags('<x-alert />');
+        $this->compiler(['alert' => 'foo.bar'])->compileString('<x-alert />');
     }
 
     public function testItThrowsAnExceptionForNonExistingClass(): void
@@ -905,7 +725,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $this->compiler()->compileTags('<x-alert />');
+        $this->compiler->compileString('<x-alert />');
     }
 
     public function testAttributesTreatedAsPropsAreRemovedFromFinalAttributes(): void
@@ -937,8 +757,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $__env->expects('startComponent');
         $__env->expects('renderComponent');
 
-        $template = $this->compiler(['profile' => TestProfileComponent::class])->compileTags('<x-profile {{ $attributes }} />');
-        $template = $this->compiler->compileString($template);
+        $template = $this->compiler(['profile' => TestProfileComponent::class])->compileString('<x-profile {{ $attributes }} />');
 
         \ob_start();
         eval(" ?> {$template} <?php ");
@@ -990,8 +809,7 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
         $template = $this->compiler([
             'container' => TestContainerComponent::class,
             'profile' => TestProfileComponent::class,
-        ])->compileTags('<x-container><x-profile {{ $attributes }} /></x-container>');
-        $template = $this->compiler->compileString($template);
+        ])->compileString('<x-container><x-profile {{ $attributes }} /></x-container>');
 
         \ob_start();
         eval(" ?> {$template} <?php ");
@@ -1032,15 +850,29 @@ class BladeComponentTagCompilerTest extends AbstractBladeTestCase
     }
 
     /**
-     * Create a component tag compiler.
+     * @param array<string, string> $aliases
+     * @param array<string, string> $namespaces
      */
-    protected function compiler(array $aliases = [], array $namespaces = [], ?BladeCompiler $blade = null): ComponentTagCompiler
+    private function compiler(array $aliases = [], array $namespaces = []): BladeCompiler
     {
-        return new ComponentTagCompiler(
-            $aliases,
-            $namespaces,
-            $blade
-        );
+        $this->compiler->components($aliases);
+        foreach ($namespaces as $prefix => $namespace) {
+            $this->compiler->componentNamespace($namespace, $prefix);
+        }
+
+        return $this->compiler;
+    }
+
+    private function componentPhp(string $expression, string $body = ''): string
+    {
+        return <<<PHP
+<?php \$__componentOriginal1 = \$component ?? null; ?>
+<?php \$component = {$expression}; ?>
+<?php if (\$component->shouldRender()): ?>
+<?php \$__env->startComponent(\$component->render(), \$component->data()); ?>{$body}<?php echo \$__env->renderComponent(); ?>
+<?php endif; ?>
+<?php \$component = \$__componentOriginal1; unset(\$__componentOriginal1); ?>
+PHP;
     }
 }
 

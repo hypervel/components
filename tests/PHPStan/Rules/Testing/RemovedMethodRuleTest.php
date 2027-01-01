@@ -77,6 +77,15 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['assertRedirectBackWithoutErrors() was removed. Use assertRedirectBack()->assertSessionHasNoErrors().', 86],
             ['factory() was removed. Inject Hypervel\Contracts\View\Factory into the component.', 94],
             ['resolveView() was removed. Use render() for the view or Blade::renderComponent() for the HTML.', 95],
+            ['ignoredParameterNames() was removed. Component tags separate constructor arguments from HTML attributes.', 96],
+            ['setPath() was removed. Pass the source path to compile().', 101],
+            ['sanitizeComponentAttribute() was removed. Pass raw values. The attribute bag escapes them on output.', 102],
+            ['compileEndOnce() was removed. Compile the complete @once block with compileString().', 103],
+            ['forgetCompiledPath() was removed. Use Blade::renderUncached() for one-off templates.', 104],
+            ['hasRenderedOnce() was removed. Use markAsRenderedOnce() to check and mark in one call.', 105],
+            ['getFragment() was removed. Read getFragments()[$name] ?? $default for captured content.', 106],
+            ['compileTags() was removed. Use BladeCompiler::compileString() to compile the complete template.', 107],
+            ['compileSlots() was removed. Use BladeCompiler::compileString() to compile the complete template.', 108],
         ]);
     }
 

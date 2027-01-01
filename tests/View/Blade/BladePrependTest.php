@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\View\Blade;
 
-use Hypervel\Support\Str;
-use Symfony\Component\Uid\Uuid;
-
 class BladePrependTest extends AbstractBladeTestCase
 {
     public function testPrependIsCompiled(): void
@@ -27,7 +24,7 @@ bar
 test
 @endPrependOnce';
 
-        $expected = '<?php if (! $__env->hasRenderedOnce(\'bar\')): $__env->markAsRenderedOnce(\'bar\');
+        $expected = '<?php if ($__env->markAsRenderedOnce(\'bar\')):
 $__env->startPrepend(\'foo\'); ?>
 test
 <?php $__env->stopPrepend(); endif; ?>';
@@ -37,13 +34,11 @@ test
 
     public function testPrependOnceIsCompiledWhenIdIsMissing(): void
     {
-        Str::createUuidsUsing(fn () => Uuid::fromString('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f'));
-
         $string = '@prependOnce(\'foo\')
 test
 @endPrependOnce';
 
-        $expected = '<?php if (! $__env->hasRenderedOnce(\'e60e8f77-9ac3-4f71-9f8e-a044ef481d7f\')): $__env->markAsRenderedOnce(\'e60e8f77-9ac3-4f71-9f8e-a044ef481d7f\');
+        $expected = '<?php if ($__env->markAsRenderedOnce(\'fd5c68a9b7f293773198907410e551c1\')):
 $__env->startPrepend(\'foo\'); ?>
 test
 <?php $__env->stopPrepend(); endif; ?>';
@@ -53,7 +48,7 @@ test
 
     public function testPrependOnceCompilesCommaBearingStackWithExplicitId(): void
     {
-        $expected = "<?php if (! \$__env->hasRenderedOnce('id')): \$__env->markAsRenderedOnce('id');\n"
+        $expected = "<?php if (\$__env->markAsRenderedOnce('id')):\n"
             . "\$__env->startPrepend('body,end'); ?>";
 
         $this->assertSame($expected, $this->compiler->compileString("@prependOnce('body,end', 'id')"));
@@ -61,10 +56,7 @@ test
 
     public function testPrependOnceCompilesNestedCommaExpressionWithGeneratedId(): void
     {
-        Str::createUuidsUsing(fn () => Uuid::fromString('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f'));
-
-        $expected = "<?php if (! \$__env->hasRenderedOnce('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f')): "
-            . "\$__env->markAsRenderedOnce('e60e8f77-9ac3-4f71-9f8e-a044ef481d7f');\n"
+        $expected = "<?php if (\$__env->markAsRenderedOnce('b0cc09d11ebc04093a4fe8feb01931ec')):\n"
             . "\$__env->startPrepend(config('view.stack', 'fallback')); ?>";
 
         $this->assertSame($expected, $this->compiler->compileString("@prependOnce(config('view.stack', 'fallback'))"));

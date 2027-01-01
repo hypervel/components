@@ -40,6 +40,7 @@ use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Session\SessionManager;
+use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
@@ -52,7 +53,11 @@ use Hypervel\Testing\CommandResult;
 use Hypervel\Testing\Fluent\AssertableJson;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Testing\TestView;
+use Hypervel\View\Compilers\BladeCompiler;
+use Hypervel\View\Compilers\Compiler;
+use Hypervel\View\Compilers\ComponentTagCompiler;
 use Hypervel\View\Component;
+use Hypervel\View\DynamicComponent;
 use Hypervel\View\Engines\CompilerEngine;
 use Hypervel\View\Factory as ViewFactory;
 use PhpParser\Node;
@@ -93,6 +98,8 @@ class RemovedMethodRule implements Rule
 
     private const string SENSITIVE_FIELDS = 'Configure app.sensitive_fields in config/app.php.';
 
+    private const array BLADE = [BladeCompiler::class, Blade::class];
+
     private const array HTTP_TESTS = [TestCase::class, MakesHttpRequests::class];
 
     private const array FUNCTIONS = [
@@ -108,11 +115,26 @@ class RemovedMethodRule implements Rule
     private const array METHODS = [
         'matchingmigrationfiles' => [[MigrationGeneratorCommand::class], 'Use $this->files->glob($pattern).'],
         'matchingfiles' => [[MigrationCreator::class], 'Use $this->files->glob($pattern).'],
+        'setpath' => [self::BLADE, 'Pass the source path to compile().'],
+        'newcomponenthash' => [self::BLADE, 'Compile the complete component tag with compileString().'],
+        'compileclasscomponentopening' => [self::BLADE, 'Compile the complete component tag with compileString().'],
+        'compileendcomponentclass' => [[Blade::class], 'Compile the complete component tag with compileString().'],
+        'compileendonce' => [[Blade::class], 'Compile the complete @once block with compileString().'],
+        'sanitizecomponentattribute' => [self::BLADE, 'Pass raw values. The attribute bag escapes them on output.'],
+        'withboundattributes' => [[DynamicComponent::class], 'Pass raw values to withAttributes().'],
+        'ignoredparameternames' => [[Component::class], 'Component tags separate constructor arguments from HTML attributes.'],
+        'partitiondataandattributes' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
+        'compiletags' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
+        'compileslots' => [[ComponentTagCompiler::class], 'Use BladeCompiler::compileString() to compile the complete template.'],
         'resolveview' => [[Component::class], 'Use render() for the view or Blade::renderComponent() for the HTML.'],
         'factory' => [[Component::class], 'Inject Hypervel\Contracts\View\Factory into the component.'],
         'forgetfactory' => [[Component::class], 'Resolve the view factory from the current application.'],
         'flushcache' => [[Component::class], 'Use view:clear to clear compiled views.'],
         'flushstate' => [[CompilerEngine::class], 'Use forgetCompiledOrNotExpired() on the active engine.'],
+        'forgetcompiledpath' => [[Compiler::class, Blade::class], 'Use Blade::renderUncached() for one-off templates.'],
+        'withtemporaryview' => [[ViewFactory::class, ViewFacade::class], 'Use Blade::renderUncached() for one-off templates.'],
+        'hasrenderedonce' => [[ViewFactory::class, ViewFacade::class], 'Use markAsRenderedOnce() to check and mark in one call.'],
+        'getfragment' => [[ViewFactory::class, ViewFacade::class], 'Read getFragments()[$name] ?? $default for captured content.'],
         'flushfindercache' => [[ViewFactory::class, ViewFactoryContract::class, ViewFacade::class], 'Use getFinder()->flush() on the concrete view factory.'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],

@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation\Exceptions;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Exceptions\Renderer\Exception;
 use Hypervel\Foundation\Exceptions\Renderer\Listener;
 use Hypervel\Foundation\Exceptions\Renderer\Mappers\BladeMapper;
 use Hypervel\Http\Request;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Redactor;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\View\Compilers\BladeCompiler;
-use Hypervel\View\Engines\CompilerEngine;
+use Hypervel\View\DynamicComponent;
 use Hypervel\View\Engines\EngineResolver;
 use Hypervel\View\ViewException;
 use JMac\Testing\Double;
@@ -32,8 +32,10 @@ use function array_filter;
 use function array_values;
 use function compact;
 use function dirname;
+use function explode;
 use function Hypervel\Testbench\after_resolving;
 use function Hypervel\Testbench\package_path;
+use function substr_count;
 use function symlink;
 
 #[WithConfig('app.debug', true)]
@@ -210,12 +212,41 @@ class RenderBladeFilesTest extends TestCase
                     : $render();
                 $this->fail('The view did not fail.');
             } catch (ViewException $exception) {
-                $this->assertSame([], CoroutineContext::get(CompilerEngine::COMPILED_PATH_CONTEXT_KEY));
+                $this->assertStringEndsWith("(View: {$path})", $exception->getMessage());
                 $mapped = $this->app->make(BladeMapper::class)->map(FlattenException::createFromThrowable($exception));
                 $frames = array_values(array_filter($mapped->getTrace(), static fn (array $frame): bool => ($frame['file'] ?? null) === $path));
                 $this->assertNotEmpty($frames);
                 $this->assertSame(2, $frames[0]['line']);
             }
+        } finally {
+            $files->deleteDirectory($directory);
+        }
+    }
+
+    public function testBladeMapperKeepsComponentAttributesIntact(): void
+    {
+        $files = new Filesystem;
+        $directory = ParallelTesting::tempDir('BladeMapperComponent');
+        $files->deleteDirectory($directory);
+        $files->ensureDirectoryExists($directory);
+        $path = $directory . '/component.blade.php';
+
+        try {
+            $files->put($path, <<<'BLADE'
+                <x-box @click="open" @class(['active']) {{ $attributes }}>
+                    {{ missing_function() }}
+                </x-box>
+                BLADE);
+
+            $compiler = new BladeCompiler($files, $directory);
+            $compiler->component('box', DynamicComponent::class);
+            $compiler->compile($path);
+            $compiled = $files->get($compiler->getCompiledPath($path));
+            $line = 1 + substr_count(explode('missing_function()', $compiled)[0], "\n");
+
+            $exceptions = Exceptions::fake();
+            $this->assertSame(2, (new BladeMapper($compiler))->detectLineNumber($path, $line));
+            $exceptions->assertNothingReported();
         } finally {
             $files->deleteDirectory($directory);
         }
