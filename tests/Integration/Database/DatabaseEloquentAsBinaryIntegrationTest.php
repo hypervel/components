@@ -17,6 +17,7 @@ use Hypervel\Database\Eloquent\SoftDeletes;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Pagination\Cursor;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\TestCase;
@@ -391,6 +392,20 @@ class DatabaseEloquentAsBinaryIntegrationTest extends TestCase
         $previous = $query()->cursorPaginate(2, cursor: $next->previousCursor()->encode());
 
         $this->assertSame([$ids[0], $ids[1]], $previous->pluck('id')->all());
+    }
+
+    #[TestWith(['not-a-uuid'])]
+    #[TestWith([''])]
+    #[TestWith([123])]
+    #[TestWith([true])]
+    public function testClientCursorWithAnInvalidBinaryKeyIsRejected(mixed $value): void
+    {
+        $cursor = (new Cursor(['id' => $value]))->encode();
+
+        $this->expectException(InvalidCursorException::class);
+        $this->expectExceptionMessageIs('The cursor holds a value this page cannot use.');
+
+        AsBinaryPrimaryKeyModel::query()->orderBy('id')->cursorPaginate(2, cursor: $cursor);
     }
 
     public function testCursorPaginationUsesBinaryCastsAddedByGlobalScopes(): void

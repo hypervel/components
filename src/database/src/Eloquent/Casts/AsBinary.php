@@ -18,6 +18,7 @@ use function in_array;
 use function is_resource;
 use function rewind;
 use function sprintf;
+use function str_starts_with;
 use function stream_get_contents;
 
 class AsBinary implements Castable
@@ -85,6 +86,17 @@ class AsBinary implements Castable
                 return [$key => BinaryCodec::encode($value, $this->format)];
             }
         };
+    }
+
+    /**
+     * Determine whether a model's cast declaration selects this cast.
+     *
+     * @internal
+     */
+    public static function isDeclaredBy(?string $cast): bool
+    {
+        return $cast === self::class
+            || ($cast !== null && str_starts_with($cast, self::class . ':'));
     }
 
     /**

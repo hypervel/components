@@ -175,12 +175,15 @@ class QueryFeatureTest extends TestCase
             $this->assertSame(['8'], $third->pluck('number')->all(), $clause);
             $this->assertSame([], $query()->cursorPaginate(1, cursor: new Cursor(['number' => 8]))->items(), $clause);
 
-            $first = $query(false)->cursorPaginate(1);
-            $second = $query(false)->cursorPaginate(1, cursor: $first->nextCursor());
+            // A cursor page compares named values, so it orders the bound expression through a selected alias.
+            $orderedByAlias = static fn (): Builder => $query(false)->reorder()
+                ->selectRaw('number + ? AS shifted', [7])->orderBy('shifted')->orderBy('number');
+            $first = $orderedByAlias()->cursorPaginate(1);
+            $second = $orderedByAlias()->cursorPaginate(1, cursor: $first->nextCursor());
             $this->assertSame(['2'], $first->pluck('number')->all(), $clause);
             $this->assertSame(['3'], $second->pluck('number')->all(), $clause);
-            $this->assertSame(['2'], $query(false)->cursorPaginate(1, cursor: $second->previousCursor())->pluck('number')->all(), $clause);
-            $this->assertSame([], $query(false)->cursorPaginate(1, cursor: new Cursor(['number' => 3]))->items(), $clause);
+            $this->assertSame(['2'], $orderedByAlias()->cursorPaginate(1, cursor: $second->previousCursor())->pluck('number')->all(), $clause);
+            $this->assertSame([], $orderedByAlias()->cursorPaginate(1, cursor: new Cursor(['shifted' => 10, 'number' => 3]))->items(), $clause);
 
             $descending = [];
             $this->assertTrue($query(false)->chunkByIdDesc(1, function ($rows) use (&$descending): bool {

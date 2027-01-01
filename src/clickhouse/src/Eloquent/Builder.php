@@ -292,12 +292,12 @@ class Builder extends BaseBuilder
     /**
      * Get a cursor parameter in its storage form, so date casts bind as dates.
      */
-    protected function getCursorParameterBinding(Cursor $cursor, string $parameter): mixed
+    protected function getCursorParameterBinding(Cursor $cursor, string $parameter, bool $fromClient): mixed
     {
         $key = $this->getPagingAttribute($this->model, $parameter);
 
         return $this->getModel()->prepareAttributesForDatabase([
-            $key => parent::getCursorParameterBinding($cursor, $parameter),
+            $key => parent::getCursorParameterBinding($cursor, $parameter, $fromClient),
         ])[$key];
     }
 

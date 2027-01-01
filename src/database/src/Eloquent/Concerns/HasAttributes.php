@@ -3302,15 +3302,6 @@ trait HasAttributes
     }
 
     /**
-     * Determine whether the given attribute uses the binary cast.
-     */
-    private function isBinaryCast(?string $cast): bool
-    {
-        return $cast === AsBinary::class
-            || ($cast !== null && str_starts_with($cast, AsBinary::class . ':'));
-    }
-
-    /**
      * Wrap raw binary attribute bytes or streams for database binding.
      *
      * @param array<array-key, mixed> $attributes
@@ -3321,7 +3312,7 @@ trait HasAttributes
         $casts = $this->getCasts();
 
         foreach ($attributes as $key => $value) {
-            if (! $this->isBinaryCast($casts[$key] ?? null)) {
+            if (! AsBinary::isDeclaredBy($casts[$key] ?? null)) {
                 continue;
             }
 
@@ -3346,7 +3337,7 @@ trait HasAttributes
      */
     public function encodeBinaryAttributeForDatabase(string $key, mixed $value): mixed
     {
-        if ($value instanceof BinaryParameter || ! $this->isBinaryCast($this->getCasts()[$key] ?? null)) {
+        if ($value instanceof BinaryParameter || ! AsBinary::isDeclaredBy($this->getCasts()[$key] ?? null)) {
             return $value;
         }
 

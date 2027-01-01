@@ -578,7 +578,7 @@ trait BuildsQueries
                     $order['original'] = $this->isCursorExpression($pageQuery, $column, $original)
                         ? new Expression($original) : $original;
                     $comparisons[] = $order;
-                    $bindings[$column] = $builder->getCursorParameterBinding($cursor, $column);
+                    $bindings[$column] = $builder->getCursorParameterBinding($cursor, $column, $clientCursor !== null);
                 }
             } finally {
                 $pageQuery->columns = $originalColumns;
@@ -652,8 +652,12 @@ trait BuildsQueries
 
     /**
      * Get a cursor parameter for database binding.
+     *
+     * @param bool $fromClient whether the cursor was decoded from a request or an encoded string
+     *
+     * @throws InvalidCursorException
      */
-    protected function getCursorParameterBinding(Cursor $cursor, string $parameter): mixed
+    protected function getCursorParameterBinding(Cursor $cursor, string $parameter, bool $fromClient): mixed
     {
         return $cursor->parameter($parameter);
     }
