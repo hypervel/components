@@ -2,14 +2,9 @@
 
 declare(strict_types=1);
 
+use {{ userModel }};
 use Hypervel\Support\Facades\Broadcast;
 
-/*
-|--------------------------------------------------------------------------
-| Broadcast Channels
-|--------------------------------------------------------------------------
-*/
-
-Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (string) $user->id === (string) $id;
+Broadcast::channel('{{ channel }}.{id}', static function (mixed $user, string $id): bool {
+    return $user instanceof User && (string) $user->getKey() === $id;
 });

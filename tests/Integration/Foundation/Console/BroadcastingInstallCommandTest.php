@@ -8,9 +8,11 @@ use Composer\InstalledVersions;
 use Dotenv\Dotenv;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Auth\User as OtherUser;
 use Hypervel\Foundation\Console\BroadcastingInstallCommand;
 use Hypervel\Process\Exceptions\ProcessFailedException;
 use Hypervel\Process\PendingProcess;
+use Hypervel\Support\Facades\Broadcast;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Support\Facades\Process;
 use Hypervel\Testing\ConsoleInput;
@@ -28,6 +30,7 @@ use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Exception\ProcessFailedException as SymfonyProcessFailedException;
+use Workbench\App\Models\User;
 
 use function array_filter;
 use function array_slice;
@@ -164,6 +167,26 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
         $contents = file_get_contents($channelsPath);
         $this->assertStringContainsString('Hypervel\Support\Facades\Broadcast', $contents);
         $this->assertStringContainsString('declare(strict_types=1)', $contents);
+    }
+
+    public function testNotificationChannelAuthorizesOnlyTheMatchingApplicationUser(): void
+    {
+        Process::fake();
+        (new ReflectionProperty($this->app, 'namespace'))->setValue($this->app, 'Workbench\App\\');
+
+        $this->artisan('install:broadcasting', ['--reverb' => true, '--without-node' => true])->assertSuccessful();
+
+        require $this->app->basePath('routes/channels.php');
+
+        $authorize = Broadcast::getChannels()->get('Workbench.App.Models.User.{id}');
+        $user = new User;
+        $user->id = 1;
+        $other = new OtherUser;
+        $other->id = 1;
+
+        $this->assertTrue($authorize($user, '1'));
+        $this->assertFalse($authorize($user, '2'));
+        $this->assertFalse($authorize($other, '1'));
     }
 
     public function testSkipsChannelsRouteFileWithoutForce(): void

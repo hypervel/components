@@ -102,7 +102,6 @@ class BroadcastingInstallCommand extends Command
 
         $broadcastingRoutesPath = $this->hypervel->basePath('routes/channels.php');
 
-        // Install channel routes file...
         if (! $files->exists($broadcastingRoutesPath) || $this->option('force')) {
             $files->ensureDirectoryExists(dirname($broadcastingRoutesPath));
 
@@ -118,9 +117,14 @@ class BroadcastingInstallCommand extends Command
                 $mode = intval($permissions, 8);
             }
 
+            $userModel = $this->hypervel->getNamespace() . 'Models\User';
             $files->replace(
                 $broadcastingRoutesPath,
-                $files->get(__DIR__ . '/internal-stubs/broadcasting-routes.stub'),
+                str_replace(
+                    ['{{ userModel }}', '{{ channel }}'],
+                    [$userModel, str_replace('\\', '.', $userModel)],
+                    $files->get(__DIR__ . '/internal-stubs/broadcasting-routes.stub'),
+                ),
                 $mode
             );
 
