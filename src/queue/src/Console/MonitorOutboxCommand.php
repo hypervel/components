@@ -8,7 +8,6 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Queue\Events\OutboxBusy;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
-use InvalidArgumentException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function json_encode;
@@ -38,13 +37,8 @@ class MonitorOutboxCommand extends Command
      */
     public function handle(): void
     {
-        $maximum = $this->option('max') === null ? null : (int) $this->option('max');
-        $age = $this->option('age') === null ? null : (int) $this->option('age');
-
-        if (($maximum !== null && $maximum < 0) || ($age !== null && $age < 0)) {
-            throw new InvalidArgumentException('Outbox monitoring thresholds must be non-negative.');
-        }
-
+        $maximum = $this->optionInteger('max');
+        $age = $this->optionInteger('age');
         $database = $this->argument('database');
         $rows = [];
 

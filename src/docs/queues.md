@@ -3715,6 +3715,8 @@ To get started, you should schedule the `queue:monitor` command to [run every mi
 php artisan queue:monitor redis:default,redis:deployments --max=100
 ```
 
+The `--max` option must be a whole number of zero or more. Any other value fails the command before a queue is read.
+
 To return the queue sizes as JSON, pass the `--json` option:
 
 ```shell

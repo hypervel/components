@@ -15,6 +15,7 @@ use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_merge;
+use function assert;
 use function explode;
 use function str_contains;
 
@@ -61,7 +62,11 @@ class MonitorCommand extends Command
      */
     public function handle(): void
     {
-        $queues = $this->parseQueues((string) $this->argument('queues'));
+        // Read the threshold before any queue is queried, so a bad value cannot raise a false alert.
+        $maximum = $this->optionInteger('max');
+        assert($maximum !== null);
+
+        $queues = $this->parseQueues((string) $this->argument('queues'), $maximum);
 
         if ($this->option('json')) {
             $this->output->writeln($queues->map(fn (array $queue): array => array_merge($queue, [
@@ -77,11 +82,12 @@ class MonitorCommand extends Command
     /**
      * Parse the queues into an array of the connections and queues.
      *
+     * @param int<0, max> $maximum the size at which a queue is reported as busy
      * @return Collection<int, MonitoredQueue>
      */
-    protected function parseQueues(string $queues): Collection
+    protected function parseQueues(string $queues, int $maximum): Collection
     {
-        return (new Stringable($queues))->explode(',')->map(function (string $queue): array {
+        return (new Stringable($queues))->explode(',')->map(function (string $queue) use ($maximum): array {
             if (str_contains($queue, ':')) {
                 [$connection, $queue] = explode(':', $queue, 2);
             } else {
@@ -98,7 +104,7 @@ class MonitorCommand extends Command
                 'delayed' => $queueConnection->delayedSize($queue),
                 'reserved' => $queueConnection->reservedSize($queue),
                 'oldest_pending' => $queueConnection->creationTimeOfOldestPendingJob($queue),
-                'status' => $size >= (int) $this->option('max')
+                'status' => $size >= $maximum
                     ? '<fg=yellow;options=bold>ALERT</>'
                     : '<fg=green;options=bold>OK</>',
             ];

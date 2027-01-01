@@ -16,6 +16,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -101,6 +102,24 @@ class MonitorCommandTest extends TestCase
         $this->assertStringContainsString('Reserved jobs', $output);
         $this->assertStringContainsString('Oldest pending job', $output);
         $this->assertStringContainsString('N/A', $output);
+    }
+
+    #[TestWith(['abc'])]
+    #[TestWith([''])]
+    #[TestWith(['-1'])]
+    public function testAThresholdThatIsNotAWholeNumberIsRejectedBeforeAnyQueueIsRead(string $maximum): void
+    {
+        $manager = Double::for(Factory::class)->strict();
+        $events = Double::for(Dispatcher::class)->strict();
+
+        $output = $this->runCommand(
+            new MonitorCommand($manager, $events, new Repository(['queue' => ['default' => 'redis']])),
+            ['queues' => 'default', '--max' => $maximum],
+        );
+
+        $this->assertStringContainsString('The --max option must be an integer of at least 0.', $output);
+        $manager->unused();
+        $events->unused();
     }
 
     /**

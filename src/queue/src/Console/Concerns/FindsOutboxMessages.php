@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Console\Concerns;
 
-use RuntimeException;
 use stdClass;
 
 trait FindsOutboxMessages
 {
     /**
-     * Find one message without guessing when its UUID exists on multiple sources.
+     * Find one message, failing the command when its UUID exists on multiple sources.
      *
      * @return null|array{database: string, message: stdClass}
      */
@@ -24,7 +23,7 @@ trait FindsOutboxMessages
             }
 
             if ($found !== null) {
-                throw new RuntimeException("Outbox message [{$uuid}] exists on multiple databases. Select one using --database.");
+                $this->fail("Outbox message [{$uuid}] exists on multiple databases. Select one using --database.");
             }
 
             $found = ['database' => $source, 'message' => $message];
