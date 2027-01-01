@@ -98,13 +98,20 @@ class LoadConfiguration extends BaseLoadConfiguration
      */
     protected function configureDefaultDatabaseConnection(RepositoryContract $repository): void
     {
-        // @phpstan-ignore hypervel.untypedConfigRead (Only a local SQLite filename should trigger the fallback to the testing connection.)
-        $sqliteDatabase = $repository->get('database.connections.sqlite.database');
-        $usesLocalFile = is_string($sqliteDatabase)
-            && ! SQLiteDatabase::isInMemory($sqliteDatabase)
-            && ! SQLiteDatabase::isUri($sqliteDatabase);
+        if ($repository->nullableString('database.default', null) !== 'sqlite') {
+            return;
+        }
 
-        if ($repository->nullableString('database.default', null) !== 'sqlite' || ! $usesLocalFile) {
+        $sqlite = $repository->nullableArray('database.connections.sqlite', null) ?? [];
+
+        // A URL or a read or write record names its own destination, which the connection resolves.
+        if (($sqlite['url'] ?? '') !== '' || isset($sqlite['read']) || isset($sqlite['write'])) {
+            return;
+        }
+
+        $sqliteDatabase = $sqlite['database'] ?? null;
+
+        if (! is_string($sqliteDatabase) || SQLiteDatabase::isInMemory($sqliteDatabase) || SQLiteDatabase::isUri($sqliteDatabase)) {
             return;
         }
 

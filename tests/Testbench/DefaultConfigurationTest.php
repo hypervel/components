@@ -111,14 +111,14 @@ class DefaultConfigurationTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('sqliteNonFileIdentifiers')]
-    public function itDoesNotReplaceSqliteMemoryOrUriConnections(string $database): void
+    #[DataProvider('sqliteRecordsThatAreNotAPlainLocalFile')]
+    public function itLeavesASqliteRecordThatIsNotAPlainLocalFile(array $record): void
     {
         $config = new Repository([
             'database' => [
                 'default' => 'sqlite',
                 'connections' => [
-                    'sqlite' => ['database' => $database],
+                    'sqlite' => $record,
                 ],
             ],
             'queue' => [
@@ -136,14 +136,23 @@ class DefaultConfigurationTest extends TestCase
     }
 
     /**
-     * Provide SQLite identifiers that do not represent ordinary local files.
+     * Provide SQLite records whose destination is not the plain filename in "database".
+     *
+     * @return array<string, array{array<string, mixed>}>
      */
-    public static function sqliteNonFileIdentifiers(): array
+    public static function sqliteRecordsThatAreNotAPlainLocalFile(): array
     {
         return [
-            'memory' => [':memory:'],
-            'memory URI' => ['file::memory:'],
-            'file URI' => ['file:/tmp/testbench.sqlite?mode=rwc'],
+            'memory' => [['database' => ':memory:']],
+            'memory URI' => [['database' => 'file::memory:']],
+            'file URI' => [['database' => 'file:/tmp/testbench.sqlite?mode=rwc']],
+            'URL beside a missing file' => [['url' => 'sqlite:////tmp/testbench-url.sqlite', 'database' => '/tmp/testbench-missing.sqlite']],
+            'URL beside a relative name' => [['url' => 'sqlite:////tmp/testbench-url.sqlite', 'database' => 'testing']],
+            'read and write records' => [[
+                'database' => '/tmp/testbench-missing.sqlite',
+                'read' => ['database' => '/tmp/testbench-read.sqlite'],
+                'write' => ['database' => '/tmp/testbench-write.sqlite'],
+            ]],
         ];
     }
 
