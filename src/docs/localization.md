@@ -45,7 +45,7 @@ Restart workers after adding translation files. The default loader reads each la
 <a name="publishing-the-language-files"></a>
 ### Publishing the Language Files
 
-By default, the Hypervel application skeleton does not include the `lang` directory. If you would like to customize Hypervel's language files or create your own, you should scaffold the `lang` directory via the `lang:publish` Artisan command. The `lang:publish` command will create the `lang` directory in your application and publish the default set of language files used by Hypervel:
+Run `lang:publish` to copy the framework’s English translations into `en/` under your configured language directory. Existing files are skipped. Use `--existing` to update only files already present or `--force` to publish all files and overwrite local edits.
 
 ```shell
 php artisan lang:publish

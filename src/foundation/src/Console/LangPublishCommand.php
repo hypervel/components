@@ -9,7 +9,6 @@ use Hypervel\Filesystem\Filesystem;
 use RuntimeException;
 
 use function intval;
-use function ltrim;
 
 class LangPublishCommand extends Command
 {
@@ -31,18 +30,15 @@ class LangPublishCommand extends Command
     public function handle(): void
     {
         $files = $this->hypervel->make(Filesystem::class);
-        $langPath = $this->hypervel->basePath('lang/en');
+        $langPath = $this->hypervel->langPath('en');
         $files->ensureDirectoryExists($langPath);
 
-        $stubs = [
-            __DIR__ . '/../../../translation/lang/en/auth.php' => 'auth.php',
-            __DIR__ . '/../../../translation/lang/en/pagination.php' => 'pagination.php',
-            __DIR__ . '/../../../translation/lang/en/passwords.php' => 'passwords.php',
-            __DIR__ . '/../../../translation/lang/en/validation.php' => 'validation.php',
-        ];
+        foreach ($files->files(__DIR__ . '/../../../translation/lang/en') as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
 
-        foreach ($stubs as $from => $to) {
-            $to = $langPath . DIRECTORY_SEPARATOR . ltrim($to, DIRECTORY_SEPARATOR);
+            $to = $langPath . '/' . $file->getFilename();
             $exists = $files->exists($to);
 
             if ((! $this->option('existing') && (! $exists || $this->option('force')))
@@ -59,7 +55,7 @@ class LangPublishCommand extends Command
                     $mode = intval($permissions, 8);
                 }
 
-                $files->replace($to, $files->get($from), $mode);
+                $files->replace($to, $files->get($file->getPathname()), $mode);
             }
         }
 

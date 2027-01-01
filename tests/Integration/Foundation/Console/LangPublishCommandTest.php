@@ -8,6 +8,7 @@ use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Console\LangPublishCommand;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ParallelTesting;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -31,13 +32,16 @@ class LangPublishCommandTest extends TestCase
         parent::setUp();
 
         $this->filesystem = new Filesystem;
-        $this->langPath = $this->app->basePath('lang/en');
-        $this->removePublishedLanguagePath();
+        $directory = ParallelTesting::tempDir('LangPublishCommandTest');
+        $this->filesystem->deleteDirectory($directory);
+        $this->filesystem->ensureDirectoryExists($directory);
+        $this->app->useLangPath($directory);
+        $this->langPath = $directory . '/en';
     }
 
     protected function tearDown(): void
     {
-        $this->removePublishedLanguagePath();
+        $this->filesystem->deleteDirectory(dirname($this->langPath));
 
         parent::tearDown();
     }
@@ -150,19 +154,5 @@ class LangPublishCommandTest extends TestCase
         $application->addCommand($command);
 
         return new CommandTester($command);
-    }
-
-    /**
-     * Remove the published language path.
-     */
-    protected function removePublishedLanguagePath(): void
-    {
-        if ($this->filesystem->isFile($this->langPath)) {
-            $this->filesystem->delete($this->langPath);
-
-            return;
-        }
-
-        $this->filesystem->deleteDirectory($this->langPath);
     }
 }
