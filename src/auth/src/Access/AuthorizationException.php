@@ -26,7 +26,7 @@ class AuthorizationException extends Exception
     {
         parent::__construct($message ?? 'This action is unauthorized.', 0, $previous);
 
-        $this->code = $code ?: 0;
+        $this->code = $code ?? 0;
     }
 
     /**
@@ -94,6 +94,6 @@ class AuthorizationException extends Exception
      */
     public function toResponse(): Response
     {
-        return Response::deny($this->message, $this->code)->withStatus($this->status);
+        return new Response(false, $this->message, $this->getCode(), $this->status);
     }
 }

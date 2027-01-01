@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Permission\Middleware;
 
+use Hypervel\Auth\Access\Response as AccessResponse;
 use Hypervel\Http\JsonResponse;
 use Hypervel\Http\Request;
 use Hypervel\Http\Response;
@@ -84,8 +85,8 @@ class PermissionMiddlewareTest extends TestCase
     {
         Auth::login($this->testUser);
 
-        Gate::before(function (User $user, string $ability): ?bool {
-            return $user->getKey() === $this->testUser->getKey() ? true : null;
+        Gate::before(function (User $user, string $ability): ?AccessResponse {
+            return $user->getKey() === $this->testUser->getKey() ? AccessResponse::allow() : null;
         });
 
         $this->assertSame(200, $this->runMiddleware($this->permissionMiddleware, 'edit-articles'));

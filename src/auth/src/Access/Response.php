@@ -5,88 +5,66 @@ declare(strict_types=1);
 namespace Hypervel\Auth\Access;
 
 use Hypervel\Contracts\Support\Arrayable;
+use NoDiscard;
 use Stringable;
 
-class Response implements Arrayable, Stringable
+final readonly class Response implements Arrayable, Stringable
 {
-    /**
-     * The HTTP response status code.
-     */
-    protected ?int $status = null;
-
-    /**
-     * Create a new response.
-     *
-     * @param bool $allowed indicates whether the response was allowed
-     * @param ?string $message the response message
-     * @param null|int|string $code the response code
-     */
     public function __construct(
-        protected bool $allowed,
-        protected ?string $message = '',
-        protected int|string|null $code = null,
+        private bool $allowed,
+        private ?string $message = '',
+        private int|string|null $code = null,
+        private ?int $status = null,
     ) {
     }
 
-    /**
-     * Create a new "allow" Response.
-     */
-    public static function allow(?string $message = null, int|string|null $code = null): static
+    public static function allow(?string $message = null, int|string|null $code = null): self
     {
-        return new static(true, $message, $code);
+        if ($message === null && $code === null) {
+            static $response = new self(true, null);
+
+            return $response;
+        }
+
+        return new self(true, $message, $code);
     }
 
-    /**
-     * Create a new "deny" Response.
-     */
-    public static function deny(?string $message = null, int|string|null $code = null): static
+    public static function deny(?string $message = null, int|string|null $code = null): self
     {
-        return new static(false, $message, $code);
+        if ($message === null && $code === null) {
+            static $response = new self(false, null);
+
+            return $response;
+        }
+
+        return new self(false, $message, $code);
     }
 
-    /**
-     * Create a new "deny" Response with a HTTP status code.
-     */
-    public static function denyWithStatus(int $status, ?string $message = null, int|string|null $code = null): static
+    public static function denyWithStatus(int $status, ?string $message = null, int|string|null $code = null): self
     {
-        return static::deny($message, $code)->withStatus($status);
+        return new self(false, $message, $code, $status);
     }
 
-    /**
-     * Create a new "deny" Response with a 404 HTTP status code.
-     */
-    public static function denyAsNotFound(?string $message = null, int|string|null $code = null): static
+    public static function denyAsNotFound(?string $message = null, int|string|null $code = null): self
     {
-        return static::denyWithStatus(404, $message, $code);
+        return self::denyWithStatus(404, $message, $code);
     }
 
-    /**
-     * Determine if the response was allowed.
-     */
     public function allowed(): bool
     {
         return $this->allowed;
     }
 
-    /**
-     * Determine if the response was denied.
-     */
     public function denied(): bool
     {
         return ! $this->allowed();
     }
 
-    /**
-     * Get the response message.
-     */
     public function message(): ?string
     {
         return $this->message;
     }
 
-    /**
-     * Get the response code / reason.
-     */
     public function code(): int|string|null
     {
         return $this->code;
@@ -97,7 +75,7 @@ class Response implements Arrayable, Stringable
      *
      * @throws AuthorizationException
      */
-    public function authorize(): static
+    public function authorize(): self
     {
         if ($this->denied()) {
             throw (new AuthorizationException($this->message(), $this->code()))
@@ -108,39 +86,23 @@ class Response implements Arrayable, Stringable
         return $this;
     }
 
-    /**
-     * Set the HTTP response status code.
-     *
-     * @return $this
-     */
-    public function withStatus(?int $status): static
+    #[NoDiscard]
+    public function withStatus(?int $status): self
     {
-        $this->status = $status;
-
-        return $this;
+        return new self($this->allowed, $this->message, $this->code, $status);
     }
 
-    /**
-     * Set the HTTP response status code to 404.
-     *
-     * @return $this
-     */
-    public function asNotFound(): static
+    #[NoDiscard]
+    public function asNotFound(): self
     {
         return $this->withStatus(404);
     }
 
-    /**
-     * Get the HTTP status code.
-     */
     public function status(): ?int
     {
         return $this->status;
     }
 
-    /**
-     * Convert the response to an array.
-     */
     public function toArray(): array
     {
         return [
@@ -150,9 +112,6 @@ class Response implements Arrayable, Stringable
         ];
     }
 
-    /**
-     * Get the string representation of the message.
-     */
     public function __toString(): string
     {
         return (string) $this->message();

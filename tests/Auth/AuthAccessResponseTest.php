@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Auth;
 use Hypervel\Auth\Access\AuthorizationException;
 use Hypervel\Auth\Access\Response;
 use Hypervel\Tests\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class AuthAccessResponseTest extends TestCase
 {
@@ -53,8 +54,10 @@ class AuthAccessResponseTest extends TestCase
 
     public function testItSetsStatusOnExceptionWhenAuthorizing(): void
     {
+        $denial = Response::deny('foo', 3);
+
         try {
-            Response::deny('foo', 3)->withStatus(418)->authorize();
+            $denial->withStatus(418)->authorize();
             $this->fail();
         } catch (AuthorizationException $e) {
             $this->assertSame(418, $e->status());
@@ -64,8 +67,10 @@ class AuthAccessResponseTest extends TestCase
             $this->assertSame(3, $e->getCode());
         }
 
+        $this->assertNull($denial->status());
+
         try {
-            Response::deny('foo', 3)->asNotFound()->authorize();
+            $denial->asNotFound()->authorize();
             $this->fail();
         } catch (AuthorizationException $e) {
             $this->assertSame(404, $e->status());
@@ -120,15 +125,19 @@ class AuthAccessResponseTest extends TestCase
         }
     }
 
-    public function testAuthorizeMethodThrowsAuthorizationExceptionWhenResponseDenied(): void
+    #[TestWith(['some_code'])]
+    #[TestWith(['0'])]
+    public function testAuthorizeMethodThrowsAuthorizationExceptionWhenResponseDenied(string $code): void
     {
-        $response = Response::deny('Some message.', 'some_code');
+        $response = Response::deny('Some message.', $code);
 
         try {
             $response->authorize();
+            $this->fail('A denial must throw.');
         } catch (AuthorizationException $e) {
             $this->assertSame('Some message.', $e->getMessage());
-            $this->assertSame('some_code', $e->getCode());
+            $this->assertSame($code, $e->getCode());
+            $this->assertSame($code, $e->toResponse()->code());
             $this->assertEquals($response, $e->response());
         }
     }

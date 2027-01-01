@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth\AuthEloquentBuilderCanTest;
 
+use Hypervel\Auth\Access\Response;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Database\Eloquent\Builder;
@@ -155,7 +156,7 @@ class AuthEloquentBuilderCanTest extends TestCase
 
     public function testWithCanPreservesExplicitColumnsAndSelectionBindings(): void
     {
-        $this->gate()->before(fn (): bool => true);
+        $this->gate()->before(fn (): Response => Response::allow());
 
         $post = Post::query()
             ->select('id')
@@ -178,7 +179,7 @@ class AuthEloquentBuilderCanTest extends TestCase
         $camel = Post::query()->withCan('editPost', $user)->firstOrFail();
         $explicit = Post::query()->withCan('edit as editable', $user)->firstOrFail();
         $this->gate()->before(
-            fn (mixed $currentUser, string $ability): ?bool => $ability === 'reports.view' ? true : null,
+            fn (mixed $currentUser, string $ability): ?Response => $ability === 'reports.view' ? Response::allow() : null,
         );
         $dotted = Post::query()->withCan('reports.view', $user)->firstOrFail();
 

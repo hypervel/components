@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Permission\Integration;
 
+use Hypervel\Auth\Access\Response;
 use Hypervel\Contracts\Auth\Access\Gate;
 use Hypervel\Permission\Contracts\Permission;
 use Hypervel\Tests\Permission\Fixtures\Models\TestRolePermissionsEnum;
+use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\TestCase;
 
 class GateTest extends TestCase
@@ -20,19 +22,18 @@ class GateTest extends TestCase
     {
         $this->assertFalse($this->testUser->can('edit-articles'));
 
-        $this->app->make(Gate::class)->before(function (): bool {
-            // this Gate-before intercept overrides everything to true ... like a typical Super-Admin might use
-            return true;
+        $this->app->make(Gate::class)->before(static function (User $user, string $ability, array $arguments): ?Response {
+            return $arguments === ['web'] ? Response::allow() : null;
         });
 
-        $this->assertTrue($this->testUser->can('edit-articles'));
+        $this->assertTrue($this->testUser->can('edit-articles', ['web']));
     }
 
-    public function testItAllowsGateAfterCallbackToGrantDeniedPrivileges(): void
+    public function testItAllowsGateAfterCallbackToDecideAnUnansweredCheck(): void
     {
         $this->assertFalse($this->testUser->can('edit-articles'));
 
-        $this->app->make(Gate::class)->after(fn (): bool => true);
+        $this->app->make(Gate::class)->after(fn (): Response => Response::allow());
 
         $this->assertTrue($this->testUser->can('edit-articles'));
     }

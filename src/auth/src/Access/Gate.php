@@ -30,6 +30,7 @@ use ReflectionFunction;
 use ReflectionMethod;
 use ReflectionParameter;
 use RuntimeException;
+use TypeError;
 use UnitEnum;
 use WeakMap;
 
@@ -322,7 +323,7 @@ class Gate implements GateContract
     }
 
     /**
-     * Register a callback to run before all Gate checks.
+     * Register a callback to run before authorization. It returns a Response to decide the check or null to continue.
      *
      * The callback persists on the singleton Gate for the worker lifetime
      * and runs during authorization in every subsequent request.
@@ -338,7 +339,7 @@ class Gate implements GateContract
     }
 
     /**
-     * Register a callback to run after all Gate checks.
+     * Register a callback to run after authorization. It returns a Response only for an unanswered check, otherwise null.
      *
      * The callback persists on the singleton Gate for the worker lifetime
      * and runs during authorization in every subsequent request.
@@ -440,32 +441,15 @@ class Gate implements GateContract
      *
      * @throws AuthorizationException
      */
-    public function raw(string $ability, mixed $arguments = []): mixed
+    public function raw(string $ability, mixed $arguments = []): bool|Response|null
     {
         $arguments = Arr::wrap($arguments);
 
         $user = $this->resolveUser();
 
-        // First we will call the "before" callbacks for the Gate. If any of these give
-        // back a non-null response, we will immediately return that result in order
-        // to let the developers override all checks for some authorization cases.
-        $result = $this->callBeforeCallbacks(
-            $user,
-            $ability,
-            $arguments
-        );
-
-        $result ??= $this->callAuthCallback($user, $ability, $arguments);
-
-        // After calling the authorization callback, we will call the "after" callbacks
-        // that are registered with the Gate, which allows a developer to do logging
-        // if that is required for this application. Then we'll return the result.
-        $result = $this->callAfterCallbacks(
-            $user,
-            $ability,
-            $arguments,
-            $result
-        );
+        $result = $this->callBeforeCallbacks($user, $ability, $arguments)
+            ?? $this->callAuthCallback($user, $ability, $arguments);
+        $result = $this->callAfterCallbacks($user, $ability, $arguments, $result);
 
         $this->dispatchGateEvaluatedEvent($user, $ability, $arguments, $result);
 
@@ -611,14 +595,15 @@ class Gate implements GateContract
      *
      * @param array<array-key, mixed> $arguments
      */
-    protected function callBeforeCallbacks(mixed $user, string $ability, array $arguments): mixed
+    protected function callBeforeCallbacks(mixed $user, string $ability, array $arguments): ?Response
     {
         foreach ($this->beforeCallbacks as $before) {
             if (! $this->canBeCalledWithUser($user, $before)) {
                 continue;
             }
 
-            if (! is_null($result = $before($user, $ability, $arguments))) {
+            $result = $before($user, $ability, $arguments);
+            if ($result !== null) {
                 return $result;
             }
         }
@@ -639,6 +624,10 @@ class Gate implements GateContract
             }
 
             $afterResult = $after($user, $ability, $result, $arguments);
+
+            if ($afterResult !== null && ! $afterResult instanceof Response) {
+                throw new TypeError('Gate after callbacks must return an authorization Response or null.');
+            }
 
             $result ??= $afterResult;
         }
@@ -899,7 +888,7 @@ class Gate implements GateContract
      * @param object $policy
      * @param array<array-key, mixed> $arguments
      */
-    protected function callPolicyBefore(mixed $policy, mixed $user, string $ability, array $arguments): mixed
+    protected function callPolicyBefore(mixed $policy, mixed $user, string $ability, array $arguments): ?Response
     {
         if (! method_exists($policy, 'before')) {
             return null;
@@ -1166,7 +1155,7 @@ class Gate implements GateContract
      * Resolve the policy method and authorization state for a query operation.
      *
      * @param Builder<*> $query
-     * @return array{mixed, mixed, null|string, mixed}
+     * @return array{mixed, mixed, null|string, null|bool}
      */
     protected function resolveQueryPolicy(
         string $ability,
@@ -1177,8 +1166,8 @@ class Gate implements GateContract
         $user = $this->resolveUser();
         $beforeResult = $this->callBeforeCallbacks($user, $ability, [$query->getModel()]);
 
-        if ($beforeResult === true || $beforeResult === false) {
-            return [$user, null, null, $beforeResult];
+        if ($beforeResult !== null) {
+            return [$user, null, null, $beforeResult->allowed()];
         }
 
         $policy = $this->getPolicyFor($query->getModel());
@@ -1196,7 +1185,7 @@ class Gate implements GateContract
 
         $beforeResult = $this->callPolicyBefore($policy, $user, $ability, [$query->getModel()]);
 
-        return [$user, $policy, $method, $beforeResult];
+        return [$user, $policy, $method, $beforeResult?->allowed()];
     }
 
     /**

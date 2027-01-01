@@ -219,9 +219,7 @@ class GateWatcherTest extends FeatureTestCase
     {
         $this->app->setBasePath(dirname(__FILE__, 4));
 
-        Gate::after(function (?User $user) {
-            return true;
-        });
+        Gate::after(fn (?User $user): Response => Response::allow());
 
         $expectedLine = __LINE__ + 1;
         $check = Gate::check('foo-bar');

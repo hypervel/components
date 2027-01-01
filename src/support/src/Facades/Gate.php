@@ -30,7 +30,7 @@ use Hypervel\Contracts\Auth\Access\Gate as GateContract;
  * @method static bool none(iterable<array-key, string|\UnitEnum>|string|\UnitEnum $abilities, mixed $arguments = [])
  * @method static array<string, string> policies()
  * @method static \Hypervel\Auth\Access\Gate policy(string $class, string $policy)
- * @method static mixed raw(string $ability, mixed $arguments = [])
+ * @method static \Hypervel\Auth\Access\Response|bool|null raw(string $ability, mixed $arguments = [])
  * @method static mixed resolvePolicy(string $class)
  * @method static \Hypervel\Auth\Access\Gate resource(string $name, string $class, null|array<string, string> $abilities = null)
  * @method static \Hypervel\Database\Eloquent\Builder<TModel> scope<TModel of \Hypervel\Database\Eloquent\Model>(\UnitEnum|string $ability, \Hypervel\Database\Eloquent\Builder<TModel> $query)

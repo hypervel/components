@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Auth\Fixtures;
 
+use Hypervel\Auth\Access\Response;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Query\Builder as QueryBuilder;
 use stdClass;
@@ -13,13 +14,9 @@ class ScopablePostPolicyWithBefore
     /**
      * Run before all checks — admin bypasses everything.
      */
-    public function before(stdClass $user, string $ability): ?bool
+    public function before(stdClass $user, string $ability): ?Response
     {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        return null;
+        return $user->is_admin ? Response::allow() : null;
     }
 
     /**

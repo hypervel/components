@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Database\AuthQueryAwarePolicyTest;
 
+use Hypervel\Auth\Access\Response;
 use Hypervel\Contracts\Auth\Access\Gate as GateContract;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -179,11 +180,11 @@ class Post extends Model
 
 class PostPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    public function before(User $user, string $ability): ?Response
     {
         return match ($ability) {
-            'policy-before-allowed' => true,
-            'policy-before-denied' => false,
+            'policy-before-allowed' => Response::allow(),
+            'policy-before-denied' => Response::deny(),
             default => null,
         };
     }

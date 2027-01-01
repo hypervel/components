@@ -262,36 +262,29 @@ The default denial response is only used when the authorization callback returns
 <a name="intercepting-gate-checks"></a>
 ### Intercepting Gate Checks
 
-Sometimes, you may wish to grant all abilities to a specific user. You may use the `before` method to define a closure that is run before all other authorization checks:
+Gate hooks and policy `before` methods return `Response::allow()`, `Response::deny()` or `null`. A boolean raises a `TypeError`. Ability callbacks and ordinary policy methods can still return booleans.
 
-```php
-use App\Models\User;
-use Hypervel\Support\Facades\Gate;
-
-Gate::before(function (User $user, string $ability) {
-    if ($user->isAdministrator()) {
-        return true;
-    }
-});
-```
-
-If the `before` closure returns a non-null result that result will be considered the result of the authorization check.
-
-You may use the `after` method to define a closure to be executed after all other authorization checks:
+Register a `before` hook during boot to decide a check before the ability runs. Return `null` to continue.
 
 ```php
 use App\Models\User;
 use Hypervel\Auth\Access\Response;
 use Hypervel\Support\Facades\Gate;
 
-Gate::after(function (User $user, string $ability, bool|Response|null $result, array $arguments) {
-    if ($user->isAdministrator()) {
-        return true;
-    }
+Gate::before(function (User $user, string $ability): ?Response {
+    return $user->isAdministrator() ? Response::allow() : null;
 });
 ```
 
-Values returned by `after` closures will not override the result of the authorization check unless the gate or policy returned `null`.
+Use `after` instead when an explicit denial must stand. An `after` hook can decide only an unanswered check. `whereCan()` and `withCan()` skip `after` hooks, so put rules that also apply to lists in `before` or the query policy. For auditing, listen for [GateEvaluated](#events).
+
+```php
+Gate::after(function (User $user, string $ability, bool|Response|null $result, array $arguments): ?Response {
+    return $result === null && $user->isAdministrator() ? Response::allow() : null;
+});
+```
+
+Authorization responses are immutable. Use the value returned by `withStatus()` or `asNotFound()` to apply a different HTTP status.
 
 <a name="enum-abilities"></a>
 ### Enum Abilities
@@ -574,25 +567,17 @@ class PostPolicy
 <a name="policy-filters"></a>
 ### Policy Filters
 
-For certain users, you may wish to authorize all actions within a given policy. To accomplish this, define a `before` method on the policy. The `before` method will be executed before any other methods on the policy, giving you an opportunity to authorize the action before the intended policy method is actually called. This feature is most commonly used for authorizing application administrators to perform any action:
+To limit a [before hook](#intercepting-gate-checks) to one policy, define it on the policy. Return `null` to run the matching policy method.
 
 ```php
 use App\Models\User;
+use Hypervel\Auth\Access\Response;
 
-/**
- * Perform pre-authorization checks.
- */
-public function before(User $user, string $ability): bool|null
+public function before(User $user, string $ability): ?Response
 {
-    if ($user->isAdministrator()) {
-        return true;
-    }
-
-    return null;
+    return $user->isSuspended() ? Response::deny() : null;
 }
 ```
-
-If you would like to deny all authorization checks for a particular type of user then you may return `false` from the `before` method. If `null` is returned, the authorization check will fall through to the policy method.
 
 > [!WARNING]
 > The `before` method of a policy class will not be called if the class doesn't contain a method with a name matching the name of the ability being checked.
@@ -772,9 +757,9 @@ Both methods use the same symmetric fallback behavior as the fluent builder meth
 <a name="query-aware-policy-behavior"></a>
 #### Query-Aware Policy Behavior
 
-Gate `before` callbacks and policy `before` methods are honored once for each query-aware operation. Returning `true` leaves a filtered query unmodified or produces a boolean `true` selection. Returning `false` filters out every row or produces a boolean `false` selection. A policy `before` method receives the builder's model prototype, not the model row being authorized. That prototype is not always blank because model-instance shorthand and custom builders may carry state.
+Gate `before` callbacks and policy `before` methods are honored once for each query-aware operation. `Response::allow()` leaves the query unmodified or selects `true`. `Response::deny()` filters out every row or selects `false`. A policy `before` method receives the builder's model prototype, not the model row being authorized. That prototype is not always blank because model-instance shorthand and custom builders may carry state.
 
-Gate `after` callbacks are not run. Query-aware operations return a point-in-time boolean query result, not a final authorization `Response`, so they do not include a denial message or status. Use a normal per-model authorization check when the application needs that response information.
+Query checks skip `after` hooks and `GateEvaluated`. Query-aware operations return a point-in-time boolean query result, not a final authorization `Response`, so they do not include a denial message or status. Use a normal per-model authorization check when the application needs that response information.
 
 When `withCan` derives a selection from a policy scope, the outer query controls row visibility. The correlated inner authorization query excludes global-scope constraints but keeps extensions installed by those scopes. For example, an outer query using `withTrashed` may include a deleted post and still annotate it as authorized, while a policy scope may call the retained `withTrashed` extension.
 

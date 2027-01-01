@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Auth;
 
 use Hypervel\Auth\Access\Gate;
+use Hypervel\Auth\Access\Response;
 use Hypervel\Contracts\Database\Query\Expression as ExpressionContract;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -227,7 +228,7 @@ class AuthAccessGateScopeSelectTest extends TestCase
         $policy = new class {
             public int $beforeCalls = 0;
 
-            public function before(stdClass $user, string $ability): ?bool
+            public function before(stdClass $user, string $ability): ?Response
             {
                 ++$this->beforeCalls;
 
@@ -523,9 +524,9 @@ class AuthAccessGateScopeSelectTest extends TestCase
     public function testGateBeforeLiteralsAreNotWrappedInCoalesce(): void
     {
         $allowingGate = $this->getGate();
-        $allowingGate->before(fn () => true);
+        $allowingGate->before(fn (): Response => Response::allow());
         $denyingGate = $this->getGate();
-        $denyingGate->before(fn () => false);
+        $denyingGate->before(fn (): Response => Response::deny());
         $query = $this->createQueryBuilder();
 
         $allowed = $allowingGate->select('edit', $query);
@@ -673,9 +674,9 @@ class AuthAccessGateScopeSelectTest extends TestCase
     public function testGateBeforeAllowsOrDeniesScopeWithoutPolicyLookup(): void
     {
         $allowingGate = $this->getGate();
-        $allowingGate->before(fn () => true);
+        $allowingGate->before(fn (): Response => Response::allow());
         $denyingGate = $this->getGate();
-        $denyingGate->before(fn () => false);
+        $denyingGate->before(fn (): Response => Response::deny());
         $allowedQuery = $this->createQueryBuilder();
         $deniedQuery = $this->createQueryBuilder()
             ->where('tenant_id', 10)

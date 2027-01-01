@@ -642,22 +642,25 @@ To give a super-admin role every ability without assigning it every permission, 
 
 ```php
 use App\Models\User;
+use Hypervel\Auth\Access\Response;
 use Hypervel\Support\Facades\Gate;
 
-Gate::before(function (User $user, string $ability): ?bool {
-    return $user->hasRole('super-admin') ? true : null;
+Gate::before(function (User $user, string $ability): ?Response {
+    return $user->hasRole('super-admin') ? Response::allow() : null;
 });
 ```
 
-The callback should return `null` rather than `false` for other users, since a `false` result denies the ability before policies and permissions are checked. If you only want super-admin access for some models, you may use a [policy's `before` method](/docs/{{version}}/authorization#policy-filters) instead.
+Return `null` for other users so policies and other hooks can decide. If you only want super-admin access for some models, you may use a [policy's `before` method](/docs/{{version}}/authorization#policy-filters) instead.
 
 You may also use a Gate `after` callback, which runs after the policies and permissions. Its result is only used when the gate, policies, and permissions returned `null`, so super-admins are still refused abilities your policies deny to everyone, such as writing a second review:
 
 ```php
-Gate::after(function (User $user, string $ability): bool {
-    return $user->hasRole('super-admin');
+Gate::after(function (User $user, string $ability): ?Response {
+    return $user->hasRole('super-admin') ? Response::allow() : null;
 });
 ```
+
+`whereCan()` and `withCan()` skip `after` hooks. Use `before` for super-admin access that must also apply to lists.
 
 Direct package calls such as `hasPermissionTo`, `hasAnyPermission`, and `hasDirectPermission` do not pass through the gate, so super-admin callbacks do not apply to them. Use `can`, `canAny`, policies, the permission middleware, or Blade authorization checks when you want the gate to apply.
 
@@ -1117,7 +1120,7 @@ Individual routes, such as `Route::get(...)->role('manager')->middleware('auth')
 <a name="custom-permission-checks"></a>
 ## Custom Permission Checks
 
-By default, the package registers a Gate `before` callback that checks each ability with the user's `checkPermissionTo` method. The callback returns `true` when the user has the permission and `null` otherwise, so your policies and other gate callbacks still decide the remaining abilities:
+By default, the package registers a Gate `before` callback that checks each ability with the user's `checkPermissionTo` method. The callback returns `Response::allow()` when the user has the permission and `null` otherwise, so your policies and other gate callbacks still decide the remaining abilities:
 
 ```php
 'register_permission_check_method' => true,
@@ -1131,10 +1134,11 @@ Set this to `false` only when you want to replace that check with your own logic
 
 ```php
 use App\Models\User;
+use Hypervel\Auth\Access\Response;
 use Hypervel\Support\Facades\Gate;
 
-Gate::before(function (User $user, string $ability): ?bool {
-    return $user->hasTokenPermission($ability) ?: null;
+Gate::before(function (User $user, string $ability): ?Response {
+    return $user->hasTokenPermission($ability) ? Response::allow() : null;
 });
 ```
 

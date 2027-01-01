@@ -6,6 +6,7 @@ namespace Hypervel\Permission;
 
 use ArrayObject;
 use Closure;
+use Hypervel\Auth\Access\Response;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Cache\NullStore;
@@ -67,7 +68,6 @@ use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_shift;
 use function array_slice;
 use function array_values;
 use function assert;
@@ -818,23 +818,20 @@ class PermissionRegistrar
     /**
      * Register the permission check method on the gate.
      */
-    public function registerPermissions(Gate $gate): bool
+    public function registerPermissions(Gate $gate): void
     {
-        $gate->before(function (Authorizable $user, string $ability, array &$arguments = []) {
-            $guard = null;
-
-            if (is_string($arguments[0] ?? null) && ! class_exists($arguments[0])) {
-                $guard = array_shift($arguments);
+        $gate->before(function (Authorizable $user, string $ability, array $arguments): ?Response {
+            if (! method_exists($user, 'checkPermissionTo')) {
+                return null;
             }
 
-            if (method_exists($user, 'checkPermissionTo')) {
-                return $user->checkPermissionTo($ability, $guard) ?: null;
+            $guard = $arguments[0] ?? null;
+            if (! is_string($guard) || class_exists($guard)) {
+                $guard = null;
             }
 
-            return null;
+            return $user->checkPermissionTo($ability, $guard) ? Response::allow() : null;
         });
-
-        return true;
     }
 
     /**

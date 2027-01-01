@@ -70,7 +70,7 @@ interface Gate
     public function defaultDenialResponse(Response $response): static;
 
     /**
-     * Register a callback to run before all Gate checks.
+     * Register a callback to run before authorization. It returns a Response to decide the check or null to continue.
      *
      * @return $this
      */
@@ -78,7 +78,7 @@ interface Gate
     public function before(callable $callback): static;
 
     /**
-     * Register a callback to run after all Gate checks.
+     * Register a callback to run after authorization. It returns a Response only for an unanswered check, otherwise null.
      *
      * @return $this
      */
@@ -151,7 +151,7 @@ interface Gate
      *
      * @throws AuthorizationException
      */
-    public function raw(string $ability, mixed $arguments = []): mixed;
+    public function raw(string $ability, mixed $arguments = []): bool|Response|null;
 
     /**
      * Apply the policy's scope method to filter a query to authorized rows.

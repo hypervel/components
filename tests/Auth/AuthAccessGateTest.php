@@ -31,6 +31,7 @@ use ReflectionClassConstant;
 use ReflectionParameter;
 use ReflectionProperty;
 use stdClass;
+use TypeError;
 
 use function class_alias;
 use function count;
@@ -95,8 +96,8 @@ class AuthAccessGateTest extends TestCase
         $gate = new Gate(new Container, function () {
         });
 
-        $gate->before(function (?stdClass $user) {
-            return true;
+        $gate->before(function (?stdClass $user): Response {
+            return Response::allow();
         });
 
         $this->assertTrue($gate->check('anything'));
@@ -107,8 +108,8 @@ class AuthAccessGateTest extends TestCase
         $gate = new Gate(new Container, function () {
         });
 
-        $gate->after(function (?stdClass $user) {
-            return true;
+        $gate->after(function (?stdClass $user): Response {
+            return Response::allow();
         });
 
         $this->assertTrue($gate->check('anything'));
@@ -403,10 +404,29 @@ class AuthAccessGateTest extends TestCase
         $gate->before(function ($user, $ability) {
             $this->assertSame('foo', $ability);
 
-            return false;
+            return Response::deny();
         });
 
         $this->assertFalse($gate->check('foo'));
+    }
+
+    public function testBeforeCannotGrantAccessWithABoolean(): void
+    {
+        $gate = $this->getBasicGate();
+        $gate->before(fn () => true);
+
+        $this->expectException(TypeError::class);
+        $gate->check('missing');
+    }
+
+    public function testAfterRejectsABooleanEvenWhenTheAbilityAlreadyDecided(): void
+    {
+        $gate = $this->getBasicGate();
+        $gate->define('edit', fn () => false);
+        $gate->after(fn () => true);
+
+        $this->expectException(TypeError::class);
+        $gate->check('edit');
     }
 
     public function testBeforeCallbacksDontInterruptGateCheckIfNoValueIsReturned(): void
@@ -453,9 +473,7 @@ class AuthAccessGateTest extends TestCase
     {
         $gate = $this->getBasicGate();
 
-        $gate->after(function ($user, $ability, $result) {
-            return true;
-        });
+        $gate->after(fn (): Response => Response::allow());
 
         $this->assertTrue($gate->allows('null'));
     }
@@ -473,7 +491,7 @@ class AuthAccessGateTest extends TestCase
         });
 
         $gate->after(function ($user, $ability, $result) {
-            return ! $result;
+            return $result ? Response::deny() : Response::allow();
         });
 
         $this->assertTrue($gate->allows('allow'));
@@ -485,11 +503,11 @@ class AuthAccessGateTest extends TestCase
         $gate = $this->getBasicGate();
 
         $gate->after(function ($user, $ability, $result) {
-            return $ability === 'allow';
+            return $ability === 'allow' ? Response::allow() : Response::deny();
         });
 
         $gate->after(function ($user, $ability, $result) {
-            return ! $result;
+            return $result->allowed() ? Response::deny() : Response::allow();
         });
 
         $this->assertTrue($gate->allows('allow'));
@@ -1774,7 +1792,7 @@ class AuthAccessGateTest extends TestCase
         return [
             'a policy method' => [$policy(AccessGateTestPolicy::class), $user, 'update', new AccessGateTestDummy, true],
             'a policy method for a dashed ability' => [$policy(AccessGateTestPolicy::class), $user, 'update-dash', new AccessGateTestDummy, true],
-            'a policy before method' => [$policy(AccessGateTestPolicyWithBefore::class), $user, 'update', new AccessGateTestDummy, true],
+            'a policy before method' => [$policy(AccessGateTestPolicyWithBefore::class), $user, 'update', new AccessGateTestDummy, ['allowed' => true, 'message' => null, 'code' => null]],
             'a policy response for a class name' => [
                 $policy(AccessGateTestPolicy::class),
                 $user,
@@ -1988,9 +2006,9 @@ class AccessGateTestGuestCallback
     /**
      * Allow guest access.
      */
-    public function __invoke(?stdClass $user): bool
+    public function __invoke(?stdClass $user): Response
     {
-        return true;
+        return Response::allow();
     }
 }
 
@@ -2123,9 +2141,9 @@ class AccessGateTestPolicy
 
 class AccessGateTestPolicyWithBefore
 {
-    public function before($user, $ability)
+    public function before($user, $ability): Response
     {
-        return true;
+        return Response::allow();
     }
 
     public function update($user, AccessGateTestDummy $dummy)
@@ -2247,14 +2265,14 @@ class AccessGateTestPolicyWithNonGuestBefore
 
 class AccessGateTestBeforeCallback
 {
-    public function allowEverything($user = null)
+    public function allowEverything($user = null): Response
     {
-        return true;
+        return Response::allow();
     }
 
-    public static function allowEverythingStatically($user = null)
+    public static function allowEverythingStatically($user = null): Response
     {
-        return true;
+        return Response::allow();
     }
 }
 
