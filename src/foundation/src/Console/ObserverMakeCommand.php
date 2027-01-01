@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
-use InvalidArgumentException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -14,7 +13,6 @@ use function array_values;
 use function file_exists;
 use function Hypervel\Prompts\suggest;
 use function lcfirst;
-use function preg_match;
 use function str_replace;
 use function trim;
 
@@ -45,9 +43,9 @@ class ObserverMakeCommand extends GeneratorCommand
     {
         $stub = parent::buildClass($name);
 
-        $model = $this->option('model');
+        $model = $this->optionString('model');
 
-        return $model ? $this->replaceModel($stub, $model) : $stub;
+        return $model === null ? $stub : $this->replaceModel($stub, $model);
     }
 
     /**
@@ -55,7 +53,7 @@ class ObserverMakeCommand extends GeneratorCommand
      */
     protected function replaceModel(string $stub, string $model): string
     {
-        $modelClass = $this->parseModel($model);
+        $modelClass = $this->qualifyModel($model);
 
         $replace = [
             'DummyFullModelClass' => $modelClass,
@@ -74,20 +72,6 @@ class ObserverMakeCommand extends GeneratorCommand
             array_values($replace),
             $stub
         );
-    }
-
-    /**
-     * Get the fully-qualified model class name.
-     *
-     * @throws InvalidArgumentException
-     */
-    protected function parseModel(string $model): string
-    {
-        if (preg_match('/[^A-Za-z0-9_\/\\\]/', $model)) {
-            throw new InvalidArgumentException('Model name contains invalid characters.');
-        }
-
-        return $this->qualifyModel($model);
     }
 
     /**

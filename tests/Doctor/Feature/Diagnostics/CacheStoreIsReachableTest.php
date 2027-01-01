@@ -38,7 +38,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.array' => ['driver' => 'array'],
         ]);
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -47,7 +47,7 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config(['cache.default' => 'missing']);
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('cache', 'configuration')], $result->links);
@@ -58,7 +58,7 @@ class CacheStoreIsReachableTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
         config(['cache.default' => 'array', 'cache.coordination_store' => 'worker-array']);
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertFalse($result->fixable);
@@ -70,7 +70,7 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config(['cache.default' => 'array', 'cache.coordination_store' => false]);
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringNotContainsString('[array]', $result->summary);
@@ -87,7 +87,7 @@ class CacheStoreIsReachableTest extends TestCase
             }
         }));
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('signals', $result->summary);
@@ -98,7 +98,7 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config(['cache.default' => 'null', 'cache.coordination_store' => 'null']);
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('CACHE_COORDINATION_STORE', $result->details);
@@ -110,7 +110,7 @@ class CacheStoreIsReachableTest extends TestCase
         config(['cache.default' => 'probe', 'cache.stores.probe' => ['driver' => 'probe']]);
         Cache::extend('probe', fn (): Repository => new Repository(new DoctorProbeStore($mode)));
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString($detail, $result->details);
@@ -147,7 +147,7 @@ class CacheStoreIsReachableTest extends TestCase
         $result = null;
 
         try {
-            $result = $this->app->make(CacheStoreIsReachable::class)->check();
+            $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -172,10 +172,10 @@ class CacheStoreIsReachableTest extends TestCase
     public function testNullStoreIsSkippedAndSessionStoreCanRoundTrip(): void
     {
         config(['cache.default' => 'null']);
-        $this->assertSame('skip', $this->app->make(CacheStoreIsReachable::class)->check()->status->value);
+        $this->assertSame('skip', $this->app->makeTransient(CacheStoreIsReachable::class)->check()->status->value);
 
         config(['cache.default' => 'session', 'session.driver' => 'array']);
-        $this->assertSame('pass', $this->app->make(CacheStoreIsReachable::class)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(CacheStoreIsReachable::class)->check()->status->value);
     }
 
     #[DataProvider('wrapperConfigurations')]
@@ -184,7 +184,7 @@ class CacheStoreIsReachableTest extends TestCase
         config(['cache.default' => 'selected', 'cache.stores' => $stores + ['worker-array' => ['driver' => 'worker-array']]]);
         Cache::extend('false-write', fn (): Repository => new Repository(new DoctorProbeStore('false-write')));
 
-        $result = $this->app->make(CacheStoreIsReachable::class)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame($expected, $result->status->value, $result->details ?? '');
     }
@@ -233,7 +233,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.2' => ['driver' => 'array'],
         ]);
 
-        $this->assertSame(['0', 'array', '2'], ActiveDrivers::cacheStores($this->app->make('cache'), 'selected'));
+        $this->assertSame(['0', 'array', '2'], $this->app->make(ActiveDrivers::class)->cacheStores('selected'));
     }
 }
 

@@ -38,6 +38,7 @@ use RuntimeException;
 use Throwable;
 
 use function abs;
+use function assert;
 use function intdiv;
 use function microtime;
 use function posix_getpid;
@@ -160,9 +161,10 @@ class ScheduleRunCommand extends Command
         $this->cache = $cache;
         $this->handler = $handler;
 
-        $this->concurrent = new Concurrent(
-            (int) $this->option('concurrency')
-        );
+        $concurrency = $this->optionInteger('concurrency', minimum: 1);
+        assert($concurrency !== null);
+
+        $this->concurrent = new Concurrent($concurrency);
 
         $this->newLine();
 

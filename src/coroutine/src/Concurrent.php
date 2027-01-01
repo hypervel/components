@@ -25,9 +25,17 @@ class Concurrent
      */
     protected Channel $channel;
 
+    /**
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         protected int $limit,
     ) {
+        if ($limit < 1) {
+            // Swoole would turn this into a limit of one.
+            throw new InvalidArgumentException("The concurrency limit must be at least 1, {$limit} given.");
+        }
+
         $this->channel = new Channel($limit);
     }
 

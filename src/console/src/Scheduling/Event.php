@@ -34,6 +34,8 @@ use Hypervel\Support\Traits\Tappable;
 use LogicException;
 use Psr\Http\Client\ClientExceptionInterface;
 use RuntimeException;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -72,7 +74,7 @@ class Event
     /**
      * The command string.
      */
-    public ?string $command = null;
+    public private(set) ?string $command = null;
 
     /**
      * The location that output should be sent to.
@@ -121,7 +123,7 @@ class Event
     /**
      * Determines if the event is system command.
      */
-    public bool $isSystem = false;
+    public private(set) bool $isSystem = false;
 
     /**
      * Indicates whether the execution was skipped due to the mutex already being reserved.
@@ -135,20 +137,31 @@ class Event
     private array $overlapLocks = [];
 
     /**
+     * The Artisan command name followed by its literal command-line arguments.
+     *
+     * @var list<string>
+     */
+    private readonly array $artisanTokens;
+
+    /**
      * Create a new event instance.
      *
      * @param EventMutex $mutex the event mutex implementation
      * @param string $command the command string
+     * @param null|list<string> $artisanTokens the Artisan command name and its literal arguments, when the command string is not the command line to parse
      */
     public function __construct(
         public readonly EventMutex $mutex,
         ?string $command = null,
         DateTimeZone|string|null $timezone = null,
-        bool $isSystem = false
+        bool $isSystem = false,
+        ?array $artisanTokens = null,
     ) {
         $this->command = $command;
         $this->timezone = $timezone;
         $this->isSystem = $isSystem;
+        $this->artisanTokens = $artisanTokens
+            ?? ($isSystem || $command === null ? [] : (new StringInput($command))->getRawTokens());
     }
 
     /**
@@ -269,9 +282,10 @@ class Event
             return $this->runProcess($container);
         }
 
+        // Array parameters are compiled into the command string for display. Parsing
+        // that back would strip the backslashes from a quoted class name.
         return $container->make(KernelContract::class)
-            // @phpstan-ignore argument.type (only callback events have no command, and they override `execute()`)
-            ->call($this->command);
+            ->callInput(new ArgvInput(['artisan', ...$this->artisanTokens]));
     }
 
     /**

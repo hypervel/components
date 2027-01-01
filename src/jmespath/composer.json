@@ -28,7 +28,6 @@
         "ext-mbstring": "*",
         "hypervel/attributes": "^0.4",
         "hypervel/console": "^0.4",
-        "hypervel/container": "^0.4",
         "hypervel/contracts": "^0.4",
         "hypervel/coroutine": "^0.4",
         "hypervel/filesystem": "^0.4",

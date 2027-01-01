@@ -51,12 +51,15 @@ class Route
      * Create a new Wayfinder route wrapper.
      *
      * @param Collection<string, mixed> $paramDefaults
+     * @param null|string $applicationUrl the owning application's configured URL
      */
     public function __construct(
         private BaseRoute $base,
         Collection $paramDefaults,
         private ?string $forcedScheme,
-        private ControllerPathResolver $pathResolver = new ControllerPathResolver,
+        private ControllerPathResolver $pathResolver,
+        private BindingResolver $bindings,
+        private ?string $applicationUrl,
     ) {
         $this->paramDefaults = $this->resolveParameterDefaults($paramDefaults);
     }
@@ -148,6 +151,7 @@ class Route
             $routeOptional = $routeOptionalParameters->has($name);
 
             return new Parameter(
+                $this->bindings,
                 $name,
                 $routeOptional || $this->paramDefaults->has($name),
                 $routeOptional,
@@ -414,7 +418,7 @@ class Route
 
         // Forced root support is intentionally omitted because URL::useOrigin()
         // is request-scoped in Hypervel.
-        $url = config()->nullableString('app.url');
+        $url = $this->applicationUrl;
 
         if ($url === null || $url === '') {
             return $this->parsedRoot = [];

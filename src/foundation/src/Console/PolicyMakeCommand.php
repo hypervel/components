@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
-use LogicException;
 use RuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -54,9 +53,9 @@ class PolicyMakeCommand extends GeneratorCommand
             parent::buildClass($name)
         );
 
-        $model = $this->option('model');
+        $model = $this->optionString('model');
 
-        return $model ? $this->replaceModel($stub, $model) : $stub;
+        return $model === null ? $stub : $this->replaceModel($stub, $model);
     }
 
     /**
@@ -73,20 +72,15 @@ class PolicyMakeCommand extends GeneratorCommand
 
     /**
      * Get the model for the guard's user provider.
-     *
-     * @throws LogicException
      */
     protected function userProviderModel(): string
     {
         $config = $this->hypervel->make('config');
 
-        $guard = $this->option('guard');
-        $guard = $guard === null || $guard === ''
-            ? $this->hypervel->make('auth')->getDefaultDriver()
-            : $guard;
+        $guard = $this->optionString('guard') ?? $this->hypervel->make('auth')->getDefaultDriver();
 
         if (is_null($guardProvider = $config->nullableString('auth.guards.' . $guard . '.provider', null))) {
-            throw new LogicException('The [' . $guard . '] guard is not defined in your "auth" configuration file.');
+            $this->fail('The [' . $guard . '] guard is not defined in your "auth" configuration file.');
         }
 
         return $config->nullableString('auth.providers.' . $guardProvider . '.model', null) ?: 'App\Models\User';
@@ -100,6 +94,8 @@ class PolicyMakeCommand extends GeneratorCommand
         $model = str_replace('/', '\\', $model);
 
         if (str_starts_with($model, '\\')) {
+            $this->ensureModelNameIsValid($model);
+
             $namespacedModel = trim($model, '\\');
         } else {
             $namespacedModel = $this->qualifyModel($model);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console\Scheduling;
 
+use DateInvalidTimeZoneException;
 use DateTimeImmutable;
 use Hypervel\Bus\Queueable;
 use Hypervel\Cache\CacheManager;
@@ -24,6 +25,7 @@ use Hypervel\Support\ProcessUtils;
 use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -195,12 +197,19 @@ class ScheduleTest extends TestCase
         self::assertNull($dispatched[1]->queue);
     }
 
+    public function testAnUnknownDefaultTimezoneIsRejectedWhenTheScheduleIsCreated(): void
+    {
+        $this->expectException(DateInvalidTimeZoneException::class);
+
+        new Schedule($this->cache, 'America/NewYork');
+    }
+
     public function testItCanFilterEventsByEnvironments(): void
     {
         $schedule = new Schedule($this->cache);
         $schedule->job(JobToTestWithSchedule::class)->environments('production')->daily();
         $schedule->command('inspire')->environments(['staging', 'production'])->everyMinute();
-        $schedule->command('foobar', ['a' => 'b'])->environments(['local', 'uat'])->everyMinute();
+        $schedule->command('foobar', ['--a' => 'b'])->environments(['local', 'uat'])->everyMinute();
         $schedule->command('foobar')->hourly();
 
         $filteredEvents = $schedule->eventsForEnvironments(['production', 'staging']);
@@ -359,6 +368,36 @@ class ScheduleTest extends TestCase
         $process->mustRun();
 
         $this->assertSame($expected, json_decode($process->getOutput(), true));
+    }
+
+    #[TestWith(['command'])]
+    #[TestWith(['exec'])]
+    public function testAnEmptyParameterListIsRejected(string $method): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The scheduled command parameter [--model] was given an empty list.');
+
+        (new Schedule($this->cache))->{$method}('model:prune', ['--model' => []]);
+    }
+
+    #[TestWith([['user' => 'John']])]
+    #[TestWith([['files' => ['a.csv', 'b.csv']]])]
+    #[TestWith([['-M' => '--force']])]
+    public function testAnArtisanCommandRejectsAParameterKeyThatIsNotALongOptionName(array $parameters): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('is not a long option name. Pass an argument or a flag as a list entry');
+
+        (new Schedule($this->cache))->command('mail:send', $parameters);
+    }
+
+    public function testExecRejectsTheRemovedArtisanFlag(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Schedule an Artisan command with Schedule::command().');
+
+        // @phpstan-ignore hypervel.extraArguments (verify the runtime rejection of the removed Artisan flag)
+        (new Schedule($this->cache))->exec('inspire', [], false);
     }
 
     public function testExecCreatesNewCommandWithTimezone(): void

@@ -12,6 +12,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
@@ -110,14 +111,14 @@ class DefaultConfigurationTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('sqliteNonFileIdentifiers')]
-    public function itDoesNotReplaceSqliteMemoryOrUriConnections(string $database): void
+    #[DataProvider('sqliteRecordsThatAreNotAPlainLocalFile')]
+    public function itLeavesASqliteRecordThatIsNotAPlainLocalFile(array $record): void
     {
         $config = new Repository([
             'database' => [
                 'default' => 'sqlite',
                 'connections' => [
-                    'sqlite' => ['database' => $database],
+                    'sqlite' => $record,
                 ],
             ],
             'queue' => [
@@ -135,15 +136,43 @@ class DefaultConfigurationTest extends TestCase
     }
 
     /**
-     * Provide SQLite identifiers that do not represent ordinary local files.
+     * Provide SQLite records whose destination is not the plain filename in "database".
+     *
+     * @return array<string, array{array<string, mixed>}>
      */
-    public static function sqliteNonFileIdentifiers(): array
+    public static function sqliteRecordsThatAreNotAPlainLocalFile(): array
     {
         return [
-            'memory' => [':memory:'],
-            'memory URI' => ['file::memory:'],
-            'file URI' => ['file:/tmp/testbench.sqlite?mode=rwc'],
+            'memory' => [['database' => ':memory:']],
+            'memory URI' => [['database' => 'file::memory:']],
+            'file URI' => [['database' => 'file:/tmp/testbench.sqlite?mode=rwc']],
+            'URL beside a missing file' => [['url' => 'sqlite:////tmp/testbench-url.sqlite', 'database' => '/tmp/testbench-missing.sqlite']],
+            'URL beside a relative name' => [['url' => 'sqlite:////tmp/testbench-url.sqlite', 'database' => 'testing']],
+            'read and write records' => [[
+                'database' => '/tmp/testbench-missing.sqlite',
+                'read' => ['database' => '/tmp/testbench-read.sqlite'],
+                'write' => ['database' => '/tmp/testbench-write.sqlite'],
+            ]],
         ];
+    }
+
+    #[Test]
+    public function itRejectsARelativeSqliteFilenameInsteadOfFallingBack(): void
+    {
+        $config = new Repository([
+            'database' => [
+                'default' => 'sqlite',
+                'connections' => [
+                    'sqlite' => ['database' => 'database/database.sqlite'],
+                ],
+            ],
+        ]);
+        $method = new ReflectionMethod(TestbenchLoadConfiguration::class, 'configureDefaultDatabaseConnection');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('SQLite database [database/database.sqlite] on connection [sqlite] must be an absolute path.');
+
+        $method->invoke(new TestbenchLoadConfiguration, $config);
     }
 
     #[Test]

@@ -11,6 +11,7 @@ use Hypervel\Foundation\Application;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -29,8 +30,7 @@ class DatabaseMigrationStatusCommandTest extends TestCase
             return $callback();
         });
         $migrator->expects('repositoryExists')->returns(true);
-        $migrator->expects('getRepository')->times(2)->returns($repository);
-        $repository->expects('getRan')->returns([]);
+        $migrator->expects('getRepository')->returns($repository);
         $repository->expects('getMigrationBatches')->returns([]);
         $migrator->expects('paths')->returns([]);
         $migrator->expects('getMigrationFiles')->with([__DIR__ . DIRECTORY_SEPARATOR . 'migrations'])->returns([
@@ -42,6 +42,31 @@ class DatabaseMigrationStatusCommandTest extends TestCase
         $code = $this->runCommand($command, ['--pending' => '5']);
 
         $this->assertSame(5, $code);
+    }
+
+    public function testABlankPathIsRejectedBeforeTheDatabaseIsOpened(): void
+    {
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new StatusCommand($migrator);
+        $command->setHypervel(new ApplicationDatabaseStatusStub(['path.database' => __DIR__]));
+
+        $this->assertSame(1, $this->runCommand($command, ['--path' => ['']]));
+
+        $migrator->unused();
+    }
+
+    #[TestWith(['abc'])]
+    #[TestWith(['0'])]
+    #[TestWith(['256'])]
+    #[TestWith([''])]
+    public function testAnInvalidPendingExitCodeIsRejectedBeforeTheDatabaseIsOpened(string $exitCode): void
+    {
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new StatusCommand($migrator);
+        $command->setHypervel(new ApplicationDatabaseStatusStub(['path.database' => __DIR__]));
+        $migrator->expects('paths')->returns([]);
+
+        $this->assertSame(1, $this->runCommand($command, ['--pending' => $exitCode]));
     }
 
     protected function runCommand($command, array $input = []): int

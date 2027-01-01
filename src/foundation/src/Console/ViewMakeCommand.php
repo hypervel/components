@@ -8,11 +8,9 @@ use Hypervel\Console\Concerns\CreatesMatchingTest;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Contracts\Filesystem\FileNotFoundException;
 use Hypervel\Foundation\Inspiring;
-use Hypervel\Support\Facades\File;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
 
-use function dirname;
 use function file_exists;
 use function sprintf;
 use function str_replace;
@@ -62,7 +60,7 @@ class ViewMakeCommand extends GeneratorCommand
     protected function getPath(string $name): string
     {
         return $this->viewPath(
-            $this->getNameInput() . '.' . $this->option('extension'),
+            $this->getNameInput() . '.' . $this->optionString('extension'),
         );
     }
 
@@ -109,25 +107,34 @@ class ViewMakeCommand extends GeneratorCommand
     /**
      * Create the matching test case if requested.
      */
-    protected function handleTestCreation(string $path): bool
+    protected function handleTestCreation(string $path): void
     {
         if (! $this->option('test') && ! $this->option('phpunit')) {
-            return false;
+            return;
+        }
+
+        $path = $this->getTestPath();
+
+        // Two view names can share one test class, such as order-detail and order_detail.
+        if (! $this->option('force') && $this->files->exists($path)) {
+            $this->components->error('Test already exists.');
+
+            return;
         }
 
         $contents = str_replace(
             ['{{ namespace }}', '{{ class }}', '{{ name }}'],
             [$this->testNamespace(), $this->testClassName(), $this->testViewName()],
-            File::get($this->getTestStub()),
+            $this->files->get($this->getTestStub()),
         );
 
-        File::ensureDirectoryExists(dirname($this->getTestPath()), 0755, true);
+        $this->ensureGeneratedCodeCompiles($path, $contents);
 
-        $result = File::put($path = $this->getTestPath(), $contents);
+        $this->makeDirectory($path);
+
+        $this->replaceFile($path, $contents);
 
         $this->components->info(sprintf('%s [%s] created successfully.', 'Test', $path));
-
-        return $result !== false;
     }
 
     /**
@@ -156,7 +163,7 @@ class ViewMakeCommand extends GeneratorCommand
      */
     protected function testClassFullyQualifiedName(): string
     {
-        $name = (new Stringable(Str::lower($this->getNameInput())))->replace('.' . $this->option('extension'), '');
+        $name = (new Stringable(Str::lower($this->getNameInput())))->replace('.' . $this->optionString('extension'), '');
 
         $namespacedName = (new Stringable(
             (new Stringable($name))

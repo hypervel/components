@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Wayfinder;
 
 use Closure;
+use Hypervel\Container\Container;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Env;
@@ -24,7 +27,9 @@ use Hypervel\View\FileViewFinder;
 use Hypervel\Wayfinder\ControllerPathResolver;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 
+use function array_map;
 use function basename;
+use function dirname;
 use function Hypervel\Filesystem\join_paths;
 use function preg_match;
 use function symlink;
@@ -89,12 +94,47 @@ class GenerateCommandTest extends GenerateCommandTestCase
         }
     }
 
-    public function testExplicitEmptyOutputPathIsRejected(): void
+    public function testABareOrBlankOutputPathIsRejectedWithoutTouchingTheDefaultDirectory(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('The --path option may not be empty.');
+        $filesystem = new Filesystem;
+        $this->app->setBasePath(join_paths($this->tempPath, 'application'));
+        $stale = $this->app->resourcePath('js/actions/stale.ts');
+        $filesystem->ensureDirectoryExists(dirname($stale));
+        $filesystem->put($stale, '// stale');
 
-        (void) $this->artisan('wayfinder:generate', ['--path' => '']);
+        foreach (['', null] as $path) {
+            $this->artisan('wayfinder:generate', ['--path' => $path])
+                ->assertOutputContains('The --path option requires a value.')
+                ->assertExitCode(1);
+
+            $this->assertSame(['stale.ts'], array_map('basename', $filesystem->allFiles($this->app->resourcePath('js'))));
+        }
+    }
+
+    public function testGenerationWritesAndPrunesOnlyItsOwnApplicationsDirectory(): void
+    {
+        Route::get('/same-uri/{tenant}', [TwoRoutesSameActionController::class, 'sameUri']);
+
+        $filesystem = new Filesystem;
+        $this->app->setBasePath(join_paths($this->tempPath, 'application'));
+        $kernel = $this->app->make(ConsoleKernel::class);
+
+        try {
+            // Building an application makes it the one the global helpers read.
+            $other = new Application(join_paths($this->tempPath, 'other-application'));
+            $sentinel = $other->resourcePath('js/actions/sentinel.ts');
+            $filesystem->ensureDirectoryExists(dirname($sentinel));
+            $filesystem->put($sentinel, '// sentinel');
+
+            $this->assertSame(0, $kernel->call('wayfinder:generate', ['--skip-routes' => true]));
+
+            $this->assertFileExists($this->app->resourcePath(
+                'js/actions/Hypervel/Tests/Wayfinder/Fixtures/Controllers/TwoRoutesSameActionController.ts'
+            ));
+            $this->assertSame(['sentinel.ts'], array_map('basename', $filesystem->allFiles($other->resourcePath('js'))));
+        } finally {
+            Container::setInstance($this->app);
+        }
     }
 
     public function testControllerModuleCannotCollideWithItsBarrelPath(): void
@@ -379,7 +419,7 @@ PHP);
 
             $externalFile = join_paths($physicalVendorPath, 'acme', 'plain-pkg', 'Controller.php');
 
-            $this->assertSame($externalFile, (new ControllerPathResolver)->resolve($externalFile));
+            $this->assertSame($externalFile, (new ControllerPathResolver(base_path()))->resolve($externalFile));
 
             symlink($physicalVendorPath, $linkedVendorPath);
             Env::getRepository()->set('COMPOSER_VENDOR_DIR', $vendorRelative);

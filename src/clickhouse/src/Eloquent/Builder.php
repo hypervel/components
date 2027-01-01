@@ -14,7 +14,6 @@ use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Query\RawStream;
 use Hypervel\ClickHouse\Query\Result;
 use Hypervel\ClickHouse\Query\ResultStream;
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder as BaseBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -276,28 +275,14 @@ class Builder extends BaseBuilder
     }
 
     /**
-     * Create the ClickHouse cursor paginator, which keeps datetime offsets and microseconds.
-     *
-     * @param EloquentCollection<int, TModel> $items
-     * @param array<string, mixed> $options
-     * @return CursorPaginator<int, TModel, EloquentCollection<int, TModel>>
-     */
-    protected function cursorPaginator(Collection $items, int $perPage, ?Cursor $cursor, array $options): CursorPaginator
-    {
-        return Container::getInstance()->makeWith(CursorPaginator::class, [
-            'items' => $items, 'perPage' => $perPage, 'cursor' => $cursor, 'options' => $options,
-        ]);
-    }
-
-    /**
      * Get a cursor parameter in its storage form, so date casts bind as dates.
      */
-    protected function getCursorParameterBinding(Cursor $cursor, string $parameter): mixed
+    protected function getCursorParameterBinding(Cursor $cursor, string $parameter, bool $fromClient): mixed
     {
         $key = $this->getPagingAttribute($this->model, $parameter);
 
         return $this->getModel()->prepareAttributesForDatabase([
-            $key => parent::getCursorParameterBinding($cursor, $parameter),
+            $key => parent::getCursorParameterBinding($cursor, $parameter, $fromClient),
         ])[$key];
     }
 

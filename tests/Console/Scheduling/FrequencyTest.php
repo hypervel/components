@@ -9,6 +9,7 @@ use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class FrequencyTest extends TestCase
 {
@@ -54,6 +55,26 @@ class FrequencyTest extends TestCase
     public function testDailyAtParsesMinutesAndIgnoresSecondsWhenSecondsAreDefined(): void
     {
         $this->assertSame('8 13 * * *', $this->event->dailyAt('13:08:10')->getExpression());
+    }
+
+    public function testDailyAtAcceptsAnHourAlone(): void
+    {
+        $this->assertSame('0 9 * * *', $this->event->dailyAt('9')->getExpression());
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['noon'])]
+    #[TestWith(['13:xx'])]
+    #[TestWith(['2:30pm'])]
+    #[TestWith(['24:00'])]
+    #[TestWith(['13:60'])]
+    #[TestWith(['13:08:99'])]
+    public function testDailyAtRejectsAnInvalidTime(string $time): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("The time [{$time}] must be a 24-hour clock time such as 9:30 or 21:05:00.");
+
+        $this->event->dailyAt($time);
     }
 
     public function testTwiceDaily(): void
@@ -124,6 +145,54 @@ class FrequencyTest extends TestCase
     public function testLastDayOfMonth(): void
     {
         $this->assertSame('0 0 L * *', $this->event->lastDayOfMonth()->getExpression());
+    }
+
+    #[TestWith(['every five minutes'])]
+    #[TestWith(['5/15 * * * *'])]
+    public function testAnInvalidExpressionIsRejectedWhenItIsSet(string $expression): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->event->cron($expression);
+    }
+
+    #[TestWith(['0 9 * * SAT-SUN', 'SAT-SUN'])]
+    #[TestWith(['0 9 * * sun-7', 'sun-7'])]
+    #[TestWith(['0 9 * * MON/2', 'MON/2'])]
+    #[TestWith(['0 9 * * 1,MON-FRI/2', 'MON-FRI/2'])]
+    #[TestWith(['0 9 1 JAN-MAR/2 *', 'JAN-MAR/2'])]
+    #[TestWith(['0 9 * * 5-0/2', '5-0/2'])]
+    #[TestWith(['0 9 * * 0-7/2', '0-7/2'])]
+    public function testAFormTheCronLibraryRunsOnTheWrongDaysIsRejected(string $expression, string $item): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("[{$item}]");
+
+        $this->event->cron($expression);
+    }
+
+    #[TestWith(['0 9 * * MON,2-4'])]
+    #[TestWith(['0 9 * JAN,MAR FRIL'])]
+    #[TestWith(['0 9 * * 6-0'])]
+    #[TestWith(['0 9 * * 1-5/2'])]
+    #[TestWith(['0 9 * * MON#2'])]
+    public function testNamesAndRangesTheCronLibraryRunsCorrectlyAreKept(string $expression): void
+    {
+        $this->assertSame($expression, $this->event->cron($expression)->getExpression());
+    }
+
+    #[TestWith(['@daily'])]
+    #[TestWith([" 0  0 * * *\t"])]
+    public function testLaterFrequencyMethodsEditTheParsedExpression(string $expression): void
+    {
+        $this->assertSame('0 0 * * 1-5', $this->event->cron($expression)->weekdays()->getExpression());
+    }
+
+    public function testAnOutOfRangeFieldIsRejectedWhenItIsSet(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->event->hourlyAt(70);
     }
 
     public function testRepeatEveryRejectsZero(): void

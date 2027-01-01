@@ -23,6 +23,7 @@ use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -302,6 +303,20 @@ class SeedCommandTest extends TestCase
         SeedCommand::prohibit();
 
         $code = $command->run(new ArrayInput([]), new NullOutput);
+
+        Assert::assertSame(Command::FAILURE, $code);
+    }
+
+    #[TestWith([['class' => '']])]
+    #[TestWith([['--class' => '']])]
+    #[TestWith([['--class' => null]])]
+    public function testABlankSeederClassIsRejectedBeforeSeeding(array $input): void
+    {
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $command = new SeedCommand($resolver);
+        $command->setHypervel(new ApplicationDatabaseSeedStub);
+
+        $code = $command->run(new ArrayInput($input + ['--force' => true]), new NullOutput);
 
         Assert::assertSame(Command::FAILURE, $code);
     }

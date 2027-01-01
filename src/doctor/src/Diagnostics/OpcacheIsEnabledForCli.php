@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
+use Hypervel\Doctor\Support\PhpRuntime;
 
-use function extension_loaded;
-use function filter_var;
 use function implode;
-use function ini_get;
 
-class OpcacheIsEnabledForCli extends Diagnostic
+#[DiagnosticMetadata(group: 'environment', name: 'OPcache is enabled for CLI')]
+final class OpcacheIsEnabledForCli extends Diagnostic
 {
-    public string $name = 'OPcache is enabled for CLI';
-
-    public string $group = 'environment';
+    public function __construct(
+        private readonly EnvironmentMode $mode,
+        private readonly PhpRuntime $php,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -59,16 +61,16 @@ class OpcacheIsEnabledForCli extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! EnvironmentMode::current()->isProduction()) {
+        if (! $this->mode->isProduction()) {
             return $this->skip('local');
         }
 
-        if (! $this->opcacheLoaded()) {
+        if (! $this->php->opcacheLoaded) {
             return $this->fail('not-loaded');
         }
 
-        $enable = $this->iniFlag('opcache.enable');
-        $enableCli = $this->iniFlag('opcache.enable_cli');
+        $enable = $this->php->opcacheEnabled;
+        $enableCli = $this->php->opcacheEnabledForCli;
 
         if (! $enable || ! $enableCli) {
             return $this->fail('disabled')
@@ -78,9 +80,9 @@ class OpcacheIsEnabledForCli extends Diagnostic
                 ]));
         }
 
-        $fileUpdateProtection = $this->fileUpdateProtection();
+        $fileUpdateProtection = $this->php->opcacheFileUpdateProtection;
 
-        if ($this->iniFlag('opcache.validate_timestamps')) {
+        if ($this->php->opcacheValidatesTimestamps) {
             if ($fileUpdateProtection !== 0) {
                 return $this->warn('production-settings')
                     ->withDetails(implode(PHP_EOL, [
@@ -99,29 +101,5 @@ class OpcacheIsEnabledForCli extends Diagnostic
         }
 
         return $this->pass('enabled');
-    }
-
-    /**
-     * Determine whether the Zend OPcache extension is loaded.
-     */
-    protected function opcacheLoaded(): bool
-    {
-        return extension_loaded('Zend OPcache');
-    }
-
-    /**
-     * Determine whether a boolean PHP INI directive is enabled.
-     */
-    protected function iniFlag(string $option): bool
-    {
-        return filter_var(ini_get($option), FILTER_VALIDATE_BOOL);
-    }
-
-    /**
-     * Get the number of seconds a file must predate the process to be cached.
-     */
-    protected function fileUpdateProtection(): int
-    {
-        return (int) ini_get('opcache.file_update_protection');
     }
 }

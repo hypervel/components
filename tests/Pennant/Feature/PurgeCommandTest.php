@@ -19,6 +19,70 @@ class PurgeCommandTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    #[DataProvider('blankSelections')]
+    public function testABlankSelectionPurgesNothing(array $arguments, string $message): void
+    {
+        Feature::define('kept', true);
+        Feature::for('tim')->active('kept');
+
+        $this->artisan('pennant:purge', $arguments)
+            ->assertOutputContains($message)
+            ->assertExitCode(1);
+
+        $this->assertSame(1, DB::table('features')->count());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function blankSelections(): iterable
+    {
+        yield 'bare exclusion' => [['--except' => [null]], 'The --except option requires a value.'];
+        yield 'null exclusion from code' => [['--except' => null], 'The --except option requires a value.'];
+        yield 'blank exclusion' => [['--except' => ['']], 'The --except option requires a value.'];
+        yield 'blank final exclusion' => [['--except' => ['other', ' ']], 'The --except option requires a value.'];
+        yield 'blank feature' => [['features' => ['']], 'The features argument cannot be blank.'];
+        yield 'null features from code' => [['features' => null], 'The features argument cannot be blank.'];
+        yield 'empty features from code' => [['features' => []], 'The features argument cannot be blank.'];
+        yield 'empty exclusions from code' => [['--except' => []], 'The --except option requires a value.'];
+        yield 'store list from code' => [['--store' => ['array']], 'The --store option requires a value.'];
+        yield 'blank final feature' => [['features' => ['other', '']], 'The features argument cannot be blank.'];
+        yield 'blank store' => [['--store' => ''], 'The --store option requires a value.'];
+        yield 'null store from code' => [['--store' => null], 'The --store option requires a value.'];
+    }
+
+    public function testAPositionalFeatureFromCodePurgesOnlyThatFeature(): void
+    {
+        Feature::define('kept', true);
+        Feature::define('gone', true);
+        Feature::for('tim')->active('kept');
+        Feature::for('tim')->active('gone');
+
+        $this->artisan('pennant:purge', ['gone'])->assertSuccessful();
+
+        $this->assertSame(['kept'], DB::table('features')->pluck('name')->all());
+    }
+
+    public function testASingleExclusionFromCodeIsHonored(): void
+    {
+        Feature::define('kept', true);
+        Feature::define('gone', true);
+        Feature::for('tim')->active('kept');
+        Feature::for('tim')->active('gone');
+
+        $this->artisan('pennant:purge', ['--except' => 'kept'])->assertSuccessful();
+
+        $this->assertSame(['kept'], DB::table('features')->pluck('name')->all());
+    }
+
+    public function testAStoreNamedZeroIsNotTheDefaultStore(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Pennant store [0] is not defined.');
+
+        (void) $this->artisan('pennant:purge', ['--store' => '0']);
+    }
+
     public function testItCanPurgeFlags(): void
     {
         Feature::define('foo', true);

@@ -19,8 +19,13 @@ use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Doctor\Diagnostic;
+use Hypervel\Doctor\DiagnosticSource;
+use Hypervel\Doctor\EnvironmentMode;
+use Hypervel\Doctor\Results\DiagnosticFixOutcome;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
+use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Auth\EmailVerificationRequest;
 use Hypervel\Foundation\Configuration\Exceptions;
@@ -57,6 +62,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
@@ -159,8 +165,14 @@ class RemovedMethodRule implements Rule
         'preventoverlapsusing' => [[Event::class], self::COORDINATION],
         'fixoptions' => [[DiagnosticResult::class], 'Offer one fix for confirmation or provide manual remediation steps.'],
         'fixrequiresoption' => [[DiagnosticOutcome::class], 'Use fixable() to check whether Doctor can offer a fix.'],
+        'source' => [[DiagnosticOutcome::class, DiagnosticFixOutcome::class], 'Call source() on the outcome\'s diagnostic property.'],
+        'for' => [[DiagnosticSource::class], 'Use DiagnosticSource::resolve($diagnostic::class).'],
+        'package' => [[Diagnostic::class], 'Use DiagnosticSource::resolve($diagnostic::class)->package.'],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
-        'selectors' => [[RedisConnections::class], 'Use RedisConnections::resolve() for active Redis connections and configuration errors.'],
+        'selectors' => [[RedisConnections::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call resolve() for active Redis connections and configuration errors.'],
+        'redisconnections' => [[ActiveDrivers::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call names().'],
+        'current' => [[EnvironmentMode::class], 'Inject Hypervel\Doctor\EnvironmentMode.'],
+        'fromhypervelenvironment' => [[EnvironmentMode::class], 'Use EnvironmentMode::forEnvironment() with the doctor.environments settings.'],
         'hasseparatelockstore' => [[CanFlushLocks::class], 'Use supportsFlushingLocks().'],
         'shouldskipduetooverlapping' => [[Event::class], 'Call run() and check wasSkippedDueToOverlapping().'],
         'totalsystemprocesscount' => [[Supervisor::class], 'Use totalProcessCount() to count only workers owned by this supervisor.'],
@@ -233,6 +245,16 @@ class RemovedMethodRule implements Rule
 
             return [RuleErrorBuilder::message("{$name}() was removed. {$replacement}")
                 ->identifier('hypervel.removedMethod')->build()];
+        }
+
+        // A removed class cannot be reflected, so its name is matched first. RemovedClassRule reports
+        // a class imported by name once at its import, so only a qualified name is reported here.
+        if (($node instanceof StaticCall || $node instanceof New_) && $node->class instanceof Name) {
+            $removal = RemovedClassRule::removalOfQualifiedName($node->class, $scope);
+
+            if ($removal !== null) {
+                return [RuleErrorBuilder::message($removal)->identifier('hypervel.removedClass')->build()];
+            }
         }
 
         if (! ($node instanceof MethodCall || $node instanceof StaticCall) || ! $node->name instanceof Identifier) {

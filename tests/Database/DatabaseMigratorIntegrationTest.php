@@ -68,7 +68,8 @@ class DatabaseMigratorIntegrationTest extends TestCase
         $this->migrator = new Migrator(
             $repository = new DatabaseMigrationRepository($databaseManager, 'migrations'),
             $databaseManager,
-            new Filesystem
+            new Filesystem,
+            $this->app->make('config'),
         );
 
         $output = Double::for(OutputStyle::class)->strict();
@@ -296,7 +297,7 @@ class DatabaseMigratorIntegrationTest extends TestCase
     {
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('glob')->with('missing/*_*.php')->returns(false);
-        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files);
+        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files, $this->app->make('config'));
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to read files matching [missing/*_*.php].');

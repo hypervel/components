@@ -1,158 +1,111 @@
 # Doctor
 
-- [Introduction](#introduction)
-- [Installation](#installation)
-- [Running Doctor](#running-doctor)
-- [Diagnostic Statuses](#diagnostic-statuses)
-- [Selecting Diagnostics](#selecting-diagnostics)
-- [Configuring Doctor](#configuring-doctor)
-- [Environment Modes](#environment-modes)
-- [Default Diagnostics](#default-diagnostics)
-- [Creating Diagnostics](#creating-diagnostics)
-    - [Diagnostic Helpers](#diagnostic-helpers)
-- [Registering Diagnostics](#registering-diagnostics)
-- [Running Doctor Programmatically](#running-doctor-programmatically)
-- [Output Formats](#output-formats)
-- [Credits](#credits)
+Run `php artisan doctor` to check an application's environment, configuration and backing services, and to stop a deployment when something is wrong. To check a requirement of your own, write a [Doctor diagnostic](/docs/{{version}}/doctor-diagnostics).
 
-<a name="introduction"></a>
-## Introduction
+## Key rules
 
-Hypervel Doctor diagnoses common configuration, environment, and infrastructure problems in your application.
-
-Each diagnostic is a single check. It inspects one thing, such as whether Hypervel can write to its storage directories, and reports one of several statuses. A diagnostic may also offer a fix when the repair is safe and deterministic. Other issues are reported with remediation steps instead.
+- The command exits nonzero when any diagnostic fails or errors. Use that exit code as the gate.
+- Inside an AI coding agent the command prints one line of JSON by default. Pass `--format` to choose another output.
+- To run Doctor from code, inject `Hypervel\Doctor\Doctor`. One instance serves the whole worker. Each run builds fresh diagnostic instances.
+- Fixes can change deployment files, run migrations and update process-wide configuration. Apply them without concurrent traffic and restart the server afterwards.
+- `--fix` never prompts. It applies every available fix.
+- An environment Doctor does not recognize is judged as production, the strictest mode.
+- Doctor runs after the application starts. Startup guards still reject unsupported runtime settings and an invalid configured timezone before the command can run.
+- **Performance.** A full run connects to each active database, cache, Redis, queue, session and filesystem service and runs Composer. Limit a deployment gate to the checks it needs with `--only`.
 
 <a name="installation"></a>
-## Installation
+## Install Doctor
 
-Install Hypervel Doctor using Composer:
+New applications list Doctor under `require-dev`, so a production install with `--no-dev` does not include it. To run Doctor in production, or to require it from application code that runs there, move it to `require`.
 
-```bash
+```shell
+composer remove --dev hypervel/doctor
 composer require hypervel/doctor
 ```
 
-New Hypervel applications already include Doctor as a development dependency. Running this command moves it to your regular dependencies, so you can also run Doctor in production.
+An application without Doctor needs only the second command. Publish `config/doctor.php` with `php artisan vendor:publish --tag=doctor-config`.
 
-<a name="running-doctor"></a>
-## Running Doctor
+## Choose command options
 
-Once installed, the package registers the `doctor` Artisan command:
+| Need | Option |
+| --- | --- |
+| Run chosen diagnostics only | `--only=redis` |
+| Leave diagnostics out | `--except=hypervel/*` |
+| Stop at the first fail or error | `--bail` |
+| Apply fixes without prompting | `--fix` (CLI and agent formats only) |
+| Machine-readable report | `--format=json`, `--format=github` or `--format=agent` |
+| Also exit nonzero on warnings | `--fail-on=warn` |
+| Report only, exit zero whatever the checks find | `--fail-on=never` (an invalid option or selection still exits 1) |
 
-```bash
+## Read statuses and exit codes
+
+| Status | Meaning | Exits nonzero |
+| --- | --- | --- |
+| `pass` | Nothing is wrong. | No |
+| `notice` | Context worth reading. | No |
+| `warn` | A possible problem. | Only with `--fail-on=warn` |
+| `fail` | A problem to resolve. | Yes |
+| `skip` | The check does not apply here. | No |
+| `error` | The diagnostic threw an exception. | Yes |
+
+## Gate a deployment
+
+Run the checks the release depends on in its production environment and stop when the command fails. A production install needs Doctor under `require`, as [Install Doctor](#installation) describes.
+
+```shell
+php artisan doctor --only=OpcacheIsEnabledForCli,ComposerAutoloadIsAuthoritative --no-interaction
+```
+
+`--format=github` writes GitHub Actions annotations and `--format=json` writes the full report. Both reject `--fix`, so a run in either format never changes the application.
+
+## Select diagnostics
+
+A selector is a diagnostic class name, its short class name, a group, a Composer package or a package wildcard such as `vendor/*`. Repeat the option or separate selectors with commas.
+
+```shell
+php artisan doctor --only=storage,security
+php artisan doctor --except=EnvironmentFileIsGitIgnored
+php artisan doctor --only=hypervel/doctor --except=redis
+```
+
+Set `only` and `except` in `config/doctor.php` for a selection that applies to every run. A configured `only` list is an allowlist. `--only` narrows it further. Configured and command-line `except` selectors are combined.
+
+A mistake in a selection stops the command with exit code 1 before any check or fix runs, whatever `--fail-on` allows:
+
+- A blank selector or an empty entry, such as `--only="$CHECKS"` with an unset variable or `--only=storage,,security`. The same applies to the configured lists and to `only()` and `except()` in code, which throw `InvalidArgumentException`.
+- An `--only` option or configured `only` list that selects no diagnostics, such as a misspelled name. With no `only` in effect, an `except` selection that leaves nothing to run is not a mistake.
+
+## Apply fixes
+
+In an interactive terminal Doctor asks before applying each fix. Declining leaves the failure in the report with its remediation text.
+
+```shell
 php artisan doctor
 ```
 
-When a failing diagnostic can be fixed, Doctor reports the problem and prompts before applying the fix:
+`--fix` applies every available fix without asking. A piped or non-interactive run cannot ask, so it repairs nothing without the flag.
 
-```text
-Storage is writable: The application cannot write to every required storage directory.
-
- Make the storage directories writable? (yes/no) [yes]
-```
-
-Doctor probes the default cache and the [coordination store](/docs/{{version}}/cache#coordination-store), including lock acquisition and release where supported. If a probe fails, check the named store and its backing services. Doctor leaves store selection to you.
-
-To run available fixes without prompting, pass the `--fix` option:
-
-```bash
+```shell
 php artisan doctor --fix
 ```
 
-First-party fixes cover deterministic local repairs such as creating a missing `.env`, generating `APP_KEY`, disabling production debug mode, adding `.env` to `.gitignore`, creating the public storage link, and repairing writable storage directories.
-
-Environment-file checks use the file selected by your application. A missing environment file is skipped in production, where deployment variables may be supplied externally. Doctor does not untrack files from Git or replace conflicting storage links automatically.
-
-Run repairs as maintenance operations without concurrent application traffic. Repairs may change deployment files, run migrations, or update process-wide configuration. After changing deployment settings, restart the server so its workers use the new settings.
-
-> [!NOTE]
-> Fixes are only available with the CLI and agent [output formats](#output-formats). With agent output, `--fix` applies every available deterministic fix and reports the outcomes in the payload's `fixes` array. Doctor rejects `--fix` with the JSON and GitHub report formats so machine-readable reports never mutate the application.
-
-<a name="diagnostic-statuses"></a>
-## Diagnostic Statuses
-
-Every diagnostic returns one of the following statuses. Doctor uses them to render output and to determine the command's exit code:
-
-| Status   | Meaning                                                 | Affects exit code          |
-| -------- | ------------------------------------------------------- | -------------------------- |
-| `pass`   | The check succeeded and nothing is wrong.               | No                         |
-| `notice` | Informational context worth surfacing to the developer. | No                         |
-| `warn`   | A potential problem that may not require action.        | Only with `--fail-on=warn` |
-| `fail`   | The check found a problem that should be resolved.      | Yes                        |
-| `skip`   | The check did not apply to the current environment.     | No                         |
-| `error`  | The diagnostic threw an exception while running.        | Yes                        |
-
-By default, the command exits with a failing status when a diagnostic fails or errors. Use `--fail-on=warn` to also fail on warnings, or `--fail-on=never` when Doctor should only report issues.
-
-<a name="bailing-on-failure"></a>
-### Bailing on Failure
-
-Use `--bail` to stop after the first diagnostic that fails or errors. Warnings, notices, passes, and skips do not stop the run:
-
-```bash
-php artisan doctor --bail
-```
-
-The flag works with every output format and may be combined with diagnostic selectors. Programmatic runs may enable the same behavior with `Doctor::bail()->run()`.
-
-<a name="selecting-diagnostics"></a>
-## Selecting Diagnostics
-
-Diagnostics may be selected or excluded by class name, group, package, or package wildcard. Multiple values may be passed either by repeating the option or by separating values with commas.
-
-```bash
-php artisan doctor --only=storage
-
-php artisan doctor --only=StorageIsWritable
-
-php artisan doctor --only=vendor/package
-
-php artisan doctor --except=hypervel/*
-
-php artisan doctor --except=hypervel/doctor
-
-php artisan doctor --except=storage
-```
-
-<a name="configuring-doctor"></a>
-## Configuring Doctor
-
-To configure persistent diagnostic selection and environment modes, publish Doctor's configuration file:
-
-```bash
-php artisan vendor:publish --tag=doctor-config
-```
-
-The `only` and `except` options accept the same selectors as the command line: diagnostic class names, groups, packages, or package wildcards.
-
-```php
-'only' => [
-    // 'hypervel/doctor',
-    // 'vendor/*',
-    // 'security',
-],
-
-'except' => [
-    // \Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored::class,
-],
-```
-
-Configured `only` selectors act as a persistent allowlist. Passing `--only` at runtime narrows that allowlist further, while configured `except` selectors and `--except` are combined.
+- Bundled fixes are deterministic local repairs: creating a missing `.env`, generating `APP_KEY`, turning off debug mode in production, ignoring `.env` in Git, creating the public storage link, repairing storage directory permissions, syncing modules and running pending migrations in local mode.
+- Three fixes run Composer or create a database file. In local mode a missing or stale `composer.lock` is repaired with `composer install`, `composer update --lock` or `composer update` for the mismatched packages, which can install or change packages. In any mode an invalid autoloader is rebuilt with `composer dump-autoload`, and a missing SQLite database file is created empty.
+- Doctor never switches cache stores. It probes the default store and the [coordination store](/docs/{{version}}/cache#coordination-store), including acquiring and releasing a lock where the store supports locks. When a probe fails, check the named store and its backing services.
+- Doctor never untracks files from Git or replaces a conflicting storage link.
+- After any fix is applied, Doctor runs the diagnostics again so the report describes the repaired application.
 
 <a name="environment-modes"></a>
-## Environment Modes
+## Environment modes
 
-Some facts about an application depend on its environment. A `sync` queue connection is a sensible default on a developer's machine, but in production it means queued jobs run inside web requests. Uncached bootstrap files are normal while code is changing; in production, caching them can improve startup. Debug mode is useful locally and a security problem on a public server.
+Some checks depend on where the application runs. Doctor maps the application environment to one of two modes.
 
-To judge these diagnostics, Doctor resolves the application to one of two modes:
+| Mode | Default environments | Expectations |
+| --- | --- | --- |
+| `local` | `local` | Debug mode, `sync` queues and uncached bootstrap files are normal. Production-only checks are skipped. |
+| `production` | `production`, `staging` and every unlisted name | Debug mode is a failure, queues should be asynchronous and bootstrap files should be cached. |
 
-| Mode         | Expectations                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local`      | The application is under active development. Debug mode, `sync` queues, and uncached bootstrap files are normal.                              |
-| `production` | The application serves real traffic. Debug mode is a security risk, queues should run asynchronously, and bootstrap files should be cached.   |
-
-Missing bootstrap caches warn in production but pass locally. A partial production cache produces a notice listing the cached and uncached types. Complete caches pass in production but produce a notice locally, since a stale cache is a common reason recent changes do not appear during development. These checks cover configuration, routes, and events; compiled views are created on demand and do not indicate whether the deployment is optimized.
-
-Doctor recognizes Hypervel's conventional `local`, `production`, and `staging` environment names out of the box. If your application uses other names, group each one under the appropriate Doctor mode in the configuration file:
+Map other environment names in `config/doctor.php`.
 
 ```php
 'environments' => [
@@ -161,384 +114,93 @@ Doctor recognizes Hypervel's conventional `local`, `production`, and `staging` e
 ],
 ```
 
-Any environment not listed is treated as `production`, so unfamiliar environments are held to the strictest expectations rather than quietly excused. An unsupported mode name, an environment list that is not an array, or an environment assigned to both modes throws an exception.
+An unknown mode name, a list that is not an array or an environment placed in both modes throws when Doctor is first resolved. For an application that registers diagnostics, that is during boot.
 
-Custom diagnostics may branch on the current mode. Here, a `sync` queue connection passes on a developer's machine but warns in production:
+Bootstrap caches cover configuration, routes and events. Missing caches warn in production and pass locally. A partial production cache gives a notice listing what is cached. Complete caches pass in production and give a notice locally, where a stale cache commonly hides recent changes.
 
-```php
-use Hypervel\Doctor\EnvironmentMode;
-use Hypervel\Doctor\Results\DiagnosticResult;
-use Hypervel\Doctor\Support\Configured;
+## What the bundled diagnostics check
 
-public function check(): DiagnosticResult
-{
-    $connection = config()->string('queue.default');
+| Group of checks | Covers |
+| --- | --- |
+| Environment | The selected environment file, `APP_KEY`, the PHP version, required and recommended extensions, the application timezone, and [CLI OPcache and assertions in production](/docs/{{version}}/deployment#php-configuration) |
+| Composer | Installed dependencies, a valid and, in production, [authoritative class map](/docs/{{version}}/deployment#autoloader-optimization), and a lock file that matches `composer.json` |
+| Configuration | Application and enabled module config files load and can be cached, values the active drivers need are set, and bootstrap caches match the mode |
+| Modules | Local [modules](/docs/{{version}}/modules) are in sync with Composer and `modules.disabled` names only known modules |
+| Database | Every selectable read and write record of the default connection, the SQLite file, and pending migrations |
+| Cache, queue, session, scheduler | The selected drivers and their active Redis connections are reachable, `sync` queues outside local mode, degraded failover capacity, and a reminder to keep `schedule:run` running when tasks are scheduled |
+| Storage | The default disk is reachable, required directories are writable and the public storage link exists when expected |
+| Security | Debug mode, `.env` ignored by Git, [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) in production when the application uses password resets, email verification or signed routes, and Composer's audit policy for vulnerable, abandoned and filtered packages |
 
-    if (Configured::string("queue.connections.{$connection}.driver") !== 'sync') {
-        return $this->skip('not-sync');
-    }
+- **Environment file.** Checks use the file the application selected. A missing file is skipped in production, where variables may come from the deployment.
+- **Platform.** Requirements come from the root Composer manifest and installed package metadata, including extension constraints of dependencies. Providers and replacements can satisfy an extension. Root development requirements count only for a development install. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
+- **Database.** Each network host in a built-in driver's host list is checked separately, so a healthy server cannot hide a failed one. A default of `name::read` or `name::write` limits the check to that role.
+- **Queues.** Doctor follows failover queues and connections registered with `Queue::route()` and `Queue::forward()` at boot. It cannot see a destination chosen in code for one job. Background and deferred queues need no worker. Null queues discard jobs by design. SQS and Beanstalkd checks read queue sizes without publishing, and SQS needs the `sqs:GetQueueAttributes` permission. An active SQS queue can use Redis for overflow storage or shared credentials. Static keys and custom credential values bypass credential sharing.
+- **Custom drivers.** Bundled diagnostics assume the standard behavior of built-in driver names. If the application replaces that behavior, write diagnostics for those services.
 
-    if (EnvironmentMode::current()->isProduction()) {
-        return $this->warn('sync-in-production');
-    }
+### Redis checks
 
-    return $this->pass('sync-local');
-}
+`php artisan doctor --only=redis` runs both Redis diagnostics.
+
+- Doctor starts from the default drivers and follows the stores and connections that enabled features select. For a store used only for locks it checks the lock connection of the bottom layer, so a separate data server can be offline.
+- It reads `INFO server` once per active connection and applies the strictest [Redis requirement](/docs/{{version}}/redis#requirements) among that connection's uses. A separate lock connection needs only the ordinary minimum. On Cluster it checks the default node.
+- Registered providers report their own dependencies. Passport's remote keys and replay protection stay active when token caching is off. Saloon still needs its renewal lock store when account caching is off. Pennant includes caches affected by writes through the default feature store.
+- With Tenancy registered, the checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, the cache of every partitioned Pennant database store and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Selecting only `hypervel/tenancy` skips the shared Redis checks.
+- Doctor reads configuration only. It does not call dynamic SSH policies or query custom Reverb app providers.
+
+## Use agent output
+
+Doctor detects AI coding agents with [Laravel Agent Detector](https://github.com/laravel/agent-detector) and then prints one JSON line: totals first, then only the outcomes that need action.
+
+```json
+{"tool":"doctor","result":"failed","diagnostics":27,"failed":1,"warnings":0,"notices":0,"passed":20,"skipped":6,"issues":[{"name":"Storage is writable","status":"fail","summary":"The application cannot write to every required storage directory.","details":"- /var/www/app/storage/logs: directory is not writable","fix":"Ensure the listed storage and bootstrap cache directories exist and are writable by the PHP process.","fixable":true}]}
 ```
 
-The `pass` and `warn` methods build results from the diagnostic's named messages, which are covered in [Creating Diagnostics](#creating-diagnostics).
+- An issue with `"fixable": true` is repaired by running `php artisan doctor --fix`. The rerun report lists what was applied under `fixes`.
+- `--format=cli` restores the terminal output inside an agent. `AI_AGENT=test php artisan doctor` previews agent output outside one.
 
-<a name="default-diagnostics"></a>
-## Default Diagnostics
-
-Doctor ships with a focused suite of diagnostics that cover common configuration, environment, dependency, database, queue, and storage problems. The default suite includes:
-
-- **Environment** — the selected environment file, `APP_KEY`, PHP version constraints, required and recommended PHP extensions, the application timezone, and [CLI OPcache and PHP assertions in production](/docs/{{version}}/deployment#php-configuration).
-- **Composer** — installed dependencies, optimized autoload validation, an [authoritative class map in production](/docs/{{version}}/deployment#autoloader-optimization), lock-file consistency, and local repairs for eligible dependency problems.
-- **Configuration** — application and enabled local module configuration files can be loaded and cached, configuration values required by the active drivers are set, and bootstrap cache files are reported when their presence does not match the current environment.
-- **Modules** — local [modules](/docs/{{version}}/modules) are installed and in sync with Composer (with an automatic `module:sync` fix in local environments), and `modules.disabled` does not list unrecognized module names.
-- **Database** — Doctor checks each selectable read and write record on the default connection. It checks each network host in a built-in driver’s host list separately so a healthy server cannot hide a failed one. An explicit `::read` or `::write` default limits the check to that role. Doctor also checks the selected SQLite database file and can apply pending migrations automatically in local environments.
-- **Cache, queue, scheduler, and session** — selected drivers and active Redis data and lock connections are reachable, degraded queue failover capacity is reported, `sync` queues are flagged outside local environments, and scheduled tasks prompt advice to keep `schedule:run` running. Background and deferred queues run in coroutines and need no external worker. Null queues intentionally discard jobs.
-- **Storage** — the default filesystem disk is reachable, required directories are writable, and the `storage:link` symlink exists when expected.
-- **Security** — debug mode matches the environment, `.env` is ignored, [trusted hosts](/docs/{{version}}/requests#configuring-trusted-hosts) are configured in production when the application uses password resets, email verification, or signed routes, and Composer dependencies pass the configured audit policy, including vulnerability, abandoned-package, and filter-list checks.
-
-Platform checks read the root Composer manifest and installed package metadata. This includes dependency extension constraints, such as the framework's Swoole requirement, without keeping a second version list. Compatible Composer providers and replacements can satisfy extension requirements. Root development requirements apply only when the installed metadata records a development installation. Checks inspect the PHP process running Doctor, not Composer's emulated platform.
-
-Run `php artisan doctor --only=redis` for both Redis checks. Doctor starts with the default drivers and follows stores and connections selected by enabled features. For a store used only for locks, it checks just the lock connection on the bottom layer. A separate data server can stay offline.
-
-Doctor follows failover queues and the connections registered through `Queue::route()` and `Queue::forward()` at boot. It cannot infer a destination chosen by application code for an individual job. An active SQS queue can use Redis for overflow storage or shared credentials. Static keys and custom credential values bypass credential sharing.
-
-Registered providers report their own dependencies. For example, disabling token caching leaves Passport’s remote keys and replay protection active. Saloon still needs its renewal lock store when account caching is off. Doctor reads configuration without invoking dynamic SSH policies or querying custom Reverb app providers.
-
-Pennant includes caches affected by writes through the default feature store. With Tenancy, it also includes every partitioned database store’s cache because tenant imports and purges invalidate those entries.
-
-With Tenancy registered, the same checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Running only the `hypervel/tenancy` diagnostics skips the shared Redis checks.
-
-Doctor reads `INFO server` once per active connection and applies the strictest [Redis requirement](/docs/{{version}}/redis#requirements) for its uses. Separate lock connections need only the ordinary minimum. On Cluster, Doctor checks the default node.
-
-SQS and Beanstalkd reachability checks read queue sizes without publishing jobs. The SQS check requires the `sqs:GetQueueAttributes` permission.
-
-Doctor runs after application startup. Startup guards still reject unsupported runtime settings and an invalid timezone in your configuration files before the command can run. Doctor does not bypass those guards.
-
-<a name="creating-diagnostics"></a>
-## Creating Diagnostics
-
-A diagnostic is a single class that, like an Artisan command, can declare its definition as properties. Extend `Hypervel\Doctor\Diagnostic` and implement a `check` method that returns a `DiagnosticResult`. When `$name` or `$group` are not set, Doctor derives defaults from the class name.
-
-Bundled diagnostics assume the standard behavior of built-in driver names. If your application replaces that behavior, select custom diagnostics for those services.
-
-The `make:diagnostic` Artisan command scaffolds a diagnostic into `app/Doctor/Diagnostics`. The command asks whether the diagnostic should offer a fix, or accepts the `--fixable` option directly:
-
-```bash
-php artisan make:diagnostic HorizonIsRunning --fixable
-```
-
-To offer a fix, implement the `Hypervel\Doctor\Contracts\Fixable` contract and mark each repairable failure with `->fixable()`. Doctor only attempts fixes for explicitly fixable `fail` results from diagnostics that implement the contract. Other failures and unexpected `error` results are never fixed automatically. Pass one or more `EnvironmentMode` values to limit where an automatic fix may run, such as `->fixable(EnvironmentMode::Local)` for a developer-machine-only repair.
-
-The following diagnostic checks whether the application's report directory exists and offers to create it in local environments:
+## Run Doctor from code
 
 ```php
-<?php
+use Hypervel\Doctor\Doctor;
 
-declare(strict_types=1);
-
-namespace App\Doctor\Diagnostics;
-
-use Hypervel\Doctor\Contracts\Fixable;
-use Hypervel\Doctor\Diagnostic;
-use Hypervel\Doctor\EnvironmentMode;
-use Hypervel\Doctor\Results\DiagnosticResult;
-use Hypervel\Doctor\Results\FixResult;
-use Hypervel\Doctor\Results\Message;
-use Hypervel\Support\Facades\File;
-
-class ReportDirectoryExists extends Diagnostic implements Fixable
+final readonly class ReadinessCheck
 {
-    public string $name = 'Report directory exists';
-
-    public string $group = 'filesystem';
-
-    /**
-     * Get the diagnostic's named message definitions.
-     */
-    protected function messages(): array
+    public function __construct(private Doctor $doctor)
     {
-        return [
-            'exists' => 'The report directory exists.',
-
-            'missing' => Message::make(
-                summary: 'The report directory is missing.',
-                remediation: 'Create the app/reports directory within application storage.',
-                confirmation: 'Create the report directory?',
-            ),
-
-            'created' => 'The report directory was created.',
-        ];
     }
 
-    /**
-     * Run the diagnostic.
-     */
-    public function check(): DiagnosticResult
+    public function passes(): bool
     {
-        if (File::isDirectory(storage_path('app/reports'))) {
-            return $this->pass('exists');
-        }
+        $report = $this->doctor->only('database', 'redis')->bail()->run();
 
-        return $this->fail('missing')->fixable(EnvironmentMode::Local);
-    }
-
-    /**
-     * Create the report directory.
-     */
-    public function fix(DiagnosticResult $result): FixResult
-    {
-        File::ensureDirectoryExists(storage_path('app/reports'));
-
-        return $this->fixed('created');
+        return $report->diagnostics() !== [] && ! $report->hasFailures();
     }
 }
 ```
 
-`ensureDirectoryExists` throws if the directory cannot be created. Doctor reports unexpected exceptions from a repair as an error result.
+`run()` returns an empty report when the selection matches nothing, for example when the configured `only` list excludes both groups. With an `only` selection in effect the command treats that as a mistake and fails. In code an empty report has no failures, so check `diagnostics()` before reading it as a pass.
 
-Diagnostics should explain what failed and how to recover. Copy lives in the `messages()` registry: a plain string is used as the result's summary, while `Message::make()` may also provide remediation text, documentation links, or a confirmation prompt for fixes.
+| Call | Effect |
+| --- | --- |
+| `run()` | Runs the diagnostics and returns a `DiagnosticReport`. The configured `only` and `except` lists apply. |
+| `only(...)`, `except(...)` | Take the same selectors as the command. Repeated `only()` calls narrow the run further. |
+| `bail()` | Stops after the first fail or error. |
+| `fixUsing($callback)` | Applies fixes the callback approves, then runs the diagnostics again. |
 
-Use `Link::docs()` for Hypervel documentation and `Link::to()` for other destinations. Documentation links use the same versionless page and section URLs in every output format:
+`hasFailures()` is true when a diagnostic or an applied fix failed or errored, `hasWarnings()` when one warned. `diagnostics()` lists every outcome and `fixes()` the fixes applied.
 
-```php
-Message::make(
-    summary: 'Queued jobs run synchronously in production.',
-    remediation: 'Configure a background queue driver.',
-)->link(Link::docs('queues', 'connections-vs-queues'));
-```
-
-Statuses are declared where the decision is made. Return `$this->pass()`, `$this->fail()`, `$this->warn()`, `$this->notice()`, `$this->skip()`, or `$this->error()` from `check()`, and `$this->fixed()` or `$this->fixFailed()` from `fix()`. Each result also receives a stable machine-readable code derived from the class and message names, such as `report-directory-exists.missing`.
-
-Summaries and remediation text may interpolate values using `{placeholder}` tokens supplied at the return site:
+The `fixUsing()` callback receives each fixable `DiagnosticOutcome`. Return `true` to apply the fix or `false` to skip it.
 
 ```php
-'unsatisfied' => Message::make(
-    summary: 'PHP {version} does not satisfy [{constraint}].',
-    remediation: 'Use a PHP binary that satisfies the composer.json PHP constraint.',
-),
-```
+use Hypervel\Doctor\Results\DiagnosticOutcome;
 
-```php
-return $this->fail('unsatisfied', [
-    'version' => PHP_VERSION,
-    'constraint' => $constraint,
-]);
-```
-
-Reserve tokens for short identifying values such as versions, paths, and counts. Attach unbounded evidence such as exception messages, process output, or lists of failures with `withDetails()` instead.
-
-If the check gathers state the fix will need, store it with `withContext()` on the result. Mark only outcomes the fix can handle with `fixable()`, and only implement `Fixable` when the repair is predictable and safe. Scope a fix to `EnvironmentMode::Local` to limit fixes to a development environment.
-
-If a repair requires a choice, explain the options in the remediation text and leave the decision to the operator.
-
-<a name="diagnostic-helpers"></a>
-### Diagnostic Helpers
-
-Many applications and packages end up writing the same kinds of checks, so Doctor provides helpers in the `Hypervel\Doctor\Support` namespace for the recurring mechanics. Reach for these before re-implementing the logic inside a diagnostic.
-
-#### Configuration Values
-
-The `Configured` helper reads configuration defensively. Diagnostics must be able to inspect misconfigured applications without failing before they can report, so these methods never throw on unexpected types the way the config repository's typed accessors can.
-
-`Configured::string()` returns a configured string, treating empty or non-string values as missing:
-
-```php
-use Hypervel\Doctor\Support\Configured;
-
-$connection = Configured::string('queue.default');
-```
-
-`Configured::missing()` returns the given keys that do not hold a usable value. Null values, blank strings, and empty arrays are treated as missing, so a "package requires these configuration values" diagnostic reduces to:
-
-```php
-public function check(): DiagnosticResult
-{
-    $missing = Configured::missing([
-        'services.stripe.key',
-        'services.stripe.secret',
-    ]);
-
-    if ($missing === []) {
-        return $this->pass('set');
-    }
-
-    return $this->fail('missing')->withDetails(Details::bullets($missing));
-}
-```
-
-#### Active Drivers
-
-Default configuration values often point at wrapper drivers: the default log channel may be a `stack`, and a default mailer may be a `failover` or `roundrobin` transport. The `ActiveDrivers` helper finds the concrete services in use. Inject `Hypervel\Cache\CacheManager` as `$cache`.
-
-```php
-use Hypervel\Doctor\Support\ActiveDrivers;
-use Hypervel\Doctor\Support\Configured;
-
-$channel = Configured::string('logging.default');
-$channels = $channel === null ? [] : ActiveDrivers::logChannels($channel);
-
-$mailer = Configured::string('mail.default');
-$mailers = $mailer === null ? [] : ActiveDrivers::mailers($mailer);
-
-$stores = ActiveDrivers::cacheStores($cache, config()->string('cache.default'));
-
-$connections = ActiveDrivers::queueConnections(config()->string('queue.default'));
-
-$redis = ActiveDrivers::redisConnections();
-```
-
-The methods follow nested wrappers and return unique names in configuration order. Cache and queue discovery report circular definitions as errors. Cache stacks must have at least one layer. Logging and mail discovery stop at repeated names.
-
-#### Result Details
-
-The `Details` helper formats the evidence attached to results with `withDetails()`. `Details::bullets()` renders a list of strings as bullets, `Details::failures()` renders keyed failure messages, and `Details::processOutput()` selects the most useful stream from a finished process, preferring error output and falling back when both streams are empty:
-
-```php
-use Hypervel\Doctor\Support\Details;
-
-Details::bullets(['services.stripe.key', 'services.stripe.secret']);
-
-Details::failures(['media' => 'The disk root is not writable.']);
-
-Details::processOutput($process->output(), $process->errorOutput(), 'The command produced no output.');
-```
-
-<a name="registering-diagnostics"></a>
-## Registering Diagnostics
-
-Applications may register diagnostics through the Doctor facade, typically from a service provider:
-
-```php
-use App\Doctor\Diagnostics\ReportDirectoryExists;
-use Hypervel\Doctor\Facades\Doctor;
-
-public function boot(): void
-{
-    Doctor::diagnostic(ReportDirectoryExists::class);
-}
-```
-
-Packages use the same registration API from their service providers:
-
-```php
-use Hypervel\Doctor\Facades\Doctor;
-use Vendor\Package\Diagnostics\HorizonIsRunning;
-
-public function boot(): void
-{
-    Doctor::diagnostic(HorizonIsRunning::class);
-}
-```
-
-Reports show each diagnostic's source next to its name. The source is the Composer package that provides the diagnostic:
-
-```text
-[fail] Storage is writable (hypervel/doctor): The application cannot write to every required storage directory.
-[pass] SQLite database exists (acme/application): The SQLite database file exists.
-[warn] Horizon is running (hypervel/horizon): Horizon is not currently running.
-```
-
-Register diagnostics during provider boot. The registry is shared for the worker lifetime. Doctor resolves a fresh instance for each diagnostic invocation unless the application explicitly binds that diagnostic with another lifetime. Keep health results local to the invocation instead of storing them in static properties.
-
-### Report Redis use from a package
-
-Implement `ReportsRedisUsage` on your service provider to include Redis dependencies in the shared checks. Read configuration only and leave connection attempts to Doctor. Doctor reports an `InvalidArgumentException` against the provider and continues checking independent targets.
-
-```php
-use Hypervel\Contracts\Redis\RedisUsage;
-use Hypervel\Contracts\Redis\ReportsRedisUsage;
-use Hypervel\Support\ServiceProvider;
-
-class ReportsServiceProvider extends ServiceProvider implements ReportsRedisUsage
-{
-    public function reportRedisUsage(RedisUsage $usage): void
-    {
-        if (config()->boolean('reports.enabled', false)) {
-            $usage->connectionSetting('reports.redis_connection');
-        }
-    }
-}
-```
-
-Use `connectionSetting($key)` for a required string setting. Pass `required: false` when a missing or null value selects the default connection. Use `connection('reports', 'Report exports')` for a fixed connection with a label for errors.
-
-Report named caches with `cacheStore($store)` and named queues with `queueConnection($connection)`. Use `cacheLockStore($store)` when the feature only acquires locks. If another feature uses the same store for data, Doctor checks both uses. Doctor already checks the default cache, coordination store and default queue.
-
-<a name="running-doctor-programmatically"></a>
-## Running Doctor Programmatically
-
-Doctor may also be run without the Artisan command. The `run` method runs the registered diagnostics and returns a `DiagnosticReport`:
-
-```php
-use Hypervel\Doctor\Facades\Doctor;
-
-$report = Doctor::run();
-
-if ($report->hasFailures()) {
-    // ...
-}
-```
-
-Programmatic runs honor the `only` and `except` selectors from Doctor's configuration file. To narrow a run further, constrain it with `only` and `except` before calling `run`. Selectors may reference a diagnostic class, class basename, group, or package name — the same values accepted by the command's `--only` and `--except` options:
-
-```php
-$report = Doctor::only('security')
-    ->except(SomeDiagnostic::class)
+$report = $this->doctor
+    ->fixUsing(static fn (DiagnosticOutcome $outcome): bool => $outcome->diagnostic->group === 'storage')
     ->run();
 ```
 
-Repeated `only` calls intersect, so each call narrows the run within the previous constraints.
+Coroutine cancellation passes through checks and fixes instead of becoming a diagnostic error.
 
-Use `fixUsing` to select repairs. Return `true` to approve a fix or `false` to skip it. Doctor checks the application again after applying fixes.
-
-```php
-$report = Doctor::fixUsing(
-    fn ($outcome): bool => $outcome->diagnostic->group === 'storage',
-)->run();
-
-$report->fixes();
-```
-
-Use programmatic repairs only during maintenance without concurrent traffic, just as with `doctor --fix`. Coroutine cancellation propagates through checks and repairs instead of becoming a diagnostic failure.
-
-<a name="output-formats"></a>
-## Output Formats
-
-Doctor renders readable CLI output by default. JSON and GitHub Actions annotations are also available:
-
-```bash
-php artisan doctor --format=json
-
-php artisan doctor --format=github
-```
-
-### Agent-Optimized Output
-
-When Doctor detects that it is running inside an AI coding agent such as Claude Code or Cursor — using [Laravel Agent Detector](https://github.com/laravel/agent-detector) — it defaults to an agent-optimized format instead of CLI output. The format follows the [Laravel PAO](https://github.com/laravel/pao) convention: a single line of JSON with aggregate counts up front and only actionable outcomes itemized, letting agents use Doctor as a minimal, parseable completion gate:
-
-```json
-{"tool":"doctor","result":"failed","diagnostics":27,"failed":1,"warnings":0,"notices":0,"passed":20,"skipped":6,"issues":[{"name":".env file exists","status":"fail","summary":"The selected environment file [/var/www/app/.env] does not exist.","fix":"Copy [/var/www/app/.env.example] to [/var/www/app/.env], then review the copied values.","fixable":true,"links":{"Configuration documentation":"https://hypervel.org/docs/configuration#environment-configuration"}}]}
-```
-
-Issues marked `fixable` may be fixed by re-running Doctor with `--fix`, which applies every available deterministic fix, re-runs the diagnostics, and appends the fix outcomes to the payload.
-
-An explicit `--format` option always overrides detection, and the agent format may also be requested directly:
-
-```bash
-php artisan doctor --format=cli
-
-php artisan doctor --format=agent
-```
-
-To preview agent output outside an agent, set the `AI_AGENT` environment variable: `AI_AGENT=test php artisan doctor`.
-
-<a name="credits"></a>
 ## Credits
 
-Hypervel Doctor is ported from [Laravel Doctor](https://github.com/laravel/doctor).
+Doctor is ported from [Laravel Doctor](https://github.com/laravel/doctor). Agent output follows the [Laravel PAO](https://github.com/laravel/pao) convention.

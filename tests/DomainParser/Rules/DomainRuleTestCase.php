@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\DomainParser\Rules;
 
-use Hypervel\Container\Container;
 use Hypervel\DomainParser\DomainParser;
 use Hypervel\DomainParser\Rules\DomainRule;
 use Hypervel\Tests\TestCase;
@@ -68,17 +67,6 @@ abstract class DomainRuleTestCase extends TestCase
         );
 
         $this->assertSame($message, $actual);
-    }
-
-    /**
-     * Bind the parser used by zero-argument rules.
-     */
-    protected function bindParser(): void
-    {
-        Container::getInstance()->instance(
-            DomainParser::class,
-            $this->parser,
-        );
     }
 
     /**

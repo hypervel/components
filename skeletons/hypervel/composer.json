@@ -79,7 +79,7 @@
         "post-create-project-cmd": [
             "@php artisan key:generate --ansi",
             "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
-            "@php artisan migrate --graceful --ansi"
+            "@php artisan migrate --ansi"
         ],
         "post-autoload-dump": [
             "Hypervel\\Foundation\\ComposerScripts::postAutoloadDump",

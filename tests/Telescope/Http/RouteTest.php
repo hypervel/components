@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Telescope\Http;
 
 use Hypervel\Cache\CacheManager;
+use Hypervel\Http\Request;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Telescope\Database\Factories\EntryModelFactory;
 use Hypervel\Telescope\EntryType;
 use Hypervel\Telescope\Http\Controllers\DumpController;
 use Hypervel\Telescope\Http\Middleware\Authorize;
+use Hypervel\Telescope\Storage\EntryQueryOptions;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testing\TestResponse;
 use Hypervel\Tests\Telescope\FeatureTestCase;
 use JMac\Testing\Double;
 use PHPUnit\Framework\Assert as PHPUnit;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_column;
@@ -87,6 +90,44 @@ class RouteTest extends FeatureTestCase
         $this->post('/telescope/telescope-api/dumps')
             ->assertSuccessful()
             ->assertJsonExactFragment($entry->uuid, 'entries.0.id');
+    }
+
+    public function testBlankFiltersAreAbsentWithoutMiddlewareThatNormalizesInput(): void
+    {
+        // The dashboard sends an empty string for an unset filter, and an application can turn off
+        // the middleware that trims input, so the request is read here as it arrived.
+        $options = EntryQueryOptions::fromRequest(Request::create('/', 'POST', [
+            'tag' => '0',
+            'family_hash' => '',
+            'batch_id' => ' ',
+            'before' => '',
+            'take' => ' ',
+            'uuids' => [],
+        ]));
+
+        $this->assertSame('0', $options->tag);
+        $this->assertNull($options->familyHash);
+        $this->assertNull($options->batchId);
+        $this->assertNull($options->beforeSequence);
+        $this->assertSame(50, $options->limit);
+        $this->assertSame([], $options->uuids);
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    #[TestWith([['take' => 0], 'take'])]
+    #[TestWith([['take' => -1], 'take'])]
+    #[TestWith([['before' => 'latest'], 'before'])]
+    #[TestWith([['before' => 0], 'before'])]
+    #[TestWith([['batch_id' => 'not-a-uuid'], 'batch_id'])]
+    #[TestWith([['uuids' => ['not-a-uuid']], 'uuids.0'])]
+    #[TestWith([['uuids' => ['']], 'uuids.0'])]
+    public function testAnInvalidFilterIsAValidationErrorInsteadOfAQuery(array $query, string $field): void
+    {
+        $this->postJson('/telescope/telescope-api/logs?' . http_build_query($query))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
     }
 
     public function testTagLinksMatchLiterallyWhileSearchesMatchAnyListedTag(): void

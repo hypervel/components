@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Wayfinder\BindingResolverTest;
 
+use Hypervel\Container\Container;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Builder;
@@ -13,7 +14,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClass;
 
 class BindingResolverTest extends TestCase
 {
@@ -26,7 +26,7 @@ class BindingResolverTest extends TestCase
 
         $this->assertSame(
             [$expected, 'route_key'],
-            BindingResolver::resolveTypesAndKey(BindingResolverModel::class, 'route_key'),
+            (new BindingResolver($this->app))->resolveTypesAndKey(BindingResolverModel::class, 'route_key'),
         );
         $this->assertSame(0, BindingResolverModel::$connectionResolutions);
     }
@@ -47,7 +47,7 @@ class BindingResolverTest extends TestCase
 
         $this->assertSame(
             [$expected, 'route_key'],
-            BindingResolver::resolveTypesAndKey(BindingResolverModel::class, 'route_key'),
+            (new BindingResolver($this->app))->resolveTypesAndKey(BindingResolverModel::class, 'route_key'),
         );
     }
 
@@ -62,15 +62,10 @@ class BindingResolverTest extends TestCase
     public function testPhpDocEvidenceFillsFieldsMissingFromTheSchema(): void
     {
         $this->bindModel([], [['name' => 'other', 'type_name' => 'integer']]);
+        $bindings = new BindingResolver($this->app);
 
-        $this->assertSame(
-            [['boolean'], 'active'],
-            BindingResolver::resolveTypesAndKey(BindingResolverModel::class, 'active'),
-        );
-        $this->assertSame(
-            [['number', 'string'], 'reference'],
-            BindingResolver::resolveTypesAndKey(BindingResolverModel::class, 'reference'),
-        );
+        $this->assertSame([['boolean'], 'active'], $bindings->resolveTypesAndKey(BindingResolverModel::class, 'active'));
+        $this->assertSame([['number', 'string'], 'reference'], $bindings->resolveTypesAndKey(BindingResolverModel::class, 'reference'));
     }
 
     public function testNonIncrementingStringKeyWithoutCastRemainsSchemaDriven(): void
@@ -86,33 +81,32 @@ class BindingResolverTest extends TestCase
 
         $this->assertSame(
             [['string'], 'external_id'],
-            BindingResolver::resolveTypesAndKey(NonIncrementingBindingResolverModel::class, null),
+            (new BindingResolver($this->app))->resolveTypesAndKey(NonIncrementingBindingResolverModel::class, null),
         );
     }
 
-    public function testFlushStateClearsEveryMetadataCache(): void
+    public function testEachResolverBuildsModelsFromItsOwnContainerAndKeepsItsOwnResults(): void
     {
-        $this->bindModel([], []);
+        $this->bindModel([], [['name' => 'route_key', 'type_name' => 'bigint']]);
+        $first = new BindingResolver($this->app);
 
-        BindingResolver::resolveTypesAndKey(BindingResolverModel::class, 'active');
+        $this->assertSame([['number'], 'route_key'], $first->resolveTypesAndKey(BindingResolverModel::class, 'route_key'));
 
-        $properties = (new ReflectionClass(BindingResolver::class))->getStaticProperties();
+        // A second application binds the same class to a model that carries its own cast.
+        $other = new Container;
+        $other->instance(BindingResolverModel::class, new class extends BindingResolverModel {
+            public function getCasts(): array
+            {
+                return ['route_key' => 'boolean'];
+            }
+        });
 
-        $this->assertNotEmpty($properties['booted']);
-        $this->assertNotEmpty($properties['columns']);
-        $this->assertNotEmpty($properties['docBlocks']);
-        $this->assertNotNull($properties['docParser']);
-        $this->assertNotNull($properties['lexer']);
-
-        BindingResolver::flushState();
-
-        $properties = (new ReflectionClass(BindingResolver::class))->getStaticProperties();
-
-        $this->assertSame([], $properties['booted']);
-        $this->assertSame([], $properties['columns']);
-        $this->assertSame([], $properties['docBlocks']);
-        $this->assertNull($properties['docParser']);
-        $this->assertNull($properties['lexer']);
+        $this->assertSame(
+            [['boolean'], 'route_key'],
+            (new BindingResolver($other))->resolveTypesAndKey(BindingResolverModel::class, 'route_key'),
+        );
+        // The schema double allows one read, so this answer comes from the first resolver's own run.
+        $this->assertSame([['number'], 'route_key'], $first->resolveTypesAndKey(BindingResolverModel::class, 'route_key'));
     }
 
     private function bindModel(array $casts, ?array $columns = null): void

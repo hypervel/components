@@ -16,7 +16,7 @@ class DisabledModulesAreInstalledTest extends TestCase
         config()->set('modules.disabled', []);
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog']));
 
-        $result = (new DisabledModulesAreInstalled)->check();
+        $result = $this->app->makeTransient(DisabledModulesAreInstalled::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('disabled-modules-are-installed.none-disabled', $result->code);
@@ -27,7 +27,7 @@ class DisabledModulesAreInstalledTest extends TestCase
         config()->set('modules.disabled', ['reports']);
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports'], disabled: ['reports']));
 
-        $result = (new DisabledModulesAreInstalled)->check();
+        $result = $this->app->makeTransient(DisabledModulesAreInstalled::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('disabled-modules-are-installed.all-installed', $result->code);
@@ -38,7 +38,7 @@ class DisabledModulesAreInstalledTest extends TestCase
         config()->set('modules.disabled', ['reports', 'ghost', 'Blog']);
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry(['blog', 'reports'], disabled: ['reports', 'ghost', 'Blog']));
 
-        $result = (new DisabledModulesAreInstalled)->check();
+        $result = $this->app->makeTransient(DisabledModulesAreInstalled::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('disabled-modules-are-installed.unknown', $result->code);

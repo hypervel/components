@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -14,11 +16,16 @@ use Hypervel\Doctor\Support\Configured;
 
 use function in_array;
 
-class QueueConnectionIsAsynchronous extends Diagnostic
+#[DiagnosticMetadata(group: 'queue', name: 'Queue runs asynchronously')]
+final class QueueConnectionIsAsynchronous extends Diagnostic
 {
-    public string $name = 'Queue runs asynchronously';
-
-    public string $group = 'queue';
+    public function __construct(
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly ActiveDrivers $drivers,
+        private readonly EnvironmentMode $mode,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -50,25 +57,25 @@ class QueueConnectionIsAsynchronous extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $connection = Configured::string('queue.default');
+        $connection = $this->configured->string('queue.default');
 
         if ($connection === null) {
             return $this->skip('not-configured');
         }
 
-        $connections = ActiveDrivers::queueConnections($connection);
+        $connections = $this->drivers->queueConnections($connection);
 
         if ($connections === []) {
             return $this->fail('invalid');
         }
 
-        $driver = $connections[0] === 'null' ? 'null' : config()->string("queue.connections.{$connections[0]}.driver");
+        $driver = $connections[0] === 'null' ? 'null' : $this->config->string("queue.connections.{$connections[0]}.driver");
 
         if ($driver === 'null') {
             return $this->skip('disabled');
         }
 
-        if ($driver === 'sync' && EnvironmentMode::current()->isProduction()) {
+        if ($driver === 'sync' && $this->mode->isProduction()) {
             return $this->warn('sync-production');
         }
 
@@ -80,7 +87,7 @@ class QueueConnectionIsAsynchronous extends Diagnostic
             return $this->pass('in-process');
         }
 
-        if (EnvironmentMode::current()->isProduction()) {
+        if ($this->mode->isProduction()) {
             return $this->pass('async');
         }
 

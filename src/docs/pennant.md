@@ -962,6 +962,8 @@ It is also possible to purge all features _except_ those in a given feature list
 php artisan pennant:purge --except=new-api --except=purchase-button
 ```
 
+A blank feature name, `--except` value or `--store` value fails the command before anything is purged.
+
 For convenience, the `pennant:purge` command also supports an `--except-registered` flag. This flag indicates that all features except those explicitly registered in a service provider should be purged:
 
 ```shell

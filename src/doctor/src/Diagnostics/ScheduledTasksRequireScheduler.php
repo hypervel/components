@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 
-class ScheduledTasksRequireScheduler extends Diagnostic
+#[DiagnosticMetadata(group: 'scheduler', name: 'Scheduled tasks registered')]
+final class ScheduledTasksRequireScheduler extends Diagnostic
 {
-    public string $name = 'Scheduled tasks registered';
-
-    public string $group = 'scheduler';
+    public function __construct(private readonly Schedule $schedule)
+    {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -37,7 +39,7 @@ class ScheduledTasksRequireScheduler extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (app(Schedule::class)->events() === []) {
+        if ($this->schedule->events() === []) {
             return $this->pass('no-tasks');
         }
 

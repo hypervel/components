@@ -3646,6 +3646,8 @@ To clear multiple queues, provide a comma-separated list of queue names:
 php artisan queue:clear redis --queue=high,low,emails
 ```
 
+Only omitting the connection or the `--queue` option selects the default. A blank connection, a blank `--queue` value or an empty entry in the list fails the command before any queue is cleared.
+
 To prevent `queue:clear` from running in production, call the command's `prohibit` method from your `AppServiceProvider`'s `boot` method. Prohibited commands cannot be run using `--force`:
 
 ```php
@@ -3705,7 +3707,7 @@ The total includes pending, delayed, and reserved jobs. Beanstalkd's buried jobs
 <a name="monitoring-your-queues"></a>
 ## Monitoring Your Queues
 
-If your queue receives a sudden influx of jobs, it could become overwhelmed, leading to a long wait time for jobs to complete. If you wish, Hypervel can alert you when your queue job count exceeds a specified threshold.
+If your queue receives a sudden influx of jobs, it could become overwhelmed, leading to a long wait time for jobs to complete. If you wish, Hypervel can alert you when your queue job count reaches a specified threshold.
 
 To get started, you should schedule the `queue:monitor` command to [run every minute](/docs/{{version}}/scheduling). The command accepts the names of the queues you wish to monitor as well as your desired job count threshold:
 
@@ -3713,13 +3715,15 @@ To get started, you should schedule the `queue:monitor` command to [run every mi
 php artisan queue:monitor redis:default,redis:deployments --max=100
 ```
 
+Write each queue as `queue`, which uses the default connection, or `connection:queue`. Names are used exactly as written, so do not put a space after a comma. The `--max` option must be a whole number of zero or more. A blank connection or queue name, or any other `--max` value, fails the command before a queue is read. `queue:pause` and `queue:resume` read their queue the same way.
+
 To return the queue sizes as JSON, pass the `--json` option:
 
 ```shell
 php artisan queue:monitor redis:default,redis:deployments --max=100 --json
 ```
 
-Scheduling this command alone is not enough to trigger a notification alerting you of the queue's overwhelmed status. When the command encounters a queue that has a job count exceeding your threshold, a `Hypervel\Queue\Events\QueueBusy` event will be dispatched. You may listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
+Scheduling this command alone is not enough to trigger a notification alerting you of the queue's overwhelmed status. When the command encounters a queue whose job count is at or above your threshold, a `Hypervel\Queue\Events\QueueBusy` event will be dispatched. You may listen for this event within your application's `AppServiceProvider` in order to send a notification to you or your development team:
 
 ```php
 use App\Notifications\QueueHasLongWaitTime;

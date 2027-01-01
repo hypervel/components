@@ -139,10 +139,6 @@ trait TenantAwareCommand
         InputInterface $input,
         OutputInterface $output,
     ): int {
-        // A void handler leaves the framework exit code unchanged, so do not
-        // carry a previous tenant's status into this handler lifecycle.
-        $this->exitCode = self::SUCCESS;
-
         $callbacks = $this->getHypervel()->make(DeferredCallbackCollection::class);
 
         return $callbacks->withScope(function () use ($callbacks, $input, $output): int {

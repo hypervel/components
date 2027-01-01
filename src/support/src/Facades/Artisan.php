@@ -15,6 +15,7 @@ use Hypervel\Contracts\Console\Kernel as ConsoleKernelContract;
  * @method static void bootstrap()
  * @method static void bootstrapWithoutBootingProviders()
  * @method static int call(string $command, array<array-key, mixed> $parameters = [], \Symfony\Component\Console\Output\OutputInterface|null $outputBuffer = null)
+ * @method static int callInput(\Symfony\Component\Console\Input\InputInterface $input, \Symfony\Component\Console\Output\OutputInterface|null $outputBuffer = null)
  * @method static \Hypervel\Foundation\Console\ClosureCommand command(string $signature, \Closure $callback)
  * @method static \Hypervel\Support\CarbonImmutable|null commandStartedAt()
  * @method static null|array<int, string> discoveredCommands()

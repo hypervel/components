@@ -11,8 +11,8 @@ use Hypervel\Console\View\Components\Info;
 use Hypervel\Console\View\Components\Task;
 use Hypervel\Console\View\Components\TwoColumnDetail;
 use Hypervel\Console\View\TaskResult;
-use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Database\Events\MigrationEvent as MigrationEventContract;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
@@ -42,6 +42,7 @@ use Throwable;
 use WeakReference;
 
 use function array_column;
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_reverse;
@@ -57,6 +58,7 @@ use function Hypervel\Filesystem\glob_quote;
 use function implode;
 use function in_array;
 use function is_dir;
+use function is_int;
 use function is_null;
 use function is_object;
 use function method_exists;
@@ -125,11 +127,16 @@ class Migrator
 
     /**
      * Create a new migrator instance.
+     *
+     * @param null|(Closure(): ?Dispatcher) $events gets the owning application's dispatcher when an event is due,
+     *                                              so a dispatcher swapped in after construction still receives it
      */
     public function __construct(
         protected MigrationRepositoryInterface $repository,
         protected Resolver $resolver,
         protected Filesystem $files,
+        private readonly Repository $config,
+        private readonly ?Closure $events = null,
     ) {
     }
 
@@ -302,9 +309,14 @@ class Migrator
     /**
      * Rollback the last migration operation.
      *
+     * The last batch is rolled back unless the options hold a positive integer `step`, for that many
+     * migrations, or `batch`, for that batch number.
+     *
      * @param string|string[] $paths
      * @param array<string, mixed> $options
      * @return string[]
+     *
+     * @throws InvalidArgumentException
      */
     public function rollback(array|string $paths = [], array $options = []): array
     {
@@ -333,18 +345,48 @@ class Migrator
      *
      * @param array<string, mixed> $options
      * @return object{migration: string, batch: int|numeric-string}[]
+     *
+     * @throws InvalidArgumentException
      */
     protected function getMigrationsForRollback(array $options): array
     {
-        if (($steps = $options['step'] ?? 0) > 0) {
-            return $this->repository->getMigrations($steps);
+        $step = $this->rollbackLimit($options, 'step');
+        $batch = $this->rollbackLimit($options, 'batch');
+
+        if ($step !== null && $batch !== null) {
+            throw new InvalidArgumentException('A rollback takes a step or a batch limit, not both.');
         }
 
-        if (($batch = $options['batch'] ?? 0) > 0) {
-            return $this->repository->getMigrationsByBatch($batch);
+        return match (true) {
+            $step !== null => $this->repository->getMigrations($step),
+            $batch !== null => $this->repository->getMigrationsByBatch($batch),
+            default => $this->repository->getLast(),
+        };
+    }
+
+    /**
+     * Get a rollback limit when the options hold one.
+     *
+     * Only a missing key selects the default, so a bad limit can never roll back the last batch instead.
+     *
+     * @param array<string, mixed> $options
+     * @return null|positive-int
+     *
+     * @throws InvalidArgumentException
+     */
+    private function rollbackLimit(array $options, string $name): ?int
+    {
+        if (! array_key_exists($name, $options)) {
+            return null;
         }
 
-        return $this->repository->getLast();
+        $limit = $options[$name];
+
+        if (! is_int($limit) || $limit < 1) {
+            throw new InvalidArgumentException("The rollback {$name} must be a positive integer.");
+        }
+
+        return $limit;
     }
 
     /**
@@ -648,11 +690,7 @@ class Migrator
         array|string $paths,
         ?string $defaultConnection = null,
     ): array {
-        $defaultConnection = static::resolveMigrationConnectionName($defaultConnection);
-
-        if ($defaultConnection === null || $defaultConnection === '') {
-            throw new InvalidArgumentException('Migration connection name cannot be empty.');
-        }
+        $defaultConnection = static::resolveMigrationConnectionName($defaultConnection, $this->config);
 
         return $this->usingConnection($defaultConnection, function () use ($paths, $defaultConnection): array {
             $connections = [$defaultConnection => $defaultConnection];
@@ -661,7 +699,8 @@ class Migrator
                 $migration = $this->resolvePath($file);
                 $connection = $migration->getConnection();
                 $connection = static::resolveMigrationConnectionName(
-                    $connection === null || $connection === '' ? $defaultConnection : $connection
+                    $connection === null || $connection === '' ? $defaultConnection : $connection,
+                    $this->config,
                 );
 
                 $connections[$connection] = $connection;
@@ -789,24 +828,12 @@ class Migrator
      * so programmatic flows that wrap migrations in DB::usingConnection() or
      * DatabaseManager::setDefaultConnection() route through the scoped default.
      *
-     * Defensively passes the name through when the container has no "config"
-     * binding so unit tests that construct Migrator without a booted framework
-     * still work.
-     *
-     * @return ($name is null ? null|string : string)
+     * @param Repository $config the configuration of the application that owns the connection
      *
      * @throws InvalidArgumentException
      */
-    public static function resolveMigrationConnectionName(?string $name): ?string
+    public static function resolveMigrationConnectionName(?string $name, Repository $config): string
     {
-        $container = Container::getInstance();
-
-        if (! $container->bound('config')) {
-            return $name;
-        }
-
-        $config = $container->make('config');
-
         if ($name === null) {
             $name = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
                 ?? $config->nullableString('database.default', null);
@@ -892,13 +919,9 @@ class Migrator
      */
     public function setConnection(?string $name): void
     {
-        $name = static::resolveMigrationConnectionName($name);
+        $name = static::resolveMigrationConnectionName($name, $this->config);
 
-        if ($name === null) {
-            CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
-        }
+        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
 
         $this->repository->setSource($name);
 
@@ -915,7 +938,8 @@ class Migrator
     public function resolveConnection(?string $connection): Connection
     {
         $connection = static::resolveMigrationConnectionName(
-            $connection === null || $connection === '' ? $this->connection : $connection
+            $connection === null || $connection === '' ? $this->connection : $connection,
+            $this->config,
         );
 
         if (static::$connectionResolverCallback) {
@@ -1106,26 +1130,15 @@ class Migrator
      */
     protected function hasMigrationEventListeners(string $event): bool
     {
-        $container = Container::getInstance();
-
-        return $container->bound(Dispatcher::class)
-            && $container->make(Dispatcher::class)->hasListeners($event);
+        return $this->events?->__invoke()?->hasListeners($event) === true;
     }
 
     /**
      * Fire the given event for the migration.
-     *
-     * Fetches the dispatcher from the container each time to ensure Event::fake()
-     * and other runtime swaps are respected (the Migrator may be constructed
-     * before fakes are set up).
      */
     public function fireMigrationEvent(MigrationEventContract $event): void
     {
-        $container = Container::getInstance();
-
-        if ($container->bound(Dispatcher::class)) {
-            $container->make(Dispatcher::class)->dispatch($event);
-        }
+        $this->events?->__invoke()?->dispatch($event);
     }
 
     /**

@@ -74,4 +74,14 @@ class ExceptionMakeCommandTest extends TestCase
             'public function report()',
         ], 'app/Exceptions/FooException.php');
     }
+
+    public function testAnExistingFileIsKeptEvenWhenItsClassCannotBeLoaded(): void
+    {
+        $this->app->make('files')->put($this->app->basePath('app/Exceptions/FooException.php'), '<?php // work in progress');
+
+        $this->artisan('make:exception', ['name' => 'FooException'])
+            ->assertOutputContains('already exists.');
+
+        $this->assertFileContains(['<?php // work in progress'], 'app/Exceptions/FooException.php');
+    }
 }

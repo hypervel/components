@@ -21,7 +21,6 @@ use Hypervel\Ssh\Tunnel\Tunnel;
 use Hypervel\Support\Facades\ParallelTesting;
 use Hypervel\Tests\Ssh\Fixtures\FilesystemFunctions;
 use Hypervel\Tests\Ssh\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
@@ -159,6 +158,8 @@ class BenchmarkCommandTest extends TestCase
     {
         $invalidInputs = [
             ['--scenario' => ['unknown']],
+            ['--scenario' => null],
+            ['--scenario' => []],
             ['--warmups' => '-1'],
             ['--rounds' => '0'],
             ['--concurrency' => '0'],
@@ -172,13 +173,9 @@ class BenchmarkCommandTest extends TestCase
             $command = $this->newCommand();
             $tester = new CommandTester($command);
 
-            try {
-                $tester->execute($this->validInput($overrides + ['--force' => true]));
-                $this->fail('An invalid SSH benchmark request was accepted.');
-            } catch (InvalidArgumentException) {
-                $this->assertSame(0, $command->credentialResolutions);
-                $this->assertSame(0, $command->scratchPreparations);
-            }
+            $this->assertSame(Command::FAILURE, $tester->execute($this->validInput($overrides + ['--force' => true])));
+            $this->assertSame(0, $command->credentialResolutions);
+            $this->assertSame(0, $command->scratchPreparations);
         }
     }
 
@@ -187,14 +184,14 @@ class BenchmarkCommandTest extends TestCase
      */
     public function testRejectsRequestsAboveTheExactSampleLimit(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('more than 10000 samples');
-
-        $this->execute($this->validInput([
+        $status = $this->execute($this->validInput([
             '--scenario' => ['fresh'],
             '--rounds' => '10001',
             '--force' => true,
         ]));
+
+        $this->assertSame(Command::FAILURE, $status);
+        $this->assertStringContainsString('more than 10000 samples', $this->tester()->getErrorOutput());
     }
 
     public function testInterruptedCommandReportsPartialResultsAndSignalStatus(): void

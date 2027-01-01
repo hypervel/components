@@ -8,7 +8,6 @@ use Hypervel\Console\GeneratorCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function class_exists;
 use function Hypervel\Prompts\confirm;
 
 class ExceptionMakeCommand extends GeneratorCommand
@@ -46,14 +45,6 @@ class ExceptionMakeCommand extends GeneratorCommand
         return $this->option('report')
             ? __DIR__ . '/stubs/exception-report.stub'
             : __DIR__ . '/stubs/exception.stub';
-    }
-
-    /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return class_exists($this->rootNamespace() . 'Exceptions\\' . $rawName);
     }
 
     /**

@@ -14,7 +14,9 @@ use Hypervel\Queue\QueueManager;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use UnitEnum;
 
@@ -52,16 +54,6 @@ class QueueClearCommandTest extends TestCase
         $this->assertSame(['high', 'low'], $queue->cleared);
     }
 
-    public function testClearingMultipleQueuesWithEmptyValues(): void
-    {
-        $queue = new FakeClearableQueue(['high' => 3, 'low' => 0]);
-
-        $output = $this->runClearCommand($queue, ['--queue' => 'high,,low']);
-
-        $this->assertStringContainsString('Cleared 3 jobs from the [high, low] queues', $output);
-        $this->assertSame(['high', 'low'], $queue->cleared);
-    }
-
     public function testClearingMultipleQueuesWithDuplicates(): void
     {
         $queue = new FakeClearableQueue(['high' => 3, 'low' => 0]);
@@ -80,6 +72,67 @@ class QueueClearCommandTest extends TestCase
 
         $this->assertStringContainsString('Cleared 6 jobs from the [0, 01, 1] queues', $output);
         $this->assertSame(['0', '01', '1'], $queue->cleared);
+    }
+
+    #[TestWith([['--queue' => 'high,,low'], 'The queue list [high,,low] has an empty entry.'])]
+    #[TestWith([['--queue' => 'high,low,'], 'The queue list [high,low,] has an empty entry.'])]
+    #[TestWith([[], 'The queue list [high,] has an empty entry.', 'high,'])]
+    #[TestWith([['--queue' => ''], 'The --queue option requires a value.'])]
+    #[TestWith([['--queue' => null], 'The --queue option requires a value.'])]
+    #[TestWith([['--queue' => ['high']], 'The --queue option requires a value.'])]
+    #[TestWith([['connection' => ''], 'The connection argument cannot be blank.'])]
+    #[TestWith([['connection' => null], 'The connection argument cannot be blank.'])]
+    public function testRejectsABlankSelectionBeforeClearingAnyQueue(array $arguments, string $message, string $configuredQueue = 'default'): void
+    {
+        $container = new Application;
+        $config = Double::for(Repository::class)->strict();
+        $config->allows('string')->with('queue.default')->returns('redis');
+        $config->allows('string')->with('queue.connections.redis.queue', 'default')->returns($configuredQueue);
+        $container->instance('config', $config);
+        $queueManager = Double::for(QueueManager::class)->strict();
+        $queueManager->expects('connection')->never();
+        $container->instance('queue', $queueManager);
+
+        $command = new ClearCommand;
+        $command->setHypervel($container);
+        $output = new BufferedOutput;
+
+        $this->assertSame(ClearCommand::FAILURE, $command->run(new ArrayInput($arguments + ['--force' => true]), $output));
+        $this->assertStringContainsString($message, $output->fetch());
+    }
+
+    public function testABareQueueOptionOnTheCommandLineIsRejected(): void
+    {
+        $container = new Application;
+        $queueManager = Double::for(QueueManager::class)->strict();
+        $queueManager->expects('connection')->never();
+        $container->instance('queue', $queueManager);
+
+        $command = new ClearCommand;
+        $command->setHypervel($container);
+        $output = new BufferedOutput;
+
+        $this->assertSame(ClearCommand::FAILURE, $command->run(new StringInput('redis --queue --force'), $output));
+        $this->assertStringContainsString('The --queue option requires a value.', $output->fetch());
+    }
+
+    public function testAPositionalConnectionFromCodeIsUsed(): void
+    {
+        $queue = new FakeClearableQueue(['default' => 1]);
+        $container = new Application;
+        $container->instance('env', 'testing');
+        $config = Double::for(Repository::class)->strict();
+        $config->expects('string')->with('queue.connections.secondary.queue', 'default')->returns('default');
+        $container->instance('config', $config);
+        $queueManager = Double::for(QueueManager::class)->strict();
+        $queueManager->expects('connection')->with('secondary')->returns($queue);
+        $container->instance('queue', $queueManager);
+
+        $command = new ClearCommand;
+        $command->setHypervel($container);
+
+        $this->assertSame(ClearCommand::SUCCESS, $command->run(new ArrayInput(['secondary', '--force' => true]), new BufferedOutput));
+        $this->assertSame(['default'], $queue->cleared);
     }
 
     public function testProhibitedCommandCannotBeForced(): void

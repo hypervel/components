@@ -5,30 +5,21 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Results;
 
 use Hypervel\Contracts\Support\Arrayable;
-use Hypervel\Doctor\Diagnostic;
-use Hypervel\Doctor\DiagnosticSource;
+use Hypervel\Doctor\DiagnosticDefinition;
 use JsonSerializable;
 
 /**
  * @implements Arrayable<array<string, mixed>>
  */
-class DiagnosticFixOutcome implements Arrayable, JsonSerializable
+final readonly class DiagnosticFixOutcome implements Arrayable, JsonSerializable
 {
     /**
      * Create a new diagnostic fix outcome instance.
      */
     public function __construct(
-        public Diagnostic $diagnostic,
+        public DiagnosticDefinition $diagnostic,
         public FixResult $result,
     ) {
-    }
-
-    /**
-     * Get the diagnostic's source metadata.
-     */
-    public function source(): DiagnosticSource
-    {
-        return DiagnosticSource::for($this->diagnostic);
     }
 
     /**
@@ -38,10 +29,10 @@ class DiagnosticFixOutcome implements Arrayable, JsonSerializable
      */
     public function toArray(): array
     {
-        $source = $this->source();
+        $source = $this->diagnostic->source();
 
         return [
-            'class' => $this->diagnostic::class,
+            'class' => $this->diagnostic->class,
             'group' => $this->diagnostic->group,
             'name' => $this->diagnostic->name,
             'source' => [

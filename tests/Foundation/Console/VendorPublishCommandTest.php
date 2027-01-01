@@ -12,8 +12,8 @@ use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Testing\ConsoleInput;
 use Hypervel\Testing\ParallelTesting;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -74,12 +74,78 @@ class VendorPublishCommandTest extends TestCase
         $this->assertFileEquals($source, $dest);
     }
 
-    public function testTagOptionRequiresAValue(): void
+    #[DataProvider('blankFilters')]
+    public function testABlankOrConflictingFilterPublishesNothing(array $options, string $message): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('The --tag option requires a value.');
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        ServiceProvider::$publishes[TestPublishProvider::class] = [$source => $dest];
+        ServiceProvider::$publishGroups['test-config'] = [$source => $dest];
 
-        (void) $this->artisan('vendor:publish', ['--tag' => [null]]);
+        $this->artisan('vendor:publish', $options + ['--force' => true])
+            ->assertOutputContains($message)
+            ->assertExitCode(1);
+
+        $this->assertFileDoesNotExist($dest);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function blankFilters(): iterable
+    {
+        yield 'bare tag' => [['--tag' => [null]], 'The --tag option requires a value.'];
+        yield 'null tag from code' => [['--tag' => null], 'The --tag option requires a value.'];
+        yield 'blank tag' => [['--tag' => ['']], 'The --tag option requires a value.'];
+        yield 'blank final tag' => [['--tag' => ['test-config', ' ']], 'The --tag option requires a value.'];
+        yield 'blank provider' => [['--provider' => ''], 'The --provider option requires a value.'];
+        yield 'null provider from code' => [['--provider' => null], 'The --provider option requires a value.'];
+        yield 'all with a tag' => [['--all' => true, '--tag' => ['test-config']], 'The --all option cannot be combined with --provider or --tag.'];
+        yield 'all with a provider' => [['--all' => true, '--provider' => TestPublishProvider::class], 'The --all option cannot be combined with --provider or --tag.'];
+    }
+
+    public function testATagNamedZeroIsAFilter(): void
+    {
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        $otherSource = $this->sourceDir . '/other.php';
+        $otherDest = $this->destDir . '/other.php';
+        file_put_contents($otherSource, '<?php return ["other"];');
+        ServiceProvider::$publishes[TestPublishProvider::class] = [$source => $dest, $otherSource => $otherDest];
+        ServiceProvider::$publishGroups['0'] = [$source => $dest];
+
+        $this->artisan('vendor:publish', ['--tag' => ['0']])
+            ->assertOutputContains('Publishing [0] assets')
+            ->assertExitCode(0);
+
+        $this->assertFileExists($dest);
+        $this->assertFileDoesNotExist($otherDest);
+    }
+
+    public function testAPromptedTagKeepsEverythingAfterItsLabel(): void
+    {
+        $source = $this->sourceDir . '/config.php';
+        $dest = $this->destDir . '/config.php';
+        file_put_contents($source, '<?php return [];');
+        $otherSource = $this->sourceDir . '/other.php';
+        $otherDest = $this->destDir . '/other.php';
+        file_put_contents($otherSource, '<?php return ["other"];');
+        ServiceProvider::$publishes[TestPublishProvider::class] = [$source => $dest, $otherSource => $otherDest];
+        ServiceProvider::$publishGroups['assets'] = [$otherSource => $otherDest];
+        ServiceProvider::$publishGroups['assets: admin'] = [$source => $dest];
+
+        $label = "Which provider or tag's files would you like to publish?";
+        $choice = '<fg=gray>Tag:</> assets: admin';
+
+        $this->artisan('vendor:publish', input: (new ConsoleInput)
+            ->answer($label, 'assets: admin')
+            ->choice($label, $choice, [$choice]))
+            ->assertExitCode(0);
+
+        $this->assertFileExists($dest);
+        $this->assertFileDoesNotExist($otherDest);
     }
 
     public function testPublishedAndSkippedPathsRemoveOnlyTheLeadingApplicationDirectory(): void

@@ -10,7 +10,7 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Message;
 
-class {{ class }} extends Diagnostic implements Fixable
+final class {{ class }} extends Diagnostic implements Fixable
 {
     /**
      * Get the diagnostic's named message definitions.

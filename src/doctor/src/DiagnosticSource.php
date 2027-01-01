@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor;
 
 use Composer\InstalledVersions;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Support\Composer;
 use ReflectionClass;
 use Throwable;
@@ -17,7 +18,7 @@ use function str_starts_with;
 use function strlen;
 use function substr;
 
-class DiagnosticSource
+final class DiagnosticSource
 {
     /**
      * @var array<class-string, self>
@@ -50,26 +51,6 @@ class DiagnosticSource
     }
 
     /**
-     * Resolve the source metadata for the given diagnostic instance.
-     */
-    public static function for(Diagnostic $diagnostic): self
-    {
-        $source = self::resolve($diagnostic::class);
-
-        // A diagnostic may override package() to claim a different source...
-        if ($diagnostic->package() !== $source->package) {
-            return new self(
-                package: $diagnostic->package(),
-                file: $source->file,
-                relativeFile: $source->relativeFile,
-                application: $diagnostic->package() === null,
-            );
-        }
-
-        return $source;
-    }
-
-    /**
      * Get the user-facing source label.
      */
     public function label(): string
@@ -82,16 +63,17 @@ class DiagnosticSource
      *
      * @param class-string $class
      */
-    protected static function resolveSource(string $class): self
+    private static function resolveSource(string $class): self
     {
+        $declaredPackage = DiagnosticMetadata::of($class)?->package;
         $file = self::classFile($class);
 
         if ($file === null) {
             return new self(
-                package: null,
+                package: $declaredPackage,
                 file: null,
                 relativeFile: null,
-                application: true,
+                application: $declaredPackage === null,
             );
         }
 
@@ -99,10 +81,11 @@ class DiagnosticSource
         $path = $package !== null ? self::packagePath($package) : null;
 
         return new self(
-            package: $package,
+            // A diagnostic may declare the package it belongs to, such as one developed inside a monorepo.
+            package: $declaredPackage ?? $package,
             file: $file,
             relativeFile: $path !== null ? self::relativePath($path, $file) : null,
-            application: self::isApplicationSource($class, $package),
+            application: $declaredPackage === null && self::isApplicationSource($class, $package),
         );
     }
 
@@ -111,7 +94,7 @@ class DiagnosticSource
      *
      * @param class-string $class
      */
-    protected static function classFile(string $class): ?string
+    private static function classFile(string $class): ?string
     {
         try {
             $file = (new ReflectionClass($class))->getFileName();
@@ -133,7 +116,7 @@ class DiagnosticSource
      *
      * @param class-string $class
      */
-    protected static function isApplicationSource(string $class, ?string $package): bool
+    private static function isApplicationSource(string $class, ?string $package): bool
     {
         if (str_starts_with($class, __NAMESPACE__ . '\Diagnostics\\')) {
             return false;
@@ -147,7 +130,7 @@ class DiagnosticSource
     /**
      * Find the installed Composer package that contains a file.
      */
-    protected static function installedPackageForFile(string $file): ?string
+    private static function installedPackageForFile(string $file): ?string
     {
         $match = null;
         $matchLength = -1;
@@ -183,7 +166,7 @@ class DiagnosticSource
     /**
      * Get the installation path for a Composer package.
      */
-    protected static function packagePath(string $package): ?string
+    private static function packagePath(string $package): ?string
     {
         try {
             $path = InstalledVersions::getInstallPath($package);
@@ -203,7 +186,7 @@ class DiagnosticSource
     /**
      * Get the root Composer package name.
      */
-    protected static function rootPackageName(): ?string
+    private static function rootPackageName(): ?string
     {
         try {
             return Composer::rootPackage()['name'];
@@ -215,7 +198,7 @@ class DiagnosticSource
     /**
      * Get the file path relative to its package root.
      */
-    protected static function relativePath(string $directory, string $file): string
+    private static function relativePath(string $directory, string $file): string
     {
         if ($file === $directory) {
             return basename($file);
@@ -227,7 +210,7 @@ class DiagnosticSource
     /**
      * Determine whether a directory contains a file.
      */
-    protected static function contains(string $directory, string $file): bool
+    private static function contains(string $directory, string $file): bool
     {
         return $file === $directory || str_starts_with($file, $directory . DIRECTORY_SEPARATOR);
     }

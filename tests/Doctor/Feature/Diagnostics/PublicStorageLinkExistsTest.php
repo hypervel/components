@@ -65,7 +65,7 @@ class PublicStorageLinkExistsTest extends TestCase
             'root' => $basePath . '/storage/app/public',
         ], 'filesystems.links' => [$basePath . '/public/storage' => $basePath . '/storage/app/public']]);
 
-        $diagnostic = new PublicStorageLinkExists;
+        $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
         $result = $diagnostic->check();
         $fix = $diagnostic->fix(DiagnosticResult::fail('missing'));
 
@@ -93,7 +93,7 @@ class PublicStorageLinkExistsTest extends TestCase
             'root' => $basePath . '/storage/app/public',
         ], 'filesystems.links' => [$publicPath . '/storage' => $basePath . '/storage/app/public']]);
 
-        $result = (new PublicStorageLinkExists)->check();
+        $result = $this->app->makeTransient(PublicStorageLinkExists::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('The public storage link exists.', $result->summary);
@@ -112,7 +112,7 @@ class PublicStorageLinkExistsTest extends TestCase
             'root' => $basePath . '/storage/app/public',
         ], 'filesystems.links' => [$basePath . '/public/storage' => $basePath . '/storage/app/public']]);
 
-        $result = (new PublicStorageLinkExists)->check();
+        $result = $this->app->makeTransient(PublicStorageLinkExists::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('The public storage directory does not contain public files.', $result->summary);
@@ -138,7 +138,7 @@ class PublicStorageLinkExistsTest extends TestCase
             'filesystems.disks.public' => ['driver' => 'local', 'root' => $root],
             'filesystems.links' => [$existing => $root, $missing => $root, $this->basePath . '/unrelated' => '/unrelated'],
         ]);
-        $diagnostic = new PublicStorageLinkExists;
+        $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
         $result = $diagnostic->check();
 
         $this->assertTrue($result->fixable);
@@ -170,7 +170,7 @@ class PublicStorageLinkExistsTest extends TestCase
         $kernel = Double::for(Kernel::class)->strict();
         $kernel->expects('call')->never();
         Artisan::swap($kernel);
-        $diagnostic = new PublicStorageLinkExists;
+        $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
         $result = $diagnostic->check();
 
         $this->assertSame('public-storage-link-exists.' . $code, $result->code);
@@ -222,7 +222,7 @@ class PublicStorageLinkExistsTest extends TestCase
             $kernel->expects('output')->returns('The link could not be created.');
         }
 
-        $diagnostic = new PublicStorageLinkExists;
+        $diagnostic = $this->app->makeTransient(PublicStorageLinkExists::class);
 
         $result = $diagnostic->fix($diagnostic->check());
 
@@ -252,7 +252,7 @@ class PublicStorageLinkExistsTest extends TestCase
     {
         config(['filesystems.disks.public' => $disk, 'filesystems.links' => []]);
 
-        $result = (new PublicStorageLinkExists)->check();
+        $result = $this->app->makeTransient(PublicStorageLinkExists::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('public-storage-link-exists.' . $code, $result->code);

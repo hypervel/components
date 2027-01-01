@@ -40,14 +40,4 @@ class TopLevelDomainTest extends DomainRuleTestCase
         $this->assertFails($rule, 'example.com', $message);
         $this->assertFails($rule, 123, $message);
     }
-
-    /**
-     * Assert zero-argument construction resolves the parser.
-     */
-    public function testParserResolvesFromContainer(): void
-    {
-        $this->bindParser();
-
-        $this->assertPasses(new TopLevelDomain, 'com');
-    }
 }

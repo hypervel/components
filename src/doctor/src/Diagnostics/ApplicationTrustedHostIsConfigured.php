@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Closure;
 use Hypervel\Contracts\Auth\MustVerifyEmail;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -14,7 +16,7 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Http\Middleware\TrustHosts;
 use Hypervel\Routing\Middleware\ValidateSignature;
-use Hypervel\Support\Facades\Route;
+use Hypervel\Routing\Router;
 use Hypervel\Support\Str;
 
 use function array_any;
@@ -22,11 +24,19 @@ use function is_a;
 use function is_string;
 use function is_subclass_of;
 
-class ApplicationTrustedHostIsConfigured extends Diagnostic
+#[DiagnosticMetadata(group: 'security', name: 'Trusted host is configured')]
+final class ApplicationTrustedHostIsConfigured extends Diagnostic
 {
-    public string $name = 'Trusted host is configured';
-
-    public string $group = 'security';
+    /**
+     * @param Closure(): HttpKernel $httpKernel Resolved only when checked, because building the kernel registers its middleware on the router
+     */
+    public function __construct(
+        private readonly Configured $configured,
+        private readonly Router $router,
+        private readonly Closure $httpKernel,
+        private readonly EnvironmentMode $mode,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -51,7 +61,7 @@ class ApplicationTrustedHostIsConfigured extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! EnvironmentMode::current()->isProduction()) {
+        if (! $this->mode->isProduction()) {
             return $this->skip('not-production');
         }
 
@@ -75,7 +85,7 @@ class ApplicationTrustedHostIsConfigured extends Diagnostic
     private function trustedHostsAreConfigured(): bool
     {
         return array_any(
-            app(HttpKernel::class)->getGlobalMiddleware(),
+            ($this->httpKernel)()->getGlobalMiddleware(),
             static fn (mixed $middleware): bool => is_string($middleware) && is_a($middleware, TrustHosts::class, true),
         );
     }
@@ -85,7 +95,7 @@ class ApplicationTrustedHostIsConfigured extends Diagnostic
      */
     private function usesPasswordReset(): bool
     {
-        return Route::has('password.reset');
+        return $this->router->has('password.reset');
     }
 
     /**
@@ -93,7 +103,7 @@ class ApplicationTrustedHostIsConfigured extends Diagnostic
      */
     private function usesEmailVerification(): bool
     {
-        $model = Configured::string('auth.providers.users.model');
+        $model = $this->configured->string('auth.providers.users.model');
 
         return $model !== null && is_subclass_of($model, MustVerifyEmail::class);
     }
@@ -103,8 +113,8 @@ class ApplicationTrustedHostIsConfigured extends Diagnostic
      */
     private function usesSignedRoutes(): bool
     {
-        foreach (Route::getRoutes()->getRoutes() as $route) {
-            foreach (Route::gatherRouteMiddleware($route) as $middleware) {
+        foreach ($this->router->getRoutes()->getRoutes() as $route) {
+            foreach ($this->router->gatherRouteMiddleware($route) as $middleware) {
                 if (is_string($middleware) && is_a(Str::before($middleware, ':'), ValidateSignature::class, true)) {
                     return true;
                 }

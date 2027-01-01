@@ -51,14 +51,4 @@ class HostnameTest extends DomainRuleTestCase
         $this->assertFails($rule, 'example.0x', $message);
         $this->assertFails($rule, 123, $message);
     }
-
-    /**
-     * Assert zero-argument construction resolves the parser.
-     */
-    public function testParserResolvesFromContainer(): void
-    {
-        $this->bindParser();
-
-        $this->assertPasses(new Hostname, 'example.com');
-    }
 }

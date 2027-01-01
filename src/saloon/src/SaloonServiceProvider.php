@@ -116,15 +116,17 @@ class SaloonServiceProvider extends ServiceProvider implements ReportsRedisUsage
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        $usage->cacheStore(Configured::string('saloon.cache.store'));
-        $accounts = Configured::string('saloon.oauth_accounts.cache.store');
-        $usage->cacheLockStore(Configured::string('saloon.oauth_accounts.lock_store') ?? $accounts);
-        if (OAuthAccounts::cacheEnabled(config())) {
+        $config = $this->app->make(ConfigRepository::class);
+        $configured = $this->app->make(Configured::class);
+        $usage->cacheStore($configured->string('saloon.cache.store'));
+        $accounts = $configured->string('saloon.oauth_accounts.cache.store');
+        $usage->cacheLockStore($configured->string('saloon.oauth_accounts.lock_store') ?? $accounts);
+        if (OAuthAccounts::cacheEnabled($config)) {
             $usage->cacheStore($accounts);
         }
 
-        $limiter = Configured::string('saloon.rate_limiter.store');
-        if ($limiter !== null && Configured::string("rate-limiter.stores.{$limiter}.driver") === 'redis') {
+        $limiter = $configured->string('saloon.rate_limiter.store');
+        if ($limiter !== null && $configured->string("rate-limiter.stores.{$limiter}.driver") === 'redis') {
             $usage->connectionSetting("rate-limiter.stores.{$limiter}.connection");
         }
     }

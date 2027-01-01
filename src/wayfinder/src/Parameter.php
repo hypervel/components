@@ -18,8 +18,11 @@ class Parameter
 
     /**
      * Create a new Parameter instance.
+     *
+     * @param BindingResolver $bindings the current generation's resolver, used here and not kept
      */
     public function __construct(
+        BindingResolver $bindings,
         public string $name,
         public bool $optional,
         public bool $routeOptional,
@@ -29,7 +32,7 @@ class Parameter
     ) {
         $this->placeholder = $optional ? "{{$name}?}" : "{{$name}}";
 
-        $this->types = implode(' | ', $this->resolveTypes());
+        $this->types = implode(' | ', $this->resolveTypes($bindings));
     }
 
     /**
@@ -37,7 +40,7 @@ class Parameter
      *
      * @return string[]
      */
-    protected function resolveTypes(): array
+    protected function resolveTypes(BindingResolver $bindings): array
     {
         if (! $this->bound) {
             return ['string', 'number', 'boolean'];
@@ -49,7 +52,7 @@ class Parameter
             return ['string', 'number', 'boolean'];
         }
 
-        [$types, $this->key] = BindingResolver::resolveTypesAndKey($model, $this->key);
+        [$types, $this->key] = $bindings->resolveTypesAndKey($model, $this->key);
 
         return $types === [] ? ['string', 'number', 'boolean'] : $types;
     }

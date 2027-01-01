@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
 use Hypervel\Contracts\Foundation\Application;
-use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Doctor\Diagnostics\RedisConnectionsAreReachable;
 use Hypervel\Doctor\Results\Link;
+use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisProxy;
-use Hypervel\Support\Facades\Redis;
 use Hypervel\Tests\Doctor\Fixtures\RedisPingServer;
 use Hypervel\Tests\Doctor\TestCase;
 use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
@@ -42,7 +41,7 @@ class RedisConnectionsAreReachableTest extends TestCase
             ],
         ]);
 
-        $result = RedisPingServer::check(new RedisConnectionsAreReachable, 'default', '+PONG');
+        $result = RedisPingServer::check($this->app->makeTransient(RedisConnectionsAreReachable::class), 'default', '+PONG');
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -80,15 +79,15 @@ class RedisConnectionsAreReachableTest extends TestCase
         $names = [];
         $proxy = Double::for(RedisProxy::class)->strict();
         $proxy->expects('withConnection')->times(4);
-        $redis = Double::for(RedisFactory::class)->strict();
+        $redis = Double::for(RedisManager::class)->strict();
         $redis->expects('connection')->times(4)->resolves(static function (string $name) use (&$names, $proxy): RedisProxy {
             $names[] = $name;
             return $proxy;
         });
 
-        Redis::swap($redis);
+        $this->app->instance('redis', $redis);
 
-        $result = (new RedisConnectionsAreReachable)->check();
+        $result = $this->app->makeTransient(RedisConnectionsAreReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame(['cache', 'locks', 'default', 'session'], $names);
@@ -106,7 +105,7 @@ class RedisConnectionsAreReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new RedisConnectionsAreReachable)->check();
+        $result = $this->app->makeTransient(RedisConnectionsAreReachable::class)->check();
 
         $this->assertSame('skip', $result->status->value);
     }
@@ -121,7 +120,7 @@ class RedisConnectionsAreReachableTest extends TestCase
                 'lock_connection' => 'default',
             ],
         ]);
-        $result = RedisPingServer::check(new RedisConnectionsAreReachable, 'default', '-ERR max number of clients reached');
+        $result = RedisPingServer::check($this->app->makeTransient(RedisConnectionsAreReachable::class), 'default', '-ERR max number of clients reached');
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame(
@@ -142,7 +141,7 @@ class RedisConnectionsAreReachableTest extends TestCase
             'rate-limiter.stores.redis' => ['driver' => 'redis', 'connection' => ''],
         ]);
 
-        $result = RedisPingServer::check(new RedisConnectionsAreReachable, 'locks', '-ERR too many clients');
+        $result = RedisPingServer::check($this->app->makeTransient(RedisConnectionsAreReachable::class), 'locks', '-ERR too many clients');
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('The Redis connection [cache.stores.redis.connection] must be a non-empty string.', $result->details);
@@ -165,11 +164,11 @@ class RedisConnectionsAreReachableTest extends TestCase
         $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client)->shouldTransform();
         $proxy = Double::for(RedisProxy::class)->strict();
         $proxy->expects('withConnection')->resolves(static fn (callable $callback): mixed => $callback($connection));
-        $redis = Double::for(RedisFactory::class)->strict();
+        $redis = Double::for(RedisManager::class)->strict();
         $redis->expects('connection')->with('cluster')->returns($proxy);
-        Redis::swap($redis);
+        $this->app->instance('redis', $redis);
 
-        $result = (new RedisConnectionsAreReachable)->check();
+        $result = $this->app->makeTransient(RedisConnectionsAreReachable::class)->check();
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('- cluster: Redis rejected PING: CLUSTERDOWN The cluster is down', $result->details);
     }
@@ -184,17 +183,11 @@ class RedisConnectionsAreReachableTest extends TestCase
             ],
         ]);
 
-        Redis::swap(new class {
-            /**
-             * Simulate an unreachable Redis connection.
-             */
-            public function connection(string $name): object
-            {
-                throw new RuntimeException("Redis connection [{$name}] is unavailable.");
-            }
-        });
+        $redis = Double::for(RedisManager::class)->strict();
+        $redis->expects('connection')->with('default')->throws(new RuntimeException('Redis connection [default] is unavailable.'));
+        $this->app->instance('redis', $redis);
 
-        $result = (new RedisConnectionsAreReachable)->check();
+        $result = $this->app->makeTransient(RedisConnectionsAreReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('redis', 'configuration')], $result->links);

@@ -8,6 +8,9 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ConsoleInput;
 use Hypervel\Tests\Foundation\Modules\Concerns\CreatesTemporaryModules;
 
+use function dirname;
+use function file_put_contents;
+
 class ControllerMakeCommandTest extends TestCase
 {
     use CreatesTemporaryModules;
@@ -17,6 +20,7 @@ class ControllerMakeCommandTest extends TestCase
         'app/Http/Controllers/FooController.php',
         'app/Models/Bar.php',
         'app/Models/Foo.php',
+        'stubs/test.stub',
         'tests/Feature/Http/Controllers/FooControllerTest.php',
     ];
 
@@ -129,6 +133,69 @@ class ControllerMakeCommandTest extends TestCase
             'public function update(Request $request, Foo $foo, Bar $bar)',
             'public function destroy(Foo $foo, Bar $bar)',
         ], 'app/Http/Controllers/FooController.php');
+    }
+
+    public function testModelsAreNotOfferedWhenTheControllerDoesNotCompile(): void
+    {
+        // A model named Request collides with the imported HTTP request, so the controller is invalid PHP.
+        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Request', '--parent' => 'Foo'])
+            ->assertOutputContains('is not valid PHP.')
+            ->assertExitCode(1);
+
+        $this->assertFilenameNotExists('app/Models/Foo.php');
+        $this->assertFilenameNotExists('app/Models/Request.php');
+        $this->assertFilenameNotExists('app/Http/Controllers/FooController.php');
+    }
+
+    public function testAParentOrRequestsWithoutAModelIsRejected(): void
+    {
+        $this->artisan('make:controller', ['name' => 'FooController', '--parent' => 'Foo'])
+            ->assertOutputContains('A nested controller needs the model it manages. Pass --model with --parent.')
+            ->assertExitCode(1);
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--requests' => true])
+            ->assertOutputContains('Form requests are named after the model. Pass --model with --requests.')
+            ->assertExitCode(1);
+
+        $this->assertFilenameNotExists('app/Models/Foo.php');
+        $this->assertFilenameNotExists('app/Http/Controllers/FooController.php');
+    }
+
+    public function testAModelThatCannotBeGeneratedFailsTheCommandBeforeItsRequests(): void
+    {
+        // The model stub imports the base Model class, so a model named Model does not compile.
+        $input = (new ConsoleInput)->confirm('A App\Models\Model model does not exist. Do you want to generate it?', true);
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--model' => 'Model', '--requests' => true], input: $input)
+            ->assertExitCode(1);
+
+        $this->assertFilenameNotExists('app/Models/Model.php');
+        $this->assertFilenameNotExists('app/Http/Requests/StoreModelRequest.php');
+    }
+
+    public function testATestThatCannotBeGeneratedFailsTheCommand(): void
+    {
+        $stub = base_path('stubs/test.stub');
+        (new Filesystem)->ensureDirectoryExists(dirname($stub));
+        file_put_contents($stub, '<?php class {');
+
+        $this->artisan('make:controller', ['name' => 'FooController', '--test' => true])
+            ->assertOutputContains('was not created.')
+            ->assertExitCode(1);
+
+        $this->assertFilenameNotExists('tests/Feature/Http/Controllers/FooControllerTest.php');
+    }
+
+    public function testAMalformedModelNameIsRejectedBeforeTheParentModelIsGenerated(): void
+    {
+        foreach (['Bar;Baz', '123Bar', 'Bar/'] as $model) {
+            $this->artisan('make:controller', ['name' => 'FooController', '--model' => $model, '--parent' => 'Foo'])
+                ->assertOutputContains("The model name [{$model}] is not a valid class name.")
+                ->assertExitCode(1);
+
+            $this->assertFilenameNotExists('app/Models/Foo.php');
+            $this->assertFilenameNotExists('app/Http/Controllers/FooController.php');
+        }
     }
 
     public function testItCanGenerateControllerFileWithApiOption(): void

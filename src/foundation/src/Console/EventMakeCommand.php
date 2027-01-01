@@ -6,7 +6,6 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 
-use function class_exists;
 use function file_exists;
 use function trim;
 
@@ -28,15 +27,6 @@ class EventMakeCommand extends GeneratorCommand
      * The type of class being generated.
      */
     protected string $type = 'Event';
-
-    /**
-     * Determine if the class already exists.
-     */
-    protected function alreadyExists(string $rawName): bool
-    {
-        return class_exists($rawName)
-            || $this->files->exists($this->getPath($this->qualifyClass($rawName)));
-    }
 
     /**
      * Get the stub file for the generator.

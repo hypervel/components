@@ -48,7 +48,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'local');
         $this->addPasswordResetRoute();
 
-        $result = (new ApplicationTrustedHostIsConfigured)->check();
+        $result = $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check();
 
         $this->assertSame(Status::Skip, $result->status);
         $this->assertSame('Doctor only checks trusted hosts in production mode.', $result->summary);
@@ -56,7 +56,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
 
     public function testSkipsWhenNoPasswordResetEmailVerificationOrSignedRoutesExist(): void
     {
-        $result = (new ApplicationTrustedHostIsConfigured)->check();
+        $result = $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check();
 
         $this->assertSame(Status::Skip, $result->status);
         $this->assertSame('No password reset, email verification, or signed routes were found.', $result->summary);
@@ -66,14 +66,14 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
     {
         $this->assertNotNull(config('auth.passwords.users'));
 
-        $this->assertSame(Status::Skip, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Skip, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     public function testWarnsWhenAPasswordResetRouteExistsWithoutTrustedHosts(): void
     {
         $this->addPasswordResetRoute();
 
-        $result = (new ApplicationTrustedHostIsConfigured)->check();
+        $result = $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check();
 
         $this->assertSame(Status::Warn, $result->status);
         $this->assertSame('Trusted hosts are not configured while using password reset, email verification, or signed URLs.', $result->summary);
@@ -84,7 +84,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
     {
         config(['auth.providers.users.model' => TrustedHostVerifiedUser::class]);
 
-        $this->assertSame(Status::Warn, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Warn, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     #[TestWith(['signed'], 'alias')]
@@ -97,14 +97,14 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         Route::middlewareGroup('signed-links', ['signed']);
         Route::get('/signed', fn (): string => '')->middleware($middleware);
 
-        $this->assertSame(Status::Warn, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Warn, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     public function testIgnoresSignedMiddlewareTheRouteExcludes(): void
     {
         Route::get('/unsigned', fn (): string => '')->middleware('signed')->withoutMiddleware('signed');
 
-        $this->assertSame(Status::Skip, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Skip, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     #[DataProvider('trustedHosts')]
@@ -113,7 +113,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         $this->addPasswordResetRoute();
         $this->enableTrustedHosts($hosts);
 
-        $result = (new ApplicationTrustedHostIsConfigured)->check();
+        $result = $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check();
 
         $this->assertSame(Status::Pass, $result->status);
         $this->assertSame('Trusted hosts are configured.', $result->summary);
@@ -136,7 +136,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         config(['app.url' => 'https://example.com']);
         $this->enableTrustedHosts();
 
-        $this->assertSame(Status::Pass, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Pass, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     public function testPassesWhenASubclassOfTheTrustHostsMiddlewareIsRegistered(): void
@@ -144,7 +144,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         $this->addPasswordResetRoute();
         $this->enableTrustedHosts(['example.com'], TrustedHostCustomTrustHosts::class);
 
-        $this->assertSame(Status::Pass, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Pass, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     public function testWarnsWhenHostsAreSetButTheMiddlewareIsNotRegistered(): void
@@ -152,7 +152,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         $this->addPasswordResetRoute();
         TrustHosts::at(['example.com']);
 
-        $this->assertSame(Status::Warn, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Warn, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     public function testPassesWhenTheMiddlewareIsEnabledButNoHostPatternResolves(): void
@@ -161,7 +161,7 @@ class ApplicationTrustedHostIsConfiguredTest extends TestCase
         config(['app.url' => '']);
         $this->enableTrustedHosts();
 
-        $this->assertSame(Status::Pass, (new ApplicationTrustedHostIsConfigured)->check()->status);
+        $this->assertSame(Status::Pass, $this->app->makeTransient(ApplicationTrustedHostIsConfigured::class)->check()->status);
     }
 
     /**

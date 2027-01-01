@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Fixtures\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use RuntimeException;
 
+#[DiagnosticMetadata(group: 'testing', name: 'Testing diagnostic throws')]
 class ThrowingDiagnostic extends Diagnostic
 {
-    public string $name = 'Testing diagnostic throws';
-
-    public string $group = 'testing';
-
     /**
      * Run the diagnostic.
      */

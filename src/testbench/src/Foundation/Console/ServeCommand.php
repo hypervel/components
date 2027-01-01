@@ -80,7 +80,7 @@ class ServeCommand extends Command
             // link exists, so they never write through a link into the package.
             (new AddAssetSymlinkFolders($files, $config))->handle();
 
-            $exitCode = $this->startServer($input);
+            $exitCode = $this->startServer($input, $output);
         } catch (Throwable $throwable) {
             $failure = $throwable;
         }

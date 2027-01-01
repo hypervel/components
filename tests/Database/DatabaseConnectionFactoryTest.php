@@ -404,14 +404,14 @@ class DatabaseConnectionFactoryTest extends TestCase
         $config = $factory->configForRead([
             'driver' => 'sqlite',
             'name' => 'default',
-            'database' => 'database.sqlite',
+            'database' => '/database.sqlite',
             'read' => [],
             'write' => [],
         ]);
 
         $this->assertSame('default', $config['name']);
         $this->assertSame('sqlite', $config['driver']);
-        $this->assertSame('database.sqlite', $config['database']);
+        $this->assertSame('/database.sqlite', $config['database']);
         $this->assertSame('', $config['prefix']);
         $this->assertSame(ConnectionName::READ, $config[Connection::READ_WRITE_TYPE_CONFIG_KEY]);
         $this->assertArrayNotHasKey('read', $config);
@@ -477,8 +477,8 @@ class DatabaseConnectionFactoryTest extends TestCase
 
         (new ConnectionFactory(new Container))->make([
             'driver' => 'sqlite',
-            'database' => 'base.sqlite',
-            $role => ['database' => 'other.sqlite'],
+            'database' => '/base.sqlite',
+            $role => ['database' => '/other.sqlite'],
         ]);
     }
 
@@ -810,7 +810,7 @@ class DatabaseConnectionFactoryTest extends TestCase
         $config = [
             'driver' => 'sqlite',
             'database' => ':memory:',
-            'read' => ['database' => 'ignored.sqlite'],
+            'read' => ['database' => '/ignored.sqlite'],
             'write' => ['database' => ':memory:'],
         ];
 

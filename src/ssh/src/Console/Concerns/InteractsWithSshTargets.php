@@ -21,6 +21,7 @@ use Throwable;
 
 use function array_filter;
 use function array_key_first;
+use function assert;
 use function count;
 use function explode;
 use function hrtime;
@@ -88,24 +89,22 @@ trait InteractsWithSshTargets
     {
         $this->resetSshTargetState();
 
-        $this->sshUsername = (string) $this->option('username');
+        $pool = $this->optionString('pool');
 
-        if (trim($this->sshUsername) === '') {
-            throw new InvalidArgumentException('The --username option must not be empty.');
-        }
+        assert($pool !== null);
 
-        $this->sshGroup = $this->nullableNonemptyOption('group');
-        $this->sshPoolProfile = $this->nonemptyOption('pool');
-        $this->sshRemoteScratchParent = $this->option('remote-dir') === null
-            ? $this->sshConfig()->string('ssh.transfers.remote_temp_dir')
-            : $this->nonemptyOption('remote-dir');
+        $this->sshUsername = $this->optionString('username') ?? $this->fail('The --username option requires a value.');
+        $this->sshGroup = $this->optionString('group');
+        $this->sshPoolProfile = $pool;
+        $this->sshRemoteScratchParent = $this->optionString('remote-dir')
+            ?? $this->sshConfig()->string('ssh.transfers.remote_temp_dir');
 
         $this->prepareAuthenticationMethod();
 
         $defaultPort = $this->sshManager()->defaultPort();
 
-        foreach ((array) $this->argument('targets') as $target) {
-            [$host, $port] = EndpointParser::parse((string) $target, $defaultPort);
+        foreach ($this->argumentStrings('targets') as $target) {
+            [$host, $port] = $this->parseSshEndpoint($target, $defaultPort);
             $this->sshTargets[] = [
                 'host' => $host,
                 'port' => $port,
@@ -114,11 +113,11 @@ trait InteractsWithSshTargets
         }
 
         if ($this->sshTargets === []) {
-            throw new InvalidArgumentException('At least one SSH target is required.');
+            $this->fail('At least one SSH target is required.');
         }
 
-        foreach ((array) $this->option('through') as $bastion) {
-            $this->sshBastions[] = $this->parseBastion((string) $bastion);
+        foreach ($this->optionStrings('through') as $bastion) {
+            $this->sshBastions[] = $this->parseBastion($bastion);
         }
 
         $this->prepareFingerprints($defaultPort);
@@ -314,32 +313,26 @@ trait InteractsWithSshTargets
      */
     private function prepareAuthenticationMethod(): void
     {
-        $identity = $this->option('identity');
+        $identity = $this->optionString('identity');
         $methods = array_filter([
-            'identity' => $identity !== null && $identity !== '',
+            'identity' => $identity !== null,
             'agent' => (bool) $this->option('agent'),
             'password' => (bool) $this->option('password'),
         ]);
 
         if (count($methods) !== 1) {
-            throw new InvalidArgumentException('Choose exactly one of --identity, --agent, or --password.');
+            $this->fail('Choose exactly one of --identity, --agent, or --password.');
         }
 
         if ((bool) $this->option('key-passphrase') && ! isset($methods['identity'])) {
-            throw new InvalidArgumentException('The --key-passphrase option requires --identity.');
+            $this->fail('The --key-passphrase option requires --identity.');
         }
 
         $this->sshAuthenticationMethod = (string) array_key_first($methods);
         $this->sshEncryptedKeyImport = (bool) $this->option('key-passphrase');
 
-        if ($this->sshAuthenticationMethod !== 'identity') {
-            return;
-        }
-
-        $path = (string) $identity;
-
-        if (! is_file($path) || ! is_readable($path)) {
-            throw new InvalidArgumentException("The SSH identity file [{$path}] is not readable.");
+        if ($identity !== null && (! is_file($identity) || ! is_readable($identity))) {
+            $this->fail("The SSH identity file [{$identity}] is not readable.");
         }
     }
 
@@ -351,16 +344,16 @@ trait InteractsWithSshTargets
     private function parseBastion(string $bastion): array
     {
         if (! str_contains($bastion, '@')) {
-            throw new InvalidArgumentException('SSH bastions must use user@host:port or user@[IPv6]:port format.');
+            $this->fail('SSH bastions must use user@host:port or user@[IPv6]:port format.');
         }
 
         [$username, $endpoint] = explode('@', $bastion, 2);
 
         if (trim($username) === '' || $endpoint === '') {
-            throw new InvalidArgumentException('SSH bastions must use user@host:port or user@[IPv6]:port format.');
+            $this->fail('SSH bastions must use user@host:port or user@[IPv6]:port format.');
         }
 
-        [$host, $port] = EndpointParser::parse($endpoint);
+        [$host, $port] = $this->parseSshEndpoint($endpoint);
 
         return [
             'username' => $username,
@@ -385,28 +378,60 @@ trait InteractsWithSshTargets
             $configuredEndpoints[$bastion['endpoint']] = true;
         }
 
-        foreach ((array) $this->option('fingerprint') as $mapping) {
-            $separator = strpos((string) $mapping, '=');
+        foreach ($this->optionStrings('fingerprint') as $mapping) {
+            $separator = strpos($mapping, '=');
 
             if ($separator === false) {
-                throw new InvalidArgumentException('SSH fingerprints must use endpoint=SHA256:fingerprint format.');
+                $this->fail('SSH fingerprints must use endpoint=SHA256:fingerprint format.');
             }
 
-            $endpoint = substr((string) $mapping, 0, $separator);
-            $fingerprint = substr((string) $mapping, $separator + 1);
-            [$host, $port] = EndpointParser::parse($endpoint, $defaultPort);
+            $endpoint = substr($mapping, 0, $separator);
+            $fingerprint = substr($mapping, $separator + 1);
+            [$host, $port] = $this->parseSshEndpoint($endpoint, $defaultPort);
             $canonicalEndpoint = EndpointParser::format($host, $port);
 
             if (isset($this->sshFingerprints[$canonicalEndpoint])) {
-                throw new InvalidArgumentException("The SSH fingerprint endpoint [{$canonicalEndpoint}] was provided more than once.");
+                $this->fail("The SSH fingerprint endpoint [{$canonicalEndpoint}] was provided more than once.");
             }
 
             if (! isset($configuredEndpoints[$canonicalEndpoint])) {
-                throw new InvalidArgumentException("The SSH fingerprint endpoint [{$canonicalEndpoint}] does not match a configured destination or bastion.");
+                $this->fail("The SSH fingerprint endpoint [{$canonicalEndpoint}] does not match a configured destination or bastion.");
             }
 
-            $this->sshFingerprints[$canonicalEndpoint] = HostKeyFingerprint::fromSha256($fingerprint);
+            try {
+                $this->sshFingerprints[$canonicalEndpoint] = HostKeyFingerprint::fromSha256($fingerprint);
+            } catch (InvalidArgumentException $exception) {
+                $this->fail($exception->getMessage());
+            }
         }
+    }
+
+    /**
+     * Parse an endpoint the operator supplied, failing the command when it is malformed.
+     *
+     * @return array{0: string, 1: int}
+     */
+    protected function parseSshEndpoint(string $endpoint, ?int $defaultPort = null): array
+    {
+        try {
+            return EndpointParser::parse($endpoint, $defaultPort);
+        } catch (InvalidArgumentException $exception) {
+            $this->fail($exception->getMessage());
+        }
+    }
+
+    /**
+     * Read an integer option whose declaration supplies a default.
+     *
+     * @param int<0, max> $minimum
+     */
+    private function requiredIntegerOption(string $name, int $minimum = 0): int
+    {
+        $value = $this->optionInteger($name, $minimum);
+
+        assert($value !== null);
+
+        return $value;
     }
 
     /**
@@ -417,31 +442,5 @@ trait InteractsWithSshTargets
         if (isset($this->sshFingerprints[$endpoint])) {
             $connection->verifyFingerprint($this->sshFingerprints[$endpoint]);
         }
-    }
-
-    /**
-     * Get a required nonempty option.
-     */
-    private function nonemptyOption(string $name): string
-    {
-        $value = (string) $this->option($name);
-
-        if (trim($value) === '') {
-            throw new InvalidArgumentException("The --{$name} option must not be empty.");
-        }
-
-        return $value;
-    }
-
-    /**
-     * Get an optional nonempty option.
-     */
-    private function nullableNonemptyOption(string $name): ?string
-    {
-        if ($this->option($name) === null) {
-            return null;
-        }
-
-        return $this->nonemptyOption($name);
     }
 }

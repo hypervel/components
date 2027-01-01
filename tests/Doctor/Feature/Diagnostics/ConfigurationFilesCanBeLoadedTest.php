@@ -54,7 +54,7 @@ class ConfigurationFilesCanBeLoadedTest extends TestCase
     {
         file_put_contents($this->directory . '/' . $file, "<?php\n\n\$file = 'application-data.json';\nthrow new RuntimeException('broken config');\n");
 
-        $result = (new ConfigurationFilesCanBeLoaded)->check();
+        $result = $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame($file . ': broken config', $result->details);
@@ -71,11 +71,11 @@ class ConfigurationFilesCanBeLoadedTest extends TestCase
 
     public function testSkipsAnEmptyConfigurationDirectoryAndLoadsNestedFiles(): void
     {
-        $this->assertSame('skip', (new ConfigurationFilesCanBeLoaded)->check()->status->value);
+        $this->assertSame('skip', $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check()->status->value);
 
         file_put_contents($this->directory . '/nested/valid.php', '<?php return ["key" => "value"];');
 
-        $this->assertSame('pass', (new ConfigurationFilesCanBeLoaded)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check()->status->value);
     }
 
     public function testConfigurationEvaluationDoesNotSwallowCancellation(): void
@@ -85,7 +85,7 @@ class ConfigurationFilesCanBeLoadedTest extends TestCase
         $this->expectException(CanceledException::class);
         $this->expectExceptionMessage('Configuration load canceled.');
 
-        (new ConfigurationFilesCanBeLoaded)->check();
+        $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check();
     }
 
     public function testLoadsEnabledLocalModuleTopLevelConfigFilesAndSkipsDisabledAndVendorModules(): void
@@ -137,14 +137,14 @@ class ConfigurationFilesCanBeLoadedTest extends TestCase
             // Remove the application config directory completely to verify module configs are still checked.
             $files->deleteDirectory($this->directory);
 
-            $result = (new ConfigurationFilesCanBeLoaded)->check();
+            $result = $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check();
             $this->assertSame('fail', $result->status->value);
             $this->assertSame('modules/shop/config/shop.php: broken shop config', $result->details);
 
             // Fix shop's top-level config; disabled, vendor, and nested files must remain ignored and check passes.
             $files->put("{$modulesRoot}/shop/config/shop.php", "<?php return ['ok' => true];\n");
 
-            $passResult = (new ConfigurationFilesCanBeLoaded)->check();
+            $passResult = $this->app->makeTransient(ConfigurationFilesCanBeLoaded::class)->check();
             $this->assertSame('pass', $passResult->status->value);
         } finally {
             $files->deleteDirectory($modulesRoot);

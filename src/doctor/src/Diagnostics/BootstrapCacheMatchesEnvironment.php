@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Str;
 
 use function array_diff;
@@ -16,11 +18,14 @@ use function array_values;
 use function count;
 use function is_file;
 
-class BootstrapCacheMatchesEnvironment extends Diagnostic
+#[DiagnosticMetadata(group: 'configuration', name: 'Bootstrap cache matches environment')]
+final class BootstrapCacheMatchesEnvironment extends Diagnostic
 {
-    public string $name = 'Bootstrap cache matches environment';
-
-    public string $group = 'configuration';
+    public function __construct(
+        private readonly Application $app,
+        private readonly EnvironmentMode $mode,
+    ) {
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -55,14 +60,14 @@ class BootstrapCacheMatchesEnvironment extends Diagnostic
         $cached = $this->cachedFiles();
 
         if ($cached === []) {
-            if (EnvironmentMode::current()->isProduction()) {
+            if ($this->mode->isProduction()) {
                 return $this->warn('uncached-production');
             }
 
             return $this->pass('uncached-local');
         }
 
-        if (EnvironmentMode::current()->isProduction()) {
+        if ($this->mode->isProduction()) {
             $uncached = array_values(array_diff(['config', 'events', 'routes'], $cached));
 
             if ($uncached !== []) {
@@ -90,15 +95,15 @@ class BootstrapCacheMatchesEnvironment extends Diagnostic
     {
         $cached = [];
 
-        if (is_file(app()->getCachedConfigPath())) {
+        if (is_file($this->app->getCachedConfigPath())) {
             $cached[] = 'config';
         }
 
-        if (is_file(app()->getCachedEventsPath())) {
+        if (is_file($this->app->getCachedEventsPath())) {
             $cached[] = 'events';
         }
 
-        if (is_file(app()->getCachedRoutesPath())) {
+        if (is_file($this->app->getCachedRoutesPath())) {
             $cached[] = 'routes';
         }
 

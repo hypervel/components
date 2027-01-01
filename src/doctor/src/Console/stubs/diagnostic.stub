@@ -8,7 +8,7 @@ use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
 
-class {{ class }} extends Diagnostic
+final class {{ class }} extends Diagnostic
 {
     /**
      * Get the diagnostic's named message definitions.

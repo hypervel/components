@@ -38,7 +38,8 @@ class WipeCommand extends Command
         }
 
         $database = Migrator::resolveMigrationConnectionName(
-            $this->input->getOption('database')
+            $this->input->getOption('database'),
+            $this->hypervel->make('config'),
         );
 
         if ($this->option('drop-views')) {

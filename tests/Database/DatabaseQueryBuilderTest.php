@@ -39,6 +39,7 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Pagination\AbstractPaginator as Paginator;
 use Hypervel\Pagination\Cursor;
 use Hypervel\Pagination\CursorPaginator;
+use Hypervel\Pagination\InvalidCursorException;
 use Hypervel\Pagination\LengthAwarePaginator;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Collection;
@@ -64,6 +65,7 @@ use SortDirection;
 use stdClass;
 use Stringable as BaseStringable;
 use TypeError;
+use UnexpectedValueException;
 
 use function array_column;
 use function count;
@@ -8850,7 +8852,7 @@ SQL, ['"John"'])->returns(1);
 
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
-        $results = collect([['id' => 1], ['id' => 2]]);
+        $results = collect([[$column => 'baz', 'id' => 1], [$column => 'qux', 'id' => 2]]);
 
         $builder->onGet(function () use ($builder, $results): Collection {
             $this->assertSame(
@@ -9183,8 +9185,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9250,8 +9252,8 @@ SQL, ['"John"'])->returns(1);
         $builder->orderBy('created_at');
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
         $builder->onGet(function () use ($builder, $results, $timestamp): Collection {
             $this->assertSame(
@@ -9292,9 +9294,9 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 3, 'created_at' => now(), 'type' => 'podcasts'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 3, 'created_at' => now()->toDateTimeString(), 'type' => 'podcasts'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9340,10 +9342,10 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now()->addDay(), 'type' => 'video'],
-            ['id' => 1, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 1, 'created_at' => now(), 'type' => 'podcast'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'podcast'],
+            ['id' => 1, 'created_at' => now()->addDay()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9372,7 +9374,7 @@ SQL, ['"John"'])->returns(1);
         $this->assertSame(1, $builder->getCalls);
     }
 
-    public function testCursorPaginateWithUnionWheresWithRawOrderExpression(): void
+    public function testCursorPaginateWithWheresOnEveryUnionMember(): void
     {
         $ts = now()->toDateTimeString();
 
@@ -9383,18 +9385,18 @@ SQL, ['"John"'])->returns(1);
         $builder = $this->getQueryBuilderWithCapturedGet();
         $builder->select('id', 'is_published', 'start_time as created_at')->selectRaw("'video' as type")->where('is_published', true)->from('videos');
         $builder->union($this->getBuilder()->select('id', 'is_published', 'created_at')->selectRaw("'news' as type")->where('is_published', true)->from('news'));
-        $builder->orderByRaw('case when (id = 3 and type="news" then 0 else 1 end)')->orderBy('created_at');
+        $builder->orderBy('created_at');
 
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video', 'is_published' => true],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news', 'is_published' => true],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video', 'is_published' => true],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news', 'is_published' => true],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
             $this->assertSame(
-                '(select "id", "is_published", "start_time" as "created_at", \'video\' as type from "videos" where "is_published" = ? and ("start_time" > ?)) union (select "id", "is_published", "created_at", \'news\' as type from "news" where "is_published" = ? and ("created_at" > ?)) order by case when (id = 3 and type="news" then 0 else 1 end), "created_at" asc limit 17',
+                '(select "id", "is_published", "start_time" as "created_at", \'video\' as type from "videos" where "is_published" = ? and ("start_time" > ?)) union (select "id", "is_published", "created_at", \'news\' as type from "news" where "is_published" = ? and ("created_at" > ?)) order by "created_at" asc limit 17',
                 $builder->toSql()
             );
             $this->assertEquals([true, $ts], $builder->bindings['where']);
@@ -9418,6 +9420,89 @@ SQL, ['"John"'])->returns(1);
         $this->assertSame(1, $builder->getCalls);
     }
 
+    /**
+     * @param Closure(Builder): mixed $order
+     */
+    #[DataProvider('ordersACursorCannotRepresent')]
+    public function testCursorPaginateRejectsAnOrderItCannotRepresentBeforeQuerying(Closure $order): void
+    {
+        $builder = $this->getQueryBuilderWithCapturedGet();
+        $builder->select('id', 'created_at')->from('news');
+        $builder->union($this->getBuilder()->select('id', 'created_at')->from('archive'));
+        $order($builder);
+        $builder->orderBy('created_at');
+        $builder->onGet(fn () => $this->fail('The query must not run.'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('order by that alias');
+
+        $builder->cursorPaginate(16, cursor: new Cursor(['created_at' => '2027-01-01 00:00:00']));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(Builder): mixed}>
+     */
+    public static function ordersACursorCannotRepresent(): iterable
+    {
+        yield 'raw expression' => [static fn (Builder $query) => $query->orderByRaw('case when id = 3 then 0 else 1 end')];
+        yield 'fixed list' => [static fn (Builder $query) => $query->inOrderOf('id', [3, 1, 2])];
+        yield 'random' => [static fn (Builder $query) => $query->inRandomOrder()];
+        yield 'expression with a direction' => [static fn (Builder $query) => $query->orderBy(new Raw('lower(title)'))];
+    }
+
+    #[TestWith([['id' => 5]])]
+    #[TestWith([['created_at' => null]])]
+    public function testCursorPaginateRejectsAClientCursorThatDoesNotMatchTheOrderBeforeQuerying(array $parameters): void
+    {
+        $builder = $this->getQueryBuilderWithCapturedGet();
+        $builder->from('news')->orderBy('created_at');
+        $builder->onGet(fn () => $this->fail('The query must not run.'));
+
+        $this->expectException(InvalidCursorException::class);
+
+        try {
+            $builder->cursorPaginate(16, cursor: (new Cursor($parameters))->encode());
+        } finally {
+            $this->assertSame([['column' => 'created_at', 'direction' => 'asc']], $builder->orders);
+            $this->assertNull($builder->limit);
+        }
+    }
+
+    public function testCursorPaginateRejectsAMismatchedCursorFromTheRequestResolver(): void
+    {
+        CursorPaginator::currentCursorResolver(static fn (): Cursor => new Cursor(['id' => 5]));
+        $builder = $this->getQueryBuilderWithCapturedGet();
+        $builder->from('news')->orderBy('created_at');
+        $builder->onGet(fn () => $this->fail('The query must not run.'));
+
+        $this->expectException(InvalidCursorException::class);
+
+        $builder->cursorPaginate(16);
+    }
+
+    public function testCursorPaginateKeepsTheProgrammerErrorForACursorBuiltInCode(): void
+    {
+        $builder = $this->getQueryBuilderWithCapturedGet();
+        $builder->from('news')->orderBy('created_at');
+
+        $this->expectException(UnexpectedValueException::class);
+
+        $builder->cursorPaginate(16, cursor: new Cursor(['id' => 5]));
+    }
+
+    #[TestWith([0])]
+    #[TestWith([false])]
+    public function testCursorPaginateAcceptsFalsyClientCursorValues(int|bool $value): void
+    {
+        $builder = $this->getQueryBuilderWithCapturedGet();
+        $builder->from('news')->orderBy('position');
+        $builder->onGet(fn () => collect());
+
+        $builder->cursorPaginate(16, cursor: (new Cursor(['position' => $value]))->encode());
+
+        $this->assertSame([$value], $builder->getBindings());
+    }
+
     public function testCursorPaginateWithUnionWheresReverseOrder(): void
     {
         $ts = now()->toDateTimeString();
@@ -9434,8 +9519,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9480,8 +9565,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9527,9 +9612,9 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 3, 'created_at' => now(), 'type' => 'podcast'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 3, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {

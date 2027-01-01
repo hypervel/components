@@ -9,6 +9,8 @@ use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Tests\Benchmarks\MicroBenchmark;
 
+use function range;
+
 /**
  * The data of the public chirps workload, for the benchmarks that read it.
  */
@@ -16,6 +18,7 @@ class ChirpsDatabase
 {
     /**
      * Create 10 authors and 200 chirps with stored UTC timestamps in a SQLite file on the benchmark connection.
+     * The first author likes the first 40 chirps.
      */
     public static function create(Application $application, string $path): void
     {
@@ -58,6 +61,14 @@ class ChirpsDatabase
             for ($id = 1; $id <= 200; ++$id) {
                 Chirp::query()->insert(['id' => $id, 'text' => "Chirp {$id}", 'author_id' => ($id - 1) % 10 + 1, 'created_at' => $timestamp, 'updated_at' => $timestamp]);
             }
+
+            $schema->create('chirp_likes', function (Blueprint $table): void {
+                $table->foreignId('author_id')->constrained();
+                $table->foreignId('chirp_id')->constrained();
+                $table->primary(['author_id', 'chirp_id']);
+            });
+
+            Author::query()->findOrFail(1)->likedChirps()->attach(range(1, 40));
         });
     }
 }

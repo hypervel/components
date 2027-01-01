@@ -36,7 +36,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
         $this->assertSame('database-connection-is-reachable.reachable', $result->code);
@@ -57,7 +57,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
     public function testReportsAnUndefinedDefaultConnection(): void
     {
         config(['database.default' => 'typo']);
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The default database connection [typo] is not configured.', $result->summary);
@@ -108,7 +108,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
         $this->assertIsArray($probe->configuration);
@@ -147,7 +147,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Database unavailable.', $result->details);
@@ -173,7 +173,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
         });
         $this->app->instance('db.connector.pgsql', $connector->instance());
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame("{$label} Host unavailable.", $result->details);
@@ -204,7 +204,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             return $connection;
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame($fails ? 'fail' : 'pass', $result->status->value);
 
@@ -228,7 +228,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             'database.connections.testing' => ['driver' => 'sqlite', 'database' => ':memory:', 'options' => false],
         ]);
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('array_diff_key', $result->details);
@@ -240,12 +240,12 @@ class DatabaseConnectionIsReachableTest extends TestCase
         config([
             'database.default' => 'testing' . $suffix,
             'database.connections.testing' => [
-                'driver' => 'sqlite', 'database' => 'base',
+                'driver' => 'sqlite', 'database' => '/base',
                 'options' => [PDO::ATTR_TIMEOUT => 7],
-                'write' => ['database' => 'writer'],
+                'write' => ['database' => '/writer'],
                 'read' => [
-                    ['database' => 'reader-one'],
-                    ['database' => 'reader-two', 'options' => [PDO::ATTR_CASE => PDO::CASE_LOWER]],
+                    ['database' => '/reader-one'],
+                    ['database' => '/reader-two', 'options' => [PDO::ATTR_CASE => PDO::CASE_LOWER]],
                 ],
             ],
         ]);
@@ -264,7 +264,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             public function connect(array $config): PDO
             {
                 $this->probe->configurations[$config['database']] = $config;
-                if ($this->unreachable && $config['database'] === 'reader-two') {
+                if ($this->unreachable && $config['database'] === '/reader-two') {
                     throw new RuntimeException('Replica unavailable.');
                 }
 
@@ -272,12 +272,12 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame($unreachable && $suffix !== '::write' ? 'fail' : 'pass', $result->status->value, $result->details ?? '');
         $this->assertSame($expectedDatabases, array_keys($probe->configurations));
         foreach ($probe->configurations as $database => $configuration) {
-            $this->assertSame($database === 'reader-two' ? 2 : 7, $configuration['options'][PDO::ATTR_TIMEOUT]);
+            $this->assertSame($database === '/reader-two' ? 2 : 7, $configuration['options'][PDO::ATTR_TIMEOUT]);
         }
         if ($result->status->value === 'fail') {
             $this->assertSame('[read record 2] Replica unavailable.', $result->details);
@@ -290,10 +290,10 @@ class DatabaseConnectionIsReachableTest extends TestCase
     public static function splitConnections(): array
     {
         return [
-            'healthy split' => ['', false, ['writer', 'reader-one', 'reader-two']],
-            'unreachable replica' => ['', true, ['writer', 'reader-one', 'reader-two']],
-            'explicit read' => ['::read', true, ['reader-one', 'reader-two']],
-            'explicit write' => ['::write', true, ['writer']],
+            'healthy split' => ['', false, ['/writer', '/reader-one', '/reader-two']],
+            'unreachable replica' => ['', true, ['/writer', '/reader-one', '/reader-two']],
+            'explicit read' => ['::read', true, ['/reader-one', '/reader-two']],
+            'explicit write' => ['::write', true, ['/writer']],
         ];
     }
 
@@ -312,7 +312,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
         ]);
         DB::extend('replica', static fn () => throw new RuntimeException('Unexpected extension resolution.'));
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The [read] driver [replica] must match the connection driver [sqlite] for [testing]. Use a separate named connection for a different driver.', $result->details);
