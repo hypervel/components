@@ -6,6 +6,7 @@ namespace Hypervel\Horizon\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Console\ConfirmableTrait;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Queue\ClearableQueue;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\Horizon\Contracts\JobRepository;
@@ -38,14 +39,14 @@ class ClearCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(JobRepository $jobRepository, QueueManager $manager): ?int
+    public function handle(JobRepository $jobRepository, QueueManager $manager, Repository $config): ?int
     {
         $connection = $this->argumentString('connection');
         $queue = $this->optionString('queue');
 
         // Only omission selects the default connection and that connection's configured queue.
-        $connection ??= array_first(config()->array('horizon.defaults', []))['connection'] ?? 'redis';
-        $queue ??= config()->string("queue.connections.{$connection}.queue", 'default');
+        $connection ??= array_first($config->array('horizon.defaults', []))['connection'] ?? 'redis';
+        $queue ??= $config->string("queue.connections.{$connection}.queue", 'default');
 
         // The queue manager reads a blank name as its own default, which is not the configured target.
         if (trim($connection) === '' || trim($queue) === '') {

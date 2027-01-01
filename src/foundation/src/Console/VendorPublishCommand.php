@@ -279,14 +279,14 @@ class VendorPublishCommand extends Command
             if ($this->option('existing')) {
                 $this->components->twoColumnDetail(sprintf(
                     'File [%s] does not exist',
-                    Str::replaceStart(base_path() . '/', '', $to),
+                    Str::replaceStart($this->hypervel->basePath() . '/', '', $to),
                 ), '<fg=yellow;options=bold>SKIPPED</>');
             } else {
                 $resolvedTo = realpath($to);
 
                 $this->components->twoColumnDetail(sprintf(
                     'File [%s] already exists',
-                    Str::replaceStart(base_path() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to),
+                    Str::replaceStart($this->hypervel->basePath() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to),
                 ), '<fg=yellow;options=bold>SKIPPED</>');
             }
         }
@@ -470,8 +470,8 @@ class VendorPublishCommand extends Command
         $resolvedFrom = realpath($from);
         $resolvedTo = realpath($to);
 
-        $from = Str::replaceStart(base_path() . '/', '', is_string($resolvedFrom) ? $resolvedFrom : $from);
-        $to = Str::replaceStart(base_path() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to);
+        $from = Str::replaceStart($this->hypervel->basePath() . '/', '', is_string($resolvedFrom) ? $resolvedFrom : $from);
+        $to = Str::replaceStart($this->hypervel->basePath() . '/', '', is_string($resolvedTo) ? $resolvedTo : $to);
 
         $this->components->task(sprintf(
             'Copying %s [%s] to [%s]',
