@@ -55,6 +55,7 @@ use Hypervel\Support\Facades\Facade;
  * @method static bool hasCommitId(string $value, int $wait = 0)
  * @method static bool hasMacro(string $name)
  * @method static bool hasModifiedRecords()
+ * @method static bool hasReadEndpoint()
  * @method static bool insert(string $query, array<array-key, mixed> $bindings = [])
  * @method static bool insertBatch(string $sql, array<int, string> $columns, array<array-key, array<array-key, mixed>> $rows, \Hypervel\ClickHouse\Query\QueryOptions|null $options = null)
  * @method static \Hypervel\ClickHouse\Query\InsertResult insertFormat(string $sql, (\Closure(): iterable<array-key, string>)|iterable<array-key, string>|resource $source, string $format, \Hypervel\ClickHouse\Query\InsertOptions|null $insertOptions = null, \Hypervel\ClickHouse\Query\QueryOptions|null $options = null)

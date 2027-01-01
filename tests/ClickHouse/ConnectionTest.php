@@ -1511,6 +1511,20 @@ class ConnectionTest extends TestCase
         $this->assertSame('url_analytics', $leased->getDatabaseName());
     }
 
+    public function testLeasesReportReadEndpointsWithoutBorrowingATransport(): void
+    {
+        foreach ([[], ['host' => 'reader.invalid']] as $read) {
+            $connection = $this->connection(['read' => $read]);
+            $leased = $connection->newLeasedConnection(static fn (): never => self::fail('Borrowed a transport.'));
+
+            $this->assertSame($read !== [], $leased->hasReadEndpoint());
+            $connection->disconnect();
+            $this->assertSame($read !== [], $connection->hasReadEndpoint());
+            $leased->useWriteConnectionExclusively();
+            $this->assertFalse($leased->hasReadEndpoint());
+        }
+    }
+
     public function testUnpreparedForwardsQueryOptionsSettings(): void
     {
         $received = [];

@@ -1735,6 +1735,16 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
         $this->useWriteConnectionWhenReading();
     }
 
+    final public function hasReadEndpoint(): bool
+    {
+        return ! $this->writeConnectionOnly && $this->hasConfiguredReadEndpoint();
+    }
+
+    protected function hasConfiguredReadEndpoint(): bool
+    {
+        return false;
+    }
+
     /**
      * Execute the given callback using the write connection for reads.
      *
