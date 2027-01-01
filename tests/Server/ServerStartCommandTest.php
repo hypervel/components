@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 
 use function array_filter;
@@ -288,10 +289,11 @@ class ServerStartCommandTest extends TestCase
 
         Application::getInstance()->setRunningInConsole(false);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('The serve port must be an integer between 1 and 65535.');
+        $output = new BufferedOutput;
 
-        $command->run(new ArrayInput($options), new NullOutput);
+        // The strict factory double fails the test if the server is configured or started.
+        $this->assertSame(1, $command->run(new ArrayInput($options), $output));
+        $this->assertStringContainsString('The serve port must be an integer between 1 and 65535.', $output->fetch());
     }
 
     /**
