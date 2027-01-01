@@ -22,9 +22,9 @@ class RemovedMethodRuleTest extends RuleTestCase
     public function testPointsQueueListenersToTheirEventClasses(): void
     {
         $this->analyse([__DIR__ . '/data/queue-monitor.php'], [
-            ['before() was removed. Listen for JobProcessing on the event dispatcher.', 13],
-            ['exceptionOccurred() was removed. Listen for JobExceptionOccurred on the event dispatcher.', 14],
-            ['stopping() was removed. Listen for WorkerStopping on the event dispatcher.', 15],
+            ['before() was removed. Listen for JobProcessing on the event dispatcher.', 12],
+            ['exceptionOccurred() was removed. Listen for JobExceptionOccurred on the event dispatcher.', 13],
+            ['stopping() was removed. Listen for WorkerStopping on the event dispatcher.', 14],
         ]);
     }
 

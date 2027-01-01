@@ -134,7 +134,6 @@ This table provides a quick reference to common Hypervel contracts and their equ
 | [Hypervel\Contracts\Queue\Factory](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/Factory.php) | `Queue` |
 | [Hypervel\Contracts\Queue\Interruptible](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/Interruptible.php) | &nbsp; |
 | [Hypervel\Contracts\Queue\Job](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/Job.php) | &nbsp; |
-| [Hypervel\Contracts\Queue\Monitor](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/Monitor.php) | `Queue` |
 | [Hypervel\Contracts\Queue\PreparesForDispatch](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/PreparesForDispatch.php) | &nbsp; |
 | [Hypervel\Contracts\Queue\Queue](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/Queue.php) | `Queue::connection()` |
 | [Hypervel\Contracts\Queue\QueueableCollection](https://github.com/hypervel/contracts/blob/{{version}}/src/Queue/QueueableCollection.php) | &nbsp; |

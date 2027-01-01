@@ -22,7 +22,6 @@ use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Cache\Store as CacheStore;
-use Hypervel\Contracts\Queue\Monitor as QueueMonitor;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
@@ -43,6 +42,7 @@ use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
+use Hypervel\Queue\QueueManager;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Session\DatabaseSessionHandler;
@@ -91,7 +91,7 @@ class RemovedMethodRule implements Rule
 
     private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
 
-    private const array QUEUE_MONITORS = [QueueMonitor::class, Queue::class];
+    private const array QUEUE_MANAGERS = [QueueManager::class, Queue::class];
 
     private const string CACHE_RESET = 'Configure cache stores during boot before first use or call build() for a separate repository.';
 
@@ -116,13 +116,13 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
-        'before' => [self::QUEUE_MONITORS, 'Listen for JobProcessing on the event dispatcher.'],
-        'after' => [self::QUEUE_MONITORS, 'Listen for JobProcessed on the event dispatcher.'],
-        'exceptionoccurred' => [self::QUEUE_MONITORS, 'Listen for JobExceptionOccurred on the event dispatcher.'],
-        'looping' => [self::QUEUE_MONITORS, 'Listen for Looping on the event dispatcher.'],
-        'failing' => [self::QUEUE_MONITORS, 'Listen for JobFailed on the event dispatcher.'],
-        'starting' => [self::QUEUE_MONITORS, 'Listen for WorkerStarting on the event dispatcher.'],
-        'stopping' => [self::QUEUE_MONITORS, 'Listen for WorkerStopping on the event dispatcher.'],
+        'before' => [self::QUEUE_MANAGERS, 'Listen for JobProcessing on the event dispatcher.'],
+        'after' => [self::QUEUE_MANAGERS, 'Listen for JobProcessed on the event dispatcher.'],
+        'exceptionoccurred' => [self::QUEUE_MANAGERS, 'Listen for JobExceptionOccurred on the event dispatcher.'],
+        'looping' => [self::QUEUE_MANAGERS, 'Listen for Looping on the event dispatcher.'],
+        'failing' => [self::QUEUE_MANAGERS, 'Listen for JobFailed on the event dispatcher.'],
+        'starting' => [self::QUEUE_MANAGERS, 'Listen for WorkerStarting on the event dispatcher.'],
+        'stopping' => [self::QUEUE_MANAGERS, 'Listen for WorkerStopping on the event dispatcher.'],
         'setdirectory' => [[FileStore::class], 'Pass directory to the FileStore constructor.'],
         'setcontainer' => [[DatabaseSessionHandler::class], 'Pass container to the DatabaseSessionHandler constructor.'],
         'setmodel' => [[EloquentUserProvider::class], 'Pass model to the EloquentUserProvider constructor.'],

@@ -13,7 +13,6 @@ use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\ObjectPool\Factory as PoolFactory;
 use Hypervel\Contracts\Queue\Factory as FactoryContract;
 use Hypervel\Contracts\Queue\Job as JobContract;
-use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
 use Hypervel\Queue\Connectors\BeanstalkdConnector;
@@ -51,7 +50,7 @@ use function is_string;
 /**
  * @mixin QueueContract
  */
-class QueueManager implements FactoryContract, MonitorContract
+class QueueManager implements FactoryContract
 {
     use HasPoolProxy;
     use InteractsWithTime;
@@ -106,6 +105,8 @@ class QueueManager implements FactoryContract, MonitorContract
      *
      * The listener persists on the singleton event dispatcher for the worker
      * lifetime and runs for every subsequent matching queue event.
+     *
+     * @param callable(JobContract, float): mixed $handler Receives the job and its duration in milliseconds
      */
     #[BootOnly]
     public function whenJobRunsLongerThan(DateTimeInterface|CarbonInterval|float|int $threshold, callable $handler): void
