@@ -46,9 +46,7 @@ class ShowModelCommand extends DatabaseInspectionCommand implements PromptsForMi
                 $this->option('database')
             );
         } catch (BindingResolutionException $e) {
-            $this->components->error($e->getMessage());
-
-            return self::FAILURE;
+            $this->fail($e->getMessage());
         }
 
         $this->display($info);
