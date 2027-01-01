@@ -11,7 +11,7 @@ use Hypervel\Tenancy\Exceptions\TenantArchivedException;
 use Hypervel\Tenancy\Exceptions\TenantLifecycleException;
 use Hypervel\Tenancy\Models\Tenant;
 
-use function in_array;
+use function strtolower;
 
 /**
  * Restrict tenant-root writes to lifecycle-owned model persistence.
@@ -21,23 +21,6 @@ use function in_array;
  */
 class TenantRootBuilder extends Builder
 {
-    /**
-     * Query-builder mutations reached through Eloquent's forwarding boundary.
-     *
-     * @var list<string>
-     */
-    private const array FORWARDED_QUERY_MUTATIONS = [
-        'insert',
-        'insertOrIgnore',
-        'insertOrIgnoreReturning',
-        'insertReturning',
-        'insertGetId',
-        'insertUsing',
-        'insertOrIgnoreUsing',
-        'updateOrInsert',
-        'truncate',
-    ];
-
     /**
      * The tenant whose model-instance write this builder is performing.
      */
@@ -68,7 +51,7 @@ class TenantRootBuilder extends Builder
         $affected = parent::update($values);
 
         if ($affected === 0) {
-            $stored = $model->newModelQuery()->useWritePdo()->whereKey($model->getKey())->first(['status', 'imported_manifest_hash']);
+            $stored = $model->newModelQuery()->requireWriter()->whereKey($model->getKey())->first(['status', 'imported_manifest_hash']);
             if ($stored !== null && Tenant::isWriteFrozenState($stored->getTenantStatus(), $stored->imported_manifest_hash)) {
                 throw $stored->getTenantStatus() === TenantStatus::Archived
                     ? TenantArchivedException::forWrite($model::class)
@@ -195,7 +178,7 @@ class TenantRootBuilder extends Builder
      */
     public function __call(string $method, array $parameters): mixed
     {
-        if (in_array($method, self::FORWARDED_QUERY_MUTATIONS, true)) {
+        if (isset(self::FORWARDED_QUERY_MUTATIONS[strtolower($method)])) {
             $this->tenantForWrite($method);
         }
 

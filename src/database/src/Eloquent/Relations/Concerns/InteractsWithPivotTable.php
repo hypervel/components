@@ -6,8 +6,10 @@ namespace Hypervel\Database\Eloquent\Relations\Concerns;
 
 use DateTimeInterface;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\MorphToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -100,7 +102,7 @@ trait InteractsWithPivotTable
      */
     public function toggleOrFail(mixed $ids, bool $touch = true): array
     {
-        return $this->getPivotConnection()->transaction(fn () => $this->toggle($ids, $touch));
+        return $this->getWritablePivotConnection()->transaction(fn () => $this->toggle($ids, $touch));
     }
 
     /**
@@ -129,6 +131,8 @@ trait InteractsWithPivotTable
         $records = $this->formatRecordsList($this->parseIds($ids));
 
         if (empty($records) && ! $detaching) {
+            $this->getWritablePivotConnection();
+
             return $changes;
         }
 
@@ -195,7 +199,7 @@ trait InteractsWithPivotTable
      */
     public function syncOrFail(BaseCollection|Model|array|int|string|null $ids, bool $detaching = true): array
     {
-        return $this->getPivotConnection()->transaction(fn () => $this->sync($ids, $detaching));
+        return $this->getWritablePivotConnection()->transaction(fn () => $this->sync($ids, $detaching));
     }
 
     /**
@@ -237,7 +241,7 @@ trait InteractsWithPivotTable
      */
     public function syncWithPivotValuesOrFail(BaseCollection|Model|array|int|string|null $ids, array $values, bool $detaching = true): array
     {
-        return $this->getPivotConnection()->transaction(fn () => $this->syncWithPivotValues($ids, $values, $detaching));
+        return $this->getWritablePivotConnection()->transaction(fn () => $this->syncWithPivotValues($ids, $values, $detaching));
     }
 
     /**
@@ -350,6 +354,8 @@ trait InteractsWithPivotTable
      */
     public function updateExistingPivot(mixed $id, array $attributes, bool $touch = true): int
     {
+        $this->getWritablePivotConnection();
+
         if ($this->using) {
             return $this->updateExistingPivotUsingCustomClass($id, $attributes, $touch);
         }
@@ -378,7 +384,7 @@ trait InteractsWithPivotTable
      */
     public function updateExistingPivotOrFail(mixed $id, array $attributes, bool $touch = true): int
     {
-        return $this->getPivotConnection()->transaction(fn () => $this->updateExistingPivot($id, $attributes, $touch));
+        return $this->getWritablePivotConnection()->transaction(fn () => $this->updateExistingPivot($id, $attributes, $touch));
     }
 
     /**
@@ -390,10 +396,10 @@ trait InteractsWithPivotTable
     {
         $pivot = $this->getCurrentlyAttachedPivotsForIds($id)->first();
 
-        $updated = $pivot ? $pivot->forceFill($attributes)->isDirty() : false;
+        $updated = $pivot !== null && $pivot->forceFill($attributes)->isDirty();
 
-        if ($updated) {
-            $pivot->save();
+        if ($updated && ! $pivot->save()) {
+            throw new ModelWriteCanceledException($pivot, 'update');
         }
 
         if ($touch) {
@@ -410,6 +416,8 @@ trait InteractsWithPivotTable
      */
     public function attach(mixed $ids, array $attributes = [], bool $touch = true): void
     {
+        $this->getWritablePivotConnection();
+
         if ($this->using) {
             $this->attachUsingCustomClass($ids, $attributes);
         } else {
@@ -436,7 +444,7 @@ trait InteractsWithPivotTable
      */
     public function attachOrFail(mixed $ids, array $attributes = [], bool $touch = true): void
     {
-        $this->getPivotConnection()->transaction(fn () => $this->attach($ids, $attributes, $touch));
+        $this->getWritablePivotConnection()->transaction(fn () => $this->attach($ids, $attributes, $touch));
     }
 
     /**
@@ -452,7 +460,10 @@ trait InteractsWithPivotTable
         );
 
         foreach ($records as $record) {
-            $this->newPivot($record, false)->save();
+            $pivot = $this->newPivot($record, false);
+            if (! $pivot->save()) {
+                throw new ModelWriteCanceledException($pivot, 'attach');
+            }
         }
     }
 
@@ -578,6 +589,8 @@ trait InteractsWithPivotTable
      */
     public function detach(mixed $ids = null, bool $touch = true): int
     {
+        $this->getWritablePivotConnection();
+
         if ($this->using) {
             $results = $this->detachUsingCustomClass($ids);
         } else {
@@ -616,7 +629,7 @@ trait InteractsWithPivotTable
      */
     public function detachOrFail(mixed $ids = null, bool $touch = true): int
     {
-        return $this->getPivotConnection()->transaction(fn () => $this->detach($ids, $touch));
+        return $this->getWritablePivotConnection()->transaction(fn () => $this->detach($ids, $touch));
     }
 
     /**
@@ -624,8 +637,18 @@ trait InteractsWithPivotTable
      */
     protected function detachUsingCustomClass(mixed $ids): int
     {
-        return $this->getCurrentlyAttachedPivotsForIds($ids)
-            ->reduce(fn (int $carry, Model $record): int => $carry + $record->delete(), 0);
+        $count = 0;
+        foreach ($this->getCurrentlyAttachedPivotsForIds($ids) as $pivot) {
+            $deleted = $pivot->delete();
+            // An executed delete clears exists even if another writer already removed the row.
+            if ($deleted === 0 && $pivot->exists) {
+                throw new ModelWriteCanceledException($pivot, 'detach');
+            }
+
+            $count += $deleted;
+        }
+
+        return $count;
     }
 
     /**
@@ -716,7 +739,7 @@ trait InteractsWithPivotTable
             : $this->related->newPivot($this->parent, $attributes, $this->table, $exists, $this->using);
 
         $pivot = $pivot
-            ->setConnection($this->getPivotConnection()->getWritableName())
+            ->setConnection($this->pivotConnectionName($exists))
             ->setPivotKeys($this->foreignPivotKey, $this->relatedPivotKey)
             ->setRelatedModel($this->related);
 
@@ -752,6 +775,21 @@ trait InteractsWithPivotTable
     protected function getPivotConnection(): ConnectionInterface
     {
         return $this->query->getQuery()->getConnection();
+    }
+
+    protected function pivotConnectionName(bool $exists): ?string
+    {
+        $connection = $this->getPivotConnection();
+
+        return $exists ? $connection->getWritableName() : $connection->getNameWithReadWriteType();
+    }
+
+    private function getWritablePivotConnection(): ConnectionInterface
+    {
+        $connection = $this->getPivotConnection();
+        ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+
+        return $connection;
     }
 
     /**

@@ -283,7 +283,7 @@ abstract class HasOneOrManyThrough extends Relation
     public function findOrNew(mixed $id, array $columns = ['*']): EloquentCollection|Model
     {
         if (is_null($instance = $this->find($id, $columns))) {
-            $instance = $this->related->newInstance();
+            $instance = $this->relatedOnQueryConnection()->newInstance();
         }
 
         return $instance;
@@ -302,7 +302,7 @@ abstract class HasOneOrManyThrough extends Relation
             return $instance;
         }
 
-        return $this->related->newInstance(array_replace($attributes, value($values)));
+        return $this->relatedOnQueryConnection()->newInstance(array_replace($attributes, value($values)));
     }
 
     /**
@@ -355,7 +355,9 @@ abstract class HasOneOrManyThrough extends Relation
         $this->withTrashed();
 
         return tap($this->firstOrCreate($attributes, $values), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -373,7 +375,9 @@ abstract class HasOneOrManyThrough extends Relation
         $this->withTrashed();
 
         return tap($this->createOrFirst($attributes, $values), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -387,7 +391,7 @@ abstract class HasOneOrManyThrough extends Relation
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
     {
         return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values) {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values))->save();
             }
         });
@@ -416,7 +420,7 @@ abstract class HasOneOrManyThrough extends Relation
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
         return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
         });
@@ -718,7 +722,7 @@ abstract class HasOneOrManyThrough extends Relation
 
         // The selection already applied the relation's scopes, including explicit removals.
         $this->updateRelatedKeys(
-            $model->newQueryWithoutRelationships()->withoutGlobalScopes(),
+            $this->relatedOnQueryConnection()->newQueryWithoutRelationships()->withoutGlobalScopes(),
             $column,
             $ids,
             $columns,

@@ -67,7 +67,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function make(array $attributes = []): Model
     {
-        return tap($this->related->newInstance($attributes), function ($instance) {
+        return tap($this->relatedOnQueryConnection()->newInstance($attributes), function ($instance) {
             $this->setForeignAttributesForCreate($instance);
             $this->applyInverseRelationToModel($instance);
         });
@@ -243,7 +243,7 @@ abstract class HasOneOrMany extends Relation
     public function findOrNew(mixed $id, array $columns = ['*']): EloquentCollection|Model
     {
         if (is_null($instance = $this->find($id, $columns))) {
-            $instance = $this->related->newInstance();
+            $instance = $this->relatedOnQueryConnection()->newInstance();
 
             $this->setForeignAttributesForCreate($instance);
         }
@@ -261,7 +261,7 @@ abstract class HasOneOrMany extends Relation
     public function firstOrNew(array $attributes = [], Closure|array $values = []): Model
     {
         if (is_null($instance = $this->where($attributes)->first())) {
-            $instance = $this->related->newInstance(array_replace($attributes, value($values)));
+            $instance = $this->relatedOnQueryConnection()->newInstance(array_replace($attributes, value($values)));
 
             $this->setForeignAttributesForCreate($instance);
         }
@@ -319,7 +319,9 @@ abstract class HasOneOrMany extends Relation
         $this->withTrashed();
 
         return tap($this->firstOrCreate($attributes, $values), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -337,7 +339,9 @@ abstract class HasOneOrMany extends Relation
         $this->withTrashed();
 
         return tap($this->createOrFirst($attributes, $values), function ($instance) {
-            $instance->restore();
+            if ($instance->exists) {
+                $instance->restore();
+            }
         });
     }
 
@@ -351,7 +355,7 @@ abstract class HasOneOrMany extends Relation
     public function updateOrCreate(array $attributes, Closure|array $values = []): Model
     {
         return tap($this->firstOrCreate($attributes, $values), function ($instance) use ($values) {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->fill(value($values))->save();
             }
         });
@@ -367,7 +371,7 @@ abstract class HasOneOrMany extends Relation
     public function incrementOrCreate(array $attributes, string $column = 'count', float|int $default = 1, float|int $step = 1, array $extra = []): Model
     {
         return tap($this->firstOrCreate($attributes, array_replace($extra, [$column => $default])), function (Model $instance) use ($column, $step, $extra): void {
-            if (! $instance->wasRecentlyCreated) {
+            if ($instance->exists && ! $instance->wasRecentlyCreated) {
                 $instance->increment($column, $step, $extra);
             }
         });
@@ -401,6 +405,7 @@ abstract class HasOneOrMany extends Relation
      */
     public function save(Model $model): Model|false
     {
+        $this->prepareRelatedSave($model);
         $this->setForeignAttributesForCreate($model);
 
         return $model->save() ? $model : false;
@@ -460,13 +465,10 @@ abstract class HasOneOrMany extends Relation
      */
     public function create(array $attributes = []): Model
     {
-        return tap($this->related->newInstance($attributes), function ($instance) {
-            $this->setForeignAttributesForCreate($instance);
+        $instance = $this->relatedOnQueryConnection()->newInstance($attributes);
+        $this->save($instance);
 
-            $instance->save();
-
-            $this->applyInverseRelationToModel($instance);
-        });
+        return $instance;
     }
 
     /**
@@ -492,7 +494,7 @@ abstract class HasOneOrMany extends Relation
         $attributes = [$this->getForeignKeyName() => $this->getParentKey()]
             + array_replace($this->getQuery()->pendingAttributes, $attributes);
 
-        return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
+        return $this->applyInverseRelationToModel($this->relatedOnQueryConnection()->forceCreate($attributes));
     }
 
     /**

@@ -82,7 +82,7 @@ abstract class MorphOneOrMany extends HasOneOrMany
             $this->getMorphType() => $this->morphClass,
         ] + array_replace($this->getQuery()->pendingAttributes, $attributes);
 
-        return $this->applyInverseRelationToModel($this->related->forceCreate($attributes));
+        return $this->applyInverseRelationToModel($this->relatedOnQueryConnection()->forceCreate($attributes));
     }
 
     /**

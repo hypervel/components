@@ -586,6 +586,7 @@ class EloquentBuilderTest extends TestCase
         $connection->allows('getTablePrefix')->returns('');
         $connection->allows('getDatabaseName')->returns('analytics');
         $connection->allows('getName')->returns('analytics');
+        $connection->allows('getNameWithReadWriteType')->returns('analytics');
         $connection->allows('getWritableName')->returns('analytics');
         $grammar = new Grammar($connection);
         $connection->allows('getQueryGrammar')->returns($grammar);

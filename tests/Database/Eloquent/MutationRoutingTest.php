@@ -98,34 +98,50 @@ final class MutationRoutingTest extends TestCase
         $this->assertSame([1], $this->writer->query('select id from invitations where deleted_at is null')->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    public function testReaderAliasIsRejectedBeforeSelectingPivotIds(): void
+    #[TestWith(['sync'])]
+    #[TestWith(['emptySync'])]
+    #[TestWith(['touch'])]
+    #[TestWith(['touchThrough'])]
+    public function testReaderAliasIsRejectedBeforeSelectingRelatedIds(string $operation): void
     {
         $this->connection->setReadWriteType('read');
+        $account = new Account;
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('::read] cannot be used here');
-        (new Account)->roles()->sync([1]);
+        match ($operation) {
+            'sync' => $account->roles()->sync([1]),
+            'emptySync' => $account->roles()->syncWithoutDetaching([]),
+            'touch' => $account->roles()->touch(),
+            'touchThrough' => $account->hasManyThrough(Role::class, Team::class)->touch(),
+        };
     }
 
-    #[TestWith(['other'])]
-    #[TestWith(['other::read'])]
-    public function testTouchCannotUpdateAnotherConnectionAfterSelectingKeys(string $target): void
+    #[TestWith(['other', false])]
+    #[TestWith(['other::read', false])]
+    #[TestWith(['other', true])]
+    #[TestWith(['other::read', true])]
+    public function testTouchStaysOnTheConnectionThatSelectedTheKeys(string $target, bool $through): void
     {
         $database = new Manager;
         $database->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $database->addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'other');
         $database->bootEloquent();
-        $database->getConnection()->getPdo()->exec('create table grants (account_id integer, role_id integer); insert into grants values (1, 20)');
+        $connection = $database->getConnection();
+        $original = $connection->getPdo();
+        $original->exec('create table grants (account_id integer, role_id integer); insert into grants values (1, 20)');
+        $original->exec('create table teams (id integer primary key, account_id integer); insert into teams values (2, 1)');
         $other = $database->getConnection('other')->getPdo();
-        $other->exec('create table roles (id integer primary key, updated_at datetime); insert into roles values (20, null)');
-        $roles = (new Account)->roles();
-
-        try {
-            $database->getDatabaseManager()->usingConnection($target, $roles->touch(...));
-            $this->fail('Touch accepted a different update connection.');
-        } catch (InvalidArgumentException $exception) {
-            $this->assertStringContainsString($target, $exception->getMessage());
+        foreach ([$original, $other] as $handle) {
+            $handle->exec('create table roles (id integer primary key, team_id integer, updated_at datetime); insert into roles values (20, 2, null)');
         }
+        $account = new Account;
+        $roles = $through ? $account->hasManyThrough(Role::class, Team::class) : $account->roles();
 
+        $connection->enableQueryLog();
+        $database->getDatabaseManager()->usingConnection($target, $roles->touch(...));
+
+        $this->assertCount(2, $connection->getQueryLog());
+        $this->assertNotNull($original->query('select updated_at from roles where id = 20')->fetchColumn());
         $this->assertNull($other->query('select updated_at from roles where id = 20')->fetchColumn());
     }
 }

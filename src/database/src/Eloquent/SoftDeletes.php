@@ -57,6 +57,8 @@ trait SoftDeletes
      */
     public function forceDelete(): int|bool|null
     {
+        $this->getConnectionForWrite();
+
         if ($this->fireModelEvent('forceDeleting') === false) {
             return false;
         }
@@ -167,9 +169,8 @@ trait SoftDeletes
      */
     public function restore(): bool
     {
-        // If the restoring event does not return false, we will proceed with this
-        // restore operation. Otherwise, we bail out so the developer will stop
-        // the restore totally. We will clear the deleted timestamp and save.
+        $this->getConnectionForWrite();
+
         if ($this->fireModelEvent('restoring') === false) {
             return false;
         }

@@ -45,6 +45,7 @@ use UnitEnum;
  * @method $this withCan(UnitEnum|string|list<UnitEnum|string> $abilities, mixed $user = null)
  * @method $this fetchUsing(mixed ...$fetchUsing)
  * @method $this useWritePdo()
+ * @method $this requireWriter()
  *
  * @mixin QueryBuilder<int, TModel>
  */

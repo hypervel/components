@@ -265,7 +265,9 @@ $count = DB::connection('mysql::write')->table('users')->count();
 
 Use these suffixes when you need to explicitly inspect a replica or force reads through the write connection. Normal application queries do not need them; Hypervel routes reads, writes, transactions, and sticky reads automatically.
 
-Eloquent models created or retrieved through `::write` retain that connection for later saves and relation queries, including its current transaction. Models retrieved through `::read` use the base connection name for subsequent operations, so saves reach the primary.
+Eloquent rejects writes on `::read`, including when it is the scoped default. Use the base name for ordinary writes. Models created or retrieved through `::write` retain that connection and its current transaction.
+
+Rows retrieved through `::read` use the base connection for subsequent operations, so saves reach the primary. A new, unsaved model made on `::read` retains the reader and rejects a save. Build it on a writable connection instead.
 
 When matching transaction records to a connection, use `$connection->getNameWithReadWriteType()`. The base name alone cannot distinguish `mysql` from `mysql::write`, which can own separate transactions.
 

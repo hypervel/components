@@ -173,7 +173,7 @@ class Flight extends Model
 }
 ```
 
-By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings.
+By default, Eloquent treats the primary key as an auto-incrementing integer. If your model uses a non-incrementing string key, set `$incrementing` to `false` and `$keyType` to `'string'`. When a non-incrementing key is an integer, assign integer values to it instead of numeric strings. If a new non-incrementing model still has no attributes after creation hooks and timestamps run, `save()` throws `LogicException`.
 
 ```php
 <?php
@@ -966,7 +966,9 @@ $flight->decrementEach([
 
 These methods dispatch the model's `updating` and `updated` events. To perform the same updates without dispatching model events, use `incrementEachQuietly` or `decrementEachQuietly`.
 
-When calling `increment`, `decrement`, or their `Each` variants on a saved model, load the counter first. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`$refreshes` property](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
+Call counter methods on a saved model to update one row. An unsaved model throws a `LogicException`. PHP rejects static calls to these instance methods. For a bulk update, use an explicit query such as `Flight::query()->where('active', true)->increment('miles_flown', 50)`.
+
+Load the counter first when updating a model instance. This also applies just after creating a model. You may supply an initial value to `create` or `firstOrCreate`, call `refresh`, or use the [`$refreshes` property](#refreshing-attributes-after-writes) to retrieve a database default. A counter containing `null` stays `null`.
 
 To create a counter with an initial value or increment an existing one, you may use `incrementOrCreate`:
 

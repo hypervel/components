@@ -618,6 +618,7 @@ class TenantModelTest extends TestCase
      * Assert returning inserts cannot bypass tenant-root creation invariants.
      */
     #[TestWith(['insertReturning'])]
+    #[TestWith(['INSERTRETURNING'])]
     #[TestWith(['insertOrIgnoreReturning'])]
     public function testTenantRootRejectsReturningInserts(string $method): void
     {

@@ -16,12 +16,14 @@ use ReflectionClass;
 use ReflectionMethod;
 
 use function array_diff;
+use function array_fill_keys;
 use function array_filter;
 use function array_intersect;
 use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
+use function ksort;
 use function preg_split;
 use function sort;
 use function trim;
@@ -245,11 +247,12 @@ METHODS;
         $this->assertNotFalse($constant);
 
         $forwardedMutations = $constant->getValue();
-        sort($forwardedMutations);
-        sort($queryOnlyMutations);
+        $expected = array_fill_keys(array_map(strtolower(...), $queryOnlyMutations), true);
+        ksort($forwardedMutations);
+        ksort($expected);
 
         $this->assertSame(
-            $queryOnlyMutations,
+            $expected,
             $forwardedMutations,
             'TenantRootBuilder must forward only Query Builder mutations that Eloquent does not declare itself.',
         );

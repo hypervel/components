@@ -2696,6 +2696,10 @@ When attaching a relationship to a model, you may also pass an array of addition
 $user->roles()->attach($roleId, ['expires' => $expires]);
 ```
 
+If a listener cancels the **related model's save**, `save()` returns `false`. The `create()` and `forceCreate()` methods return the unsaved model with `exists` set to `false`. No pivot row is added.
+
+If a listener cancels a **custom pivot write**, the relationship throws `Hypervel\Database\Eloquent\ModelWriteCanceledException`. Earlier changes can persist, including a related row saved before the attachment failed. Wrap the whole operation in a [transaction](/docs/{{version}}/database#database-transactions) if those changes must roll back together.
+
 To create and attach a related model while bypassing mass assignment protection, use `forceCreate`. Its second argument accepts intermediate table attributes. Use `forceCreateQuietly` to also suppress model events:
 
 ```php
@@ -2773,7 +2777,7 @@ $user->roles()->toggle([
 <a name="transactional-pivot-operations"></a>
 #### Transactional Pivot Operations
 
-Each of the pivot operations discussed above also has an `OrFail` variant (`attachOrFail`, `detachOrFail`, `syncOrFail`, `syncWithoutDetachingOrFail`, and `toggleOrFail`) that wraps the operation within a database transaction, so that all changes are automatically rolled back if an exception is thrown:
+Use the `OrFail` variant to run a pivot operation in a transaction. An exception, including cancellation of a custom pivot write, rolls back all changes made by that operation.
 
 ```php
 $user->roles()->attachOrFail([1, 2, 3]);
@@ -2823,5 +2827,6 @@ class Comment extends Model
 }
 ```
 
-> [!WARNING]
-> Parent model timestamps will only be updated if the child model is updated using Eloquent's `save` method.
+Save or delete the child model to touch its parents. A bulk query update skips model events and parent touches.
+
+If a parent has a `saved` listener or touches another model, Eloquent reads the current parent from the writer. This can add a query even when you loaded the parent earlier. Eloquent leaves your loaded relationships unchanged.

@@ -10,6 +10,7 @@ use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\Eloquent\Relations\Relation;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
@@ -393,10 +394,12 @@ abstract class Factory
     {
         $results->each(function ($model) {
             if (! isset($this->connection)) {
-                $model->setConnection($model->newQueryWithoutScopes()->getConnection()->getWritableName());
+                $model->setConnection($model->getConnection()->getNameWithReadWriteType());
             }
 
-            $model->save();
+            if (! $model->save()) {
+                throw new ModelWriteCanceledException($model, 'factory save');
+            }
 
             foreach ($model->getRelations() as $name => $items) {
                 if ($items instanceof Enumerable && $items->isEmpty()) {

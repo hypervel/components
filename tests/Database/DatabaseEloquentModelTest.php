@@ -977,6 +977,7 @@ class DatabaseEloquentModelTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('getTablePrefix')->returns('');
         $connection->allows('getWritableName')->returns('testing');
+        $connection->allows('getNameWithReadWriteType')->returns('testing');
         $grammar = new Grammar($connection);
         $processor = new Processor;
         $connection->allows('query')->resolves(
@@ -1008,11 +1009,18 @@ class DatabaseEloquentModelTest extends TestCase
         $model->setIncrementing(false);
         $model->timestamps = false;
         $baseQuery = Double::for(BaseBuilder::class)->strict();
+        $baseQuery->allows('getConnection')->returns($this->newBuilder()->getConnection());
         $baseQuery->expects('insert')->never();
         $query = new Builder($baseQuery);
         $model->expects($this->once())->method('newModelQuery')->willReturn($query);
 
-        $this->assertTrue($model->save());
+        try {
+            $model->save();
+            $this->fail('An empty non-incrementing insert reported success.');
+        } catch (LogicException $exception) {
+            $this->assertSame('Cannot use save on a non-incrementing model without attributes.', $exception->getMessage());
+        }
+
         $this->assertFalse($model->exists);
         $this->assertFalse($model->wasRecentlyCreated);
     }
@@ -1106,6 +1114,7 @@ class DatabaseEloquentModelTest extends TestCase
         $connection = Double::for(Connection::class)->strict();
         $connection->allows('getTablePrefix')->returns('');
         $connection->allows('getWritableName')->returns('testing');
+        $connection->allows('getNameWithReadWriteType')->returns('testing');
         $grammar = new PostgresGrammar($connection);
         $processor = new Processor;
         $connection->allows('query')->resolves(
@@ -1143,8 +1152,7 @@ class DatabaseEloquentModelTest extends TestCase
         $model = $this->getMockBuilder(ModelStub::class)
             ->onlyMethods(['newModelQuery', 'updateTimestamps'])
             ->getMock();
-        $query = Double::for(Builder::class)->strict();
-        $model->expects($this->once())->method('newModelQuery')->willReturn($query);
+        $model->expects($this->once())->method('newModelQuery')->willReturn($this->newBuilder());
         $model->expects($this->once())->method('updateTimestamps');
 
         $model::setEventDispatcher($events = Double::for(Dispatcher::class)->strict());
@@ -3285,7 +3293,7 @@ class DatabaseEloquentModelTest extends TestCase
             ->with('eloquent.updating: ' . $model::class, Argument::same($model))
             ->returns(false);
 
-        $this->assertFalse($model->publicIncrement('foo'));
+        $this->assertFalse($model->increment('foo'));
         $this->assertSame(2, $model->foo);
     }
 
@@ -3305,13 +3313,13 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = $this->recordEvents();
 
-        $model->publicIncrementEachQuietly(['foo' => 1, 'bar' => 2]);
+        $model->incrementEachQuietly(['foo' => 1, 'bar' => 2]);
 
         $this->assertSame(3, $model->foo);
         $this->assertSame(7, $model->bar);
         $this->assertFalse($model->isDirty());
 
-        $model->publicIncrementEachQuietly(['foo' => 1], ['category' => 1]);
+        $model->incrementEachQuietly(['foo' => 1], ['category' => 1]);
 
         $this->assertSame(4, $model->foo);
         $this->assertSame(1, $model->category);
@@ -3335,13 +3343,13 @@ class DatabaseEloquentModelTest extends TestCase
 
         $events = $this->recordEvents();
 
-        $model->publicDecrementEachQuietly(['foo' => 3, 'bar' => 2]);
+        $model->decrementEachQuietly(['foo' => 3, 'bar' => 2]);
 
         $this->assertSame(7, $model->foo);
         $this->assertSame(3, $model->bar);
         $this->assertFalse($model->isDirty());
 
-        $model->publicDecrementEachQuietly(['foo' => 1], ['category' => 1]);
+        $model->decrementEachQuietly(['foo' => 1], ['category' => 1]);
 
         $this->assertSame(6, $model->foo);
         $this->assertSame(1, $model->category);
@@ -5466,27 +5474,6 @@ class ModelStub extends Model
         $this->attributes['password_hash'] = sha1($value);
     }
 
-    public function publicIncrement($column, $amount = 1, $extra = [])
-    {
-        return $this->increment($column, $amount, $extra);
-    }
-
-    /**
-     * Expose quiet multi-column increments for testing.
-     */
-    public function publicIncrementEachQuietly(array $columns, array $extra = []): int
-    {
-        return $this->incrementEachQuietly($columns, $extra);
-    }
-
-    /**
-     * Expose quiet multi-column decrements for testing.
-     */
-    public function publicDecrementEachQuietly(array $columns, array $extra = []): int
-    {
-        return $this->decrementEachQuietly($columns, $extra);
-    }
-
     public function belongsToStub()
     {
         return $this->belongsTo(SaveStub::class);
@@ -5671,6 +5658,7 @@ class SaveStub extends Model
         $processor = new Processor;
         $mock->allows('getPostProcessor')->returns($processor);
         $mock->allows('getWritableName')->returns('name');
+        $mock->allows('getNameWithReadWriteType')->returns('name');
         $mock->allows('query')->resolves(function () use ($mock, $grammar, $processor): BaseBuilder {
             return new BaseBuilder($mock, $grammar, $processor);
         });

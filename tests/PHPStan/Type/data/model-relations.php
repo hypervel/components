@@ -174,8 +174,8 @@ function test(
     assertType('App\Role', $user->roles()->create());
     assertType('App\Role', $user->roles()->createOrFirst());
     assertType('App\Role', $user->roles()->updateOrCreate([]));
-    assertType('App\Role', $user->roles()->save(new Role()));
-    assertType('App\Role', $user->roles()->saveQuietly(new Role()));
+    assertType('App\Role|false', $user->roles()->save(new Role()));
+    assertType('App\Role|false', $user->roles()->saveQuietly(new Role()));
     $roles = $user->roles()->getResults();
     assertType('App\RoleCollection<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles));
     assertType('array<int, App\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles->all()));

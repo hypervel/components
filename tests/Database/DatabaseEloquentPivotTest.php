@@ -142,6 +142,7 @@ class DatabaseEloquentPivotTest extends TestCase
 
         $pivot->setConnectionResolver($resolver = Double::for(ConnectionResolverInterface::class)->strict());
         $resolver->expects('connection')->returns($connection = Double::for(Connection::class)->strict());
+        $connection->allows('getNameWithReadWriteType')->returns('testing');
         $connection->expects('transaction')->resolves(fn ($callback) => $callback());
 
         $this->assertSame(1, $pivot->deleteQuietly());

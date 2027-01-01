@@ -82,9 +82,14 @@ trait PreventsCircularRecursion
      */
     protected static function getRecursionCache(): WeakMap
     {
+        return static::getRecursionState()->cache;
+    }
+
+    protected static function getRecursionState(): RecursionState
+    {
         // A child coroutine must start with its own recursion state even when copying context.
-        return (CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
-            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new RecursionState))->cache;
+        return CoroutineContext::get(self::RECURSION_CACHE_CONTEXT_KEY)
+            ?? CoroutineContext::set(self::RECURSION_CACHE_CONTEXT_KEY, new RecursionState);
     }
 
     /**

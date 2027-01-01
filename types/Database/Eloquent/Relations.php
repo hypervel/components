@@ -97,8 +97,8 @@ function test(User $user, Post $post, Comment $comment, ChildUser $child): void
     assertType('Hypervel\Types\Relations\Role', $user->roles()->forceCreateQuietly());
     assertType('Hypervel\Types\Relations\Role', $user->roles()->createOrFirst());
     assertType('Hypervel\Types\Relations\Role', $user->roles()->updateOrCreate([]));
-    assertType('Hypervel\Types\Relations\Role', $user->roles()->save(new Role));
-    assertType('Hypervel\Types\Relations\Role', $user->roles()->saveQuietly(new Role));
+    assertType('Hypervel\Types\Relations\Role|false', $user->roles()->save(new Role));
+    assertType('Hypervel\Types\Relations\Role|false', $user->roles()->saveQuietly(new Role));
     $roles = $user->roles()->getResults();
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles));
     assertType('array<int, Hypervel\Types\Relations\Role&object{pivot: Hypervel\Database\Eloquent\Relations\Pivot}>', $user->roles()->saveMany($roles->all()));
@@ -219,7 +219,7 @@ function customPivotAccessors(User $user, Post $post, string $accessor, bool $co
     assertType('Hypervel\Types\Relations\Role', $roles->firstOrNew());
     assertType('Hypervel\Types\Relations\Role', $roles->firstOrCreate());
     assertType('Hypervel\Types\Relations\Role', $roles->create());
-    assertType('Hypervel\Types\Relations\Role', $roles->save(new Role));
+    assertType('Hypervel\Types\Relations\Role|false', $roles->save(new Role));
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{tenant: Hypervel\Types\Relations\Tenant}>', $roles->get());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{tenant: Hypervel\Types\Relations\Tenant}>', $roles->getResults());
     assertType('Hypervel\Database\Eloquent\Collection<int, Hypervel\Types\Relations\Role&object{tenant: Hypervel\Types\Relations\Tenant}>', $roles->findMany([1, 2]));

@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Database\Eloquent\Relations;
 
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
@@ -60,6 +61,43 @@ class BelongsToManyPivotEventsTest extends TestCase
             ['saving', 'creating', 'created', 'saved'],
             PivotEventsTestCollaborator::$eventsCalled
         );
+    }
+
+    public function testSyncOrFailRollsBackDetachWhenTheNewPivotIsCanceled(): void
+    {
+        $user = PivotEventsTestUser::forceCreate(['name' => 'Test User']);
+        $original = PivotEventsTestRole::forceCreate(['name' => 'Editor']);
+        $replacement = PivotEventsTestRole::forceCreate(['name' => 'Author']);
+        $roles = $user->rolesWithPivot();
+        $roles->attach($original);
+        PivotEventsTestCollaborator::creating(static fn () => false);
+
+        try {
+            $roles->syncOrFail([$replacement->id]);
+            $this->fail('A canceled attachment completed the sync.');
+        } catch (ModelWriteCanceledException) {
+            $this->assertSame([$original->id], $roles->allRelatedIds()->all());
+        }
+    }
+
+    #[TestWith(['update'])]
+    #[TestWith(['delete'])]
+    #[TestWith(['deleteById'])]
+    public function testSyncReportsCanceledCustomPivotWrites(string $operation): void
+    {
+        $user = PivotEventsTestUser::forceCreate(['name' => 'Test User']);
+        $role = PivotEventsTestRole::forceCreate(['name' => 'Editor']);
+        $roles = $operation === 'deleteById' ? $user->rolesWithKeyedPivot() : $user->rolesWithPivot();
+        $roles->attach($role, ['is_active' => false]);
+        $pivot = $roles->getPivotClass();
+        if ($operation === 'update') {
+            $pivot::updating(static fn () => false);
+        } else {
+            $pivot::deleting(static fn () => false);
+        }
+
+        $this->expectException(ModelWriteCanceledException::class);
+        $roles->sync($operation === 'update' ? [$role->id => ['is_active' => true]] : []);
     }
 
     public function testAttachMultipleFiresEventsForEachRecord(): void

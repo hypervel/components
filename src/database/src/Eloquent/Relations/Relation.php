@@ -25,7 +25,6 @@ use Hypervel\Support\Collection as BaseCollection;
 use Hypervel\Support\Enumerable;
 use Hypervel\Support\Traits\ForwardsCalls;
 use Hypervel\Support\Traits\Macroable;
-use InvalidArgumentException;
 use Stringable;
 
 use function array_chunk;
@@ -412,13 +411,6 @@ abstract class Relation implements BuilderContract
         // Prepare scopes once so counting bindings and splitting the update do not replay them.
         $query = $query->applyScopes()->withoutGlobalScopes();
         $connection = $query->getConnection();
-        // The update uses a fresh model query, which can pick up a different scoped default.
-        $target = ConnectionName::requireWritable($connection->getNameWithReadWriteType());
-        $related = $this->getBaseQuery()->getConnection();
-        if ($connection !== $related && $target !== $related->getNameWithReadWriteType()) {
-            throw new InvalidArgumentException("Cannot touch related rows on [{$target}]. Build the relationship inside the intended connection scope.");
-        }
-
         $base = $query->getQuery();
 
         // Limits and offsets select across the whole list and must not be reapplied per chunk.
@@ -618,6 +610,31 @@ abstract class Relation implements BuilderContract
     public function getBaseQuery(): QueryBuilder
     {
         return $this->query->getQuery();
+    }
+
+    /**
+     * A fresh query on an unbound model would pick up a later scoped default.
+     *
+     * @return TRelatedModel
+     */
+    protected function relatedOnQueryConnection(): Model
+    {
+        if (! in_array($this->related->getConnectionName(), [null, ''], true)) {
+            return $this->related;
+        }
+
+        return (clone $this->related)->setConnection($this->getBaseQuery()->getConnection()->getNameWithReadWriteType());
+    }
+
+    /** @param TRelatedModel $model */
+    protected function prepareRelatedSave(Model $model): void
+    {
+        $connection = $this->getBaseQuery()->getConnection();
+        ConnectionName::requireWritable($connection->getNameWithReadWriteType());
+
+        if (in_array($model->getConnectionName(), [null, ''], true)) {
+            $model->setConnection($connection->getWritableName());
+        }
     }
 
     /**
