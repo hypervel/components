@@ -13,7 +13,7 @@ use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\Exceptions\InvalidExpressionException;
 use Hypervel\JmesPath\Exceptions\SyntaxErrorException;
 use Hypervel\JmesPath\Expression;
-use Hypervel\JmesPath\Factory;
+use Hypervel\JmesPath\JmesPath;
 use JsonException;
 use RuntimeException;
 use Symfony\Component\Console\Input\StreamableInputInterface;
@@ -55,7 +55,7 @@ class SearchCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(Factory $jmespath, Filesystem $files, Repository $config): int
+    public function handle(JmesPath $jmespath, Filesystem $files, Repository $config): int
     {
         $source = $this->argument('expression');
         $associative = $this->option('associative');

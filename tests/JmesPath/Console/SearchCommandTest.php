@@ -7,7 +7,7 @@ namespace Hypervel\Tests\JmesPath\Console;
 use Hypervel\Console\Command;
 use Hypervel\JmesPath\Console\SearchCommand;
 use Hypervel\JmesPath\Exceptions\EvaluationException;
-use Hypervel\JmesPath\Factory;
+use Hypervel\JmesPath\JmesPath;
 use Hypervel\Tests\JmesPath\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Swoole\Coroutine\CanceledException;
@@ -44,7 +44,7 @@ class SearchCommandTest extends TestCase
     public function testRethrowsWrappedCancellationFromACustomFunction(): void
     {
         $error = new EvaluationException('Interrupted', previous: new CanceledException('Canceled'));
-        $this->app->make(Factory::class)->extend('interrupt', [], static fn () => throw $error);
+        $this->app->make(JmesPath::class)->extend('interrupt', [], static fn () => throw $error);
 
         try {
             $this->search(['expression' => 'interrupt()'], '{}');
