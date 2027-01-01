@@ -11,12 +11,15 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Hashing\Hasher;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Hashing\BcryptHasher;
 use Hypervel\Tests\Database\Concerns\InteractsWithInMemoryConnection;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use RuntimeException;
 
 class AuthEloquentUserProviderTest extends TestCase
@@ -213,6 +216,32 @@ class AuthEloquentUserProviderTest extends TestCase
         $model = $provider->createModel();
 
         $this->assertInstanceOf(EloquentProviderUserStub::class, $model);
+    }
+
+    public function testReaderAliasIsRejectedAfterTheQueryCallback(): void
+    {
+        $reader = new SQLiteConnection(new PDO('sqlite::memory:'), config: ['name' => 'users']);
+        $reader->setReadWriteType('read');
+        $provider = $this->newProvider()->withQuery(static fn (Builder $query) => $query->setQuery($reader->table('users')));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[users::read] cannot be used here');
+        $provider->retrieveById(1);
+    }
+
+    public function testIdentityAndCredentialsIgnoreDeletedUsersOnAReplica(): void
+    {
+        $provider = $this->newProvider();
+        $connection = $provider->createModel()->getConnection();
+        $reader = new PDO('sqlite::memory:');
+        $reader->exec('create table users (id integer primary key, username text, remember_token text)');
+        $reader->exec("insert into users values (4, 'deleted', 'obsolete')");
+        $connection->setReadPdo($reader);
+
+        $this->assertNull($provider->retrieveById(4));
+        $this->assertNull($provider->retrieveByToken(4, 'obsolete'));
+        $this->assertNull($provider->retrieveByCredentials(['username' => 'deleted']));
+        $this->assertSame('deleted', $connection->table('users')->value('username'));
     }
 
     public function testRegistersQueryHandler(): void

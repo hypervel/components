@@ -16,13 +16,20 @@ use Hypervel\Fortify\LoginRateLimiter;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Http\Request;
 use Hypervel\Session\Store;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Fortify\Fixtures\Admin;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
+use Hypervel\Validation\ValidationException;
+use InvalidArgumentException;
+use PDO;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\NullSessionHandler;
 
 use function json_encode;
+use function touch;
 
 class TwoFactorLoginRequestTest extends TestCase
 {
@@ -67,6 +74,50 @@ class TwoFactorLoginRequestTest extends TestCase
         $auth->shouldUse('admin');
         $this->assertTrue($request->hasChallengedUser());
         $this->assertInstanceOf(Admin::class, $request->challengedUser());
+    }
+
+    #[TestWith(['hasChallengedUser'])]
+    #[TestWith(['challengedUser'])]
+    public function testChallengeRejectsAReadOnlyConnection(string $method): void
+    {
+        $request = TwoFactorLoginRequest::create('/two-factor-challenge', 'POST');
+        $request->setHypervelSession($session = new Store('fortify', new NullSessionHandler));
+        $session->put(['login.id' => 1, 'login.guard' => 'web']);
+        $this->app->make(AuthFactory::class)->shouldUse('web');
+
+        // In-memory SQLite shares one connection across both roles.
+        $file = ParallelTesting::tempDir('fortify-challenge.sqlite');
+        touch($file);
+        try {
+            config(['database.connections.challenge' => ['driver' => 'sqlite', 'database' => $file]]);
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('[challenge::read] cannot be used here');
+            DB::usingConnection('challenge::read', fn () => $request->{$method}());
+        } finally {
+            DB::purge('challenge::read');
+            unlink($file);
+        }
+    }
+
+    public function testBothChallengeChecksIgnoreADeletedUserOnTheReplica(): void
+    {
+        config(['database.connections.challenge' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        DB::usingConnection('challenge', function (): void {
+            $connection = DB::connection();
+            $connection->statement('create table users (id integer primary key)');
+            $reader = new PDO('sqlite::memory:');
+            $reader->exec('create table users (id integer primary key)');
+            $reader->exec('insert into users values (1)');
+            $connection->setReadPdo($reader);
+            $this->assertTrue($connection->table('users')->where('id', 1)->exists());
+
+            $request = TwoFactorLoginRequest::create('/two-factor-challenge', 'POST');
+            $request->setHypervelSession($session = new Store('fortify', new NullSessionHandler));
+            $session->put(['login.id' => 1, 'login.guard' => 'web']);
+            $this->assertFalse($request->hasChallengedUser());
+            $this->expectException(ValidationException::class);
+            $request->challengedUser();
+        });
     }
 
     public function testTwoFactorChallengeStoresPrimaryKeyWhenAuthIdentifierDiffers(): void

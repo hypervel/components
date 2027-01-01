@@ -240,6 +240,7 @@ class AuthServiceProvider extends ServiceProvider
      *     name: string,
      *     model: class-string<AuthenticatableContract&Model>,
      *     store: ?string,
+     *     prefix: ?string,
      *     usesTags: bool
      * }>
      */
@@ -293,6 +294,7 @@ class AuthServiceProvider extends ServiceProvider
                 'name' => (string) $name,
                 'model' => $model,
                 'store' => $store,
+                'prefix' => $cache['prefix'] ?? null,
                 'usesTags' => $tags !== null && $tags !== [],
             ];
         }
@@ -326,6 +328,8 @@ class AuthServiceProvider extends ServiceProvider
             if ($settings['usesTags']) {
                 $validator->validateTags($repository, $feature);
             }
+
+            EloquentUserProvider::registerCacheInvalidation($settings['model'], $settings['store'], $settings['prefix']);
         }
     }
 

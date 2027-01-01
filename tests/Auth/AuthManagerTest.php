@@ -32,7 +32,6 @@ use Hypervel\Contracts\Hashing\Hasher as HashContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
-use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Foundation\Auth\User as FoundationUser;
 use Hypervel\Http\Request;
@@ -202,6 +201,7 @@ class AuthManagerTest extends TestCase
             ->set('auth.guards.foo', ['driver' => 'bar']);
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->returns('default');
         $resolver->expects('connection')->resolves(fn () => throw new RuntimeException('Database is unavailable.'));
         $provider = new DatabaseUserProvider($resolver, Double::for(HashContract::class)->strict(), 'users');
         $manager->extend('bar', fn () => new TokenGuard('foo', $provider, $container));
@@ -404,6 +404,7 @@ class AuthManagerTest extends TestCase
             ]);
 
         $query = Double::for(Builder::class)->strict();
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('table')->with('users')->returns($query);
@@ -435,12 +436,14 @@ class AuthManagerTest extends TestCase
             'table' => 'users',
         ]);
         $query = Double::for(Builder::class)->strict();
+        $query->expects('useWritePdo');
         $query->expects('find')->with(1)->returns(null);
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('table')->with('users')->returns($query);
         $database = Double::for(ConnectionResolverInterface::class)->strict();
+        $database->expects('getDefaultConnection')->returns('default');
         $database->expects('connection')
-            ->with(null)
+            ->with('default')
             ->returns($connection);
         $this->app->instance('db', $database);
 
@@ -1043,7 +1046,7 @@ class AuthManagerTest extends TestCase
         $container->instance(ModelCacheCoordinator::class, $coordinator);
 
         EloquentUserProvider::resolveUserCacheKeyUsing(
-            fn (mixed $identifier, string $model, ?Model $user): string => 'tenant:' . $identifier,
+            fn (mixed $identifier, string $model, ?array $scope): string => 'tenant:' . $identifier,
         );
 
         $manager->clearUserCache(42);

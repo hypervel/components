@@ -8,6 +8,8 @@ use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Container\Container as ContainerContract;
+use Hypervel\Database\ConnectionName;
+use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Fortify\Contracts\FailedTwoFactorLoginResponse;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -119,10 +121,8 @@ class TwoFactorLoginRequest extends FormRequest
             return false;
         }
 
-        $model = $this->providerModel();
-
         return $this->session()->has('login.id')
-            && $model::query()->whereKey($this->session()->get('login.id'))->exists();
+            && $this->challengedUserQuery()->exists();
     }
 
     /**
@@ -140,10 +140,8 @@ class TwoFactorLoginRequest extends FormRequest
             );
         }
 
-        $model = $this->providerModel();
-
         if (! $this->session()->has('login.id')
-            || ! $user = $model::query()->whereKey($this->session()->get('login.id'))->first()) {
+            || ! $user = $this->challengedUserQuery()->first()) {
             throw new HttpResponseException(
                 $this->container()->make(FailedTwoFactorLoginResponse::class)->toResponse($this)
             );
@@ -174,12 +172,8 @@ class TwoFactorLoginRequest extends FormRequest
         return $this->remember;
     }
 
-    /**
-     * Get the selected guard provider's model class.
-     *
-     * @return class-string<Model>
-     */
-    private function providerModel(): string
+    /** @return Builder<*> */
+    private function challengedUserQuery(): Builder
     {
         $provider = Fortify::guard()->getProvider();
 
@@ -187,7 +181,11 @@ class TwoFactorLoginRequest extends FormRequest
             throw new RuntimeException('Fortify two-factor login requires an Eloquent authentication guard provider.');
         }
 
-        return $provider->getModel();
+        $model = $provider->getModel();
+        $query = $model::query();
+        ConnectionName::requireWritable($query->getQuery()->getConnection()->getNameWithReadWriteType());
+
+        return $query->useWritePdo()->whereKey($this->session()->get('login.id'));
     }
 
     /**

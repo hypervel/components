@@ -19,6 +19,7 @@ use Hypervel\Database\Eloquent\Collection as EloquentCollection;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -27,6 +28,7 @@ use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use JMac\Testing\OverriddenDouble;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -77,6 +79,7 @@ class AuthServiceProviderTest extends TestCase
 
     public function testStartupValidatesEveryEnabledProvider(): void
     {
+        AuthProviderUser::setEventDispatcher(new Dispatcher);
         $config = new ConfigRepository([
             'auth' => [
                 'providers' => [
@@ -303,6 +306,23 @@ class AuthServiceProviderTest extends TestCase
         yield 'integer element' => [[123]];
         yield 'null element' => [[null]];
         yield 'mixed elements' => [['auth_users', true]];
+    }
+
+    public function testStartupRequiresModelEventsForCachedProviders(): void
+    {
+        $config = new ConfigRepository([
+            'auth' => ['providers' => ['users' => $this->cachedProvider(AuthProviderUser::class, store: 'redis')]],
+        ]);
+        $manager = Double::for(CacheManager::class)->strict();
+        $manager->expects('store')->with('redis')->returns(Double::for(CacheRepository::class)->strict());
+        $validator = Double::for(ModelCacheStoreValidator::class)->strict();
+        $validator->expects('validate');
+        $startup = $this->bootAndCaptureStartupValidation($manager, $config, $validator);
+
+        AuthProviderUser::unsetEventDispatcher();
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('database provider');
+        $startup();
     }
 
     public function testStartupValidatesTagSupportForTaggedProvider(): void

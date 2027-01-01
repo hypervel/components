@@ -194,9 +194,9 @@ if (Auth::check()) {
 <a name="user-lookup-cache"></a>
 ### User Lookup Cache
 
-By default, each authenticated request that calls `Auth::user()` or `$request->user()` retrieves the user from your configured user provider. On authenticated endpoints, this can result in many repeated database queries. Hypervel's Eloquent user provider includes an optional cross-request cache for these user lookups.
+The built-in database and Eloquent providers use the writer for user, credential and remember-token queries. Fortify checks two-factor challenges there too. A replica can still return a deleted account or an old password hash. Use a base connection or `::write` for authentication.
 
-The user lookup cache only caches `EloquentUserProvider::retrieveById()` results, including missing users. Credential and token lookups, such as `retrieveByCredentials()` and `retrieveByToken()`, are never cached so login attempts and "remember me" checks always read fresh data.
+The optional Eloquent cache shares `retrieveById()` results across requests, including missing users. Hits avoid the user query. Login credentials and remember tokens always bypass this cache.
 
 <a name="user-lookup-cache-configuration"></a>
 #### Configuration
@@ -273,7 +273,6 @@ If the same user identifier can resolve to different records based on request-sc
 use App\Models\User;
 use App\Support\CurrentWorkspace;
 use Hypervel\Auth\EloquentUserProvider;
-use Hypervel\Database\Eloquent\Model;
 
 /**
  * Bootstrap any application services.
@@ -281,27 +280,28 @@ use Hypervel\Database\Eloquent\Model;
 public function boot(): void
 {
     EloquentUserProvider::resolveUserCacheKeyUsing(
-        function (mixed $identifier, string $model, ?Model $user): string {
-            if (! is_a($model, User::class, true)) {
+        function (mixed $identifier, string $model, ?array $scope): string {
+            if ($model !== User::class) {
                 return (string) $identifier;
             }
 
-            $workspaceId = $user?->workspace_id ?? CurrentWorkspace::id();
+            $workspaceId = $scope === null ? CurrentWorkspace::id() : $scope['workspace_id'];
 
             return $workspaceId . ':' . $identifier;
         },
+        scopeFields: [User::class => ['workspace_id']],
     );
 }
 ```
 
-In this example, `CurrentWorkspace` is an application-owned class that reads request-scoped state. The resolver keeps each workspace's `User` cache entries separate while leaving other provider models unchanged. It controls only the identifier segment of the key; the cache prefix and user model class are still included automatically.
+Lookups and manual clears pass `null` for `$scope`. Read the current workspace from your application context. On save and delete, the resolver receives only the fields declared for that model, so even a background job clears the correct workspace's key.
 
-The resolver receives the identifier and provider model class. When a user is saved or deleted, automatic invalidation also provides the user model. Lookups and manual invalidation provide `null`.
+Select the authentication identifier and every declared scope field when loading a user for update or deletion. Hypervel rejects missing or changed fields before writing. Keep these fields immutable across all writers. If users can move between workspaces or change identifiers, leave user caching disabled.
 
 <a name="user-lookup-cache-invalidation"></a>
 #### Invalidating Cached Users
 
-Cached users are invalidated automatically after the user model's save or delete transaction commits. A rollback leaves the existing committed cache entry in place. This includes provider writes such as "remember me" token updates and automatic password rehashing, because those operations save the Eloquent model. Entries that are not cleared expire after the configured `ttl`.
+At boot Hypervel registers invalidation for every configured cached provider, even on workers that never resolve a guard. It clears cached users and misses after the user model's save or delete transaction commits. A rollback leaves the existing committed cache entry in place. This includes provider writes such as "remember me" token updates and automatic password rehashing, because those operations save the Eloquent model. Entries that are not cleared expire after the configured `ttl`.
 
 Writes that bypass Eloquent model events, such as raw queries, mass updates, or pivot table changes for roles and permissions, should clear the cached user manually:
 
@@ -322,7 +322,7 @@ Invalidation waits for any in-flight cache fill on the same user. When a transac
 
 If `withQuery()` eager-loads relations, the first uncached lookup stores that graph. Declare every application relation and custom container class so later cache hits restore the complete shape.
 
-If multiple guards share the same Eloquent provider and user model, one clear call against any of those guards clears that provider's cache keyspace. If different guards use different user models, pass the guard name so Hypervel can clear the correct provider. When a custom key resolver is registered, `clearUserCache` uses that same resolver with a `null` user model and clears the cache entry for the current request context. To clear the same identifier in several application contexts, call `clearUserCache` once for each context.
+If multiple guards share the same Eloquent provider and user model, one clear call against any of those guards clears that provider's cache keyspace. If different guards use different user models, pass the guard name so Hypervel can clear the correct provider. When a custom key resolver is registered, `clearUserCache` uses that same resolver with `null` scope fields and clears the cache entry for the current request context. To clear the same identifier in several application contexts, call `clearUserCache` once for each context.
 
 If the selected guard does not use an Eloquent user provider, or if caching is disabled for that provider, `clearUserCache` does nothing.
 
@@ -403,14 +403,14 @@ Cache::store('auth')->invalidateTags(['workspace:' . CurrentWorkspace::id()]);
 <a name="user-lookup-cache-provider-api"></a>
 #### Low-Level Provider API
 
-If you instantiate `EloquentUserProvider` yourself, the provider exposes lower-level cache APIs:
+For a directly constructed provider, call `enableCache()` on every worker after the database provider boots and before the first user write. Registration requires the model event dispatcher.
 
 ```php
 public function enableCache(?string $storeName, int $ttl = 300, ?string $prefix = 'auth_user', ?array $tags = null): static;
 public function isCacheEnabled(): bool;
 public function clearUserCache(mixed $identifier): void;
 
-public static function resolveUserCacheKeyUsing(Closure $callback): void;
+public static function resolveUserCacheKeyUsing(Closure $callback, array $scopeFields = []): void;
 public static function resolveUserCacheTagsUsing(Closure $callback): void;
 ```
 

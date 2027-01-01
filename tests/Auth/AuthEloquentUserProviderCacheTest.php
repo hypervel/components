@@ -26,6 +26,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
@@ -54,6 +55,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Model::setEventDispatcher(new Dispatcher);
 
         $container = Container::setInstance(new Container);
         $this->cacheManager = Double::for(CacheManager::class)->strict();
@@ -74,7 +76,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->cacheManager->expects('store')->never();
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         $this->assertSame($user, $provider->retrieveById(42));
     }
@@ -142,12 +144,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $expectedUser = Double::for(Authenticatable::class)->strict();
         $model = Double::for(User::class)->strict();
-        $builder = Double::for(Builder::class)->strict();
-        $queryBuilder = Double::for(QueryBuilder::class)->strict();
-        $queryBuilder->expects('getConnection')->returns(Double::for(Connection::class)->strict());
+        $builder = $this->writerBuilder(credentials: true);
         $model->expects('newQuery')->returns($builder);
         $builder->expects('where')->with('username', 'u');
-        $builder->expects('getQuery')->returns($queryBuilder);
         $builder->expects('first')->returns($expectedUser);
 
         $provider = $this->providerMock();
@@ -165,7 +164,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $user = Double::for(Authenticatable::class)->strict();
         $user->expects('getRememberToken')->returns('tok');
         $model = Double::for(User::class)->strict();
-        $builder = Double::for(Builder::class)->strict();
+        $builder = $this->writerBuilder();
         $model->expects('newQuery')->returns($builder);
         $model->expects('getAuthIdentifierName')->returns('id');
         $builder->expects('where')->with('id', 1)->returns($builder);
@@ -241,9 +240,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheKeyUsing(function (
             mixed $identifier,
             string $model,
-            ?Model $user,
+            ?array $scope,
         ) use (&$received): string {
-            $received = [$identifier, $model, $user];
+            $received = [$identifier, $model, $scope];
 
             return (string) $identifier;
         });
@@ -419,7 +418,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             ->throws(new InvalidArgumentException('does not support cache store'));
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         try {
             $provider->enableCache(null);
@@ -432,9 +431,8 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $reflection = new ReflectionClass(EloquentUserProvider::class);
         $descriptors = $reflection->getStaticPropertyValue('cachedProviders');
-        $registered = $reflection->getStaticPropertyValue('cacheEventsRegistered');
         $this->assertArrayNotHasKey(self::MODEL, $descriptors);
-        $this->assertArrayNotHasKey(self::MODEL, $registered);
+        $this->assertFalse(Model::getEventDispatcher()->hasListeners('eloquent.saved: ' . self::MODEL));
 
         // Provider still falls through to the DB path on retrieveById.
         $this->assertSame($user, $provider->retrieveById(42));
@@ -485,9 +483,9 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         EloquentUserProvider::resolveUserCacheKeyUsing(function (
             mixed $identifier,
             string $model,
-            ?Model $user,
+            ?array $scope,
         ) use (&$received): string {
-            $received = [$identifier, $model, $user];
+            $received = [$identifier, $model, $scope];
 
             return "tenant:{$identifier}";
         });
@@ -522,7 +520,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
     public function testFlushStateClearsAllStaticState(): void
     {
-        EloquentUserProvider::resolveUserCacheKeyUsing(fn (mixed $id): string => (string) $id);
+        EloquentUserProvider::resolveUserCacheKeyUsing(fn (mixed $id): string => (string) $id, [self::MODEL => ['id']]);
 
         $this->stubCache(RedisStore::class);
         $provider = $this->providerWithoutDbFetch();
@@ -535,7 +533,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $this->assertNull($reflection->getStaticPropertyValue('cacheKeyResolver'));
         $this->assertSame([], $reflection->getStaticPropertyValue('cachedProviders'));
-        $this->assertSame([], $reflection->getStaticPropertyValue('cacheEventsRegistered'));
+        $this->assertSame([], $reflection->getStaticPropertyValue('cacheScopeFields'));
     }
 
     // ------------------------------------------------------------------
@@ -691,20 +689,16 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         // Set up two DB fetches with distinct models/IDs.
         $model1 = Double::for(User::class)->strict();
-        $query1 = Double::for(QueryBuilder::class)->strict();
-        $builder1 = Double::for(new Builder($query1))->passthru();
+        $builder1 = $this->writerBuilder();
         $model1->expects('newQuery')->returns($builder1);
         $model1->expects('getAuthIdentifierName')->returns('id');
-        $query1->expects('useWritePdo');
         $builder1->expects('where')->with('id', 42)->returns($builder1);
         $builder1->expects('first')->returns($user1);
 
         $model2 = Double::for(User::class)->strict();
-        $query2 = Double::for(QueryBuilder::class)->strict();
-        $builder2 = Double::for(new Builder($query2))->passthru();
+        $builder2 = $this->writerBuilder();
         $model2->expects('newQuery')->returns($builder2);
         $model2->expects('getAuthIdentifierName')->returns('id');
-        $query2->expects('useWritePdo');
         $builder2->expects('where')->with('id', 43)->returns($builder2);
         $builder2->expects('first')->returns($user2);
 
@@ -761,7 +755,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             ->throws(new InvalidArgumentException('Enable tags on the Redis cache store.'));
 
         $user = Double::for(Authenticatable::class)->strict();
-        $provider = $this->providerExpectingDbFetch($user, 42, useWritePdo: false);
+        $provider = $this->providerExpectingDbFetch($user, 42);
 
         try {
             $provider->enableCache(null, tags: ['auth_users']);
@@ -774,9 +768,8 @@ class AuthEloquentUserProviderCacheTest extends TestCase
 
         $reflection = new ReflectionClass(EloquentUserProvider::class);
         $descriptors = $reflection->getStaticPropertyValue('cachedProviders');
-        $registered = $reflection->getStaticPropertyValue('cacheEventsRegistered');
         $this->assertArrayNotHasKey(self::MODEL, $descriptors);
-        $this->assertArrayNotHasKey(self::MODEL, $registered);
+        $this->assertFalse(Model::getEventDispatcher()->hasListeners('eloquent.saved: ' . self::MODEL));
 
         // Provider still falls through to the DB path on retrieveById.
         $this->assertSame($user, $provider->retrieveById(42));
@@ -810,6 +803,17 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             ->getMock();
     }
 
+    private function writerBuilder(bool $credentials = false): Builder&DoubleInterface
+    {
+        $connection = Double::for(Connection::class)->strict();
+        $connection->expects('getNameWithReadWriteType')->returns('auth');
+        $query = Double::for(QueryBuilder::class)->strict();
+        $query->expects('getConnection')->times($credentials ? 2 : 1)->returns($connection);
+        $query->expects('useWritePdo');
+
+        return Double::for(new Builder($query))->passthru();
+    }
+
     /**
      * Provider whose createModel() returns a mock Model + Builder chain that
      * yields $user for retrieveById($id).
@@ -817,18 +821,11 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     protected function providerExpectingDbFetch(
         ?Authenticatable $user,
         mixed $id,
-        bool $useWritePdo = true,
     ): EloquentUserProvider&MockObject {
         $model = Double::for(User::class)->strict();
-        $query = Double::for(QueryBuilder::class)->strict();
-        $builder = Double::for(new Builder($query))->passthru();
+        $builder = $this->writerBuilder();
         $model->expects('newQuery')->returns($builder);
         $model->expects('getAuthIdentifierName')->returns('id');
-        if ($useWritePdo) {
-            $query->expects('useWritePdo');
-        } else {
-            $query->expects('useWritePdo')->never();
-        }
         $builder->expects('where')->with('id', $id)->returns($builder);
         $builder->expects('first')->returns($user);
 
