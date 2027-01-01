@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Pagination;
 
 use ArrayObject;
 use Closure;
+use DateTimeImmutable;
 use Exception;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -480,6 +481,19 @@ class CursorPaginatorTest extends TestCase
             'posts.published_at' => '2026-03-04 05:06:07.123456',
             'role_user.joined_at' => '2026-03-04 05:06:07.654321',
         ], $paginator->getParametersForItem($model));
+    }
+
+    public function testADateObjectWithoutAStoredValueIsRejected(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIsOrContains('[published_at] is a date object with no stored column value');
+
+        new CursorPaginator([
+            ['published_at' => new DateTimeImmutable('2026-03-04 05:06:07.123456')],
+            ['published_at' => new DateTimeImmutable('2026-03-04 05:06:07.654321')],
+        ], 1, null, [
+            'parameters' => ['published_at'],
+        ]);
     }
 
     public function testNullPivotCursorParametersThrow(): void

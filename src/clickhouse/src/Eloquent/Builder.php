@@ -14,7 +14,6 @@ use Hypervel\ClickHouse\Query\QueryOptions;
 use Hypervel\ClickHouse\Query\RawStream;
 use Hypervel\ClickHouse\Query\Result;
 use Hypervel\ClickHouse\Query\ResultStream;
-use Hypervel\Container\Container;
 use Hypervel\Contracts\Database\Query\Expression;
 use Hypervel\Database\Eloquent\Builder as BaseBuilder;
 use Hypervel\Database\Eloquent\Collection as EloquentCollection;
@@ -273,20 +272,6 @@ class Builder extends BaseBuilder
         }
 
         return $result;
-    }
-
-    /**
-     * Create the ClickHouse cursor paginator, which keeps datetime offsets and microseconds.
-     *
-     * @param EloquentCollection<int, TModel> $items
-     * @param array<string, mixed> $options
-     * @return CursorPaginator<int, TModel, EloquentCollection<int, TModel>>
-     */
-    protected function cursorPaginator(Collection $items, int $perPage, ?Cursor $cursor, array $options): CursorPaginator
-    {
-        return Container::getInstance()->makeWith(CursorPaginator::class, [
-            'items' => $items, 'perPage' => $perPage, 'cursor' => $cursor, 'options' => $options,
-        ]);
     }
 
     /**

@@ -536,7 +536,7 @@ class EloquentBuilderTest extends TestCase
             $nextCursor = $first->nextCursor();
 
             $this->assertInstanceOf(Cursor::class, $nextCursor);
-            $this->assertSame('2026-09-09T02:02:03.123456+10:00', $nextCursor->parameter('occurred_at'));
+            $this->assertSame('2026-09-08T16:02:03.123456Z', $nextCursor->parameter('occurred_at'));
 
             $connection->expects('selectResult')->with(
                 'select * from `events` where (`occurred_at` > ? or (`occurred_at` = ? and (`id` > ?))) order by `occurred_at` asc, `id` asc limit 2',

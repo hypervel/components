@@ -298,8 +298,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
                     throw new Exception('Only arrays and objects are supported when cursor paginating items.');
                 }
 
-                $parameter = $value instanceof DateTimeInterface && $item instanceof Model
-                    ? $this->dateParameter($value, $item, $parameterName)
+                $parameter = $value instanceof DateTimeInterface
+                    ? $this->storedDateParameter($item, $parameterName)
                     : $this->ensureParameterIsPrimitive($value);
 
                 if ($parameter === null) {
@@ -327,7 +327,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
                 $value = $relation->getAttribute(Str::afterLast($parameterName, '.'));
 
                 $parameter = $value instanceof DateTimeInterface
-                    ? $this->dateParameter($value, $relation, $parameterName)
+                    ? $this->storedDateParameter($relation, $parameterName)
                     : $this->ensureParameterIsPrimitive($value);
 
                 if ($parameter === null) {
@@ -342,20 +342,31 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     }
 
     /**
-     * Get the cursor value for a date attribute of a model.
+     * Get the stored column value of a date order key.
      *
-     * The stored value keeps the column's full precision. The date object cast
-     * to a string drops fractional seconds, so rows that share a second would
-     * be repeated or skipped on the next page.
+     * The next page compares against what the database holds. A date object
+     * cannot say how its column stores it, and converting it to text can lose
+     * precision or the offset, so rows would be repeated or skipped.
+     *
+     * @param array<array-key, mixed>|object $item
+     *
+     * @throws Exception
      */
-    protected function dateParameter(DateTimeInterface $date, Model $model, string $parameterName): mixed
+    private function storedDateParameter(array|object $item, string $parameterName): string|int|float
     {
-        $attributes = $model->getAttributes();
-        $stored = $attributes[$parameterName] ?? $attributes[Str::afterLast($parameterName, '.')] ?? null;
+        if ($item instanceof Model) {
+            $attributes = $item->getAttributes();
+            $stored = $attributes[$parameterName] ?? $attributes[Str::afterLast($parameterName, '.')] ?? null;
 
-        return is_string($stored) || is_int($stored) || is_float($stored)
-            ? $stored
-            : $this->ensureParameterIsPrimitive($date);
+            if (is_string($stored) || is_int($stored) || is_float($stored)) {
+                return $stored;
+            }
+        }
+
+        throw new Exception(
+            "The cursor pagination parameter [{$parameterName}] is a date object with no stored column value. "
+            . 'Keep the stored value in each row, or transform the page with through() after it is built.'
+        );
     }
 
     /**

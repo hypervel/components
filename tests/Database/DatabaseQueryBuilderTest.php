@@ -9185,8 +9185,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9252,8 +9252,8 @@ SQL, ['"John"'])->returns(1);
         $builder->orderBy('created_at');
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
         $builder->onGet(function () use ($builder, $results, $timestamp): Collection {
             $this->assertSame(
@@ -9294,9 +9294,9 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 3, 'created_at' => now(), 'type' => 'podcasts'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 3, 'created_at' => now()->toDateTimeString(), 'type' => 'podcasts'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9342,10 +9342,10 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now()->addDay(), 'type' => 'video'],
-            ['id' => 1, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 1, 'created_at' => now(), 'type' => 'podcast'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'podcast'],
+            ['id' => 1, 'created_at' => now()->addDay()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9390,8 +9390,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video', 'is_published' => true],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news', 'is_published' => true],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video', 'is_published' => true],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news', 'is_published' => true],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9519,8 +9519,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9565,8 +9565,8 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
@@ -9612,9 +9612,9 @@ SQL, ['"John"'])->returns(1);
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
         $results = collect([
-            ['id' => 1, 'created_at' => now(), 'type' => 'video'],
-            ['id' => 2, 'created_at' => now(), 'type' => 'news'],
-            ['id' => 3, 'created_at' => now(), 'type' => 'podcast'],
+            ['id' => 1, 'created_at' => now()->toDateTimeString(), 'type' => 'video'],
+            ['id' => 2, 'created_at' => now()->toDateTimeString(), 'type' => 'news'],
+            ['id' => 3, 'created_at' => now()->toDateTimeString(), 'type' => 'podcast'],
         ]);
 
         $builder->onGet(function () use ($builder, $results, $ts) {
