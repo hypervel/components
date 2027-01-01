@@ -420,7 +420,7 @@ class ConnectionConfigResolver
     {
         try {
             $connectionName = ConnectionName::parse($name);
-            $owner = Migrator::resolveMigrationConnectionName($connectionName->base);
+            $owner = Migrator::resolveMigrationConnectionName($connectionName->base, $this->getContainer()->make('config'));
         } catch (InvalidArgumentException) {
             return null;
         }

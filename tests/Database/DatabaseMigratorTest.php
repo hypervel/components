@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
+use Hypervel\Database\Events\NoPendingMigrations;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\PdoConnection;
@@ -30,9 +31,18 @@ class DatabaseMigratorTest extends TestCase
 {
     use VerifiesDoubles;
 
+    private Repository $config;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->configure([]);
+    }
+
     public function testResolveConnectionLeavesExplicitSuffixesUntouched(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql-direct'],
             'pgsql-direct' => ['driver' => 'pgsql'],
         ]);
@@ -44,7 +54,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testResolveConnectionPassesThroughWhenDirectConnectionIsNotConfigured(): void
     {
-        $this->bindConfig(['sqlite' => ['driver' => 'sqlite']]);
+        $this->configure(['sqlite' => ['driver' => 'sqlite']]);
         $resolver = new DatabaseMigratorTestResolver;
         $resolver->connections['sqlite'] = $connection = new PdoConnection(new PDO('sqlite::memory:'));
 
@@ -67,7 +77,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testSetConnectionNullPreservesDefaultConnectionBehaviorWithoutDirectConnection(): void
     {
-        $this->bindConfig(['sqlite' => ['driver' => 'sqlite']], 'sqlite');
+        $this->configure(['sqlite' => ['driver' => 'sqlite']], 'sqlite');
         $resolver = new DatabaseMigratorTestResolver;
         $repository = new DatabaseMigratorTestRepository;
 
@@ -127,72 +137,62 @@ class DatabaseMigratorTest extends TestCase
 
     public function testResolveMigrationConnectionNameRejectsMissingEffectiveDefault(): void
     {
-        $this->bindConfig([]);
+        $this->configure([]);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
 
-        Migrator::resolveMigrationConnectionName(null);
+        Migrator::resolveMigrationConnectionName(null, $this->config);
     }
 
     public function testResolveMigrationConnectionNameReturnsOriginalWhenNoMigrationsConnectionConfigured(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql' => ['driver' => 'pgsql'],
         ]);
 
-        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql'));
+        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql', $this->config));
     }
 
     public function testResolveMigrationConnectionNameReturnsMigrationsConnectionWhenConfigured(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql'],
         ]);
 
-        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql-pooled'));
-        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql'));
+        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql-pooled', $this->config));
+        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql', $this->config));
     }
 
     public function testResolveMigrationConnectionNameAllowsATerminalSelfReference(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
         ]);
 
-        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql-pooled'));
-        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql'));
+        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql-pooled', $this->config));
+        $this->assertSame('pgsql', Migrator::resolveMigrationConnectionName('pgsql', $this->config));
     }
 
     public function testResolveMigrationConnectionNameIsDriverAgnostic(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'mysql-pooled' => ['driver' => 'mysql', 'migrations_connection' => 'mysql'],
             'mysql' => ['driver' => 'mysql'],
         ]);
 
-        $this->assertSame('mysql', Migrator::resolveMigrationConnectionName('mysql-pooled'));
-    }
-
-    public function testResolveMigrationConnectionNameReturnsOriginalWhenConfigBindingMissing(): void
-    {
-        // No container/config set up — helper should pass the name through
-        // rather than throw. Protects unit tests that construct Migrator
-        // without a fully booted framework.
-        Container::setInstance(null);
-
-        $this->assertSame('pgsql-pooled', Migrator::resolveMigrationConnectionName('pgsql-pooled'));
+        $this->assertSame('mysql', Migrator::resolveMigrationConnectionName('mysql-pooled', $this->config));
     }
 
     public function testResolveMigrationConnectionNameReturnsOriginalWhenTargetConnectionUnknown(): void
     {
         // If the named connection doesn't exist in config, we pass through;
         // the resolver (not our helper) surfaces the "not configured" error.
-        $this->bindConfig([]);
+        $this->configure([]);
 
-        $this->assertSame('ghost', Migrator::resolveMigrationConnectionName('ghost'));
+        $this->assertSame('ghost', Migrator::resolveMigrationConnectionName('ghost', $this->config));
     }
 
     public function testResolveMigrationConnectionNameNullPrefersContextOverConfigDefault(): void
@@ -203,7 +203,7 @@ class DatabaseMigratorTest extends TestCase
         // something unrelated ('pgsql'). The Migrator helper must route via
         // the Context value — otherwise programmatic migrations inside a
         // scoped override silently hit the configured default instead.
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'pgsql' => ['driver' => 'pgsql'],
                 'tenant-pooled' => [
@@ -219,7 +219,7 @@ class DatabaseMigratorTest extends TestCase
 
         $this->assertSame(
             'tenant-direct',
-            Migrator::resolveMigrationConnectionName(null),
+            Migrator::resolveMigrationConnectionName(null, $this->config),
             'Null input must resolve via the Context override, not the configured default',
         );
     }
@@ -229,7 +229,7 @@ class DatabaseMigratorTest extends TestCase
         // Edge case: Context override is set, but that connection has no
         // migrations_connection key. Helper returns the Context value unchanged
         // — no unexpected swap.
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'plain-conn' => ['driver' => 'pgsql'],
             ],
@@ -240,7 +240,7 @@ class DatabaseMigratorTest extends TestCase
 
         $this->assertSame(
             'plain-conn',
-            Migrator::resolveMigrationConnectionName(null),
+            Migrator::resolveMigrationConnectionName(null, $this->config),
         );
     }
 
@@ -249,7 +249,7 @@ class DatabaseMigratorTest extends TestCase
         // Regression guard: the config-default fallback path still works when
         // no Context override is present. This is the CLI migration path
         // (fresh coroutine, no outer scope).
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'tenant-pooled' => [
                     'driver' => 'pgsql',
@@ -263,23 +263,23 @@ class DatabaseMigratorTest extends TestCase
         // Context is not set.
         $this->assertSame(
             'tenant-direct',
-            Migrator::resolveMigrationConnectionName(null),
+            Migrator::resolveMigrationConnectionName(null, $this->config),
         );
     }
 
     public function testResolveMigrationConnectionNameRejectsAnEmptySource(): void
     {
-        $this->bindConfig([]);
+        $this->configure([]);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
 
-        Migrator::resolveMigrationConnectionName('');
+        Migrator::resolveMigrationConnectionName('', $this->config);
     }
 
     public function testResolveMigrationConnectionNameRejectsAnEmptyTarget(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => ''],
         ]);
 
@@ -288,12 +288,12 @@ class DatabaseMigratorTest extends TestCase
             'The migrations_connection value for database connection [pgsql-pooled] cannot be empty.'
         );
 
-        Migrator::resolveMigrationConnectionName('pgsql-pooled');
+        Migrator::resolveMigrationConnectionName('pgsql-pooled', $this->config);
     }
 
     public function testResolveMigrationConnectionNameRejectsANonStringTarget(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => ['pgsql']],
         ]);
 
@@ -302,7 +302,7 @@ class DatabaseMigratorTest extends TestCase
             'Configuration value for key [database.connections.pgsql-pooled.migrations_connection] must be a string, array given.'
         );
 
-        Migrator::resolveMigrationConnectionName('pgsql-pooled');
+        Migrator::resolveMigrationConnectionName('pgsql-pooled', $this->config);
     }
 
     #[DataProvider('nonTerminalMigrationConnectionRoutes')]
@@ -310,12 +310,12 @@ class DatabaseMigratorTest extends TestCase
         array $connections,
         string $message,
     ): void {
-        $this->bindConfig($connections);
+        $this->configure($connections);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs($message);
 
-        Migrator::resolveMigrationConnectionName('first');
+        Migrator::resolveMigrationConnectionName('first', $this->config);
     }
 
     /**
@@ -344,7 +344,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testSetConnectionWritesContextRepositorySourceAndStoredName(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql'],
         ]);
@@ -354,7 +354,7 @@ class DatabaseMigratorTest extends TestCase
 
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection('pgsql-pooled');
 
         $this->assertSame('pgsql', $migrator->getConnection());
@@ -365,15 +365,51 @@ class DatabaseMigratorTest extends TestCase
         );
     }
 
+    public function testEachMigratorUsesTheConfigurationAndDispatcherItWasGiven(): void
+    {
+        $config = static fn (string $target): Repository => new Repository(['database' => ['connections' => [
+            'pooled' => ['driver' => 'pgsql', 'migrations_connection' => $target],
+            $target => ['driver' => 'pgsql'],
+        ]]]);
+        $event = new NoPendingMigrations('up');
+
+        $firstDispatcher = Double::for(Dispatcher::class)->strict();
+        $firstDispatcher->expects('dispatch')->with($event);
+        $secondDispatcher = Double::for(Dispatcher::class)->strict();
+        $secondDispatcher->expects('dispatch')->never();
+
+        $first = new Migrator(
+            $firstRepository = new DatabaseMigratorTestRepository,
+            new DatabaseMigratorTestResolver,
+            new Filesystem,
+            $config('first-direct'),
+            static fn (): Dispatcher => $firstDispatcher,
+        );
+        $second = new Migrator(
+            $secondRepository = new DatabaseMigratorTestRepository,
+            new DatabaseMigratorTestResolver,
+            new Filesystem,
+            $config('second-direct'),
+            static fn (): Dispatcher => $secondDispatcher,
+        );
+
+        $first->setConnection('pooled');
+        $second->setConnection('pooled');
+        $first->fireMigrationEvent($event);
+
+        $this->assertSame('first-direct', $firstRepository->source);
+        $this->assertSame('second-direct', $secondRepository->source);
+    }
+
     public function testSetConnectionRejectsNullWithoutAnEffectiveDefault(): void
     {
-        $this->bindConfig([]);
+        $this->configure([]);
 
         $resolver = Double::for(Resolver::class)->strict();
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->never();
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
@@ -383,7 +419,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testSetConnectionDoesNotSwapWhenNoMigrationsConnectionKey(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql' => ['driver' => 'pgsql'],
         ]);
 
@@ -392,7 +428,7 @@ class DatabaseMigratorTest extends TestCase
 
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection('pgsql');
 
         $this->assertSame('pgsql', $migrator->getConnection());
@@ -404,7 +440,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testResolveConnectionUsesStoredConnectionWhenArgumentIsNullOrEmpty(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql'],
         ]);
@@ -416,7 +452,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('pgsql');
         $resolver->expects('connection')->times(2)->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection('pgsql-pooled');
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection(null));
@@ -425,7 +461,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testResolveConnectionPreservesExplicitZeroConnection(): void
     {
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 '0' => ['driver' => 'pgsql'],
                 'pgsql' => ['driver' => 'pgsql'],
@@ -439,7 +475,7 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('0')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection('0'));
     }
@@ -449,7 +485,7 @@ class DatabaseMigratorTest extends TestCase
         // A migration file can return a specific connection name from its
         // getConnection(). If that connection has migrations_connection set,
         // the override should still route through the sibling.
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql'],
         ]);
@@ -460,14 +496,14 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection('pgsql-pooled'));
     }
 
     public function testResolveConnectionPassesSwappedNameToCustomCallback(): void
     {
-        $this->bindConfig([
+        $this->configure([
             'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
             'pgsql' => ['driver' => 'pgsql'],
         ]);
@@ -482,7 +518,7 @@ class DatabaseMigratorTest extends TestCase
             return $resolvedConnection;
         });
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $result = $migrator->resolveConnection('pgsql-pooled');
 
         $this->assertSame('pgsql', $capturedName, 'Custom callback should receive the swapped connection name');
@@ -494,7 +530,7 @@ class DatabaseMigratorTest extends TestCase
         // Regression: null name must resolve via database.default. When the
         // app default is pooled, setConnection(null) should end up at the
         // direct sibling, not leave migrations running against the pooler.
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
                 'pgsql' => ['driver' => 'pgsql'],
@@ -506,7 +542,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection(null);
 
         $this->assertSame('pgsql', $migrator->getConnection());
@@ -522,7 +558,7 @@ class DatabaseMigratorTest extends TestCase
         // per-migration override of null (or missing getConnection()). The
         // helper's null fallback via database.default should still route
         // to the direct sibling.
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
                 'pgsql' => ['driver' => 'pgsql'],
@@ -536,14 +572,14 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection(null));
     }
 
     public function testUsingConnectionRestoresDistinctStoredAndContextState(): void
     {
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'stored' => ['driver' => 'pgsql'],
                 'context-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'context-direct'],
@@ -559,7 +595,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->times(2)->with('stored');
         $repository->expects('setSource')->with('inner-direct');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection('stored');
         CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'context-pooled');
 
@@ -581,7 +617,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testUsingConnectionRestoresDistinctStoredAndContextStateAfterAnException(): void
     {
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'stored' => ['driver' => 'pgsql'],
                 'context-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'context-direct'],
@@ -597,7 +633,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->times(2)->with('stored');
         $repository->expects('setSource')->with('inner-direct');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
         $migrator->setConnection('stored');
         CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'context-pooled');
         $failure = new RuntimeException('migration callback failed');
@@ -621,7 +657,7 @@ class DatabaseMigratorTest extends TestCase
         // Combined regression for issues 1 and 2: null input must route via
         // database.default, AND the restoration must bring back the exact
         // prior Context value (here: null/cleared).
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
                 'pgsql' => ['driver' => 'pgsql'],
@@ -635,7 +671,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('pgsql');
         $repository->expects('setSource')->with(null);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $innerStored = null;
         $innerContext = null;
@@ -655,7 +691,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testGetMigrationConnectionsDiscoversNamedAnonymousAndContextDeclaredTargets(): void
     {
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'default-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'default-direct'],
                 'default-direct' => ['driver' => 'pgsql'],
@@ -672,7 +708,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('default-direct');
         $repository->expects('setSource')->with(null);
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $connections = $migrator->getMigrationConnections([
             __DIR__ . '/Fixtures/migrations/one',
@@ -689,7 +725,7 @@ class DatabaseMigratorTest extends TestCase
 
     public function testGetMigrationConnectionsIncludesTheDefaultWithoutMigrationFiles(): void
     {
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'default-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'default-direct'],
                 'default-direct' => ['driver' => 'pgsql'],
@@ -701,7 +737,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('default-direct');
         $repository->expects('setSource')->with(null);
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $this->assertSame(
             ['default-direct'],
@@ -716,7 +752,7 @@ class DatabaseMigratorTest extends TestCase
         // 'mysql-pooled' → 'mysql'. When inner unwinds, Context/stored
         // should return to outer's values ('pgsql'), not be forgotten or
         // left at 'mysql'.
-        $this->bindConfig(
+        $this->configure(
             connections: [
                 'pgsql-pooled' => ['driver' => 'pgsql', 'migrations_connection' => 'pgsql'],
                 'pgsql' => ['driver' => 'pgsql'],
@@ -736,7 +772,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('mysql');
         $repository->expects('setSource')->with(null);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->config);
 
         $observations = [];
 
@@ -775,21 +811,20 @@ class DatabaseMigratorTest extends TestCase
      */
     protected function migrator(Resolver $resolver, ?MigrationRepositoryInterface $repository = null): DatabaseMigratorTestMigrator
     {
-        return new DatabaseMigratorTestMigrator($repository ?? new DatabaseMigratorTestRepository, $resolver, new Filesystem);
+        return new DatabaseMigratorTestMigrator($repository ?? new DatabaseMigratorTestRepository, $resolver, new Filesystem, $this->config);
     }
 
     /**
      * Configure the migration connection targets.
      */
-    protected function bindConfig(array $connections, ?string $default = null): void
+    protected function configure(array $connections, ?string $default = null): void
     {
-        $container = Container::getInstance();
-        $container->instance('config', new Repository([
+        $this->config = new Repository([
             'database' => [
                 'default' => $default,
                 'connections' => $connections,
             ],
-        ]));
+        ]);
     }
 }
 

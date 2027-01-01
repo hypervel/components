@@ -185,17 +185,15 @@ trait InteractsWithMigrations
     {
         /** @var null|string $requestedConnection */
         $requestedConnection = $options['--database'] ?? $app->make('db')->getDefaultConnection();
-        $migrationConnection = Migrator::resolveMigrationConnectionName($requestedConnection);
+        $migrationConnection = Migrator::resolveMigrationConnectionName($requestedConnection, $app->make('config'));
 
-        if ($migrationConnection !== null) {
-            $options['--database'] ??= $requestedConnection ?? $migrationConnection;
+        $options['--database'] ??= $requestedConnection ?? $migrationConnection;
 
-            if (! $this->isTraitManagedDefaultConnection($app, $migrationConnection)) {
-                $this->usesParallelTestingDatabase($app, $migrationConnection);
-            }
-
-            $this->alignParallelTestingConnection($app, $requestedConnection, $migrationConnection);
+        if (! $this->isTraitManagedDefaultConnection($app, $migrationConnection)) {
+            $this->usesParallelTestingDatabase($app, $migrationConnection);
         }
+
+        $this->alignParallelTestingConnection($app, $requestedConnection, $migrationConnection);
 
         $migrator = new MigrateProcessor(
             $this,

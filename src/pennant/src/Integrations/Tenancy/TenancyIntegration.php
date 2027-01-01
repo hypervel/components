@@ -149,7 +149,7 @@ class TenancyIntegration implements TenantCacheInvalidator
 
         $tenantConnection = $this->tenantConnectionName();
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            Migrator::resolveMigrationConnectionName($tenantConnection, $this->config),
         )->base;
         $effectiveTarget = ($targetConnection === null || $targetConnection === '')
             ? $tenantConnection
@@ -362,7 +362,7 @@ class TenancyIntegration implements TenantCacheInvalidator
         string $tenantConnection,
     ): array {
         $tenantMigrationBase = ConnectionName::parse(
-            Migrator::resolveMigrationConnectionName($tenantConnection),
+            Migrator::resolveMigrationConnectionName($tenantConnection, $this->config),
         )->base;
         /** @var array<int|string, array{table: string, partitioned: bool}> $layouts */
         $layouts = [];

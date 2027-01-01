@@ -39,6 +39,7 @@ class DatabaseWipeCommandTest extends TestCase
 
         $app = new ApplicationDatabaseWipeStub([
             'db' => $db,
+            'config' => new Repository,
         ]);
 
         $command = new WipeCommand;

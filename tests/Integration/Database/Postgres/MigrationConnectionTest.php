@@ -63,6 +63,7 @@ class MigrationConnectionTest extends PostgresTestCase
             $this->app->make('migration.repository'),
             $this->app->make('db'),
             new Filesystem,
+            $this->app->make('config'),
         );
         $defaultConnection = DB::getDefaultConnection();
 

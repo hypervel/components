@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Database;
 
+use Hypervel\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\Console\Migrations\FreshCommand;
 use Hypervel\Database\Events\DatabaseRefreshed;
@@ -528,7 +529,8 @@ class DatabaseMigrationFreshCommandTest extends TestCase
     #[TestWith([['--path' => null]])]
     #[TestWith([['--schema-path' => '']])]
     #[TestWith([['--schema-path' => null]])]
-    public function testABlankPathIsRejectedBeforeDiscovery(array $input): void
+    #[TestWith([['--seeder' => '']])]
+    public function testABlankPathOrSeederIsRejectedBeforeDiscovery(array $input): void
     {
         $command = new FreshCommand($migrator = Double::for(Migrator::class)->strict());
         $command->setHypervel($this->makeApplication());
@@ -559,7 +561,7 @@ class DatabaseMigrationFreshCommandTest extends TestCase
 
     private function makeApplication(string $environment = 'development'): ApplicationDatabaseFreshStub
     {
-        $app = new ApplicationDatabaseFreshStub(['env' => $environment]);
+        $app = new ApplicationDatabaseFreshStub(['env' => $environment, 'config' => new Repository]);
         $app->setBasePath(__DIR__);
         $app->useDatabasePath(__DIR__);
 

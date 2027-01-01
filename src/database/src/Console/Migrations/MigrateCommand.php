@@ -39,7 +39,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
                 {--seed : Indicates if the seed task should be re-run}
                 {--seeder= : The class name of the root seeder}
                 {--step : Force the migrations to be run so they can be rolled back individually}
-                {--graceful : Return a successful exit code even if a migration fails}';
+                {--graceful : Return a successful exit code even if migrating or seeding fails}';
 
     /**
      * The console command description.
@@ -72,6 +72,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
         // A blank path is a mistake in the command, so it fails before the prompt and whatever --graceful allows.
         $this->optionStrings('path');
         $this->optionString('schema-path');
+        $this->optionString('seeder');
 
         if (! $this->confirmToProceed()) {
             return self::FAILURE;
@@ -134,15 +135,15 @@ class MigrateCommand extends BaseCommand implements Isolatable
                     ]);
             }
 
-            // Finally, if the "seed" option has been given, we will re-run the database
-            // seed task to re-populate the database, which is convenient when adding
-            // a migration and a seed at the same time, as it is only this command.
+            // Naming a seeder asks for seeding, as it does on migrate:fresh and migrate:refresh.
             // Forwards the user-supplied --database so seeders run on the chosen app
             // connection rather than silently falling back to database.default.
-            if ($this->option('seed') && ! $this->option('pretend')) {
+            $seeder = $this->optionString('seeder');
+
+            if (($this->option('seed') || $seeder !== null) && ! $this->option('pretend')) {
                 if ($this->call('db:seed', Arr::whereNotNull([
                     '--database' => $this->option('database'),
-                    '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
+                    '--class' => $seeder ?? 'Database\Seeders\DatabaseSeeder',
                     '--force' => true,
                 ])) !== self::SUCCESS) {
                     throw new RuntimeException('Database seeding failed after migrations ran.');

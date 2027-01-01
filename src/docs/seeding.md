@@ -185,24 +185,24 @@ You may use the `--database` option to seed a specific database connection. The 
 php artisan db:seed --database=pgsql
 ```
 
-You may also seed your database using the `migrate:fresh` command in combination with the `--seed` option, which will drop all tables and re-run all of your migrations. This command is useful for completely re-building your database. The `--seeder` option may be used to specify a specific seeder to run:
+You may also seed your database using the `migrate:fresh` command in combination with the `--seed` option, which will drop all tables and re-run all of your migrations. This command is useful for completely re-building your database. The `--seeder` option runs one seeder class instead of `DatabaseSeeder`, and seeds on its own without `--seed`:
 
 ```shell
 php artisan migrate:fresh --seed
 
-php artisan migrate:fresh --seed --seeder=UserSeeder
+php artisan migrate:fresh --seeder=UserSeeder
 ```
 
-The `migrate` and `migrate:refresh` commands also support the `--seed` and `--seeder` options:
+The `migrate` and `migrate:refresh` commands accept the same two options:
 
 ```shell
 php artisan migrate --seed
 
-php artisan migrate --seed --seeder=UserSeeder
+php artisan migrate --seeder=UserSeeder
 
 php artisan migrate:refresh --seed
 
-php artisan migrate:refresh --seed --seeder=UserSeeder
+php artisan migrate:refresh --seeder=UserSeeder
 ```
 
 <a name="forcing-seeding-production"></a>

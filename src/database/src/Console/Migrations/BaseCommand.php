@@ -18,7 +18,6 @@ use Throwable;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function assert;
 use function file_exists;
 use function glob;
 use function Hypervel\Filesystem\glob_quote_prefix;
@@ -107,19 +106,16 @@ abstract class BaseCommand extends Command
      */
     protected function defaultSchemaPath(?string $database): string
     {
-        $name = Migrator::resolveMigrationConnectionName($database);
-
-        // A booted application always resolves a migration connection name.
-        assert($name !== null);
+        $name = Migrator::resolveMigrationConnectionName($database, $this->hypervel->make('config'));
 
         // Use the name schema:dump writes, even when a migration resolver returns a differently named connection.
         $connection = ConnectionName::parse($name)->base;
 
-        if (file_exists($path = database_path('schema/' . $connection . '-schema.dump'))) {
+        if (file_exists($path = $this->hypervel->databasePath('schema/' . $connection . '-schema.dump'))) {
             return $path;
         }
 
-        return database_path('schema/' . $connection . '-schema.sql');
+        return $this->hypervel->databasePath('schema/' . $connection . '-schema.sql');
     }
 
     /**

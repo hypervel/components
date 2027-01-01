@@ -142,15 +142,16 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
         ];
     }
 
-    #[TestWith([['']])]
-    #[TestWith([null])]
-    public function testABlankPathIsRejectedBeforeAnyChildCommandRuns(mixed $path): void
+    #[TestWith([['--path' => ['']]])]
+    #[TestWith([['--path' => null]])]
+    #[TestWith([['--seeder' => '']])]
+    public function testABlankPathOrSeederIsRejectedBeforeAnyChildCommandRuns(array $input): void
     {
         $command = new RefreshCommand;
         $command->setHypervel(new ApplicationDatabaseRefreshStub(['path.database' => __DIR__]));
         $command->setApplication($console = Double::for(new ConsoleApplication)->passthru());
 
-        $this->assertSame(1, $this->runCommand($command, ['--path' => $path]));
+        $this->assertSame(1, $this->runCommand($command, $input));
 
         $console->received('find')->never();
     }

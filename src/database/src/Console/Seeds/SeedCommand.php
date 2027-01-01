@@ -14,6 +14,7 @@ use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
 
+use function assert;
 use function class_exists;
 use function microtime;
 use function number_format;
@@ -64,6 +65,10 @@ class SeedCommand extends Command
      */
     public function handle(): int
     {
+        // A blank class is a mistake in the command, so it fails before the production prompt.
+        $this->argumentString('class');
+        $this->optionString('class');
+
         if ($this->isProhibited() || ! $this->confirmToProceed()) {
             return self::FAILURE;
         }
@@ -139,7 +144,8 @@ class SeedCommand extends Command
      */
     protected function seederClass(): string
     {
-        $class = $this->input->getArgument('class') ?? $this->input->getOption('class');
+        $class = $this->argumentString('class') ?? $this->optionString('class');
+        assert($class !== null);
 
         if (! str_contains($class, '\\')) {
             return $this->seederNamespace() . $class;

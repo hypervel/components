@@ -46,6 +46,9 @@ class RefreshCommand extends Command
         // A step that cannot be read must stop the command. Treating it as absent would reset every migration.
         $step = $this->optionInteger('step', minimum: 1);
 
+        // A blank seeder must stop the command before any migration is rolled back.
+        $this->optionString('seeder');
+
         if ($this->isProhibited() || ! $this->confirmToProceed()) {
             return self::FAILURE;
         }
@@ -135,7 +138,7 @@ class RefreshCommand extends Command
      */
     protected function needsSeeding(): bool
     {
-        return $this->option('seed') || $this->option('seeder');
+        return $this->option('seed') || $this->optionString('seeder') !== null;
     }
 
     /**
@@ -147,7 +150,7 @@ class RefreshCommand extends Command
     {
         if ($this->call('db:seed', Arr::whereNotNull([
             '--database' => $database,
-            '--class' => $this->option('seeder') ?: 'Database\Seeders\DatabaseSeeder',
+            '--class' => $this->optionString('seeder') ?? 'Database\Seeders\DatabaseSeeder',
             '--force' => true,
         ])) !== self::SUCCESS) {
             throw new RuntimeException('Database seeding failed after the database was refreshed.');

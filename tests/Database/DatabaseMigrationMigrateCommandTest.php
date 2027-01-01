@@ -76,6 +76,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
     #[TestWith([['--path' => [''], '--graceful' => true], 'The --path option requires a value.'])]
     #[TestWith([['--schema-path' => ''], 'The --schema-path option requires a value.'])]
     #[TestWith([['--schema-path' => null, '--schema-only' => true], 'The --schema-path option requires a value.'])]
+    #[TestWith([['--seeder' => '', '--graceful' => true], 'The --seeder option requires a value.'])]
     public function testABlankPathIsRejectedBeforeTheDatabaseIsTouched(array $input, string $message): void
     {
         // The strict migrator has no expectations, so any database work fails the test.
@@ -248,7 +249,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
 
     public function testStoredSchemaIsFoundUnderTheNameSchemaDumpWrites(): void
     {
-        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__ . '/Fixtures']);
+        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__ . '/Fixtures', 'config' => new Repository]);
         $app->useDatabasePath(__DIR__ . '/Fixtures');
         $migrator = Double::for(Migrator::class)->strict();
         $command = new MigrateCommand($migrator, new EventsDispatcher);
@@ -320,7 +321,9 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $this->assertSame($cancellation, $exception ?? null);
     }
 
-    public function testSeedOptionRunsSeederAfterMigrations(): void
+    #[TestWith([['--seed' => true, '--seeder' => 'Database\Seeders\CustomSeeder']])]
+    #[TestWith([['--seeder' => 'Database\Seeders\CustomSeeder']])]
+    public function testSeedOptionRunsSeederAfterMigrations(array $options): void
     {
         $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
         $app->useDatabasePath(__DIR__);
@@ -338,7 +341,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
             '--force' => true,
         ]);
 
-        $this->runCommand($command, ['--seed' => true, '--seeder' => 'Database\Seeders\CustomSeeder']);
+        $this->runCommand($command, $options);
     }
 
     #[TestWith([false])]

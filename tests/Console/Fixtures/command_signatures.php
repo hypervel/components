@@ -613,7 +613,7 @@ return [
                 'isArray' => false,
                 'acceptValue' => false,
                 'default' => false,
-                'description' => 'Return a successful exit code even if a migration fails',
+                'description' => 'Return a successful exit code even if migrating or seeding fails',
             ],
             [
                 'name' => 'isolated',
