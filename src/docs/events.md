@@ -42,7 +42,7 @@ Events serve as a great way to decouple various aspects of your application, sin
 <a name="generating-events-and-listeners"></a>
 ## Generating Events and Listeners
 
-To quickly generate events and listeners, you may use the `make:event` and `make:listener` Artisan commands:
+Create the event first. The `--event` option on `make:listener` accepts an existing event class or interface. Use the fully qualified name for an event from another package.
 
 ```shell
 php artisan make:event PodcastProcessed
@@ -1078,7 +1078,7 @@ use App\Models\Order;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class OrderShipmentController extends Controller
+class OrderShipmentController
 {
     /**
      * Ship the given order.

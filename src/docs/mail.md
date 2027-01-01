@@ -1063,7 +1063,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Mail;
 
-class OrderShipmentController extends Controller
+class OrderShipmentController
 {
     /**
      * Ship the given order.

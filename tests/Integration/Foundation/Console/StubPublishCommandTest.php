@@ -60,7 +60,7 @@ class StubPublishCommandTest extends TestCase
         );
     }
 
-    public function testItPublishesModuleStubs(): void
+    public function testItPublishesModuleAndControllerStubs(): void
     {
         $this->app->make(Dispatcher::class)->forget(PublishingStubs::class);
 
@@ -69,6 +69,7 @@ class StubPublishCommandTest extends TestCase
 
         $this->assertFileExists($this->stubsPath . '/module.composer.stub');
         $this->assertFileExists($this->stubsPath . '/module.routes.stub');
+        $this->assertSame([$this->stubsPath . '/controller.stub'], $this->filesystem->glob($this->stubsPath . '/controller*.stub'));
     }
 
     public function testPassiveObserverDoesNotCausePublishingStubsEventToDispatch(): void

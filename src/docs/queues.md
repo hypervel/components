@@ -1162,7 +1162,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1205,7 +1205,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1261,7 +1261,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1544,7 +1544,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.
@@ -1601,7 +1601,7 @@ use App\Models\Podcast;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PodcastController extends Controller
+class PodcastController
 {
     /**
      * Store a new podcast.

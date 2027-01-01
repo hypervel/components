@@ -23,7 +23,7 @@ class ExceptionMakeCommandTest extends TestCase
 
         $this->assertFileNotContains([
             'public function report()',
-            'public function render($request)',
+            'public function render(',
         ], 'app/Exceptions/FooException.php');
     }
 
@@ -44,11 +44,12 @@ class ExceptionMakeCommandTest extends TestCase
             'namespace App\Exceptions;',
             'use Exception;',
             'class FooException extends Exception',
-            'public function report()',
+            'public function report(): bool',
+            'return false;',
         ], 'app/Exceptions/FooException.php');
 
         $this->assertFileNotContains([
-            'public function render($request)',
+            'public function render(',
         ], 'app/Exceptions/FooException.php');
     }
 
@@ -61,7 +62,9 @@ class ExceptionMakeCommandTest extends TestCase
             'namespace App\Exceptions;',
             'use Exception;',
             'class FooException extends Exception',
-            'public function render(Request $request): Response',
+            'use Symfony\Component\HttpFoundation\Response;',
+            'public function render(Request $request): Response|false',
+            'return false;',
         ], 'app/Exceptions/FooException.php');
 
         $this->assertFileNotContains([
@@ -78,8 +81,9 @@ class ExceptionMakeCommandTest extends TestCase
             'namespace App\Exceptions;',
             'use Exception;',
             'class FooException extends Exception',
-            'public function render(Request $request): Response',
-            'public function report()',
+            'use Symfony\Component\HttpFoundation\Response;',
+            'public function render(Request $request): Response|false',
+            'public function report(): bool',
         ], 'app/Exceptions/FooException.php');
     }
 }

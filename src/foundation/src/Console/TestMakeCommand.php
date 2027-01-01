@@ -19,8 +19,7 @@ class TestMakeCommand extends GeneratorCommand
     protected ?string $signature = 'make:test
                     {name : The name of the test}
                     {--f|force : Create the test even if the test already exists}
-                    {--u|unit : Create a unit test}
-                    {--phpunit : Create a PHPUnit test}';
+                    {--u|unit : Create a unit test}';
 
     /**
      * The console command description.

@@ -6,15 +6,15 @@ namespace {{ namespace }};
 
 use Exception;
 use Hypervel\Http\Request;
-use Hypervel\Http\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class {{ class }} extends Exception
 {
     /**
      * Render the exception as an HTTP response.
      */
-    public function render(Request $request): Response
+    public function render(Request $request): Response|false
     {
-        //
+        return false;
     }
 }

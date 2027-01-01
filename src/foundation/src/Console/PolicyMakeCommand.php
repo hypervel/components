@@ -6,22 +6,12 @@ namespace Hypervel\Foundation\Console;
 
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
-use LogicException;
-use RuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function array_keys;
-use function array_values;
 use function Hypervel\Prompts\suggest;
-use function is_null;
-use function preg_last_error_msg;
-use function preg_quote;
-use function preg_replace;
 use function str_replace;
-use function str_starts_with;
-use function trim;
-use function vsprintf;
+use function strtr;
 
 class PolicyMakeCommand extends GeneratorCommand
 {
@@ -49,97 +39,35 @@ class PolicyMakeCommand extends GeneratorCommand
      */
     protected function buildClass(string $name): string
     {
-        $stub = $this->replaceUserNamespace(
-            parent::buildClass($name)
-        );
-
+        $stub = parent::buildClass($name);
         $model = $this->option('model');
-
-        return $model ? $this->replaceModel($stub, $model) : $stub;
-    }
-
-    /**
-     * Replace the User model namespace.
-     */
-    protected function replaceUserNamespace(string $stub): string
-    {
-        return str_replace(
-            $this->rootNamespace() . 'User',
-            $this->userProviderModel(),
-            $stub
-        );
-    }
-
-    /**
-     * Get the model for the guard's user provider.
-     *
-     * @throws LogicException
-     */
-    protected function userProviderModel(): string
-    {
-        $config = $this->hypervel->make('config');
-
         $guard = $this->option('guard');
-        $guard = $guard === null || $guard === ''
-            ? $this->hypervel->make('auth')->getDefaultDriver()
-            : $guard;
 
-        if (is_null($guardProvider = $config->nullableString('auth.guards.' . $guard . '.provider', null))) {
-            throw new LogicException('The [' . $guard . '] guard is not defined in your "auth" configuration file.');
+        if (! $model) {
+            if ($guard !== null) {
+                $this->fail('Use --guard with --model to generate a model policy.');
+            }
+
+            return $stub;
         }
 
-        return $config->nullableString('auth.providers.' . $guardProvider . '.model', null) ?: 'App\Models\User';
-    }
-
-    /**
-     * Replace the model for the given stub.
-     */
-    protected function replaceModel(string $stub, string $model): string
-    {
-        $model = str_replace('/', '\\', $model);
-
-        if (str_starts_with($model, '\\')) {
-            $namespacedModel = trim($model, '\\');
+        $target = $this->qualifyModel($model);
+        $actor = $this->userProviderModel($guard);
+        $targetName = class_basename($target);
+        $variable = Str::camel($targetName);
+        $actorName = $this->replaceTypeImport($stub, 'namespacedUserModel', $actor, $name);
+        if ($actor === $target) {
+            $stub = str_replace("use {{ namespacedModel }};\n", '', $stub);
+            $targetName = $actorName;
         } else {
-            $namespacedModel = $this->qualifyModel($model);
+            $targetName = $this->replaceTypeImport($stub, 'namespacedModel', $target, $name, $actorName);
         }
 
-        $model = class_basename(trim($model, '\\'));
-
-        $dummyUser = class_basename($this->userProviderModel());
-
-        $dummyModel = Str::camel($model) === 'user' ? 'model' : $model;
-
-        $replace = [
-            'NamespacedDummyModel' => $namespacedModel,
-            '{{ namespacedModel }}' => $namespacedModel,
-            '{{namespacedModel}}' => $namespacedModel,
-            'DummyModel' => $model,
-            '{{ model }}' => $model,
-            '{{model}}' => $model,
-            'dummyModel' => Str::camel($dummyModel),
-            '{{ modelVariable }}' => Str::camel($dummyModel),
-            '{{modelVariable}}' => Str::camel($dummyModel),
-            'DummyUser' => $dummyUser,
-            '{{ user }}' => $dummyUser,
-            '{{user}}' => $dummyUser,
-            '$user' => '$' . Str::camel($dummyUser),
-        ];
-
-        $stub = str_replace(
-            array_keys($replace),
-            array_values($replace),
-            $stub
-        );
-
-        return preg_replace(
-            vsprintf('/use %s;[\r\n]+use %s;/', [
-                preg_quote($namespacedModel, '/'),
-                preg_quote($namespacedModel, '/'),
-            ]),
-            "use {$namespacedModel};",
-            $stub
-        ) ?? throw new RuntimeException(preg_last_error_msg());
+        return strtr($stub, [
+            '{{ user }}' => $actorName,
+            '{{ model }}' => $targetName,
+            '{{ modelVariable }}' => $variable === 'user' ? 'model' : $variable,
+        ]);
     }
 
     /**

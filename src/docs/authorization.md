@@ -97,7 +97,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Gate;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Update the given post.
@@ -349,7 +349,7 @@ You may generate a policy using the `make:policy` Artisan command. The generated
 php artisan make:policy PostPolicy
 ```
 
-The `make:policy` command will generate an empty policy class. If you would like to generate a class with example policy methods related to viewing, creating, updating, and deleting the resource, you may provide a `--model` option when executing the command:
+For a policy with resource methods, pass an existing model with `--model`. The policy uses the default guard’s user type. To select another guard, add `--guard` alongside `--model`. Without a model, the command generates an empty policy and rejects `--guard`.
 
 ```shell
 php artisan make:policy PostPolicy --model=Post
@@ -849,7 +849,7 @@ use App\Models\Post;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Update the given post.
@@ -889,7 +889,7 @@ use App\Models\Post;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Create a post.
@@ -924,7 +924,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Gate;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Update the given blog post.

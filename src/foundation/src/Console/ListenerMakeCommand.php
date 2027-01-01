@@ -42,7 +42,7 @@ class ListenerMakeCommand extends GeneratorCommand
     {
         $event = $this->option('event') ?? '';
         if ($event !== '') {
-            $event = $this->qualifyReference($event, $this->rootNamespace() . 'Events\\');
+            $event = $this->qualifyReference($event, $this->rootNamespace() . 'Events\\', 'make:event');
         }
 
         $stub = str_replace(

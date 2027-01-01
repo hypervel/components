@@ -13,7 +13,6 @@ use Hypervel\Support\Str;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function array_filter;
 use function array_keys;
 use function array_values;
 use function Hypervel\Prompts\multiselect;
@@ -30,8 +29,7 @@ class ModelMakeCommand extends GeneratorCommand
      */
     protected ?string $signature = 'make:model
                     {name : The name of the model}
-                    {--a|all : Generate a migration, seeder, factory, policy, resource controller, and form request classes for the model}
-                    {--c|controller : Create a new controller for the model}
+                    {--a|all : Generate a migration, seeder, factory, policy, and form request classes for the model}
                     {--f|factory : Create a new factory for the model}
                     {--force : Create the class even if the model already exists}
                     {--m|migration : Create a new migration file for the model}
@@ -39,9 +37,7 @@ class ModelMakeCommand extends GeneratorCommand
                     {--policy : Create a new policy for the model}
                     {--s|seed : Create a new seeder for the model}
                     {--p|pivot : Indicates if the generated model should be a custom intermediate table model}
-                    {--r|resource : Indicates if the generated controller should be a resource controller}
-                    {--api : Indicates if the generated controller should be an API resource controller}
-                    {--R|requests : Create new form request classes and use them in the resource controller}';
+                    {--R|requests : Create store and update form request classes for the model}';
 
     /**
      * The console command description.
@@ -57,34 +53,25 @@ class ModelMakeCommand extends GeneratorCommand
     {
         parent::generate();
 
-        if ($this->option('all')) {
-            $this->input->setOption('factory', true);
-            $this->input->setOption('seed', true);
-            $this->input->setOption('migration', true);
-            $this->input->setOption('controller', true);
-            $this->input->setOption('policy', true);
-            $this->input->setOption('resource', true);
-        }
+        $all = $this->option('all');
 
-        if ($this->option('factory')) {
+        if ($all || $this->option('factory')) {
             $this->createFactory();
         }
 
-        if ($this->option('migration')) {
+        if ($all || $this->option('migration')) {
             $this->createMigration();
         }
 
-        if ($this->option('seed')) {
+        if ($all || $this->option('seed')) {
             $this->createSeeder();
         }
 
-        if ($this->option('controller') || $this->option('resource') || $this->option('api')) {
-            $this->createController();
-        } elseif ($this->option('requests')) {
+        if ($all || $this->option('requests')) {
             $this->createFormRequests();
         }
 
-        if ($this->option('policy')) {
+        if ($all || $this->option('policy')) {
             $this->createPolicy();
         }
     }
@@ -130,24 +117,6 @@ class ModelMakeCommand extends GeneratorCommand
         $this->call('make:seeder', [
             'name' => "{$seeder}Seeder",
         ]);
-    }
-
-    /**
-     * Create a controller for the model.
-     */
-    protected function createController(): void
-    {
-        $controller = Str::studly(class_basename($this->argument('name')));
-
-        $modelName = $this->qualifyClass($this->getNameInput());
-
-        $this->call('make:controller', array_filter([
-            'name' => "{$controller}Controller",
-            '--model' => $this->option('resource') || $this->option('api') ? $modelName : null,
-            '--api' => $this->option('api'),
-            '--requests' => $this->option('requests') || $this->option('all'),
-            '--test' => $this->option('test') || $this->option('phpunit'),
-        ]));
     }
 
     /**
@@ -266,7 +235,6 @@ class ModelMakeCommand extends GeneratorCommand
             'requests' => 'Form Requests',
             'migration' => 'Migration',
             'policy' => 'Policy',
-            'resource' => 'Resource Controller',
         ])))->each(fn ($option) => $input->setOption($option, true));
     }
 }

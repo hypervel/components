@@ -20,7 +20,8 @@ class ModelMakeCommandTest extends TestCase
         'app/Models/Aaa.php',
         'app/Models/Xxx.php',
         'app/Http/Controllers/FooController.php',
-        'app/Http/Controllers/BarController.php',
+        'app/Http/Requests/StoreBarRequest.php',
+        'app/Http/Requests/UpdateBarRequest.php',
         'app/Http/Requests/StoreFooRequest.php',
         'app/Http/Requests/UpdateFooRequest.php',
         'app/Policies/FooPolicy.php',
@@ -31,7 +32,6 @@ class ModelMakeCommandTest extends TestCase
         'database/migrations/*_create_xxxes_table.php',
         'database/seeders/FooSeeder.php',
         'tests/Feature/Models/FooTest.php',
-        'tests/Feature/Http/Controllers/FooControllerTest.php',
     ];
 
     public function testItCanGenerateModelFile(): void
@@ -127,38 +127,6 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameExists('database/factories/FooFactory.php');
     }
 
-    public function testItCanGenerateModelFileWithControllerOption(): void
-    {
-        $this->artisan('make:model', ['name' => 'Foo', '--controller' => true])
-            ->assertExitCode(0);
-
-        $this->assertFileContains([
-            'namespace App\Models;',
-            'use Hypervel\Database\Eloquent\Model;',
-            'class Foo extends Model',
-        ], 'app/Models/Foo.php');
-
-        $this->assertFileContains([
-            'namespace App\Http\Controllers;',
-            'use Hypervel\Http\Request;',
-            'class FooController',
-        ], 'app/Http/Controllers/FooController.php');
-
-        $this->assertFileNotContains([
-            'use App\Models\Foo;',
-            'public function index()',
-            'public function create()',
-            'public function store(Request $request)',
-            'public function show(Foo $foo)',
-            'public function edit(Foo $foo)',
-            'public function update(Request $request, Foo $foo)',
-            'public function destroy(Foo $foo)',
-        ], 'app/Http/Controllers/FooController.php');
-
-        $this->assertFilenameNotExists('database/factories/FooFactory.php');
-        $this->assertFilenameNotExists('database/seeders/FooSeeder.php');
-    }
-
     public function testItCanGenerateModelFileWithFactoryOption(): void
     {
         $this->artisan('make:model', ['name' => 'Foo', '--factory' => true])
@@ -226,7 +194,10 @@ class ModelMakeCommandTest extends TestCase
             '{{ factory }}',
         ], 'app/Models/Foo.php');
 
-        $this->assertFilenameExists('app/Http/Controllers/FooController.php');
+        $this->assertFilenameNotExists('app/Http/Controllers/FooController.php');
+        $this->assertFilenameExists('app/Http/Requests/StoreFooRequest.php');
+        $this->assertFilenameExists('app/Http/Requests/UpdateFooRequest.php');
+        $this->assertFilenameExists('app/Policies/FooPolicy.php');
         $this->assertFilenameExists('database/factories/FooFactory.php');
         $this->assertFilenameExists('database/seeders/FooSeeder.php');
         $this->assertMigrationFileExists('create_foos_table.php');
@@ -284,9 +255,9 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameExists('database/seeders/FooSeeder.php');
     }
 
-    public function testItCanGenerateNestedModelFileWithControllerOption(): void
+    public function testItCanGenerateNestedModelFileWithRequests(): void
     {
-        $this->artisan('make:model', ['name' => 'Foo/Bar', '--controller' => true])
+        $this->artisan('make:model', ['name' => 'Foo/Bar', '--requests' => true])
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -295,11 +266,8 @@ class ModelMakeCommandTest extends TestCase
             'class Bar extends Model',
         ], 'app/Models/Foo/Bar.php');
 
-        $this->assertFileContains([
-            'namespace App\Http\Controllers;',
-            'use Hypervel\Http\Request;',
-            'class BarController',
-        ], 'app/Http/Controllers/BarController.php');
+        $this->assertFilenameExists('app/Http/Requests/StoreBarRequest.php');
+        $this->assertFilenameExists('app/Http/Requests/UpdateBarRequest.php');
 
         $this->assertFilenameNotExists('database/factories/FooFactory.php');
         $this->assertFilenameNotExists('database/seeders/FooSeeder.php');
@@ -320,15 +288,6 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFilenameNotExists('database/factories/FooFactory.php');
         $this->assertFilenameNotExists('database/seeders/FooSeeder.php');
         $this->assertFilenameExists('tests/Feature/Models/FooTest.php');
-    }
-
-    public function testItGeneratesPhpUnitTestsForTheModelAndController(): void
-    {
-        $this->artisan('make:model', ['name' => 'Foo', '--controller' => true, '--phpunit' => true])
-            ->assertExitCode(0);
-
-        $this->assertFilenameExists('tests/Feature/Models/FooTest.php');
-        $this->assertFilenameExists('tests/Feature/Http/Controllers/FooControllerTest.php');
     }
 
     public function testExistingModelStopsCompanionGeneration(): void
@@ -401,7 +360,6 @@ class ModelMakeCommandTest extends TestCase
         $this->assertFileExists($module->path('database/factories/PostFactory.php'));
         $this->assertFileExists($module->path('database/seeders/PostSeeder.php'));
         $this->assertNotEmpty(glob($module->path('database/migrations/*_create_posts_table.php')));
-        $this->assertFileExists($module->sourcePath('Http/Controllers/PostController.php'));
         $this->assertFileExists($module->sourcePath('Http/Requests/StorePostRequest.php'));
         $this->assertFileExists($module->sourcePath('Http/Requests/UpdatePostRequest.php'));
         $this->assertFileExists($module->sourcePath('Policies/PostPolicy.php'));

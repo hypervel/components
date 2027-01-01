@@ -31,6 +31,7 @@ use function dirname;
 use function explode;
 use function Hypervel\Support\php_binary;
 use function implode;
+use function interface_exists;
 use function intval;
 use function is_dir;
 use function ltrim;
@@ -42,6 +43,7 @@ use function str_contains;
 use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
+use function strcasecmp;
 use function strtolower;
 use function trim;
 
@@ -323,36 +325,33 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
 
     protected function qualifyModel(string $model): string
     {
-        return $this->qualifyReference($model, $this->modelNamespace());
+        return $this->qualifyReference($model, $this->modelNamespace(), 'make:model');
     }
 
-    protected function qualifyReference(string $name, string $namespace): string
+    protected function qualifyReference(string $name, string $namespace, string $generator): string
     {
         $class = str_replace('/', '\\', ltrim($name, '\/'));
-        if (str_starts_with($name, '\\') || $this->paths()->owns($class)
-            || $this->hypervel->make(ModuleRegistry::class)->forClass($class) !== null) {
-            return $class;
-        }
-
-        $local = $namespace . $class;
-
-        return str_contains($class, '\\') && ! $this->classExists($local) && class_exists($class) ? $class : $local;
-    }
-
-    protected function classExists(string $class): bool
-    {
-        if (class_exists($class)) {
-            return true;
+        if ($class === '' || preg_match('/[^A-Za-z0-9_\\\]/', $class)) {
+            $this->fail("Invalid class name [{$name}].");
         }
 
         $module = $this->hypervel->make(ModuleRegistry::class)->forClass($class);
-        if ($module === null && ! $this->paths()->owns($class)) {
-            return false;
+        $mapped = $module !== null || $this->paths()->owns($class);
+        if ($mapped || ! str_starts_with($name, '\\')) {
+            $local = $mapped ? $class : $namespace . $class;
+            $path = $this->paths()->classPath($local, $mapped ? $module : $this->localModule());
+            if (isset($this->pending[$path]) || $this->files->isFile($path)) {
+                return $local;
+            }
         }
 
-        $path = $this->paths()->classPath($class, $module);
+        if ((str_contains($name, '\\') || str_contains($name, '/')) && (class_exists($class) || interface_exists($class))) {
+            return $class;
+        }
 
-        return isset($this->pending[$path]) || $this->files->exists($path);
+        $this->fail(isset($local)
+            ? "Type [{$local}] does not exist. Run {$generator} first."
+            : "Type [{$class}] does not exist.");
     }
 
     protected function qualifyView(string $view): string
@@ -477,12 +476,12 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
     protected function replaceNamespace(string &$stub, string $name): static
     {
         $searches = [
-            ['DummyNamespace', 'DummyRootNamespace', 'NamespacedDummyUserModel'],
-            ['{{ namespace }}', '{{ rootNamespace }}', '{{ namespacedUserModel }}'],
-            ['{{namespace}}', '{{rootNamespace}}', '{{namespacedUserModel}}'],
+            ['DummyNamespace', 'DummyRootNamespace'],
+            ['{{ namespace }}', '{{ rootNamespace }}'],
+            ['{{namespace}}', '{{rootNamespace}}'],
         ];
 
-        $values = [$this->getNamespace($name), $this->rootNamespace(), $this->userProviderModel() ?? ''];
+        $values = [$this->getNamespace($name), $this->rootNamespace()];
         foreach ($searches as $search) {
             $stub = str_replace($search, $values, $stub);
         }
@@ -596,25 +595,42 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
         return class_exists($prefix . 'TestCase') ? $prefix . 'TestCase' : 'Hypervel\Testbench\TestCase';
     }
 
-    /**
-     * Get the model for the default guard's user provider.
-     */
-    protected function userProviderModel(): ?string
+    protected function replaceTypeImport(string &$stub, string $placeholder, string $type, string $name, string $imported = ''): string
     {
-        // Best-effort guess: console may run without the auth package installed.
-        if (! $this->hypervel->bound('auth')) {
-            return null;
+        $short = class_basename($type);
+        $token = '{{ ' . $placeholder . ' }}';
+        if (strcasecmp($short, class_basename($name)) === 0 || strcasecmp($short, $imported) === 0) {
+            $stub = str_replace("use {$token};\n", '', $stub);
+
+            return '\\' . $type;
         }
 
+        $stub = str_replace($token, $type, $stub);
+
+        return $short;
+    }
+
+    protected function userProviderModel(?string $guard = null): string
+    {
         $config = $this->hypervel->make('config');
 
-        if (! $config->has('auth.defaults.guard')) {
-            return null;
+        if ($guard === null || $guard === '') {
+            $guard = $config->nullableString('auth.defaults.guard', null);
         }
 
-        $provider = $config->nullableString('auth.guards.' . $this->hypervel->make('auth')->getDefaultDriver() . '.provider', null);
+        $model = null;
+        if ($guard !== null) {
+            $provider = $config->nullableString("auth.guards.{$guard}.provider", null);
+            if ($provider === null && $config->nullableArray("auth.guards.{$guard}", null) === null) {
+                $this->fail("Auth guard [{$guard}] is not defined.");
+            }
 
-        return $config->nullableString("auth.providers.{$provider}.model", null);
+            if ($provider !== null) {
+                $model = $config->nullableString("auth.providers.{$provider}.model", null);
+            }
+        }
+
+        return $model ?? $this->modelNamespace() . 'User';
     }
 
     /**
@@ -700,7 +716,7 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
                     'Channel' => 'E.g. OrderChannel',
                     'Console command' => 'E.g. SendEmails',
                     'Component' => 'E.g. Alert',
-                    'Controller' => 'E.g. UserController',
+                    'Controller' => 'E.g. ShowPostController',
                     'Event' => 'E.g. PodcastProcessed',
                     'Exception' => 'E.g. InvalidOrderException',
                     'Factory' => 'E.g. PostFactory',

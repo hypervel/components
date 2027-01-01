@@ -70,7 +70,7 @@ namespace App\Http\Controllers;
 
 use Hypervel\DomainParser\DomainParser;
 
-class DomainController extends Controller
+class DomainController
 {
     /**
      * Show details about a domain.

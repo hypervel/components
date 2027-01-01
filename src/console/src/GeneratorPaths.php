@@ -19,18 +19,15 @@ use function array_map;
 use function array_values;
 use function basename;
 use function count;
-use function dirname;
 use function explode;
 use function file_exists;
+use function Hypervel\Filesystem\realpath_allow_missing;
 use function in_array;
 use function is_dir;
 use function is_file;
 use function ltrim;
-use function realpath;
 use function reset;
-use function rtrim;
 use function sort;
-use function str_contains;
 use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
@@ -56,8 +53,8 @@ final class GeneratorPaths
         private readonly Filesystem $files,
         public readonly bool $package = false,
     ) {
-        $this->runtime = self::absolute($app->basePath());
-        $this->root = $package ? self::absolute($app->projectPath()) : $this->runtime;
+        $this->runtime = realpath_allow_missing($app->basePath());
+        $this->root = $package ? realpath_allow_missing($app->projectPath()) : $this->runtime;
     }
 
     /** @return array<string, list<string>> */
@@ -74,16 +71,16 @@ final class GeneratorPaths
         $directories = [];
         foreach ($source + $development as $prefix => $paths) {
             if ($prefix !== '') {
-                $directories[$prefix] = array_map(fn (string $path) => self::absolute($this->root . '/' . $path), (array) $paths);
+                $directories[$prefix] = array_map(fn (string $path) => realpath_allow_missing($this->root . '/' . $path), (array) $paths);
             }
         }
 
         if (! $this->package) {
             $app = $this->app;
-            $directories[$app->getNamespace()][0] = self::absolute($app->path());
+            $directories[$app->getNamespace()][0] = realpath_allow_missing($app->path());
             $directories['Tests\\'] ??= [$this->root . '/tests'];
-            $directories['Database\Factories\\'][0] = self::absolute($app->databasePath('factories'));
-            $directories['Database\Seeders\\'][0] = self::absolute($app->databasePath('seeders'));
+            $directories['Database\Factories\\'][0] = realpath_allow_missing($app->databasePath('factories'));
+            $directories['Database\Seeders\\'][0] = realpath_allow_missing($app->databasePath('seeders'));
         }
 
         $sources = [];
@@ -111,22 +108,6 @@ final class GeneratorPaths
         return $this->directories = $directories;
     }
 
-    public static function absolute(string $path): string
-    {
-        $path = rtrim($path, '/') ?: '/';
-        // A mapped directory may not have its first file yet.
-        $suffix = '';
-        while (($root = realpath($path)) === false) {
-            if ($path === dirname($path)) {
-                throw new ManuallyFailedException("Cannot resolve [{$path}{$suffix}].");
-            }
-            $suffix = '/' . basename($path) . $suffix;
-            $path = dirname($path);
-        }
-
-        return rtrim($root, '/') . $suffix;
-    }
-
     public function ensureDestination(string $path): void
     {
         if (in_array('..', explode('/', $path), true)) {
@@ -137,7 +118,7 @@ final class GeneratorPaths
             return;
         }
 
-        $target = self::absolute($path);
+        $target = realpath_allow_missing($path);
         if ($this->package ? ! $this->inProject($target) : ! str_starts_with($target, $this->root . '/')) {
             throw new ManuallyFailedException("Generate files inside [{$this->root}]. Cannot write [{$path}].");
         }
@@ -145,7 +126,7 @@ final class GeneratorPaths
 
     private function inProject(string $path): bool
     {
-        $this->vendor ??= self::absolute(Composer::vendorPath($this->root));
+        $this->vendor ??= realpath_allow_missing(Composer::vendorPath($this->root));
         $path .= '/';
 
         return str_starts_with($path, $this->root . '/')
@@ -193,8 +174,8 @@ final class GeneratorPaths
     {
         $app = $this->app->path();
         if (! str_starts_with($path . '/', $app . '/')) {
-            $path = self::absolute($path);
-            $app = self::absolute($app);
+            $path = realpath_allow_missing($path);
+            $app = realpath_allow_missing($app);
         }
 
         return str_starts_with($path . '/', $app . '/') ? substr($path, strlen($app) + 1) : null;
@@ -274,16 +255,16 @@ final class GeneratorPaths
 
         $directories = $module->namespaces ?? $this->directories();
         $prefix = self::matchingPrefix($class, array_keys($directories));
-        if ($prefix === null || str_contains($class, '.')) {
+        if ($prefix === null) {
             throw new ManuallyFailedException("No local PSR-4 mapping for [{$class}].");
         }
 
         $roots = $directories[$prefix];
         if ($module !== null) {
-            $roots = array_map(fn (string $path) => self::absolute($module->path($path)), $roots);
+            $roots = array_map(fn (string $path) => realpath_allow_missing($module->path($path)), $roots);
         } elseif ($this->package || ! in_array($prefix, [$this->app->getNamespace(), 'Tests\\', 'Database\Factories\\', 'Database\Seeders\\'], true)) {
             $active = Composer::getLoader()->getPrefixesPsr4()[$prefix] ?? [];
-            if (array_diff($roots, array_map(self::absolute(...), $active)) !== []) {
+            if (array_diff($roots, array_map(realpath_allow_missing(...), $active)) !== []) {
                 throw new ManuallyFailedException("The PSR-4 mapping for [{$prefix}] is not loaded. Run composer dump-autoload.");
             }
         }
@@ -307,7 +288,7 @@ final class GeneratorPaths
             }
 
             foreach ($paths as $path) {
-                $path = self::absolute($path);
+                $path = realpath_allow_missing($path);
                 if ($this->inProject($path) && $modules->forPath($path) === null) {
                     $matches[$hint . '::' . $path] = [$hint, $path];
                 }

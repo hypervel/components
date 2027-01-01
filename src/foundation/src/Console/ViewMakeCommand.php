@@ -82,7 +82,7 @@ class ViewMakeCommand extends GeneratorCommand
 
     protected function handleTestCreation(string $name): bool
     {
-        if (! $this->option('test') && ! $this->option('phpunit')) {
+        if (! $this->option('test')) {
             return false;
         }
 

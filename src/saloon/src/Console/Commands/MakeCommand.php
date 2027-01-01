@@ -6,7 +6,6 @@ namespace Hypervel\Saloon\Console\Commands;
 
 use Closure;
 use Hypervel\Console\GeneratorCommand;
-use Hypervel\Console\GeneratorPaths;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Str;
@@ -19,6 +18,7 @@ use function array_map;
 use function array_values;
 use function basename;
 use function dirname;
+use function Hypervel\Filesystem\realpath_allow_missing;
 use function Hypervel\Prompts\suggest;
 use function is_string;
 use function ltrim;
@@ -90,7 +90,7 @@ abstract class MakeCommand extends GeneratorCommand
         $path = Path::canonicalize($this->config->string('saloon.integrations_path'));
         $relative = $this->paths()->relativeToApp($path);
 
-        return $relative === null ? GeneratorPaths::absolute($path) : $this->sourcePath($relative);
+        return $relative === null ? realpath_allow_missing($path) : $this->sourcePath($relative);
     }
 
     protected function integrationNamespace(): string

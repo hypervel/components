@@ -57,14 +57,6 @@ class GeneratorCommandStub extends GeneratorCommand
     }
 
     /**
-     * Expose userProviderModel() for testing.
-     */
-    public function exposedUserProviderModel(): ?string
-    {
-        return $this->userProviderModel();
-    }
-
-    /**
      * Expose viewPath() for testing.
      */
     public function exposedViewPath(string $path = ''): string

@@ -9,6 +9,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class GeneratorCommandTest extends TestCase
 {
@@ -18,14 +19,18 @@ class GeneratorCommandTest extends TestCase
         'app/Console/Commands/FooCommand.php',
         'resources/views/foo/php.blade.php',
         'tests/Feature/fixtures.php/SomeTest.php',
+        'tests/MisplacedTest.php',
         'app/Mail/Envelope.php',
         'stubs/mail.stub',
         'app/View/Components/View.php',
         'resources/views/components/view.blade.php',
         'database/factories/ClassFactory.php',
         'database/seeders/ClassSeeder.php',
-        'app/Http/Controllers/ClassController.php',
+        'app/Http/Requests/StoreClassRequest.php',
+        'app/Http/Requests/UpdateClassRequest.php',
         'app/Policies/ClassPolicy.php',
+        'app/Policies/PostPolicy.php',
+        'app/Listeners/SendReceipt.php',
     ];
 
     public function testItChopsPhpExtension(): void
@@ -56,6 +61,26 @@ class GeneratorCommandTest extends TestCase
             ->assertExitCode(1);
 
         $this->assertFilenameNotExists('tests/Feature/fixtures.php/SomeTest.php');
+    }
+
+    #[TestWith(['make:policy', 'PostPolicy', '--model', 'make:model', 'app/Policies/PostPolicy.php'])]
+    #[TestWith(['make:listener', 'SendReceipt', '--event', 'make:event', 'app/Listeners/SendReceipt.php'])]
+    public function testRejectsMissingReferencesBeforeWriting(string $command, string $name, string $option, string $generator, string $path): void
+    {
+        $this->artisan($command, ['name' => $name, $option => 'Missing'])
+            ->assertFailed()
+            ->assertOutputContains("Run {$generator} first.");
+
+        $this->assertFilenameNotExists($path);
+    }
+
+    public function testRejectsParentDirectoriesBeforeWriting(): void
+    {
+        $this->artisan('make:test', ['name' => '../MisplacedTest'])
+            ->assertOutputContains('parent directory segments')
+            ->assertFailed();
+
+        $this->assertFilenameNotExists('tests/MisplacedTest.php');
     }
 
     #[DataProvider('reservedNamesDataProvider')]
@@ -92,7 +117,8 @@ class GeneratorCommandTest extends TestCase
 
         $this->assertFilenameNotExists('database/factories/ClassFactory.php');
         $this->assertFilenameNotExists('database/seeders/ClassSeeder.php');
-        $this->assertFilenameNotExists('app/Http/Controllers/ClassController.php');
+        $this->assertFilenameNotExists('app/Http/Requests/StoreClassRequest.php');
+        $this->assertFilenameNotExists('app/Http/Requests/UpdateClassRequest.php');
         $this->assertFilenameNotExists('app/Policies/ClassPolicy.php');
         $this->assertMigrationFileNotExists('create_classes_table.php');
     }

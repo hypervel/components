@@ -73,16 +73,6 @@ class GeneratorCommandTest extends TestCase
         $this->assertSame(app_path(str_replace('\\', '/', substr($class, 4)) . '.php'), $command->exposedGetPath($class));
     }
 
-    public function testUserProviderModelReturnsNullWhenAuthConfigIsMissing(): void
-    {
-        $this->app->make('config')->set('auth', []);
-
-        $command = new GeneratorCommandStub;
-        $command->setHypervel($this->app);
-
-        $this->assertNull($command->exposedUserProviderModel());
-    }
-
     public function testIsReservedNameReturnsTrueForReservedWords(): void
     {
         $command = new GeneratorCommandStub;

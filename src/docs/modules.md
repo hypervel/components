@@ -252,15 +252,15 @@ $owner = Modules::forClass(Post::class);
 Use `--module` (or `-M`) to [generate files](/docs/{{version}}/artisan#generator-destinations) in a local module using its namespace and paths.
 
 ```shell
-php artisan make:model Post -mfsc --module=blog
-php artisan make:controller PostController -M blog
+php artisan make:model Post -mfs --module=blog
+php artisan make:controller ShowPostController -M blog
 php artisan make:migration create_posts_table --module=blog
 php artisan make:policy PostPolicy --model=Post --module=blog
 php artisan make:config blog --module=blog
 php artisan make:test PostTest --module=blog
 ```
 
-Nested generator calls (such as `make:model -mfsc` or `--test`) automatically forward `--module` to the commands they invoke. View-generating commands (`make:component`, `make:mail`, `make:notification`, `make:view`) write views under the module's `resources/views` directory and reference them with the module's `blog::` view namespace. `make:provider --module=blog` adds the provider to the module's `composer.json`. When the module is installed in the project, Hypervel runs `module:sync` to refresh its metadata. A module you develop as the root package needs no sync.
+Nested generator calls (such as `make:model -mfs` or `--test`) automatically forward `--module` to the commands they invoke. View-generating commands (`make:component`, `make:mail`, `make:notification`, `make:view`) write views under the module's `resources/views` directory and reference them with the module's `blog::` view namespace. `make:provider --module=blog` adds the provider to the module's `composer.json`. When the module is installed in the project, Hypervel runs `module:sync` to refresh its metadata. A module you develop as the root package needs no sync.
 
 Other Artisan commands also support `--module`:
 
@@ -398,7 +398,7 @@ A module's classes are private by default. A class is part of its module's publi
 
 Adding `@internal` to a class marks it private even inside a public namespace.
 
-Because the skeleton ships `App\Models\User` and `make:policy --module` imports it, new applications allow `App\Models\User` in `phpstan.neon`:
+The skeleton allows `App\Models\User` in `phpstan.neon` so a module policy generated with `--model` can use the default guard’s user type.
 
 ```neon
 parameters:

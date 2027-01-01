@@ -14,14 +14,12 @@ trait CreatesMatchingTest
      */
     protected function addTestOptions(): void
     {
-        foreach (['test', 'phpunit'] as $option) {
-            $this->getDefinition()->addOption(new InputOption(
-                $option,
-                null,
-                InputOption::VALUE_NONE,
-                "Generate an accompanying PHPUnit test for the {$this->type}"
-            ));
-        }
+        $this->getDefinition()->addOption(new InputOption(
+            'test',
+            null,
+            InputOption::VALUE_NONE,
+            "Generate an accompanying PHPUnit test for the {$this->type}"
+        ));
     }
 
     /**
@@ -29,7 +27,7 @@ trait CreatesMatchingTest
      */
     protected function handleTestCreation(string $name): bool
     {
-        if (! $this->option('test') && ! $this->option('phpunit')) {
+        if (! $this->option('test')) {
             return false;
         }
 

@@ -447,7 +447,7 @@ That's it, you're ready to start creating Inertia [pages](#pages) and rendering 
 ```php
 use Hypervel\Inertia\Inertia;
 
-class EventsController extends Controller
+class EventsController
 {
     public function show(Event $event)
     {
@@ -1242,7 +1242,7 @@ Given the page above, you can render the page by returning an [Inertia response]
 ```php
 use Hypervel\Inertia\Inertia;
 
-class UserController extends Controller
+class UserController
 {
     public function show(User $user)
     {
@@ -1290,7 +1290,7 @@ In the example below, we will pass a single property (`event`) which contains fo
 ```php
 use Hypervel\Inertia\Inertia;
 
-class EventsController extends Controller
+class EventsController
 {
     public function show(Event $event)
     {
@@ -1549,7 +1549,7 @@ When making a non-GET Inertia request manually or via a `<Link>` element, you sh
 For example, if your controller is creating a new user, your "store" endpoint should return a redirect back to a standard `GET` endpoint, such as your user "index" page. Inertia will automatically follow this redirect and update the page accordingly.
 
 ```php
-class UsersController extends Controller
+class UsersController
 {
     public function index()
     {
@@ -1680,7 +1680,7 @@ Some server-side frameworks allow you to generate URLs from named routes. Howeve
 The first option is to generate URLs server-side and include them as props. Notice in this example how we're passing the `edit_url` and `create_url` to the `Users/Index` component.
 
 ```php
-class UsersController extends Controller
+class UsersController
 {
     public function index()
     {
@@ -5938,7 +5938,7 @@ With Precognition enabled, you may call `submit()` without arguments to dispatch
 When using Inertia, you don't typically inspect form responses client-side like you would with traditional XHR/fetch requests. Instead, your server-side route or controller issues a [redirect](#redirects) response after processing the form, often redirecting to a success page.
 
 ```php
-class UsersController extends Controller
+class UsersController
 {
     public function index()
     {
@@ -12547,7 +12547,7 @@ When using Inertia, authorization is best handled server-side in your applicatio
 The simplest approach is to pass the results of your authorization checks directly to your page components as props.
 
 ```php
-class UsersController extends Controller
+class UsersController
 {
     public function index()
     {

@@ -15,6 +15,7 @@ class FactoryMakeCommandTest extends TestCase
         'database/factories/FooFactory.php',
         'database/factories/PlantFactory.php',
         'database/factories/Carbon/CarbonFactory.php',
+        'app/Models/Factory.php',
         'app/Billing/ReceiptFactory.php',
     ];
 
@@ -53,6 +54,7 @@ class FactoryMakeCommandTest extends TestCase
 
     public function testItCanGenerateFactoryFileForModelsNamedLikeFactoryClasses(): void
     {
+        $this->artisan('make:model', ['name' => 'Factory'])->assertSuccessful();
         $this->artisan('make:factory', ['name' => 'PlantFactory', '--model' => 'Factory'])
             ->assertExitCode(0);
 
@@ -70,6 +72,7 @@ class FactoryMakeCommandTest extends TestCase
     {
         $module = $this->createTemporaryModule();
         (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+        $this->artisan('make:model', ['name' => 'Order', '--module' => $module->name])->assertSuccessful();
 
         $this->artisan('make:factory', [
             'name' => 'OrderFactory',

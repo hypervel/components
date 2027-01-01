@@ -13,6 +13,9 @@ class PolicyMakeCommandTest extends TestCase
 
     protected $files = [
         'app/Policies/FooPolicy.php',
+        'app/Models/Post.php',
+        'app/Models/Admin.php',
+        'app/Models/User.php',
     ];
 
     public function testItCanGeneratePolicyFile(): void
@@ -22,13 +25,14 @@ class PolicyMakeCommandTest extends TestCase
 
         $this->assertFileContains([
             'namespace App\Policies;',
-            'use Hypervel\Foundation\Auth\User;',
             'class FooPolicy',
         ], 'app/Policies/FooPolicy.php');
+        $this->assertFileNotContains(['use Hypervel\Foundation\Auth\User;'], 'app/Policies/FooPolicy.php');
     }
 
     public function testItCanGeneratePolicyFileWithModelOption(): void
     {
+        $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
         $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post'])
             ->assertExitCode(0);
 
@@ -47,6 +51,40 @@ class PolicyMakeCommandTest extends TestCase
         ], 'app/Policies/FooPolicy.php');
     }
 
+    public function testGuardRequiresAModel(): void
+    {
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--guard' => 'web'])
+            ->assertFailed()
+            ->assertOutputContains('--model');
+        $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
+    }
+
+    public function testRejectsAnUnknownGuard(): void
+    {
+        $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => 'unknown'])
+            ->assertFailed()
+            ->assertOutputContains('Auth guard [unknown] is not defined.');
+        $this->assertFilenameNotExists('app/Policies/FooPolicy.php');
+    }
+
+    public function testGuardAndTargetCanUseTheSameModel(): void
+    {
+        config(['auth.providers.users.model' => 'App\Models\Admin']);
+        $this->artisan('make:model', ['name' => 'Admin'])->assertSuccessful();
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Admin'])->assertSuccessful();
+
+        $this->assertFileContains(['public function view(Admin $user, Admin $admin)'], 'app/Policies/FooPolicy.php');
+    }
+
+    public function testGuardAndTargetCanHaveTheSameShortName(): void
+    {
+        $this->artisan('make:model', ['name' => 'User'])->assertSuccessful();
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'User'])->assertSuccessful();
+
+        $this->assertFileContains(['public function view(User $user, \App\Models\User $model)'], 'app/Policies/FooPolicy.php');
+    }
+
     public function testItCanGeneratePolicyFileForZeroNamedGuard(): void
     {
         $this->app->make('config')->set([
@@ -54,7 +92,8 @@ class PolicyMakeCommandTest extends TestCase
             'auth.providers.zero-users.model' => 'App\Models\ZeroUser',
         ]);
 
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--guard' => '0'])
+        $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => '0'])
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -64,7 +103,8 @@ class PolicyMakeCommandTest extends TestCase
 
     public function testEmptyGuardOptionUsesDefaultGuard(): void
     {
-        $this->artisan('make:policy', ['name' => 'FooPolicy', '--guard' => ''])
+        $this->artisan('make:model', ['name' => 'Post'])->assertSuccessful();
+        $this->artisan('make:policy', ['name' => 'FooPolicy', '--model' => 'Post', '--guard' => ''])
             ->assertExitCode(0);
 
         $this->assertFileContains([
@@ -76,6 +116,7 @@ class PolicyMakeCommandTest extends TestCase
     {
         $module = $this->createTemporaryModule();
         (new Filesystem)->ensureDirectoryExists($module->sourcePath('Models'));
+        $this->artisan('make:model', ['name' => 'Order', '--module' => $module->name])->assertSuccessful();
 
         $this->artisan('make:policy', [
             'name' => 'OrderPolicy',

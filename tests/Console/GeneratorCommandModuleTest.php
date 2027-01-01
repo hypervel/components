@@ -27,7 +27,8 @@ class GeneratorCommandModuleTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        $this->executeGenerator(['name' => 'OrderService', '--module' => $module->name]);
+        $tester = $this->executeGenerator(['name' => 'OrderService', '--module' => $module->name]);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
         $path = $module->sourcePath('Services/OrderService.php');
 
@@ -41,7 +42,8 @@ class GeneratorCommandModuleTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        $this->executeGenerator(['name' => 'CartService', '-M' => $module->name]);
+        $tester = $this->executeGenerator(['name' => 'CartService', '-M' => $module->name]);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
         $path = $module->sourcePath('Services/CartService.php');
 
@@ -84,7 +86,8 @@ class GeneratorCommandModuleTest extends TestCase
     {
         $module = $this->createTemporaryModule();
 
-        $this->executeGenerator(['name' => 'Modules\Shop\Services\OrderService']);
+        $tester = $this->executeGenerator(['name' => 'Modules\Shop\Services\OrderService']);
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
         $this->assertStringContainsString('namespace Modules\Shop\Services;', file_get_contents($module->sourcePath('Services/OrderService.php')));
     }
@@ -98,7 +101,7 @@ class GeneratorCommandModuleTest extends TestCase
         $files->put($module->sourcePath('Models/Product.php'), "<?php\n");
         $files->put($module->sourcePath('Events/OrderPlaced.php'), "<?php\n");
 
-        $command = new ModuleGeneratorCommandStub($files);
+        $command = new InspectingModuleGeneratorCommandStub($files);
         $command->setHypervel($this->app);
 
         $application = new ConsoleApplication;
@@ -107,6 +110,7 @@ class GeneratorCommandModuleTest extends TestCase
         $tester = new CommandTester($command);
         $tester->execute(['name' => 'OrderService', '--module' => $module->name]);
 
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         $this->assertSame('Modules\Shop\Models\Product', $command->inspectedModel);
         $this->assertSame(['Product'], $command->inspectedModels);
         $this->assertSame(['OrderPlaced'], $command->inspectedEvents);
@@ -155,6 +159,7 @@ class GeneratorCommandModuleTest extends TestCase
         $tester = new CommandTester($parent);
         $tester->execute(['name' => 'OrderService', '--module' => $module->name]);
 
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         $this->assertSame($module->name, $receivedByCall);
         $this->assertSame($module->name, $receivedByCallSilently);
         $this->assertSame('other', $receivedExplicit);
@@ -188,6 +193,19 @@ class ModuleGeneratorCommandStub extends GeneratorCommand
 
     protected string $type = 'Service';
 
+    protected function getStub(): string
+    {
+        return dirname(__DIR__, 2) . '/src/foundation/src/Console/stubs/class.stub';
+    }
+
+    protected function getDefaultNamespace(string $rootNamespace): string
+    {
+        return $rootNamespace . '\Services';
+    }
+}
+
+final class InspectingModuleGeneratorCommandStub extends ModuleGeneratorCommandStub
+{
     public ?string $inspectedModel = null;
 
     /** @var array<int, string> */
@@ -206,16 +224,6 @@ class ModuleGeneratorCommandStub extends GeneratorCommand
         $this->inspectedModels = $this->findAvailableModels();
         $this->inspectedEvents = $this->possibleEvents();
         $this->inspectedViewPath = $this->viewPath('orders.show') . '.blade.php';
-    }
-
-    protected function getStub(): string
-    {
-        return dirname(__DIR__, 2) . '/src/foundation/src/Console/stubs/class.stub';
-    }
-
-    protected function getDefaultNamespace(string $rootNamespace): string
-    {
-        return $rootNamespace . '\Services';
     }
 }
 

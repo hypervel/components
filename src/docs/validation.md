@@ -82,7 +82,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\View\View;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Show the form to create a new blog post.
@@ -948,7 +948,7 @@ use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 use Hypervel\Support\Facades\Validator;
 
-class PostController extends Controller
+class PostController
 {
     /**
      * Store a new blog post.

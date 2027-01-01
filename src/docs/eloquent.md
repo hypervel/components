@@ -68,7 +68,7 @@ If you would like to generate a [database migration](/docs/{{version}}/migration
 php artisan make:model Flight --migration
 ```
 
-You may generate various other types of classes when generating a model, such as factories, seeders, policies, controllers, and form requests. In addition, these options may be combined to create multiple classes at once:
+Combine options to generate a model and its companion files. Generate each [controller](/docs/{{version}}/controllers#single-action-controllers) separately for its route.
 
 ```shell
 # Generate a model and a FlightFactory class...
@@ -79,24 +79,16 @@ php artisan make:model Flight -f
 php artisan make:model Flight --seed
 php artisan make:model Flight -s
 
-# Generate a model and a FlightController class...
-php artisan make:model Flight --controller
-php artisan make:model Flight -c
-
-# Generate a model, FlightController resource class, and form request classes...
-php artisan make:model Flight --controller --resource --requests
-php artisan make:model Flight -crR
-
-# Generate a model and an API resource controller class...
-php artisan make:model Flight --api
+# Generate a model, StoreFlightRequest and UpdateFlightRequest
+php artisan make:model Flight --requests
 
 # Generate a model and a FlightPolicy class...
 php artisan make:model Flight --policy
 
-# Generate a model and a migration, factory, seeder, and controller...
-php artisan make:model Flight -mfsc
+# Generate a model and a migration, factory and seeder
+php artisan make:model Flight -mfs
 
-# Shortcut to generate a model, migration, factory, seeder, policy, controller, and form requests...
+# Shortcut to generate a model, migration, factory, seeder, policy and form requests
 php artisan make:model Flight --all
 php artisan make:model Flight -a
 
@@ -873,7 +865,7 @@ use App\Models\Flight;
 use Hypervel\Http\RedirectResponse;
 use Hypervel\Http\Request;
 
-class FlightController extends Controller
+class FlightController
 {
     /**
      * Store a new flight in the database.
