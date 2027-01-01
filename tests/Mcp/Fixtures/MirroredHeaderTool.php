@@ -32,16 +32,12 @@ class MirroredHeaderTool extends Tool
         ];
     }
 
-    /**
-     * Return the tool definition with mirrored header annotations.
-     */
-    public function toArray(): array
+    public function inputSchema(): array
     {
-        $tool = parent::toArray();
+        $schema = parent::inputSchema();
+        $schema['properties']['region']['x-mcp-header'] = 'Region';
+        $schema['properties']['replicas']['x-mcp-header'] = 'Replicas';
 
-        $tool['inputSchema']['properties']['region']['x-mcp-header'] = 'Region';
-        $tool['inputSchema']['properties']['replicas']['x-mcp-header'] = 'Replicas';
-
-        return $tool;
+        return $schema;
     }
 }

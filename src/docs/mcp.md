@@ -414,6 +414,18 @@ class CurrentWeatherTool extends Tool
 }
 ```
 
+To mirror a string, integer or boolean argument in an HTTP header, add `x-mcp-header` to the serialized schema. For example, the weather tool can require `Mcp-Param-Location` to match the `location` argument. Legacy clients may omit the header.
+
+```php
+public function inputSchema(): array
+{
+    $schema = parent::inputSchema();
+    $schema['properties']['location']['x-mcp-header'] = 'Location';
+
+    return $schema;
+}
+```
+
 <a name="tool-output-schemas"></a>
 ### Tool Output Schemas
 
