@@ -107,14 +107,6 @@ class EloquentUserProvider implements UserProvider
     protected ModelCacheCoordinator $cacheCoordinator;
 
     /**
-     * The cache store name (null = default store).
-     *
-     * Stored so the descriptor registry can re-resolve the store by name
-     * on invalidation without holding a strong reference to this provider.
-     */
-    protected ?string $cacheStoreName = null;
-
-    /**
      * The cache TTL in seconds.
      */
     protected int $cacheTtl;
@@ -133,8 +125,8 @@ class EloquentUserProvider implements UserProvider
      * @param class-string<Model&UserContract> $model
      */
     public function __construct(
-        protected HasherContract $hasher,
-        protected string $model,
+        protected readonly HasherContract $hasher,
+        protected readonly string $model,
     ) {
     }
 
@@ -391,7 +383,6 @@ class EloquentUserProvider implements UserProvider
         $this->resolveCacheTags = $resolveTags;
         $this->cache = $cache;
         $this->cacheCoordinator = $coordinator;
-        $this->cacheStoreName = $storeName;
         $this->cacheTtl = $ttl;
 
         return $this;
@@ -635,22 +626,6 @@ class EloquentUserProvider implements UserProvider
     }
 
     /**
-     * Set the hasher implementation.
-     *
-     * User providers are held by cached guards; runtime use mutates password
-     * verification for every subsequent authentication lookup.
-     *
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function setHasher(HasherContract $hasher): static
-    {
-        $this->hasher = $hasher;
-
-        return $this;
-    }
-
-    /**
      * Get the name of the Eloquent user model.
      *
      * @return class-string<Model&UserContract>
@@ -658,27 +633,6 @@ class EloquentUserProvider implements UserProvider
     public function getModel(): string
     {
         return $this->model;
-    }
-
-    /**
-     * Set the name of the Eloquent user model.
-     *
-     * User providers are held by cached guards; runtime use changes the model
-     * used by every subsequent authentication lookup.
-     *
-     * @param class-string<Model&UserContract> $model
-     * @return $this
-     */
-    #[BootOrTestsOnly(whenShared: true)]
-    public function setModel(string $model): static
-    {
-        if ($this->cache !== null) {
-            static::registerCacheInvalidation($model, $this->cacheStoreName, $this->cachePrefix);
-        }
-
-        $this->model = $model;
-
-        return $this;
     }
 
     /**

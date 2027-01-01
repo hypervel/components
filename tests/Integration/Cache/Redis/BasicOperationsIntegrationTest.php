@@ -12,7 +12,6 @@ use stdClass;
 use function array_fill_keys;
 use function array_keys;
 use function Hypervel\Coroutine\parallel;
-use function is_float;
 use function is_int;
 
 final class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
@@ -94,14 +93,11 @@ final class BasicOperationsIntegrationTest extends RedisCacheIntegrationTestCase
             $this->skipIfHashFieldExpirationUnsupported();
         }
 
-        $values = ['hello', 42, 3.14, true, false, null, ['a' => 1, 'b' => 2], 0, '', []];
+        $values = ['hello', 42, 1.2345678901234567, true, false, null, ['a' => 1, 'b' => 2], 0, '', []];
         foreach ($values as $index => $value) {
             $key = "type:{$index}";
             Cache::put($key, $value, 60, tags: $tags);
-            $this->assertSame(match (true) {
-                is_int($value), is_float($value) => (string) $value,
-                default => $value,
-            }, Cache::get($key));
+            $this->assertSame(is_int($value) ? (string) $value : $value, Cache::get($key));
         }
 
         $object = new stdClass;

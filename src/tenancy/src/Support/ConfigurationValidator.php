@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tenancy\Support;
 
 use Cron\CronExpression;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RefreshableLock;
@@ -176,7 +177,7 @@ class ConfigurationValidator
         $roles = $this->roles->all();
 
         foreach ($roles as $name => $role) {
-            if (! $this->config->has("auth.guards.{$role->guard}")) {
+            if (AuthConfig::guard($this->config, $role->guard) === null) {
                 throw MisconfigurationException::because(
                     "role [{$name}] names missing auth guard [{$role->guard}].",
                 );
@@ -1295,7 +1296,7 @@ class ConfigurationValidator
      */
     protected function providerModelForGuard(string $guard): ?string
     {
-        $provider = $this->config->nullableString("auth.guards.{$guard}.provider", null);
+        $provider = AuthConfig::guardString($this->config, $guard, 'provider');
 
         return $provider !== null
             ? $this->providerModel($provider)
@@ -1309,7 +1310,7 @@ class ConfigurationValidator
      */
     protected function providerModel(string $provider): ?string
     {
-        $model = $this->config->nullableString("auth.providers.{$provider}.model", null);
+        $model = AuthConfig::providerModel($this->config, $provider);
 
         if ($model === null || ! is_a($model, Model::class, true)) {
             return null;

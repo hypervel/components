@@ -1235,13 +1235,9 @@ class RedisConnectionTest extends TestCase
             // Variants share one isolated database; Cluster multi-key commands also need one slot.
             $configuration['options']['prefix'] = '{' . $name . '}:';
             $connectionName = $this->createRedisConnectionWithOptions('test_' . $name, $configuration['options']);
-            config([
-                "database.redis.{$connectionName}" => array_replace(
-                    config("database.redis.{$connectionName}"),
-                    $configuration,
-                    ['timeout' => 0.5],
-                ),
-            ]);
+            $settings = config()->array('database.redis');
+            $settings[$connectionName] = array_replace($settings[$connectionName], $configuration, ['timeout' => 0.5]);
+            config(['database.redis' => $settings]);
 
             $connections[$name] = Redis::connection($connectionName);
         }

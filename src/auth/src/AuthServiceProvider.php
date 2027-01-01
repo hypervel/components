@@ -21,6 +21,7 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphPivot;
 use Hypervel\Database\Eloquent\Relations\Pivot;
 use Hypervel\Http\Request;
+use Hypervel\Support\Arr;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use InvalidArgumentException;
@@ -70,18 +71,19 @@ class AuthServiceProvider extends ServiceProvider
             $scheduled = [];
 
             foreach ($config->array('auth.passwords') as $name => $broker) {
-                if (! $config->boolean("auth.passwords.{$name}.pruning.enabled", false) || $config->string("auth.passwords.{$name}.driver") !== 'database') {
+                if (! is_array($broker) || ! Arr::boolean($broker, 'pruning.enabled', false) || Arr::string($broker, 'driver') !== 'database') {
                     continue;
                 }
 
-                $expression = $config->string("auth.passwords.{$name}.pruning.schedule");
-                $connection = ($broker['connection'] ?? '') === '' ? $config->string('database.default') : $broker['connection'];
+                $expression = Arr::string($broker, 'pruning.schedule');
+                $connection = ($broker['connection'] ?? '') === '' ? $config->string('database.default') : Arr::string($broker, 'connection');
+                $table = Arr::string($broker, 'table');
 
                 // Brokers sharing a token table need only one sweep per schedule.
-                if (! isset($scheduled[$connection][$broker['table']][$expression])) {
+                if (! isset($scheduled[$connection][$table][$expression])) {
                     $schedule->command('auth:clear-resets', [$name])->cron($expression)
                         ->onOneServer()->withoutOverlapping()->runInBackground();
-                    $scheduled[$connection][$broker['table']][$expression] = true;
+                    $scheduled[$connection][$table][$expression] = true;
                 }
             }
         });

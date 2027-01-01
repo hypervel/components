@@ -29,7 +29,9 @@ final class ConcurrencyIntegrationTest extends IndexedRedisCacheTestCase
 
         $config = $app->make('config');
         $connection = $config->string('cache.stores.redis.connection');
-        $config->set("database.redis.{$connection}.pool.events", [ConnectionReleasing::class]);
+        $connections = $config->array('database.redis');
+        $connections[$connection]['pool']['events'] = [ConnectionReleasing::class];
+        $config->set('database.redis', $connections);
     }
 
     #[TestWith([60])]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Console\GeneratorCommand;
 use Hypervel\Support\Str;
 use LogicException;
@@ -85,11 +86,11 @@ class PolicyMakeCommand extends GeneratorCommand
             ? $this->hypervel->make('auth')->getDefaultDriver()
             : $guard;
 
-        if (is_null($guardProvider = $config->nullableString('auth.guards.' . $guard . '.provider', null))) {
+        if (is_null($guardProvider = AuthConfig::guardString($config, $guard, 'provider'))) {
             throw new LogicException('The [' . $guard . '] guard is not defined in your "auth" configuration file.');
         }
 
-        return $config->nullableString('auth.providers.' . $guardProvider . '.model', null) ?: 'App\Models\User';
+        return AuthConfig::providerModel($config, $guardProvider) ?: 'App\Models\User';
     }
 
     /**

@@ -568,9 +568,9 @@ abstract class GeneratorCommand extends Command implements PromptsForMissingInpu
             return null;
         }
 
-        $provider = $config->nullableString('auth.guards.' . $this->hypervel->make('auth')->getDefaultDriver() . '.provider', null);
+        $provider = $this->hypervel->make('auth')->getUserProviderName();
 
-        return $config->nullableString("auth.providers.{$provider}.model", null);
+        return $provider === null ? null : ($config->array('auth.providers', [])[$provider]['model'] ?? null);
     }
 
     /**

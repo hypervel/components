@@ -415,7 +415,8 @@ class RedisCancellationLifecycleTest extends TestCase
     private function configureConnection(string $name, string $host, int $port, array $overrides = []): void
     {
         $config = $this->app->make('config');
-        $config->set('database.redis.options', []);
+        $connections = $config->array('database.redis');
+        $connections['options'] = [];
         $connection = [
             'url' => null,
             'host' => $host,
@@ -438,7 +439,8 @@ class RedisCancellationLifecycleTest extends TestCase
             ],
         ];
 
-        $config->set("database.redis.{$name}", array_replace_recursive($connection, $overrides));
+        $connections[$name] = array_replace_recursive($connection, $overrides);
+        $config->set('database.redis', $connections);
     }
 
     /**

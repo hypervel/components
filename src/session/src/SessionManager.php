@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Session;
 
 use BadMethodCallException;
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\Factory as AuthFactory;
 use Hypervel\Contracts\Encryption\Encrypter;
@@ -223,7 +224,7 @@ class SessionManager extends Manager
             );
         }
 
-        $provider = $this->config->nullableArray("auth.providers.{$authProvider}", null);
+        $provider = AuthConfig::provider($this->config, $authProvider);
 
         if ($user instanceof Authenticatable
             && $provider !== null

@@ -44,60 +44,18 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     protected const int PERMANENT_TIMESTAMP = 9999999999;
 
-    /**
-     * The Filesystem instance.
-     */
-    protected Filesystem $files;
-
-    /**
-     * The file cache directory.
-     */
-    protected string $directory;
-
-    /**
-     * The file cache lock directory.
-     */
     protected ?string $lockDirectory = null;
 
-    /**
-     * Octal representation of the cache file permissions.
-     */
-    protected ?int $filePermission;
-
-    /**
-     * The classes that should be allowed during unserialization.
-     *
-     * @var null|array<array-key, class-string>|bool
-     */
-    protected array|bool|null $serializableClasses;
-
-    /**
-     * The shared serializable class policy.
-     */
-    protected ?SerializableClassPolicy $serializableClassPolicy;
-
-    /**
-     * Create a new file cache store instance.
-     *
-     * @param null|array<array-key, class-string>|bool $serializableClasses
-     */
+    /** @param null|array<array-key, class-string>|bool $serializableClasses */
     public function __construct(
-        Filesystem $files,
-        string $directory,
-        ?int $filePermission = null,
-        array|bool|null $serializableClasses = null,
-        ?SerializableClassPolicy $serializableClassPolicy = null,
+        protected readonly Filesystem $files,
+        protected readonly string $directory,
+        protected readonly ?int $filePermission = null,
+        protected readonly array|bool|null $serializableClasses = null,
+        protected readonly ?SerializableClassPolicy $serializableClassPolicy = null,
     ) {
-        $this->files = $files;
-        $this->directory = $directory;
-        $this->filePermission = $filePermission;
-        $this->serializableClasses = $serializableClasses;
-        $this->serializableClassPolicy = $serializableClassPolicy;
     }
 
-    /**
-     * Retrieve an item from the cache by key.
-     */
     public function get(string $key): mixed
     {
         $path = $this->path($key);
@@ -460,22 +418,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
     public function getDirectory(): string
     {
         return $this->directory;
-    }
-
-    /**
-     * Set the working directory of the cache.
-     *
-     * Persists on the cached store for the worker lifetime;
-     * per-request use races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setDirectory(string $directory): static
-    {
-        $this->directory = $directory;
-
-        return $this;
     }
 
     /**

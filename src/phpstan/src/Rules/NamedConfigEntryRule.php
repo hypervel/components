@@ -25,13 +25,21 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 use function array_any;
-use function str_starts_with;
+use function in_array;
+use function strstr;
 
 /** @implements Rule<CallLike> */
 #[RegisteredRule(level: 0)]
-final class DatabaseConnectionConfigRule implements Rule
+final class NamedConfigEntryRule implements Rule
 {
-    private const string PREFIX = 'database.connections.';
+    private const array PREFIXES = [
+        'database.connections.',
+        'database.redis.',
+        'cache.stores.',
+        'auth.guards.',
+        'auth.providers.',
+        'auth.passwords.',
+    ];
 
     public function __construct(private readonly WorkerStateHelper $helper)
     {
@@ -56,8 +64,8 @@ final class DatabaseConnectionConfigRule implements Rule
             default => false,
         };
 
-        return $config ? [RuleErrorBuilder::message('Read database.connections and index it by the literal connection name. A dot in a name can select another endpoint.')
-            ->identifier('hypervel.databaseConnectionConfig')->build()] : [];
+        return $config ? [RuleErrorBuilder::message('Read the configuration map and index it by the literal name. A dot in a name can select another entry.')
+            ->identifier('hypervel.namedConfigEntry')->build()] : [];
     }
 
     private function usesDynamicName(Expr $key, Scope $scope): bool
@@ -72,11 +80,11 @@ final class DatabaseConnectionConfigRule implements Rule
 
         $name = match (true) {
             $key instanceof InterpolatedString && $key->parts[0] instanceof InterpolatedStringPart
-                && $key->parts[0]->value === self::PREFIX => $key->parts[1] ?? null,
-            $key instanceof Concat && $key->left instanceof String_ && $key->left->value === self::PREFIX => $key->right,
+                && in_array($key->parts[0]->value, self::PREFIXES, true) => $key->parts[1] ?? null,
+            $key instanceof Concat && $key->left instanceof String_ && in_array($key->left->value, self::PREFIXES, true) => $key->right,
             $key instanceof FuncCall && $key->name instanceof Name && $key->name->toLowerString() === 'sprintf'
                 && ($format = $key->getArg('format', 0)?->value) instanceof String_
-                && str_starts_with($format->value, self::PREFIX . '%s') => $key->getArg('values', 1)?->value,
+                && in_array(strstr($format->value, '%s', true), self::PREFIXES, true) => $key->getArg('values', 1)?->value,
             default => null,
         };
 

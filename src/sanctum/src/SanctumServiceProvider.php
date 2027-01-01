@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Sanctum;
 
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Auth\AuthManager;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\ModelCacheStoreValidator;
@@ -96,7 +97,7 @@ class SanctumServiceProvider extends ServiceProvider implements ReportsRedisUsag
                     continue;
                 }
 
-                $provider = $config->nullableArray("auth.providers.{$providerName}", null);
+                $provider = AuthConfig::provider($config, $providerName);
 
                 if (($provider['driver'] ?? null) !== 'eloquent') {
                     continue;

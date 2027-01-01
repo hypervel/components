@@ -276,7 +276,7 @@ class AuthEloquentUserProviderCacheTest extends TestCase
         $this->assertSame($user, $provider->retrieveById(42));
     }
 
-    public function testChangingTheModelUsesTheNewModelCacheKeyspace(): void
+    public function testProviderUsesItsOwnModelCacheKeyspace(): void
     {
         $repo = $this->stubCache(RedisStore::class);
         $this->expectCoordinatorFill(
@@ -285,22 +285,21 @@ class AuthEloquentUserProviderCacheTest extends TestCase
             Double::for(Authenticatable::class)->strict(),
         );
 
-        $provider = $this->providerWithoutDbFetch();
+        $provider = $this->providerMock(EloquentCacheProviderAlternateUserStub::class);
+        $provider->expects($this->never())->method('createModel');
         $provider->enableCache(null);
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
 
         $provider->retrieveById(42);
     }
 
-    public function testChangingTheModelRegistersDeduplicatedDescriptorsForBothKeyspaces(): void
+    public function testProvidersDeduplicateDescriptorsWithinEachModelKeyspace(): void
     {
         $this->stubCache(RedisStore::class);
-        $provider = $this->providerWithoutDbFetch();
-        $provider->enableCache(null);
-
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
-        $provider->setModel(EloquentCacheProviderAlternateUserStub::class);
-        $provider->setModel(self::MODEL);
+        $hasher = Double::for(Hasher::class)->strict();
+        foreach ([self::MODEL, EloquentCacheProviderAlternateUserStub::class] as $model) {
+            (new EloquentUserProvider($hasher, $model))->enableCache(null);
+            (new EloquentUserProvider($hasher, $model))->enableCache(null);
+        }
 
         $descriptors = (new ReflectionClass(EloquentUserProvider::class))
             ->getStaticPropertyValue('cachedProviders');
@@ -793,13 +792,13 @@ class AuthEloquentUserProviderCacheTest extends TestCase
     // Helpers
     // ------------------------------------------------------------------
 
-    protected function providerMock(): EloquentUserProvider&MockObject
+    protected function providerMock(string $model = self::MODEL): EloquentUserProvider&MockObject
     {
         $hasher = Double::for(Hasher::class)->strict();
 
         return $this->getMockBuilder(EloquentUserProvider::class)
             ->onlyMethods(['createModel'])
-            ->setConstructorArgs([$hasher, self::MODEL])
+            ->setConstructorArgs([$hasher, $model])
             ->getMock();
     }
 

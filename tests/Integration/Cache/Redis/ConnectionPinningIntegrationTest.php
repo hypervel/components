@@ -28,9 +28,11 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $config = $app->make('config');
         $config->set('cache.serializable_classes', [RedisCacheLookupOnWakeup::class]);
         $connection = $config->string('cache.stores.redis.connection');
-        $config->set("database.redis.{$connection}.pool.min_retained_connections", 1);
-        $config->set("database.redis.{$connection}.pool.max_connections", 1);
-        $config->set("database.redis.{$connection}.pool.wait_timeout", 0.25);
+        $connections = $config->array('database.redis');
+        $connections[$connection]['pool']['min_retained_connections'] = 1;
+        $connections[$connection]['pool']['max_connections'] = 1;
+        $connections[$connection]['pool']['wait_timeout'] = 0.25;
+        $config->set('database.redis', $connections);
     }
 
     public function testRestoringCachedObjectsCanReadFromTheSamePool(): void

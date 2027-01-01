@@ -63,7 +63,7 @@ class BlacklistTest extends TestCase
             ->with('foo', ['valid_until' => $this->testNowTimestamp], ($refreshTTL + 1) * 60)
             ->returns(true);
 
-        $this->assertTrue($this->blacklist->setRefreshTTL($refreshTTL)->add($payload));
+        $this->assertTrue((new Blacklist($this->storage, refreshTTL: $refreshTTL))->add($payload));
     }
 
     public function testAddATokenWithNoExpToTheBlacklistForever(): void
@@ -110,7 +110,7 @@ class BlacklistTest extends TestCase
             ->with('foo', ['valid_until' => $this->testNowTimestamp], null)
             ->returns(true);
 
-        $this->assertTrue($this->blacklist->setRefreshTTL(null)->add($payload));
+        $this->assertTrue((new Blacklist($this->storage, refreshTTL: null))->add($payload));
     }
 
     public function testPermanentBlacklistEntryHonorsGraceWhenRefreshWindowIsDisabled(): void
@@ -203,7 +203,7 @@ class BlacklistTest extends TestCase
             ->with('foo', ['valid_until' => $this->testNowTimestamp], ($refreshTTL + 1) * 60)
             ->returns(true);
 
-        $this->assertTrue($this->blacklist->setRefreshTTL($refreshTTL)->add($payload));
+        $this->assertTrue((new Blacklist($this->storage, refreshTTL: $refreshTTL))->add($payload));
     }
 
     public function testBlacklistTtlRoundsFractionalMinutesUp(): void
@@ -224,7 +224,7 @@ class BlacklistTest extends TestCase
             ->with('foo', ['valid_until' => $nowTimestamp], 120)
             ->returns(true);
 
-        $this->assertTrue($this->blacklist->setRefreshTTL(0)->add($payload));
+        $this->assertTrue((new Blacklist($this->storage, refreshTTL: 0))->add($payload));
     }
 
     public function testLastSecondOfRetentionUsesOneMinuteWithoutAPriorRead(): void
@@ -338,7 +338,7 @@ class BlacklistTest extends TestCase
 
         $this->storage->expects('add')->with('foo', Argument::type('array'), 120)->returns(false);
 
-        $this->assertFalse($this->blacklist->setRefreshTTL(0)->add($payload));
+        $this->assertFalse((new Blacklist($this->storage, refreshTTL: 0))->add($payload));
     }
 
     public function testPermanentStorageFailureIsReturned(): void
@@ -444,7 +444,7 @@ class BlacklistTest extends TestCase
         $this->blacklist->remove($payload);
     }
 
-    public function testSetACustomUniqueKeyForTheBlacklist(): void
+    public function testCustomUniqueKeyForTheBlacklist(): void
     {
         $payload = [
             'sub' => '1',
@@ -457,8 +457,9 @@ class BlacklistTest extends TestCase
 
         $this->storage->expects('get')->with('1')->returns(['valid_until' => $this->testNowTimestamp]);
 
-        $this->assertTrue($this->blacklist->setKey('sub')->has($payload));
-        $this->assertSame('1', $this->blacklist->getKey($payload));
+        $blacklist = new Blacklist($this->storage, refreshTTL: 20160, key: 'sub');
+        $this->assertTrue($blacklist->has($payload));
+        $this->assertSame('1', $blacklist->getKey($payload));
     }
 
     public function testEmptyTheBlacklistPropagatesStorageFailure(): void
@@ -470,30 +471,21 @@ class BlacklistTest extends TestCase
         $this->blacklist->clear();
     }
 
-    #[TestWith(['setGracePeriod'])]
-    #[TestWith(['setRefreshTTL'])]
-    public function testNegativeDurationsAreRejected(string $setter): void
+    #[TestWith([0, -1])]
+    #[TestWith([-1, 0])]
+    public function testNegativeDurationsAreRejected(int $refreshTTL, int $gracePeriod): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->blacklist->{$setter}(-1);
+        new Blacklist($this->storage, $refreshTTL, $gracePeriod);
     }
 
-    public function testSetAndGetTheBlacklistGracePeriod(): void
+    #[TestWith([15])]
+    #[TestWith([null])]
+    public function testConfiguredGracePeriodAndRefreshTTL(?int $refreshTTL): void
     {
-        $this->assertInstanceOf(Blacklist::class, $this->blacklist->setGracePeriod(15));
-
-        $this->assertSame(15, $this->blacklist->getGracePeriod());
-    }
-
-    public function testSetAndGetTheBlacklistRefreshTTL(): void
-    {
-        $this->assertInstanceOf(Blacklist::class, $this->blacklist->setRefreshTTL(15));
-
-        $this->assertSame(15, $this->blacklist->getRefreshTTL());
-
-        $this->assertInstanceOf(Blacklist::class, $this->blacklist->setRefreshTTL(null));
-
-        $this->assertNull($this->blacklist->getRefreshTTL());
+        $blacklist = new Blacklist($this->storage, $refreshTTL, gracePeriod: 15);
+        $this->assertSame(15, $blacklist->getGracePeriod());
+        $this->assertSame($refreshTTL, $blacklist->getRefreshTTL());
     }
 
     public function testKeyNotExistsInPayload(): void

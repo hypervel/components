@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Auth\Passwords;
 
+use Hypervel\Auth\AuthConfig;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Auth\Factory as AuthFactoryContract;
 use Hypervel\Contracts\Auth\PasswordBroker as PasswordBrokerContract;
@@ -160,7 +161,7 @@ class PasswordBrokerManager implements FactoryContract
      */
     protected function getConfig(string $name): ?array
     {
-        return $this->app->make('config')->nullableArray("auth.passwords.{$name}", null);
+        return AuthConfig::broker($this->app->make('config'), $name);
     }
 
     /**
@@ -174,10 +175,7 @@ class PasswordBrokerManager implements FactoryContract
             $guard = (string) enum_value($guard);
         }
 
-        $config = $this->app->make('config');
-        $key = "auth.guards.{$guard}.passwords";
-
-        $name = $config->nullableString($key, null);
+        $name = AuthConfig::guardString($this->app->make('config'), $guard, 'passwords');
 
         return $name !== '' ? $name : null;
     }

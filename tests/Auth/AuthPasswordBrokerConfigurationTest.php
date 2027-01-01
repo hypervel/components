@@ -48,9 +48,12 @@ class AuthPasswordBrokerConfigurationTest extends TestCase
     {
         $users = config()->array('auth.passwords.users');
         config([
-            'auth.passwords.staff' => ['connection' => config()->string('database.default')] + $users,
-            'auth.passwords.customers' => ['connection' => ''] + $users,
-            'auth.passwords.members' => ['table' => 'member_resets'] + $users,
+            'auth.passwords' => [
+                'users' => $users,
+                'staff' => ['connection' => config()->string('database.default')] + $users,
+                'customers' => ['connection' => ''] + $users,
+                'members.web' => ['table' => 'member_resets'] + $users,
+            ],
         ]);
 
         $commands = [];
@@ -60,7 +63,7 @@ class AuthPasswordBrokerConfigurationTest extends TestCase
             }
         }
 
-        $this->assertSame(["auth:clear-resets 'users'", "auth:clear-resets 'members'"], $commands);
+        $this->assertSame(["auth:clear-resets 'users'", "auth:clear-resets 'members.web'"], $commands);
     }
 
     public function testBrokerRecordRequiresDriver(): void

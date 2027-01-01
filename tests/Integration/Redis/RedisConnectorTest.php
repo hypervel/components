@@ -299,12 +299,11 @@ class RedisConnectorTest extends TestCase
     {
         static $counter = 0;
         $name = 'connector_test_' . ++$counter;
-        $connection = $this->app->make('config')->array('database.redis.default');
+        $connections = config()->array('database.redis');
+        $connection = $connections['default'];
         $connection['pool']['max_connections'] = 2;
-
-        $config = array_replace($connection, $config);
-
-        $this->app->make('config')->set("database.redis.{$name}", $config);
+        $connections[$name] = array_replace($connection, $config);
+        config(['database.redis' => $connections]);
 
         return $name;
     }

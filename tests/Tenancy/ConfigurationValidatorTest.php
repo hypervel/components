@@ -776,14 +776,16 @@ class ConfigurationValidatorTest extends TestCase
     #[TestWith(['5'])]
     public function testRejectsUnscopedTenantOwnedPasswordBroker(string $name): void
     {
-        $this->app->make('config')->set([
+        $brokers = config()->array('auth.passwords');
+        $brokers[$name] = [
+            'provider' => 'tenant',
+            'driver' => 'database',
+            'table' => 'password_reset_tokens',
+        ];
+        config([
             'auth.providers.tenant.model' => TenantOwnedAuthenticatable::class,
             'auth.guards.web.provider' => 'tenant',
-            "auth.passwords.{$name}" => [
-                'provider' => 'tenant',
-                'driver' => 'database',
-                'table' => 'password_reset_tokens',
-            ],
+            'auth.passwords' => $brokers,
         ]);
 
         $this->expectException(MisconfigurationException::class);

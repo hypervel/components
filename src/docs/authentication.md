@@ -46,7 +46,7 @@ At its core, Hypervel's authentication facilities are made up of "guards" and "p
 
 Providers define how users are retrieved from your persistent storage. Hypervel ships with support for retrieving users using [Eloquent](/docs/{{version}}/eloquent) and the database query builder. However, you are free to define additional providers as needed for your application.
 
-Your application's authentication configuration file is located at `config/auth.php`. This file contains several well-documented options for tweaking the behavior of Hypervel's authentication services.
+Define guards, providers and password brokers in `config/auth.php`. Each name is one literal key, including any dots. To inspect a guard by name, use `$config->array('auth.guards')[$name]` on the configuration repository.
 
 > [!NOTE]
 > Guards and providers should not be confused with "roles" and "permissions". To learn more about authorizing user actions via permissions, please refer to the [authorization](/docs/{{version}}/authorization) documentation.

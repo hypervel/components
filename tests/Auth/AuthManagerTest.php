@@ -156,6 +156,27 @@ class AuthManagerTest extends TestCase
         $this->assertSame($guard, $manager->guard('foo'));
     }
 
+    public function testDottedGuardAndProviderNamesSelectLiteralRecords(): void
+    {
+        $manager = new AuthManager($this->getContainer([
+            'guards' => [
+                'portal' => ['admin' => ['driver' => 'token', 'provider' => 'wrong']],
+                'portal.admin' => ['driver' => 'token', 'provider' => 'staff.users'],
+            ],
+            'providers' => [
+                'staff' => ['users' => ['driver' => 'wrong']],
+                'staff.users' => ['driver' => 'custom'],
+            ],
+        ]));
+        $provider = Double::for(UserProvider::class)->strict();
+        $manager->provider('custom', static fn () => $provider);
+
+        $this->assertSame('staff.users', $manager->getUserProviderName('portal.admin'));
+        $guard = $manager->guard('portal.admin');
+        $this->assertInstanceOf(TokenGuard::class, $guard);
+        $this->assertSame($provider, $guard->getProvider());
+    }
+
     public function testGuardWithExplicitFalseyNameDoesNotFallBackToDefaultDriver(): void
     {
         $manager = new AuthManager($container = $this->getContainer());
@@ -567,7 +588,6 @@ class AuthManagerTest extends TestCase
 
         $this->assertInstanceOf(EloquentUserProvider::class, $provider);
         $this->assertTrue($provider->isCacheEnabled());
-        $this->assertNull((new ReflectionProperty($provider, 'cacheStoreName'))->getValue($provider));
         $this->assertSame(
             EloquentUserProvider::DEFAULT_CACHE_TTL,
             (new ReflectionProperty($provider, 'cacheTtl'))->getValue($provider),

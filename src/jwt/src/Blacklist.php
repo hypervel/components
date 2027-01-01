@@ -8,7 +8,6 @@ use Carbon\CarbonInterface;
 use Hypervel\Jwt\Contracts\BlacklistContract;
 use Hypervel\Jwt\Contracts\StorageContract;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
 use InvalidArgumentException;
 
@@ -23,13 +22,15 @@ class Blacklist implements BlacklistContract
      */
     public function __construct(
         protected readonly StorageContract $storage,
-        protected ?int $refreshTTL,
-        protected int $gracePeriod = 0,
+        protected readonly ?int $refreshTTL,
+        protected readonly int $gracePeriod = 0,
         protected readonly int $leeway = 0,
-        protected string $key = 'jti'
+        protected readonly string $key = 'jti',
     ) {
         JwtLifetime::validateRefreshWindow($refreshTTL, $leeway);
-        self::validateGracePeriod($gracePeriod);
+        if ($gracePeriod < 0) {
+            throw new InvalidArgumentException('jwt.blacklist_grace_period must be nonnegative seconds.');
+        }
     }
 
     /**
@@ -135,30 +136,6 @@ class Blacklist implements BlacklistContract
         return Date::now()->addSeconds($this->gracePeriod)->getTimestamp();
     }
 
-    /**
-     * Set the grace period.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setGracePeriod(int $gracePeriod): static
-    {
-        self::validateGracePeriod($gracePeriod);
-        $this->gracePeriod = $gracePeriod;
-
-        return $this;
-    }
-
-    private static function validateGracePeriod(int $gracePeriod): void
-    {
-        if ($gracePeriod < 0) {
-            throw new InvalidArgumentException('jwt.blacklist_grace_period must be nonnegative seconds.');
-        }
-    }
-
     public function getGracePeriod(): int
     {
         return $this->gracePeriod;
@@ -184,42 +161,6 @@ class Blacklist implements BlacklistContract
         throw new TokenInvalidException("Claim `{$this->key}` is missing or invalid in payload for blacklist");
     }
 
-    /**
-     * Set the unique key held within the blacklist.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setKey(string $key): static
-    {
-        $this->key = $key;
-
-        return $this;
-    }
-
-    /**
-     * Set the refresh time limit.
-     *
-     * On the shared blacklist, runtime mutation affects every subsequent
-     * request and races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setRefreshTTL(?int $ttl): static
-    {
-        JwtLifetime::validateRefreshWindow($ttl, $this->leeway);
-        $this->refreshTTL = $ttl;
-
-        return $this;
-    }
-
-    /**
-     * Get the refresh time limit.
-     */
     public function getRefreshTTL(): ?int
     {
         return $this->refreshTTL;

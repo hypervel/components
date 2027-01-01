@@ -59,7 +59,7 @@ final class EdgeCasesIntegrationTest extends IndexedRedisCacheTestCase
         $cache->putMany(['binary' => $binary, 'integer' => 0, 'float' => 0.0, 'string' => '0'], 60, tags: ['123', '456']);
         $this->assertSame($binary, $cache->get('binary'));
         $this->assertSame('0', $cache->get('integer'));
-        $this->assertSame('0', $cache->get('float'));
+        $this->assertSame(0.0, $cache->get('float'));
         $this->assertSame('0', $cache->get('string'));
         $cache->invalidateTags(['123']);
         $this->assertNull($cache->get('binary'));

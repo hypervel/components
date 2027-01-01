@@ -307,7 +307,8 @@ class AuthPasswordBrokerManagerTest extends TestCase
             'auth' => [
                 'timebox_duration' => 200000,
                 'passwords' => [
-                    'admins' => [
+                    'staff' => ['admins' => ['driver' => 'wrong']],
+                    'staff.admins' => [
                         'driver' => 'database',
                         'provider' => 'admins',
                         'table' => 'admin_password_reset_tokens',
@@ -333,7 +334,7 @@ class AuthPasswordBrokerManagerTest extends TestCase
                 return $connection;
             });
 
-        $broker = (new PasswordBrokerManager($container))->broker('admins');
+        $broker = (new PasswordBrokerManager($container))->broker('staff.admins');
         $repository = (new ReflectionProperty($broker, 'tokens'))->getValue($broker);
 
         $this->assertInstanceOf(PasswordBrokerContract::class, $broker);

@@ -549,7 +549,7 @@ class EloquentUserProviderCacheTest extends TestCase
         $exceptions->assertReported(fn (RuntimeException $reported) => $reported === $firstFailure);
     }
 
-    public function testChangingProviderModelKeepsBothModelKeyspacesInvalidatable(): void
+    public function testProvidersSharingAStoreInvalidateBothModelKeyspaces(): void
     {
         $user = User::query()->firstOrFail();
         $alternateUser = AuthCacheAlternateUser::query()->firstOrFail();
@@ -559,14 +559,13 @@ class EloquentUserProviderCacheTest extends TestCase
         $this->cacheCoordinator->expects('invalidate')
             ->with(Argument::same($repo), self::DEFAULT_KEY_PREFIX . ':' . AuthCacheAlternateUser::class . ':' . $alternateUser->getAuthIdentifier());
 
-        $provider = new EloquentUserProvider($this->app->make('hash'), User::class);
-        $provider->enableCache(null);
-        $provider->setModel(AuthCacheAlternateUser::class);
+        $this->makeCachedProvider();
+        (new EloquentUserProvider($this->app->make('hash'), AuthCacheAlternateUser::class))->enableCache(null);
 
         $user->name = 'Updated through the original model';
         $user->save();
 
-        $alternateUser->name = 'Updated through the replacement model';
+        $alternateUser->name = 'Updated through the alternate model';
         $alternateUser->save();
     }
 

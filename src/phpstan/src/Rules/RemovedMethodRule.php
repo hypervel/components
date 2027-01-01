@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules;
 
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
+use Hypervel\Auth\EloquentUserProvider;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
 use Hypervel\Cache\DatabaseStore;
@@ -12,6 +13,7 @@ use Hypervel\Cache\Events\CacheEvent;
 use Hypervel\Cache\Events\CacheFlushed;
 use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\Events\CacheFlushing;
+use Hypervel\Cache\FileStore;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
@@ -35,12 +37,14 @@ use Hypervel\Http\Client\Factory as HttpFactory;
 use Hypervel\Http\Client\PendingRequest;
 use Hypervel\Http\Client\RequestException;
 use Hypervel\Http\Client\Response;
+use Hypervel\Jwt\Blacklist;
 use Hypervel\Mail\Mailable;
 use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
+use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
@@ -108,6 +112,13 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'setdirectory' => [[FileStore::class], 'Pass directory to the FileStore constructor.'],
+        'setcontainer' => [[DatabaseSessionHandler::class], 'Pass container to the DatabaseSessionHandler constructor.'],
+        'setmodel' => [[EloquentUserProvider::class], 'Pass model to the EloquentUserProvider constructor.'],
+        'sethasher' => [[EloquentUserProvider::class], 'Pass hasher to the EloquentUserProvider constructor.'],
+        'setkey' => [[Blacklist::class], 'Pass key to the Blacklist constructor.'],
+        'setgraceperiod' => [[Blacklist::class], 'Pass gracePeriod to the Blacklist constructor.'],
+        'setrefreshttl' => [[Blacklist::class], 'Pass refreshTTL to the Blacklist constructor.'],
         'resolvemigrationconnectionname' => [[Migrator::class], 'Inject MigrationTarget and call resolve() to get the migration connection name.'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
         'hiderequestparameters' => [[Telescope::class], self::SENSITIVE_FIELDS],

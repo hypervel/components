@@ -62,9 +62,12 @@ class RedisClusterIntegrationTest extends TestCase
 
     public function testSubscriberDiscoveryKeepsThePinnedConnectionAndItsRawMode(): void
     {
-        $redis = $this->maxOneRedisConnection('test_cluster_pinned_subscriber');
-        config(["database.redis.{$redis->getName()}.pool.wait_timeout" => 0.05]);
-        $pool = $this->app->make(PoolManager::class)->pool($redis->getName());
+        $name = $this->createRedisConnectionWithOptions('test_cluster_pinned_subscriber', ['prefix' => ''], maxConnections: 1);
+        $connections = config()->array('database.redis');
+        $connections[$name]['pool']['wait_timeout'] = 0.05;
+        config(['database.redis' => $connections]);
+        $redis = Redis::connection($name);
+        $pool = $this->app->make(PoolManager::class)->pool($name);
 
         $redis->withPinnedConnection(function () use ($redis, $pool): void {
             $redis->withConnection(function (RedisConnection $connection) use ($redis, $pool): void {
