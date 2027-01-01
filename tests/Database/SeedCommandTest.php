@@ -6,9 +6,8 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
 use Hypervel\Console\Command;
-use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\Seeds\SeedCommand;
 use Hypervel\Database\Console\Seeds\WithoutModelEvents;
 use Hypervel\Database\Eloquent\Model;
@@ -36,10 +35,13 @@ class SeedCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
+    private ConnectionScope $scope;
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->scope = new ConnectionScope;
         RecordsRootSeeder::$instances = [];
     }
 
@@ -51,7 +53,7 @@ class SeedCommandTest extends TestCase
         $seeder->expects('__invoke')->resolves(function (): void {
             Assert::assertSame(
                 'sqlite',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                $this->scope->override(),
                 'Seed connection should be set in Context during seeder invocation',
             );
         });
@@ -63,7 +65,7 @@ class SeedCommandTest extends TestCase
             'DatabaseSeeder' => $seeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(
@@ -72,7 +74,7 @@ class SeedCommandTest extends TestCase
         );
 
         $this->assertNull(
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
             'Context should be cleared after seeding completes',
         );
     }
@@ -89,7 +91,7 @@ class SeedCommandTest extends TestCase
             RecordsRootSeeder::class => $seeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
         $output = new BufferedOutput;
 
@@ -136,7 +138,7 @@ class SeedCommandTest extends TestCase
             $class => $seeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
         $output = new BufferedOutput;
 
@@ -173,7 +175,7 @@ class SeedCommandTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $app = new ApplicationDatabaseSeedStub;
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(new ArrayInput([
@@ -191,7 +193,7 @@ class SeedCommandTest extends TestCase
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $app = new ApplicationDatabaseSeedStub;
         $app->bind(RecordsRootSeeder::class, fn () => throw $exception);
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
         $output = new BufferedOutput;
 
@@ -217,7 +219,7 @@ class SeedCommandTest extends TestCase
         // Simulate a pre-existing Context override (e.g., from an outer
         // migrator run) — seeding should restore that exact value if the
         // seeder throws, not leak 'sqlite' or clear it entirely.
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'pgsql');
+        $this->scope->setOverride('pgsql');
 
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
 
@@ -226,7 +228,7 @@ class SeedCommandTest extends TestCase
             ThrowingSeeder::class => new ThrowingSeeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
         $output = new BufferedOutput;
 
@@ -247,7 +249,7 @@ class SeedCommandTest extends TestCase
 
         Assert::assertSame(
             'pgsql',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
             'Context should be restored to the pre-seed value even on exception',
         );
 
@@ -258,7 +260,7 @@ class SeedCommandTest extends TestCase
 
     public function testWithoutModelEvents(): void
     {
-        $instance = new UserWithoutModelEventsSeeder;
+        $instance = new UserWithoutModelEventsSeeder($this->scope);
 
         $seeder = Double::for($instance)->passthru();
         $seeder->expects('setContainer')->returns($seeder);
@@ -274,7 +276,7 @@ class SeedCommandTest extends TestCase
         $dispatcher = new Dispatcher;
         Model::setEventDispatcher($dispatcher);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(
@@ -297,7 +299,7 @@ class SeedCommandTest extends TestCase
             ConnectionResolverInterface::class => $resolver,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         SeedCommand::prohibit();
@@ -320,7 +322,7 @@ class SeedCommandTest extends TestCase
         $seeder->expects('__invoke')->resolves(function (): void {
             Assert::assertSame(
                 'tenant_reporting',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                $this->scope->override(),
                 'Seeder should run with the resolver-derived default in Context',
             );
         });
@@ -333,7 +335,7 @@ class SeedCommandTest extends TestCase
             'DatabaseSeeder' => $seeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(new ArrayInput(['--force' => true]), new NullOutput);
@@ -347,7 +349,7 @@ class SeedCommandTest extends TestCase
         $seeder->expects('__invoke')->resolves(function (): void {
             Assert::assertSame(
                 '0',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                $this->scope->override(),
             );
         });
 
@@ -358,7 +360,7 @@ class SeedCommandTest extends TestCase
             'DatabaseSeeder' => $seeder,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(
@@ -371,7 +373,7 @@ class SeedCommandTest extends TestCase
     {
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->expects('getDefaultConnection')->never();
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel(new ApplicationDatabaseSeedStub([]));
 
         $this->expectException(InvalidArgumentException::class);
@@ -398,7 +400,7 @@ class SeedCommandTest extends TestCase
             'config' => $config,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $command->run(
@@ -421,7 +423,7 @@ class SeedCommandTest extends TestCase
             ConnectionResolverInterface::class => $resolver,
         ]);
 
-        $command = new SeedCommand($resolver);
+        $command = new SeedCommand($resolver, $this->scope);
         $command->setHypervel($app);
 
         $input = [
@@ -464,10 +466,14 @@ class UserWithoutModelEventsSeeder extends Seeder
 {
     use WithoutModelEvents;
 
+    public function __construct(private readonly ConnectionScope $scope)
+    {
+    }
+
     public function run(): void
     {
         Assert::assertInstanceOf(NullDispatcher::class, Model::getEventDispatcher());
-        Assert::assertSame('sqlite', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+        Assert::assertSame('sqlite', $this->scope->override());
     }
 }
 

@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Console\OutputStyle;
+use Hypervel\Container\Container;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Database\ConnectionScope;
+use Hypervel\Database\Events\NoPendingMigrations;
 use Hypervel\Database\Migrations\DatabaseMigrationRepository;
 use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Str;
@@ -71,6 +75,8 @@ class DatabaseMigratorIntegrationTest extends TestCase
             $databaseManager,
             new Filesystem,
             $this->app->make(MigrationTarget::class),
+            $this->app->make(ConnectionScope::class),
+            fn () => $this->app->make('events'),
         );
 
         $output = Double::for(OutputStyle::class)->strict();
@@ -98,6 +104,27 @@ class DatabaseMigratorIntegrationTest extends TestCase
         if (! $repository3->repositoryExists()) {
             $repository3->createRepository();
         }
+    }
+
+    public function testMigratorUsesItsOwnApplicationsCurrentDispatcher(): void
+    {
+        $migrator = $this->app->make('migrator');
+        $events = new Dispatcher;
+        $this->app->instance('events', $events);
+        $method = null;
+        $events->listen(NoPendingMigrations::class, static function (NoPendingMigrations $event) use (&$method): void {
+            $method = $event->method;
+        });
+
+        $previous = Container::getInstance();
+        Container::setInstance(new Container);
+        try {
+            $migrator->runPending([]);
+        } finally {
+            Container::setInstance($previous);
+        }
+
+        $this->assertSame('up', $method);
     }
 
     public function testBasicMigrationOfSingleFolder(): void
@@ -298,7 +325,14 @@ class DatabaseMigratorIntegrationTest extends TestCase
     {
         $files = Double::for(Filesystem::class)->strict();
         $files->expects('glob')->with('missing/*_*.php')->returns(false);
-        $migrator = new Migrator($this->migrator->getRepository(), $this->app->make('db'), $files, $this->app->make(MigrationTarget::class));
+        $migrator = new Migrator(
+            $this->migrator->getRepository(),
+            $this->app->make('db'),
+            $files,
+            $this->app->make(MigrationTarget::class),
+            $this->app->make(ConnectionScope::class),
+            fn () => $this->app->make('events'),
+        );
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Unable to read files matching [missing/*_*.php].');

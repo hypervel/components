@@ -6,8 +6,10 @@ namespace Hypervel\Database;
 
 use Faker\Factory as FakerFactory;
 use Faker\Generator as FakerGenerator;
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Database\ConcurrencyErrorDetector as ConcurrencyErrorDetectorContract;
 use Hypervel\Contracts\Database\LostConnectionDetector as LostConnectionDetectorContract;
+use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\EntityResolver;
 use Hypervel\Core\Events\BeforeServerFork;
 use Hypervel\Core\Events\BeforeWorkerStart;
@@ -69,12 +71,14 @@ class DatabaseServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->singleton('migrator', function ($app) {
+        $this->app->singleton('migrator', static function (Container $app): Migrator {
             return new Migrator(
                 $app->make('migration.repository'),
                 $app->make('db'),
                 $app->make('files'),
                 $app->make(MigrationTarget::class),
+                $app->make(ConnectionScope::class),
+                static fn (): ?Dispatcher => $app->bound(Dispatcher::class) ? $app->make(Dispatcher::class) : null,
             );
         });
 

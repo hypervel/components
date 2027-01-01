@@ -9,6 +9,7 @@ use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\Pool\ConnectionLease;
 use Hypervel\Database\Pool\ConnectionLeaseState;
@@ -59,7 +60,7 @@ class ConnectionResolverTest extends TestCase
 
         $this->assertSame(
             'reporting',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            Container::getInstance()->make(ConnectionScope::class)->override(),
         );
     }
 
@@ -75,7 +76,7 @@ class ConnectionResolverTest extends TestCase
     {
         $resolver = $this->makeResolver('pgsql');
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'reporting');
+        $resolver->setDefaultConnection('reporting');
 
         $resolver->setDefaultConnection(null);
 
@@ -131,17 +132,9 @@ class ConnectionResolverTest extends TestCase
         $resolver->setDefaultConnection('outer');
         $this->assertSame('outer', $resolver->getDefaultConnection());
 
-        $previous = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-        try {
-            $resolver->setDefaultConnection('inner');
+        Container::getInstance()->make(ConnectionScope::class)->using('inner', function () use ($resolver): void {
             $this->assertSame('inner', $resolver->getDefaultConnection());
-        } finally {
-            if ($previous === null) {
-                CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-            } else {
-                CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $previous);
-            }
-        }
+        });
 
         $this->assertSame('outer', $resolver->getDefaultConnection());
     }
@@ -677,7 +670,7 @@ class ConnectionResolverTest extends TestCase
         run(function () use ($resolver): void {
             $this->assertSame('Y-m-d H:i:s.u', $resolver->connectionDateFormat());
             $this->assertSame('Y-m-d H:i:s.u', $resolver->connectionDateFormat('pgsql::write'));
-            $this->assertFalse(CoroutineContext::has('__database.connection.pgsql'));
+            $this->assertFalse(CoroutineContext::has(Container::getInstance()->make(ConnectionScope::class)->connectionKey('pgsql')));
         });
     }
 
@@ -769,7 +762,7 @@ class ConnectionResolverTest extends TestCase
 
         run(function () use ($resolver): void {
             $this->assertSame('Y-m-d H:i:s', $resolver->connectionDateFormat('sqlite'));
-            $this->assertTrue(CoroutineContext::has('__database.connection.sqlite'));
+            $this->assertTrue(CoroutineContext::has(Container::getInstance()->make(ConnectionScope::class)->connectionKey('sqlite')));
         });
     }
 
@@ -821,6 +814,11 @@ class ConnectionResolverTest extends TestCase
 
         $exercise = function () use ($resolver, $connection, $inCoroutine): void {
             $this->assertSame($connection, $resolver->connection('sqlite'));
+            $other = new Container;
+            $other->instance('config', new Repository(['database' => ['default' => 'sqlite']]));
+            $other->instance(PoolManager::class, new PoolManager($other));
+            $this->assertNull((new ConnectionResolver($other))->getHeldConnection('sqlite'));
+
             ConnectionResolver::releaseIdleConnections();
 
             if (! $inCoroutine) {
@@ -1093,7 +1091,7 @@ class ConnectionResolverTest extends TestCase
 
         $this->assertSame($firstConnection, $resolver->connection('mysql'));
 
-        CoroutineContext::forget('__database.connection.mysql');
+        CoroutineContext::forget(Container::getInstance()->make(ConnectionScope::class)->connectionKey('mysql'));
 
         try {
             $resolver->connection('mysql');

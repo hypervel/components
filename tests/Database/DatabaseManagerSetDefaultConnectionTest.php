@@ -8,6 +8,7 @@ use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Pool\PoolManager;
@@ -43,7 +44,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
 
         $this->assertSame(
             'reporting',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            Container::getInstance()->make(ConnectionScope::class)->override(),
             'setDefaultConnection must write to coroutine Context',
         );
     }
@@ -52,7 +53,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
     {
         $manager = $this->makeManager(['default' => 'pgsql']);
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'something');
+        $manager->setDefaultConnection('something');
 
         $manager->setDefaultConnection(null);
 

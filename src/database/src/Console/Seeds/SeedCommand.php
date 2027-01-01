@@ -8,10 +8,9 @@ use Hypervel\Console\Command;
 use Hypervel\Console\Concerns\InteractsWithModules;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Console\Prohibitable;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\ConnectionName;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\DatabaseOption;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Seeder;
@@ -43,19 +42,11 @@ class SeedCommand extends Command
      */
     protected string $description = 'Seed the database with records';
 
-    /**
-     * The connection resolver instance.
-     */
-    protected ConnectionResolverInterface $resolver;
-
-    /**
-     * Create a new database seed command instance.
-     */
-    public function __construct(ConnectionResolverInterface $resolver)
-    {
+    public function __construct(
+        protected readonly ConnectionResolverInterface $resolver,
+        private readonly ConnectionScope $scope,
+    ) {
         parent::__construct();
-
-        $this->resolver = $resolver;
     }
 
     /**
@@ -73,35 +64,26 @@ class SeedCommand extends Command
 
         $this->components->info('Seeding database.');
 
-        $previousContext = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        $this->scope->using($this->getDatabase(), $this->runSeeder(...));
 
-        try {
-            CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $this->getDatabase());
+        return self::SUCCESS;
+    }
 
-            // Construct root seeders unguarded, matching children resolved by Seeder::call().
-            $seeder = Model::unguarded(fn (): Seeder => $this->getSeeder());
+    private function runSeeder(): void
+    {
+        // Construct root seeders unguarded, matching children resolved by Seeder::call().
+        $seeder = Model::unguarded(fn (): Seeder => $this->getSeeder());
+        $shouldReportProgress = $this->seederClass() !== $this->seederNamespace() . 'DatabaseSeeder';
 
-            $shouldReportProgress = $this->seederClass() !== $this->seederNamespace() . 'DatabaseSeeder';
-
-            if ($shouldReportProgress) {
-                $this->components->twoColumnDetail(
-                    $seeder::class,
-                    '<fg=yellow;options=bold>RUNNING</>'
-                );
-            }
-
-            $startTime = microtime(true);
-
-            Model::unguarded(function () use ($seeder) {
-                $seeder->__invoke();
-            });
-        } finally {
-            if ($previousContext === null) {
-                CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-            } else {
-                CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $previousContext);
-            }
+        if ($shouldReportProgress) {
+            $this->components->twoColumnDetail(
+                $seeder::class,
+                '<fg=yellow;options=bold>RUNNING</>'
+            );
         }
+
+        $startTime = microtime(true);
+        Model::unguarded($seeder);
 
         if ($shouldReportProgress) {
             $runTime = number_format((microtime(true) - $startTime) * 1000);
@@ -113,8 +95,6 @@ class SeedCommand extends Command
 
             $this->newLine();
         }
-
-        return self::SUCCESS;
     }
 
     /**

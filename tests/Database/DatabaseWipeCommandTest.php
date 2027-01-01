@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\WipeCommand;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
@@ -178,7 +177,7 @@ class DatabaseWipeCommandTest extends TestCase
             ],
         ]));
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'tenant-pooled');
+        $app->make(ConnectionScope::class)->setOverride('tenant-pooled');
 
         $command = new WipeCommand;
         $command->setHypervel($app);

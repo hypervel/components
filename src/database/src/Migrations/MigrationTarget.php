@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Migrations;
 
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Database\ConnectionName;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use InvalidArgumentException;
 
 use function array_key_exists;
@@ -22,13 +21,15 @@ use function trim;
  */
 final readonly class MigrationTarget
 {
-    public function __construct(private Repository $config)
-    {
+    public function __construct(
+        private Repository $config,
+        private ConnectionScope $scope,
+    ) {
     }
 
     public function resolve(?string $name = null): string
     {
-        $name ??= CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
+        $name ??= $this->scope->override()
             ?? $this->config->nullableString('database.default', null);
 
         if ($name === null || trim($name) === '') {

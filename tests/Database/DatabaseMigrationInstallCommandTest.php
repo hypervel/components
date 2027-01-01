@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Console\Migrations\InstallCommand;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
 use Hypervel\Foundation\Application;
@@ -119,7 +118,7 @@ class DatabaseMigrationInstallCommandTest extends TestCase
             ],
         ]));
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'tenant-pooled');
+        $app->make(ConnectionScope::class)->setOverride('tenant-pooled');
 
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $command = new InstallCommand($repository);

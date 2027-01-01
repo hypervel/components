@@ -35,7 +35,6 @@ use function array_keys;
 use function count;
 use function Hypervel\Support\enum_value;
 use function is_string;
-use function sprintf;
 
 /**
  * @mixin Connection
@@ -64,6 +63,8 @@ class DatabaseManager implements ConnectionResolverInterface
      * The callback to be executed to reconnect to a database.
      */
     protected Closure $reconnector;
+
+    private readonly ConnectionScope $scope;
 
     /**
      * All registered query duration handlers.
@@ -96,6 +97,7 @@ class DatabaseManager implements ConnectionResolverInterface
         protected ContainerContract $app,
         protected ConnectionFactory $factory
     ) {
+        $this->scope = $app->make(ConnectionScope::class);
         $this->reconnector = fn (Connection $connection) => $this->refreshConnection($connection);
     }
 
@@ -350,8 +352,9 @@ class DatabaseManager implements ConnectionResolverInterface
 
         foreach ($variants as $variant) {
             // Deferred release still owns the session, but idle cleanup must not revisit a purged pool.
-            CoroutineContext::forget($this->getConnectionContextKey($variant));
-            unset($leaseState->leases[$variant], $this->connections[$variant]);
+            $key = $this->scope->connectionKey($variant);
+            CoroutineContext::forget($key);
+            unset($leaseState->leases[$key], $this->connections[$variant]);
         }
 
         // Clear resolver-level caching (e.g., DatabaseConnectionResolver's static cache)
@@ -408,7 +411,7 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     protected function disconnectManagerOwnedConnection(ConnectionName $connectionName): void
     {
-        $connection = CoroutineContext::get($this->getConnectionContextKey($connectionName->requested));
+        $connection = CoroutineContext::get($this->scope->connectionKey($connectionName->requested));
 
         if ($connection instanceof Connection) {
             $connection->disconnect();
@@ -431,7 +434,7 @@ class DatabaseManager implements ConnectionResolverInterface
         $name = $this->connectionName($name);
 
         // Pooled mode: if we already have a connection in this coroutine, reconnect it
-        $contextKey = $this->getConnectionContextKey($name);
+        $contextKey = $this->scope->connectionKey($name);
         $connection = CoroutineContext::get($contextKey);
         if ($connection instanceof Connection) {
             $connection->reconnect();
@@ -473,22 +476,7 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     public function usingConnection(UnitEnum|string $name, callable $callback): mixed
     {
-        $previous = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-
-        CoroutineContext::set(
-            ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY,
-            $name instanceof UnitEnum ? (string) enum_value($name) : $name
-        );
-
-        try {
-            return $callback();
-        } finally {
-            if ($previous === null) {
-                CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-            } else {
-                CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $previous);
-            }
-        }
+        return $this->scope->using($name instanceof UnitEnum ? (string) enum_value($name) : $name, $callback);
     }
 
     /**
@@ -517,11 +505,8 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     public function getDefaultConnection(): ?string
     {
-        /** @var null|string $defaultConnection */
-        $defaultConnection = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY)
+        return $this->scope->override()
             ?? $this->app->make('config')->nullableString('database.default', null);
-
-        return $defaultConnection;
     }
 
     /**
@@ -600,21 +585,7 @@ class DatabaseManager implements ConnectionResolverInterface
             $name = (string) enum_value($name);
         }
 
-        if ($name === null) {
-            CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
-        } else {
-            CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $name);
-        }
-    }
-
-    /**
-     * Get the context key for storing a connection.
-     *
-     * Uses the same format as ConnectionResolver for consistency.
-     */
-    protected function getConnectionContextKey(string $name): string
-    {
-        return sprintf('__database.connection.%s', $name);
+        $this->scope->setOverride($name);
     }
 
     /**
@@ -781,7 +752,7 @@ class DatabaseManager implements ConnectionResolverInterface
      */
     protected function queryDurationHandlerKey(int $key, string $connectionName): string
     {
-        return $connectionName . ':' . $key;
+        return $this->scope->connectionKey($connectionName) . ':' . $key;
     }
 
     /**

@@ -6,10 +6,9 @@ namespace Hypervel\Tests\Database;
 
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface as Resolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Migrations\MigrationRepositoryInterface;
 use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
@@ -34,9 +33,12 @@ class DatabaseMigratorTest extends TestCase
 
     private MigrationTarget $target;
 
+    private ConnectionScope $scope;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->scope = Container::getInstance()->make(ConnectionScope::class);
         $this->bindConfig([]);
     }
 
@@ -53,7 +55,7 @@ class DatabaseMigratorTest extends TestCase
 
         $migrator->usingConnection('pgsql::write', function () use ($migrator, $repository, $connection): void {
             $this->assertSame('pgsql-direct::write', $repository->source);
-            $this->assertSame('pgsql-direct::write', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+            $this->assertSame('pgsql-direct::write', $this->scope->override());
             $this->assertSame($connection, $migrator->resolveConnection(null));
             $this->assertSame($connection, $migrator->resolveConnection('pgsql-direct::write'));
         });
@@ -93,24 +95,24 @@ class DatabaseMigratorTest extends TestCase
 
         $this->assertSame('sqlite', $migrator->getConnection());
         $this->assertSame('sqlite', $repository->source);
-        $this->assertSame('sqlite', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+        $this->assertSame('sqlite', $this->scope->override());
         // Only the coroutine default changes; the worker-shared resolver default is left alone.
         $this->assertSame('pgsql', $resolver->getDefaultConnection());
     }
 
     public function testRunMethodPreservesWriteConnectionName(): void
     {
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'pgsql');
+        $this->scope->setOverride('pgsql');
         $resolver = Double::for(Resolver::class)->strict();
         $migrator = $this->migrator($resolver);
         $connection = Double::for(Connection::class)->strict();
         $connection->expects('getNameWithReadWriteType')->returns('pgsql::write');
 
-        $migration = new class($this) {
+        $migration = new class($this, $this->scope) {
             /**
              * Create a migration that checks its active connection name.
              */
-            public function __construct(private TestCase $test)
+            public function __construct(private TestCase $test, private ConnectionScope $scope)
             {
             }
 
@@ -119,13 +121,13 @@ class DatabaseMigratorTest extends TestCase
              */
             public function up(): void
             {
-                $this->test->assertSame('pgsql::write', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+                $this->test->assertSame('pgsql::write', $this->scope->override());
             }
         };
 
         $migrator->runMethodPublic($connection, $migration, 'up');
 
-        $this->assertSame('pgsql', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+        $this->assertSame('pgsql', $this->scope->override());
     }
 
     public function testFlushStateRestoresStaticState(): void
@@ -233,7 +235,7 @@ class DatabaseMigratorTest extends TestCase
             default: 'pgsql',
         );
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'tenant-pooled');
+        $this->scope->setOverride('tenant-pooled');
 
         $this->assertSame(
             'tenant-direct',
@@ -254,7 +256,7 @@ class DatabaseMigratorTest extends TestCase
             default: null,
         );
 
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'plain-conn');
+        $this->scope->setOverride('plain-conn');
 
         $this->assertSame(
             'plain-conn',
@@ -301,7 +303,7 @@ class DatabaseMigratorTest extends TestCase
     public function testMigrationCannotUseAReadAlias(?string $source, ?string $target): void
     {
         $this->bindConfig(['reporting' => ['migrations_connection' => $target]], 'primary');
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'reporting::read');
+        $this->scope->setOverride('reporting::read');
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('::read] cannot be used here');
@@ -385,13 +387,13 @@ class DatabaseMigratorTest extends TestCase
 
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection('pgsql-pooled');
 
         $this->assertSame('pgsql', $migrator->getConnection());
         $this->assertSame(
             'pgsql',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
             'setConnection should write the swapped name to coroutine Context',
         );
     }
@@ -404,7 +406,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->never();
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Migration connection name cannot be empty.');
@@ -423,13 +425,13 @@ class DatabaseMigratorTest extends TestCase
 
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection('pgsql');
 
         $this->assertSame('pgsql', $migrator->getConnection());
         $this->assertSame(
             'pgsql',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
         );
     }
 
@@ -447,7 +449,7 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('pgsql');
         $resolver->expects('connection')->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection('pgsql-pooled');
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection(null));
@@ -472,7 +474,7 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('0')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection('0'));
     }
@@ -493,7 +495,7 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection('pgsql-pooled'));
     }
@@ -515,7 +517,7 @@ class DatabaseMigratorTest extends TestCase
             return $resolvedConnection;
         });
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $result = $migrator->resolveConnection('pgsql-pooled');
 
         $this->assertSame('pgsql', $capturedName, 'Custom callback should receive the swapped connection name');
@@ -539,13 +541,13 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('pgsql');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection(null);
 
         $this->assertSame('pgsql', $migrator->getConnection());
         $this->assertSame(
             'pgsql',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
         );
     }
 
@@ -569,7 +571,7 @@ class DatabaseMigratorTest extends TestCase
 
         $resolver->expects('connection')->with('pgsql')->returns($resolvedConnection);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->assertSame($resolvedConnection, $migrator->resolveConnection(null));
     }
@@ -592,15 +594,15 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->times(2)->with('stored');
         $repository->expects('setSource')->with('inner-direct');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection('stored');
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'context-pooled');
+        $this->scope->setOverride('context-pooled');
 
         $innerStored = null;
         $innerContext = null;
         $migrator->usingConnection('inner-pooled', function () use ($migrator, &$innerStored, &$innerContext): void {
             $innerStored = $migrator->getConnection();
-            $innerContext = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+            $innerContext = $this->scope->override();
         });
 
         $this->assertSame('inner-direct', $innerStored);
@@ -608,7 +610,7 @@ class DatabaseMigratorTest extends TestCase
         $this->assertSame('stored', $migrator->getConnection());
         $this->assertSame(
             'context-pooled',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
         );
     }
 
@@ -630,9 +632,9 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->times(2)->with('stored');
         $repository->expects('setSource')->with('inner-direct');
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
         $migrator->setConnection('stored');
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'context-pooled');
+        $this->scope->setOverride('context-pooled');
         $failure = new RuntimeException('migration callback failed');
 
         try {
@@ -645,7 +647,7 @@ class DatabaseMigratorTest extends TestCase
         $this->assertSame('stored', $migrator->getConnection());
         $this->assertSame(
             'context-pooled',
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
         );
     }
 
@@ -668,19 +670,19 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('pgsql');
         $repository->expects('setSource')->with(null);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $innerStored = null;
         $innerContext = null;
         $migrator->usingConnection(null, function () use (&$innerStored, &$innerContext, $migrator) {
             $innerStored = $migrator->getConnection();
-            $innerContext = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+            $innerContext = $this->scope->override();
         });
 
         $this->assertSame('pgsql', $innerStored);
         $this->assertSame('pgsql', $innerContext);
         $this->assertNull(
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            $this->scope->override(),
             'Context must be cleared after usingConnection if there was no prior override',
         );
         $this->assertNull($migrator->getConnection());
@@ -705,7 +707,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('default-direct');
         $repository->expects('setSource')->with(null);
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $connections = $migrator->getMigrationConnections([
             __DIR__ . '/Fixtures/migrations/one',
@@ -717,7 +719,7 @@ class DatabaseMigratorTest extends TestCase
             $connections,
         );
         $this->assertNull($migrator->getConnection());
-        $this->assertNull(CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+        $this->assertNull($this->scope->override());
     }
 
     public function testGetMigrationConnectionsIncludesTheDefaultWithoutMigrationFiles(): void
@@ -734,7 +736,7 @@ class DatabaseMigratorTest extends TestCase
         $repository = Double::for(MigrationRepositoryInterface::class)->strict();
         $repository->expects('setSource')->with('default-direct');
         $repository->expects('setSource')->with(null);
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $this->assertSame(
             ['default-direct'],
@@ -769,32 +771,32 @@ class DatabaseMigratorTest extends TestCase
         $repository->expects('setSource')->with('mysql');
         $repository->expects('setSource')->with(null);
 
-        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target);
+        $migrator = new Migrator($repository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
 
         $observations = [];
 
         $migrator->usingConnection('pgsql-pooled', function () use ($migrator, &$observations) {
             $observations['outer-entered'] = [
                 'stored' => $migrator->getConnection(),
-                'context' => CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                'context' => $this->scope->override(),
             ];
 
             $migrator->usingConnection('mysql-pooled', function () use ($migrator, &$observations) {
                 $observations['inner-entered'] = [
                     'stored' => $migrator->getConnection(),
-                    'context' => CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                    'context' => $this->scope->override(),
                 ];
             });
 
             $observations['after-inner'] = [
                 'stored' => $migrator->getConnection(),
-                'context' => CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                'context' => $this->scope->override(),
             ];
         });
 
         $observations['after-outer'] = [
             'stored' => $migrator->getConnection(),
-            'context' => CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            'context' => $this->scope->override(),
         ];
 
         $this->assertSame(['stored' => 'pgsql', 'context' => 'pgsql'], $observations['outer-entered']);
@@ -808,7 +810,7 @@ class DatabaseMigratorTest extends TestCase
      */
     protected function migrator(Resolver $resolver, ?MigrationRepositoryInterface $repository = null): DatabaseMigratorTestMigrator
     {
-        return new DatabaseMigratorTestMigrator($repository ?? new DatabaseMigratorTestRepository, $resolver, new Filesystem, $this->target);
+        return new DatabaseMigratorTestMigrator($repository ?? new DatabaseMigratorTestRepository, $resolver, new Filesystem, $this->target, $this->scope, static fn () => null);
     }
 
     /**
@@ -821,7 +823,7 @@ class DatabaseMigratorTest extends TestCase
                 'default' => $default,
                 'connections' => $connections,
             ],
-        ]));
+        ]), $this->scope);
     }
 }
 

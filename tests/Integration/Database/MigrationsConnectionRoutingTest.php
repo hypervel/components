@@ -291,7 +291,7 @@ class MigrationsConnectionRoutingTest extends TestCase
         $this->app->make('config')->set('database.default', 'other');
 
         // Simulate the outer DB::usingConnection('primary', ...) scope.
-        CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, 'primary');
+        DB::setDefaultConnection('primary');
 
         try {
             /** @var Migrator $migrator */
@@ -323,7 +323,7 @@ class MigrationsConnectionRoutingTest extends TestCase
 
             $this->assertSame(
                 'primary',
-                CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+                DB::getDefaultConnection(),
                 'Outer scope\'s Context override must be restored after the inner usingConnection',
             );
         } finally {

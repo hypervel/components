@@ -7,14 +7,14 @@ namespace Hypervel\Tests\Database;
 use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Events\ConnectionEstablished;
+use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
@@ -46,6 +46,42 @@ class DatabaseManagerTest extends TestCase
             'driver' => 'sqlite',
             'database' => ':memory:',
         ]);
+    }
+
+    public function testNestedDefaultsBelongToTheirOwnApplication(): void
+    {
+        $first = $this->db->getDatabaseManager();
+        $capsule = new DB;
+        $second = $capsule->getDatabaseManager();
+        $container = $capsule->getContainer();
+        $target = new MigrationTarget($container->make('config'), $container->make(ConnectionScope::class));
+
+        $first->usingConnection('reports', function () use ($first, $second, $target): void {
+            $this->assertSame('default', $second->getDefaultConnection());
+            $this->assertSame('default', $target->resolve());
+            $second->usingConnection('archive', function () use ($first, $target): void {
+                $this->assertSame('reports', $first->getDefaultConnection());
+                $this->assertSame('archive', $target->resolve());
+            });
+            $this->assertSame('reports', $first->getDefaultConnection());
+            $this->assertSame('default', $target->resolve());
+        });
+    }
+
+    public function testDurationHandlersRunIndependentlyForEachApplication(): void
+    {
+        $other = new DB;
+        $other->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
+        $calls = [];
+        foreach ([$this->db, $other] as $index => $capsule) {
+            $capsule->setEventDispatcher(new Dispatcher);
+            $capsule->getDatabaseManager()->whenQueryingForLongerThan(1, static function () use ($index, &$calls): void {
+                $calls[] = $index;
+            });
+            $capsule->getConnection()->logQuery('select 1', [], 2);
+        }
+
+        $this->assertSame([0, 1], $calls);
     }
 
     public function testDefaultConnectionIsNullWhenNoneIsConfigured(): void
@@ -87,7 +123,7 @@ class DatabaseManagerTest extends TestCase
         $manager->setDefaultConnection(DatabaseManagerTestBackedConnection::Reporting);
 
         $this->assertSame('reporting', $manager->getDefaultConnection());
-        $this->assertSame('reporting', CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY));
+        $this->assertSame('reporting', $container->make(ConnectionScope::class)->override());
         $this->assertSame('sqlite', $config->get('database.default'));
 
         $manager->setDefaultConnection(DatabaseManagerTestUnitConnection::analytics);

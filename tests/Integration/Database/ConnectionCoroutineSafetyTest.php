@@ -8,7 +8,6 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\WaitGroup;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Eloquent\Model;
@@ -367,10 +366,7 @@ class ConnectionCoroutineSafetyTest extends DatabaseTestCase
 
     public function testCopiedChildrenBorrowIndependentDatabaseConnections(): void
     {
-        CoroutineContext::set(
-            ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY,
-            'sqlite_readwrite_pool',
-        );
+        DB::setDefaultConnection('sqlite_readwrite_pool');
         $parentConnection = DB::connection();
         $childrenReady = new Channel(2);
         $releaseChildren = new Channel(2);

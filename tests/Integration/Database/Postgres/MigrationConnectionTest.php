@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Integration\Database\Postgres;
 
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Migrations\Migration;
 use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\Migrations\Migrator;
@@ -68,6 +69,8 @@ class MigrationConnectionTest extends PostgresTestCase
             $this->app->make('db'),
             new Filesystem,
             $this->app->make(MigrationTarget::class),
+            $this->app->make(ConnectionScope::class),
+            fn () => $this->app->make('events'),
         );
         $defaultConnection = DB::getDefaultConnection();
 

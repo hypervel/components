@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Database\Sqlite\EloquentDateFormatPoolingTe
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Events\ConnectionEstablished;
 use Hypervel\Database\Pool\PoolManager;
@@ -62,7 +63,7 @@ class EloquentDateFormatPoolingTest extends TestCase
 
             $this->assertSame('2026-01-02 03:04:05', $model->published_at->format('Y-m-d H:i:s'));
             $this->assertSame('2026-01-03 04:05:06', $model->getAttributes()['updated_at']);
-            $this->assertFalse(CoroutineContext::has('__database.connection.pool_test'));
+            $this->assertFalse(CoroutineContext::has($this->app->make(ConnectionScope::class)->connectionKey('pool_test')));
             $this->assertSame(0, $pool->getBorrowedCount());
         });
     }
@@ -81,7 +82,7 @@ class EloquentDateFormatPoolingTest extends TestCase
             $model->updated_at = CarbonImmutable::createFromTimestamp(1_767_225_600);
 
             $this->assertSame('2026-01-01 00:00:00', $model->getAttributes()['updated_at']);
-            $this->assertFalse(CoroutineContext::has('__database.connection.pool_test'));
+            $this->assertFalse(CoroutineContext::has($this->app->make(ConnectionScope::class)->connectionKey('pool_test')));
         });
     }
 
@@ -127,7 +128,7 @@ class EloquentDateFormatPoolingTest extends TestCase
 
         run(function (): void {
             $this->assertSame('Y-m-d H:i:s', (new DatedModel)->getDateFormat());
-            $this->assertFalse(CoroutineContext::has('__database.connection.pool_test'));
+            $this->assertFalse(CoroutineContext::has($this->app->make(ConnectionScope::class)->connectionKey('pool_test')));
         });
     }
 
