@@ -30,6 +30,12 @@ class JwtManager extends Manager implements ManagerContract
 
     protected bool $blacklistEnabled = false;
 
+    private readonly ?int $ttl;
+
+    private readonly ?int $refreshTtl;
+
+    private readonly int $leeway;
+
     /**
      * @var array<string, ValidationContract>
      */
@@ -45,6 +51,12 @@ class JwtManager extends Manager implements ManagerContract
         parent::__construct($container);
 
         $this->blacklistEnabled = $this->config->boolean('jwt.blacklist_enabled');
+        $this->ttl = $this->config->nullableInteger('jwt.ttl');
+        $this->refreshTtl = $this->config->nullableInteger('jwt.refresh_ttl');
+        $this->leeway = $this->config->integer('jwt.leeway');
+
+        JwtLifetime::validateTokenTtl($this->ttl);
+        JwtLifetime::validateRefreshWindow($this->refreshTtl, $this->leeway);
     }
 
     /**
@@ -149,13 +161,9 @@ class JwtManager extends Manager implements ManagerContract
         $payload = $this->decodeForRefresh($token);
         $this->validateRefreshWindow($payload);
 
-        if ($ttl === false) {
-            $ttl = $this->config->nullableInteger('jwt.ttl');
-        }
-
         $claims = $this->claimFactory->refresh(
             payload: $payload,
-            ttl: $ttl,
+            ttl: $ttl === false ? $this->ttl : $ttl,
             refreshIssuedAt: $this->config->boolean('jwt.refresh_iat'),
             resetClaims: $resetClaims,
             persistentClaims: $this->config->array('jwt.persistent_claims'),
@@ -232,16 +240,14 @@ class JwtManager extends Manager implements ManagerContract
             throw new TokenInvalidException('Issued At (iat) claim is required to refresh a token.');
         }
 
-        $refreshTtl = $this->config->nullableInteger('jwt.refresh_ttl');
-
-        if ($refreshTtl === null) {
+        if ($this->refreshTtl === null) {
             return;
         }
 
         // Blacklist retention adds the same leeway to this deadline, so revocations
         // outlive every refresh attempt they must block.
         $refreshableUntil = DateTimeImmutable::createFromTimestamp(
-            $issuedAt + ($refreshTtl * 60) + $this->config->integer('jwt.leeway')
+            $issuedAt + ($this->refreshTtl * 60) + $this->leeway
         );
 
         if (Date::now() > $refreshableUntil) {

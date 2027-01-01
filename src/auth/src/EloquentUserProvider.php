@@ -24,8 +24,8 @@ use Throwable;
 
 use function array_all;
 use function array_filter;
+use function array_is_list;
 use function array_key_exists;
-use function array_values;
 use function hash_equals;
 use function is_array;
 use function is_int;
@@ -68,7 +68,7 @@ class EloquentUserProvider implements UserProvider
      * Set once in a service provider's boot() method. Evaluated fresh on
      * each cache put so it can read per-request context.
      *
-     * @var null|(Closure(): list<string>)
+     * @var null|(Closure(): list<non-empty-string>)
      */
     protected static ?Closure $cacheTagsResolver = null;
 
@@ -126,13 +126,8 @@ class EloquentUserProvider implements UserProvider
      */
     protected string $cachePrefix;
 
-    /**
-     * Static tags applied to every cache write (unioned with whatever the
-     * tag resolver returns). Null = no tags configured.
-     *
-     * @var null|list<string>
-     */
-    protected ?array $cacheTags = null;
+    /** @var null|Closure(): non-empty-list<non-empty-string> */
+    private ?Closure $resolveCacheTags = null;
 
     /**
      * Create a new database user provider.
@@ -160,7 +155,7 @@ class EloquentUserProvider implements UserProvider
             $this->buildCacheKey($identifier),
             $this->cacheTtl,
             fn () => $this->fetchUserByIdForCache($identifier),
-            writeCache: fn (): CacheRepository => $this->resolveWriteCache($cache),
+            resolveTags: $this->resolveCacheTags,
         );
     }
 
@@ -362,7 +357,7 @@ class EloquentUserProvider implements UserProvider
      * model's worker-wide cache invalidation is registered once, so enabling
      * the cache on a newly created provider is safe.
      *
-     * @param null|array<string> $tags optional tag names enabling tag-based bulk flush; requires any-mode tag support
+     * @param null|list<non-empty-string> $tags optional labels for bulk invalidation
      * @return $this
      *
      * @throws InvalidArgumentException when the TTL, tags, or resolved store are not supported
@@ -378,8 +373,8 @@ class EloquentUserProvider implements UserProvider
             throw new InvalidArgumentException('The auth user cache TTL must be greater than zero.');
         }
 
-        if ($tags !== null && ! array_all($tags, static fn (mixed $tag): bool => is_string($tag))) {
-            throw new InvalidArgumentException('The auth user cache tags must contain only strings.');
+        if ($tags !== null && (! array_is_list($tags) || ! array_all($tags, static fn (mixed $tag): bool => is_string($tag) && $tag !== ''))) {
+            throw new InvalidArgumentException('The auth user cache tags must be a list of non-empty strings.');
         }
 
         $container = Container::getInstance();
@@ -394,10 +389,12 @@ class EloquentUserProvider implements UserProvider
         );
 
         if ($tags !== null && $tags !== []) {
-            $validator->validateAnyModeTags($cache, $feature);
-            $this->cacheTags = array_values($tags);
+            $validator->validateTags($cache, $feature);
+            $this->resolveCacheTags = static fn (): array => static::$cacheTagsResolver === null
+                ? $tags
+                : [...$tags, ...(static::$cacheTagsResolver)()];
         } else {
-            $this->cacheTags = null;
+            $this->resolveCacheTags = null;
         }
 
         $this->cache = $cache;
@@ -495,7 +492,7 @@ class EloquentUserProvider implements UserProvider
      * The resolver persists in a static property for the worker lifetime
      * and runs on every cached user write.
      *
-     * @param Closure(): list<string> $callback
+     * @param Closure(): list<non-empty-string> $callback
      */
     #[BootOnly]
     public static function resolveUserCacheTagsUsing(Closure $callback): void
@@ -553,57 +550,6 @@ class EloquentUserProvider implements UserProvider
         return $scope !== null
             ? $scope . ':' . $segment
             : $segment;
-    }
-
-    /**
-     * Resolve the cache repository to use for puts.
-     *
-     * If static tags are configured (opt-in gate), returns a tagged
-     * repository with the union of static and dynamic tags. Otherwise
-     * returns the plain repo. Computed per-write because dynamic tags
-     * can change per request.
-     *
-     * Uses Repository::tags() rather than reaching into the raw store
-     * via getStore()->tags() so the tagged cache inherits the
-     * repository's config and event dispatcher wiring (CachePut events
-     * etc. fire correctly on tagged writes).
-     */
-    protected function resolveWriteCache(CacheRepository $cache): CacheRepository
-    {
-        $effectiveTags = $this->effectiveCacheTags();
-
-        if ($effectiveTags === []) {
-            return $cache;
-        }
-
-        return $cache->tags($effectiveTags);
-    }
-
-    /**
-     * Compute the effective tag set: static config tags ∪ dynamic resolver output.
-     *
-     * The static tag config is the feature gate: if no static tags are
-     * configured, returns an empty array and the dynamic resolver is
-     * ignored. This matches where enableCache() performs the store
-     * validation — without static tags, the store was never checked for
-     * TaggableStore + any-mode support, so there's no safe way to apply
-     * dynamic tags either.
-     *
-     * @return list<string>
-     */
-    protected function effectiveCacheTags(): array
-    {
-        $tags = $this->cacheTags;
-
-        if ($tags === null || $tags === []) {
-            return [];
-        }
-
-        $dynamic = static::$cacheTagsResolver !== null
-            ? (static::$cacheTagsResolver)()
-            : [];
-
-        return [...$tags, ...$dynamic];
     }
 
     /**

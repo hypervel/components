@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Redis\Pool\PoolManager;
-use Hypervel\Redis\RedisConnection;
 use Hypervel\Support\Facades\Cache;
-use Redis as PhpRedis;
+use Hypervel\Testbench\Attributes\WithConfig;
+use PHPUnit\Framework\Attributes\TestWith;
 
+use function array_column;
 use function Hypervel\Coroutine\parallel;
-use function time;
 
 /**
  * Integration tests for Redis connection pinning.
@@ -43,18 +42,16 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('ready', Cache::many(['item'])['item']->label);
     }
 
-    public function testTaggedItemsRestoreEachObjectAsItIsConsumed(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testIndexedBatchRestoresObjectsOutsideTheBorrowedConnection(): void
     {
-        $this->setTagMode(TagMode::Any);
-        $cache = Cache::tags(['items']);
-        $cache->putMany(['a' => new RedisCacheLookupOnWakeup, 'b' => new RedisCacheLookupOnWakeup], 60);
-        Cache::put('label', 'first', 60);
-
-        $items = $cache->items();
-        $this->assertSame('first', $items->current()->label);
-        Cache::put('label', 'second', 60);
-        $items->next();
-        $this->assertSame('second', $items->current()->label);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $cache->putMany(['a' => new RedisCacheLookupOnWakeup, 'b' => new RedisCacheLookupOnWakeup], 60, tags: ['items']);
+        $cache->put('label', 'first', 60);
+        $this->assertSame('first', $cache->get('a')->label);
+        $cache->put('label', 'second', 60);
+        $this->assertSame(['second', 'second'], array_column($cache->getMany(['a', 'b']), 'label'));
     }
 
     public function testWithPinnedConnectionReusesConnection(): void
@@ -170,85 +167,45 @@ class ConnectionPinningIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame(1, $callCount);
     }
 
-    public function testAllModeFlushScansAndDeletesChunksWithOnePooledConnection(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    #[WithConfig('cache.stores.redis.prefix', '{bulk}:')]
+    #[TestWith([60])]
+    #[TestWith([null])]
+    public function testInvalidationScansAndDeletesChunksWithOnePooledConnection(?int $ttl): void
     {
-        $this->setTagMode(TagMode::All);
-
-        $redis = $this->redis();
-        $prefix = $this->getCachePrefix();
-        $tagKey = $this->allModeTagKey('bulk');
-        $expiresAt = time() + 60;
-
-        if ($this->usingRedisCluster()) {
-            $redis->withConnection(function (RedisConnection $connection) use ($prefix, $tagKey, $expiresAt): void {
-                for ($i = 1; $i <= 1001; ++$i) {
-                    $connection->set($prefix . "bulk:{$i}", "value:{$i}", 60);
-                    $connection->zAdd($tagKey, $expiresAt, "bulk:{$i}");
-                }
-            }, transform: false);
-        } else {
-            $results = $redis->pipeline(function (PhpRedis $pipeline) use ($prefix, $tagKey, $expiresAt): void {
-                for ($i = 1; $i <= 1001; ++$i) {
-                    $pipeline->set($prefix . "bulk:{$i}", "value:{$i}", 60);
-                    $pipeline->zAdd($tagKey, $expiresAt, "bulk:{$i}");
-                }
-            });
-
-            $this->assertIsArray($results);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $items = [];
+        for ($index = 1; $index <= 1001; ++$index) {
+            $items['bulk:' . $index] = 'value:' . $index;
         }
 
-        $this->assertSame(1001, $redis->zCard($tagKey));
-        $this->assertSame('value:1', $redis->get($prefix . 'bulk:1'));
-
-        Cache::tags(['bulk'])->flush();
-
-        $this->assertSame(0, $redis->zCard($tagKey));
-        $this->assertSame(0, $redis->exists($prefix . 'bulk:1'));
-        $this->assertSame(0, $redis->exists($prefix . 'bulk:1001'));
+        $cache->putMany($items, $ttl, tags: ['bulk']);
+        $this->assertSame(1001, $this->redis()->hLen('{bulk}:_tagged:f:bulk'));
+        $this->assertSame('value:1', $cache->get('bulk:1'));
+        $cache->invalidateTags(['bulk']);
+        $this->assertNull($cache->get('bulk:1'));
+        $this->assertNull($cache->get('bulk:1001'));
+        $this->assertRedisKeyNotExists('{bulk}:_tagged:f:bulk');
+        $this->assertRedisKeyNotExists('{bulk}:_tagged:registry');
     }
 
-    public function testAnyModeOperationsReuseTheirHeldConnection(): void
+    #[WithConfig('cache.stores.redis.tags', true)]
+    public function testIndexedWritesAndPruningWorkWithOnePooledConnection(): void
     {
-        $this->setTagMode(TagMode::Any);
-        $cache = Cache::tags(['values']);
-
-        $this->assertTrue($cache->add('key', 1, 60));
-        $this->assertTrue($cache->tryPut('key', 2, 60));
-        $this->assertTrue($cache->tryPut('key', 3, ttl: null));
-        $this->assertSame(5, $cache->increment('key', 2));
-        $this->assertSame(4, $cache->decrement('key'));
-        $this->assertTrue(Cache::touch('key', 120));
-        Cache::forget('key');
-    }
-
-    public function testAllModePruneReusesItsHeldConnection(): void
-    {
-        $this->setTagMode(TagMode::All);
-        $cache = Cache::tags(['orphan']);
-        $cache->put('key', 'value', ttl: null);
+        $this->skipIfHashFieldExpirationUnsupported();
+        $cache = $this->cache();
+        $this->assertTrue($cache->add('key', 1, 60, tags: ['values']));
+        $this->assertTrue($cache->tryPut('key', 2, 60, tags: ['values']));
+        $this->assertTrue($cache->tryPut('key', 3, null, tags: ['values']));
+        $this->assertSame(5, $cache->increment('key', 2, tags: ['values']));
+        $this->assertSame(4, $cache->increment('key', -1, tags: ['values']));
+        $this->assertTrue($cache->touch('key', 120));
         $cache->forget('key');
 
-        $result = $this->store()->allTagOps()->prune()->execute();
-
+        $result = $this->store()->flushStaleTags();
         $this->assertSame(1, $result['orphans_removed']);
-        $this->assertSame([], $this->getAllModeTagEntries('orphan'));
-    }
-
-    public function testAnyModeFlushScansAndDeletesChunksWithOnePooledConnection(): void
-    {
-        $this->setTagMode(TagMode::Any);
-        $cache = Cache::tags(['bulk']);
-
-        for ($index = 1; $index <= 1001; ++$index) {
-            $cache->put('bulk:' . $index, 'value:' . $index, ttl: null);
-        }
-
-        $cache->flush();
-
-        $this->assertNull(Cache::get('bulk:1'));
-        $this->assertNull(Cache::get('bulk:1001'));
-        $this->assertSame(0, $this->redis()->hLen($this->anyModeTagKey('bulk')));
-        $this->assertFalse($this->anyModeRegistryHasTag('bulk'));
+        $this->assertSame(1, $result['orphaned_tags_removed']);
     }
 }
 

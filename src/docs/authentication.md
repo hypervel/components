@@ -337,7 +337,7 @@ use Hypervel\Support\Facades\Cache;
 Cache::store('auth')->flush();
 ```
 
-For narrower bulk flushes, configure a Redis cache store in `any` tag mode and add static tags to the provider's cache configuration:
+For narrower invalidation, enable [tag indexing](/docs/{{version}}/cache#redis-tag-index) on a Redis store and supply static tags on the provider.
 
 ```php
 // config/cache.php
@@ -345,7 +345,7 @@ For narrower bulk flushes, configure a Redis cache store in `any` tag mode and a
     'auth' => [
         'driver' => 'redis',
         'connection' => 'auth',
-        'tag_mode' => 'any',
+        'tags' => true,
     ],
 ],
 
@@ -364,13 +364,11 @@ For narrower bulk flushes, configure a Redis cache store in `any` tag mode and a
 ],
 ```
 
-Then flush the tagged entries:
+Invalidate the provider's entries by tag.
 
 ```php
-Cache::store('auth')->tags(['auth_users'])->flush();
+Cache::store('auth')->invalidateTags(['auth_users']);
 ```
-
-Auth cache tags require a Redis store with `tag_mode` set to `any`. The default Redis tag mode is `all`, so use a separate Redis store when enabling auth cache tags.
 
 Store and tag flushes take effect immediately. They are not delayed until a database transaction commits and do not coordinate with individual cache fills. Use exact `clearUserCache()` invalidation for a database mutation that must become visible atomically after commit.
 
@@ -399,7 +397,7 @@ You may then clear the cached users for one workspace:
 use App\Support\CurrentWorkspace;
 use Hypervel\Support\Facades\Cache;
 
-Cache::store('auth')->tags(['workspace:' . CurrentWorkspace::id()])->flush();
+Cache::store('auth')->invalidateTags(['workspace:' . CurrentWorkspace::id()]);
 ```
 
 <a name="user-lookup-cache-provider-api"></a>

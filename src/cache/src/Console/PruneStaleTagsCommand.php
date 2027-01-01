@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache\Console;
 
+use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\RedisStore;
 use Hypervel\Console\Command;
-use Hypervel\Contracts\Cache\Factory as CacheContract;
 use Hypervel\Support\Str;
 
 use function array_unique;
+use function array_unshift;
 use function method_exists;
 use function number_format;
 
@@ -30,20 +32,38 @@ class PruneStaleTagsCommand extends Command
      */
     public function handle(): int
     {
-        $manager = $this->hypervel->make(CacheContract::class);
+        $manager = $this->hypervel->make(CacheManager::class);
+        $names = $this->argument('additional-stores');
+        if (($first = $this->argument('store')) !== null) {
+            array_unshift($names, $first);
+        }
+        $names = $names === [] ? $manager->pruningStoreNames('stale_tags') : array_unique($names);
+        if ($names === []) {
+            $this->error('No indexed Redis cache stores selected. Name a store or set cache.pruning.stale_tags.stores.');
+
+            return self::FAILURE;
+        }
 
         $stores = [];
-        foreach (array_unique([$this->argument('store'), ...$this->argument('additional-stores')]) as $name) {
-            $stores[$name ?? $this->hypervel->make('config')->string('cache.default')] = $manager->store($name)->getStore();
+        foreach ($names as $root) {
+            $supported = false;
+            foreach ($manager->pruningStores($root, 'redis') as $name => $store) {
+                if ($store instanceof RedisStore ? ! $store->supportsTags() : ! method_exists($store, 'flushStaleTags')) {
+                    continue;
+                }
+
+                $stores[$name] = $store;
+                $supported = true;
+            }
+
+            if (! $supported) {
+                $this->error("Cache store [{$root}] does not support pruning stale tags.");
+
+                return self::FAILURE;
+            }
         }
 
         foreach ($stores as $name => $store) {
-            if (! method_exists($store, 'flushStaleTags')) {
-                $this->components->info("Cache store [{$name}] does not support pruning stale tags.");
-
-                continue;
-            }
-
             $stats = $store->flushStaleTags();
 
             if ($stats) {

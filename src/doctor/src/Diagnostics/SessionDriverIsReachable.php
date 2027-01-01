@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -13,6 +14,7 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Session\SessionManager;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use RuntimeException;
 use Throwable;
@@ -120,7 +122,9 @@ class SessionDriverIsReachable extends Diagnostic
      */
     private function schema(): Builder
     {
-        return Schema::connection(config()->nullableString('session.connection'));
+        $connection = config()->nullableString('session.connection') ?? DB::getDefaultConnection();
+
+        return Schema::connection(ConnectionName::requireWritable($connection));
     }
 
     /**

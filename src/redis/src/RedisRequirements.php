@@ -5,11 +5,18 @@ declare(strict_types=1);
 namespace Hypervel\Redis;
 
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
+use Hypervel\Support\Number;
+use RedisCluster;
+use RedisClusterException;
 use RedisException;
 
+use function implode;
 use function is_array;
 use function is_string;
 use function phpversion;
+use function str_contains;
+use function str_starts_with;
+use function trim;
 use function version_compare;
 
 class RedisRequirements
@@ -59,16 +66,56 @@ class RedisRequirements
      * @internal
      * @return array<string, mixed>
      */
-    public static function serverInfo(RedisProxy $redis): array
+    public static function serverInfo(RedisProxy $redis, bool $memory = false): array
     {
-        return $redis->ensureNotQueueing()->withConnection(static function (RedisConnection $connection): array {
-            $info = $connection->info('server');
+        return $redis->ensureNotQueueing()->withConnection(static function (RedisConnection $connection) use ($memory): array {
+            $info = $memory ? $connection->info('server', 'memory') : $connection->info('server');
 
             if (! is_array($info)) {
                 throw new RedisException($connection->getLastError() ?? 'Redis did not return server information.');
             }
 
             return $info;
+        });
+    }
+
+    /** @internal */
+    public static function connectionError(RedisProxy $redis, bool $hashFieldExpiration, bool $indexed): ?string
+    {
+        if (! $redis->isCluster()) {
+            $info = self::serverInfo($redis, memory: $indexed);
+
+            return self::serverError($info, $hashFieldExpiration) ?? ($indexed ? self::tagIndexEvictionError($info) : null);
+        }
+
+        return $redis->ensureNotQueueing()->withConnection(static function (RedisConnection $connection) use ($hashFieldExpiration, $indexed): ?string {
+            $client = $connection->client();
+            if (! $client instanceof RedisCluster || ($nodes = $client->_masters()) === []) {
+                throw new RedisClusterException('Cannot check Redis Cluster requirements without a primary node.');
+            }
+
+            $errors = [];
+            foreach ($nodes as $node) {
+                [$host, $port] = $node;
+                $address = str_contains($host, ':') ? '[' . trim($host, '[]') . "]:{$port}" : "{$host}:{$port}";
+                $client->clearLastError();
+                try {
+                    $info = $indexed ? $client->info($node, 'server', 'memory') : $client->info($node, 'server');
+                } catch (RedisClusterException $exception) {
+                    throw new RedisClusterException("{$address}: " . $exception->getMessage(), previous: $exception);
+                }
+
+                if (! is_array($info)) {
+                    throw new RedisClusterException("{$address}: " . ($client->getLastError() ?: 'Redis did not return server information.'));
+                }
+
+                $error = self::serverError($info, $hashFieldExpiration) ?? ($indexed ? self::tagIndexEvictionError($info) : null);
+                if ($error !== null) {
+                    $errors[] = "{$address}: {$error}";
+                }
+            }
+
+            return $errors === [] ? null : implode(', ', $errors);
         });
     }
 
@@ -99,5 +146,28 @@ class RedisRequirements
         $feature = $hashFieldExpiration ? 'Hash field expiration' : 'Hypervel';
 
         return "{$feature} requires {$server} >= {$minimum} (installed: {$version}).";
+    }
+
+    /**
+     * @internal
+     * @param array<string, mixed> $info
+     */
+    public static function tagIndexEvictionError(array $info): ?string
+    {
+        $limit = Number::tryParseNonNegativeInteger($info['maxmemory'] ?? null);
+        if ($limit === 0) {
+            return null;
+        }
+
+        $policy = $info['maxmemory_policy'] ?? null;
+        if ($limit === null || ! is_string($policy) || $policy === '') {
+            return 'Cannot verify tag index protection. Allow INFO memory to report maxmemory and maxmemory_policy.';
+        }
+
+        if ($policy === 'noeviction' || str_starts_with($policy, 'volatile-')) {
+            return null;
+        }
+
+        return "Policy [{$policy}] can evict the tag index before its values. Use noeviction or a volatile-* policy.";
     }
 }

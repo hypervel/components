@@ -5,20 +5,28 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\TaggableStore;
 use InvalidArgumentException;
 
 use function is_null;
 
-class StackStoreProxy implements Store
+final class StackStoreProxy implements Store
 {
+    private TaggableStore|false|null $index = null;
+
+    /** @var null|positive-int */
+    private readonly ?int $ttl;
+
     /**
      * Create a stack layer with an optional positive lifetime cap.
      */
-    public function __construct(protected Store $store, protected ?int $ttl = null)
+    public function __construct(private readonly Store $store, ?int $ttl = null)
     {
         if ($ttl !== null && $ttl <= 0) {
             throw new InvalidArgumentException('A cache stack layer TTL must be greater than zero.');
         }
+
+        $this->ttl = $ttl;
     }
 
     /**
@@ -47,33 +55,68 @@ class StackStoreProxy implements Store
         return $this->store->many($keys);
     }
 
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function taggableStore(): ?TaggableStore
     {
-        return $this->store->put($key, $value, $this->effectiveTtl($seconds));
+        $this->index ??= $this->store instanceof TaggableStore && $this->store->supportsTags()
+            ? $this->store
+            : false;
+
+        return $this->index ?: null;
     }
 
-    public function putMany(array $values, int $seconds): bool
+    /** @param null|non-empty-list<non-empty-string> $tags */
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->store->putMany($values, $this->effectiveTtl($seconds));
+        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
+            return $indexed->put($key, $value, $ttl, $tags);
+        }
+
+        return $ttl === null ? $this->store->forever($key, $value) : $this->store->put($key, $value, $ttl);
     }
 
-    public function increment(string $key, int $value = 1): bool|int
+    /** @param null|non-empty-list<non-empty-string> $tags */
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
+    {
+        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
+            return $indexed->putMany($values, $ttl, $tags);
+        }
+
+        if ($ttl !== null) {
+            return $this->store->putMany($values, $ttl);
+        }
+
+        $result = true;
+        foreach ($values as $key => $value) {
+            $result = $this->store->forever((string) $key, $value) && $result;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param null|positive-int $seconds
+     * @param null|non-empty-list<non-empty-string> $tags
+     */
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
+    {
+        $ttl = $seconds === null ? $this->ttl : $this->effectiveTtl($seconds);
+        if ($tags !== null && ($indexed = $this->taggableStore()) !== null) {
+            return $indexed->add($key, $value, $ttl, $tags);
+        }
+
+        return $this->store->add($key, $value, $ttl);
+    }
+
+    public function increment(string $key, int $value = 1): int|false
     {
         return $this->store->increment($key, $value);
     }
 
-    public function decrement(string $key, int $value = 1): bool|int
-    {
-        return $this->store->decrement($key, $value);
-    }
-
     public function forever(string $key, mixed $value): bool
     {
-        if (is_null($this->ttl)) {
-            return $this->store->forever($key, $value);
-        }
-
-        return $this->store->put($key, $value, $this->ttl);
+        return $this->put($key, $value, null);
     }
 
     /**
@@ -86,6 +129,8 @@ class StackStoreProxy implements Store
 
     /**
      * Clamp a TTL to this layer's configured maximum lifetime.
+     *
+     * @return ($seconds is positive-int ? positive-int : int)
      */
     private function effectiveTtl(int $seconds): int
     {

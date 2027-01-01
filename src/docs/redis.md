@@ -48,7 +48,7 @@ php --ri redis
 | Feature | Minimum Redis | Minimum Valkey |
 | --- | --- | --- |
 | Ordinary operations, including locks | 7.2 | 8.0 |
-| Cache tags in `any` mode or user session tracking | 8.0 | 9.0 |
+| [Indexed cache stores](/docs/{{version}}/cache#redis-tag-index) or user session tracking | 8.0 | 9.0 |
 
 Both features in the second row expire individual hash fields. A shared connection needs the highest version required by any of its uses. Run [`php artisan doctor`](/docs/{{version}}/doctor) to check active connections.
 
@@ -250,7 +250,16 @@ All nodes in a Cluster connection share one transport. Select TLS with `'scheme'
 
 This restriction only applies to Redis Cluster. Standalone connections may use `scheme => 'tcp'` with non-TLS stream context options such as `bindto`.
 
-Set `options.failover` to a `Hypervel\Redis\ClusterFailover` case or its value, one of `none`, `error`, `distribute` or `distribute_replicas`. Only Cluster supports a mode other than `none`.
+Set `options.read_routing` on a connection to a `Hypervel\Redis\ClusterReadRouting` case or its string value. Only Cluster supports choices other than `primary`.
+
+| Value | Where PhpRedis sends reads |
+| --- | --- |
+| `primary` (default) | The primary for each key's slot. More shards distribute traffic across more primaries. |
+| `replica_on_error` | The primary first, then a replica if sending to the primary fails. |
+| `primary_and_replicas` | A random choice among the primary and its replicas. |
+| `replicas` | Temporarily disabled. PhpRedis can loop on redirects if a shard has no reachable replica. Hypervel rejects this setting before connecting. |
+
+Read routing cannot promote a replica. Configure failover in the service. Replication is asynchronous, so a replica can still return a deleted value. Keep primary routing for ordinary cache data, locks, sessions, queue and batch state, funnels and Horizon. Use a separate connection for [explicit replica cache reads](/docs/{{version}}/cache#replica-reads).
 
 PhpRedis can cache the Redis Cluster slot map between pooled connections. You may enable this feature in your `php.ini` file:
 
@@ -263,6 +272,15 @@ Redis Cluster queue keys and all funnel slot keys use hash tags to keep each mul
 Redis Cluster transactions require every key to use the same hash slot. You may place related keys together by giving them a shared hash tag, such as `{visits}:user` and `{visits}:total`. A transaction that uses different slots on the same master throws a `RedisClusterException` and commits nothing. If the keys are owned by different masters, PhpRedis may split the transaction into independent transactions, so a failure may leave commands committed on one master but not another. After either failure, Hypervel rebuilds the failed connection before its next use.
 
 When a watched key changes, PhpRedis normally reports an aborted transaction by returning `false`. On Redis Cluster, PhpRedis currently returns an array containing `false` for each queued command. Since this is also a valid command result, applications should not rely on the result shape to detect a watched-key conflict when using Redis Cluster.
+
+<a name="moving-cluster-slots"></a>
+#### Preserve Expiration Deadlines When Moving Slots
+
+[Indexed cache entries](/docs/{{version}}/cache#redis-tag-index) and [tracked sessions](/docs/{{version}}/session#managing-user-sessions) use both value and hash-field deadlines. Legacy `MIGRATE` can move a value's deadline a few milliseconds later than the fields that track it. A touch during the gap can extend a value without its tags. Bulk logout can miss a live session.
+
+Before resharding, verify on your deployment that the move preserves absolute deadlines for both keys and fields. Test the atomic slot migration tools available on [Redis 8.4+](https://redis.io/docs/latest/develop/whats-new/8-4/) and [Valkey 9.0+](https://valkey.io/topics/atomic-slot-migration/) with your server and tooling versions. Compare `PEXPIRETIME` and `HPEXPIRETIME` before and after a move.
+
+If your tool cannot preserve deadlines, including legacy moves on Redis 8.0–8.3, pause traffic and background writers. Clear disposable caches before moving slots and rebuild before resuming traffic. Keep revocations and session state separate from disposable data. Use a verified migration path for that state or keep it on its existing deployment.
 
 <a name="sentinel"></a>
 ### Sentinel

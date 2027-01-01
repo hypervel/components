@@ -8,13 +8,13 @@ use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\Query\Grammars\Grammar;
 use Hypervel\Database\Query\Grammars\MySqlGrammar;
 use Hypervel\Database\Query\Grammars\PostgresGrammar;
 use Hypervel\Database\Query\Grammars\SQLiteGrammar;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\BinaryCodec;
 use Hypervel\Support\InteractsWithTime;
 use InvalidArgumentException;
@@ -42,7 +42,7 @@ use function strtr;
 use function substr;
 use function unserialize;
 
-class DatabaseStore implements CanFlushLocks, LockProvider, Store
+class DatabaseStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads, Store
 {
     use InteractsWithTime;
 
@@ -58,85 +58,25 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     private const int BATCH_SIZE = 250;
 
     /**
-     * The database connection resolver.
-     */
-    protected ConnectionResolverInterface $resolver;
-
-    /**
-     * The connection name.
-     */
-    protected ?string $connectionName;
-
-    /**
-     * The lock connection name.
-     */
-    protected ?string $lockConnectionName = null;
-
-    /**
-     * The name of the cache table.
-     */
-    protected string $table;
-
-    /**
-     * A string that should be prepended to keys.
-     */
-    protected string $prefix;
-
-    /**
-     * The name of the cache locks table.
-     */
-    protected string $lockTable;
-
-    /**
-     * An array representation of the lock lottery odds.
-     *
-     * @var array{int, int}|array{}
-     */
-    protected array $lockLottery;
-
-    /**
-     * The default number of seconds that a lock should be held.
-     */
-    protected int $defaultLockTimeoutInSeconds;
-
-    /**
-     * The classes that should be allowed during unserialization.
-     *
-     * @var null|array<array-key, class-string>|bool
-     */
-    protected array|bool|null $serializableClasses;
-
-    /**
-     * The shared serializable class policy.
-     */
-    protected ?SerializableClassPolicy $serializableClassPolicy;
-
-    /**
      * Create a new database store.
      *
      * @param array{int, int}|array{} $lockLottery
      * @param null|array<array-key, class-string>|bool $serializableClasses
      */
     public function __construct(
-        ConnectionResolverInterface $resolver,
-        ?string $connectionName,
-        string $table,
-        string $prefix = '',
-        string $lockTable = self::DEFAULT_LOCK_TABLE,
-        array $lockLottery = DatabaseLock::DEFAULT_LOTTERY,
-        int $defaultLockTimeoutInSeconds = DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
-        array|bool|null $serializableClasses = null,
-        ?SerializableClassPolicy $serializableClassPolicy = null,
+        protected readonly ConnectionResolverInterface $resolver,
+        protected readonly ?string $connectionName,
+        protected readonly string $table,
+        protected readonly string $prefix = '',
+        protected readonly string $lockTable = self::DEFAULT_LOCK_TABLE,
+        protected readonly array $lockLottery = DatabaseLock::DEFAULT_LOTTERY,
+        protected readonly int $defaultLockTimeoutInSeconds = DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
+        protected readonly array|bool|null $serializableClasses = null,
+        protected readonly ?SerializableClassPolicy $serializableClassPolicy = null,
+        protected readonly ?string $lockConnectionName = null,
     ) {
-        $this->resolver = $resolver;
-        $this->connectionName = $connectionName;
-        $this->table = $table;
-        $this->prefix = $prefix;
-        $this->lockTable = $lockTable;
-        $this->lockLottery = $lockLottery;
-        $this->defaultLockTimeoutInSeconds = $defaultLockTimeoutInSeconds;
-        $this->serializableClasses = $serializableClasses;
-        $this->serializableClassPolicy = $serializableClassPolicy;
+        ConnectionName::requireWritable($connectionName);
+        ConnectionName::requireWritable($lockConnectionName);
     }
 
     /**
@@ -144,7 +84,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     protected function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connectionName);
+        return $this->resolver->connection($this->connectionName ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
     }
 
     /**
@@ -162,6 +102,24 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      */
     public function many(array $keys): array
     {
+        return $this->readMany($keys, replica: false);
+    }
+
+    /** @internal */
+    public function replicaStore(): ReplicaStore
+    {
+        return new ReplicaStore(
+            fn (string $key): mixed => $this->readMany([$key], replica: true)[$key],
+            fn (array $keys): array => $this->readMany($keys, replica: true),
+        );
+    }
+
+    /**
+     * @param list<string> $keys
+     * @return array<array-key, mixed>
+     */
+    private function readMany(array $keys, bool $replica): array
+    {
         if ($keys === []) {
             return [];
         }
@@ -172,7 +130,19 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
             $prefixedKeys[$key] = $this->prefix . $key;
         }
 
-        $rows = $this->table()->whereIn('key', array_values($prefixedKeys))->get();
+        $query = $this->table()->whereIn('key', array_values($prefixedKeys));
+
+        if ($replica) {
+            $connection = $query->getConnection();
+            if (! $connection->hasReadEndpoint()) {
+                throw new InvalidArgumentException('Replica cache reads need a database connection with a read endpoint. Configure read on the base connection and omit ::write.');
+            }
+
+            $rows = $connection->usingReadPdo(static fn () => $query->get());
+        } else {
+            $rows = $query->useWritePdo()->get();
+        }
+
         $currentTime = $this->currentTime();
         $live = [];
         $expired = [];
@@ -180,7 +150,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         foreach ($rows as $row) {
             if ($row->expiration > $currentTime) {
                 $live[$row->key] ??= $row->value;
-            } else {
+            } elseif (! $replica) {
                 $expired[] = $row->key;
             }
         }
@@ -223,7 +193,7 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         $serializedValues = [];
 
         foreach ($values as $key => $value) {
-            $serializedValues[] = $this->cacheRow($grammar, $this->prefix . $key, $value, $expiration);
+            $serializedValues[] = $this->cacheRow($grammar, $this->prefix . $key, $this->serialize($value), $expiration);
         }
 
         // Identical-value upserts can report zero affected rows.
@@ -235,27 +205,39 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * Store an item in the cache if the key doesn't exist.
      */
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds): bool
     {
-        return is_null($this->get($key)) && $this->insertIfMissing($key, $value, $seconds);
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
+
+        $expiration = $this->table()->useWritePdo()->where('key', $this->prefix . $key)->value('expiration');
+
+        if ($expiration !== null && $expiration > $this->getTime()) {
+            return false;
+        }
+
+        return $this->insertIfMissing($key, $value, $seconds ?? self::FOREVER_SECONDS, $expiration !== null);
     }
 
-    /**
-     * Insert an item into the cache table if it has no row for the key.
-     */
-    protected function insertIfMissing(string $key, mixed $value, int $seconds): bool
+    private function insertIfMissing(string $key, mixed $value, int $seconds, bool $replaceExpired = false): bool
     {
         $query = $this->table();
-        $row = $this->cacheRow($query->getGrammar(), $this->prefix . $key, $value, $this->availableAt($seconds));
+        $row = $this->cacheRow($query->getGrammar(), $this->prefix . $key, $this->serialize($value), $this->availableAt($seconds));
 
+        if ($replaceExpired && $query->where('key', $row['key'])
+            ->where('expiration', '<=', $this->getTime())
+            ->update(['value' => $row['value'], 'expiration' => $row['expiration']]) > 0) {
+            return true;
+        }
+
+        // A concurrent prune can remove the expired row before the update.
         return $query->insertOrIgnore($row) > 0;
     }
 
     /** @return array{key: string, value: string, expiration: int} */
-    private function cacheRow(Grammar $grammar, string $key, mixed $value, int $expiration): array
+    private function cacheRow(Grammar $grammar, string $key, string $serialized, int $expiration): array
     {
-        $serialized = $this->serialize($value);
-
         if ($grammar instanceof MySqlGrammar) {
             // INSERT IGNORE and non-strict writes can silently truncate either column.
             if (strlen($key) > self::MYSQL_IDENTIFIER_BYTES) {
@@ -291,11 +273,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
         }
 
         return false;
-    }
-
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     private function incrementExisting(string $key, int $value): int|false|null
@@ -618,43 +595,13 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
-     * Set the connection name for the cache store.
-     *
-     * Persists on the cached store for the worker lifetime;
-     * per-request use races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setConnection(string $connectionName): static
-    {
-        $this->connectionName = $connectionName;
-
-        return $this;
-    }
-
-    /**
      * Get the connection used to manage locks.
      */
     public function getLockConnection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->lockConnectionName ?? $this->connectionName);
-    }
-
-    /**
-     * Specify the connection that should be used to manage locks.
-     *
-     * Persists on the cached store for the worker lifetime;
-     * per-request use races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setLockConnection(string $connectionName): static
-    {
-        $this->lockConnectionName = $connectionName;
-
-        return $this;
+        return $this->lockConnectionName === null
+            ? $this->connection()
+            : $this->resolver->connection($this->lockConnectionName);
     }
 
     /**
@@ -663,18 +610,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     public function getPrefix(): string
     {
         return $this->prefix;
-    }
-
-    /**
-     * Set the cache key prefix.
-     *
-     * Persists on the cached store for the worker lifetime;
-     * per-request use races across coroutines.
-     */
-    #[BootOnly(whenShared: true)]
-    public function setPrefix(string $prefix): void
-    {
-        $this->prefix = $prefix;
     }
 
     protected function serialize(mixed $value): string

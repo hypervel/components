@@ -47,6 +47,7 @@ function assertCacheContractTypes(
     // Contract-level memo, lock, and tags access without concrete casts.
     $factory->memo()->supportsLocks();
     assertType('7|false', $factory->store()->lock('job', 10)->get(static fn (): int => 7));
-    $repository->tags(['users', 1])->flush();
+    $repository->put('user:1', 'value', 60, tags: ['users', CacheContractTypeFixtureKey::Alpha]);
+    $repository->invalidateTags(['users']);
     Cache::store()->restoreLock('job', 'owner')->release();
 }

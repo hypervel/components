@@ -17,6 +17,7 @@ use function ftruncate;
 use function fwrite;
 use function is_dir;
 use function rewind;
+use function str_starts_with;
 use function substr;
 
 class LockableFile
@@ -45,7 +46,10 @@ class LockableFile
     {
         $this->path = $path;
 
-        $this->ensureDirectoryExists($path);
+        if (! str_starts_with($mode, 'r')) {
+            $this->ensureDirectoryExists($path);
+        }
+
         $this->createResource($path, $mode);
     }
 
@@ -144,16 +148,18 @@ class LockableFile
         return $this;
     }
 
-    /**
-     * Truncate the file.
-     *
-     * @return $this
-     */
-    public function truncate(): static
+    public function rewind(): static
     {
         if (! @rewind($this->handle)) {
             throw new RuntimeException("Unable to rewind file at path [{$this->path}].");
         }
+
+        return $this;
+    }
+
+    public function truncate(): static
+    {
+        $this->rewind();
 
         if (! @ftruncate($this->handle, 0)) {
             throw new RuntimeException("Unable to truncate file at path [{$this->path}].");

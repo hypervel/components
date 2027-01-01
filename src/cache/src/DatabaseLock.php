@@ -6,6 +6,7 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DetectsConcurrencyErrors;
 use Hypervel\Database\Query\Builder;
@@ -75,7 +76,7 @@ class DatabaseLock extends Lock implements RefreshableLock
         parent::__construct($name, $seconds, $owner);
 
         $this->resolver = $resolver;
-        $this->connectionName = $connectionName;
+        $this->connectionName = ConnectionName::requireWritable($connectionName);
         $this->table = $table;
         $this->lottery = $lottery;
         $this->defaultTimeoutInSeconds = $defaultTimeoutInSeconds;
@@ -86,7 +87,7 @@ class DatabaseLock extends Lock implements RefreshableLock
      */
     protected function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connectionName);
+        return $this->resolver->connection($this->connectionName ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
     }
 
     /**

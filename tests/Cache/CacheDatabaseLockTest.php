@@ -57,7 +57,7 @@ class CacheDatabaseLockTest extends TestCase
         $connection = new SQLiteConnection($database, ':memory:', config: ['driver' => 'sqlite']);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $lock = new DatabaseLock($resolver, null, 'key', 'cache_locks', 60, lottery: [1, 1]);
+        $lock = new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 60, lottery: [1, 1]);
 
         $this->expectException(QueryException::class);
         $this->expectExceptionMessage('prune failed');
@@ -83,7 +83,7 @@ class CacheDatabaseLockTest extends TestCase
         $connection->setReadPdo($reader);
         $resolver = Double::for(ConnectionResolverInterface::class)->strict();
         $resolver->allows('connection')->returns($connection);
-        $lock = new DatabaseLock($resolver, null, 'key', 'cache_locks', 60, 'fresh', null);
+        $lock = new DatabaseLock($resolver, 'default', 'key', 'cache_locks', 60, 'fresh', null);
 
         $this->assertTrue($lock->isOwnedByCurrentProcess());
         $this->assertSame(60.0, $lock->getRemainingLifetime());
@@ -526,6 +526,9 @@ class CacheDatabaseLockTest extends TestCase
         $table = Double::for(Builder::class)->strict();
         $table->allows('useWritePdo');
 
+        if ($connectionName === null) {
+            $resolver->expects('getDefaultConnection')->returns(null);
+        }
         $resolver->allows('connection')->with($connectionName)->returns($connection);
         $connection->allows('getQueryGrammar')->returns(match ($driver) {
             'mysql' => new MySqlGrammar($connection),

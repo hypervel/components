@@ -28,6 +28,7 @@ use Hypervel\Jwt\JwtGuard;
 use Hypervel\Jwt\JwtServiceProvider;
 use Hypervel\Support\Sleep;
 use Hypervel\Testbench\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
@@ -1585,6 +1586,24 @@ class JwtGuardTest extends TestCase
 
                 throw new TokenBlacklistedException('The token has been blacklisted');
             });
+    }
+
+    public function testGuardRejectsNonpositiveLifetime(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->createGuard(ttl: 0);
+    }
+
+    public function testInvalidOverrideLeavesTheNextTokenLifetimeIntact(): void
+    {
+        $guard = $this->createGuard()->setTTL(10);
+
+        $this->expectException(InvalidArgumentException::class);
+        try {
+            $guard->setTTL(-1);
+        } finally {
+            $this->assertSame(10, $guard->getTTL());
+        }
     }
 
     /**

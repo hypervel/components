@@ -11,14 +11,13 @@
 - [Cache Usage](#cache-usage)
     - [Obtaining a Cache Instance](#obtaining-a-cache-instance)
     - [Retrieving Items From the Cache](#retrieving-items-from-the-cache)
+    - [Read From a Replica](#replica-reads)
     - [Storing Items in the Cache](#storing-items-in-the-cache)
     - [Extending Item Lifetime](#extending-item-lifetime)
     - [Removing Items From the Cache](#removing-items-from-the-cache)
     - [Cache Memoization](#cache-memoization)
 - [Cache Tags](#cache-tags)
-    - [Redis Tag Modes](#redis-tag-modes)
-    - [All Tag Mode](#all-tag-mode)
-    - [Any Tag Mode](#any-tag-mode)
+    - [Enable Redis Tag Indexing](#redis-tag-index)
     - [Tagged Cache Stacks](#tagged-cache-stacks)
     - [Pruning Stale Tag Entries](#pruning-stale-tag-entries)
 - [Atomic Locks](#atomic-locks)
@@ -37,19 +36,19 @@
 <a name="introduction"></a>
 ## Introduction
 
-Some of the data retrieval or processing tasks performed by your application could be CPU intensive or take several seconds to complete. When this is the case, it is common to cache the retrieved data for a time so it can be retrieved quickly on subsequent requests for the same data. The cached data is usually stored in a very fast data store such as [Redis](https://redis.io), a relational database, local files, or Swoole tables.
+Inject `Hypervel\Cache\CacheManager` and call `store()` for the default repository or `store('catalog')` for a named one. A key identifies one value in a store. Add [tags](#cache-tags) when a change can invalidate several keys. Use [replica reads](#replica-reads) only when an old value or a false miss is acceptable.
 
 Give each application a [distinct Redis prefix](/docs/{{version}}/redis#key-prefixes) to isolate cached data and locks. Use the same prefix and serialization settings on all workers that share those entries.
 
 > [!NOTE]
-> Redis reserves `_lock:` after the cache prefix for locks, and `_all:` and `_any:` for cache tags. Keep application keys outside these namespaces. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, set `options.serializer` to `none` and disable native serialization on the other client.
+> Redis reserves `_lock:` after the cache prefix for locks, and `_tagged:` for indexed cache entries. Keep application keys outside these namespaces. With native serialization, Hypervel wraps `false` and arrays whose only key is `__hypervel_cache_native_value`. To share those values with clients using PHP serialization directly, set `options.serializer` to `none` and disable native serialization on the other client.
 
 <a name="configuration"></a>
 ## Configuration
 
 Choose the default store in `config/cache.php`. Hypervel supports Redis, relational databases, local files, Swoole tables, sessions, cache stacks, `array`, `worker-array` and `null`. Configure replication and failover within the backing service so all clients share the same data and locks.
 
-Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. The strings `'0'` and `'default'` select stores with those names.
+Hypervel uses the `database` cache driver by default. Omit the store name or pass `null` to `store()` or `memo()` to use the configured default. An empty name is invalid. Store names are literal, including dots, `'0'`, `'default'` and `'null'`. The shipped `'null'` store discards writes. Use exact driver names such as `worker-array`.
 
 Set `cache.default` and configure named stores during boot before first use. Workers reuse each named repository. Use `Cache::store($name)` to select one for an operation or `Cache::build($config)` to build a separate repository. Repositories that point to the same backend and prefix can still share data.
 
@@ -154,18 +153,18 @@ Keys, lock names and owners are case-sensitive and preserve trailing spaces. Inc
 - MySQL and MariaDB allow 1,020 bytes per identifier and 16,777,215 bytes per serialized value. Oversized writes throw `InvalidArgumentException`, even with strict SQL mode off.
 - PostgreSQL stores identifiers as text. Keys and lock names must fit a primary index entry. Use a fixed-length digest for long inputs such as full URLs.
 
-The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack layers. To prune specific stores instead, list their names in `pruning.database.stores`. You can also run `php artisan cache:prune-db-expired` manually or pass one or more store names.
+The scheduler removes expired database cache entries at 11 minutes past each hour. Configure `pruning.database.schedule` or disable the task with `pruning.database.enabled` in `config/cache.php`. By default, it prunes database stores backing your default cache, including stack layers. To prune specific stores instead, list their names in `pruning.database.stores`. Running `php artisan cache:prune-db-expired` uses the same selection even when scheduling is disabled. Pass one or more store names to override it.
 
 <a name="redis"></a>
 #### Redis
 
-[Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements). The default `all` tag mode works on every supported server. The `any` mode uses hash-field expiration for its tag index.
+[Install PhpRedis and check the server requirements](/docs/{{version}}/redis#requirements). Leave indexing off unless you need [tag invalidation](#redis-tag-index). Use primary routing for both data and locks.
 
 ```php
 'redis' => [
     'driver' => 'redis',
     'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-    'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'),
+    'tags' => false,
     'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
 ],
 ```
@@ -217,22 +216,26 @@ The table itself is configured in the `swoole_tables` section of your `config/ca
 
 When a Swoole store is used in a cache stack, `bytes` must be large enough for the serialized stack record, including its value and expiration data. Hypervel throws an exception when a record is too large instead of silently skipping the Swoole layer.
 
-When you call `add` with a positive TTL, it returns `false` if the item already exists. Likewise, calling `get` on a lock returns `false` if the lock is already held. If the table has no room to add the item, acquire the lock, or store the result of an `increment` or `decrement`, Hypervel throws an exception.
+An existing key makes `add()` return `false`. A held lock makes `get()` on that lock return `false`. A full Swoole table can reject a write, lock or counter update.
 
 When flushing a large Swoole table with `flush` or `flushLocks`, choose a time when traffic is low. If another worker waits more than one second to write to the table or remove an expired item during a read, it throws an exception.
 
 <a name="cache-intervals"></a>
 #### Cache Intervals
 
-In addition to the typical methods provided by Hypervel's cache system, the Swoole cache driver features interval based caches. These caches are automatically refreshed at the specified interval and should be registered within the `boot` method of one of your application's service providers. For example, the following cache will be refreshed every sixty seconds:
+For [demand-driven refresh](#swr), use `staleWhileRevalidate()`. To refresh a Swoole table on a fixed interval, register the resolver once at boot on the underlying `SwooleStore`.
 
 ```php
+use Hypervel\Cache\SwooleStore;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\DB;
 
-Cache::store('swoole')->interval('order-count', function () {
-    return DB::table('orders')->count();
-}, seconds: 60);
+$store = Cache::store('swoole')->getStore();
+if (! $store instanceof SwooleStore) {
+    throw new LogicException('Configure the swoole cache store with the swoole driver.');
+}
+
+$store->interval('order-count', static fn () => DB::table('orders')->count(), seconds: 60);
 ```
 
 The closure is serialized and run by the first server worker, so it may only capture serializable values.
@@ -256,7 +259,7 @@ Hypervel provides a multi-tier caching architecture. The `stack` driver allows y
 
 This configuration aggregates two other cache stores: `swoole` and `redis`. When caching data, both stores are written sequentially. Set a layer's `ttl` to a positive number of seconds to cap its lifetime, or omit it to inherit the item's lifetime.
 
-Reads stop at the first hit and copy it to the layers that missed. If it expires before a copy, the read still returns that value and leaves the destination untouched. A concurrent update can race a live copy and leave stale data indefinitely for permanent entries without a layer TTL.
+Reads stop at the first hit and copy it to the layers that missed, subject to the [tagged backfill rules](#tagged-cache-stacks). If it expires before a copy, the read still returns that value and leaves the destination untouched. A concurrent update can race a live copy and leave stale data indefinitely for permanent entries without a layer TTL.
 
 If a later layer rejects a write or throws an exception, Hypervel removes the value from the earlier layers that were already written. A failed backfill does not hide a valid value from a lower layer. However, exceptions raised while backfilling are still thrown so configuration and service failures remain visible.
 
@@ -397,26 +400,17 @@ Cache::has(['first', 'second']);
 ```
 
 <a name="incrementing-decrementing-values"></a>
-#### Incrementing / Decrementing Values
+#### Change a counter with increment()
 
-The `increment` and `decrement` methods may be used to adjust the value of integer items in the cache. Both of these methods accept an optional second argument indicating the amount by which to increment or decrement the item's value:
+Pass a signed integer. The result is the new integer, including zero. A rejected update throws. Use a single atomic store for shared counters. Stacks and the null store reject counters.
 
 ```php
-// Initialize the value if it does not exist...
-Cache::add('key', 0, now()->plus(hours: 4));
-
-// Increment or decrement the value...
-Cache::increment('key');
-Cache::increment('key', $amount);
-Cache::decrement('key');
-Cache::decrement('key', $amount);
+$cache->add('tickets', 0, 3600);
+$total = $cache->increment('tickets', 5);
+$remaining = $cache->increment('tickets', -2);
 ```
 
-Missing and expired counters start at zero and get the same lifetime as a `ttl: null` write. Updates preserve the deadline. Use integers or their exact decimal strings, such as `'0'` or `'-12'`. Invalid values, overflow and decrementing by `PHP_INT_MIN` return `false` without changing the counter. Check with `=== false` because zero is a valid result.
-
-Stacks read the bottom layer before changing a counter or its expiry. Updates across layers are not atomic. Use a single atomic store such as Redis for shared counters.
-
-For atomic counters, enable `pack_ignore_numbers` or disable both [PhpRedis serialization and compression](/docs/{{version}}/redis#phpredis-serialization).
+A missing or expired counter starts at zero with the store's permanent lifetime. Use `add()` first to set an initial deadline. Updates keep that deadline. Store integers or canonical decimal strings such as `'0'` or `'-12'`. Invalid values and overflow leave the original entry unchanged. For Redis counters enable `pack_ignore_numbers` or disable both [native serialization and compression](/docs/{{version}}/redis#phpredis-serialization).
 
 <a name="retrieve-store"></a>
 #### Retrieve and Store
@@ -481,7 +475,7 @@ $summary = $cache->staleWhileRevalidate(
 
 `expireAfter` includes the fresh period. Require `0 <= freshFor < expireAfter`. Set `lockFor` longer than the longest refresh in seconds. A crashed worker releases its claim when the lease expires. Set `alwaysDefer: true` to request refresh even when the operation fails.
 
-The refresh reads the full entry again under the lock. It skips a deleted or replaced entry. Invalidating during the loader cannot stop its write. A `null` result clears the stale entry unless you use `staleWhileRevalidateNullable()`. Any-mode tagged reads are unsupported.
+The refresh reads the full entry again under the lock. It skips a deleted or replaced entry. Invalidating during the loader cannot stop its write. A `null` result clears the stale entry unless you use `staleWhileRevalidateNullable()`.
 
 <a name="retrieve-delete"></a>
 #### Retrieve and Delete
@@ -493,6 +487,23 @@ $value = Cache::pull('key');
 
 $value = Cache::pull('key', 'default');
 ```
+
+<a name="replica-reads"></a>
+### Read From a Replica
+
+Ordinary database cache reads use the writer. Redis cache reads use the primary that owns the key. For stale-tolerant data, inject `Hypervel\Cache\CacheManager` as `$manager` and name a store explicitly.
+
+```php
+$reader = $manager->replicaReader('catalog');
+$product = $reader->get('product:42');
+$prices = $reader->getMany(['price:42', 'price:50']);
+```
+
+A replica can return a deleted value or miss a recent write. On a miss, use `$manager->store('catalog')->remember(...)` to recheck before computing a value. The reader offers only `get()` and `getMany()`. It never fills the cache, deletes expired rows or retries failures through the ordinary store. Avoid it for authentication, revocation, locks and other decisions that require current data.
+
+- **Database** — Configure a read endpoint on the base connection. Use the [writable base name](/docs/{{version}}/database#services-that-require-a-writer) for the store. An explicit replica read overrides sticky and temporary writer preferences for that query. An open transaction stays on its writer. A permanent `::write` route has no usable read endpoint.
+- **Redis** — Set `replica_connection` on the store to a separate connection in `database.redis`. Point it at a reader for the same dataset and budget for its own pool. Match Cluster mode, database, client prefix, serializer, compression and `pack_ignore_numbers`. On standalone or Sentinel use a distinct reader endpoint. Sentinel discovers the primary. On Cluster set [read routing](/docs/{{version}}/redis#clusters) to `primary_and_replicas` on the reader connection only. This permits primary reads even when replicas are available.
+- **Tenant stores** — Configure the reader on the Redis backing store. The same reader follows the current tenant on every call. Stacks and local stores do not provide replica readers.
 
 <a name="storing-items-in-the-cache"></a>
 ### Storing Items in the Cache
@@ -509,7 +520,11 @@ $cache->put('import:cursor', $cursor, ttl: null);
 <a name="store-if-not-present"></a>
 #### Store if Not Present
 
-`add()` returns `true` if it stored the item and `false` otherwise. For atomic creation of an untagged item, pass a positive lifetime and use Redis, database, file or Swoole. With `ttl: null`, the repository reads before writing, so concurrent callers can both succeed.
+Use `add()` to create a value only if the key is absent or expired. It returns `true` on insertion. A live entry, including a cached null, prevents insertion. A nonpositive lifetime returns `false`. A refusal or file lock contention can also return `false`, so that result alone cannot prove another writer succeeded.
+
+Redis, database, Swoole and file stores use conditional creation for both timed and permanent writes. Pass `ttl: null` for the store's permanent lifetime. Database stores use ten years. File stores need shared locks across all writers. Session stores only check the current session snapshot. Concurrent session saves can overwrite each other.
+
+On a stack the bottom layer decides the winner. Only a winner populates upper layers. An upper-layer failure can leave the new bottom entry in place.
 
 ```php
 Cache::add('key', 'value', $seconds);
@@ -541,7 +556,7 @@ Nonpositive lifetimes and elapsed deadlines delete the targeted values. A refuse
 
 Use `flush()` or `php artisan cache:clear [store]` to clear a store.
 
-- Redis removes values and tag indexes under the store prefix. Locks and funnel slots survive. Give each store a distinct, non-overlapping prefix. An empty store prefix requires a dedicated Redis database or an exclusive Redis client prefix.
+- Redis clears only the selected layout. Plain stores skip the indexed segment. Indexed stores clear their data and indexes. Both preserve locks and funnel slots. Give each store a distinct, non-overlapping prefix. An empty store prefix requires a dedicated Redis database or an exclusive Redis client prefix.
 - A Redis clear scans the database and runs `UNLINK` in batches. Writes can interleave and a failure can leave a partial clear. Use [tags](#cache-tags) for targeted invalidation.
 - Use `Redis::connection('cache')->flushdb('ASYNC')` only if that connection has a dedicated database and you intend to delete **every key, including active locks**. This skips the scan and sends one command per primary.
 - Database stores delete rows whose keys start with the literal store prefix. Use non-overlapping prefixes for shared tables. An empty prefix clears the whole table and requires dedicated tables.
@@ -590,156 +605,97 @@ Cache::memo()->put('name', 'Jane', 600);   // Forgets memoized value, writes new
 Cache::memo()->get('name');           // Hits underlying cache again...
 ```
 
-The memoized cache also supports [cache tags](#cache-tags) when the underlying store does. In all mode, values are memoized separately for each list of tags, and flushing tags through the memoized cache forgets the memoized tagged values:
-
-```php
-$permissions = Cache::memo()->tags(['permissions', "user:{$user->id}"])->remember(
-    "permissions:{$user->id}", 3600, fn () => $user->loadPermissions()
-);
-```
-
-When the underlying store uses [any tag mode](#any-tag-mode), tagged items are read by their plain keys, so `Cache::memo()->tags(...)->remember(...)` and `Cache::memo()->get(...)` share memoized values. A tagged write through the memoized cache forgets the memoized value for its key, and a tag flush through the memoized cache forgets every memoized value for the store.
-
-Memoized values are scoped to the current request, job, or coroutine context. They are not stored on the worker for the lifetime of the process.
+The memoized store uses the same keys for tagged and untagged entries. Writing through it evicts the affected keys from the current memo. Calling `invalidateTags()` on it clears that store's entire memo before invalidating the backing entries. Changes through another repository leave values already memoized in this coroutine alone.
 
 <a name="cache-tags"></a>
 ## Cache Tags
 
-> [!WARNING]
-> Cache tags are supported by the `redis`, `array`, `null`, and `stack` cache drivers. Stack tags require an any-mode composition. See [Tagged Cache Stacks](#tagged-cache-stacks). Cache tags are not supported by the `file`, `database`, `swoole`, or `session` drivers. The [memoized cache](#cache-memoization) supports tags when its underlying store does.
-
-Tagged `flush()` returns `void` and throws if a tag or stack layer rejects the flush. Flushing tags on the `null` store succeeds because it holds no values.
-
-<a name="redis-tag-modes"></a>
-### Redis Tag Modes
-
-Hypervel's Redis cache driver supports two tag modes: `all` and `any`. You may configure the mode using the `tag_mode` option for your Redis cache store:
+Use the key to identify one entry and tags to describe what can make it stale. Include every dimension that changes the result in the key. In a shared store, include the tenant in both keys and tenant-specific tags. The tenant cache driver qualifies both for you.
 
 ```php
-'redis' => [
+$cache = $manager->store('catalog');
+$page = $cache->remember(
+    'site:7:page:42',
+    600,
+    fn () => $pages->render(7, 42),
+    tags: ['site:7', 'template:9'],
+);
+
+$page = $cache->get('site:7:page:42');
+$cache->invalidateTags(['template:9', 'site:8']);
+```
+
+This removes entries matching **any** requested tag. A missing tag is a successful no-op. Invalidation returns void and throws on failure. It can finish only part of a batch, and an in-flight fill can write after invalidation.
+
+Use a nonempty list of nonempty strings or backed enum cases. Hypervel converts backed values to strings and ignores duplicates. The order never changes which entry a key selects.
+
+| Operation | Effect on tags |
+| --- | --- |
+| `put()`, `putMany()`, `tryPut()`, `tryPutMany()` | A successful write replaces all tags. Omitting `tags` or passing `null` removes them. |
+| `add()` | Only the winning insert sets tags. |
+| `remember()`, `rememberWithWarmth()`, `rememberNullable()` | The fill sets tags. A hit leaves them alone. |
+| `staleWhileRevalidate()`, `staleWhileRevalidateNullable()` | Pass `tags:` on each call so a refresh stores the intended tags. A replacement or invalidation before the refresh starts cancels that refresh. |
+| `increment()` | Preserve the current tags unless a list is supplied. A new counter starts with only the supplied tags. |
+| `touch()` | Preserve tags and update their deadlines. |
+| `forget()`, `forgetMany()`, `pull()` | Remove by key. An old tag cannot invalidate a replacement that no longer carries it. |
+
+Use `supportsTags()` to check a repository. The `array` and `worker-array` stores scan their local entries once per invalidation. Redis requires [indexing](#redis-tag-index). Memoized and tenant stores follow their backing store. The `null` store has nothing to invalidate. Database, file, session and Swoole stores reject tags.
+
+<a name="redis-tag-index"></a>
+### Enable Redis Tag Indexing
+
+Set `'tags' => true` on a Redis store in `config/cache.php`. Use a fresh store prefix or clear the old layout before changing this setting. Changing the setting switches the physical keys for **every** entry in the store. Keep the setting consistent across workers.
+
+```php
+'catalog' => [
     'driver' => 'redis',
-    'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-    'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'),
+    'connection' => 'cache',
+    'tags' => true,
 ],
 ```
 
-The `all` mode is the default and behaves like Laravel's classic tagged cache: the full set of tags acts as a namespace. The `any` mode treats tags as invalidation indexes instead of namespaces.
+Use Redis 8.0+ or Valkey 9.0+. Prefer Valkey 9.2+ for compact hashes with expiring fields. Run `php artisan doctor` to check the version and eviction settings on each primary.
 
-The two Redis tag modes write to different tag namespaces (`_all:tag:...` and `_any:tag:...`) and cannot share tagged cache data. If you switch modes on an existing store, you should flush the cache first.
+- Reads use ordinary Redis strings. Batch reads group keys by bucket. Neither checks the tag index on a hit.
+- Writes update an entry and its memberships in one same-slot script. A tagged touch needs two calls and returns `false` if the key disappears or its tags change between calls. A touch without tags needs one call.
+- Standalone and Sentinel use one index. Cluster distributes indexed keys across 12 fixed buckets. Invalidating even a sparse tag checks every bucket. A single hot key stays on one primary. A nonempty Redis hash tag such as `{catalog}` in the client or store prefix deliberately pins the whole index to one slot. Omit braces in these prefixes to distribute entries. `putMany()` sends a separate script to each occupied bucket and splits large groups into smaller scripts. More tags reduce the number of entries per script. Keep unrelated, untagged workloads on a plain store to avoid index maintenance.
+- An entry has one field per tag in each direction. The value and both sets of fields share a deadline. Budget for the indexes, the registry of tag names and old fields awaiting [pruning](#pruning-stale-tag-entries). In an isolated storage test with 10,000 entries, 32-byte values and three tags each, total storage averaged about 608 bytes per entry on Redis 8.0.6, 775 on Valkey 9.0.9 and 524 on Valkey 9.2.2. Key lengths and tag sharing affect the result.
+- With a memory limit use `noeviction` or a `volatile-*` policy. An `allkeys-*` policy can evict an index while its values survive. With a volatile policy, only expiring values are eligible. Index hashes have field deadlines and no key expiry. Writes can fail when memory fills.
 
-<a name="all-tag-mode"></a>
-### All Tag Mode
-
-In `all` mode, cache tags allow you to tag related items in the cache and then flush all cached values that have been assigned a given tag. You may access a tagged cache by passing an ordered array of tag names. For example, let's access a tagged cache and `put` a value into the cache:
-
-```php
-use Hypervel\Support\Facades\Cache;
-
-Cache::tags(['people', 'artists'])->put('John', $john, $seconds);
-Cache::tags(['people', 'authors'])->put('Anne', $anne, $seconds);
-```
-
-Items stored via tags may not be accessed without also providing the tags that were used to store the value. To retrieve a tagged cache item, pass the same ordered list of tags to the `tags` method, then call the `get` method with the key you wish to retrieve:
-
-```php
-$john = Cache::tags(['people', 'artists'])->get('John');
-
-$anne = Cache::tags(['people', 'authors'])->get('Anne');
-```
-
-You may flush all items that are assigned a tag or list of tags. For example, the following code would remove all caches tagged with either `people`, `authors`, or both. So, both `Anne` and `John` would be removed from the cache:
-
-```php
-Cache::tags(['people', 'authors'])->flush();
-```
-
-In contrast, the code below would remove only cached values tagged with `authors`, so `Anne` would be removed, but not `John`:
-
-```php
-Cache::tags('authors')->flush();
-```
-
-<a name="any-tag-mode"></a>
-### Any Tag Mode
-
-In [`any` mode](/docs/{{version}}/redis#requirements), tags apply to writes, indexing, and flushing. Read items by their plain cache keys without calling `tags()`.
-
-```php
-use Hypervel\Support\Facades\Cache;
-
-Cache::tags(['user:42', 'team:7'])->put('profile:42', $profile, 3600);
-
-$profile = Cache::get('profile:42');
-```
-
-Because tags are invalidation indexes in `any` mode, flushing any one tag removes all cache items that were written with that tag:
-
-```php
-Cache::tags(['user:42'])->flush();
-```
-
-Tag membership is synchronized by tagged writes. Plain `Cache::forget($key)` removes any-mode tag membership for that key, and `Cache::touch($key, $ttl)` keeps the key and tag metadata TTLs in sync. Plain `put()` does not add tags or refresh tag metadata for an already-tagged value. To change a tagged value's TTL or tags, write it again through `tags()`. Avoid application keys starting with `_any:tag:` or ending in `:_any:tags`, which Redis uses for tag indexes. On Redis Cluster, a flush across slots can stop after removing a tag entry but before deleting its value, so retrying the flush may miss that value. A flush can also miss a key that is retagged while stale tags are being pruned.
-
-> [!WARNING]
-> In `any` mode, call `Cache::get`, `Cache::has`, `Cache::pull`, `Cache::forget` and `Cache::touch` with the full key. For batches, use `Cache::getMany`, `Cache::many` or `Cache::forgetMany`. Calling these methods through `tags()` throws `BadMethodCallException`, even for an empty batch.
-
-The `items` method returns a generator yielding all key / value pairs indexed by the given tags. This can be useful for debugging or bulk operations:
-
-```php
-foreach (Cache::tags(['user:42'])->items() as $key => $value) {
-    // ...
-}
-```
+Before moving Cluster slots, see [preserving expiration deadlines](/docs/{{version}}/redis#moving-cluster-slots).
 
 <a name="tagged-cache-stacks"></a>
 ### Tagged Cache Stacks
 
-The `stack` driver supports cache tags when its taggable layers are all configured in `any` mode. Tagged stack writes record tag indexes in the taggable layers, while reads continue to use the stack's plain-key path: an L1 hit returns immediately, and an L2 hit backfills upper layers. Flush tagged entries through `tags()`, then read them through the plain cache key:
+Enable tags on the bottom store. Once a layer supports tags, every layer below it must also support them. Give every unindexed or worker-local upper layer a positive lifetime cap, including inside nested stacks.
 
 ```php
-Cache::store('stack')->tags(['user:42'])->put('profile:42', $profile, 3600);
-
-$profile = Cache::store('stack')->get('profile:42');
-
-Cache::store('stack')->tags(['user:42'])->flush();
-```
-
-A stack supports tags when it has at least one taggable layer, and every layer from the first taggable layer down to the bottom is an any-mode taggable store. Non-taggable microcache layers may sit above that region:
-
-```php
-'auth-stack' => [
+'pages' => [
     'driver' => 'stack',
     'stores' => [
         'swoole' => ['ttl' => 3],
-        'redis-any',
+        'catalog',
     ],
-],
-
-'redis-any' => [
-    'driver' => 'redis',
-    'connection' => 'cache',
-    'tag_mode' => 'any',
 ],
 ```
 
-Putting a non-taggable layer below the taggable region is rejected because it can resurrect flushed values. For example, a `[redis-any, file]` stack could flush Redis, then miss Redis, read the old value from `file`, and backfill the flushed value into Redis again.
+Here `catalog` is the indexed Redis store above. A read can serve the Swoole copy for up to three seconds after invalidation. Use the shared store directly when that delay is unacceptable.
 
-After a tag flush, non-taggable upper layers may still serve their cached value until that layer's TTL expires. This bounded staleness is the normal microcache tradeoff. Configure node-local upper layers with a short `ttl` override; without one, staleness is bounded by the cached item's own TTL. Use `Cache::store(...)->supportsTags()` to test whether a configured stack currently supports tags.
-
-Direct stack writes and `Cache::touch()` use plain layer writes. For tagged stack items, write the value through `tags()` again when tag metadata must remain authoritative for a TTL or tag change.
+The stack invalidates every capable layer. Reads from lower layers copy the remaining lifetime and labels back up, honoring each layer's cap. If two stacks share a bottom store and one cannot handle tags, that stack returns a tagged hit without copying it into upper layers.
 
 <a name="pruning-stale-tag-entries"></a>
-### Pruning Stale Tag Entries
+### Prune Stale Tag Entries
 
-Redis tag indexes may accumulate stale references to expired or deleted cache items. You may prune stale tag entries using the `cache:prune-stale-tags` Artisan command:
+Keep the scheduler running. Expiring fields disappear automatically, but overwrites, deletes and early eviction can leave old references. Invalidation checks current membership before deleting a value. Pruning reclaims old references, including permanent ones, and removes unused tag names. Frequent rewrites of long-lived entries can make both operations more expensive.
+
+By default `cache:prune-stale-tags` runs daily at 03:43 for every built-in Redis store with indexing enabled, including named stores outside the default stack. In `config/cache.php`, set `pruning.stale_tags.schedule` for the frequency or `pruning.stale_tags.stores` for a list of target stores. A stack selects its matching layers. An empty list disables automatic selection.
 
 ```shell
 php artisan cache:prune-stale-tags
-
-php artisan cache:prune-stale-tags redis
+php artisan cache:prune-stale-tags catalog
 ```
 
-The scheduler prunes Redis tag indexes daily at 03:43 when Redis backs the default cache, including its stack layers. In `config/cache.php`, set `pruning.stale_tags.schedule` to change the time or `pruning.stale_tags.enabled` to `false` to disable the task. To select specific stores instead, set `pruning.stale_tags.stores` to their names. Multiple stores are pruned in order, just as when you pass them to the command.
+Both pruning commands accept explicit store names. Without names they use the configured selection even if scheduling is disabled. They check all targets before deleting anything. A manual run with no eligible target fails.
 
 <a name="atomic-locks"></a>
 ## Atomic Locks
@@ -1009,41 +965,9 @@ Cache::store('redis')->funnel('foo')
 <a name="writing-the-driver"></a>
 ### Writing the Driver
 
-To create our custom cache driver, we first need to implement the `Hypervel\Contracts\Cache\Store` [contract](/docs/{{version}}/contracts). So, a custom cache implementation might look something like this:
+Implement [`Hypervel\Contracts\Cache\Store`](/docs/{{version}}/contracts). Use a conditional insert for `add(string $key, mixed $value, ?int $seconds): bool`. Positive seconds set a lifetime and null means permanent. Return the new integer from `increment()` or `false` on refusal, preserving the original value on failure. Return `true` from `forget()` for an absent key.
 
-```php
-<?php
-
-namespace App\Extensions;
-
-use Hypervel\Contracts\Cache\Store;
-
-class CustomStore implements Store
-{
-    public function get(string $key): mixed {}
-    public function many(array $keys): array {}
-    public function put(string $key, mixed $value, int $seconds): bool {}
-    public function putMany(array $values, int $seconds): bool {}
-    public function increment(string $key, int $value = 1): bool|int {}
-    public function decrement(string $key, int $value = 1): bool|int {}
-    public function forever(string $key, mixed $value): bool {}
-    public function touch(string $key, int $seconds): bool {}
-    public function forget(string $key): bool {}
-    public function flush(): bool {}
-    public function getPrefix(): string {}
-}
-```
-
-We just need to implement each of these methods using your underlying cache backend. For an example of how to implement each of these methods, take a look at the `Hypervel\Cache\RedisStore` in the [Hypervel cache source code](https://github.com/hypervel/cache/blob/{{version}}/src/RedisStore.php). Once our implementation is complete, we can finish our custom driver registration by calling the `Cache` facade's `extend` method:
-
-```php
-Cache::extend('custom', function (Application $app, array $config) {
-    return Cache::repository(new CustomStore);
-});
-```
-
-> [!NOTE]
-> If you're wondering where to put your custom cache driver code, you could create an `Extensions` namespace within your `app` directory. However, keep in mind that Hypervel does not have a rigid application structure and you are free to organize your application according to your preferences.
+For tags implement `Hypervel\Contracts\Cache\TaggableStore`. Accept a trailing nullable list of normalized strings on writes and implement `supportsTags()` and `invalidateTags()`. Keep the key independent of the tags. Only null requests permanent storage. For `put()`, `putMany()` and `touch()`, zero or negative seconds delete the affected keys. Reject unsupported tags before deleting anything.
 
 <a name="registering-the-driver"></a>
 ### Registering the Driver
@@ -1122,7 +1046,7 @@ ClearCommand::prohibit($this->app->isProduction());
 To execute code on every cache operation, you may listen for various [events](/docs/{{version}}/events) dispatched by the cache:
 
 > [!NOTE]
-> Cache additions handled by a store's native atomic `add` operation do not dispatch cache events. Redis `any` tag mode performs `add` atomically with or without a time-to-live. On Redis Cluster, the conditional value write is atomic while tag index updates run separately and can race with a concurrent write to the same key.
+> `add()` uses the store's conditional write and emits no synthetic read or write events. Only write and tag invalidation events carry tags. Reads and ordinary deletes identify entries by key.
 
 <div class="overflow-auto">
 

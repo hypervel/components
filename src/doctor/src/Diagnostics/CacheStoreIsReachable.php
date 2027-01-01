@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Hypervel\Cache\Console\CacheTableCommand;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -70,7 +71,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
             return $this->skip('not-configured');
         }
 
-        if ($store === 'null' || Configured::string("cache.stores.{$store}.driver") === 'null') {
+        if ((Configured::builtInCacheStore($store)['driver'] ?? null) === 'null') {
             return $this->skip('disabled');
         }
 
@@ -153,12 +154,12 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     private function fixOptions(string $failing): array
     {
-        $failingDriver = Configured::string(sprintf('cache.stores.%s.driver', $failing));
+        $failingDriver = Configured::builtInCacheStore($failing)['driver'] ?? null;
 
         $options = [];
 
         foreach (['file' => 'File', 'database' => 'Database', 'redis' => 'Redis'] as $store => $label) {
-            $driver = Configured::string(sprintf('cache.stores.%s.driver', $store));
+            $driver = Configured::builtInCacheStore($store)['driver'] ?? null;
 
             if ($driver === null || $driver === $failingDriver) {
                 continue;
@@ -194,15 +195,15 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     private function cacheTableIsMissing(): bool
     {
         try {
-            $configuration = Configured::array('cache.stores.database');
-            $defaultConnection = DB::getDefaultConnection();
+            $configuration = Configured::builtInCacheStore('database');
+            $defaultConnection = ConnectionName::requireWritable(DB::getDefaultConnection());
 
             if ($configuration === null
                 || ($configuration['driver'] ?? null) !== 'database'
                 || ($configuration['table'] ?? null) !== CacheTableCommand::TABLE
                 || ($configuration['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE) !== DatabaseStore::DEFAULT_LOCK_TABLE
                 || ($configuration['connection'] ?? $defaultConnection) !== $defaultConnection
-                || (($configuration['lock_connection'] ?? null) ?: $defaultConnection) !== $defaultConnection) {
+                || ($configuration['lock_connection'] ?? $defaultConnection) !== $defaultConnection) {
                 return false;
             }
 
@@ -224,14 +225,14 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     private function ensureDatabaseTablesExist(string $store): void
     {
-        $configuration = config()->array("cache.stores.{$store}");
+        $configuration = Configured::builtInCacheStore($store);
 
-        if ($configuration['driver'] !== 'database') {
+        if (($configuration['driver'] ?? null) !== 'database') {
             return;
         }
 
-        $connection = $configuration['connection'] ?? null;
-        $lockConnection = ($configuration['lock_connection'] ?? null) ?: $connection;
+        $connection = ConnectionName::requireWritable($configuration['connection'] ?? DB::getDefaultConnection());
+        $lockConnection = ConnectionName::requireWritable($configuration['lock_connection'] ?? $connection);
         $lockTable = $configuration['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE;
 
         if (! Schema::connection($connection)->hasTable($configuration['table'])

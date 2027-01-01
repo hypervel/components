@@ -4,37 +4,19 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Cache\Redis;
 
-use Hypervel\Cache\Redis\AnyTaggedCache;
-use Hypervel\Cache\Redis\AnyTagSet;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Redis\Factory as Redis;
 
-/**
- * Integration tests for prefix handling with different configurations.
- *
- * Tests that cache operations work correctly with various cache prefixes
- * and that different prefixes provide proper isolation.
- */
-class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
+final class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
 {
-    /**
-     * Create a store with specific cache prefix (uses any tag mode).
-     */
-    private function createStoreWithPrefix(string $cachePrefix): RedisStore
+    private function createStoreWithPrefix(string $cachePrefix, bool $tags = false): RedisStore
     {
-        $this->skipIfHashFieldExpirationUnsupported();
+        if ($tags) {
+            $this->skipIfHashFieldExpirationUnsupported();
+        }
 
-        $factory = $this->app->make(Redis::class);
-        $store = new RedisStore($factory, $cachePrefix, 'default');
-        $store->setTagMode(TagMode::Any);
-
-        return $store;
+        return new RedisStore($this->app->make(Redis::class), $cachePrefix, tags: $tags);
     }
-
-    // =========================================================================
-    // BASIC OPERATIONS WITH DIFFERENT PREFIXES
-    // =========================================================================
 
     public function testPutGetWithCustomPrefix(): void
     {
@@ -70,10 +52,6 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $store->forget('key_to_forget');
         $this->assertNull($store->get('key_to_forget'));
     }
-
-    // =========================================================================
-    // PREFIX ISOLATION - DIFFERENT PREFIXES ARE ISOLATED
-    // =========================================================================
 
     public function testDifferentPrefixesAreIsolated(): void
     {
@@ -123,61 +101,20 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         }
     }
 
-    // =========================================================================
-    // TAGGED OPERATIONS WITH DIFFERENT PREFIXES
-    // =========================================================================
-
-    public function testTaggedOperationsWithCustomPrefix(): void
-    {
-        $store = $this->createStoreWithPrefix('tagged_app:');
-        $tagged = new AnyTaggedCache($store, new AnyTagSet($store, ['my_tag']));
-
-        $tagged->put('tagged_item', 'tagged_value', 60);
-        $this->assertSame('tagged_value', $store->get('tagged_item'));
-
-        $tagged->flush();
-        $this->assertNull($store->get('tagged_item'));
-    }
-
     public function testTaggedOperationsIsolatedByPrefix(): void
     {
-        $store1 = $this->createStoreWithPrefix('app1:');
-        $store2 = $this->createStoreWithPrefix('app2:');
+        $first = $this->createStoreWithPrefix('app1:', tags: true);
+        $second = $this->createStoreWithPrefix('app2:', tags: true);
 
-        $tagged1 = new AnyTaggedCache($store1, new AnyTagSet($store1, ['shared_tag']));
-        $tagged2 = new AnyTaggedCache($store2, new AnyTagSet($store2, ['shared_tag']));
-
-        // Same tag name, different stores
-        $tagged1->put('item', 'from_app1', 60);
-        $tagged2->put('item', 'from_app2', 60);
-
-        // Flush tag in store1 only affects store1
-        $tagged1->flush();
-
-        $this->assertNull($store1->get('item'));
-        $this->assertSame('from_app2', $store2->get('item'));
+        $first->put('item', 'from_app1', 60, tags: ['one', 'shared', 'three']);
+        $second->put('item', 'from_app2', 60, tags: ['shared']);
+        $this->assertSame('from_app1', $first->get('item'));
+        $first->invalidateTags(['shared']);
+        $this->assertNull($first->get('item'));
+        $this->assertSame('from_app2', $second->get('item'));
     }
 
-    public function testMultipleTagsWithCustomPrefix(): void
-    {
-        $store = $this->createStoreWithPrefix('multi_tag:');
-        $tagged = new AnyTaggedCache($store, new AnyTagSet($store, ['tag1', 'tag2', 'tag3']));
-
-        $tagged->put('multi_tagged_item', 'value', 60);
-        $this->assertSame('value', $store->get('multi_tagged_item'));
-
-        // Flushing any tag should remove the item
-        $singleTag = new AnyTaggedCache($store, new AnyTagSet($store, ['tag2']));
-        $singleTag->flush();
-
-        $this->assertNull($store->get('multi_tagged_item'));
-    }
-
-    // =========================================================================
-    // INCREMENT/DECREMENT WITH DIFFERENT PREFIXES
-    // =========================================================================
-
-    public function testIncrementDecrementWithCustomPrefix(): void
+    public function testSignedIncrementWithCustomPrefix(): void
     {
         $store = $this->createStoreWithPrefix('counter:');
 
@@ -186,7 +123,7 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $newValue = $store->increment('my_counter', 5);
         $this->assertEquals(15, $newValue);
 
-        $newValue = $store->decrement('my_counter', 3);
+        $newValue = $store->increment('my_counter', -3);
         $this->assertEquals(12, $newValue);
     }
 
@@ -204,10 +141,6 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertEquals(110, $store1->get('counter'));
         $this->assertEquals(220, $store2->get('counter'));
     }
-
-    // =========================================================================
-    // PUTMANY WITH DIFFERENT PREFIXES
-    // =========================================================================
 
     public function testPutManyWithCustomPrefix(): void
     {
@@ -242,10 +175,6 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertNull($result['nonexistent']);
     }
 
-    // =========================================================================
-    // SPECIAL CHARACTERS IN PREFIX
-    // =========================================================================
-
     public function testPrefixWithColons(): void
     {
         $store = $this->createStoreWithPrefix('app:v2:prod:');
@@ -272,10 +201,6 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $store->put('key', 'value', 60);
         $this->assertSame('value', $store->get('key'));
     }
-
-    // =========================================================================
-    // ADD OPERATION WITH DIFFERENT PREFIXES
-    // =========================================================================
 
     public function testAddWithCustomPrefix(): void
     {
@@ -305,10 +230,6 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('value2', $store2->get('key'));
     }
 
-    // =========================================================================
-    // FOREVER OPERATION WITH DIFFERENT PREFIXES
-    // =========================================================================
-
     public function testForeverWithCustomPrefix(): void
     {
         $store = $this->createStoreWithPrefix('forever:');
@@ -329,23 +250,11 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertSame('value2', $store2->get('key'));
     }
 
-    // =========================================================================
-    // OPT_PREFIX SCENARIOS - ACTUAL KEY VERIFICATION
-    // =========================================================================
-
-    /**
-     * Create a store with specific OPT_PREFIX and cache prefix (uses any tag mode).
-     */
     private function createStoreWithPrefixes(string $optPrefix, string $cachePrefix): RedisStore
     {
-        $this->skipIfHashFieldExpirationUnsupported();
-
         $connectionName = $this->createRedisConnectionWithPrefix($optPrefix);
-        $factory = $this->app->make(Redis::class);
-        $store = new RedisStore($factory, $cachePrefix, $connectionName);
-        $store->setTagMode(TagMode::Any);
 
-        return $store;
+        return new RedisStore($this->app->make(Redis::class), $cachePrefix, $connectionName);
     }
 
     public function testOptPrefixOnlyNoCachePrefix(): void
@@ -419,50 +328,27 @@ class PrefixHandlingIntegrationTest extends RedisCacheIntegrationTestCase
         $this->assertTrue($redis->exists('app2:cache:shared_key') > 0);
     }
 
-    public function testOptPrefixWithTaggedOperations(): void
+    public function testClientAndStorePrefixesApplyToDataAndIndexes(): void
     {
-        $store = $this->createStoreWithPrefixes('opt:', 'cache:');
-        $tagged = new AnyTaggedCache($store, new AnyTagSet($store, ['products']));
-
-        $tagged->put('laptop', 'MacBook', 60);
-        $this->assertSame('MacBook', $store->get('laptop'));
-
-        // Verify actual keys in Redis
-        $redis = $this->redisClientWithoutPrefix();
-
-        // Value key: opt: + cache: + key
-        $this->assertTrue($redis->exists('opt:cache:laptop') > 0);
-
-        // Tag hash: opt: + cache: + _any:tag: + tag + :entries
-        $this->assertTrue($redis->exists('opt:cache:_any:tag:products:entries') > 0);
-
-        // Reverse index: opt: + cache: + key + :_any:tags
-        $this->assertTrue($redis->exists('opt:cache:laptop:_any:tags') > 0);
-    }
-
-    public function testOptPrefixWithTagFlush(): void
-    {
-        $store = $this->createStoreWithPrefixes('opt:', 'cache:');
-        $tagged = new AnyTaggedCache($store, new AnyTagSet($store, ['flush-test']));
-
-        $tagged->put('item1', 'value1', 60);
-        $tagged->put('item2', 'value2', 60);
-
-        // Verify items exist
+        $this->skipIfHashFieldExpirationUnsupported();
+        $connection = $this->createRedisConnectionWithPrefix('opt:{app}:');
+        $store = new RedisStore($this->app->make(Redis::class), 'cache:', $connection, tags: true);
+        $store->putMany(['item1' => 'value1', 'item2' => 'value2'], 60, tags: ['products']);
         $this->assertSame('value1', $store->get('item1'));
         $this->assertSame('value2', $store->get('item2'));
 
-        // Flush the tag
-        $tagged->flush();
+        $redis = $this->redisClientWithoutPrefix();
+        $keys = ['d:item1', 'd:item2', 'f:products', 'r:item1', 'r:item2', 'registry'];
+        foreach ($keys as $key) {
+            $this->assertSame(1, $redis->exists('opt:{app}:cache:_tagged:' . $key));
+        }
 
-        // Items should be gone
+        $store->invalidateTags(['products']);
         $this->assertNull($store->get('item1'));
         $this->assertNull($store->get('item2'));
-
-        // Verify in Redis
-        $redis = $this->redisClientWithoutPrefix();
-        $this->assertFalse($redis->exists('opt:cache:item1') > 0);
-        $this->assertFalse($redis->exists('opt:cache:item2') > 0);
+        foreach ($keys as $key) {
+            $this->assertSame(0, $redis->exists('opt:{app}:cache:_tagged:' . $key));
+        }
     }
 
     protected function tearDownInCoroutine(): void

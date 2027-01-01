@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Listeners\CreateSwooleTable;
 use Hypervel\Cache\Listeners\RegisterSwooleMaintenanceTimers;
+use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Container\Container as ContainerContract;
@@ -44,13 +45,13 @@ $config = new Repository([
 ]);
 $container->instance(ContainerContract::class, $container);
 $container->instance('config', $config);
-$container->instance('cache', new CacheManager($container));
+$container->instance('cache', $cache = new CacheManager($container));
 
 // Replacement workers must inherit one shared table instead of allocating a
 // worker-local table on every recycle.
-(new CreateSwooleTable($container, $config))->handle(new BeforeServerStart('http'));
+(new CreateSwooleTable($cache, $config, $container->make(SwooleTableManager::class)))->handle(new BeforeServerStart('http'));
 
-$timers = new RegisterSwooleMaintenanceTimers($container, new Timer, $config);
+$timers = new RegisterSwooleMaintenanceTimers($cache, new Timer, $config);
 $server = new Server('127.0.0.1', $port);
 $server->set([
     'worker_num' => 1,

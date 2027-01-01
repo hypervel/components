@@ -905,7 +905,7 @@ class RedisQueue extends Queue implements ClearableQueue, IndexAwareQueue, Publi
      */
     public function getConnection(): RedisProxy
     {
-        return $this->redis->connection($this->connection);
+        return $this->redis->connection($this->connection)->ensurePrimaryReads('Queues');
     }
 
     /**

@@ -13,8 +13,11 @@ use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Filesystem\LockableFile;
 use Hypervel\Support\Attributes\BootOnly;
+use Hypervel\Support\FailureReporter;
 use Hypervel\Support\InteractsWithTime;
+use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 use function array_slice;
 use function dirname;
@@ -97,7 +100,34 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function get(string $key): mixed
     {
-        return $this->getPayload($key)['data'] ?? null;
+        $path = $this->path($key);
+        try {
+            $contents = $this->files->get($path, true);
+        } catch (Exception $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            return null;
+        }
+
+        if ($this->currentTime() >= (int) substr($contents, 0, 10)) {
+            $this->removeStaleFile($path);
+
+            return null;
+        }
+
+        try {
+            return $this->unserialize(substr($contents, 10));
+        } catch (Exception $exception) {
+            if (Coroutine::causedByCancellation($exception)) {
+                throw $exception;
+            }
+
+            $this->removeStaleFile($path, $contents);
+
+            return null;
+        }
     }
 
     /**
@@ -105,48 +135,54 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function put(string $key, mixed $value, int $seconds): bool
     {
-        return $this->putWithExpiresAt($key, $value, $this->expiration($seconds));
+        $payload = serialize($value);
+        $file = $this->lockForWrite($path = $this->path($key));
+
+        try {
+            $this->writeRecord($file, $this->expiration($seconds), $payload);
+        } finally {
+            $file->close();
+        }
+
+        $this->ensurePermissionsAreCorrect($path);
+
+        return true;
     }
 
     /**
      * Store an item in the cache if the key doesn't exist.
      */
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds): bool
     {
-        $this->ensureCacheDirectoryExists($path = $this->path($key));
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
 
+        $this->ensureCacheDirectoryExists($path = $this->path($key));
         $file = new LockableFile($path, 'c+');
 
         try {
-            $file->getExclusiveLock();
-        } catch (LockTimeoutException) {
+            try {
+                $file->getExclusiveLock();
+            } catch (LockTimeoutException) {
+                return false;
+            }
+
+            if ($file->wasDeleted() || (int) $file->read(10) > $this->currentTime()) {
+                return false;
+            }
+
+            $payload = serialize($value);
+            $expiration = $seconds === null ? self::PERMANENT_TIMESTAMP : $this->expiration($seconds);
+
+            $this->writeRecord($file, $expiration, $payload);
+        } finally {
             $file->close();
-
-            return false;
         }
 
-        // A releasing owner can unlink this inode between opening it and acquiring its lock.
-        if ($file->wasDeleted()) {
-            $file->close();
+        $this->ensurePermissionsAreCorrect($path);
 
-            return false;
-        }
-
-        $expire = $file->read(10);
-
-        if (empty($expire) || $this->currentTime() >= $expire) {
-            $file->truncate()
-                ->write($this->expiresAtHeader($this->expiration($seconds)) . serialize($value))
-                ->close();
-
-            $this->ensurePermissionsAreCorrect($path);
-
-            return true;
-        }
-
-        $file->close();
-
-        return false;
+        return true;
     }
 
     /**
@@ -154,49 +190,39 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function refreshIfOwned(string $key, string $expectedOwner, int $seconds): bool
     {
-        $this->ensureCacheDirectoryExists($path = $this->path($key));
+        return $this->updateExpiration($key, $seconds, $expectedOwner);
+    }
 
-        $file = new LockableFile($path, 'c+');
+    private function updateExpiration(string $key, int $seconds, ?string $expectedOwner): bool
+    {
+        $file = $this->openExistingFile($this->path($key));
+        if ($file === null) {
+            return false;
+        }
 
         try {
-            $file->getExclusiveLock();
-        } catch (LockTimeoutException) {
+            $file->getExclusiveLock(block: true);
+
+            if ($file->wasDeleted()) {
+                return false;
+            }
+
+            // Touch only needs the header and proof that a payload follows it.
+            $contents = $file->read($expectedOwner === null ? 11 : null);
+            if (strlen($contents) <= 10 || (int) substr($contents, 0, 10) <= $this->currentTime()) {
+                return false;
+            }
+
+            if ($expectedOwner !== null && substr($contents, 10) !== serialize($expectedOwner)) {
+                return false;
+            }
+
+            $file->rewind()->write($this->expiresAtHeader($this->expiration($seconds)));
+
+            return true;
+        } finally {
             $file->close();
-
-            return false;
         }
-
-        // Release may replace the path after this refresh opens the old inode.
-        if ($file->wasDeleted()) {
-            $file->close();
-
-            return false;
-        }
-
-        $contents = $file->read();
-
-        if (strlen($contents) < 10) {
-            $file->close();
-
-            return false;
-        }
-
-        $expire = (int) substr($contents, 0, 10);
-        $currentOwner = $this->unserialize(substr($contents, 10));
-
-        if ($currentOwner !== $expectedOwner || $this->currentTime() >= $expire) {
-            $file->close();
-
-            return false;
-        }
-
-        $file->truncate()
-            ->write($this->expiresAtHeader($this->expiration($seconds)) . serialize($expectedOwner))
-            ->close();
-
-        $this->ensurePermissionsAreCorrect($path);
-
-        return true;
     }
 
     /**
@@ -226,11 +252,10 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function forgetIfOwned(string $key, string $expectedOwner): bool
     {
-        if (! $this->files->exists($path = $this->path($key))) {
+        $file = $this->openExistingFile($path = $this->path($key));
+        if ($file === null) {
             return false;
         }
-
-        $file = new LockableFile($path, 'c+');
 
         try {
             $file->getExclusiveLock(block: true);
@@ -280,21 +305,31 @@ class FileStore implements CanFlushLocks, LockProvider, Store
 
     public function increment(string $key, int $value = 1): int|false
     {
-        $payload = $this->getPayload($key);
-        $expiresAt = $payload['expiresAt'];
-        $result = $expiresAt === null ? $value : Counter::increment($payload['data'], $value);
+        $file = $this->lockForWrite($path = $this->path($key));
 
-        return $result !== false && $this->putWithExpiresAt($key, $result, $expiresAt ?? self::PERMANENT_TIMESTAMP)
-            ? $result
-            : false;
-    }
+        try {
+            $contents = $file->read();
+            $expiresAt = (int) substr($contents, 0, 10);
 
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
+            if ($expiresAt <= $this->currentTime()) {
+                $expiresAt = self::PERMANENT_TIMESTAMP;
+            } else {
+                // Never run wakeup hooks while holding the counter lock.
+                $current = unserialize(substr($contents, 10), ['allowed_classes' => false]);
+                $value = Counter::increment($current, $value);
+                if ($value === false) {
+                    return false;
+                }
+            }
+
+            $this->writeRecord($file, $expiresAt, serialize($value));
+        } finally {
+            $file->close();
+        }
+
+        $this->ensurePermissionsAreCorrect($path);
+
+        return $value;
     }
 
     /**
@@ -344,13 +379,7 @@ class FileStore implements CanFlushLocks, LockProvider, Store
      */
     public function touch(string $key, int $seconds): bool
     {
-        $payload = $this->getPayload($this->getPrefix() . $key);
-
-        if ($payload['expiresAt'] === null) {
-            return false;
-        }
-
-        return $this->put($key, $payload['data'], $seconds);
+        return $this->updateExpiration($key, $seconds, null);
     }
 
     /**
@@ -502,78 +531,82 @@ class FileStore implements CanFlushLocks, LockProvider, Store
         $this->files->chmod($path, $this->filePermission);
     }
 
-    /**
-     * Store an item with an absolute expiration timestamp.
-     */
-    protected function putWithExpiresAt(string $key, mixed $value, int $expiresAt): bool
+    private function lockForWrite(string $path): LockableFile
     {
-        $this->ensureCacheDirectoryExists($path = $this->path($key));
+        $this->ensureCacheDirectoryExists($path);
 
-        $result = $this->files->put(
-            $path,
-            $this->expiresAtHeader($expiresAt) . serialize($value),
-            true
-        );
+        while (true) {
+            $file = new LockableFile($path, 'c+');
 
-        if ($result !== false && $result > 0) {
-            $this->ensurePermissionsAreCorrect($path);
+            try {
+                $file->getExclusiveLock(block: true);
+                if (! $file->wasDeleted()) {
+                    return $file;
+                }
+            } catch (Throwable $failure) {
+                $file->close();
 
-            return true;
+                throw $failure;
+            }
+
+            // A delete can unlink the file while we wait. Lock its replacement before reading.
+            $file->close();
         }
-
-        return false;
     }
 
-    /**
-     * Retrieve an item and expiry time from the cache by key.
-     *
-     * @return array{data: mixed, expiresAt: ?int}
-     */
-    protected function getPayload(string $key): array
+    private function writeRecord(LockableFile $file, int $expiresAt, string $payload): void
     {
-        $path = $this->path($key);
-
-        // If the file doesn't exist, we obviously cannot return the cache so we will
-        // just return null. Otherwise, we'll get the contents of the file and get
-        // the expiration UNIX timestamps from the start of the file's contents.
+        $file->truncate();
         try {
-            $expiresAt = (int) substr(
-                $contents = $this->files->get($path, true),
-                0,
-                10
-            );
-        } catch (Exception $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
+            $file->write($this->expiresAtHeader($expiresAt) . $payload);
+        } catch (Throwable $failure) {
+            // A partial record with a live header would block conditional inserts.
+            try {
+                $file->truncate();
+            } catch (Throwable $cleanup) {
+                throw FailureReporter::preferCancellation($failure, $cleanup);
             }
 
-            return $this->emptyPayload();
+            throw $failure;
         }
+    }
 
-        // If the current time is greater than expiration timestamps we will delete
-        // the file and return null. This helps clean up the old files and keeps
-        // this directory much cleaner for us as old files aren't hanging out.
-        $currentTime = $this->currentTime();
-
-        if ($currentTime >= $expiresAt) {
-            $this->forget($key);
-
-            return $this->emptyPayload();
+    private function removeStaleFile(string $path, ?string $invalidContents = null): void
+    {
+        $file = $this->openExistingFile($path);
+        if ($file === null) {
+            return;
         }
 
         try {
-            $data = $this->unserialize(substr($contents, 10));
-        } catch (Exception $exception) {
-            if (Coroutine::causedByCancellation($exception)) {
-                throw $exception;
+            try {
+                $file->getExclusiveLock();
+            } catch (LockTimeoutException) {
+                return;
             }
 
-            $this->forget($key);
-
-            return $this->emptyPayload();
+            // A writer may have replaced the record since the shared read.
+            if (! $file->wasDeleted() && ($invalidContents === null
+                ? (int) $file->read(10) <= $this->currentTime()
+                : $file->read() === $invalidContents)) {
+                $this->files->delete($path);
+            }
+        } finally {
+            $file->close();
         }
+    }
 
-        return ['data' => $data, 'expiresAt' => $expiresAt];
+    private function openExistingFile(string $path): ?LockableFile
+    {
+        try {
+            return new LockableFile($path, 'r+');
+        } catch (RuntimeException $exception) {
+            if (! posix_access($path) && posix_get_last_error() === SOCKET_ENOENT) {
+                return null;
+            }
+
+            throw $exception;
+        }
     }
 
     /**
@@ -590,16 +623,6 @@ class FileStore implements CanFlushLocks, LockProvider, Store
         }
 
         return unserialize($value);
-    }
-
-    /**
-     * Get a default empty payload for the cache.
-     *
-     * @return array{data: mixed, expiresAt: ?int}
-     */
-    protected function emptyPayload(): array
-    {
-        return ['data' => null, 'expiresAt' => null];
     }
 
     /**

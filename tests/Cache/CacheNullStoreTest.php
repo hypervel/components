@@ -40,12 +40,12 @@ class CacheNullStoreTest extends TestCase
         ]));
     }
 
-    public function testIncrementAndDecrementReturnFalse(): void
+    public function testSignedIncrementsReturnFalse(): void
     {
         $store = new NullStore;
         $this->assertFalse($store->increment('foo'));
-        $this->assertFalse($store->decrement('foo'));
-        $this->assertFalse($store->decrement('foo', 2));
+        $this->assertFalse($store->increment('foo', -1));
+        $this->assertFalse($store->increment('foo', -2));
     }
 
     public function testTouchReturnsFalse(): void
@@ -79,10 +79,10 @@ class CacheNullStoreTest extends TestCase
             $captured[] = $event;
         });
 
-        $cache = (new Repository(new NullStore, ['store' => 'null']))->tags(['users', 'posts']);
+        $cache = new Repository(new NullStore, ['store' => 'null']);
         $cache->setEventDispatcher($events);
 
-        $cache->flush();
+        $cache->invalidateTags(['users', 'posts']);
         $this->assertSame([CacheFlushing::class, CacheFlushed::class], array_map(get_class(...), $captured));
         $this->assertSame('null', $captured[1]->storeName);
         $this->assertSame(['users', 'posts'], $captured[1]->tags);

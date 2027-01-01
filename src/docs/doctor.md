@@ -214,7 +214,7 @@ Pennant includes caches affected by writes through the default feature store. Wi
 
 With Tenancy registered, the same checks include tenant resolution, data-operation locks and queues, every store backing a tenant cache, and [Redis purge targets](/docs/{{version}}/tenancy#cache-redis-and-rate-limiting). Running only the `hypervel/tenancy` diagnostics skips the shared Redis checks.
 
-Doctor reads `INFO server` once per active connection and applies the strictest [Redis requirement](/docs/{{version}}/redis#requirements) for its uses. Separate lock connections need only the ordinary minimum. On Cluster, Doctor checks the default node.
+Doctor checks each active connection against the strictest [Redis requirement](/docs/{{version}}/redis#requirements) for its uses. On Cluster it checks every current primary because slots can move. It requests `INFO server` and includes `memory` for [indexed stores](/docs/{{version}}/cache#redis-tag-index) to check eviction safety. Enabling indexing selects that store even outside the default stack. Separate lock connections and [replica readers](/docs/{{version}}/cache#replica-reads) need only the ordinary minimum unless another feature on the connection needs more.
 
 SQS and Beanstalkd reachability checks read queue sizes without publishing jobs. The SQS check requires the `sqs:GetQueueAttributes` permission.
 

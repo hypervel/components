@@ -16,9 +16,6 @@ use Hypervel\Core\Events\AfterWorkerStart;
 use Hypervel\Core\Events\BeforeServerStart;
 use Hypervel\Support\ServiceProvider;
 
-use function array_unique;
-use function array_values;
-
 class CacheServiceProvider extends ServiceProvider
 {
     /**
@@ -48,22 +45,20 @@ class CacheServiceProvider extends ServiceProvider
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) use ($config): void {
             $tasks = [
-                'database' => ['database', 'cache:prune-db-expired'],
-                'stale_tags' => ['redis', 'cache:prune-stale-tags'],
+                'database' => 'cache:prune-db-expired',
+                'stale_tags' => 'cache:prune-stale-tags',
             ];
 
-            foreach ($tasks as $task => [$driver, $command]) {
+            foreach ($tasks as $task => $command) {
                 $key = "cache.pruning.{$task}";
 
                 if (! $config->boolean("{$key}.enabled")) {
                     continue;
                 }
 
-                $stores = $config->nullableArray("{$key}.stores")
-                    ?? $this->app->make('cache')->getDefaultStoreNamesForDriver($driver);
-
+                $stores = $this->app->make(CacheManager::class)->pruningStoreNames($task);
                 if ($stores !== []) {
-                    $schedule->command($command, array_values(array_unique($stores)))
+                    $schedule->command($command, $stores)
                         ->cron($config->string("{$key}.schedule"))->onOneServer()->withoutOverlapping()->runInBackground();
                 }
             }

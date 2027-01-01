@@ -47,6 +47,7 @@ use function array_unique;
 use function class_exists;
 use function count;
 use function filter_var;
+use function gettype;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function in_array;
@@ -846,7 +847,7 @@ class ConfigurationValidator
             if (
                 ($broker['driver'] ?? null) !== 'cache'
                 || ! is_string($store)
-                || $this->config->nullableString("cache.stores.{$store}.driver", null) !== 'tenant'
+                || ($this->cacheStoreConfiguration($store)['driver'] ?? null) !== 'tenant'
             ) {
                 $hint = ($broker['driver'] ?? null) === 'cache'
                     && $store === 'tenant'
@@ -907,6 +908,17 @@ class ConfigurationValidator
         }
     }
 
+    /** @return null|array<array-key, mixed> */
+    private function cacheStoreConfiguration(string $name): ?array
+    {
+        $store = $this->config->array('cache.stores', [])[$name] ?? null;
+        if ($store !== null && ! is_array($store)) {
+            throw new InvalidArgumentException("Configuration value for key [cache.stores.{$name}] must be an array or null, " . gettype($store) . ' given.');
+        }
+
+        return $store;
+    }
+
     /**
      * Validate the resolution cache store.
      */
@@ -915,9 +927,7 @@ class ConfigurationValidator
         $resolutionStore = $this->config->string(
             'tenancy.cache.store',
         );
-        $configurationKey = "cache.stores.{$resolutionStore}";
-
-        $store = $this->config->nullableArray($configurationKey, null);
+        $store = $this->cacheStoreConfiguration($resolutionStore);
 
         if ($store === null) {
             throw MisconfigurationException::because(
@@ -945,7 +955,7 @@ class ConfigurationValidator
         }
 
         $store ??= $this->config->string('cache.default');
-        if ($this->config->nullableString("cache.stores.{$store}.driver", null) === 'tenant') {
+        if (($this->cacheStoreConfiguration($store)['driver'] ?? null) === 'tenant') {
             throw MisconfigurationException::because(
                 "{$package}.cache.store [{$store}] cannot use the [tenant] driver. Credentials are read before tenant resolution and invalidated during central maintenance; select a shared cache store.",
             );
@@ -957,7 +967,8 @@ class ConfigurationValidator
      */
     protected function validateTenantCacheStores(): void
     {
-        foreach ($this->config->array('cache.stores', []) as $name => $store) {
+        $stores = $this->config->array('cache.stores', []);
+        foreach ($stores as $name => $store) {
             if (
                 ! is_array($store)
                 || ($store['driver'] ?? null) !== 'tenant'
@@ -977,7 +988,7 @@ class ConfigurationValidator
                 );
             }
 
-            $driver = $this->config->nullableString("cache.stores.{$backing}.driver", null);
+            $driver = $stores[$backing]['driver'] ?? null;
 
             if (! in_array($driver, ['redis', 'array'], true)) {
                 throw MisconfigurationException::because(
@@ -1119,7 +1130,7 @@ class ConfigurationValidator
             );
         }
 
-        $storeConfiguration = $this->config->nullableArray("cache.stores.{$name}", null);
+        $storeConfiguration = $this->cacheStoreConfiguration($name);
 
         if ($storeConfiguration === null) {
             throw MisconfigurationException::because(

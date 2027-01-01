@@ -30,7 +30,9 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionProperty;
 
 use function openssl_pkey_export;
@@ -154,6 +156,19 @@ class JwtServiceProviderTest extends TestCase
         $this->assertSame(15, $guard->getTTL());
     }
 
+    #[TestWith(['jwt.ttl', 0])]
+    #[TestWith(['jwt.refresh_ttl', -1])]
+    #[TestWith(['jwt.leeway', -1])]
+    #[TestWith(['jwt.blacklist_grace_period', -1])]
+    public function testInvalidDurationFailsWhenResolvingItsService(string $setting, int $value): void
+    {
+        config([$setting => $value]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($setting);
+        $this->app->make($setting === 'jwt.blacklist_grace_period' ? BlacklistContract::class : 'jwt');
+    }
+
     public function testGuardRejectsUnsupportedTtlValue(): void
     {
         $this->app->make('config')->set('auth.guards.customers', [
@@ -179,7 +194,7 @@ class JwtServiceProviderTest extends TestCase
         $config->set('jwt.blacklist_store', $store);
 
         $repository = Double::for(CacheRepository::class)->strict();
-        $repository->expects('getStore')->returns(Double::for(Store::class)->strict());
+        $repository->expects('supportsTags')->returns(false);
         $cache = Double::for(CacheFactory::class)->strict();
         $cache->expects('store')->with($store)->returns($repository);
 
@@ -250,7 +265,7 @@ class JwtServiceProviderTest extends TestCase
             'iat' => $now,
             'jti' => 'foo',
         ]));
-        $this->assertSame(13, $storage->minutes);
+        $this->assertSame(13 * 60, $storage->seconds);
     }
 
     public function testBlacklistReceivesNullRefreshTtl(): void
@@ -271,7 +286,7 @@ class JwtServiceProviderTest extends TestCase
             'iat' => Date::now()->timestamp,
             'jti' => 'foo',
         ]));
-        $this->assertTrue($storage->foreverCalled);
+        $this->assertNull($storage->seconds);
     }
 
     public function testLcobucciDriverReceivesTheConfiguredSecretAlgorithmAndKeys(): void
@@ -316,22 +331,18 @@ class JwtServiceProviderTest extends TestCase
 
 class JwtServiceProviderCustomStorage implements StorageContract
 {
-    public ?int $minutes = null;
+    public ?int $seconds;
 
-    public bool $foreverCalled = false;
-
-    public function add(string $key, mixed $value, int $minutes): bool
+    public function add(string $key, mixed $value, ?int $seconds): bool
     {
-        $this->minutes = $minutes;
+        $this->seconds = $seconds;
 
         return true;
     }
 
     public function forever(string $key, mixed $value): bool
     {
-        $this->foreverCalled = true;
-
-        return true;
+        throw new LogicException('Only forced revocation may replace an entry.');
     }
 
     public function get(string $key): mixed

@@ -246,18 +246,13 @@ To customize the bundled provider, such as with your own subclass of `Hypervel\J
 <a name="token-lifetime"></a>
 ### Token Lifetime
 
-The `ttl` configuration option controls how long newly issued tokens remain valid, in minutes:
+Set `JWT_TTL` to a positive number of whole minutes. Hypervel rejects zero and malformed values when loading the configuration. The default is two hours.
 
-```php
-$ttl = env('JWT_TTL', 120);
-
-return [
-    // ...
-    'ttl' => $ttl === null ? null : (int) $ttl,
-];
+```dotenv
+JWT_TTL=120
 ```
 
-Set this value to `null` to issue tokens without an `exp` claim:
+To issue tokens without an `exp` claim, set `ttl` to `null` in `config/jwt.php`.
 
 ```php
 'ttl' => null,
@@ -281,7 +276,7 @@ JWT guards inherit the global `jwt.ttl` value when their guard configuration omi
 ],
 ```
 
-The global `jwt.ttl` option accepts an integer or `null`.
+Use positive whole minutes or `null` for guard overrides and `setTTL()`.
 
 For one token-producing operation, use `setTTL`:
 
@@ -392,10 +387,10 @@ The `required_claims` option controls which claims must exist in every token:
 ],
 ```
 
-If your application uses timestamp validations and your servers have small clock differences, configure `leeway` in seconds. The leeway applies to the `exp`, `nbf`, and `iat` claims and to the end of the refresh window:
+For small clock differences between servers, set `JWT_LEEWAY` to a nonnegative number of whole seconds. It applies to the `exp`, `nbf`, and `iat` claims and the end of the refresh window. The default is zero.
 
-```php
-'leeway' => (int) env('JWT_LEEWAY', 0),
+```dotenv
+JWT_LEEWAY=0
 ```
 
 You may add your own validation classes to the `validations` option. A validation implements the `Hypervel\Jwt\Contracts\ValidationContract` contract and throws a `TokenInvalidException` to reject a token:
@@ -448,9 +443,9 @@ Blacklist entries are kept in your default cache store. You may choose another s
 'blacklist_store' => env('JWT_BLACKLIST_STORE'),
 ```
 
-Use a store that all of your servers share, such as Redis, so a revoked token is rejected everywhere. Stores that are not shared between servers, such as `file` or `swoole`, only see revocations made on the same server, and the `session` store only sees revocations made within the same session. If the blacklist store is a cache stack with a node-local tier, other servers may accept a revoked token until their local entry expires, so keep that tier's TTL short.
+Choose a shared store that retains revocations for the entire acceptance window. Keep it separate from disposable application caches. A clear, eviction or premature expiry can make a revoked token usable again. For indefinite revocations, use storage without a fixed maximum lifetime. The database cache represents permanent entries with a ten-year deadline.
 
-The blacklist works with any cache store. Removing every revocation at once requires a store that supports tags, as described in [managing revocations](#managing-revocations).
+`CacheStorage` checks the authoritative store on each lookup. It bypasses memoized copies and reads the bottom of a stack so a worker cannot continue serving a cached grace period after another worker revokes the token immediately. Only [bulk removal](#managing-revocations) requires tag support.
 
 The blacklist uses the configured storage provider:
 
@@ -462,22 +457,15 @@ The blacklist uses the configured storage provider:
 
 If the storage provider is omitted, Hypervel uses `CacheStorage`. To keep blacklist entries somewhere other than the cache, implement `Hypervel\Jwt\Contracts\StorageContract` and configure your implementation using `jwt.providers.storage`. The `blacklist_store` option only applies to `CacheStorage`.
 
-A grace period keeps a revoked token usable for a number of seconds, allowing concurrent requests that use it to finish. Tokens invalidated with `forceForever` are revoked immediately:
+Implement `add()` as a conditional insert with positive seconds or null for indefinite retention. Return true only after inserting or confirming an existing revocation. A repeat must leave the original grace deadline intact. Implement `forever()` as an immediate replacement, including during grace.
 
-```php
-'blacklist_grace_period' => (int) env('JWT_BLACKLIST_GRACE_PERIOD', 0),
+Set `JWT_BLACKLIST_GRACE_PERIOD` to a nonnegative number of whole seconds to let concurrent requests finish using a revoked token. The default is zero. Tokens invalidated with `forceForever` are revoked immediately.
+
+```dotenv
+JWT_BLACKLIST_GRACE_PERIOD=0
 ```
 
-The `refresh_ttl` option also controls how long blacklist entries are retained. When the refresh lifetime is `null`, revocations for refreshable tokens are retained forever:
-
-```php
-$refreshTtl = env('JWT_REFRESH_TTL', 20160);
-
-return [
-    // ...
-    'refresh_ttl' => $refreshTtl === null ? null : (int) $refreshTtl,
-];
-```
+The [refresh window](#refreshing-tokens) also determines how long the blacklist must retain revocations. An unlimited window requires indefinite retention.
 
 <a name="authenticating-requests"></a>
 ## Authenticating Requests
@@ -603,15 +591,10 @@ Route::post('/token/refresh', function () {
 
 Do not protect the refresh route with `auth:jwt`. Refresh must be able to read an expired token that is still inside the refresh window, and normal auth middleware rejects expired access tokens before the handler runs.
 
-The refresh window is controlled by `refresh_ttl`, in minutes:
+Set `JWT_REFRESH_TTL` to a nonnegative number of whole minutes or set `refresh_ttl` to `null` in configuration for an unlimited refresh window. The default is two weeks.
 
-```php
-$refreshTtl = env('JWT_REFRESH_TTL', 20160);
-
-return [
-    // ...
-    'refresh_ttl' => $refreshTtl === null ? null : (int) $refreshTtl,
-];
+```dotenv
+JWT_REFRESH_TTL=20160
 ```
 
 If `refresh_iat` is `false`, refreshed tokens keep the original `iat` claim. If `refresh_iat` is `true`, refreshed tokens receive a fresh `iat` claim:
@@ -682,7 +665,7 @@ Jwt::blacklist()->remove($payload);
 Jwt::blacklist()->clear();
 ```
 
-A token whose revocation is removed can authenticate again until it expires. The `clear` method requires a cache store that supports tags, such as Redis, and only removes blacklist entries. On other stores, it throws an exception instead.
+A token whose revocation is removed can authenticate again until it expires. The `clear` method requires a [tag-capable store](/docs/{{version}}/cache#cache-tags), such as Redis with indexing enabled, and only removes blacklist entries. On other stores, it throws an exception instead.
 
 <a name="guard-methods"></a>
 ## Guard Methods

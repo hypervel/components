@@ -152,8 +152,12 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
     /**
      * Store an item in the cache if the key doesn't exist.
      */
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds): bool
     {
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
+
         $tableKey = $this->userKey($key);
         $serialized = serialize($value);
         $result = $this->state->withRowLock($tableKey, function () use ($key, $tableKey, $serialized, $seconds): bool {
@@ -164,7 +168,8 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
                 return false;
             }
 
-            $this->putOrFail($key, $tableKey, $this->valueRow($serialized, $now + $seconds, $now));
+            $expiration = $seconds === null ? PHP_FLOAT_MAX : $now + $seconds;
+            $this->putOrFail($key, $tableKey, $this->valueRow($serialized, $expiration, $now));
 
             return true;
         });
@@ -210,14 +215,6 @@ class SwooleStore implements CanFlushLocks, LockProvider, Store
         }
 
         return $result;
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**

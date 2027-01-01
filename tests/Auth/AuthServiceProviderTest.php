@@ -292,7 +292,7 @@ class AuthServiceProviderTest extends TestCase
         $startup = $this->bootAndCaptureStartupValidation($manager, $config);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Authentication provider [users] cache tags must be an array of strings or null.');
+        $this->expectExceptionMessageIs('Authentication provider [users] cache tags must be a list of non-empty strings or null.');
 
         $startup();
     }
@@ -322,13 +322,13 @@ class AuthServiceProviderTest extends TestCase
         $validator = Double::for(ModelCacheStoreValidator::class)->strict();
         $validator->expects('validate')
             ->with(Argument::same($repository), 'Auth user provider [users]');
-        $validator->expects('validateAnyModeTags')
+        $validator->expects('validateTags')
             ->with(Argument::same($repository), 'Auth user provider [users]')
-            ->throws(new InvalidArgumentException('TagMode::Any is required.'));
+            ->throws(new InvalidArgumentException('Enable tags on the Redis cache store.'));
         $startup = $this->bootAndCaptureStartupValidation($manager, $config, $validator);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('TagMode::Any is required.');
+        $this->expectExceptionMessageIs('Enable tags on the Redis cache store.');
 
         $startup();
     }

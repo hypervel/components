@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Cache\CacheManager;
+
 use function array_filter;
 use function array_values;
 use function is_array;
@@ -39,6 +41,19 @@ final class Configured
         $value = config($key);
 
         return is_array($value) ? $value : null;
+    }
+
+    /**
+     * A custom creator owns its settings even when it shadows a built-in driver.
+     *
+     * @return null|array<array-key, mixed>
+     */
+    public static function builtInCacheStore(string $name): ?array
+    {
+        $store = self::array('cache.stores')[$name] ?? null;
+        $driver = is_array($store) ? ($store['driver'] ?? null) : null;
+
+        return is_string($driver) && ! app(CacheManager::class)->hasCustomCreator($driver) ? $store : null;
     }
 
     /**

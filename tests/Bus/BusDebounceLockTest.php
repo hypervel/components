@@ -150,13 +150,11 @@ class ConcurrentDebounceStore extends WorkerArrayStore
         return $value;
     }
 
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        if (parent::get($key) !== null) {
+        if (! parent::add($key, $value, $seconds, $tags)) {
             return false;
         }
-
-        parent::put($key, $value, $seconds);
 
         if (str_ends_with($key, ':first_dispatched_at')) {
             ++$this->successfulTimestampAdds;

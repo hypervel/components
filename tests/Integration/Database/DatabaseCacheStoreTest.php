@@ -33,12 +33,19 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $this->insertToCacheTable('expired', 'old', -60);
         $this->insertToCacheTable('live', 'current');
-        config(['cache.stores.secondary' => config()->array('cache.stores.database')]);
+        config([
+            'cache.default' => 'file',
+            'cache.pruning.database.enabled' => false,
+            'cache.pruning.database.stores' => ['outer', 'secondary'],
+            'cache.stores.secondary' => config()->array('cache.stores.database'),
+            'cache.stores.inner' => ['driver' => 'stack', 'stores' => ['array', 'database']],
+            'cache.stores.outer' => ['driver' => 'stack', 'stores' => ['inner', 'secondary']],
+        ]);
 
-        $this->artisan('cache:prune-db-expired database array')->assertFailed();
+        $this->artisan('cache:prune-db-expired outer database secondary array')->assertFailed();
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
 
-        $this->artisan('cache:prune-db-expired database secondary')
+        $this->artisan('cache:prune-db-expired')
             ->assertOutputContains('Successfully pruned 1 expired cache entries.')->assertSuccessful();
         $this->assertDatabaseMissing($this->getCacheTableName(), ['key' => $this->withCachePrefix('expired')]);
         $this->assertDatabaseHas($this->getCacheTableName(), ['key' => $this->withCachePrefix('live')]);
@@ -245,7 +252,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
     {
         $store = $this->getStore();
 
-        $this->assertSame(-1, $store->decrement('foo'));
+        $this->assertSame(-1, $store->increment('foo', -1));
 
         $this->assertSame(-1, $store->get('foo'));
     }
@@ -294,7 +301,7 @@ class DatabaseCacheStoreTest extends DatabaseTestCase
 
         $this->insertToCacheTable('foo', 5, 0);
 
-        $this->assertSame(-1, $store->decrement('foo'));
+        $this->assertSame(-1, $store->increment('foo', -1));
 
         $this->assertSame(-1, $store->get('foo'));
     }

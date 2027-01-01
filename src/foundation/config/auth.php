@@ -119,8 +119,8 @@ return [
             | A cache stack can retain stale users after invalidation and is
             | rejected. Configure the store before starting workers.
             |
-            | Set 'tags' to an array of names for bulk invalidation. This
-            | requires Redis with tag_mode=any.
+            | For bulk invalidation, enable tags on the Redis cache store
+            | and list the tag names here.
             |
             */
             'cache' => [

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache\Redis;
 
-use Hypervel\Cache\Redis\AnyTaggedCache;
-use Hypervel\Cache\Redis\AnyTagSet;
 use Hypervel\Cache\Repository;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use RedisException;
@@ -81,11 +79,11 @@ class ExceptionPropagationTest extends RedisCacheTestCase
         $store->increment('counter', 1);
     }
 
-    public function testDecrementThrowsOnRedisError(): void
+    public function testNegativeIncrementThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
         $connection->client()->allows('getLastError')->returns('NOAUTH Authentication required');
-        $connection->client()->expects('decrby')
+        $connection->client()->expects('incrby')->with('prefix:counter', -1)
             ->throws(new RedisException('NOAUTH Authentication required'));
 
         $store = $this->createStore($connection);
@@ -93,7 +91,7 @@ class ExceptionPropagationTest extends RedisCacheTestCase
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIsOrContains('NOAUTH');
 
-        $store->decrement('counter', 1);
+        $store->increment('counter', -1);
     }
 
     public function testFunnelReportsScriptFailureInsteadOfTimingOut(): void
@@ -125,60 +123,49 @@ class ExceptionPropagationTest extends RedisCacheTestCase
         $store->forever('key', 'value');
     }
 
-    // =========================================================================
-    // TAGGED OPERATIONS (ANY MODE)
-    // =========================================================================
-
     public function testTaggedPutThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
 
-        // Tagged put uses evalWithShaCache for Lua script
         $connection->expects('evalWithShaCache')
             ->throws(new RedisException('Connection lost'));
 
-        $store = $this->createStore($connection, tagMode: 'any');
-        $taggedCache = new AnyTaggedCache($store, new AnyTagSet($store, ['test-tag']));
+        $store = $this->createStore($connection, tags: true);
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('Connection lost');
 
-        $taggedCache->put('key', 'value', 60);
+        $store->put('key', 'value', 60, tags: ['test-tag']);
     }
 
     public function testTaggedIncrementThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
 
-        // Tagged increment uses evalWithShaCache for Lua script
         $connection->expects('evalWithShaCache')
             ->throws(new RedisException('Connection reset by peer'));
 
-        $store = $this->createStore($connection, tagMode: 'any');
-        $taggedCache = new AnyTaggedCache($store, new AnyTagSet($store, ['test-tag']));
+        $store = $this->createStore($connection, tags: true);
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('Connection reset by peer');
 
-        $taggedCache->increment('counter', 1);
+        $store->increment('counter', 1, tags: ['test-tag']);
     }
 
     public function testTaggedFlushThrowsOnRedisError(): void
     {
         $connection = $this->mockConnection();
 
-        // Flush calls hlen to check hash size
         $connection->client()->allows('getLastError')->returns('ERR unknown command');
-        $connection->client()->expects('hlen')
-            ->throws(new RedisException('ERR unknown command'));
+        $connection->client()->expects('rawCommand')->returns(false);
 
-        $store = $this->createStore($connection, tagMode: 'any');
-        $taggedCache = new AnyTaggedCache($store, new AnyTagSet($store, ['test-tag']));
+        $store = $this->createStore($connection, tags: true);
 
         $this->expectException(RedisException::class);
         $this->expectExceptionMessageIs('ERR unknown command');
 
-        $taggedCache->flush();
+        $store->invalidateTags(['test-tag']);
     }
 
     // =========================================================================

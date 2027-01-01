@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Hypervel\Cache\TagMode;
+use Hypervel\Redis\RedisSerializer;
 
 return [
-    'mode' => TagMode::All,
-    'mode_value' => 'any',
+    'mode' => RedisSerializer::None,
+    'mode_value' => 'php',
     'name' => 'Hypervel',
     'label' => 'Typed',
     'port' => 3306,

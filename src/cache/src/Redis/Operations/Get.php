@@ -22,16 +22,11 @@ class Get
     ) {
     }
 
-    /**
-     * Execute the get operation.
-     *
-     * @param string $key The cache key (without prefix)
-     * @return mixed The cached value, or null if not found or on error
-     */
+    /** @param string $key Includes the store prefix. PhpRedis applies the connection prefix. */
     public function execute(string $key): mixed
     {
         [$value, $nativeSerializer] = $this->context->withConnection(function (RedisConnection $connection) use ($key) {
-            $value = $connection->get($this->context->prefix() . $key);
+            $value = $connection->get($key);
 
             return [$value, $value !== false && $value !== null && $connection->serialized()];
         });

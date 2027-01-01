@@ -2,7 +2,7 @@
 
 namespace ConfigRepositoryMethod;
 
-use Hypervel\Cache\TagMode;
+use Hypervel\Redis\RedisSerializer;
 use Hypervel\Config\Repository;
 use Hypervel\Support\Facades\Config;
 use UnitEnum;
@@ -36,16 +36,16 @@ function test(Repository $config, bool $secondary, string $enumClass): void
     assertType('Hypervel\Support\Collection<0|1|2, 1|2|3>', config()->collection('test.bar'));
     assertType('*ERROR*', config()->collection('test.foo'));
 
-    assertType('Hypervel\Cache\TagMode', Config::enum(...['typed.mode', TagMode::class]));
-    assertType('Hypervel\Cache\TagMode', config()->enum('test.missing', TagMode::class, fn () => TagMode::Any));
+    assertType('Hypervel\Redis\RedisSerializer', Config::enum(...['typed.mode', RedisSerializer::class]));
+    assertType('Hypervel\Redis\RedisSerializer', config()->enum('test.missing', RedisSerializer::class, fn () => RedisSerializer::Php));
     assertType('UnitEnum', Config::enum('typed.mode_value', $enumClass));
-    assertType('Hypervel\Cache\TagMode::Any', Config::enum('typed.mode_value', TagMode::class));
-    assertType('Hypervel\Cache\TagMode::All', Config::enum('typed.mode', TagMode::class));
-    assertType('Hypervel\Cache\TagMode', Config::enum('logging.channels.undeclared', TagMode::class));
-    assertType('Hypervel\Cache\TagMode|null', $config->nullableEnum('unknown', TagMode::class));
-    assertType('null', Config::nullableEnum(default: null, enumClass: TagMode::class, key: 'test.missing'));
-    assertType('*ERROR*', config()->enum('typed.name', TagMode::class));
-    assertType('*ERROR*', config()->nullableEnum('test.missing', TagMode::class));
+    assertType('Hypervel\Redis\RedisSerializer::Php', Config::enum('typed.mode_value', RedisSerializer::class));
+    assertType('Hypervel\Redis\RedisSerializer::None', Config::enum('typed.mode', RedisSerializer::class));
+    assertType('Hypervel\Redis\RedisSerializer', Config::enum('logging.channels.undeclared', RedisSerializer::class));
+    assertType('Hypervel\Redis\RedisSerializer|null', $config->nullableEnum('unknown', RedisSerializer::class));
+    assertType('null', Config::nullableEnum(default: null, enumClass: RedisSerializer::class, key: 'test.missing'));
+    assertType('*ERROR*', config()->enum('typed.name', RedisSerializer::class));
+    assertType('*ERROR*', config()->nullableEnum('test.missing', RedisSerializer::class));
 
     // A repository received or built elsewhere may hold other values.
     assertType('mixed', $config->get('test.foo'));

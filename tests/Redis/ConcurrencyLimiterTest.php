@@ -300,6 +300,7 @@ class ConcurrencyLimiterTest extends TestCase
     private function mockRedis(): ConcurrencyLimiterRedisProxy
     {
         $redis = Double::for(ConcurrencyLimiterRedisProxy::class)->strict();
+        $redis->allows('ensurePrimaryReads');
         $redis->allows('ensureNotQueueing');
 
         return $redis;

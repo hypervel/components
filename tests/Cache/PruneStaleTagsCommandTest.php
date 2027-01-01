@@ -5,115 +5,102 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Cache;
 
 use Hypervel\Cache\CacheManager;
-use Hypervel\Cache\Console\PruneStaleTagsCommand;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Contracts\Cache\Factory as CacheContract;
-use Hypervel\Contracts\Cache\Repository;
-use Hypervel\Contracts\Cache\Store;
+use Hypervel\Cache\Repository;
 use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\NullOutput;
+
+use function array_keys;
 
 class PruneStaleTagsCommandTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testPruneCallsFlushStaleTagsOnStore(): void
+    public function testManualPruningUsesConfiguredNamesEvenWhenSchedulingIsDisabled(): void
     {
         $store = Double::for(RedisStore::class)->strict();
-        $store->expects('flushStaleTags')
-            ->returns([
-                'tags_scanned' => 10,
-                'entries_removed' => 5,
-                'empty_sets_deleted' => 2,
-            ]);
+        $store->allows('supportsTags')->returns(true);
+        $store->expects('flushStaleTags')->times(2)->returns(['orphans_removed' => 5]);
+        $this->app->make(CacheManager::class)->extend('custom', static fn () => new Repository($store));
+        config([
+            'cache.default' => 'file',
+            'cache.stores.custom-redis' => ['driver' => 'custom'],
+            'cache.pruning.stale_tags.enabled' => false,
+            'cache.pruning.stale_tags.stores' => ['custom-redis'],
+        ]);
 
-        $repository = Double::for(Repository::class)->strict();
-        $repository->expects('getStore')
-            ->returns($store);
-
-        $cacheManager = Double::for(CacheManager::class)->strict();
-        $cacheManager->expects('store')
-            ->with(null)
-            ->returns($repository);
-
-        $this->app->instance(CacheContract::class, $cacheManager);
-
-        $command = new PruneStaleTagsCommand;
-        $command->setHypervel($this->app);
-        $result = $command->run(new ArrayInput([]), new NullOutput);
-
-        $this->assertSame(0, $result);
+        $this->artisan('cache:prune-stale-tags')
+            ->assertOutputContains('Orphans Removed')
+            ->assertSuccessful();
+        $this->artisan('cache:prune-stale-tags custom-redis custom-redis')
+            ->assertOutputContains('Stale cache tags pruned from [custom-redis].')
+            ->assertSuccessful();
     }
 
-    public function testPrunesNamedStoresAndIdentifiesUnsupportedStores(): void
+    public function testAPlainFinalTargetPreventsEarlierPruning(): void
     {
         $store = Double::for(RedisStore::class)->strict();
-        $store->expects('flushStaleTags')
-            ->returns([
-                'tags_scanned' => 0,
-                'entries_removed' => 0,
-                'empty_sets_deleted' => 0,
-            ]);
+        $store->allows('supportsTags')->returns(true);
+        $store->expects('flushStaleTags')->never();
+        $this->app->make(CacheManager::class)->extend('custom', static fn () => new Repository($store));
+        config(['cache.stores.custom-redis' => ['driver' => 'custom']]);
 
-        $repository = Double::for(Repository::class)->strict();
-        $repository->expects('getStore')
-            ->returns($store);
-
-        $cacheManager = Double::for(CacheManager::class)->strict();
-        $cacheManager->expects('store')
-            ->with('custom-redis')
-            ->returns($repository);
-
-        $file = Double::for(Repository::class)->strict();
-        $file->expects('getStore')->returns(Double::for(Store::class)->strict());
-        $cacheManager->expects('store')->with('file')->returns($file);
-        $this->app->instance(CacheContract::class, $cacheManager);
-
-        $this->artisan('cache:prune-stale-tags custom-redis file custom-redis')
-            ->assertOutputContains('Stale cache tags pruned from [custom-redis].')
+        $this->artisan('cache:prune-stale-tags custom-redis file')
             ->assertOutputContains('Cache store [file] does not support pruning stale tags.')
-            ->assertSuccessful();
+            ->assertFailed();
     }
 
     public function testAnUnknownStoreFailsBeforeEarlierStoresArePruned(): void
     {
-        $store = Double::for(RedisStore::class)->strict();
-        $store->expects('flushStaleTags')->never();
-        $repository = Double::for(Repository::class)->strict();
-        $repository->expects('getStore')->returns($store);
-        $manager = Double::for(CacheManager::class)->strict();
-        $manager->expects('store')->with('redis')->returns($repository);
-        $manager->expects('store')->with('unknown')->throws(new InvalidArgumentException('Unknown store.'));
-        $this->app->instance(CacheContract::class, $manager);
+        config(['cache.stores.redis.tags' => true]);
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('Unknown store.');
+        $this->expectExceptionMessageIsOrContains('Cache store [unknown] is not defined.');
         (void) $this->artisan('cache:prune-stale-tags redis unknown');
     }
 
-    public function testPruneHandlesNonSupportedStoreGracefully(): void
+    public function testMalformedStackCannotBePrunedAsAPartialList(): void
     {
-        $nonRedisStore = Double::for(Store::class)->strict();
+        config([
+            'cache.stores.redis.tags' => true,
+            'cache.stores.catalog' => ['driver' => 'stack', 'stores' => ['redis', false]],
+        ]);
 
-        $repository = Double::for(Repository::class)->strict();
-        $repository->expects('getStore')
-            ->returns($nonRedisStore);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('non-empty store names');
+        $this->app->make(CacheManager::class)->pruningStores('catalog', 'redis');
+    }
 
-        $cacheManager = Double::for(CacheManager::class)->strict();
-        $cacheManager->expects('store')
-            ->with('file')
-            ->returns($repository);
+    public function testScheduledStoreNamesCannotSelectAnUnrelatedNestedSetting(): void
+    {
+        config(['cache.stores' => [
+            'catalog' => ['driver' => 'array', 'eu' => ['driver' => 'array']],
+            'catalog.eu' => ['driver' => 'redis', 'tags' => true],
+        ]]);
+        $cache = $this->app->make(CacheManager::class);
 
-        $this->app->instance(CacheContract::class, $cacheManager);
+        $this->assertSame(['catalog.eu'], $cache->indexedRedisStoreNames());
+        $this->assertSame(['catalog.eu'], array_keys($cache->pruningStores('catalog.eu', 'redis')));
+        $this->assertInstanceOf(RedisStore::class, $cache->store('catalog.eu')->getStore());
 
-        $command = new PruneStaleTagsCommand;
-        $command->setHypervel($this->app);
-        $result = $command->run(new ArrayInput(['store' => 'file']), new NullOutput);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cache store [catalog.driver] is not defined.');
+        $cache->store('catalog.driver');
+    }
 
-        $this->assertSame(0, $result);
+    public function testEmptyAutomaticSelectionFailsWithGuidance(): void
+    {
+        config([
+            'cache.default' => 'nested',
+            'cache.stores.nested' => ['driver' => 'stack', 'stores' => ['file', 'inner']],
+            'cache.stores.inner' => ['driver' => 'stack', 'stores' => ['redis']],
+            'cache.stores.redis.tags' => false,
+        ]);
+
+        $this->artisan('cache:prune-stale-tags')
+            ->assertOutputContains('No indexed Redis cache stores selected. Name a store')
+            ->assertFailed();
     }
 }

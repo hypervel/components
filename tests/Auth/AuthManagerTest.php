@@ -573,7 +573,7 @@ class AuthManagerTest extends TestCase
             EloquentUserProvider::DEFAULT_CACHE_PREFIX,
             (new ReflectionProperty($provider, 'cachePrefix'))->getValue($provider),
         );
-        $this->assertNull((new ReflectionProperty($provider, 'cacheTags'))->getValue($provider));
+        $this->assertNull((new ReflectionProperty($provider, 'resolveCacheTags'))->getValue($provider));
     }
 
     #[DataProvider('invalidCacheTtlProvider')]

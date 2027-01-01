@@ -29,13 +29,31 @@ use function str_contains;
 use function str_starts_with;
 use function strtolower;
 
+/**
+ * @phpstan-type Options array{
+ *     prefix?: string,
+ *     serializer?: RedisSerializer,
+ *     compression?: RedisCompression,
+ *     pack_ignore_numbers?: bool,
+ *     read_routing?: ClusterReadRouting,
+ *     ...<string, mixed>
+ * }
+ * @phpstan-type ConnectionConfig array{
+ *     options: Options,
+ *     pool: mixed,
+ *     timeout: mixed,
+ *     cluster?: array{enabled?: bool, ...}|null,
+ *     sentinel?: array{enabled?: bool, ...}|null,
+ *     ...<string, mixed>
+ * }
+ */
 class RedisConfig
 {
     private const array ENUM_OPTIONS = [
         'backoff_algorithm' => BackoffAlgorithm::class,
         'serializer' => RedisSerializer::class,
         'compression' => RedisCompression::class,
-        'failover' => ClusterFailover::class,
+        'read_routing' => ClusterReadRouting::class,
     ];
 
     private const array INTEGER_OPTIONS = ['max_retries', 'backoff_base', 'backoff_cap', 'tcp_keepalive'];
@@ -57,7 +75,7 @@ class RedisConfig
     /**
      * Get a normalized Redis connection configuration.
      *
-     * @return array{options: array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}, pool: mixed, timeout: mixed, ...<string, mixed>}
+     * @return ConnectionConfig
      */
     public function connectionConfig(string $name): array
     {
@@ -83,7 +101,7 @@ class RedisConfig
             'events' => false,
             'pool' => [],
         ];
-        $connectionConfig['options'] = $this->resolveOptions($name, $connectionConfig);
+        $connectionConfig['options'] = self::resolveOptions($name, $connectionConfig, $this->config->array('database.redis.options'));
 
         if ($this->eventsOverride !== null) {
             $connectionConfig['events'] = $this->eventsOverride;
@@ -97,16 +115,18 @@ class RedisConfig
         return isset(self::ENUM_OPTIONS[$key])
             || in_array($key, self::INTEGER_OPTIONS, true)
             || in_array($key, self::BOOLEAN_OPTIONS, true)
-            || in_array($key, ['read_timeout', 'prefix', 'compression_level', 'scan'], true);
+            || in_array($key, ['read_timeout', 'prefix', 'compression_level', 'scan', 'failover'], true);
     }
 
     /**
+     * @internal
      * @param array<string, mixed> $connection
-     * @return array{prefix?: string, serializer?: RedisSerializer, ...<string, mixed>}
+     * @param array<array-key, mixed> $shared
+     * @return Options
      */
-    private function resolveOptions(string $name, #[SensitiveParameter] array $connection): array
+    public static function resolveOptions(string $name, #[SensitiveParameter] array $connection, array $shared): array
     {
-        $configured = array_replace($this->config->array('database.redis.options'), $connection['options']);
+        $configured = array_replace($shared, $connection['options'] ?? []);
         $reader = new OptionRepository($configured);
         $options = $configured + [
             'read_timeout' => 0.0,
@@ -133,6 +153,7 @@ class RedisConfig
                     $key === 'read_timeout' => (is_float($value) || is_int($value)) && is_finite($value) && $value >= 0
                         ? (float) $value
                         : throw new InvalidArgumentException('Option [read_timeout] must be a nonnegative number of seconds.'),
+                    strtolower($key) === 'failover' => throw new InvalidArgumentException('Replace failover with read_routing.'),
                     strtolower($key) === 'scan' => throw new InvalidArgumentException('Replace scan with the scan_retry and scan_prefix boolean options.'),
                     default => throw new InvalidArgumentException("Invalid Redis option [{$key}]. Use lower snake_case option names."),
                 };
@@ -150,8 +171,14 @@ class RedisConfig
                 throw new InvalidRedisOptionException("Redis Unix socket [{$name}] does not support tcp_keepalive. Set it to 0.");
             }
         }
-        if (! $cluster && ($options['failover'] ?? ClusterFailover::None) !== ClusterFailover::None) {
-            throw new InvalidRedisOptionException("Redis option [failover] on [{$name}] requires a Cluster connection.");
+        $routing = $options['read_routing'] ?? ClusterReadRouting::Primary;
+        if (! $cluster && $routing !== ClusterReadRouting::Primary) {
+            throw new InvalidRedisOptionException("Redis option [read_routing] on [{$name}] requires a Cluster connection unless set to primary.");
+        }
+
+        // @TODO Restore replica-only reads once the minimum PhpRedis stops looping on MOVED when no replica is reachable.
+        if ($routing === ClusterReadRouting::Replicas) {
+            throw new InvalidRedisOptionException("Redis connection [{$name}] cannot use read_routing=replicas because PhpRedis can loop when replicas are unavailable. Use primary_and_replicas if primary reads are acceptable.");
         }
 
         return $options;
@@ -211,7 +238,11 @@ class RedisConfig
             }
             $option = strtolower($key);
             if (self::isOption($option)) {
-                $replacement = $option === 'scan' ? 'options.scan_retry and options.scan_prefix' : "options.{$option}";
+                $replacement = match ($option) {
+                    'scan' => 'options.scan_retry and options.scan_prefix',
+                    'failover' => 'options.read_routing',
+                    default => "options.{$option}",
+                };
                 throw new InvalidRedisOptionException("Move [{$key}] on Redis connection [{$name}] to {$replacement}.");
             }
         }

@@ -115,6 +115,7 @@ class HorizonConfigTest extends TestCase
         $source = ['url' => 'redis://host:6379?cluster[enabled]=true&cluster[seeds][]=host:6379&options[prefix]=other:'];
         $config = new ConfigRepository([
             'database' => ['redis' => [
+                'options' => [],
                 'jobs.primary' => $inherited ? ['base' => $source] : $source,
                 'jobs' => ['primary' => ['host' => 'other']],
             ]],
@@ -129,6 +130,32 @@ class HorizonConfigTest extends TestCase
         $this->assertSame('{jobs:}', $config->string('horizon.prefix'));
         $this->assertSame('host', $config->string('database.redis.horizon.host'));
         $this->assertSame('{jobs:}', $config->string('database.redis.horizon.options.prefix'));
+    }
+
+    public function testHorizonRequiresPrimaryReadsAfterResolvingClusterOptions(): void
+    {
+        $config = new ConfigRepository([
+            'database' => ['redis' => [
+                'options' => ['read_routing' => 'primary_and_replicas'],
+                'jobs' => ['cluster' => ['enabled' => true, 'seeds' => ['host:6379']]],
+            ]],
+            'horizon' => ['prefix' => 'jobs:'],
+        ]);
+        $app = new Container;
+        $app->instance('config', $config);
+        Container::setInstance($app);
+
+        try {
+            Horizon::use('jobs');
+            $this->fail('Horizon accepted stale queue state.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Horizon requires primary reads', $exception->getMessage());
+            $this->assertFalse($config->has('database.redis.horizon'));
+        }
+
+        $config->set('database.redis.jobs.url', 'redis://host:6379?options[read_routing]=primary');
+        Horizon::use('jobs');
+        $this->assertSame('{jobs:}', $config->string('horizon.prefix'));
     }
 
     #[TestWith(['', 'cannot be empty'])]

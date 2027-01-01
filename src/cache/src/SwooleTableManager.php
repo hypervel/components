@@ -124,6 +124,6 @@ class SwooleTableManager
      */
     protected function getConfig(string $name): ?array
     {
-        return $name === 'null' ? null : $this->app->make('config')->nullableArray("cache.swoole_tables.{$name}", null);
+        return $this->app->make('config')->array('cache.swoole_tables')[$name] ?? null;
     }
 }

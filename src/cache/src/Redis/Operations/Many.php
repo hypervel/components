@@ -6,6 +6,7 @@ namespace Hypervel\Cache\Redis\Operations;
 
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Cache\Redis\TagIndex;
 
 /**
  * Retrieve multiple items from the cache by key.
@@ -27,17 +28,17 @@ class Many
      * @param list<string> $keys The cache keys to retrieve
      * @return array<array-key, mixed> Key-value pairs, with null for missing keys
      */
-    public function execute(array $keys): array
+    public function execute(array $keys, ?TagIndex $index = null): array
     {
         if (empty($keys)) {
             return [];
         }
 
-        [$values, $nativeSerializer] = $this->context->readMany($keys);
+        [$values, $nativeSerializer] = $index === null ? $this->context->readMany($keys) : $index->readMany($keys);
         $results = [];
 
-        foreach ($values as $index => $value) {
-            $results[$keys[$index]] = $this->serialization->unserialize($value, $nativeSerializer);
+        foreach ($values as $position => $value) {
+            $results[$keys[$position]] = $this->serialization->unserialize($value, $nativeSerializer);
         }
 
         return $results;

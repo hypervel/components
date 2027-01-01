@@ -583,6 +583,16 @@ class RedisConnectionTest extends TestCase
         }
     }
 
+    public function testRawCommandRoutesThePhysicalKeyWithoutAddingAnotherPrefix(): void
+    {
+        $redis = Redis::connection($this->createRedisConnectionWithPrefix('foo:'));
+
+        foreach (['key1', 'foo:key3'] as $key) {
+            $redis->set($key, 'value');
+            $this->assertSame('value', $redis->executeRaw(['GET', 'foo:' . $key]));
+        }
+    }
+
     public function testItRunsRawCommand(): void
     {
         foreach ($this->connections() as $redis) {

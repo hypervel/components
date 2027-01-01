@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Redis\RedisUsage;
 use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Queue\Connectors\SqsConnector;
@@ -103,7 +104,7 @@ final class RedisConnections
             $key = "queue.connections.{$name}";
             $config = Configured::array($key);
             if (($config['driver'] ?? null) === 'redis') {
-                $usage->connectionSetting("{$key}.connection", required: false);
+                $usage->connectionSetting("{$key}.connection", required: false, primary: true);
             } elseif (($config['driver'] ?? null) === 'sqs') {
                 if ((Configured::array("{$key}.overflow")['enabled'] ?? false) === true) {
                     $usage->cacheStore(Configured::string("{$key}.overflow.store"));
@@ -124,7 +125,7 @@ final class RedisConnections
         }
 
         if (Configured::string('queue.batching.driver') === 'redis') {
-            $usage->connectionSetting('queue.batching.redis_connection');
+            $usage->connectionSetting('queue.batching.redis_connection', primary: true);
         }
 
         return $failures;
@@ -149,12 +150,20 @@ final class RedisConnections
     /**
      * Collect valid connection names and report malformed selectors independently.
      *
-     * @return array{0: array<array-key, array<string, null|string>>, 1: array<string, string>}
+     * @return array{0: array<array-key, array<string, array{store: ?string, primary: bool}>>, 1: array<string, string>}
      */
     public static function resolve(): array
     {
         $usage = self::collectUsage();
         $failures = [];
+        try {
+            foreach (app(CacheManager::class)->indexedRedisStoreNames() as $store) {
+                $usage->cacheStore($store);
+            }
+        } catch (InvalidArgumentException $exception) {
+            $failures['cache.stores'] = $exception->getMessage();
+        }
+
         foreach (app()->getProviders(ReportsRedisUsage::class) as $provider) {
             try {
                 $provider->reportRedisUsage($usage);
@@ -165,7 +174,7 @@ final class RedisConnections
 
         $failures += self::includeQueueDependencies($usage);
         if (Configured::string('session.driver') === 'redis') {
-            $usage->connectionSetting('session.connection', required: false);
+            $usage->connectionSetting('session.connection', required: false, primary: true);
         }
 
         $stores = [];
@@ -179,35 +188,52 @@ final class RedisConnections
             }
         }
 
-        $settings = [];
-        $dataStores = [];
+        $connections = [];
         foreach ($stores as $store => $usesData) {
-            $configuration = Configured::array("cache.stores.{$store}");
-            if ($store === 'null' || ($configuration['driver'] ?? null) !== 'redis') {
+            $config = Configured::builtInCacheStore((string) $store);
+            if (($config['driver'] ?? null) !== 'redis') {
                 continue;
             }
 
-            $key = "cache.stores.{$store}";
-            if ($usesData) {
-                $settings["{$key}.connection"] = false;
-                $dataStores["{$key}.connection"] = (string) $store;
+            $targets = [];
+            if ($usesData || ! isset($config['lock_connection'])) {
+                $targets['connection'] = $config['connection'] ?? 'default';
             }
-            $lock = isset($configuration['lock_connection']) ? 'lock_connection' : 'connection';
-            $settings["{$key}.{$lock}"] = false;
+            if (isset($config['lock_connection'])) {
+                $targets['lock_connection'] = $config['lock_connection'];
+            }
+            if ($usesData && isset($config['replica_connection'])) {
+                $targets['replica_connection'] = $config['replica_connection'];
+            }
+
+            foreach ($targets as $field => $name) {
+                $key = "cache.stores.{$store}.{$field}";
+                if (! is_string($name) || $name === '') {
+                    $failures[$key] = $name === ''
+                        ? "The Redis connection [{$key}] must be a non-empty string."
+                        : "Configuration value for key [{$key}] must be a Redis connection name.";
+                    continue;
+                }
+                $connections[$name][$key] = [
+                    'store' => $usesData && $field === 'connection' ? (string) $store : null,
+                    'primary' => $field !== 'replica_connection',
+                ];
+            }
         }
 
-        $connections = [];
-
-        foreach ($settings + $usage->settings as $key => $required) {
+        foreach ($usage->settings as $key => $setting) {
             try {
-                $connections[self::name($key, $required)][$key] = $dataStores[$key] ?? null;
+                $connections[self::name($key, $setting['required'])][$key] = [
+                    'store' => null,
+                    'primary' => $setting['primary'],
+                ];
             } catch (InvalidArgumentException $exception) {
                 $failures[$key] = $exception->getMessage();
             }
         }
 
-        foreach ($usage->connections as [$name, $label]) {
-            $connections[$name][$label] ??= null;
+        foreach ($usage->connections as [$name, $label, $primary]) {
+            $connections[$name][$label] = ['store' => null, 'primary' => $primary];
         }
 
         return [$connections, $failures];

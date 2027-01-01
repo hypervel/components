@@ -12,6 +12,8 @@ use Hypervel\Tenancy\Exceptions\TenantContextMissingException;
 use Hypervel\Tenancy\Models\Tenant;
 use Hypervel\Tenancy\TenancyManager;
 
+use function array_fill_keys;
+use function array_values;
 use function ucfirst;
 
 class TenantCacheTest extends TestCase
@@ -106,6 +108,28 @@ class TenantCacheTest extends TestCase
         $tenancy->setTenant($first);
 
         $this->assertTrue($firstLock->release());
+    }
+
+    public function testIdenticalLabelsRemainIsolatedAcrossTenantSwitches(): void
+    {
+        $first = $this->tenant('first');
+        $second = $this->tenant('second');
+        $tenancy = $this->app->make(TenancyManager::class);
+        $cache = $this->cache()->store('tenant');
+
+        foreach ([$first, $second] as $tenant) {
+            $tenancy->setTenant($tenant);
+            $cache->putMany(['one' => 1, 'two' => 2], null, tags: ['reports']);
+            $this->assertTrue($cache->add('three', 3, 60, tags: ['reports']));
+            $this->assertSame(4, $cache->increment('four', 4, tags: ['reports']));
+        }
+
+        $keys = ['one', 'two', 'three', 'four'];
+        $tenancy->setTenant($first);
+        $cache->invalidateTags(['reports']);
+        $this->assertSame(array_fill_keys($keys, null), $cache->getMany($keys));
+        $tenancy->setTenant($second);
+        $this->assertSame([1, 2, 3, 4], array_values($cache->getMany($keys)));
     }
 
     public function testAddStoresOnlyMissingKeys(): void

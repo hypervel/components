@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Cache;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Repository;
-use Hypervel\Cache\TaggedCache;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Tests\TestCase;
@@ -40,12 +39,6 @@ enum CacheRepositoryEnumTestTagBackedEnum: string
 {
     case Users = 'users';
     case Posts = 'posts';
-}
-
-enum CacheRepositoryEnumTestTagUnitEnum
-{
-    case Reports;
-    case Exports;
 }
 
 enum CacheRepositoryEnumTestTagIntBackedEnum: int
@@ -98,7 +91,7 @@ class CacheRepositoryEnumTest extends TestCase
 
         $this->assertTrue($repo->add(CacheRepositoryEnumTestKeyIntBackedEnum::Counter, 1, 60));
         $this->assertSame(2, $repo->increment(CacheRepositoryEnumTestKeyIntBackedEnum::Counter));
-        $this->assertSame(1, $repo->decrement(CacheRepositoryEnumTestKeyIntBackedEnum::Counter));
+        $this->assertSame(1, $repo->increment(CacheRepositoryEnumTestKeyIntBackedEnum::Counter, -1));
         $this->assertTrue($repo->touch(CacheRepositoryEnumTestKeyIntBackedEnum::Counter, 60));
         $this->assertSame(1, $repo->pull(CacheRepositoryEnumTestKeyIntBackedEnum::Counter));
 
@@ -221,8 +214,7 @@ class CacheRepositoryEnumTest extends TestCase
     public function testAddWithBackedEnum(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('user-profile')->returns(null);
-        $repo->getStore()->expects('put')->with('user-profile', 'new-value', 60)->returns(true);
+        $repo->getStore()->expects('add')->with('user-profile', 'new-value', 60)->returns(true);
 
         $this->assertTrue($repo->add(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'new-value', 60));
     }
@@ -230,8 +222,7 @@ class CacheRepositoryEnumTest extends TestCase
     public function testAddWithUnitEnum(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('get')->with('Analytics')->returns(null);
-        $repo->getStore()->expects('put')->with('Analytics', 'data', 60)->returns(true);
+        $repo->getStore()->expects('add')->with('Analytics', 'data', 60)->returns(true);
 
         $this->assertTrue($repo->add(CacheRepositoryEnumTestKeyUnitEnum::Analytics, 'data', 60));
     }
@@ -252,20 +243,20 @@ class CacheRepositoryEnumTest extends TestCase
         $this->assertSame(10, $repo->increment(CacheRepositoryEnumTestKeyUnitEnum::Dashboard, 5));
     }
 
-    public function testDecrementWithBackedEnum(): void
+    public function testNegativeIncrementWithBackedEnum(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('decrement')->with('settings', 1)->returns(4);
+        $repo->getStore()->expects('increment')->with('settings', -1)->returns(4);
 
-        $this->assertSame(4, $repo->decrement(CacheRepositoryEnumTestKeyBackedEnum::Settings));
+        $this->assertSame(4, $repo->increment(CacheRepositoryEnumTestKeyBackedEnum::Settings, -1));
     }
 
-    public function testDecrementWithUnitEnum(): void
+    public function testNegativeIncrementWithUnitEnum(): void
     {
         $repo = $this->getRepository();
-        $repo->getStore()->expects('decrement')->with('Analytics', 3)->returns(7);
+        $repo->getStore()->expects('increment')->with('Analytics', -3)->returns(7);
 
-        $this->assertSame(7, $repo->decrement(CacheRepositoryEnumTestKeyUnitEnum::Analytics, 3));
+        $this->assertSame(7, $repo->increment(CacheRepositoryEnumTestKeyUnitEnum::Analytics, -3));
     }
 
     public function testPermanentPutWithBackedEnum(): void
@@ -404,84 +395,43 @@ class CacheRepositoryEnumTest extends TestCase
         $this->assertSame('string-stored', $repo->get(CacheRepositoryEnumTestKeyUnitEnum::Analytics));
     }
 
-    public function testTagsWithBackedEnumArray(): void
+    public function testTagsNormalizeAndDeduplicateBackedValuesBeforeStorage(): void
     {
-        $repo = new Repository(new ArrayStore);
+        $store = Double::for(ArrayStore::class)->strict();
+        $store->allows('supportsTags')->returns(true);
+        $store->expects('put')->with('key', 'value', 60, ['users', 'posts', '0', '1', 'custom'])->returns(true);
+        $store->expects('invalidateTags')->with(['0', 'users'])->returns(true);
+        $cache = new Repository($store);
 
-        $tagged = $repo->tags([CacheRepositoryEnumTestTagBackedEnum::Users, CacheRepositoryEnumTestTagBackedEnum::Posts]);
-
-        $this->assertInstanceOf(TaggedCache::class, $tagged);
-        $this->assertEquals(['users', 'posts'], $tagged->getTags()->getNames());
-    }
-
-    public function testTagsWithUnitEnumArray(): void
-    {
-        $repo = new Repository(new ArrayStore);
-
-        $tagged = $repo->tags([CacheRepositoryEnumTestTagUnitEnum::Reports, CacheRepositoryEnumTestTagUnitEnum::Exports]);
-
-        $this->assertInstanceOf(TaggedCache::class, $tagged);
-        $this->assertEquals(['Reports', 'Exports'], $tagged->getTags()->getNames());
-    }
-
-    public function testTagsWithIntegerBackedEnumArray(): void
-    {
-        $repo = new Repository(new ArrayStore);
-
-        $tagged = $repo->tags([
+        $cache->put('key', 'value', 60, tags: [
+            CacheRepositoryEnumTestTagBackedEnum::Users,
+            CacheRepositoryEnumTestTagBackedEnum::Posts,
             CacheRepositoryEnumTestTagIntBackedEnum::Zero,
             CacheRepositoryEnumTestTagIntBackedEnum::Reports,
+            'custom',
+            'users',
+            '0',
         ]);
-
-        $this->assertSame(['0', '1'], $tagged->getTags()->getNames());
+        $cache->invalidateTags(['0', CacheRepositoryEnumTestTagBackedEnum::Users, CacheRepositoryEnumTestTagIntBackedEnum::Zero]);
     }
 
-    public function testTagsWithMixedEnumsAndStrings(): void
+    public function testUnitEnumIsAKeyButCannotBeATag(): void
     {
-        $repo = new Repository(new ArrayStore);
-
-        $tagged = $repo->tags([CacheRepositoryEnumTestTagBackedEnum::Users, 'custom-tag', CacheRepositoryEnumTestTagUnitEnum::Reports]);
-
-        $this->assertInstanceOf(TaggedCache::class, $tagged);
-        $this->assertEquals(['users', 'custom-tag', 'Reports'], $tagged->getTags()->getNames());
-    }
-
-    public function testTagsWithBackedEnumVariadicArgs(): void
-    {
-        $store = Double::for(ArrayStore::class)->strict();
-        $repo = new Repository($store);
-
-        $taggedCache = Double::for(TaggedCache::class)->strict();
-        $store->expects('tags')->with(['users', 'posts'])->returns($taggedCache);
-
-        $repo->tags(CacheRepositoryEnumTestTagBackedEnum::Users, CacheRepositoryEnumTestTagBackedEnum::Posts);
-    }
-
-    public function testTagsWithUnitEnumVariadicArgs(): void
-    {
-        $store = Double::for(ArrayStore::class)->strict();
-        $repo = new Repository($store);
-
-        $taggedCache = Double::for(TaggedCache::class)->strict();
-        $store->expects('tags')->with(['Reports', 'Exports'])->returns($taggedCache);
-
-        $repo->tags(CacheRepositoryEnumTestTagUnitEnum::Reports, CacheRepositoryEnumTestTagUnitEnum::Exports);
+        $cache = new Repository(new ArrayStore);
+        $this->expectException(InvalidArgumentException::class);
+        $cache->invalidateTags([CacheRepositoryEnumTestKeyUnitEnum::Dashboard]);
     }
 
     public function testTaggedCacheOperationsWithEnumKeys(): void
     {
-        $repo = new Repository(new ArrayStore);
+        $cache = new Repository(new ArrayStore);
+        $key = CacheRepositoryEnumTestKeyBackedEnum::UserProfile;
+        $cache->put($key, 'tagged-value', 60, tags: [CacheRepositoryEnumTestTagBackedEnum::Users]);
 
-        $tagged = $repo->tags([CacheRepositoryEnumTestTagBackedEnum::Users]);
-
-        // Put with enum key
-        $tagged->put(CacheRepositoryEnumTestKeyBackedEnum::UserProfile, 'tagged-value', 60);
-
-        // Get with enum key
-        $this->assertSame('tagged-value', $tagged->get(CacheRepositoryEnumTestKeyBackedEnum::UserProfile));
-
-        // Get with string key (interoperability)
-        $this->assertSame('tagged-value', $tagged->get('user-profile'));
+        $this->assertSame('tagged-value', $cache->get($key));
+        $this->assertSame('tagged-value', $cache->get('user-profile'));
+        $cache->invalidateTags(['users']);
+        $this->assertNull($cache->get($key));
     }
 
     public function testNamedOperationsWithBackedEnum(): void

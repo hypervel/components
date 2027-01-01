@@ -35,10 +35,10 @@ return [
     | Scheduled Cache Pruning
     |--------------------------------------------------------------------------
     |
-    | Expired database entries and stale Redis tag references are pruned from
-    | the default store, including its stack layers. Set stores
-    | to a list of names to select the stores for either task explicitly.
-    | Keep the scheduler running so expired rows and tag indexes don't build up.
+    | Pruning targets database layers of the default cache and Redis stores
+    | with tags enabled. A stores list overrides automatic selection for
+    | the scheduler and manual runs without arguments. A named stack includes
+    | its matching layers. The enabled switch controls only the scheduler.
     |
     */
 
@@ -92,6 +92,8 @@ return [
             'serialize' => false,
         ],
 
+        'null' => ['driver' => 'null'],
+
         'session' => [
             'driver' => 'session',
             'key' => env('SESSION_CACHE_KEY', '_cache'),
@@ -116,7 +118,7 @@ return [
         'redis' => [
             'driver' => 'redis',
             'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
-            'tag_mode' => env('REDIS_CACHE_TAG_MODE', 'all'), // 'any' requires Redis 8.0+ or Valkey 9.0+.
+            'tags' => false, // Enabling the index requires Redis 8.0+ or Valkey 9.0+.
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'cache'),
         ],
 

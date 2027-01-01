@@ -74,9 +74,7 @@ class CacheSwooleStoreTest extends TestCase
     public function testMissingSwooleTableConfigThrowsTableNotDefinedException(): void
     {
         $config = Double::for(ConfigRepository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('cache.swoole_tables.missing', null)
-            ->returns(null);
+        $config->expects('array')->with('cache.swoole_tables')->returns([]);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')->with('config')->returns($config);
@@ -90,24 +88,22 @@ class CacheSwooleStoreTest extends TestCase
     public function testSealingRetainsExistingTablesAndRejectsLateCreation(): void
     {
         $config = Double::for(ConfigRepository::class)->strict();
-        $config->expects('nullableArray')
-            ->with('cache.swoole_tables.first', null)
-            ->returns([
-                'rows' => 64,
-                'bytes' => 1024,
-                'conflict_proportion' => 0.2,
-            ]);
+        $config->expects('array')->with('cache.swoole_tables')->times(2)->returns([
+            'first.eu' => ['rows' => 64, 'bytes' => 1024, 'conflict_proportion' => 0.2],
+            'null' => ['rows' => 64, 'bytes' => 1024],
+        ]);
 
         $container = Double::for(ContainerContract::class, override: true)->strict();
-        $container->expects('make')->with('config')->returns($config);
+        $container->expects('make')->with('config')->times(2)->returns($config);
 
         $manager = new SwooleTableManager($container->instance());
-        $first = $manager->get('first');
+        $first = $manager->get('first.eu');
         $this->trackSwooleTable($first->table());
+        $this->trackSwooleTable($manager->get('null')->table());
 
         $manager->seal();
 
-        $this->assertSame($first, $manager->get('first'));
+        $this->assertSame($first, $manager->get('first.eu'));
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs('Swoole cache table [second] was not initialized before the server fork.');
@@ -253,6 +249,14 @@ class CacheSwooleStoreTest extends TestCase
         $this->assertSame(['1', 'fail', 'after'], $store->attempts);
     }
 
+    public function testAddRejectsNegativeLifetimeBeforeSerialization(): void
+    {
+        $store = $this->createStore();
+
+        $this->expectException(InvalidArgumentException::class);
+        $store->add('key', static fn () => null, -1);
+    }
+
     public function testAddOverwritesExpiredPhysicalRow(): void
     {
         $state = $this->createState();
@@ -362,7 +366,7 @@ class CacheSwooleStoreTest extends TestCase
         $this->setLogicalRow($state, $store, 'counter', 1, $expiration);
 
         $this->assertSame(3, $store->increment('counter', 2));
-        $this->assertSame(1, $store->decrement('counter', 2));
+        $this->assertSame(1, $store->increment('counter', -2));
 
         $row = $this->getLogicalRow($state, $store, 'counter');
 

@@ -7,6 +7,7 @@ namespace Hypervel\Cache;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Support\CarbonImmutable;
+use InvalidArgumentException;
 
 use function array_fill;
 use function array_fill_keys;
@@ -117,6 +118,23 @@ class SessionStore implements Store
         return true;
     }
 
+    public function add(string $key, mixed $value, ?int $seconds): bool
+    {
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
+
+        $items = $this->all();
+        if (isset($items[$key]) && ! $this->isExpired($items[$key]['expiresAt'])) {
+            return false;
+        }
+
+        $items[$key] = ['value' => $value, 'expiresAt' => $this->toTimestamp($seconds ?? 0)];
+        $this->session->put($this->key, $items);
+
+        return true;
+    }
+
     private function currentTimestamp(): float
     {
         return CarbonImmutable::hasTestNow()
@@ -149,14 +167,6 @@ class SessionStore implements Store
         $this->session->put($this->key, $items);
 
         return $value;
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
     }
 
     /**

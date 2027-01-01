@@ -7,12 +7,19 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Cache\DatabaseStore;
+use Hypervel\Cache\Events\CacheEvent;
+use Hypervel\Cache\Events\CacheFlushed;
+use Hypervel\Cache\Events\CacheFlushFailed;
+use Hypervel\Cache\Events\CacheFlushing;
+use Hypervel\Cache\RedisStore;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\Scheduling\Event;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Cache\Store as CacheStore;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
@@ -32,6 +39,7 @@ use Hypervel\Passport\Guards\TokenGuard;
 use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
@@ -67,6 +75,12 @@ class RemovedMethodRule implements Rule
     private const array CACHE = [Repository::class, CacheManager::class, Cache::class];
 
     private const array TEST_CASES = [TestCase::class, InteractsWithConsole::class];
+
+    private const array CACHE_AND_STORES = [...self::CACHE, CacheStore::class];
+
+    private const array CACHE_CONNECTIONS = [DatabaseStore::class, RedisStore::class];
+
+    private const array WEBHOOK_ACKNOWLEDGEMENT = [[WebhookBatchBuffer::class], 'Use acknowledgeAndCheckRemaining() when the batch has been sent.'];
 
     private const array CACHE_MANAGERS = [CacheManager::class, Cache::class];
 
@@ -105,7 +119,21 @@ class RemovedMethodRule implements Rule
         'truncateexceptionsat' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'donttruncateexceptions' => [self::HTTP_CLIENTS, self::HTTP_ERROR],
         'cache' => [[Session::class, SessionManager::class, SessionFacade::class], "Use store('session') on the cache factory."],
+        'acknowledge' => self::WEBHOOK_ACKNOWLEDGEMENT,
+        'hasremaining' => self::WEBHOOK_ACKNOWLEDGEMENT,
         'clear' => [self::CACHE, 'Use flush().'],
+        'decrement' => [self::CACHE_AND_STORES, 'Pass a negative amount to increment().'],
+        'tags' => [self::CACHE_AND_STORES, 'Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.'],
+        'gettagmode' => [self::CACHE_AND_STORES, 'Use supportsTags().'],
+        'anytagops' => [[RedisStore::class], 'Use invalidateTags() or flushStaleTags() on the indexed store.'],
+        'alltagops' => [[RedisStore::class], 'Use invalidateTags() or flushStaleTags() on the indexed store.'],
+        'getdefaultstorenamesfordriver' => [self::CACHE_MANAGERS, 'Use getStoreNamesForDriver() for exact driver names or pruningStoreNames() for maintenance.'],
+        'settagmode' => [[RedisStore::class], 'Set tags to true in the Redis cache store configuration.'],
+        'settags' => [[CacheEvent::class, CacheFlushing::class, CacheFlushed::class, CacheFlushFailed::class], 'Pass tags to the event constructor.'],
+        'setstore' => [self::CACHE, 'Create a repository for the new store with CacheManager::repository().'],
+        'setconnection' => [self::CACHE_CONNECTIONS, 'Configure connection when creating the cache store.'],
+        'setlockconnection' => [self::CACHE_CONNECTIONS, 'Configure lock_connection when creating the cache store.'],
+        'setprefix' => [self::CACHE_CONNECTIONS, 'Configure prefix when creating the cache store.'],
         'delete' => [self::CACHE, 'Use forget().'],
         'deletemultiple' => [self::CACHE, 'Use forgetMany().'],
         'driver' => [[CacheFactory::class, Cache::class], 'Use store().'],

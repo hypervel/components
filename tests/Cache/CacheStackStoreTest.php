@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Cache;
 
 use Closure;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StackStore;
@@ -155,12 +156,10 @@ class CacheStackStoreTest extends TestCase
 
         $this->swoole->expects('get')->with('foo')->returns(null);
         $this->redis->expects('get')->with('foo')->times(3)->returns(['expiration' => PHP_INT_MAX]);
-        $this->swoole->expects('forever')->with('foo', ['value' => 1])->returns(true);
-        $this->redis->expects('forever')->with('foo', ['value' => 1])->returns(true);
 
         $this->assertNull($this->store->get('foo'));
         $this->assertFalse($this->store->touch('foo', 60));
-        $this->assertSame(1, $this->store->increment('foo'));
+        $this->assertNull($this->store->getAuthoritativeRaw('foo'));
     }
 
     public function testReadRepairExceptionPropagates(): void
@@ -285,6 +284,45 @@ class CacheStackStoreTest extends TestCase
 
         $this->assertNull($result2);
         $this->assertFalse($invoked);
+    }
+
+    public function testOnlyTheBottomLayerDecidesWhetherAnAddWins(): void
+    {
+        $upper = new ArrayStore;
+        $bottom = new ArrayStore;
+        $stack = new StackStore([new StackStoreProxy($upper, 2), $bottom]);
+        $upper->forever('key', ['value' => 'stale']);
+
+        $this->assertTrue($stack->add('key', 'winner', null));
+        $this->assertSame(['value' => 'winner'], $upper->get('key'));
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(2));
+        $this->assertFalse($stack->add('key', 'loser', 60));
+        $this->assertNull($upper->get('key'));
+        $this->assertSame('winner', $stack->get('key'));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testFailedAddBackfillClearsStaleLayersAndPreservesTheWinner(bool $canceled): void
+    {
+        $upper = new ArrayStore;
+        $middle = Double::for(ArrayStore::class)->strict();
+        $bottom = new ArrayStore;
+        $stack = new StackStore([$upper, $middle, $bottom]);
+        $upper->forever('key', ['value' => 'stale']);
+        $failure = $canceled ? new CanceledException : $this->expectReportedFailure('write failed');
+        $middle->expects('put')->throws($failure);
+        $middle->expects('forget')->with('key')->returns(true);
+
+        try {
+            $this->assertTrue($stack->add('key', 'winner', 60));
+            $this->assertFalse($canceled);
+        } catch (CanceledException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertNull($upper->get('key'));
+        $this->assertSame('winner', $stack->getAuthoritativeRaw('key'));
     }
 
     public function testPutItemToStoreStacked(): void
@@ -457,9 +495,9 @@ class CacheStackStoreTest extends TestCase
             /**
              * Store an item before simulating delivery of cancellation.
              */
-            public function put(string $key, mixed $value, int $seconds): bool
+            public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
             {
-                parent::put($key, $value, $seconds);
+                parent::put($key, $value, $seconds, $tags);
 
                 throw $this->cancellation;
             }
@@ -486,11 +524,11 @@ class CacheStackStoreTest extends TestCase
             /**
              * Store an item unless writes are rejected.
              */
-            public function put(string $key, mixed $value, int $seconds): bool
+            public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
             {
                 return $this->rejectWrites
                     ? false
-                    : parent::put($key, $value, $seconds);
+                    : parent::put($key, $value, $seconds, $tags);
             }
         };
 
@@ -815,9 +853,9 @@ class CacheStackStoreTest extends TestCase
             /**
              * Store the first item before simulating a failure.
              */
-            public function putMany(array $values, int $seconds): bool
+            public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
             {
-                $this->put((string) array_key_first($values), reset($values), $seconds);
+                $this->put((string) array_key_first($values), reset($values), $seconds, $tags);
 
                 throw $this->exception;
             }
@@ -915,87 +953,19 @@ class CacheStackStoreTest extends TestCase
         $this->assertFalse((new StackStoreProxy($store, 60))->putMany(['key' => 'value'], 90));
     }
 
-    public function testIncrement(): void
+    #[TestWith([null, 1])]
+    #[TestWith([['visits'], -1])]
+    public function testCountersAreRejectedBeforeReadingOrChangingAnyLayer(?array $tags, int $amount): void
     {
-        $this->createStores();
+        $top = Double::for(ArrayStore::class)->strict();
+        $bottom = Double::for(ArrayStore::class)->strict();
+        $top->allows('supportsTags')->returns(true);
+        $bottom->allows('supportsTags')->returns(true);
+        $cache = new Repository(new StackStore([$top, $bottom]));
 
-        $key = 'foo';
-
-        $this->redis->expects('get')->times(2)->with($key)->returns(null, ['value' => 1]);
-        $this->swoole->expects('forever')->with($key, ['value' => 1])->returns(true);
-        $this->redis->expects('forever')->with($key, ['value' => 1])->returns(true);
-        $this->swoole->expects('forever')->with($key, ['value' => 3])->returns(true);
-        $this->redis->expects('forever')->with($key, ['value' => 3])->returns(true);
-
-        $this->assertSame(1, $this->store->increment($key));
-        $this->assertSame(3, $this->store->increment($key, 2));
-    }
-
-    public function testIncrementWithTTL(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::now());
-        $this->createStores();
-
-        $key = 'foo';
-        $ttl = 100;
-        $expiration = CarbonImmutable::now()->getTimestamp() + $ttl;
-
-        $this->redis->expects('get')->with($key)->returns(['value' => 1, 'expiration' => $expiration]);
-        $this->swoole->expects('put')->with($key, ['value' => 2, 'expiration' => $expiration], $ttl)->returns(true);
-        $this->redis->expects('put')->with($key, ['value' => 2, 'expiration' => $expiration], $ttl)->returns(true);
-
-        $this->assertSame(2, $this->store->increment($key));
-    }
-
-    public function testFailedIncrementPreservesLowerValueWithoutBackfillingFirst(): void
-    {
-        $this->createStores();
-
-        $record = ['value' => 5];
-        $incrementedRecord = ['value' => 6];
-
-        $this->swoole->expects('get')->with('counter')->returns(null);
-        $this->redis->expects('get')->times(2)->with('counter')->returns($record);
-        $this->swoole->expects('forever')->with('counter', $record)->returns(false);
-
-        $this->swoole->expects('forever')->with('counter', $incrementedRecord)->returns(true);
-        $this->redis->expects('forever')->with('counter', $incrementedRecord)->returns(false);
-        $this->swoole->expects('forget')->with('counter')->returns(true);
-
-        $this->assertFalse($this->store->increment('counter'));
-        $this->assertSame(5, $this->store->get('counter'));
-    }
-
-    public function testDecrement(): void
-    {
-        $this->createStores();
-
-        $key = 'foo';
-
-        $this->redis->expects('get')->times(2)->with($key)->returns(null, ['value' => -1]);
-        $this->swoole->expects('forever')->with($key, ['value' => -1])->returns(true);
-        $this->redis->expects('forever')->with($key, ['value' => -1])->returns(true);
-        $this->swoole->expects('forever')->with($key, ['value' => -3])->returns(true);
-        $this->redis->expects('forever')->with($key, ['value' => -3])->returns(true);
-
-        $this->assertSame(-1, $this->store->decrement($key));
-        $this->assertSame(-3, $this->store->decrement($key, 2));
-    }
-
-    public function testDecrementWithTTL(): void
-    {
-        CarbonImmutable::setTestNow(CarbonImmutable::now());
-        $this->createStores();
-
-        $key = 'foo';
-        $ttl = 100;
-        $expiration = CarbonImmutable::now()->getTimestamp() + $ttl;
-
-        $this->redis->expects('get')->with($key)->returns(['value' => 2, 'expiration' => $expiration]);
-        $this->swoole->expects('put')->with($key, ['value' => 1, 'expiration' => $expiration], $ttl)->returns(true);
-        $this->redis->expects('put')->with($key, ['value' => 1, 'expiration' => $expiration], $ttl)->returns(true);
-
-        $this->assertSame(1, $this->store->decrement($key));
+        $this->expectException(NotSupportedException::class);
+        $this->expectExceptionMessage('single atomic cache store');
+        $cache->increment('counter', $amount, tags: $tags);
     }
 
     public function testForever(): void
@@ -1057,9 +1027,9 @@ class CacheStackStoreTest extends TestCase
         $bottom = Double::for(ArrayStore::class)->strict();
         $exception = new RuntimeException('first failure');
 
-        $top->expects('forget')->with('foo')->throws($exception);
+        $bottom->expects('forget')->with('foo')->throws($exception);
         $middle->expects('forget')->with('foo')->returns(false);
-        $bottom->expects('forget')->with('foo')->throws($this->expectReportedFailure('second failure'));
+        $top->expects('forget')->with('foo')->throws($this->expectReportedFailure('second failure'));
 
         try {
             (new StackStore([$top, $middle, $bottom]))->forget('foo');
@@ -1081,9 +1051,9 @@ class CacheStackStoreTest extends TestCase
             $cancellation = new RuntimeException('Forget cleanup failed.', previous: $cancellation);
         }
 
-        $top->expects('forget')->with('foo')->throws($this->expectReportedFailure('first failure'));
+        $bottom->expects('forget')->with('foo')->throws($this->expectReportedFailure('first failure'));
         $middle->expects('forget')->with('foo')->throws($cancellation);
-        $bottom->expects('forget')->never();
+        $top->expects('forget')->never();
 
         try {
             (new StackStore([$top, $middle, $bottom]))->forget('foo');
@@ -1120,9 +1090,9 @@ class CacheStackStoreTest extends TestCase
         $bottom = Double::for(ArrayStore::class)->strict();
         $exception = new RuntimeException('first failure');
 
-        $top->expects('flush')->with(Argument::none())->throws($exception);
+        $bottom->expects('flush')->with(Argument::none())->throws($exception);
         $middle->expects('flush')->with(Argument::none())->returns(false);
-        $bottom->expects('flush')->with(Argument::none())->throws($this->expectReportedFailure('second failure'));
+        $top->expects('flush')->with(Argument::none())->throws($this->expectReportedFailure('second failure'));
 
         try {
             (new StackStore([$top, $middle, $bottom]))->flush();

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
 use Hypervel\Ai\AiServiceProvider;
-use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\RedisSupportsConfiguredFeatures;
 use Hypervel\Doctor\Results\Link;
@@ -25,9 +24,12 @@ use Hypervel\Support\Facades\Redis;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Tests\Doctor\TestCase;
+use Hypervel\Tests\Redis\Fixtures\PhpRedisClusterConnectionStub;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use RedisCluster;
 
 use function array_fill_keys;
 
@@ -51,7 +53,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     public function testInactiveRedisFeaturesDoNotRequireAConnection(): void
     {
         config([
-            'cache.stores.unused' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'unavailable'],
+            'cache.stores.unused' => ['driver' => 'redis', 'tags' => false, 'connection' => 'unavailable', 'replica_connection' => 'unused'],
             'auth.providers.users' => ['driver' => 'eloquent', 'cache' => ['enabled' => false, 'store' => 'unused']],
             'sanctum.cache' => ['enabled' => true, 'store' => 'unused'],
             'broadcasting.default' => 'null',
@@ -86,13 +88,13 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'session.driver' => 'redis',
             'session.connection' => null,
             'session.block_store' => 'redis',
-            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'session', 'tag_mode' => 'any'],
+            'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache', 'lock_connection' => 'session', 'replica_connection' => 'reader'],
         ]);
         $this->redisInfo(['session' => ['redis_version' => '7.2.0']]);
         $this->assertSame('pass', (new RedisSupportsConfiguredFeatures)->check()->status->value);
 
         config(['cache.default' => 'redis']);
-        $this->assertEqualsCanonicalizing(['cache', 'session'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['cache', 'reader', 'session'], ActiveDrivers::redisConnections());
 
         config([
             'cache.default' => 'array',
@@ -127,11 +129,31 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         $result = (new RedisSupportsConfiguredFeatures)->check();
 
         $this->assertSame('fail', $result->status->value);
-        $this->assertStringContainsString('cache.stores.redis.tag_mode:', $result->details);
+        $this->assertStringContainsString('cache.stores.redis: Replace tag_mode', $result->details);
         $this->assertStringContainsString('queue.connections.sqs: credential_cache.enabled must be a boolean.', $result->details);
         $this->assertStringContainsString('session.track_user_sessions:', $result->details);
         $this->assertStringContainsString('locks: cache.stores.redis.lock_connection', $result->details);
         $this->assertEquals([Link::docs('redis', 'requirements')], $result->links);
+    }
+
+    #[TestWith([null, 'cache.stores:'])]
+    #[TestWith([['catalog' => ['driver' => 'stack', 'stores' => [false]]], 'cache.stores.catalog:'])]
+    public function testMalformedStoreListsDoNotHideSessionServerFailures(?array $stores, string $setting): void
+    {
+        config([
+            'cache.default' => 'catalog',
+            'cache.stores' => $stores,
+            'queue.default' => 'jobs',
+            'queue.connections.jobs' => ['driver' => 'failover', 'connections' => [false]],
+            'session.driver' => 'redis',
+            'session.connection' => 'data',
+        ]);
+        $this->redisInfo(['data' => ['redis_version' => '7.1.0']]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+        $this->assertStringContainsString($setting, $result->details);
+        $this->assertStringContainsString('queue.connections.jobs:', $result->details);
+        $this->assertStringContainsString('data: session.connection', $result->details);
     }
 
     public function testCircularDefinitionsDoNotHideIndependentServerFailures(): void
@@ -175,7 +197,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
             'queue.batching.driver' => 'redis',
             'queue.batching.redis_connection' => 'batches',
             'auth.providers.users.cache' => ['enabled' => true, 'store' => 'users'],
-            'cache.stores.users' => ['driver' => 'redis', 'tag_mode' => 'any', 'connection' => 'auth', 'lock_connection' => 'locks'],
+            'cache.stores.users' => ['driver' => 'redis', 'tags' => true, 'connection' => 'auth', 'lock_connection' => 'locks'],
             'sanctum.cache' => ['enabled' => true, 'store' => 'tokens'],
             'passport.cache' => ['enabled' => true, 'store' => 'clients'],
             'saloon.oauth_accounts.cache' => ['enabled' => true, 'store' => 'accounts'],
@@ -332,12 +354,12 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     }
 
     #[DataProvider('activeFeatures')]
-    public function testChecksEachConnectionOnceAtItsStrictestRequirement(TagMode|string $mode, bool $trackSessions, array $servers, string $status, string|false|null $cacheConnection = 'data'): void
+    public function testChecksEachConnectionOnceAtItsStrictestRequirement(bool $indexed, bool $trackSessions, array $servers, string $status, string|false|null $cacheConnection = 'data'): void
     {
         config([
             'cache.default' => 'stack',
             'cache.stores.stack' => ['driver' => 'stack', 'stores' => ['array', 'feature-cache']],
-            'cache.stores.feature-cache' => ['driver' => 'redis', 'connection' => $cacheConnection, 'lock_connection' => 'locks', 'tag_mode' => $mode],
+            'cache.stores.feature-cache' => ['driver' => 'redis', 'connection' => $cacheConnection, 'lock_connection' => 'locks', 'tags' => $indexed],
             'session.driver' => 'redis',
             'session.connection' => 'data',
             'session.track_user_sessions' => $trackSessions,
@@ -364,14 +386,69 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
     public static function activeFeatures(): array
     {
         return [
-            'any-tag cache' => ['any', false, ['data' => ['redis_version' => '7.4.0']], 'fail'],
-            'enum any-tag cache' => [TagMode::Any, false, ['data' => ['redis_version' => '8.0.0']], 'pass'],
-            'null cache connection uses default' => ['any', false, ['default' => ['redis_version' => '8.0.0'], 'data' => ['redis_version' => '7.2.0']], 'pass', null],
-            'invalid cache and unsupported session' => ['any', true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
-            'session tracking' => ['all', true, ['data' => ['redis_version' => '7.4.0']], 'fail'],
-            'shared feature connection on Valkey' => ['any', true, ['data' => ['valkey_version' => '9.0.0', 'redis_version' => '7.2.0']], 'pass'],
-            'no hash-field features' => ['all', false, ['data' => ['redis_version' => '7.2.0']], 'pass'],
+            'indexed cache' => [true, false, ['data' => ['redis_version' => '7.4.0']], 'fail'],
+            'indexed cache on Redis 8' => [true, false, ['data' => ['redis_version' => '8.0.0', 'maxmemory' => 0]], 'pass'],
+            'null cache connection uses default' => [true, false, ['default' => ['redis_version' => '8.0.0', 'maxmemory' => '0'], 'data' => ['redis_version' => '7.2.0']], 'pass', null],
+            'invalid cache and unsupported session' => [true, true, ['data' => ['redis_version' => '7.4.0']], 'fail', false],
+            'session tracking' => [false, true, ['data' => ['redis_version' => '7.4.0']], 'fail'],
+            'shared feature connection on Valkey' => [true, true, ['data' => ['valkey_version' => '9.0.0', 'redis_version' => '7.2.0', 'maxmemory' => 4096, 'maxmemory_policy' => 'volatile-lru']], 'pass'],
+            'no hash-field features' => [false, false, ['data' => ['redis_version' => '7.2.0']], 'pass'],
         ];
+    }
+
+    public function testIndexedClusterDetectsUnsafeEvictionOnAnotherShard(): void
+    {
+        config(['cache.stores.catalog' => ['driver' => 'redis', 'connection' => 'data', 'tags' => true]]);
+        $client = Double::for(RedisCluster::class)->strict();
+        $client->allows('_masters')->returns([['first', 7000], ['second', 7001]]);
+        $client->allows('getMode')->returns(\Redis::ATOMIC);
+        $client->allows('clearLastError')->returns(true);
+        $client->allows('getLastError')->returns(null);
+        $client->allows('info')->resolves(static fn (array $node): array => [
+            'redis_version' => '8.0.0',
+            'maxmemory' => 4096,
+            'maxmemory_policy' => $node[0] === 'first' ? 'noeviction' : 'allkeys-lru',
+        ]);
+        $connection = (new PhpRedisClusterConnectionStub)->setActiveConnection($client)->shouldTransform(true);
+        $redis = Double::for(RedisProxy::class)->strict();
+        $redis->allows('ensurePrimaryReads');
+        $redis->allows('ensureNotQueueing');
+        $redis->allows('isCluster')->returns(true);
+        $redis->allows('keyPrefix')->returns('');
+        $redis->expects('withConnection')->resolves(static fn (callable $callback) => $callback($connection));
+        $manager = Double::for(RedisManager::class)->strict();
+        $manager->expects('connection')->with('data')->returns($redis);
+        Redis::swap($manager);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertSame('fail', $result->status->value, $result->details ?? $result->summary);
+        $this->assertStringContainsString('second:7001: Policy [allkeys-lru]', $result->details);
+    }
+
+    public function testNamedIndexedStoreChecksMemoryAndReplicaRequirementsWithoutRaisingTheReaderMinimum(): void
+    {
+        config([
+            'database.redis' => [
+                'options' => [],
+                'data' => ['host' => 'writer', 'port' => 6379],
+                'reader' => ['host' => 'replica', 'port' => 6379],
+            ],
+            'cache.stores' => [
+                'catalog.eu' => ['driver' => 'redis', 'connection' => 'data', 'tags' => true, 'replica_connection' => 'reader'],
+                'catalog' => ['driver' => 'array', 'eu' => ['driver' => 'redis', 'connection' => 'wrong']],
+            ],
+        ]);
+        $this->redisInfo([
+            'data' => ['redis_version' => '8.0.0', 'maxmemory' => 4096, 'maxmemory_policy' => 'allkeys-lru'],
+            'reader' => ['redis_version' => '7.2.0'],
+        ]);
+
+        $result = (new RedisSupportsConfiguredFeatures)->check();
+
+        $this->assertSame('fail', $result->status->value);
+        $this->assertStringContainsString('cache tags on [catalog.eu] — Policy [allkeys-lru]', $result->details);
+        $this->assertStringNotContainsString('reader', $result->details);
     }
 
     public function testUnknownServerVersionCannotEstablishFeatureSupport(): void
@@ -393,6 +470,8 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         $manager = Double::for(RedisManager::class)->strict();
         foreach ($servers as $name => $info) {
             $redis = Double::for(RedisProxy::class)->strict();
+            $redis->allows('ensurePrimaryReads');
+            $redis->allows('isCluster')->returns(false);
             $redis->expects('ensureNotQueueing')->returns($redis);
             $redis->expects('withConnection')->returns($info);
             $manager->expects('connection')->with($name)->returns($redis);

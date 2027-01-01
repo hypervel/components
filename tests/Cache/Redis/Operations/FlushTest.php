@@ -9,11 +9,11 @@ use RedisException;
 
 class FlushTest extends RedisCacheTestCase
 {
-    public function testFlushOnlyUnlinksValuesAndTagMetadataOnTheRawConnection(): void
+    public function testPlainFlushPreservesLocksAndIndexedEntries(): void
     {
         $connection = $this->mockConnection();
-        $connection->client()->expects('scan')->returns(['prefix:foo', 'prefix:_lock:foo', 'prefix:_any:tag:registry']);
-        $connection->client()->expects('unlink')->with('prefix:foo', 'prefix:_any:tag:registry')->returns(2);
+        $connection->client()->expects('scan')->returns(['prefix:foo', 'prefix:_lock:foo', 'prefix:_tagged:registry', 'prefix:_tagged:d:foo']);
+        $connection->client()->expects('unlink')->with('prefix:foo')->returns(1);
 
         $this->assertTrue($this->createStore($connection)->flush());
     }

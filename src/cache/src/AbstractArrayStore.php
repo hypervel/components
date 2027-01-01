@@ -6,17 +6,22 @@ namespace Hypervel\Cache;
 
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\DateFactory;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Support\InteractsWithTime;
+use InvalidArgumentException;
 
+use function array_fill_keys;
+use function count;
 use function microtime;
 use function round;
 use function serialize;
 use function unserialize;
 
-abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks, LockProvider
+/** @phpstan-type CacheItem array{value: mixed, expiresAt: float, tags?: non-empty-list<non-empty-string>} */
+abstract class AbstractArrayStore implements CanFlushLocks, LockProvider, TaggableStore
 {
     use InteractsWithTime;
     use RetrievesMultipleKeys;
@@ -37,7 +42,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Get all of the cached values and their expiration times.
      *
-     * @return array<string, array{value: mixed, expiresAt: float}>
+     * @return array<array-key, CacheItem>
      */
     public function all(bool $unserialize = true): array
     {
@@ -48,10 +53,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
         }
 
         foreach ($storage as $key => $data) {
-            $storage[$key] = [
-                'value' => $this->unserialize($data['value']),
-                'expiresAt' => $data['expiresAt'],
-            ];
+            $storage[$key]['value'] = $this->unserialize($data['value']);
         }
 
         return $storage;
@@ -74,52 +76,99 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        $expiresAt = $this->calculateExpiration($seconds);
+        if ($seconds !== null && $seconds <= 0) {
+            return $this->forget($key);
+        }
 
+        $this->storeItem($key, $this->serializesValues ? serialize($value) : $value, $seconds, $tags);
         $this->reclaimExpiredRecords();
-        $this->putCacheItem($key, [
-            'value' => $this->serializesValues ? serialize($value) : $value,
-            'expiresAt' => $expiresAt,
-        ]);
 
         return true;
+    }
+
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
+    {
+        $result = true;
+        foreach ($values as $key => $value) {
+            $result = $this->put((string) $key, $value, $seconds, $tags) && $result;
+        }
+
+        return $result;
+    }
+
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
+    {
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
+
+        if ($this->serializesValues) {
+            if ($this->hasLiveItem($key)) {
+                return false;
+            }
+
+            $value = serialize($value);
+        }
+
+        // Serialization and reclamation can run user code that writes the same key.
+        $this->reclaimExpiredRecords();
+        if ($this->hasLiveItem($key)) {
+            return false;
+        }
+
+        $this->storeItem($key, $value, $seconds, $tags);
+
+        return true;
+    }
+
+    /** @param null|non-empty-list<non-empty-string> $tags */
+    private function storeItem(string $key, mixed $value, ?int $seconds, ?array $tags): void
+    {
+        $item = ['value' => $value, 'expiresAt' => $seconds === null ? 0.0 : $this->calculateExpiration($seconds)];
+        if ($tags !== null) {
+            $item['tags'] = $tags;
+        }
+
+        $this->putCacheItem($key, $item);
+    }
+
+    private function hasLiveItem(string $key): bool
+    {
+        $item = $this->getCacheItem($key);
+
+        return $item !== null && ($item['expiresAt'] === 0.0 || ! $this->isCacheItemExpired($item, $this->currentPreciseTimestamp()));
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int|false
+    public function increment(string $key, int $value = 1, ?array $tags = null): int|false
     {
-        // When backed by WorkerArrayStore, this read/modify/write path is shared across coroutines; keep it non-yielding.
         $item = $this->getCacheItem($key);
         $now = $item === null || $item['expiresAt'] === 0.0 ? null : $this->currentPreciseTimestamp();
 
         if ($item === null || ($now !== null && $this->isCacheItemExpired($item, $now))) {
-            return $this->forever($key, $value) ? $value : false;
+            $item = ['expiresAt' => 0.0];
+        } else {
+            $current = $this->serializesValues ? unserialize($item['value'], ['allowed_classes' => false]) : $item['value'];
+            $value = Counter::increment($current, $value);
+            if ($value === false) {
+                return false;
+            }
         }
 
-        $current = $this->serializesValues ? unserialize($item['value'], ['allowed_classes' => false]) : $item['value'];
-        $incremented = Counter::increment($current, $value);
-
-        if ($incremented === false) {
-            return false;
+        if ($tags !== null) {
+            $item['tags'] = $tags;
         }
 
-        $item['value'] = $this->serializesValues ? serialize($incremented) : $incremented;
-        $this->reclaimExpiredRecords($now);
+        // Reclaiming objects can invoke destructors that change the same counter.
+        $item['value'] = $this->serializesValues ? serialize($value) : $value;
         $this->putCacheItem($key, $item);
+        $this->reclaimExpiredRecords($now);
 
-        return $incremented;
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $value === PHP_INT_MIN ? false : $this->increment($key, -$value);
+        return $value;
     }
 
     /**
@@ -127,7 +176,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     public function forever(string $key, mixed $value): bool
     {
-        return $this->put($key, $value, 0);
+        return $this->put($key, $value, null);
     }
 
     /**
@@ -135,6 +184,10 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     public function touch(string $key, int $seconds): bool
     {
+        if ($seconds <= 0) {
+            return $this->forget($key);
+        }
+
         $item = $this->getCacheItem($key);
 
         if ($item === null) {
@@ -154,8 +207,8 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
         }
 
         $item['expiresAt'] = $this->calculateExpiration($seconds);
-        $this->reclaimExpiredRecords($currentTimestamp);
         $this->putCacheItem($key, $item);
+        $this->reclaimExpiredRecords($currentTimestamp);
 
         return true;
     }
@@ -175,7 +228,34 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     public function flush(): bool
     {
-        $this->clearCacheItems();
+        $this->replaceCacheItems([]);
+
+        return true;
+    }
+
+    public function supportsTags(): bool
+    {
+        return true;
+    }
+
+    public function invalidateTags(array $tags): bool
+    {
+        $matching = array_fill_keys($tags, true);
+        $items = $this->getCacheItems();
+        $count = count($items);
+
+        foreach ($items as $key => $item) {
+            foreach ($item['tags'] ?? [] as $tag) {
+                if (isset($matching[$tag])) {
+                    unset($items[$key]);
+                    break;
+                }
+            }
+        }
+
+        if (count($items) !== $count) {
+            $this->replaceCacheItems($items);
+        }
 
         return true;
     }
@@ -267,21 +347,21 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Get all lock records.
      *
-     * @return array<string, array{owner: ?string, expiresAt: ?CarbonImmutable}>
+     * @return array<array-key, array{owner: ?string, expiresAt: ?CarbonImmutable}>
      */
     abstract protected function getLockRecords(): array;
 
     /**
      * Get the cached item for the given key.
      *
-     * @return null|array{value: mixed, expiresAt: float}
+     * @return null|CacheItem
      */
     abstract protected function getCacheItem(string $key): ?array;
 
     /**
      * Store the cached item for the given key.
      *
-     * @param array{value: mixed, expiresAt: float} $item
+     * @param CacheItem $item
      */
     abstract protected function putCacheItem(string $key, array $item): void;
 
@@ -290,20 +370,18 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     abstract protected function forgetCacheItem(string $key): void;
 
-    /**
-     * Remove all cached items.
-     */
-    abstract protected function clearCacheItems(): void;
+    /** @param array<array-key, CacheItem> $items */
+    abstract protected function replaceCacheItems(array $items): void;
 
     /**
      * Get all cached items.
      *
-     * @return array<string, array{value: mixed, expiresAt: float}>
+     * @return array<array-key, CacheItem>
      */
     abstract protected function getCacheItems(): array;
 
     /**
-     * Perform maintenance before writing one record.
+     * Reclaim expired records within the store's maintenance budget.
      */
     protected function reclaimExpiredRecords(?float $currentTimestamp = null): void
     {
@@ -312,7 +390,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
     /**
      * Retrieve and decode a cached item after applying its expiration.
      *
-     * @param array{value: mixed, expiresAt: float} $item
+     * @param CacheItem $item
      */
     protected function valueFromItem(string $key, array $item): mixed
     {
@@ -331,7 +409,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      *
      * Callers must exclude permanent items whose expiration is 0.0.
      *
-     * @param array{value: mixed, expiresAt: float} $item
+     * @param CacheItem $item
      */
     protected function isCacheItemExpired(array $item, float $currentTimestamp): bool
     {
@@ -361,7 +439,7 @@ abstract class AbstractArrayStore extends TaggableStore implements CanFlushLocks
      */
     protected function toTimestamp(int $seconds): float
     {
-        return $seconds > 0 ? $this->currentPreciseTimestamp() + $seconds : 0;
+        return $this->currentPreciseTimestamp() + $seconds;
     }
 
     /**

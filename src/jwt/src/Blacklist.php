@@ -10,6 +10,7 @@ use Hypervel\Jwt\Contracts\StorageContract;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Facades\Date;
+use InvalidArgumentException;
 
 use function ceil;
 use function is_int;
@@ -21,12 +22,14 @@ class Blacklist implements BlacklistContract
      * Create a new blacklist instance.
      */
     public function __construct(
-        protected StorageContract $storage,
+        protected readonly StorageContract $storage,
         protected ?int $refreshTTL,
         protected int $gracePeriod = 0,
-        protected int $leeway = 0,
+        protected readonly int $leeway = 0,
         protected string $key = 'jti'
     ) {
+        JwtLifetime::validateRefreshWindow($refreshTTL, $leeway);
+        self::validateGracePeriod($gracePeriod);
     }
 
     /**
@@ -64,16 +67,11 @@ class Blacklist implements BlacklistContract
             return true;
         }
 
-        $key = $this->getKey($payload);
-
-        if (! empty($this->storage->get($key))) {
-            return true;
-        }
-
         return $this->storage->add(
-            $key,
+            $this->getKey($payload),
             ['valid_until' => $this->getGraceTimestamp()],
-            (int) ceil($now->diffInMinutes($expiresAt)),
+            // @phpstan-ignore argument.type (The expiration check above guarantees at least one minute after rounding up.)
+            (int) ceil($now->diffInMinutes($expiresAt)) * 60,
         );
     }
 
@@ -92,19 +90,7 @@ class Blacklist implements BlacklistContract
      */
     protected function addForeverWithGracePeriod(array $payload): bool
     {
-        $key = $this->getKey($payload);
-
-        // Avoid restarting grace on repeated revocations. Rare overlapping first writes
-        // may shift a non-zero deadline by cache or scheduling latency, normally less
-        // than the timestamp's one-second precision. They cannot remove the entry or
-        // keep extending it after the overlapping writes settle; zero grace remains
-        // immediate. Preventing that bounded shift would require atomic insertion
-        // across every supported store.
-        if (! empty($this->storage->get($key))) {
-            return true;
-        }
-
-        return $this->storage->forever($key, ['valid_until' => $this->getGraceTimestamp()]);
+        return $this->storage->add($this->getKey($payload), ['valid_until' => $this->getGraceTimestamp()], null);
     }
 
     /**
@@ -114,7 +100,6 @@ class Blacklist implements BlacklistContract
     {
         $value = $this->storage->get($this->getKey($payload));
 
-        // exit early if the token was blacklisted forever,
         if ($value === 'forever') {
             return true;
         }
@@ -122,7 +107,6 @@ class Blacklist implements BlacklistContract
             return false;
         }
 
-        // check whether the expiry + grace has past
         return ! $this->timestamp($value['valid_until'])->isFuture();
     }
 
@@ -162,14 +146,19 @@ class Blacklist implements BlacklistContract
     #[BootOnly(whenShared: true)]
     public function setGracePeriod(int $gracePeriod): static
     {
+        self::validateGracePeriod($gracePeriod);
         $this->gracePeriod = $gracePeriod;
 
         return $this;
     }
 
-    /**
-     * Get the grace period.
-     */
+    private static function validateGracePeriod(int $gracePeriod): void
+    {
+        if ($gracePeriod < 0) {
+            throw new InvalidArgumentException('jwt.blacklist_grace_period must be nonnegative seconds.');
+        }
+    }
+
     public function getGracePeriod(): int
     {
         return $this->gracePeriod;
@@ -222,6 +211,7 @@ class Blacklist implements BlacklistContract
     #[BootOnly(whenShared: true)]
     public function setRefreshTTL(?int $ttl): static
     {
+        JwtLifetime::validateRefreshWindow($ttl, $this->leeway);
         $this->refreshTTL = $ttl;
 
         return $this;

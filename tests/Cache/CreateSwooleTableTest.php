@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Cache;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Listeners\CreateSwooleTable;
 use Hypervel\Cache\SwooleTableManager;
 use Hypervel\Config\Repository;
@@ -39,8 +40,7 @@ class CreateSwooleTableTest extends TestCase
         $container = new Container;
         $tables = new SwooleTableManager($container);
         $container->instance('config', $config);
-        $container->instance(SwooleTableManager::class, $tables);
-        $listener = new CreateSwooleTable($container, $config);
+        $listener = new CreateSwooleTable(new CacheManager($container), $config, $tables);
 
         $listener->handle(new BeforeServerStart('http'));
         $state = $tables->get('shared');
@@ -55,6 +55,19 @@ class CreateSwooleTableTest extends TestCase
         $tables->get('late');
     }
 
+    public function testCustomSwooleDriverDoesNotRequireABuiltInTable(): void
+    {
+        $config = new Repository(['cache' => ['stores' => ['fast' => ['driver' => 'swoole']]]]);
+        $container = new Container;
+        $cache = new CacheManager($container);
+        $cache->extend('swoole', static fn () => self::fail('Discovery must not instantiate a custom store.'));
+        $tables = new SwooleTableManager($container);
+        (new CreateSwooleTable($cache, $config, $tables))->handle(new BeforeServerStart('http'));
+
+        $this->expectException(LogicException::class);
+        $tables->get('late');
+    }
+
     public function testSealsTheManagerWhenNoSwooleStoresAreConfigured(): void
     {
         $config = new Repository([
@@ -65,9 +78,7 @@ class CreateSwooleTableTest extends TestCase
         $container = new Container;
         $tables = new SwooleTableManager($container);
         $container->instance('config', $config);
-        $container->instance(SwooleTableManager::class, $tables);
-
-        (new CreateSwooleTable($container, $config))->handle(new BeforeServerStart('http'));
+        (new CreateSwooleTable(new CacheManager($container), $config, $tables))->handle(new BeforeServerStart('http'));
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs('Swoole cache table [late] was not initialized before the server fork.');

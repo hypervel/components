@@ -73,6 +73,9 @@ class RemovedMethodRuleTest extends RuleTestCase
             ['driver() was removed. Use store().', 16],
             ['forever() was removed. Use put() with ttl: null.', 17],
             ['setDefaultCacheTime() was removed. Use an explicit lifetime on each write.', 18],
+            ['tags() was removed. Pass tags: [...] when writing, read by key and use invalidateTags([...]) to invalidate.', 21],
+            ['decrement() was removed. Pass a negative amount to increment().', 22],
+            ['setStore() was removed. Create a repository for the new store with CacheManager::repository().', 23],
         ]);
     }
 

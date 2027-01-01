@@ -6,27 +6,21 @@ namespace Hypervel\Cache;
 
 use BadMethodCallException;
 use Closure;
-use DateInterval;
-use DateTimeInterface;
-use Hypervel\Cache\Exceptions\NotSupportedException;
 use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Lock as LockContract;
 use Hypervel\Contracts\Cache\LockProvider;
 use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\TaggableStore;
 use UnitEnum;
 
 use function array_key_exists;
 use function array_map;
-use function array_values;
-use function func_get_args;
 use function Hypervel\Support\enum_value;
-use function is_array;
 use function is_object;
-use function serialize;
 
-class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable
+class MemoizedStore implements AuthoritativeRawReadable, CanFlushLocks, LockProvider, RawReadable, TaggableStore
 {
     /**
      * The memoized cache values.
@@ -36,19 +30,17 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     protected array $cache = [];
 
     /**
-     * The memoized tagged cache instances.
-     *
-     * @var array<string, MemoizedTaggedCache>
-     */
-    protected array $taggedCaches = [];
-
-    /**
      * Create a new memoized cache instance.
      */
     public function __construct(
         protected string $name,
-        protected Repository $repository,
+        protected readonly Repository $repository,
     ) {
+    }
+
+    public function __clone(): void
+    {
+        $this->repository = clone $this->repository;
     }
 
     /**
@@ -167,21 +159,21 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->tryPut($key, $value, $seconds);
+        return $this->repository->tryPut($key, $value, $seconds, $tags);
     }
 
     /**
      * Store multiple items in the cache for a given number of seconds.
      */
-    public function putMany(array $values, int $seconds): bool
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
         $this->forgetMemoizedKeys($values);
 
-        return $this->repository->tryPutMany($values, $seconds);
+        return $this->repository->tryPutMany($values, $seconds, $tags);
     }
 
     /**
@@ -190,31 +182,21 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      * The underlying repository decides whether the key exists, because a
      * memoized value may be stale.
      */
-    public function add(string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->add($key, $value, $ttl);
+        return $this->repository->add($key, $value, $seconds, $tags);
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): bool|int
+    public function increment(string $key, int $value = 1, ?array $tags = null): int
     {
         unset($this->cache[$this->prefix($key)]);
 
-        return $this->repository->increment($key, $value);
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): bool|int
-    {
-        unset($this->cache[$this->prefix($key)]);
-
-        return $this->repository->decrement($key, $value);
+        return $this->repository->increment($key, $value, $tags);
     }
 
     /**
@@ -222,9 +204,7 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
      */
     public function forever(string $key, mixed $value): bool
     {
-        unset($this->cache[$this->prefix($key)]);
-
-        return $this->repository->tryPut($key, $value, null);
+        return $this->put($key, $value, null);
     }
 
     public function supportsLocks(): bool
@@ -272,51 +252,17 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
         return $this->repository->touch($key, $seconds);
     }
 
-    /**
-     * Begin executing a new tags operation.
-     *
-     * @throws BadMethodCallException
-     * @throws NotSupportedException
-     */
-    public function tags(mixed $names): MemoizedTaggedCache
-    {
-        $names = is_array($names) ? $names : func_get_args();
-
-        // Tag namespaces ignore array keys, so filtered lists must share a wrapper.
-        $key = serialize(array_values($names));
-
-        if (isset($this->taggedCaches[$key])) {
-            return $this->taggedCaches[$key];
-        }
-
-        return $this->taggedCaches[$key] = new MemoizedTaggedCache(
-            $this->repository->tags($names),
-            $this
-        );
-    }
-
-    /**
-     * Determine if the underlying store currently supports tags.
-     */
     public function supportsTags(): bool
     {
         return $this->repository->supportsTags();
     }
 
-    /**
-     * Get the tag mode of the underlying store.
-     *
-     * @throws BadMethodCallException
-     */
-    public function getTagMode(): TagMode
+    public function invalidateTags(array $tags): bool
     {
-        $store = $this->getInnerStore();
+        $this->flushMemoized();
+        $this->repository->invalidateTags($tags);
 
-        if (! $store instanceof TaggableStore) {
-            throw new BadMethodCallException('This cache store does not support tagging.');
-        }
-
-        return $store->getTagMode();
+        return true;
     }
 
     /**
@@ -371,23 +317,11 @@ class MemoizedStore extends TaggableStore implements AuthoritativeRawReadable, C
     }
 
     /**
-     * Remove all memoized items from the tagged caches.
-     */
-    public function flushTagged(): void
-    {
-        foreach ($this->taggedCaches as $taggedCache) {
-            $taggedCache->flushMemoized();
-        }
-    }
-
-    /**
      * Forget all memoized values without changing the underlying cache.
      */
     public function flushMemoized(): void
     {
         $this->cache = [];
-
-        $this->flushTagged();
     }
 
     /**

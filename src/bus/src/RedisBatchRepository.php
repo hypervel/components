@@ -155,7 +155,7 @@ class RedisBatchRepository extends DatabaseBatchRepository
      */
     private function withRedis(Closure $callback): mixed
     {
-        return $this->redis->connection($this->redisConnection)->ensureNotQueueing()->withConnection(
+        return $this->redis->connection($this->redisConnection)->ensurePrimaryReads('Batch results')->ensureNotQueueing()->withConnection(
             static fn (RedisConnection $connection) => $connection->withoutSerializationOrCompression(
                 static fn () => $callback($connection)
             ),

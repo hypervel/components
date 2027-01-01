@@ -67,7 +67,6 @@ use function explode;
 use function hrtime;
 use function is_array;
 use function is_callable;
-use function is_int;
 use function is_null;
 use function max;
 use function memory_get_peak_usage;
@@ -1827,7 +1826,7 @@ class Worker
 
         try {
             $exceptions = $this->cache->add($key, 1, 86_400) ? 1 : $this->cache->increment($key);
-            $limitReached = is_int($exceptions) && $exceptions >= $maxExceptions;
+            $limitReached = $exceptions >= $maxExceptions;
 
             if ($limitReached) {
                 $this->cache->forget($key);

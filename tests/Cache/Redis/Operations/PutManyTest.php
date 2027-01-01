@@ -93,17 +93,12 @@ class PutManyTest extends RedisCacheTestCase
         ], 60);
     }
 
-    public function testPutManyEnforcesMinimumTtlOfOne(): void
+    public function testPutManyWithZeroLifetimeDeletesTheKey(): void
     {
         $connection = $this->mockConnection();
-
-        $connection->expects('evalWithShaCache')
-            ->with(Argument::any(), Argument::any(), Argument::capture($args))
-            ->returns(true);
+        $connection->client()->expects('del')->with('prefix:foo')->returns(0);
 
         $redis = $this->createStore($connection);
-        $result = $redis->putMany(['foo' => 'bar'], 0);
-        $this->assertTrue($result);
-        $this->assertSame(1, $args[0]);
+        $this->assertTrue($redis->putMany(['foo' => 'bar'], 0));
     }
 }

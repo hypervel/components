@@ -27,6 +27,7 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function array_all;
+use function array_is_list;
 use function call_user_func;
 use function Hypervel\Support\enum_value;
 use function is_a;
@@ -281,9 +282,10 @@ class AuthServiceProvider extends ServiceProvider
             $tags = $cache['tags'] ?? null;
 
             if ($tags !== null && (! is_array($tags)
-                || ! array_all($tags, static fn (mixed $tag): bool => is_string($tag)))) {
+                || ! array_is_list($tags)
+                || ! array_all($tags, static fn (mixed $tag): bool => is_string($tag) && $tag !== ''))) {
                 throw new InvalidArgumentException(
-                    sprintf('Authentication provider [%s] cache tags must be an array of strings or null.', $name),
+                    sprintf('Authentication provider [%s] cache tags must be a list of non-empty strings or null.', $name),
                 );
             }
 
@@ -322,7 +324,7 @@ class AuthServiceProvider extends ServiceProvider
             );
 
             if ($settings['usesTags']) {
-                $validator->validateAnyModeTags($repository, $feature);
+                $validator->validateTags($repository, $feature);
             }
         }
     }

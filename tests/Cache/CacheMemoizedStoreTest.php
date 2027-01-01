@@ -16,7 +16,6 @@ use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
 use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\StoredValue;
-use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
@@ -154,7 +153,7 @@ class CacheMemoizedStoreTest extends TestCase
     public function testPutManyWithEmptyInputReturnsDelegatedRepositoryResult(): void
     {
         $repository = Double::for(Repository::class)->strict();
-        $repository->expects('tryPutMany')->with([], 60)->returns(false);
+        $repository->expects('tryPutMany')->with([], 60, null)->returns(false);
 
         $store = new MemoizedStore('memoized', $repository);
 
@@ -219,16 +218,15 @@ class CacheMemoizedStoreTest extends TestCase
         $nonTaggable = new MemoizedStore('test', new Repository(Double::for(Store::class)->strict()));
 
         $this->assertTrue($taggable->supportsTags());
-        $this->assertSame(TagMode::All, $taggable->getTagMode());
         $this->assertFalse($nonTaggable->supportsTags());
 
         $this->expectException(BadMethodCallException::class);
-        $this->expectExceptionMessageIs('This cache store does not support tagging.');
+        $this->expectExceptionMessage('This cache store does not support tags.');
 
-        $nonTaggable->getTagMode();
+        $nonTaggable->invalidateTags(['users']);
     }
 
-    public function testWarmTaggedMemoDoesNotReadTagVersions(): void
+    public function testWarmTaggedMemoDoesNotAccessTheBackingStore(): void
     {
         $store = new class extends ArrayStore {
             public array $reads = [];
@@ -246,31 +244,27 @@ class CacheMemoizedStoreTest extends TestCase
         $repository = new Repository($store);
         $memoized = new Repository(new MemoizedStore('array', $repository));
 
-        $repository->tags(['foo', 'bar'])->put('name', 'Tim', 60);
-        $this->assertSame('Tim', $memoized->tags(['foo', 'bar'])->get('name'));
+        $repository->put('name', 'Tim', 60, tags: ['foo', 'bar']);
+        $this->assertSame('Tim', $memoized->get('name'));
 
         $store->reads = [];
 
-        $this->assertSame('Tim', $memoized->tags(['foo', 'bar'])->get('name'));
+        $this->assertSame('Tim', $memoized->get('name'));
         $this->assertSame([], $store->reads);
     }
 
-    public function testEquivalentTagListsShareMemoizedValues(): void
+    public function testReplacingTagsEvictsTheSameMemoizedKey(): void
     {
         $repository = new Repository(new ArrayStore);
         $memoized = new Repository(new MemoizedStore('array', $repository));
-        $filtered = array_filter(['users', null, 'active']);
-
-        $repository->tags(['users', '1'])->put('name', 'Tim', 60);
-        $repository->tags(['users', 'active'])->put('name', 'Tim', 60);
-        $this->assertSame('Tim', $memoized->tags(['users', 1])->get('name'));
-        $this->assertSame('Tim', $memoized->tags($filtered)->get('name'));
-
-        $memoized->tags(['users', '1'])->put('name', 'Taylor', 60);
-        $memoized->tags(['users', 'active'])->put('name', 'Taylor', 60);
-
-        $this->assertSame('Taylor', $memoized->tags(['users', 1])->get('name'));
-        $this->assertSame('Taylor', $memoized->tags($filtered)->get('name'));
+        $repository->put('name', 'Tim', 60, tags: ['users', '1']);
+        $this->assertSame('Tim', $memoized->get('name'));
+        $memoized->put('name', 'Taylor', 60, tags: ['users', 'active']);
+        $this->assertSame('Taylor', $memoized->get('name'));
+        $memoized->invalidateTags(['1']);
+        $this->assertSame('Taylor', $memoized->get('name'));
+        $memoized->invalidateTags(['active']);
+        $this->assertNull($memoized->get('name'));
     }
 
     public function testFailedFlushStillForgetsTaggedMemoizedValues(): void
@@ -297,8 +291,8 @@ class CacheMemoizedStoreTest extends TestCase
         });
         $memoized = new Repository(new MemoizedStore('array', $repository));
 
-        $repository->tags(['users'])->put('name', 'Tim', 60);
-        $this->assertSame('Tim', $memoized->tags(['users'])->get('name'));
+        $repository->put('name', 'Tim', 60, tags: ['users']);
+        $this->assertSame('Tim', $memoized->get('name'));
 
         $thrown = null;
 
@@ -309,7 +303,7 @@ class CacheMemoizedStoreTest extends TestCase
         }
 
         $this->assertSame($failure, $thrown);
-        $this->assertNull($memoized->tags(['users'])->get('name'));
+        $this->assertNull($memoized->get('name'));
     }
 
     public function testClonedTaggedCacheChangesIndependentlyOfTheOriginal(): void
@@ -317,22 +311,21 @@ class CacheMemoizedStoreTest extends TestCase
         $repository = new Repository(new ArrayStore);
         $memoized = new Repository(new MemoizedStore('array', $repository));
 
-        $repository->tags(['users'])->put('name', 'Tim', 60);
-        $tagged = $memoized->tags(['users']);
-        $this->assertSame('Tim', $tagged->get('name'));
+        $repository->put('name', 'Tim', 60, tags: ['users']);
+        $this->assertSame('Tim', $memoized->get('name'));
 
-        $copy = clone $tagged;
-        $copy->put('clone-only', 'value', 60);
+        $copy = clone $memoized;
+        $copy->put('clone-only', 'value', 60, tags: ['users']);
 
         $this->assertSame('value', $copy->get('clone-only'));
-        $this->assertNull($repository->tags(['users'])->get('clone-only'));
+        $this->assertNull($repository->get('clone-only'));
 
-        $copy->flush();
+        $copy->invalidateTags(['users']);
 
         $this->assertNull($copy->get('name'));
-        $this->assertNull($copy->tags(['users'])->get('name'));
-        $this->assertSame('Tim', $tagged->get('name'));
-        $this->assertSame('Tim', $repository->tags(['users'])->get('name'));
+        $this->assertNull($copy->get('clone-only'));
+        $this->assertSame('Tim', $memoized->get('name'));
+        $this->assertSame('Tim', $repository->get('name'));
     }
 
     public function testMemoizedStoreCanWrapStackStore(): void

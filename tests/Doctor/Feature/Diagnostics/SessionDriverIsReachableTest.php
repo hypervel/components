@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Doctor\Diagnostics\SessionDriverIsReachable;
 use Hypervel\Doctor\Results\Link;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\File;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testing\ParallelTesting;
@@ -122,7 +123,7 @@ class SessionDriverIsReachableTest extends TestCase
         config(['session.driver' => 'database', 'session.connection' => null, 'session.table' => 'custom_sessions']);
         $schema = Double::for(Builder::class)->strict();
         $schema->expects('hasTable')->with('custom_sessions')->returns(true);
-        Schema::shouldReceive('connection')->with(null)->andReturn($schema);
+        Schema::shouldReceive('connection')->with(DB::getDefaultConnection())->andReturn($schema);
 
         $this->assertSame('pass', (new SessionDriverIsReachable)->check()->status->value);
     }

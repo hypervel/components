@@ -7,12 +7,14 @@ namespace Hypervel\Jwt\Contracts;
 interface StorageContract
 {
     /**
-     * Store an item for the given number of minutes.
+     * Insert only when absent. Return true for an inserted or confirmed revocation.
+     *
+     * @param null|positive-int $seconds null keeps the revocation indefinitely
      */
-    public function add(string $key, mixed $value, int $minutes): bool;
+    public function add(string $key, mixed $value, ?int $seconds): bool;
 
     /**
-     * Store an item indefinitely.
+     * Replace any grace period with an immediate permanent revocation.
      */
     public function forever(string $key, mixed $value): bool;
 

@@ -21,6 +21,7 @@ use function dirname;
 use function implode;
 use function in_array;
 use function is_dir;
+use function is_string;
 use function sprintf;
 use function str_replace;
 use function uniqid;
@@ -135,10 +136,13 @@ class StorageIsWritable extends Diagnostic implements Fixable
         $default = Configured::string('cache.default');
 
         foreach ($default === null ? [] : ActiveDrivers::cacheStores($default) as $store) {
-            if ($store !== 'null' && Configured::string("cache.stores.{$store}.driver") === 'file'
-                && ($path = Configured::string("cache.stores.{$store}.path")) !== null) {
-                $paths[] = $path;
-                $paths[] = Configured::string("cache.stores.{$store}.lock_path") ?? $path;
+            $config = Configured::builtInCacheStore($store);
+            if (($config['driver'] ?? null) === 'file') {
+                foreach (['path', 'lock_path'] as $field) {
+                    if (is_string($config[$field] ?? null) && $config[$field] !== '') {
+                        $paths[] = $config[$field];
+                    }
+                }
             }
         }
 

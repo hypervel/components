@@ -283,6 +283,14 @@ class PhpRedisClusterConnection extends PhpRedisConnection
         $command = array_shift($parameters);
         $route = $parameters[0] ?? $this->defaultNode();
 
+        // PhpRedis prefixes the routing key but sends the raw arguments unchanged.
+        if (is_string($route)) {
+            $prefix = (string) $this->connection->getOption(Redis::OPT_PREFIX);
+            if ($prefix !== '' && str_starts_with($route, $prefix)) {
+                $route = substr($route, strlen($prefix));
+            }
+        }
+
         // Raw multi-key callers remain responsible for placing every key in one slot.
         return ['rawCommand', [$route, $command, ...$parameters]];
     }

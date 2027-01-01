@@ -121,6 +121,9 @@ class JwtManagerTest extends TestCase
         $application->instance('config', new Repository([
             'jwt' => [
                 'blacklist_enabled' => false,
+                'ttl' => 120,
+                'refresh_ttl' => 20160,
+                'leeway' => 0,
                 'driver' => 'lcobucci',
                 'secret' => null,
                 'algo' => Provider::ALGO_RS256,
@@ -171,8 +174,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([ValidationStub::class]);
         $this->config->allows('array')->with('jwt')->returns([]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->returns($payload);
@@ -257,9 +258,7 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(true);
         $this->config->allows('array')->with('jwt.validations')->returns([ValidationStub::class]);
         $this->config->allows('array')->with('jwt')->returns([]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns(['iss']);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->claimFactory->expects('refresh')->with(
             $payload,
@@ -295,9 +294,7 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(true);
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['iat', 'sub']]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->claimFactory->expects('refresh')->returns($refreshPayload);
         $this->provider->expects('decode')->with($token)->returns($payload);
@@ -331,7 +328,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([ValidationStub::class]);
         $this->config->allows('array')->with('jwt')->returns([]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns(['iss']);
         $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(null);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
@@ -379,6 +375,9 @@ class JwtManagerTest extends TestCase
         $application->instance('config', new Repository([
             'jwt' => [
                 'blacklist_enabled' => false,
+                'ttl' => 120,
+                'refresh_ttl' => 20160,
+                'leeway' => 0,
                 'driver' => 'dummy',
                 'validations' => [JwtManagerTokenVersionValidation::class],
             ],
@@ -437,8 +436,6 @@ class JwtManagerTest extends TestCase
             'issuer' => 'http://example.com',
             'leeway' => 0,
         ]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->with(
@@ -473,8 +470,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class, ExpiredClaim::class]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['iat', 'sub']]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->with($payload, 120, false, false, [], [])->returns($refreshPayload);
@@ -530,9 +525,7 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class, $validation]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['iat', 'sub'], 'leeway' => 60]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('integer')->with('jwt.leeway')->returns(60);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(true);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->with($payload, 120, true, false, [], [])->returns($refreshPayload);
@@ -573,8 +566,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class, NotBeforeClaim::class]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['iat', 'sub'], 'leeway' => 0]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->with(
@@ -607,7 +598,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(false);
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['iat', 'sub']]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(true);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns(['tenant']);
         $this->claimFactory->expects('refresh')->with(
@@ -691,7 +681,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('array')->with('jwt')->returns([]);
         $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(10);
         $this->config->allows('integer')->with('jwt.leeway')->returns(60);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->with($payload, 120, false, false, [], [])->returns($refreshPayload);
@@ -725,7 +714,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('array')->with('jwt')->returns([]);
         $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(null);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns(['iss']);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->claimFactory->expects('refresh')->with(
             $payload,
@@ -757,7 +745,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('array')->with('jwt.validations')->returns([RequiredClaims::class]);
         $this->config->allows('array')->with('jwt')->returns(['required_claims' => ['sub']]);
         $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(null);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(true);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->never();
@@ -794,8 +781,6 @@ class JwtManagerTest extends TestCase
         $this->config->allows('boolean')->with('jwt.blacklist_enabled')->returns(true);
         $this->config->allows('array')->with('jwt.validations')->returns([ValidationStub::class]);
         $this->config->allows('array')->with('jwt')->returns([]);
-        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
-        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
         $this->config->allows('boolean')->with('jwt.refresh_iat')->returns(false);
         $this->config->allows('array')->with('jwt.persistent_claims')->returns([]);
         $this->claimFactory->expects('refresh')->returns($refreshPayload);
@@ -970,6 +955,8 @@ class JwtManagerTest extends TestCase
     private function mockConfig(): void
     {
         $this->config = Double::for(Repository::class)->strict();
+        $this->config->allows('nullableInteger')->with('jwt.ttl')->returns(120);
+        $this->config->allows('nullableInteger')->with('jwt.refresh_ttl')->returns(20160);
         $this->config->allows('integer')->with('jwt.leeway')->returns(0);
 
         $this->container->allows('make')->with('config')->returns($this->config);

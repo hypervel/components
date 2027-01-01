@@ -16,21 +16,23 @@ use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\StoredValue;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
+use Hypervel\Foundation\Testing\Concerns\RequiresHashFieldExpiration;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\Channel;
 
 use function array_keys;
 use function Hypervel\Coroutine\parallel;
-use function usleep;
 
 #[WithConfig('cache.default', 'redis')]
 #[WithConfig('cache.prefix', 'hypervel-cache-')]
 class MemoizedStoreTest extends TestCase
 {
     use InteractsWithRedis;
+    use RequiresHashFieldExpiration;
 
     public function testItCanMemoizeWhenRetrievingSingleValue(): void
     {
@@ -110,10 +112,9 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame($cacheValue, $memoValue);
     }
 
+    #[WithConfig('cache.stores.redis.prefix', '')]
     public function testItUsesCorrectKeysForGetManyWithEmptyPrefix(): void
     {
-        Cache::getStore()->setPrefix(null);
-
         $data = [
             '1' => 'one',
             0 => 'zero',
@@ -221,7 +222,7 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame('1', $live);
         $this->assertSame('1', $memoized);
 
-        Cache::memo()->decrement('count');
+        Cache::memo()->increment('count', -1);
 
         $live = Cache::get('count');
         $memoized = Cache::memo()->get('count');
@@ -284,27 +285,18 @@ class MemoizedStoreTest extends TestCase
     {
         $this->assertSame('hypervel-cache-', Cache::memo()->getStore()->getPrefix());
 
-        Cache::store('redis')->getStore()->setPrefix('foo');
-
-        $this->assertSame('foo', Cache::memo()->getStore()->getPrefix());
+        config(['cache.stores.other' => ['prefix' => 'foo'] + config('cache.stores.redis')]);
+        $this->assertSame('foo', Cache::memo('other')->getStore()->getPrefix());
     }
 
     public function testMemoizedKeysArePrefixed(): void
     {
-        $redis = Cache::store('redis');
+        config(['cache.stores.other' => ['prefix' => 'other:'] + config('cache.stores.redis')]);
+        Cache::store('redis')->put('name', 'Tim', 60);
+        Cache::store('other')->put('name', 'Taylor', 60);
 
-        $redis->getStore()->setPrefix('aaaa');
-        $redis->put('name', 'Tim', 60);
-        $redis->getStore()->setPrefix('zzzz');
-        $redis->put('name', 'Taylor', 60);
-
-        $redis->getStore()->setPrefix('aaaa');
-        $value = Cache::memo('redis')->get('name');
-        $this->assertSame('Tim', $value);
-
-        $redis->getStore()->setPrefix('zzzz');
-        $value = Cache::memo('redis')->get('name');
-        $this->assertSame('Taylor', $value);
+        $this->assertSame('Tim', Cache::memo('redis')->get('name'));
+        $this->assertSame('Taylor', Cache::memo('other')->get('name'));
     }
 
     public function testItDispatchesDecoratedDriverEventsOnly(): void
@@ -375,7 +367,7 @@ class MemoizedStoreTest extends TestCase
         Cache::memo('redis')->increment('count');
         $this->assertCount(11, $events);
 
-        Cache::memo('redis')->decrement('count');
+        Cache::memo('redis')->increment('count', -1);
         $this->assertCount(11, $events);
 
         Cache::memo('redis')->put('name', 'Taylor', ttl: null);
@@ -418,36 +410,43 @@ class MemoizedStoreTest extends TestCase
         $this->assertSame('Taylor', $secondCoroutineMemoized);
     }
 
-    public function testMemoizedCacheIsIsolatedBetweenConcurrentCoroutines(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMemoizedCacheIsIsolatedBetweenConcurrentCoroutines(bool $indexed): void
     {
-        $firstCoroutineMemoized = new Channel(1);
-
+        config(['cache.stores.redis.tags' => $indexed]);
+        if ($indexed) {
+            $this->skipIfHashFieldExpirationUnsupported();
+        }
+        $tags = $indexed ? ['people'] : null;
+        $ready = new Channel(1);
+        $written = new Channel(1);
         Cache::put('name', 'Tim', 60);
-        Cache::tags(['people'])->put('name', 'Tim', 60);
+        Cache::put('tagged', 'Tim', 60, tags: $tags);
 
         [$firstCoroutine, $secondCoroutine] = parallel([
-            function () use ($firstCoroutineMemoized): array {
-                $first = [Cache::memo()->get('name'), Cache::memo()->tags(['people'])->get('name')];
-                $firstCoroutineMemoized->push(true);
+            function () use ($ready, $written): array {
+                $first = Cache::memo()->getMany(['name', 'tagged']);
+                $ready->push(true);
+                $this->assertTrue($written->pop(5));
 
-                usleep(10000);
-
-                return [$first, [Cache::memo()->get('name'), Cache::memo()->tags(['people'])->get('name')]];
+                return [$first, Cache::memo()->getMany(['name', 'tagged'])];
             },
-            function () use ($firstCoroutineMemoized): array {
-                $firstCoroutineMemoized->pop();
-
+            function () use ($ready, $written, $tags): array {
+                $this->assertTrue($ready->pop(5));
                 Cache::put('name', 'Taylor', 60);
-                Cache::tags(['people'])->put('name', 'Taylor', 60);
+                Cache::put('tagged', 'Taylor', 60, tags: $tags);
+                $written->push(true);
 
-                return [Cache::memo()->get('name'), Cache::memo()->tags(['people'])->get('name')];
+                return Cache::memo()->getMany(['name', 'tagged']);
             },
         ]);
 
-        $this->assertSame([['Tim', 'Tim'], ['Tim', 'Tim']], $firstCoroutine);
-        $this->assertSame(['Taylor', 'Taylor'], $secondCoroutine);
-        $this->assertSame('Taylor', Cache::get('name'));
-        $this->assertSame('Taylor', Cache::tags(['people'])->get('name'));
+        $initial = ['name' => 'Tim', 'tagged' => 'Tim'];
+        $updated = ['name' => 'Taylor', 'tagged' => 'Taylor'];
+        $this->assertSame([$initial, $initial], $firstCoroutine);
+        $this->assertSame($updated, $secondCoroutine);
+        $this->assertSame($updated, Cache::getMany(['name', 'tagged']));
     }
 
     public function testItThrowsWhenUnderlyingStoreDoesNotSupportLocks(): void

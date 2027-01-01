@@ -18,4 +18,9 @@ function inspect(Repository $cache, Store $store, Factory $factory): void
     $cache->setDefaultCacheTime(60);
     $store->forever('key', 'value');
     $cache->put('key', 'value', ttl: null);
+    Cache::tags(['catalog']);
+    $store->decrement('count');
+    $cache->setStore($store);
+    $cache->increment('count', -1, tags: ['catalog']);
+    $cache->invalidateTags(['catalog']);
 }

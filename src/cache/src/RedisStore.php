@@ -4,14 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Cache;
 
-use Hypervel\Cache\Redis\AllTaggedCache;
-use Hypervel\Cache\Redis\AllTagSet;
-use Hypervel\Cache\Redis\AnyTaggedCache;
-use Hypervel\Cache\Redis\AnyTagSet;
+use BadMethodCallException;
 use Hypervel\Cache\Redis\Operations\Add;
-use Hypervel\Cache\Redis\Operations\AllTagOperations;
-use Hypervel\Cache\Redis\Operations\AnyTagOperations;
-use Hypervel\Cache\Redis\Operations\Decrement;
 use Hypervel\Cache\Redis\Operations\Forever;
 use Hypervel\Cache\Redis\Operations\Forget;
 use Hypervel\Cache\Redis\Operations\Get;
@@ -20,53 +14,37 @@ use Hypervel\Cache\Redis\Operations\Many;
 use Hypervel\Cache\Redis\Operations\Put;
 use Hypervel\Cache\Redis\Operations\PutMany;
 use Hypervel\Cache\Redis\Operations\Touch;
+use Hypervel\Cache\Redis\ReplicaConnection;
 use Hypervel\Cache\Redis\Support\Serialization;
 use Hypervel\Cache\Redis\Support\StoreContext;
+use Hypervel\Cache\Redis\TagIndex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\LockProvider;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Contracts\Redis\Factory as Redis;
 use Hypervel\Redis\Operations\FlushByPattern;
 use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisPattern;
 use Hypervel\Redis\RedisProxy;
-use Hypervel\Support\Attributes\BootOnly;
+use InvalidArgumentException;
 use ReflectionMethod;
 
+use function array_fill;
+use function array_fill_keys;
+use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function func_get_args;
-use function is_array;
+use function in_array;
+use function is_bool;
 use function str_starts_with;
 
-class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
+class RedisStore implements CanFlushLocks, LockProvider, ProvidesReplicaReads, TaggableStore
 {
-    protected Redis $redis;
+    private ?TagIndex $index = null;
 
-    /**
-     * A string that should be prepended to keys.
-     */
-    protected string $prefix;
-
-    /**
-     * The Redis connection instance that should be used to manage locks.
-     */
-    protected string $connection;
-
-    /**
-     * The name of the connection that should be used for locks.
-     */
-    protected string $lockConnection;
-
-    /**
-     * The tag mode (All or Any).
-     */
-    protected TagMode $tagMode = TagMode::All;
-
-    /**
-     * Cached StoreContext instance.
-     */
     private ?StoreContext $context = null;
 
     /**
@@ -95,44 +73,21 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
 
     private ?Increment $incrementOperation = null;
 
-    private ?Decrement $decrementOperation = null;
-
-    /**
-     * Cached tag operation containers.
-     */
-    private ?AnyTagOperations $anyTagOperations = null;
-
-    private ?AllTagOperations $allTagOperations = null;
-
-    /**
-     * The classes that should be allowed during unserialization.
-     *
-     * @var null|array<array-key, class-string>|bool
-     */
-    protected array|bool|null $serializableClasses;
-
-    /**
-     * The shared serializable class policy.
-     */
-    protected ?SerializableClassPolicy $serializableClassPolicy;
-
-    /**
-     * Create a new Redis store.
-     *
-     * @param null|array<array-key, class-string>|bool $serializableClasses
-     */
+    /** @param null|array<array-key, class-string>|bool $serializableClasses */
     public function __construct(
-        Redis $redis,
-        string $prefix = '',
-        string $connection = 'default',
-        array|bool|null $serializableClasses = null,
-        ?SerializableClassPolicy $serializableClassPolicy = null,
+        private readonly Redis $redis,
+        private readonly string $prefix = '',
+        private readonly string $connection = 'default',
+        private readonly array|bool|null $serializableClasses = null,
+        private readonly ?SerializableClassPolicy $serializableClassPolicy = null,
+        private readonly ?string $lockConnection = null,
+        private readonly bool $tags = false,
+        private readonly ?ReplicaConnection $replica = null,
     ) {
-        $this->redis = $redis;
-        $this->serializableClasses = $serializableClasses;
-        $this->serializableClassPolicy = $serializableClassPolicy;
-        $this->setPrefix($prefix);
-        $this->setConnection($connection);
+        RedisConfig::validateConnectionName($connection);
+        if ($lockConnection !== null) {
+            RedisConfig::validateConnectionName($lockConnection);
+        }
     }
 
     /**
@@ -140,7 +95,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function get(string $key): mixed
     {
-        return $this->getGetOperation()->execute($key);
+        return $this->getGetOperation()->execute($this->tags ? $this->index()->dataKey($key) : $this->prefix . $key);
     }
 
     /**
@@ -149,47 +104,87 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function many(array $keys): array
     {
-        return $this->getManyOperation()->execute($keys);
+        return $this->getManyOperation()->execute($keys, $this->tags ? $this->index() : null);
+    }
+
+    /** @internal */
+    public function replicaStore(): ReplicaStore
+    {
+        $reader = $this->replica ?? throw new InvalidArgumentException('Set replica_connection on this Redis cache store before using replicaReader().');
+        $layout = $reader->resolve($this->connection);
+        $context = new StoreContext($this->redis, $reader->name, $this->prefix, replica: true);
+        $serialization = $this->getSerialization();
+        $index = $this->tags ? new TagIndex($context, $serialization, $layout['cluster'], $layout['prefix']) : null;
+        $get = new Get($context, $serialization);
+        $many = new Many($context, $serialization);
+
+        return new ReplicaStore(
+            fn (string $key): mixed => $get->execute($index?->dataKey($key) ?? $this->prefix . $key),
+            static fn (array $keys): array => $many->execute($keys, $index),
+        );
     }
 
     /**
      * Store an item in the cache for a given number of seconds.
      */
-    public function put(string $key, mixed $value, int $seconds): bool
+    public function put(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->getPutOperation()->execute($key, $value, $seconds);
+        $index = $this->tags || $tags !== null ? $this->index() : null;
+        if ($seconds !== null && $seconds <= 0) {
+            return $this->forget($key);
+        }
+
+        if ($index !== null) {
+            return $index->write('put', $key, $value, $seconds, $tags) === 1;
+        }
+
+        return $seconds === null ? $this->forever($key, $value) : $this->getPutOperation()->execute($key, $value, $seconds);
     }
 
     /**
      * Store multiple items in the cache for a given number of seconds.
      */
-    public function putMany(array $values, int $seconds): bool
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->getPutManyOperation()->execute($values, $seconds);
+        $index = $this->tags || $tags !== null ? $this->index() : null;
+        if ($values === []) {
+            return true;
+        }
+        if ($seconds !== null && $seconds <= 0) {
+            return ! in_array(false, $this->forgetManyKeys(array_map(strval(...), array_keys($values))), true);
+        }
+
+        if ($index !== null) {
+            return $index->putMany($values, $seconds, $tags);
+        }
+
+        return $seconds === null
+            ? ! in_array(false, $this->foreverMany($values), true)
+            : $this->getPutManyOperation()->execute($values, $seconds);
     }
 
     /**
      * Store an item in the cache if the key doesn't exist.
      */
-    public function add(string $key, mixed $value, int $seconds): bool
+    public function add(string $key, mixed $value, ?int $seconds, ?array $tags = null): bool
     {
-        return $this->getAddOperation()->execute($key, $value, $seconds);
+        if ($seconds !== null && $seconds <= 0) {
+            throw new InvalidArgumentException('Cache add requires positive seconds or null for a permanent entry.');
+        }
+
+        return $this->tags || $tags !== null
+            ? $this->index()->write('add', $key, $value, $seconds, $tags) === 1
+            : $this->getAddOperation()->execute($key, $value, $seconds);
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(string $key, int $value = 1): int|false
+    public function increment(string $key, int $value = 1, ?array $tags = null): int|false
     {
-        return $this->getIncrementOperation()->execute($key, $value);
-    }
-
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(string $key, int $value = 1): int|false
-    {
-        return $this->getDecrementOperation()->execute($key, $value);
+        return $this->tags || $tags !== null
+            ? $this->index()->write('increment', $key, $value, null, $tags)
+            : $this->getIncrementOperation()->execute($key, $value);
     }
 
     /**
@@ -197,7 +192,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function forever(string $key, mixed $value): bool
     {
-        return $this->getForeverOperation()->execute($key, $value);
+        return $this->tags ? $this->put($key, $value, null) : $this->getForeverOperation()->execute($key, $value);
     }
 
     /**
@@ -210,6 +205,12 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function foreverMany(array $values): array
     {
+        if ($this->tags && $this->usesOwnMethod('forever')) {
+            $this->index()->putMany($values, null, null);
+
+            return array_fill_keys(array_keys($values), true);
+        }
+
         if (count($values) < 2 || $this->getContext()->isCluster() || ! $this->usesOwnMethod('forever')) {
             $results = [];
 
@@ -255,8 +256,12 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function touch(string $key, int $seconds): bool
     {
-        if ($this->tagMode === TagMode::Any) {
-            return $this->anyTagOps()->touch()->execute($key, $seconds);
+        if ($seconds <= 0) {
+            return $this->forget($key);
+        }
+
+        if ($this->tags) {
+            return $this->index()->touch($key, $seconds);
         }
 
         return $this->getTouchOperation()->execute($key, $seconds);
@@ -267,8 +272,10 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function forget(string $key): bool
     {
-        if ($this->tagMode === TagMode::Any) {
-            return $this->anyTagOps()->forget()->execute($key);
+        if ($this->tags) {
+            $this->index()->forget([$key]);
+
+            return true;
         }
 
         return $this->getForgetOperation()->execute($key);
@@ -286,8 +293,13 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     {
         $keys = array_values($keys);
 
-        // Any-mode forgets also remove each key's tag entries.
-        if (count($keys) < 2 || $this->tagMode === TagMode::Any || $this->getContext()->isCluster() || ! $this->usesOwnMethod('forget')) {
+        if ($this->tags && $this->usesOwnMethod('forget')) {
+            $this->index()->forget($keys);
+
+            return array_fill(0, count($keys), true);
+        }
+
+        if (count($keys) < 2 || $this->getContext()->isCluster() || ! $this->usesOwnMethod('forget')) {
             return array_map($this->forget(...), $keys);
         }
 
@@ -299,13 +311,26 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function flush(): bool
     {
-        $pattern = RedisPattern::escape($this->prefix) . '*';
+        return $this->flushForPrefix('');
+    }
+
+    /** @internal */
+    public function flushForPrefix(string $prefix): bool
+    {
+        if ($this->tags) {
+            $this->index()->flushForPrefix($prefix);
+
+            return true;
+        }
+
+        $pattern = RedisPattern::escape($this->prefix . $prefix) . '*';
         $lockPrefix = $this->lockKey('');
+        $indexPrefix = $this->prefix . TagIndex::SEGMENT;
 
         $this->getContext()->withConnection(
             static fn (RedisConnection $connection): int => (new FlushByPattern($connection))->execute(
                 $pattern,
-                static fn (string $key): bool => ! str_starts_with($key, $lockPrefix),
+                static fn (string $key): bool => ! str_starts_with($key, $lockPrefix) && ! str_starts_with($key, $indexPrefix),
             ),
         );
 
@@ -337,96 +362,51 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     }
 
     /**
-     * Get the any tag operations container.
-     *
-     * Use this to access all any-mode tagged cache operations.
+     * @internal
+     * @param array<array-key, mixed> $config
      */
-    public function anyTagOps(): AnyTagOperations
+    public static function indexesTags(array $config): bool
     {
-        return $this->anyTagOperations ??= new AnyTagOperations(
-            $this->getContext(),
-            $this->getSerialization()
-        );
-    }
-
-    /**
-     * Get the all tag operations container.
-     *
-     * Use this to access all all-mode tagged cache operations.
-     */
-    public function allTagOps(): AllTagOperations
-    {
-        return $this->allTagOperations ??= new AllTagOperations(
-            $this->getContext(),
-            $this->getSerialization()
-        );
-    }
-
-    /**
-     * Begin executing a new tags operation.
-     */
-    public function tags(mixed $names): AllTaggedCache|AnyTaggedCache
-    {
-        $names = is_array($names) ? $names : func_get_args();
-
-        if ($this->tagMode === TagMode::Any) {
-            return new AnyTaggedCache(
-                $this,
-                new AnyTagSet($this, $names)
-            );
+        if (array_key_exists('tag_mode', $config)) {
+            throw new InvalidArgumentException('Replace tag_mode with tags => true to index a Redis cache store, or false for a plain store.');
+        }
+        if (array_key_exists('tags', $config) && ! is_bool($config['tags'])) {
+            throw new InvalidArgumentException('The Redis cache store tags setting must be a boolean.');
         }
 
-        return new AllTaggedCache(
-            $this,
-            new AllTagSet($this, $names)
-        );
+        return $config['tags'] ?? false;
     }
 
-    /**
-     * Remove all expired tag set entries.
-     *
-     * Returns an array of snake_case stat keys with integer values,
-     * or null if no stats are available.
-     *
-     * @return null|array<string, int>
-     */
-    public function flushStaleTags(): ?array
+    public function supportsTags(): bool
     {
-        if ($this->tagMode === TagMode::Any) {
-            return $this->anyTagOps()->prune()->execute();
+        return $this->tags;
+    }
+
+    public function invalidateTags(array $tags): bool
+    {
+        $this->index()->invalidate($tags);
+
+        return true;
+    }
+
+    /** @return array<string, int> */
+    public function flushStaleTags(): array
+    {
+        return $this->index()->prune();
+    }
+
+    private function index(): TagIndex
+    {
+        if (! $this->tags) {
+            throw new BadMethodCallException('Enable tags on this Redis cache store before using its index.');
         }
 
-        return $this->allTagOps()->prune()->execute();
-    }
-
-    /**
-     * Set the tag mode.
-     *
-     * Any mode requires hash-field expiration on Redis 8.0+ or Valkey 9.0+.
-     *
-     * Mutates state on a per-worker singleton; runtime mutation races
-     * across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setTagMode(TagMode|string $mode): static
-    {
-        $this->tagMode = $mode instanceof TagMode
-            ? $mode
-            : TagMode::fromConfig($mode);
-
-        $this->clearCachedInstances();
-
-        return $this;
-    }
-
-    /**
-     * Get the tag mode.
-     */
-    public function getTagMode(): TagMode
-    {
-        return $this->tagMode;
+        return $this->index ??= new TagIndex(
+            $this->getContext(),
+            $this->getSerialization(),
+            $this->connection()->isCluster(),
+            $this->connection()->keyPrefix(),
+        );
     }
 
     /**
@@ -450,7 +430,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function connection(): RedisProxy
     {
-        return $this->redis->connection($this->connection);
+        return $this->redis->connection($this->connection)->ensurePrimaryReads('Cache');
     }
 
     /**
@@ -458,40 +438,7 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
      */
     public function lockConnection(): RedisProxy
     {
-        return $this->redis->connection($this->lockConnection ?? $this->connection);
-    }
-
-    /**
-     * Specify the name of the connection that should be used to store data.
-     *
-     * Persists on the cached store for the worker lifetime and triggers
-     * cache invalidation of resolved operations; per-request use races
-     * across coroutines.
-     */
-    #[BootOnly(whenShared: true)]
-    public function setConnection(?string $connection): void
-    {
-        $connection ??= 'default';
-        RedisConfig::validateConnectionName($connection);
-        $this->connection = $connection;
-        $this->clearCachedInstances();
-    }
-
-    /**
-     * Specify the name of the connection that should be used to manage locks.
-     *
-     * Persists on the cached store for the worker lifetime;
-     * per-request use races across coroutines.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setLockConnection(string $connection): static
-    {
-        RedisConfig::validateConnectionName($connection);
-        $this->lockConnection = $connection;
-
-        return $this;
+        return $this->redis->connection($this->lockConnection ?? $this->connection)->ensurePrimaryReads('Cache locking');
     }
 
     /**
@@ -511,20 +458,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     }
 
     /**
-     * Set the cache key prefix.
-     *
-     * Persists on the cached store for the worker lifetime and triggers
-     * cache invalidation of resolved operations; per-request use races
-     * across coroutines.
-     */
-    #[BootOnly(whenShared: true)]
-    public function setPrefix(?string $prefix): void
-    {
-        $this->prefix = $prefix ?? '';
-        $this->clearCachedInstances();
-    }
-
-    /**
      * Get the StoreContext instance.
      */
     public function getContext(): StoreContext
@@ -533,7 +466,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
             $this->redis,
             $this->connection,
             $this->prefix,
-            $this->tagMode,
         );
     }
 
@@ -556,31 +488,6 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     private function usesOwnMethod(string $method): bool
     {
         return static::class === self::class || (new ReflectionMethod($this, $method))->class === self::class;
-    }
-
-    /**
-     * Clear all cached instances when connection or prefix changes.
-     */
-    private function clearCachedInstances(): void
-    {
-        $this->context = null;
-        $this->serialization = null;
-
-        // Shared operations
-        $this->getOperation = null;
-        $this->manyOperation = null;
-        $this->putOperation = null;
-        $this->putManyOperation = null;
-        $this->addOperation = null;
-        $this->foreverOperation = null;
-        $this->forgetOperation = null;
-        $this->touchOperation = null;
-        $this->incrementOperation = null;
-        $this->decrementOperation = null;
-
-        // Tag operation containers
-        $this->anyTagOperations = null;
-        $this->allTagOperations = null;
     }
 
     private function getGetOperation(): Get
@@ -644,10 +551,5 @@ class RedisStore extends TaggableStore implements CanFlushLocks, LockProvider
     private function getIncrementOperation(): Increment
     {
         return $this->incrementOperation ??= new Increment($this->getContext());
-    }
-
-    private function getDecrementOperation(): Decrement
-    {
-        return $this->decrementOperation ??= new Decrement($this->getContext());
     }
 }

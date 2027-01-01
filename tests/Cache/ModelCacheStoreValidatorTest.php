@@ -14,8 +14,8 @@ use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\StackStore;
+use Hypervel\Cache\StackStoreProxy;
 use Hypervel\Cache\SwooleStore;
-use Hypervel\Cache\TagMode;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
@@ -53,52 +53,51 @@ class ModelCacheStoreValidatorTest extends TestCase
         }
     }
 
-    public function testAcceptsAnyModeTags(): void
+    public function testAcceptsIndexedTags(): void
     {
-        $store = $this->redisStore()->setTagMode(TagMode::Any);
+        $store = $this->redisStore(tags: true);
 
-        $this->validator()->validateAnyModeTags(
+        $this->validator()->validateTags(
             $this->repository($store),
             'Auth user cache',
         );
     }
 
-    public function testAcceptsAnyModeTagsThroughAValidStack(): void
+    public function testAcceptsIndexedTagsThroughAValidStack(): void
     {
         $store = new StackStore([
-            Double::for(FileStore::class)->strict(),
-            $this->redisStore()->setTagMode(TagMode::Any),
+            new StackStoreProxy(Double::for(FileStore::class)->strict(), 3),
+            $this->redisStore(tags: true),
         ]);
 
-        $this->validator()->validateAnyModeTags(
+        $this->validator()->validateTags(
             $this->repository($store),
             'Auth user cache',
         );
     }
 
-    public function testRejectsAllModeTags(): void
+    public function testRejectsPlainRedisForTags(): void
     {
-        $store = $this->redisStore()->setTagMode(TagMode::All);
+        $store = $this->redisStore();
 
         $this->expectException(UnsupportedModelCacheStoreException::class);
-        $this->expectExceptionMessageIsOrContains('TagMode::Any is required');
+        $this->expectExceptionMessageIsOrContains('tags enabled');
 
-        $this->validator()->validateAnyModeTags(
+        $this->validator()->validateTags(
             $this->repository($store),
             'Auth user cache',
         );
     }
 
-    public function testRejectsStoresWithoutTagSupportBeforeReadingTheMode(): void
+    public function testRejectsStoresWithoutTagSupport(): void
     {
         $store = Double::for(StackStore::class)->strict();
         $store->expects('supportsTags')->returns(false);
-        $store->expects('getTagMode')->never();
 
         $this->expectException(UnsupportedModelCacheStoreException::class);
-        $this->expectExceptionMessageIsOrContains('does not support tags');
+        $this->expectExceptionMessageIsOrContains('tags enabled');
 
-        $this->validator()->validateAnyModeTags(
+        $this->validator()->validateTags(
             $this->repository($store),
             'Auth user cache',
         );
@@ -292,12 +291,12 @@ class ModelCacheStoreValidatorTest extends TestCase
     /**
      * Create a Redis store without resolving a live connection.
      */
-    private function redisStore(): RedisStore
+    private function redisStore(bool $tags = false): RedisStore
     {
         $redis = Double::for(RedisFactory::class)->strict();
         $redis->expects('connection')->never();
 
-        return new RedisStore($redis, connection: 'cache');
+        return new RedisStore($redis, connection: 'cache', tags: $tags);
     }
 
     /**

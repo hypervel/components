@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use Closure;
+use Hypervel\Cache\Redis\ReplicaConnection;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Cache\Factory as FactoryContract;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
@@ -13,32 +14,33 @@ use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\Attributes\TestsOnly;
 use Hypervel\Support\RebindsCallbacksToSelf;
-use Hypervel\Support\Str;
 use InvalidArgumentException;
 use LogicException;
-use Mockery;
-use Mockery\LegacyMockInterface;
 use ReflectionException;
 use RuntimeException;
 use UnitEnum;
 
+use function array_all;
+use function array_is_list;
 use function array_pop;
 use function array_push;
 use function array_reverse;
 use function array_search;
 use function array_slice;
+use function array_unique;
+use function array_values;
 use function Hypervel\Support\enum_value;
 use function implode;
 use function is_array;
 use function is_null;
 use function is_string;
-use function method_exists;
-use function strtolower;
+use function trim;
 
 /**
  * @mixin Repository
@@ -72,6 +74,9 @@ class CacheManager implements FactoryContract
      * @var array<array-key, CacheRepository>
      */
     protected array $stores = [];
+
+    /** @var array<array-key, ReplicaCacheReader> */
+    private array $replicaReaders = [];
 
     /**
      * The registered custom driver creators.
@@ -112,6 +117,25 @@ class CacheManager implements FactoryContract
     }
 
     /**
+     * Read a named store when stale values and false misses are acceptable.
+     */
+    public function replicaReader(UnitEnum|string $store): ReplicaCacheReader
+    {
+        $name = $store instanceof UnitEnum ? (string) enum_value($store) : $store;
+
+        if (isset($this->replicaReaders[$name])) {
+            return $this->replicaReaders[$name];
+        }
+
+        $repository = $this->store($name);
+        if (! $repository instanceof Repository || ! ($backend = $repository->getStore()) instanceof ProvidesReplicaReads) {
+            throw new InvalidArgumentException("Cache store [{$name}] does not support replica reads. Use a database or Redis store.");
+        }
+
+        return $this->replicaReaders[$name] = new ReplicaCacheReader($repository, $backend->replicaStore());
+    }
+
+    /**
      * Get a memoized cache store.
      *
      * The memoized repository is isolated to the current coroutine and resets
@@ -138,19 +162,13 @@ class CacheManager implements FactoryContract
 
     private function createMemoizedRepository(string $name): CacheRepository
     {
-        $isSpy = $this->app->bound('cache')
-            && $this->app->make('cache') instanceof LegacyMockInterface;
-
         /** @var Repository $store */
         $store = $this->store($name);
 
-        $repository = $this->repository(
+        return $this->repository(
             new MemoizedStore($name, $store),
             ['store' => $store->getName(), 'events' => false]
         );
-
-        // @phpstan-ignore return.type (the spy extends the repository)
-        return $isSpy ? Mockery::spy($repository) : $repository;
     }
 
     /**
@@ -193,17 +211,20 @@ class CacheManager implements FactoryContract
             return $this->callCustomCreator($config);
         }
 
-        $driverMethod = 'create' . Str::studly($config['driver']) . 'Driver';
-
-        if (method_exists($this, $driverMethod)) {
-            return $this->{$driverMethod}($config);
-        }
-
-        throw new InvalidArgumentException(match (strtolower($config['driver'])) {
-            'storage' => 'Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.',
-            'failover' => 'Cache driver [failover] is not supported. Use a single store and configure failover on its backend.',
-            default => "Driver [{$config['driver']}] is not supported.",
-        });
+        return match ($config['driver']) {
+            'array' => $this->createArrayDriver($config),
+            'worker-array' => $this->createWorkerArrayDriver($config),
+            'database' => $this->createDatabaseDriver($config),
+            'file' => $this->createFileDriver($config),
+            'null' => $this->createNullDriver($config),
+            'redis' => $this->createRedisDriver($config),
+            'session' => $this->createSessionDriver($config),
+            'swoole' => $this->createSwooleDriver($config),
+            'stack' => $this->createStackDriver($config),
+            'storage' => throw new InvalidArgumentException('Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.'),
+            'failover' => throw new InvalidArgumentException('Cache driver [failover] is not supported. Use a single store and configure failover on its backend.'),
+            default => throw new InvalidArgumentException("Driver [{$config['driver']}] is not supported. Use an exact cache driver name or register it with CacheManager::extend()."),
+        };
     }
 
     /**
@@ -260,11 +281,8 @@ class CacheManager implements FactoryContract
             $config['lock_lottery'] ?? DatabaseLock::DEFAULT_LOTTERY,
             $config['lock_timeout'] ?? DatabaseLock::DEFAULT_TIMEOUT_SECONDS,
             serializableClassPolicy: $this->serializableClassPolicy,
+            lockConnectionName: $config['lock_connection'] ?? null,
         );
-
-        if ($lockConnection = $config['lock_connection'] ?? null) {
-            $store->setLockConnection($lockConnection);
-        }
 
         return $this->repository($store, $config);
     }
@@ -289,11 +307,11 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Create an instance of the Null cache driver.
+     * @param array<string, mixed> $config
      */
-    protected function createNullDriver(): Repository
+    protected function createNullDriver(array $config): Repository
     {
-        return $this->repository(new NullStore, []);
+        return $this->repository(new NullStore, $config);
     }
 
     /**
@@ -313,13 +331,14 @@ class CacheManager implements FactoryContract
             $this->getPrefix($config),
             $connection,
             serializableClassPolicy: $this->serializableClassPolicy,
+            lockConnection: $config['lock_connection'] ?? null,
+            tags: RedisStore::indexesTags($config),
+            replica: isset($config['replica_connection'])
+                ? new ReplicaConnection($this->app->make(RedisConfig::class), $config['replica_connection'])
+                : null,
         );
-        $store->setTagMode($config['tag_mode'] ?? TagMode::All);
 
-        return $this->repository(
-            $store->setLockConnection($config['lock_connection'] ?? $connection),
-            $config
-        );
+        return $this->repository($store, $config);
     }
 
     /**
@@ -382,10 +401,14 @@ class CacheManager implements FactoryContract
     /**
      * Create an instance of the Stack cache driver.
      *
-     * @param array{stores: array<array-key, null|array{ttl?: null|int}|string|UnitEnum>, ...<string, mixed>} $config
+     * @param array<string, mixed> $config
      */
     protected function createStackDriver(array $config): Repository
     {
+        if (! is_array($config['stores'] ?? null)) {
+            throw new InvalidArgumentException('A cache stack requires a stores array.');
+        }
+
         $this->ensureStoresAreAcyclic($config);
 
         $stores = [];
@@ -420,24 +443,15 @@ class CacheManager implements FactoryContract
                 );
             }
 
-            if (($child = $this->getConfig($name)) !== null) {
-                $this->ensureStoresAreAcyclic($child, [...$path, $name]);
-            }
+            $child = $this->getConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
+            $this->ensureStoresAreAcyclic($child, [...$path, $name]);
         }
     }
 
-    /**
-     * Resolve the normalized built-in driver name when no exact custom creator shadows it.
-     */
-    protected function builtInDriverName(mixed $driver): ?string
+    /** @internal */
+    public function hasCustomCreator(string $driver): bool
     {
-        if (! is_string($driver) || isset($this->customCreators[$driver])) {
-            return null;
-        }
-
-        $normalized = strtolower(Str::studly($driver));
-
-        return method_exists($this, 'create' . $normalized . 'Driver') ? $normalized : null;
+        return isset($this->customCreators[$driver]);
     }
 
     /**
@@ -448,9 +462,7 @@ class CacheManager implements FactoryContract
      */
     protected function childStoreNames(array $config): array
     {
-        $driver = $this->builtInDriverName($config['driver'] ?? null);
-
-        if ($driver !== 'stack' || ! is_array($config['stores'] ?? null)) {
+        if (($config['driver'] ?? null) !== 'stack' || $this->hasCustomCreator('stack') || ! is_array($config['stores'] ?? null)) {
             return [];
         }
 
@@ -461,8 +473,30 @@ class CacheManager implements FactoryContract
             $name = $name instanceof UnitEnum ? (string) enum_value($name) : $name;
             $name ??= $this->defaultStoreName();
 
-            if (is_string($name)) {
-                $names[] = $name;
+            if (! is_string($name) || $name === '') {
+                throw new InvalidArgumentException('A cache stack requires non-empty store names.');
+            }
+
+            $names[] = $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @internal
+     * @return list<string>
+     */
+    public function indexedRedisStoreNames(): array
+    {
+        if ($this->hasCustomCreator('redis')) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($this->app->make('config')->array('cache.stores') as $name => $config) {
+            if (is_array($config) && ($config['driver'] ?? null) === 'redis' && ($config['tags'] ?? false) === true) {
+                $names[] = (string) $name;
             }
         }
 
@@ -470,14 +504,55 @@ class CacheManager implements FactoryContract
     }
 
     /**
-     * Find stores of the given built-in driver backing the default cache without opening connections.
+     * Resolve the matching layers without opening unrelated stores in the stack.
      *
      * @internal
+     * @param 'database'|'redis' $driver
+     * @return array<array-key, Store>
+     */
+    public function pruningStores(string $name, string $driver): array
+    {
+        $config = $this->getConfig($name) ?? throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
+        $configured = $config['driver'];
+        if ($this->hasCustomCreator($configured) || $configured === $driver) {
+            return [$name => $this->store($name)->getStore()];
+        }
+
+        if ($configured !== 'stack' || $this->hasCustomCreator($driver)) {
+            return [];
+        }
+
+        $this->ensureStoresAreAcyclic($config, [$name]);
+        $stores = [];
+        foreach ($this->getStoreNamesForDriver($driver, $name) as $child) {
+            $stores[$child] = $this->store($child)->getStore();
+        }
+
+        return $stores;
+    }
+
+    /**
+     * @internal
+     * @param 'database'|'stale_tags' $task
      * @return list<string>
      */
-    public function getDefaultStoreNamesForDriver(string $driver): array
+    public function pruningStoreNames(string $task): array
     {
-        return $this->collectStoreNamesForDriver($driver, null, matchBuiltIn: true);
+        $key = "cache.pruning.{$task}.stores";
+        $stores = $this->app->make('config')->nullableArray($key);
+        if ($stores !== null) {
+            if (! array_is_list($stores) || ! array_all($stores, static fn (mixed $name): bool => is_string($name) && trim($name) !== '')) {
+                throw new InvalidArgumentException("Set [{$key}] to a list of non-empty store names or null for automatic selection.");
+            }
+
+            return array_values(array_unique($stores));
+        }
+
+        if ($task === 'stale_tags') {
+            return $this->indexedRedisStoreNames();
+        }
+
+        return $this->hasCustomCreator('database') ? [] : $this->getStoreNamesForDriver('database');
     }
 
     /**
@@ -488,22 +563,6 @@ class CacheManager implements FactoryContract
      */
     public function getStoreNamesForDriver(string $driver, ?string $store = null): array
     {
-        return $this->collectStoreNamesForDriver($driver, $store, matchBuiltIn: false);
-    }
-
-    /**
-     * Traverse a named or default cache store and collect stores matching a built-in or exact driver.
-     *
-     * @return list<string>
-     */
-    private function collectStoreNamesForDriver(string $driver, ?string $store, bool $matchBuiltIn): array
-    {
-        $target = $matchBuiltIn ? strtolower(Str::studly($driver)) : $driver;
-
-        if ($matchBuiltIn && ! method_exists($this, 'create' . $target . 'Driver')) {
-            return [];
-        }
-
         $pending = [$store ?? $this->defaultStoreName()];
         $visited = [];
         $stores = [];
@@ -517,13 +576,7 @@ class CacheManager implements FactoryContract
 
             $visited[$name] = true;
             $config = $this->getConfig($name) ?? [];
-            $configuredDriver = $config['driver'] ?? null;
-
-            $matches = $matchBuiltIn
-                ? $this->builtInDriverName($configuredDriver) === $target
-                : $configuredDriver === $target;
-
-            if ($matches) {
+            if (($config['driver'] ?? null) === $driver) {
                 $stores[] = $name;
             } else {
                 array_push($pending, ...array_reverse($this->childStoreNames($config)));
@@ -601,11 +654,7 @@ class CacheManager implements FactoryContract
             throw new InvalidArgumentException('Cache store names cannot be empty. Omit the name to use the default store.');
         }
 
-        if ($name !== 'null') {
-            return $this->app->make('config')->nullableArray("cache.stores.{$name}", null);
-        }
-
-        return ['driver' => 'null'];
+        return $this->app->make('config')->array('cache.stores')[$name] ?? null;
     }
 
     private function defaultStoreName(): string

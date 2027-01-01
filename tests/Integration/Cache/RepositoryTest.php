@@ -6,7 +6,6 @@ namespace Hypervel\Tests\Integration\Cache;
 
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Events\KeyWritten;
-use Hypervel\Cache\Lock;
 use Hypervel\Cache\Repository;
 use Hypervel\Foundation\Testing\LazilyRefreshDatabase;
 use Hypervel\Support\CarbonImmutable;
@@ -278,7 +277,7 @@ class RepositoryTest extends TestCase
 
         $cache->put(TestCacheKey::Foo, 5, ttl: null);
         $this->assertSame(6, $cache->increment(TestCacheKey::Foo));
-        $this->assertSame(5, $cache->decrement(TestCacheKey::Foo));
+        $this->assertSame(5, $cache->increment(TestCacheKey::Foo, -1));
 
         $cache->put(TestCacheKey::Foo, 'x', ttl: null);
         $cache->forget(TestCacheKey::Foo);
@@ -292,71 +291,50 @@ class RepositoryTest extends TestCase
         $this->assertSame(['foo' => 'default', 'qux' => 'default'], $cache->getMany([TestCacheKey::Foo, TestCacheKey::Qux], 'default'));
     }
 
-    public function testStaleWhileRevalidateDeferLabelIsScopedToTagGroup(): void
+    public function testInvalidatingTaggedDataCancelsItsDeferredRefresh(): void
     {
-        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-
-        $users = Cache::store('array')->tags(['users']);
-        $posts = Cache::store('array')->tags(['posts']);
-
-        // Populate both tagged caches with the same raw key.
-        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users');
-        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts');
-
+        $this->freezeTime();
+        $store = Cache::store('array');
+        $store->staleWhileRevalidate('profile', 10, 20, 5, fn () => 'users', tags: ['users']);
+        $store->staleWhileRevalidateNullable('feed', 10, 20, 5, fn () => null, tags: ['posts']);
         $this->assertCount(0, defer());
 
-        // Advance past the "fresh" TTL — both entries are now stale.
-        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(11));
-
-        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users-refreshed');
-        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts-refreshed');
-
-        // Each tagged cache must register its own deferred callback. Before the
-        // fix, both calls produced the same defer label so one would be silently
-        // dropped by DeferredCallbackCollection::forgetDuplicates(), leaving only
-        // one refresh in the queue instead of two.
+        $this->travel(11)->seconds();
+        $store->staleWhileRevalidate('profile', 10, 20, 5, fn () => $this->fail('Invalidated entry refreshed.'), tags: ['users']);
+        $store->staleWhileRevalidateNullable('feed', 10, 20, 5, fn () => 'posts-refreshed', tags: ['recent']);
         $this->assertCount(2, defer());
-
+        $store->invalidateTags(['users']);
         defer()->invoke();
 
-        $this->assertSame('users-refreshed', $users->get('profile'));
-        $this->assertSame('posts-refreshed', $posts->get('profile'));
+        $this->assertNull($store->get('profile'));
+        $store->invalidateTags(['posts']);
+        $this->assertSame('posts-refreshed', $store->get('feed'));
+        $store->invalidateTags(['recent']);
+        $this->assertNull($store->get('feed'));
     }
 
-    public function testStaleWhileRevalidateLockIsScopedToTagGroup(): void
+    public function testStaleWhileRevalidateLocksTheKeyRegardlessOfTags(): void
     {
-        CarbonImmutable::setTestNow('2000-01-01 00:00:00');
-
+        $this->freezeTime();
         $store = Cache::store('array');
-        $users = $store->tags(['users']);
-        $posts = $store->tags(['posts']);
+        $store->staleWhileRevalidate('profile', 10, 20, 5, fn () => 'users', tags: ['shared']);
+        $store->staleWhileRevalidate('feed', 10, 20, 5, fn () => 'posts', tags: ['shared']);
 
-        // Populate both tagged caches with the same raw key.
-        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users');
-        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts');
-
-        // Make both stale.
-        CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(11));
-
-        $users->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'users-refreshed');
-        $posts->staleWhileRevalidate('profile', 10, 20, 5, fn (): string => 'posts-refreshed');
-
+        $this->travel(11)->seconds();
+        $store->staleWhileRevalidate('profile', 10, 20, 5, fn () => 'users-refreshed', tags: ['different']);
+        $store->staleWhileRevalidate('feed', 10, 20, 5, fn () => 'posts-refreshed', tags: ['shared']);
         $this->assertCount(2, defer());
 
-        // Hold the users-tag lock so only the posts refresh can run.
-        $usersLockKey = 'hypervel:cache:swr:lock:' . $users->taggedItemKey('profile');
-        $usersLock = $store->lock($usersLockKey);
-        $this->assertTrue($usersLock->acquire());
+        $lock = $store->lock('hypervel:cache:swr:lock:profile', 5);
+        $this->assertTrue($lock->acquire());
+        try {
+            defer()->invoke();
+        } finally {
+            $lock->release();
+        }
 
-        defer()->invoke();
-
-        // The users refresh was skipped because its lock was held.
-        $this->assertSame('users', $users->get('profile'));
-
-        // The posts refresh ran independently because its lock key is different.
-        $this->assertSame('posts-refreshed', $posts->get('profile'));
-
-        $usersLock->release();
+        $this->assertSame('users', $store->get('profile'));
+        $this->assertSame('posts-refreshed', $store->get('feed'));
     }
 
     public function testRememberNullableRoundTripsThroughDefaultStore(): void

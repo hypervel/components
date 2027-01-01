@@ -33,14 +33,16 @@ interface Store
     public function putMany(array $values, int $seconds): bool;
 
     /**
-     * Increment the value of an item in the cache.
+     * Store only if the key is absent, including when the proposed lifetime is permanent.
+     *
+     * @param null|positive-int $seconds
      */
-    public function increment(string $key, int $value = 1): bool|int;
+    public function add(string $key, mixed $value, ?int $seconds): bool;
 
     /**
-     * Decrement the value of an item in the cache.
+     * Add a signed amount. Reject invalid values and overflow without writing.
      */
-    public function decrement(string $key, int $value = 1): bool|int;
+    public function increment(string $key, int $value = 1): int|false;
 
     /**
      * Store an item in the cache indefinitely.

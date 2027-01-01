@@ -9,17 +9,17 @@ use Hypervel\Tests\Doctor\TestCase;
 
 class ActiveDriversTest extends TestCase
 {
-    public function testBuiltInNullDriversIgnoreRedisConfigurationUnderTheSameName(): void
+    public function testNullNamesFollowConfiguredCacheStoresAndTheBuiltInNullQueue(): void
     {
         config([
             'cache.default' => 'null',
-            'cache.stores.null' => ['driver' => 'redis'],
+            'cache.stores.null' => ['driver' => 'redis', 'connection' => 'catalog'],
             'queue.default' => 'null',
             'queue.connections.null' => ['driver' => 'redis'],
             'session.driver' => null,
         ]);
 
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame(['catalog'], ActiveDrivers::redisConnections());
     }
 
     public function testMailerDiscoveryRequiresAnExplicitCompositeTransport(): void

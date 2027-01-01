@@ -11,6 +11,7 @@ use function array_key_exists;
 use function count;
 use function str_starts_with;
 
+/** @phpstan-import-type CacheItem from AbstractArrayStore */
 class ArrayStore extends AbstractArrayStore
 {
     /**
@@ -80,7 +81,7 @@ class ArrayStore extends AbstractArrayStore
     /**
      * Get the cached item for the given key.
      *
-     * @return null|array{value: mixed, expiresAt: float}
+     * @return null|CacheItem
      */
     protected function getCacheItem(string $key): ?array
     {
@@ -90,7 +91,7 @@ class ArrayStore extends AbstractArrayStore
     /**
      * Store the cached item for the given key.
      *
-     * @param array{value: mixed, expiresAt: float} $item
+     * @param CacheItem $item
      */
     protected function putCacheItem(string $key, array $item): void
     {
@@ -115,18 +116,15 @@ class ArrayStore extends AbstractArrayStore
         CoroutineContext::set($this->storageContextKey, $items);
     }
 
-    /**
-     * Remove all cached items.
-     */
-    protected function clearCacheItems(): void
+    protected function replaceCacheItems(array $items): void
     {
-        CoroutineContext::set($this->storageContextKey, []);
+        CoroutineContext::set($this->storageContextKey, $items);
     }
 
     /**
      * Get all cached items.
      *
-     * @return array<string, array{value: mixed, expiresAt: float}>
+     * @return array<array-key, CacheItem>
      */
     protected function getCacheItems(): array
     {
@@ -199,7 +197,7 @@ class ArrayStore extends AbstractArrayStore
     /**
      * Get all lock records.
      *
-     * @return array<string, array{owner: ?string, expiresAt: ?CarbonImmutable}>
+     * @return array<array-key, array{owner: ?string, expiresAt: ?CarbonImmutable}>
      */
     protected function getLockRecords(): array
     {

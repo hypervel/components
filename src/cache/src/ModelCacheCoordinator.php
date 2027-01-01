@@ -100,7 +100,7 @@ class ModelCacheCoordinator
      *
      * @param Closure(): Model $source
      * @param Closure(): mixed $read
-     * @param null|(Closure(): CacheRepository) $writeCache
+     * @param null|(Closure(): non-empty-list<non-empty-string>) $resolveTags
      * @param null|(Closure(): list<string>) $prefetchKeys keys to read in the same round trip, for a memoized repository to answer later
      */
     public function fill(
@@ -110,7 +110,7 @@ class ModelCacheCoordinator
         int $ttl,
         Closure $read,
         bool $cacheNull = true,
-        ?Closure $writeCache = null,
+        ?Closure $resolveTags = null,
         ?int $nullTtl = null,
         ?Closure $prefetchKeys = null,
     ): mixed {
@@ -131,7 +131,7 @@ class ModelCacheCoordinator
         $lock = $this->lock($backend, $key);
         $contextKey = $this->fillContextKey($backend, $key);
         $acquired = false;
-        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $writeCache, $nullTtl, $lock, $contextKey, &$acquired): mixed {
+        $result = $lock->get(function () use ($cache, $store, $key, $ttl, $read, $cacheNull, $resolveTags, $nullTtl, $lock, $contextKey, &$acquired): mixed {
             $acquired = true;
 
             // A nested fill can acquire this lock only after the earlier lease expires.
@@ -162,8 +162,13 @@ class ModelCacheCoordinator
                     return null;
                 }
 
-                $writer = $fill->writer($cache, $writeCache);
-                if ($writer === null) {
+                if ($fill->invalidated || ! $lock->refresh()) {
+                    return $value;
+                }
+
+                $tags = $resolveTags === null ? null : $resolveTags();
+                // @phpstan-ignore if.alwaysFalse (The lock refresh or tag resolver can invalidate this fill through coroutine context.)
+                if ($fill->invalidated) {
                     return $value;
                 }
 
@@ -173,20 +178,21 @@ class ModelCacheCoordinator
 
                 try {
                     if ($this->throwOnFailedWrites) {
-                        $writer->put($key, $envelope, $lifetime);
+                        $cache->put($key, $envelope, $lifetime, tags: $tags);
                         $published = true;
                     } else {
-                        $published = $writer->tryPut($key, $envelope, $lifetime);
+                        $published = $cache->tryPut($key, $envelope, $lifetime, tags: $tags);
                     }
 
-                    if ($published && ! $fill->invalidated && $writeCache === null) {
+                    // @phpstan-ignore booleanNot.alwaysTrue (A write listener can invalidate this fill before memoization.)
+                    if ($published && ! $fill->invalidated) {
                         $this->rememberEnvelope($store, $key, $envelope);
                     }
                 } catch (Throwable $exception) {
                     $failure = $exception;
                 }
 
-                // WritingKey can invalidate before the write, and KeyWritten can throw after it.
+                // @phpstan-ignore if.alwaysFalse (WritingKey can invalidate before the write, and KeyWritten can throw after it.)
                 if ($fill->invalidated) {
                     try {
                         $this->invalidate($cache, $key);
@@ -301,7 +307,7 @@ class ModelCacheCoordinator
     }
 
     /**
-     * Remember a shared envelope in a plain memoized store for the current coroutine.
+     * Remember a shared envelope in the current coroutine.
      *
      * Memoized writes forget their key, and a memoized miss survives a store read
      * that bypasses it, so later fills would otherwise lock and read the store again.
@@ -310,7 +316,6 @@ class ModelCacheCoordinator
      */
     private function rememberEnvelope(Store $store, string $key, array $envelope): void
     {
-        // Memoized tagged caches expose their backing store, so tagged keys never reach this memo.
         if (! $store instanceof MemoizedStore) {
             return;
         }

@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Jwt;
 
+use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\Repository;
 use Hypervel\Jwt\Blacklist;
 use Hypervel\Jwt\Contracts\StorageContract;
 use Hypervel\Jwt\Exceptions\TokenInvalidException;
+use Hypervel\Jwt\Storage\CacheStorage;
 use Hypervel\Jwt\Validations\ExpiredClaim;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\Facades\Date;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function strtotime;
@@ -54,12 +59,8 @@ class BlacklistTest extends TestCase
 
         $refreshTTL = 20161;
 
-        $this->storage->expects('get')
-            ->with('foo')
-            ->returns([]);
-
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], $refreshTTL + 1)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], ($refreshTTL + 1) * 60)
             ->returns(true);
 
         $this->assertTrue($this->blacklist->setRefreshTTL($refreshTTL)->add($payload));
@@ -75,9 +76,8 @@ class BlacklistTest extends TestCase
             'jti' => 'foo',
         ];
 
-        $this->storage->expects('get')->with('foo')->returns(null);
-        $this->storage->expects('forever')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp])
+        $this->storage->expects('add')
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], null)
             ->returns(true);
 
         $this->assertTrue($this->blacklist->add($payload));
@@ -91,9 +91,8 @@ class BlacklistTest extends TestCase
             'jti' => 'foo',
         ];
 
-        $this->storage->expects('get')->with('foo')->returns(null);
-        $this->storage->expects('forever')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp])
+        $this->storage->expects('add')
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], null)
             ->returns(true);
 
         $this->assertTrue($this->blacklist->add($payload));
@@ -107,9 +106,8 @@ class BlacklistTest extends TestCase
             'jti' => 'foo',
         ];
 
-        $this->storage->expects('get')->with('foo')->returns(null);
-        $this->storage->expects('forever')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp])
+        $this->storage->expects('add')
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], null)
             ->returns(true);
 
         $this->assertTrue($this->blacklist->setRefreshTTL(null)->add($payload));
@@ -125,8 +123,8 @@ class BlacklistTest extends TestCase
         $entry = ['valid_until' => $this->testNowTimestamp + 300];
         $blacklist = new Blacklist($this->storage, gracePeriod: 300, refreshTTL: null);
 
-        $this->storage->expects('get')->with('foo')->times(3)->returns(null, $entry, $entry);
-        $this->storage->expects('forever')->with('foo', $entry)->returns(true);
+        $this->storage->expects('get')->with('foo')->times(2)->returns($entry, $entry);
+        $this->storage->expects('add')->with('foo', $entry, null)->returns(true);
 
         $this->assertTrue($blacklist->add($payload));
         $this->assertFalse($blacklist->has($payload));
@@ -136,20 +134,21 @@ class BlacklistTest extends TestCase
         $this->assertTrue($blacklist->has($payload));
     }
 
-    public function testPermanentBlacklistEntryDoesNotSlideGraceOnRepeatedAdd(): void
+    #[TestWith([null])]
+    #[TestWith([10])]
+    public function testRepeatedRevocationKeepsTheOriginalGraceDeadline(?int $refreshMinutes): void
     {
-        $payload = [
-            'exp' => $this->testNowTimestamp + 3600,
-            'iat' => $this->testNowTimestamp,
-            'jti' => 'foo',
-        ];
-        $entry = ['valid_until' => $this->testNowTimestamp + 300];
-        $blacklist = new Blacklist($this->storage, gracePeriod: 300, refreshTTL: null);
-
-        $this->storage->expects('get')->with('foo')->returns($entry);
-        $this->storage->expects('forever')->never();
+        $payload = ['exp' => $this->testNowTimestamp + 3600, 'iat' => $this->testNowTimestamp, 'jti' => 'foo'];
+        $storage = new CacheStorage(new Repository(new ArrayStore));
+        $blacklist = new Blacklist($storage, refreshTTL: $refreshMinutes, gracePeriod: 300);
 
         $this->assertTrue($blacklist->add($payload));
+        CarbonImmutable::setTestNow(Date::now()->addSeconds(299));
+        $this->assertTrue($blacklist->add($payload));
+        $this->assertFalse($blacklist->has($payload));
+
+        CarbonImmutable::setTestNow(Date::now()->addSecond());
+        $this->assertTrue($blacklist->has($payload));
     }
 
     public function testAddTokenToBlacklistForeverReturnsTheStorageResult(): void
@@ -171,10 +170,9 @@ class BlacklistTest extends TestCase
         ];
         $blacklist = new Blacklist($this->storage, refreshTTL: null, leeway: 60);
 
-        $this->storage->expects('get')->with('foo')->returns(null);
         $this->storage->expects('forever')->never();
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], 12)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], 12 * 60)
             ->returns(true);
 
         $this->assertTrue($blacklist->add($payload));
@@ -201,37 +199,9 @@ class BlacklistTest extends TestCase
 
         $refreshTTL = 20161;
 
-        $this->storage->expects('get')
-            ->with('foo')
-            ->returns([]);
-
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], $refreshTTL + 1)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], ($refreshTTL + 1) * 60)
             ->returns(true);
-
-        $this->assertTrue($this->blacklist->setRefreshTTL($refreshTTL)->add($payload));
-    }
-
-    public function testReturnTrueEarlyWhenAddingAnItemAndItAlreadyExists(): void
-    {
-        $payload = [
-            'sub' => 1,
-            'iss' => 'http://example.com',
-            'exp' => $this->testNowTimestamp - 3600,
-            'nbf' => $this->testNowTimestamp,
-            'iat' => $this->testNowTimestamp,
-            'jti' => 'foo',
-        ];
-
-        $refreshTTL = 20161;
-
-        $this->storage->expects('get')
-            ->with('foo')
-            ->returns(['valid_until' => $this->testNowTimestamp]);
-
-        $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], $refreshTTL + 1)
-            ->never();
 
         $this->assertTrue($this->blacklist->setRefreshTTL($refreshTTL)->add($payload));
     }
@@ -250,43 +220,19 @@ class BlacklistTest extends TestCase
             'jti' => 'foo',
         ];
 
-        $this->storage->expects('get')
-            ->with('foo')
-            ->returns([]);
-
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $nowTimestamp], 2)
+            ->with('foo', ['valid_until' => $nowTimestamp], 120)
             ->returns(true);
 
         $this->assertTrue($this->blacklist->setRefreshTTL(0)->add($payload));
     }
 
-    public function testFiniteLifetimeStaysPositiveWhenTheClockAdvancesDuringTheStorageLookup(): void
+    public function testLastSecondOfRetentionUsesOneMinuteWithoutAPriorRead(): void
     {
-        $base = CarbonImmutable::parse('2000-01-01T00:00:00.000000Z');
+        $payload = ['exp' => $this->testNowTimestamp - 59, 'jti' => 'foo'];
+        $this->storage->expects('add')->with('foo', ['valid_until' => $this->testNowTimestamp], 60)->returns(true);
 
-        CarbonImmutable::setTestNow($base);
-
-        $payload = [
-            'exp' => $base->getTimestamp() - 59,
-            'iat' => $base->getTimestamp() - 59,
-            'jti' => 'foo',
-        ];
-        $blacklist = new Blacklist($this->storage, refreshTTL: 0);
-
-        // Model the clock advancing while the storage lookup is in flight.
-        $this->storage->expects('get')
-            ->with('foo')
-            ->resolves(function () use ($base) {
-                CarbonImmutable::setTestNow($base->addSeconds(2));
-
-                return null;
-            });
-        $this->storage->expects('add')
-            ->with('foo', Argument::type('array'), Argument::satisfies(fn (int $minutes): bool => $minutes >= 1))
-            ->returns(true);
-
-        $this->assertTrue($blacklist->add($payload));
+        $this->assertTrue($this->blacklist->add($payload));
     }
 
     public function testExpirationLeewayCanDefineTheBlacklistLifetime(): void
@@ -298,9 +244,8 @@ class BlacklistTest extends TestCase
         ];
         $blacklist = new Blacklist($this->storage, refreshTTL: 5, leeway: 120);
 
-        $this->storage->expects('get')->with('foo')->returns(null);
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], 13)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], 13 * 60)
             ->returns(true);
 
         $this->assertTrue($blacklist->add($payload));
@@ -316,9 +261,8 @@ class BlacklistTest extends TestCase
         ];
         $blacklist = new Blacklist($this->storage, refreshTTL: 20, leeway: $leeway);
 
-        $this->storage->expects('get')->with('foo')->returns(null);
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], $minutes)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], $minutes * 60)
             ->returns(true);
 
         $this->assertTrue($blacklist->add($payload));
@@ -375,10 +319,9 @@ class BlacklistTest extends TestCase
 
         $this->storage->expects('get')
             ->with('foo')
-            ->times(2)
-            ->returns(null, ['valid_until' => $this->testNowTimestamp]);
+            ->returns(['valid_until' => $this->testNowTimestamp]);
         $this->storage->expects('add')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp], 2)
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], 120)
             ->returns(true);
 
         $this->assertTrue($blacklist->add($payload));
@@ -393,8 +336,7 @@ class BlacklistTest extends TestCase
             'jti' => 'foo',
         ];
 
-        $this->storage->expects('get')->with('foo')->returns(null);
-        $this->storage->expects('add')->with('foo', Argument::type('array'), 2)->returns(false);
+        $this->storage->expects('add')->with('foo', Argument::type('array'), 120)->returns(false);
 
         $this->assertFalse($this->blacklist->setRefreshTTL(0)->add($payload));
     }
@@ -403,9 +345,8 @@ class BlacklistTest extends TestCase
     {
         $payload = ['iat' => $this->testNowTimestamp, 'jti' => 'foo'];
 
-        $this->storage->expects('get')->with('foo')->returns(null);
-        $this->storage->expects('forever')
-            ->with('foo', ['valid_until' => $this->testNowTimestamp])
+        $this->storage->expects('add')
+            ->with('foo', ['valid_until' => $this->testNowTimestamp], null)
             ->returns(false);
 
         $this->assertFalse($this->blacklist->add($payload));
@@ -527,6 +468,14 @@ class BlacklistTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Flush failed.');
         $this->blacklist->clear();
+    }
+
+    #[TestWith(['setGracePeriod'])]
+    #[TestWith(['setRefreshTTL'])]
+    public function testNegativeDurationsAreRejected(string $setter): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->blacklist->{$setter}(-1);
     }
 
     public function testSetAndGetTheBlacklistGracePeriod(): void

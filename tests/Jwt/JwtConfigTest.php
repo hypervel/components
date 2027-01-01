@@ -13,6 +13,8 @@ use Hypervel\Jwt\Validations\IssuerClaim;
 use Hypervel\Jwt\Validations\NotBeforeClaim;
 use Hypervel\Support\Env;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_fill_keys;
 use function array_key_exists;
@@ -114,6 +116,27 @@ class JwtConfigTest extends TestCase
             $config = require dirname(__DIR__, 2) . '/src/jwt/config/jwt.php';
 
             $this->assertSame(30, $config['leeway']);
+        } finally {
+            $this->restoreEnvironmentVariables($originalValues);
+            Env::flushRepository();
+        }
+    }
+
+    #[TestWith(['JWT_TTL', '0'])]
+    #[TestWith(['JWT_TTL', '1.5'])]
+    #[TestWith(['JWT_REFRESH_TTL', 'bad'])]
+    #[TestWith(['JWT_LEEWAY', '-1'])]
+    #[TestWith(['JWT_BLACKLIST_GRACE_PERIOD', '(null)'])]
+    public function testInvalidDurationCannotSelectAnotherLifetime(string $name, string $value): void
+    {
+        $originalValues = $this->setEnvironmentVariables([$name => $value]);
+
+        try {
+            Env::flushRepository();
+
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage($name);
+            require dirname(__DIR__, 2) . '/src/jwt/config/jwt.php';
         } finally {
             $this->restoreEnvironmentVariables($originalValues);
             Env::flushRepository();

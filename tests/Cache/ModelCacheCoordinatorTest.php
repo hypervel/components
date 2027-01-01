@@ -297,14 +297,14 @@ class ModelCacheCoordinatorTest extends TestCase
         $this->assertSame($expectedThrown, $thrown);
     }
 
-    public function testLazyWriterCanInvalidateTheFillBeforePublication(): void
+    public function testTagResolverCanInvalidateTheFillBeforePublication(): void
     {
         $coordinator = new ModelCacheCoordinator($this->container);
         $cache = new Repository(new ArrayStore);
-        $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'original', writeCache: function () use ($coordinator, $cache): Repository {
+        $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'original', resolveTags: function () use ($coordinator, $cache): array {
             $coordinator->invalidate($cache, 'key');
 
-            return $cache;
+            return ['accounts'];
         });
 
         $this->assertNull($cache->get('key'));
@@ -351,69 +351,25 @@ class ModelCacheCoordinatorTest extends TestCase
         $this->assertSame(2, $reads);
     }
 
-    public function testLazyWriterPublicationIsNotRemembered(): void
+    public function testTagsAreResolvedOnlyForPublicationAndMemoizedHitsUseTheSameKey(): void
     {
         $coordinator = new ModelCacheCoordinator($this->container);
-        $memoizedRepository = new Repository(new MemoizedStore('array', new Repository(new ArrayStore)));
-        $writerRepository = new Repository(new ArrayStore);
-        $reads = 0;
+        $plain = new Repository(new ArrayStore);
+        $cache = new Repository(new MemoizedStore('array', $plain));
+        $calls = 0;
+        $tags = static function () use (&$calls): array {
+            ++$calls;
 
-        for ($iteration = 0; $iteration < 2; ++$iteration) {
-            $this->assertSame('user', $coordinator->fill(
-                $memoizedRepository,
-                $this->source,
-                'key',
-                300,
-                function () use (&$reads): string {
-                    ++$reads;
+            return ['users'];
+        };
 
-                    return 'user';
-                },
-                writeCache: fn (): CacheRepository => $writerRepository,
-            ));
-        }
-
-        $this->assertSame(2, $reads);
-    }
-
-    public function testLazyWriterIsResolvedOnlyWhenPublishing(): void
-    {
-        $coordinator = new ModelCacheCoordinator($this->container);
-        $plainRepository = new Repository(new ArrayStore);
-        $writerRepository = new Repository(new ArrayStore);
-        $writerResolutions = 0;
-
-        $this->assertSame('user', $coordinator->fill(
-            $plainRepository,
-            $this->source,
-            'user',
-            300,
-            fn (): string => 'user',
-            writeCache: function () use (&$writerResolutions, $writerRepository): CacheRepository {
-                ++$writerResolutions;
-
-                return $writerRepository;
-            },
-        ));
-
-        $this->assertSame(1, $writerResolutions);
-        $this->assertNull($plainRepository->getStore()->get('user'));
-        $this->assertNotNull($writerRepository->getStore()->get('user'));
-
-        $this->assertSame('user', $coordinator->fill(
-            $writerRepository,
-            $this->source,
-            'user',
-            300,
-            fn () => throw new RuntimeException('The source must not be read on a cache hit.'),
-            writeCache: function () use (&$writerResolutions, $writerRepository): CacheRepository {
-                ++$writerResolutions;
-
-                return $writerRepository;
-            },
-        ));
-
-        $this->assertSame(1, $writerResolutions);
+        $this->assertSame('user', $coordinator->fill($cache, $this->source, 'key', 300, fn () => 'user', resolveTags: $tags));
+        $this->assertNotNull($plain->get('key'));
+        $this->assertSame('user', $coordinator->fill($cache, $this->source, 'key', 300, fn () => self::fail(), resolveTags: $tags));
+        $this->assertSame(1, $calls);
+        $cache->invalidateTags(['users']);
+        $this->assertNull($plain->get('key'));
+        $this->assertNull($cache->get('key'));
     }
 
     public function testNullIsNotPublishedWhenNullCachingIsDisabled(): void
@@ -468,14 +424,14 @@ class ModelCacheCoordinatorTest extends TestCase
         ));
     }
 
-    public function testFailedLockAcquisitionReadsWithoutPublishingOrResolvingWriter(): void
+    public function testFailedLockAcquisitionReadsWithoutPublishingOrResolvingTags(): void
     {
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
         $store = Double::for(Store::class, LockProvider::class)->strict();
         $store->allows('supportsLocks')->returns(true);
         $lock = Double::for(RefreshableLock::class)->strict();
-        $writerResolutions = 0;
+        $tagResolutions = 0;
 
         $repository->expects('get')->with('key')->returns(null);
         $repository->expects('getStore')->returns($store);
@@ -489,16 +445,16 @@ class ModelCacheCoordinatorTest extends TestCase
             'key',
             300,
             fn (): string => 'database',
-            writeCache: function () use (&$writerResolutions, $repository): CacheRepository {
-                ++$writerResolutions;
+            resolveTags: function () use (&$tagResolutions): array {
+                ++$tagResolutions;
 
-                return $repository;
+                return ['users'];
             },
         ));
-        $this->assertSame(0, $writerResolutions);
+        $this->assertSame(0, $tagResolutions);
     }
 
-    public function testColdFillRefreshesAfterReadingAndBeforeResolvingWriterOrPublishing(): void
+    public function testColdFillRefreshesAfterReadingAndBeforeResolvingTagsOrPublishing(): void
     {
         $coordinator = new ModelCacheCoordinator($this->container);
         $repository = Double::for(CacheRepository::class)->strict();
@@ -513,6 +469,7 @@ class ModelCacheCoordinatorTest extends TestCase
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
+            ['users'],
         )->resolves(function () use (&$operations): bool {
             $operations[] = 'put';
 
@@ -540,13 +497,13 @@ class ModelCacheCoordinatorTest extends TestCase
 
                 return 'database';
             },
-            writeCache: function () use (&$operations, $repository): CacheRepository {
-                $operations[] = 'writer';
+            resolveTags: function () use (&$operations): array {
+                $operations[] = 'tags';
 
-                return $repository;
+                return ['users'];
             },
         ));
-        $this->assertSame(['read', 'refresh', 'writer', 'put'], $operations);
+        $this->assertSame(['read', 'refresh', 'tags', 'put'], $operations);
     }
 
     public function testColdFillThatLostItsLeaseReturnsTheReadValueWithoutPublishing(): void
@@ -583,10 +540,10 @@ class ModelCacheCoordinatorTest extends TestCase
 
                 return 'database';
             },
-            writeCache: function () use (&$operations, $repository): CacheRepository {
-                $operations[] = 'writer';
+            resolveTags: function () use (&$operations): array {
+                $operations[] = 'tags';
 
-                return $repository;
+                return ['users'];
             },
         ));
         $this->assertSame(['read', 'refresh'], $operations);
@@ -606,6 +563,7 @@ class ModelCacheCoordinatorTest extends TestCase
             'key',
             Argument::satisfies(static fn (mixed $value): bool => is_array($value)),
             300,
+            null,
         )->returns(true);
         $store->expects('lock')->with(Argument::type('string'), 10)->returns($lock);
         $lock->expects('get')->with(Argument::type(Closure::class))->resolves(

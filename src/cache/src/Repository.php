@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\Cache;
 
 use __PHP_Incomplete_Class;
+use BackedEnum;
 use BadMethodCallException;
 use Closure;
 use DateInterval;
 use DateTimeInterface;
+use Hypervel\Cache\Concerns\ReadsCacheEntries;
 use Hypervel\Cache\Events\CacheFlushed;
 use Hypervel\Cache\Events\CacheFlushFailed;
 use Hypervel\Cache\Events\CacheFlushing;
@@ -23,9 +25,7 @@ use Hypervel\Cache\Events\KeyForgotten;
 use Hypervel\Cache\Events\KeyRetrievalFailed;
 use Hypervel\Cache\Events\KeyWriteFailed;
 use Hypervel\Cache\Events\KeyWritten;
-use Hypervel\Cache\Events\ManyKeysRetrievalFailed;
 use Hypervel\Cache\Events\RetrievingKey;
-use Hypervel\Cache\Events\RetrievingManyKeys;
 use Hypervel\Cache\Events\WritingKey;
 use Hypervel\Cache\Events\WritingManyKeys;
 use Hypervel\Cache\Exceptions\NotSupportedException;
@@ -38,9 +38,9 @@ use Hypervel\Contracts\Cache\LockTimeoutException;
 use Hypervel\Contracts\Cache\RawReadable;
 use Hypervel\Contracts\Cache\Repository as CacheContract;
 use Hypervel\Contracts\Cache\Store;
+use Hypervel\Contracts\Cache\TaggableStore;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Coroutine\Coroutine;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\InteractsWithTime;
@@ -52,12 +52,12 @@ use RuntimeException;
 use Throwable;
 use UnitEnum;
 
+use function array_is_list;
 use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
 use function filter_var;
-use function func_get_args;
 use function gettype;
 use function Hypervel\Support\defer;
 use function Hypervel\Support\enum_value;
@@ -76,13 +76,14 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
 {
     use InteractsWithTime;
     use Macroable;
+    use ReadsCacheEntries;
 
     private const int FORGET_BATCH_SIZE = 1000;
 
     /**
      * The cache store implementation.
      */
-    protected Store $store;
+    protected readonly Store $store;
 
     /**
      * The event dispatcher implementation.
@@ -174,31 +175,6 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
 
         foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
             $results[$key] = $this->handleManyResult($keys, (string) $key, $value);
-        }
-
-        return $results;
-    }
-
-    /**
-     * Retrieve multiple items from the cache by key.
-     *
-     * @param iterable<string|UnitEnum> $keys
-     * @return array<array-key, mixed>
-     */
-    public function getMany(iterable $keys, mixed $default = null): array
-    {
-        $resolvedKeys = [];
-
-        foreach ($keys as $key) {
-            $name = (string) ($key instanceof UnitEnum ? enum_value($key) : $key);
-            $resolvedKeys[$name] = $name;
-        }
-
-        $resolvedKeys = array_values($resolvedKeys);
-        $results = [];
-
-        foreach ($this->manyRaw($resolvedKeys) as $key => $value) {
-            $results[$key] = StoredValue::unwrap($value) ?? value($default);
         }
 
         return $results;
@@ -336,15 +312,16 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         return $value;
     }
 
-    public function put(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): void
+    public function put(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): void
     {
-        if (! $this->tryPut($key, $value, $ttl)) {
+        if (! $this->tryPut($key, $value, $ttl, $tags)) {
             $this->rejected(__FUNCTION__);
         }
     }
 
-    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
+    public function tryPut(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool
     {
+        $tagged = $tags === null ? null : $this->prepareTags($tags);
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $seconds = $ttl === null ? null : $this->getSeconds($ttl);
 
@@ -353,11 +330,15 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         }
 
         if ($this->events?->hasListeners(WritingKey::class)) {
-            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds));
+            $this->event(new WritingKey($this->getName(), $key, StoredValue::unwrap($value), $seconds, $tags ?? []));
         }
 
         try {
-            $result = $this->write($key, $value, $seconds);
+            $result = match (true) {
+                $tagged !== null => $tagged->put($key, $value, $seconds, $tags),
+                $seconds === null => $this->store->forever($key, $value),
+                default => $this->store->put($key, $value, $seconds),
+            };
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
                 $this->event(new KeyWriteFailed(
@@ -365,6 +346,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
                     $key,
                     StoredValue::unwrap($value),
                     $seconds,
+                    $tags ?? [],
                     exception: $exception,
                 ));
             }
@@ -374,44 +356,36 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
 
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
-                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds));
+                $this->event(new KeyWritten($this->getName(), $key, StoredValue::unwrap($value), $seconds, $tags ?? []));
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
-            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds));
+            $this->event(new KeyWriteFailed($this->getName(), $key, StoredValue::unwrap($value), $seconds, $tags ?? []));
         }
 
         return $result;
     }
 
-    protected function write(string $key, mixed $value, ?int $seconds): bool
+    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): void
     {
-        $key = $this->itemKey($key);
-
-        return $seconds === null
-            ? $this->store->forever($key, $value)
-            : $this->store->put($key, $value, $seconds);
-    }
-
-    public function putMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): void
-    {
-        if (! $this->tryPutMany($values, $ttl)) {
+        if (! $this->tryPutMany($values, $ttl, $tags)) {
             $this->rejected(__FUNCTION__);
         }
     }
 
-    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl): bool
+    public function tryPutMany(array $values, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool
     {
+        $tagged = $tags === null ? null : $this->prepareTags($tags);
         if ($values === []) {
             return true;
         }
 
-        if ($ttl === null) {
+        if ($ttl === null && $tagged === null) {
             return $this->putManyForever($values);
         }
 
-        $seconds = $this->getSeconds($ttl);
+        $seconds = $ttl === null ? null : $this->getSeconds($ttl);
 
-        if ($seconds <= 0) {
+        if ($seconds !== null && $seconds <= 0) {
             return $this->tryForgetMany(array_map(static fn ($key) => (string) $key, array_keys($values)));
         }
 
@@ -420,12 +394,15 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
                 $this->getName(),
                 array_map(static fn ($key) => (string) $key, array_keys($values)),
                 array_map(StoredValue::unwrap(...), array_values($values)),
-                $seconds
+                $seconds,
+                $tags ?? [],
             ));
         }
 
         try {
-            $result = $this->writeMany($values, $seconds);
+            $result = $tagged !== null
+                ? $tagged->putMany($values, $seconds, $tags)
+                : $this->store->putMany($values, $seconds);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyWriteFailed::class)) {
                 foreach ($values as $key => $value) {
@@ -434,6 +411,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
                         (string) $key,
                         StoredValue::unwrap($value),
                         $seconds,
+                        $tags ?? [],
                         exception: $exception,
                     ));
                 }
@@ -445,22 +423,16 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         if ($result) {
             if ($this->events?->hasListeners(KeyWritten::class)) {
                 foreach ($values as $key => $value) {
-                    $this->event(new KeyWritten($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
+                    $this->event(new KeyWritten($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds, $tags ?? []));
                 }
             }
         } elseif ($this->events?->hasListeners(KeyWriteFailed::class)) {
             foreach ($values as $key => $value) {
-                $this->event(new KeyWriteFailed($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds));
+                $this->event(new KeyWriteFailed($this->getName(), (string) $key, StoredValue::unwrap($value), $seconds, $tags ?? []));
             }
         }
 
         return $result;
-    }
-
-    /** @param array<array-key, mixed> $values */
-    protected function writeMany(array $values, int $seconds): bool
-    {
-        return $this->store->putMany($values, $seconds);
     }
 
     protected function rejected(string $operation): never
@@ -473,59 +445,36 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     /**
      * Store an item in the cache if the key does not exist.
      */
-    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl): bool
+    public function add(UnitEnum|string $key, mixed $value, DateInterval|DateTimeInterface|int|null $ttl, ?array $tags = null): bool
     {
+        $tagged = $tags === null ? null : $this->prepareTags($tags);
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
-        // A memoized value may be stale, so the underlying repository decides.
-        if ($this->store instanceof MemoizedStore) {
-            return $this->store->add($this->itemKey($key), $value, $ttl);
+        $seconds = $ttl === null ? null : $this->getSeconds($ttl);
+        if ($seconds !== null && $seconds <= 0) {
+            return false;
         }
 
-        $seconds = null;
-
-        if ($ttl !== null) {
-            $seconds = $this->getSeconds($ttl);
-
-            if ($seconds <= 0) {
-                return false;
-            }
-
-            if (method_exists($this->store, 'add')) {
-                return $this->store->add(
-                    $this->itemKey($key),
-                    $value,
-                    $seconds
-                );
-            }
-        }
-
-        // A cached null sentinel means the key exists, as it does for native adds.
-        if (is_null($this->getRaw($key))) {
-            return $this->tryPut($key, $value, $seconds);
-        }
-
-        return false;
+        return $tagged !== null
+            ? $tagged->add($key, $value, $seconds, $tags)
+            : $this->store->add($key, $value, $seconds);
     }
 
     /**
      * Increment the value of an item in the cache.
      */
-    public function increment(UnitEnum|string $key, int $value = 1): bool|int
+    public function increment(UnitEnum|string $key, int $value = 1, ?array $tags = null): int
     {
         $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
+        $result = $tags === null
+            ? $this->store->increment($key, $value)
+            : $this->prepareTags($tags)->increment($key, $value, $tags);
 
-        return $this->store->increment($key, $value);
-    }
+        if ($result === false) {
+            $this->rejected(__FUNCTION__);
+        }
 
-    /**
-     * Decrement the value of an item in the cache.
-     */
-    public function decrement(UnitEnum|string $key, int $value = 1): bool|int
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        return $this->store->decrement($key, $value);
+        return $result;
     }
 
     /**
@@ -541,11 +490,16 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): mixed {
-        $value = $this->getRawForRemember($key);
+        if ($tags !== null) {
+            $this->prepareTags($tags);
+        }
+
+        $value = $this->getRaw($key);
 
         return $value === null
-            ? $this->fill($key, $ttl, $callback)
+            ? $this->fill($key, $ttl, $callback, $tags)
             : StoredValue::unwrap($value);
     }
 
@@ -562,11 +516,16 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): array {
-        $value = $this->getRawForRemember($key);
+        if ($tags !== null) {
+            $this->prepareTags($tags);
+        }
+
+        $value = $this->getRaw($key);
 
         return $value === null
-            ? [$this->fill($key, $ttl, $callback), false]
+            ? [$this->fill($key, $ttl, $callback, $tags), false]
             : [StoredValue::unwrap($value), true];
     }
 
@@ -575,12 +534,14 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
      *
      * @param null|(Closure(TCacheValue): (null|DateInterval|DateTimeInterface|int))|DateInterval|DateTimeInterface|int $ttl
      * @param Closure(): TCacheValue $callback
+     * @param null|non-empty-list<non-empty-string> $tags
      * @return TCacheValue
      */
     private function fill(
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags,
         bool $cacheNull = false,
     ): mixed {
         $value = $callback();
@@ -591,18 +552,10 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
                 $ttl = $ttl($input);
             }
 
-            $this->tryPut($key, $value ?? StoredValue::NULL_SENTINEL, $ttl);
+            $this->tryPut($key, $value ?? StoredValue::NULL_SENTINEL, $ttl, $tags);
         }
 
         return $value;
-    }
-
-    /**
-     * Retrieve an item for remember operations without unwrapping sentinels.
-     */
-    protected function getRawForRemember(UnitEnum|string $key): mixed
-    {
-        return $this->getRaw($key);
     }
 
     /**
@@ -619,11 +572,16 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         UnitEnum|string $key,
         Closure|DateInterval|DateTimeInterface|int|null $ttl,
         Closure $callback,
+        ?array $tags = null,
     ): mixed {
-        $value = $this->getRawForRemember($key);
+        if ($tags !== null) {
+            $this->prepareTags($tags);
+        }
+
+        $value = $this->getRaw($key);
 
         return $value === null
-            ? $this->fill($key, $ttl, $callback, cacheNull: true)
+            ? $this->fill($key, $ttl, $callback, $tags, cacheNull: true)
             : StoredValue::unwrap($value);
     }
 
@@ -640,8 +598,9 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         int $lockFor,
         Closure $callback,
         bool $alwaysDefer = false,
+        ?array $tags = null,
     ): mixed {
-        return $this->readRefreshable($key, $freshFor, $expireAfter, $lockFor, $callback, $alwaysDefer, cacheNull: false);
+        return $this->readRefreshable($key, $freshFor, $expireAfter, $lockFor, $callback, $alwaysDefer, $tags, cacheNull: false);
     }
 
     /**
@@ -657,10 +616,12 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         int $lockFor,
         Closure $callback,
         bool $alwaysDefer = false,
+        ?array $tags = null,
     ): mixed {
-        return $this->readRefreshable($key, $freshFor, $expireAfter, $lockFor, $callback, $alwaysDefer, cacheNull: true);
+        return $this->readRefreshable($key, $freshFor, $expireAfter, $lockFor, $callback, $alwaysDefer, $tags, cacheNull: true);
     }
 
+    /** @param null|non-empty-list<BackedEnum|non-empty-string> $tags */
     private function readRefreshable(
         UnitEnum|string $key,
         int $freshFor,
@@ -668,6 +629,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         int $lockFor,
         Closure $callback,
         bool $alwaysDefer,
+        ?array $tags,
         bool $cacheNull,
     ): mixed {
         if ($freshFor < 0 || $freshFor >= $expireAfter) {
@@ -675,6 +637,9 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         }
 
         $this->validateLockDuration($lockFor);
+        if ($tags !== null) {
+            $this->prepareTags($tags);
+        }
 
         if (! $this->supportsLocks()) {
             throw new BadMethodCallException('This cache store does not support locks.');
@@ -684,12 +649,12 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         $entry = $this->getRaw($key);
 
         if (! StoredValue::isRefreshable($entry)) {
-            return $this->fillRefreshable($key, $expireAfter, $callback, $cacheNull, replace: $entry !== null);
+            return $this->fillRefreshable($key, $expireAfter, $callback, $cacheNull, $tags, replace: $entry !== null);
         }
 
         if ($entry['created'] + $freshFor <= CarbonImmutable::now()->getTimestamp()) {
             $generation = $entry['generation'];
-            $refresh = function () use ($key, $generation, $expireAfter, $callback, $cacheNull): void {
+            $refresh = function () use ($key, $generation, $expireAfter, $callback, $cacheNull, $tags): void {
                 $current = $this->getAuthoritativeRaw($key);
 
                 if (! StoredValue::isRefreshable($current) || $current['generation'] !== $generation) {
@@ -697,11 +662,11 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
                 }
 
                 unset($current);
-                $this->fillRefreshable($key, $expireAfter, $callback, $cacheNull, replace: true);
+                $this->fillRefreshable($key, $expireAfter, $callback, $cacheNull, $tags, replace: true);
             };
 
             defer(
-                fn () => $this->lock("hypervel:cache:swr:lock:{$this->itemKey($key)}", $lockFor)->get($refresh),
+                fn () => $this->lock("hypervel:cache:swr:lock:{$key}", $lockFor)->get($refresh),
                 "hypervel:cache:swr:{$generation}",
                 $alwaysDefer,
             );
@@ -710,7 +675,8 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         return $entry['value'];
     }
 
-    private function fillRefreshable(string $key, int $expireAfter, Closure $callback, bool $cacheNull, bool $replace): mixed
+    /** @param null|non-empty-list<non-empty-string> $tags */
+    private function fillRefreshable(string $key, int $expireAfter, Closure $callback, bool $cacheNull, ?array $tags, bool $replace): mixed
     {
         $value = $callback();
 
@@ -722,7 +688,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
             return null;
         }
 
-        $this->tryPut($key, StoredValue::refreshable($value), $expireAfter);
+        $this->tryPut($key, StoredValue::refreshable($value), $expireAfter, $tags);
 
         return $value;
     }
@@ -747,7 +713,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
             return $this->tryForget($key);
         }
 
-        return $this->store->touch($this->itemKey($key), $seconds);
+        return $this->store->touch($key, $seconds);
     }
 
     /**
@@ -839,7 +805,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         }
 
         try {
-            $result = $this->store->forget($this->itemKey($key));
+            $result = $this->store->forget($key);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyForgetFailed::class)) {
                 $this->event(new KeyForgetFailed($this->getName(), $key, exception: $exception));
@@ -912,7 +878,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
 
         // Bounded batches keep a generator's keys streaming instead of holding them all.
         foreach ($keys as $key) {
-            $batch[] = $this->itemKey($key instanceof UnitEnum ? (string) enum_value($key) : $key);
+            $batch[] = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
 
             if (count($batch) === self::FORGET_BATCH_SIZE) {
                 $result = ! in_array(false, $this->store->forgetManyKeys($batch), true) && $result;
@@ -936,15 +902,25 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     /** @internal */
     public function tryFlush(): bool
     {
+        return $this->flushEntries(null);
+    }
+
+    /** @param null|non-empty-list<BackedEnum|non-empty-string> $tags */
+    private function flushEntries(?array $tags): bool
+    {
+        if ($tags !== null) {
+            $tagged = $this->prepareTags($tags);
+        }
+
         if ($this->events?->hasListeners(CacheFlushing::class)) {
-            $this->event(new CacheFlushing($this->getName()));
+            $this->event(new CacheFlushing($this->getName(), $tags ?? []));
         }
 
         try {
-            $result = $this->flushStore();
+            $result = $tags === null ? $this->store->flush() : $tagged->invalidateTags($tags);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(CacheFlushFailed::class)) {
-                $this->event(new CacheFlushFailed($this->getName(), exception: $exception));
+                $this->event(new CacheFlushFailed($this->getName(), $tags ?? [], exception: $exception));
             }
 
             throw $exception;
@@ -952,18 +928,13 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
 
         if ($result) {
             if ($this->events?->hasListeners(CacheFlushed::class)) {
-                $this->event(new CacheFlushed($this->getName()));
+                $this->event(new CacheFlushed($this->getName(), $tags ?? []));
             }
         } elseif ($this->events?->hasListeners(CacheFlushFailed::class)) {
-            $this->event(new CacheFlushFailed($this->getName()));
+            $this->event(new CacheFlushFailed($this->getName(), $tags ?? []));
         }
 
         return $result;
-    }
-
-    protected function flushStore(): bool
-    {
-        return $this->store->flush();
     }
 
     /**
@@ -1012,35 +983,39 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         return $result;
     }
 
-    /**
-     * Begin executing a new tags operation if the store supports it.
-     *
-     * @throws BadMethodCallException
-     * @throws NotSupportedException
-     */
-    public function tags(mixed $names): TaggedCache
+    public function invalidateTags(array $tags): void
     {
-        $store = $this->store;
+        if (! $this->flushEntries($tags)) {
+            $this->rejected(__FUNCTION__);
+        }
+    }
 
-        if (! $store instanceof TaggableStore) {
-            throw new BadMethodCallException('This cache store does not support tagging.');
+    /**
+     * @param array<array-key, mixed> $tags
+     * @param-out non-empty-list<non-empty-string> $tags
+     */
+    private function prepareTags(array &$tags): TaggableStore
+    {
+        if (! $this->store instanceof TaggableStore || ! $this->store->supportsTags()) {
+            throw new BadMethodCallException('This cache store does not support tags. Use an array store or enable tags on a Redis store.');
         }
 
-        $names = is_array($names) ? $names : func_get_args();
-        $names = array_map(
-            fn (mixed $name): string => $name instanceof UnitEnum ? (string) enum_value($name) : (string) $name,
-            $names
-        );
-
-        $cache = $store->tags($names);
-
-        $cache->config = $this->config;
-
-        if (! is_null($this->events)) {
-            $cache->setEventDispatcher($this->events);
+        if ($tags === [] || ! array_is_list($tags)) {
+            throw new InvalidArgumentException('Cache tags must be a non-empty list.');
         }
 
-        return $cache;
+        $names = [];
+        foreach ($tags as $tag) {
+            $name = $tag instanceof BackedEnum ? (string) $tag->value : $tag;
+            if (! is_string($name) || $name === '') {
+                throw new InvalidArgumentException('Use non-empty strings or backed enums for cache tags.');
+            }
+
+            $names[$name] = $name;
+        }
+        $tags = array_values($names);
+
+        return $this->store;
     }
 
     /**
@@ -1065,23 +1040,6 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     public function getStore(): Store
     {
         return $this->store;
-    }
-
-    /**
-     * Set the cache store implementation.
-     *
-     * Replaces the backing store on the cached repository for the worker
-     * lifetime; per-request use races and every concurrent read/write
-     * through this repository would hit the wrong store.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setStore(Store $store): static
-    {
-        $this->store = $store;
-
-        return $this;
     }
 
     /**
@@ -1175,15 +1133,8 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
             && method_exists($this->store, 'foreverMany')
             && (new ReflectionMethod($this->store, 'foreverMany'))->isPublic()
             && $this->usesOwnMethod('tryPut')
-            && $this->usesOwnMethod('write')
             && ! $this->hasListenersForAny(WritingKey::class, KeyWritten::class, KeyWriteFailed::class)) {
-            $items = [];
-
-            foreach ($values as $key => $value) {
-                $items[$this->itemKey((string) $key)] = $value;
-            }
-
-            return ! in_array(false, $this->store->foreverMany($items), true);
+            return ! in_array(false, $this->store->foreverMany($values), true);
         }
 
         $result = true;
@@ -1198,17 +1149,11 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     }
 
     /**
-     * Format the key for a cache item.
-     */
-    protected function itemKey(string $key): string
-    {
-        return $key;
-    }
-
-    /**
      * Handle a cache value that contains an incomplete class.
+     *
+     * @internal
      */
-    protected function handleIncompleteClass(string $key, mixed $value): mixed
+    public function handleIncompleteClass(string $key, mixed $value): mixed
     {
         if (static::$unserializableClassHandler !== null) {
             $payload = StoredValue::unwrap($value);
@@ -1254,48 +1199,6 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
     }
 
     /**
-     * Preserve cached nulls and refresh metadata. Events expose only the public value.
-     *
-     * @internal
-     */
-    public function getRaw(UnitEnum|string $key): mixed
-    {
-        $key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
-
-        if ($this->events?->hasListeners(RetrievingKey::class)) {
-            $this->event(new RetrievingKey($this->getName(), $key));
-        }
-
-        try {
-            // Raw-readable wrappers already passed the value through an inner Repository.
-            if ($this->store instanceof RawReadable) {
-                $value = $this->store->getRaw($this->itemKey($key));
-            } else {
-                $value = $this->handleIncompleteClass(
-                    $key,
-                    $this->store->get($this->itemKey($key))
-                );
-            }
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyRetrievalFailed::class)) {
-                $this->event(new KeyRetrievalFailed($this->getName(), $key, $exception));
-            }
-
-            throw $exception;
-        }
-
-        if (is_null($value)) {
-            if ($this->events?->hasListeners(CacheMissed::class)) {
-                $this->event(new CacheMissed($this->getName(), $key));
-            }
-        } elseif ($this->events?->hasListeners(CacheHit::class)) {
-            $this->event(new CacheHit($this->getName(), $key, StoredValue::unwrap($value)));
-        }
-
-        return $value;
-    }
-
-    /**
      * Retrieve an item without serving it from a non-authoritative read layer.
      *
      * @internal Used by cache coordination. Application code should use get().
@@ -1317,7 +1220,7 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         }
 
         try {
-            $value = $store->getAuthoritativeRaw($this->itemKey($key));
+            $value = $store->getAuthoritativeRaw($key);
         } catch (Throwable $exception) {
             if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(KeyRetrievalFailed::class)) {
                 $this->event(new KeyRetrievalFailed($this->getName(), $key, $exception));
@@ -1335,82 +1238,6 @@ class Repository implements AuthoritativeRawReadable, CacheContract, RawReadable
         }
 
         return $value;
-    }
-
-    /**
-     * Batch equivalent of getRaw(). Report retrieval failures before dispatching any hit events.
-     *
-     * @internal
-     * @param list<string> $keys
-     * @return array<array-key, mixed> keyed by the requested keys
-     */
-    public function manyRaw(array $keys): array
-    {
-        if ($keys === []) {
-            return [];
-        }
-
-        if ($this->events?->hasListeners(RetrievingManyKeys::class)) {
-            $this->event(new RetrievingManyKeys($this->getName(), $keys));
-        }
-
-        $itemKeys = $keys;
-
-        if (static::class !== self::class) {
-            $itemKeys = [];
-
-            foreach ($keys as $key) {
-                $itemKeys[] = $this->itemKey($key);
-            }
-        }
-
-        $rawReadable = $this->store instanceof RawReadable;
-
-        try {
-            $storeValues = $rawReadable
-                ? $this->store->manyRaw($itemKeys)
-                : $this->store->many($itemKeys);
-
-            $result = [];
-            foreach ($keys as $index => $key) {
-                $value = $storeValues[$itemKeys[$index]] ?? null;
-
-                // Raw-readable wrappers already passed the value through an inner Repository.
-                if (! $rawReadable) {
-                    $value = $this->handleIncompleteClass($key, $value);
-                }
-
-                $result[$key] = $value;
-            }
-        } catch (Throwable $exception) {
-            if (! Coroutine::causedByCancellation($exception) && $this->events?->hasListeners(ManyKeysRetrievalFailed::class)) {
-                $this->event(new ManyKeysRetrievalFailed($this->getName(), $keys, $exception));
-            }
-
-            throw $exception;
-        }
-
-        // Defer terminals until every value is normalized so handler failure cannot follow partial success.
-        // The outer fast path cannot miss a new listener because nothing yields before this method returns.
-        if (
-            $this->events?->hasListeners(CacheMissed::class)
-            || $this->events?->hasListeners(CacheHit::class)
-        ) {
-            // PHP stores numeric-string keys as integers; event keys must be strings.
-            foreach ($result as $key => $value) {
-                // Keep the per-class checks live: an earlier hit listener may register
-                // a miss listener, or vice versa, before a later result is dispatched.
-                if (is_null($value)) {
-                    if ($this->events?->hasListeners(CacheMissed::class)) {
-                        $this->event(new CacheMissed($this->getName(), (string) $key));
-                    }
-                } elseif ($this->events?->hasListeners(CacheHit::class)) {
-                    $this->event(new CacheHit($this->getName(), (string) $key, StoredValue::unwrap($value)));
-                }
-            }
-        }
-
-        return $result;
     }
 
     /**

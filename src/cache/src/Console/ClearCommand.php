@@ -44,11 +44,17 @@ class ClearCommand extends Command
             return self::FAILURE;
         }
 
+        $tags = $this->tags();
+        $cache = $this->cache->store($this->argument('store'));
         if ($this->option('locks')) {
-            return $this->clearLocks();
+            return $this->clearLocks($cache);
         }
 
-        $this->cache()->flush();
+        if ($tags === []) {
+            $cache->flush();
+        } else {
+            $cache->invalidateTags($tags);
+        }
 
         $this->components->info('Application cache cleared successfully.');
 
@@ -58,10 +64,8 @@ class ClearCommand extends Command
     /**
      * Clear all locks from the cache store.
      */
-    protected function clearLocks(): int
+    private function clearLocks(Repository $cache): int
     {
-        $cache = $this->cache();
-
         if (! $cache->supportsFlushingLocks()) {
             $this->components->error('This cache store does not support clearing locks.');
 
@@ -75,18 +79,7 @@ class ClearCommand extends Command
         return self::SUCCESS;
     }
 
-    /**
-     * Get the cache instance for the command.
-     */
-    protected function cache(): Repository
-    {
-        $tags = $this->tags();
-        $cache = $this->cache->store($this->argument('store'));
-
-        return $tags === [] ? $cache : $cache->tags($tags);
-    }
-
-    /** @return list<string> */
+    /** @return list<non-empty-string> */
     protected function tags(): array
     {
         $value = $this->option('tags');

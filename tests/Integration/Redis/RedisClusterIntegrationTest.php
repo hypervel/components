@@ -8,6 +8,7 @@ use Hypervel\Foundation\Testing\Concerns\InteractsWithRedis;
 use Hypervel\Redis\Pool\PoolManager;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisProxy;
+use Hypervel\Redis\RedisRequirements;
 use Hypervel\Support\Facades\Redis;
 use Hypervel\Testbench\TestCase;
 use Redis as PhpRedis;
@@ -31,6 +32,14 @@ class RedisClusterIntegrationTest extends TestCase
         if (! $this->usingRedisCluster()) {
             $this->markTestSkipped('These behaviors are specific to Redis Cluster.');
         }
+    }
+
+    public function testRequirementsCheckIndexedStoresWithOnePooledConnection(): void
+    {
+        $redis = $this->maxOneRedisConnection('test_cluster_requirements');
+        $client = $this->nativeClient($redis);
+        $this->assertNull(RedisRequirements::connectionError($redis, hashFieldExpiration: true, indexed: true));
+        $this->assertSame($client, $this->nativeClient($redis));
     }
 
     public function testSameSlotCallbackTransactionKeepsPoolReusable(): void

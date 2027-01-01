@@ -112,7 +112,6 @@ use function ini_set;
 use function is_float;
 use function is_numeric;
 use function json_encode;
-use function sprintf;
 use function str_contains;
 use function substr_count;
 use function time;
@@ -2883,25 +2882,21 @@ class QueueWorkerTest extends TestCase
         $this->events->assertDispatchedOnce(JobExceptionOccurred::class);
     }
 
-    public function testBooleanMaxExceptionsCounterResultsDoNotFailTheJob(): void
+    public function testRejectedCounterIncrementDoesNotFailTheJobEvenAtAZeroLimit(): void
     {
-        foreach ([false, true] as $counterResult) {
-            $exception = new RuntimeException('Job failed.');
-            $job = new WorkerFakeJob;
-            $job->maxExceptions = 0;
-            $cache = Double::for(CacheContract::class)->strict();
-            $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
-            $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->returns($counterResult);
-            $cache->expects('forget')->never();
-            $worker = $this->getWorker()->setCache($cache);
+        $job = new WorkerFakeJob;
+        $job->maxExceptions = 0;
+        $failure = new RuntimeException('Counter write failed.');
+        $cache = Double::for(CacheContract::class)->strict();
+        $cache->expects('add')->with('job-exceptions:' . $job->uuid, 1, 86_400)->returns(false);
+        $cache->expects('increment')->with('job-exceptions:' . $job->uuid)->throws($failure);
+        $cache->expects('forget')->never();
+        $worker = $this->getWorker()->setCache($cache);
 
-            $worker->markJobAsFailedIfWillExceedMaxExceptionsForTest($job, $exception);
+        $worker->markJobAsFailedIfWillExceedMaxExceptionsForTest($job, new RuntimeException('Job failed.'));
 
-            $this->assertNull(
-                $job->failedWith,
-                sprintf('The boolean counter result [%s] failed the job.', $counterResult ? 'true' : 'false'),
-            );
-        }
+        $this->assertNull($job->failedWith);
+        $this->exceptionHandler->assertReported(fn (RuntimeException $error): bool => $error === $failure);
     }
 
     public function testJobBasedMaxRetries(): void

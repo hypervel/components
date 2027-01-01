@@ -57,7 +57,7 @@ Routes assigned to the `web` middleware group already include the `Hypervel\Sess
 <a name="database"></a>
 #### Database
 
-When using the `database` session driver, you will need to ensure that you have a database table to contain the session data. Typically, a `sessions` table is included in Hypervel's default [database migrations](/docs/{{version}}/migrations); however, if for any reason you do not have a `sessions` table, you may use the `make:session-table` Artisan command to generate this migration:
+The `database` session driver needs a [writable database connection](/docs/{{version}}/database#services-that-require-a-writer). Set `session.connection` to the base connection name or leave it unset to use the default. The default [migrations](/docs/{{version}}/migrations) include a `sessions` table. If it is missing, generate the migration with `make:session-table`.
 
 ```shell
 php artisan make:session-table
@@ -79,7 +79,7 @@ Hypervel's generated sessions table uses a nullable, indexed string for the `use
 
 Redis session keys use the `SESSION_PREFIX` environment variable and default to your application ID followed by `_session:`. The session prefix is separate from `SESSION_CONNECTION`: the connection selects where sessions are stored, while the prefix separates session keys from other data on that connection. Any prefix configured on the Redis connection will also be applied.
 
-Redis stores session payloads directly rather than routing them through a cache store. Reads always use one Redis command. With user-session tracking disabled, writes and deletions also use one command. Tracking-enabled standalone Redis coordinates the payload and user index in one atomic operation, while Redis Cluster uses separate cross-slot operations.
+Redis stores session payloads directly. Keep `options.read_routing` at `primary` for session connections so reads cannot return a deleted session from a lagging replica. Reads always use one Redis command. With user-session tracking disabled, writes and deletions also use one command. Tracking-enabled standalone Redis coordinates the payload and user index in one atomic operation, while Redis Cluster uses separate cross-slot operations.
 
 To list and invalidate a user's Redis sessions, enable `SESSION_TRACK_USER_SESSIONS`. Tracking uses [hash-field expiration](/docs/{{version}}/redis#requirements). Leave it disabled if your application does not provide session management controls.
 
@@ -408,7 +408,7 @@ In multi-tenant applications, use globally unique user identifiers for tenant-ow
 
 Calling `Auth::logout()` alone does not delete the stored session. The session remains associated with its previous user until it is invalidated or expires. In addition, a remember-me cookie may authenticate the browser again during a later request and create a new tracked session.
 
-When using Redis Cluster, the session and its user index may be stored in different hash slots and cannot be changed atomically. Hypervel updates the current owner's index before refreshing the session payload. If the index cannot be updated, the session write fails without extending the payload. When sessions are listed, Hypervel verifies each valid indexed record against the small ownership header stored with its payload. This requires one additional Redis read per valid indexed record. A write in progress may be briefly omitted from a list, but stale index entries cannot expose a session owned by another user and expire automatically.
+Before moving Redis Cluster slots, [verify that the move preserves expiration deadlines](/docs/{{version}}/redis#moving-cluster-slots). On Cluster the session and its user index may occupy different hash slots and cannot be changed atomically. Hypervel updates the current owner's index before refreshing the session payload. If the index cannot be updated, the session write fails without extending the payload. When sessions are listed, Hypervel verifies each valid indexed record against the small ownership header stored with its payload. This requires one additional Redis read per valid indexed record. A write in progress may be briefly omitted from a list, but stale index entries cannot expose a session owned by another user and expire automatically.
 
 Hypervel returns all active sessions belonging to the user and does not impose a session limit. This is intended for ordinary browser and device usage, generally tens of sessions and comfortably fewer than one thousand per user. Applications that allow automated session creation should rate-limit authentication and enforce an appropriate device or session limit.
 

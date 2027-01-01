@@ -40,7 +40,7 @@ class TypedConfigGetterRuleTest extends RuleTestCase
                 $error("'typed.hosts'", 'an array', 'array', 19),
                 $error("'typed.label'|'typed.name'", 'a string', 'string', 20),
                 $error("'typed.optional_label'", 'a string or null', 'nullableString', 31),
-                $error("'typed.mode'", 'Hypervel\Cache\TagMode', 'enum', 34, ' Pass Hypervel\Cache\TagMode::class as the second argument.'),
+                $error("'typed.mode'", 'Hypervel\Redis\RedisSerializer', 'enum', 34, ' Pass Hypervel\Redis\RedisSerializer::class as the second argument.'),
             ]);
         } finally {
             self::setPackageApplication($packageApplication);

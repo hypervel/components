@@ -7,15 +7,14 @@ namespace Hypervel\Tests\Cache;
 use __PHP_Incomplete_Class;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\CacheManager;
+use Hypervel\Cache\Events\CacheHit;
 use Hypervel\Cache\Events\CacheLocksFlushed;
 use Hypervel\Cache\MemoizedStore;
 use Hypervel\Cache\NullStore;
-use Hypervel\Cache\RedisStore;
 use Hypervel\Cache\Repository;
 use Hypervel\Cache\SessionStore;
 use Hypervel\Cache\SwooleStore;
 use Hypervel\Cache\SwooleTableManager;
-use Hypervel\Cache\TagMode;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Config\Repository as ConfigRepository;
 use Hypervel\Container\Container;
@@ -24,7 +23,10 @@ use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Redis\Factory as RedisFactory;
 use Hypervel\Contracts\Session\Session;
+use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolverInterface;
+use Hypervel\Database\QueryException;
+use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher as Event;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithSwooleTables;
@@ -35,6 +37,7 @@ use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Redis;
@@ -239,6 +242,17 @@ class CacheManagerTest extends TestCase
         $this->assertSame('value', $repository->get('key'));
     }
 
+    #[TestWith(['Stack'])]
+    #[TestWith(['Database'])]
+    #[TestWith(['worker_array'])]
+    public function testBuiltInDriversRequireTheirExactName(string $driver): void
+    {
+        $manager = new CacheManager($this->getApp([]));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Driver [{$driver}] is not supported.");
+        $manager->build(['driver' => $driver]);
+    }
+
     public function testWrapperValidationRespectsCustomCreators(): void
     {
         $manager = new CacheManager($this->getApp(['cache' => ['default' => 'main', 'stores' => [
@@ -247,7 +261,7 @@ class CacheManagerTest extends TestCase
         ]]]));
         $manager->extend('Stack', fn (): Repository => new Repository(new ArrayStore));
 
-        $this->assertSame(['main'], $manager->getDefaultStoreNamesForDriver('stack'));
+        $this->assertSame(['main'], $manager->getStoreNamesForDriver('stack'));
         $repository = $manager->store('main');
 
         $this->assertTrue($repository->tryPut('key', 'value', 60));
@@ -256,19 +270,21 @@ class CacheManagerTest extends TestCase
 
     public function testGetStoreNamesForDriverTraversesNestedStacksIncludingCustomDrivers(): void
     {
-        $manager = new CacheManager($this->getApp(['cache' => ['default' => 'mixed_stack', 'stores' => [
+        $manager = new CacheManager($this->getApp(['cache' => ['default' => 'mixed_stack', 'pruning' => ['database' => ['stores' => null]], 'stores' => [
             'array' => ['driver' => 'array'],
-            'db' => ['driver' => 'Database'],
+            'db' => ['driver' => 'database'],
             'custom_db' => ['driver' => 'database'],
             'tenant' => ['driver' => 'tenant', 'store' => 'array'],
             'tenant_wrong_case' => ['driver' => 'Tenant', 'store' => 'array'],
             'layered' => ['driver' => 'stack', 'stores' => ['array', 'inner']],
             'inner' => ['driver' => 'stack', 'stores' => ['tenant', 'array']],
-            'mixed_stack' => ['driver' => 'Stack', 'stores' => ['nested' => ['ttl' => 60], 'custom_db', 'db']],
-            'nested' => ['driver' => 'Stack', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
+            'mixed_stack' => ['driver' => 'stack', 'stores' => ['nested' => ['ttl' => 60], 'custom_db', 'db']],
+            'nested' => ['driver' => 'stack', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
             'shadowed' => ['driver' => 'st_ack', 'stores' => ['tenant']],
         ]]]));
+        $this->assertSame(['custom_db', 'db'], $manager->pruningStoreNames('database'));
         $manager->extend('database', fn (): Repository => new Repository(new ArrayStore));
+        $this->assertSame([], $manager->pruningStoreNames('database'));
         $manager->extend('tenant', fn (): Repository => new Repository(new ArrayStore));
         $manager->extend('st_ack', fn (): Repository => new Repository(new ArrayStore));
 
@@ -277,7 +293,7 @@ class CacheManagerTest extends TestCase
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_stack'));
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'nested'));
         $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'shadowed'));
-        $this->assertSame(['db'], $manager->getDefaultStoreNamesForDriver('database'));
+        $this->assertSame(['custom_db', 'db'], $manager->getStoreNamesForDriver('database'));
         $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'array'));
     }
 
@@ -461,7 +477,7 @@ class CacheManagerTest extends TestCase
         $cache->store('undefined');
     }
 
-    public function testItResolvesMultiWordInternalDriversUsingStudlyNames(): void
+    public function testWorkerArrayResolvesByItsExactDriverName(): void
     {
         $userConfig = [
             'cache' => [
@@ -644,9 +660,8 @@ class CacheManagerTest extends TestCase
         $memo = $manager->memo('named');
 
         $this->assertSame('named', $memo->getName());
-        $this->assertSame('named', $memo->tags('orders')->getName());
         $this->assertNull($memo->getEventDispatcher());
-        $memo->put('key', 'value', 60);
+        $memo->put('key', 'value', 60, tags: ['orders']);
         $memo->get('key');
         $afterFirstRead = count($eventsSeen);
         $memo->get('key');
@@ -722,28 +737,127 @@ class CacheManagerTest extends TestCase
         $cacheManager->store('alien_store');
     }
 
-    public function testRedisDriverDefaultsToIntersectionTaggingMode(): void
+    public function testDatabaseCacheKeepsZeroAsTheLockConnectionAndChecksTheCurrentDataDefault(): void
     {
-        $userConfig = [
-            'cache' => [
-                'prefix' => 'test',
-                'stores' => [
-                    'redis' => [
-                        'driver' => 'redis',
-                        'connection' => 'default',
-                    ],
-                ],
+        $app = $this->getApp(['cache' => [
+            'prefix' => '',
+            'stores' => ['db' => ['driver' => 'database', 'table' => 'cache', 'lock_connection' => '0']],
+        ]]);
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->times(2)->returns('data', 'data::read');
+        $resolver->expects('connection')->with('data')->returns($data = Double::for(Connection::class)->strict());
+        $resolver->expects('connection')->with('0')->returns($locks = Double::for(Connection::class)->strict());
+        $app->instance('db', $resolver);
+
+        $store = (new CacheManager($app))->store('db')->getStore();
+        $this->assertSame($locks, $store->getLockConnection());
+        $this->assertSame($data, $store->getConnection());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('data::read');
+        $store->get('key');
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testReplicaReadsRequireAnAvailableReadEndpoint(bool $writerOnly): void
+    {
+        $app = $this->getApp(['cache' => [
+            'prefix' => '',
+            'stores' => ['catalog' => ['driver' => 'database', 'table' => 'cache']],
+        ]]);
+        $connection = new SQLiteConnection(new PDO('sqlite::memory:'), ':memory:');
+        if ($writerOnly) {
+            $connection->setReadPdo(new PDO('sqlite::memory:'));
+            $connection->useWriteConnectionExclusively();
+        }
+
+        $name = $writerOnly ? 'catalog::write' : 'catalog';
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->expects('getDefaultConnection')->returns($name);
+        $resolver->expects('connection')->with($name)->returns($connection);
+        $app->instance('db', $resolver);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('read endpoint');
+        (new CacheManager($app))->replicaReader('catalog')->get('item');
+    }
+
+    public function testReplicaReadsLeaveRoutingAndExpiredRecordsAlone(): void
+    {
+        $app = $this->getApp(['cache' => [
+            'prefix' => '',
+            'serializable_classes' => false,
+            'stores' => ['catalog' => ['driver' => 'database', 'table' => 'cache', 'connection' => 'split']],
+        ]]);
+        $writer = new PDO('sqlite::memory:');
+        $reader = new PDO('sqlite::memory:');
+        foreach ([$writer, $reader] as $database) {
+            $database->exec('create table cache (key text primary key, value text, expiration integer)');
+        }
+        $reader->exec("insert into cache values ('item', 'i:1;', 4102444800), ('old', 'i:3;', 1)");
+        $connection = new SQLiteConnection($writer, ':memory:', config: ['sticky' => true]);
+        $connection->setReadPdo($reader)->setReadPdoConfig(['database' => ':memory:']);
+        $connection->setReconnector(static fn (SQLiteConnection $connection) => $connection->setPdo($writer)->setReadPdo($reader));
+        $resolver = Double::for(ConnectionResolverInterface::class)->strict();
+        $resolver->allows('connection')->with('split')->returns($connection);
+        $app->instance('db', $resolver);
+        $app->instance(Dispatcher::class, new Event($app));
+        $manager = new CacheManager($app);
+        $cache = $manager->store('catalog');
+        $replica = $manager->replicaReader('catalog');
+        $cache->putMany(['item' => 2, 'new' => 4], null);
+
+        $this->assertSame(['item' => 1, 'new' => -1, 'old' => -1], $replica->getMany(['item', 'new', 'old'], -1));
+        $this->assertSame(2, $reader->query('select count(*) from cache')->fetchColumn());
+        $this->assertSame(['item' => 2, 'new' => 4], $cache->getMany(['item', 'new']));
+        $this->assertSame($writer, $connection->getReadPdo());
+        $this->assertSame(2, $connection->transaction(fn () => $replica->get('item')));
+
+        $connection->disconnect();
+        $this->assertSame(1, $replica->get('item'));
+        $this->assertSame(2, $cache->get('item'));
+
+        $app->instance(Dispatcher::class, $events = new Event($app));
+        $manager->refreshEventDispatcher();
+        $hits = [];
+        $events->listen(CacheHit::class, static function (CacheHit $hit) use (&$hits): void {
+            $hits[$hit->key] = $hit->value;
+        });
+        $connection->forgetRecordModificationState();
+        $connection->usingWritePdo(function () use ($replica, $connection, $reader, $writer): void {
+            $this->assertSame(1, $replica->get('item'));
+            $this->assertSame($writer, $connection->getReadPdo());
+
+            $reader->exec('drop table cache');
+            try {
+                $replica->get('item');
+                $this->fail('A failed replica read must not fall back to the writer.');
+            } catch (QueryException) {
+                $this->assertSame($writer, $connection->getReadPdo());
+            }
+        });
+        $this->assertSame(['item' => 1], $hits);
+        $this->assertSame($reader, $connection->getReadPdo());
+
+        $connection->setReadPdo(null);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('read endpoint');
+        $replica->get('item');
+    }
+
+    public function testRedisOnlyIndexesTagsWhenEnabled(): void
+    {
+        $manager = new CacheManager($this->getAppWithRedis(['cache' => [
+            'prefix' => 'test',
+            'stores' => [
+                'plain' => ['driver' => 'redis'],
+                'indexed' => ['driver' => 'redis', 'tags' => true],
             ],
-        ];
+        ]]));
 
-        $app = $this->getAppWithRedis($userConfig);
-        $cacheManager = new CacheManager($app);
-
-        $repository = $cacheManager->store('redis');
-        $store = $repository->getStore();
-
-        $this->assertInstanceOf(RedisStore::class, $store);
-        $this->assertSame(TagMode::All, $store->getTagMode());
+        $this->assertFalse($manager->store('plain')->supportsTags());
+        $this->assertTrue($manager->store('indexed')->supportsTags());
     }
 
     #[TestWith(['connection'])]
@@ -762,55 +876,20 @@ class CacheManagerTest extends TestCase
         $cache->store('redis');
     }
 
-    public function testRedisDriverUsesConfiguredTagMode(): void
+    #[TestWith([['tag_mode' => 'any'], 'Replace tag_mode with tags'])]
+    #[TestWith([['tag_mode' => 'all'], 'Replace tag_mode with tags'])]
+    #[TestWith([['tags' => 'false'], 'tags setting must be a boolean'])]
+    #[TestWith([['tags' => null], 'tags setting must be a boolean'])]
+    public function testRedisDriverRejectsAmbiguousTagSettings(array $settings, string $message): void
     {
-        $userConfig = [
-            'cache' => [
-                'prefix' => 'test',
-                'stores' => [
-                    'redis' => [
-                        'driver' => 'redis',
-                        'connection' => 'default',
-                        'tag_mode' => 'any',
-                    ],
-                ],
-            ],
-        ];
-
-        $app = $this->getAppWithRedis($userConfig);
-        $cacheManager = new CacheManager($app);
-
-        $repository = $cacheManager->store('redis');
-        $store = $repository->getStore();
-
-        $this->assertInstanceOf(RedisStore::class, $store);
-        $this->assertSame(TagMode::Any, $store->getTagMode());
-    }
-
-    public function testRedisDriverRejectsInvalidTagMode(): void
-    {
-        $userConfig = [
-            'cache' => [
-                'prefix' => 'test',
-                'stores' => [
-                    'redis' => [
-                        'driver' => 'redis',
-                        'connection' => 'default',
-                        'tag_mode' => 'invalid',
-                    ],
-                ],
-            ],
-        ];
-
-        $app = $this->getAppWithRedis($userConfig);
-        $cacheManager = new CacheManager($app);
+        $manager = new CacheManager($this->getAppWithRedis(['cache' => [
+            'prefix' => 'test',
+            'stores' => ['redis' => ['driver' => 'redis', ...$settings]],
+        ]]));
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains(
-            'Invalid cache tag mode [invalid]. Supported modes are [any, all].'
-        );
-
-        $cacheManager->store('redis');
+        $this->expectExceptionMessageIsOrContains($message);
+        $manager->store('redis');
     }
 
     public function testSessionDriverResolvesSessionStore(): void
@@ -858,6 +937,18 @@ class CacheManagerTest extends TestCase
 
         $cacheManager = new CacheManager($app);
         $cacheManager->store('session');
+    }
+
+    public function testNullDriverPreservesNamesAndEventSettings(): void
+    {
+        $config = ['driver' => 'null', 'events' => false];
+        $app = $this->getApp(['cache' => ['stores' => ['null' => $config]]]);
+        $app->instance(Dispatcher::class, new Event);
+        $manager = new CacheManager($app);
+
+        $this->assertNull($manager->store('null')->getEventDispatcher());
+        $this->assertSame('discard', $manager->build($config + ['name' => 'discard'])->getName());
+        $this->assertSame('ondemand', $manager->build($config)->getName());
     }
 
     public function testMakesRepositoryWithoutDispatcherWhenEventsDisabled(): void

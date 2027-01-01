@@ -37,7 +37,7 @@ class SshServiceProvider extends ServiceProvider implements ReportsRedisUsage
         $limits = Configured::array('ssh.governance');
         foreach (['per_target_concurrency', 'per_group_concurrency', 'per_group_rate'] as $key) {
             if (is_int($limits[$key] ?? null) && $limits[$key] > 0) {
-                $usage->connectionSetting('ssh.governance.redis_connection');
+                $usage->connectionSetting('ssh.governance.redis_connection', primary: $key !== 'per_group_rate');
                 return;
             }
         }

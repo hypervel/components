@@ -609,7 +609,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
         foreach ($this->config['options'] as $name => $value) {
             // The socket already opened with the effective read timeout.
             if ($name === 'read_timeout' || ($name === 'tcp_keepalive' && $value === 0)
-                || ($name === 'failover' && $redis instanceof Redis)) {
+                || ($name === 'read_routing' && $redis instanceof Redis)) {
                 continue;
             }
 
@@ -618,7 +618,7 @@ abstract class RedisConnection extends BaseConnection implements NonCopyableCont
                 'serializer' => $redis->setOption(Redis::OPT_SERIALIZER, $value->nativeValue()),
                 'compression' => $redis->setOption(Redis::OPT_COMPRESSION, $value->nativeValue()),
                 'compression_level' => $redis->setOption(Redis::OPT_COMPRESSION_LEVEL, $value),
-                'failover' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
+                'read_routing' => $redis->setOption(RedisCluster::OPT_SLAVE_FAILOVER, $value->nativeValue()),
                 'tcp_keepalive' => $redis->setOption(Redis::OPT_TCP_KEEPALIVE, $value),
                 'scan_retry' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_RETRY : Redis::SCAN_NORETRY),
                 'scan_prefix' => $redis->setOption(Redis::OPT_SCAN, $value ? Redis::SCAN_PREFIX : Redis::SCAN_NOPREFIX),

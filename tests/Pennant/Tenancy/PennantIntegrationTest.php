@@ -1289,7 +1289,7 @@ class FlakyPennantCacheStore extends ArrayStore
 {
     public bool $failOnce = false;
 
-    public function putMany(array $values, int $seconds): bool
+    public function putMany(array $values, ?int $seconds, ?array $tags = null): bool
     {
         if ($this->failOnce) {
             $this->failOnce = false;
@@ -1297,7 +1297,7 @@ class FlakyPennantCacheStore extends ArrayStore
             throw new FlakyPennantCacheOutageException('Transient Pennant cache outage.');
         }
 
-        return parent::putMany($values, $seconds);
+        return parent::putMany($values, $seconds, $tags);
     }
 }
 

@@ -36,18 +36,13 @@ final class ActiveDrivers
             throw new InvalidArgumentException('Circular cache store definition detected: ' . implode(' -> ', [...array_slice($seen, $cycleStart), $store]) . '.');
         }
 
-        if ($store === 'null') {
+        $config = Configured::builtInCacheStore($store);
+        if (($config['driver'] ?? null) !== 'stack') {
             return [$store];
         }
 
-        $driver = Configured::string("cache.stores.{$store}.driver");
-
-        if ($driver !== 'stack') {
-            return [$store];
-        }
-
-        $layers = config()->array("cache.stores.{$store}.stores");
-        if ($layers === []) {
+        $layers = $config['stores'] ?? null;
+        if (! is_array($layers) || $layers === []) {
             throw new InvalidArgumentException("Cache stack [{$store}] requires at least one store layer.");
         }
 
@@ -56,6 +51,9 @@ final class ActiveDrivers
             $nested = is_array($configuration) ? (string) $name : $configuration;
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested ??= config()->string('cache.default');
+            if (! is_string($nested) || $nested === '') {
+                throw new InvalidArgumentException("Cache stack [{$store}] requires non-empty store names.");
+            }
 
             // The manager builds every layer, but only the bottom one supplies locks.
             $stores = self::cacheStores($nested, [...$seen, $store], $locksOnly);
@@ -168,7 +166,11 @@ final class ActiveDrivers
         foreach (config()->array("queue.connections.{$connection}.connections") as $nested) {
             $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
             $nested = $nested === null || $nested === '' ? config()->string('queue.default') : $nested;
-            $active = [...$active, ...self::queueConnections($nested, [...$seen, $connection])];
+            if (! is_string($nested)) {
+                throw new InvalidArgumentException("Use connection names in [queue.connections.{$connection}.connections].");
+            }
+
+            array_push($active, ...self::queueConnections($nested, [...$seen, $connection]));
         }
 
         return array_values(array_unique($active));

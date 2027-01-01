@@ -120,6 +120,7 @@ class CacheRedisLockTest extends TestCase
     {
         $redis = Double::for(CacheLockRedisProxy::class)->strict();
 
+        $redis->allows('ensurePrimaryReads');
         $lock = new RedisLock($redis, 'lock:foo', 60, 'my-owner-id');
 
         $this->assertSame('my-owner-id', $lock->owner());
@@ -377,6 +378,7 @@ class CacheRedisLockTest extends TestCase
     protected function getLock(int $seconds = 10): array
     {
         $redis = Double::for(CacheLockRedisProxy::class)->strict();
+        $redis->allows('ensurePrimaryReads');
         $redis->allows('isQueueing')->returns(false);
 
         $lock = new RedisLock($redis, 'foo', $seconds);

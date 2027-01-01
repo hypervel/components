@@ -38,17 +38,4 @@ abstract class CacheEvent
         $this->key = $key instanceof UnitEnum ? (string) enum_value($key) : $key;
         $this->tags = $tags;
     }
-
-    /**
-     * Set the tags for the cache event.
-     *
-     * @param array<int, string> $tags
-     * @return $this
-     */
-    public function setTags(array $tags): static
-    {
-        $this->tags = $tags;
-
-        return $this;
-    }
 }
