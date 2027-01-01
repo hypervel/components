@@ -144,7 +144,7 @@ In a unit test, construct the class under test directly and pass it the real ser
 
 ## Fix a removed static call
 
-PHPStan reports a removed class with `hypervel.removedClass` and names the class to inject. The report is on the `use` line, once for the file. A call or `new` that writes a qualified name, such as `Facades\JmesPath::search()`, is reported where it is written.
+PHPStan reports a removed class with `hypervel.removedClass` and names the class to inject. The report is on the `use` line, once for the file. A call, `new` or `::class` that writes a qualified name, such as `Facades\JmesPath::search()`, is reported where it is written.
 
 ```text
 Hypervel\JmesPath\Facades\JmesPath was removed. Inject Hypervel\JmesPath\JmesPath.

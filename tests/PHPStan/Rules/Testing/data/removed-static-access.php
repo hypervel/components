@@ -34,3 +34,6 @@ function search(JmesPathService $jmespath): mixed
 \Hypervel\Doctor\Facades\Doctor::run();
 new \Hypervel\JmesPath\Factory;
 Facades\Doctor::run();
+\Hypervel\Doctor\Facades\Doctor::class;
+Facades\Doctor::class;
+Doctor::class;

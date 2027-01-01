@@ -19,7 +19,10 @@ use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Doctor\Diagnostic;
+use Hypervel\Doctor\DiagnosticSource;
 use Hypervel\Doctor\EnvironmentMode;
+use Hypervel\Doctor\Results\DiagnosticFixOutcome;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\ActiveDrivers;
@@ -162,6 +165,9 @@ class RemovedMethodRule implements Rule
         'preventoverlapsusing' => [[Event::class], self::COORDINATION],
         'fixoptions' => [[DiagnosticResult::class], 'Offer one fix for confirmation or provide manual remediation steps.'],
         'fixrequiresoption' => [[DiagnosticOutcome::class], 'Use fixable() to check whether Doctor can offer a fix.'],
+        'source' => [[DiagnosticOutcome::class, DiagnosticFixOutcome::class], 'Call source() on the outcome\'s diagnostic property.'],
+        'for' => [[DiagnosticSource::class], 'Use DiagnosticSource::resolve($diagnostic::class).'],
+        'package' => [[Diagnostic::class], 'Use DiagnosticSource::resolve($diagnostic::class)->package.'],
         'setdefaultdriver' => [self::CACHE_MANAGERS, 'Set cache.default during boot before first use. Use store($name) to select a store for one operation.'],
         'selectors' => [[RedisConnections::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call resolve() for active Redis connections and configuration errors.'],
         'redisconnections' => [[ActiveDrivers::class], 'Inject Hypervel\Doctor\Support\RedisConnections and call names().'],
@@ -243,12 +249,8 @@ class RemovedMethodRule implements Rule
 
         // A removed class cannot be reflected, so its name is matched first. RemovedClassRule reports
         // a class imported by name once at its import, so only a qualified name is reported here.
-        if (($node instanceof StaticCall || $node instanceof New_)
-            && $node->class instanceof Name
-            && ($written = $node->class->getAttribute('originalName')) instanceof Name
-            && ! $written->isUnqualified()
-        ) {
-            $removal = RemovedClassRule::removal($scope->resolveName($node->class));
+        if (($node instanceof StaticCall || $node instanceof New_) && $node->class instanceof Name) {
+            $removal = RemovedClassRule::removalOfQualifiedName($node->class, $scope);
 
             if ($removal !== null) {
                 return [RuleErrorBuilder::message($removal)->identifier('hypervel.removedClass')->build()];

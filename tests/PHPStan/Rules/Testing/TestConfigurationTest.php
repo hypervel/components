@@ -75,7 +75,7 @@ class TestConfigurationTest extends PHPStanTestCase
         $removedClasses = array_filter($errors, static fn (Error $error): bool => $error->getIdentifier() === 'hypervel.removedClass');
 
         $this->assertSame(
-            [9, 11, 12, 13, 34, 35, 36],
+            [9, 11, 12, 13, 34, 35, 36, 37, 38],
             array_values(array_map(static fn (Error $error) => $error->getLine(), $removedClasses)),
         );
     }
@@ -84,7 +84,7 @@ class TestConfigurationTest extends PHPStanTestCase
     {
         $errors = $this->analyseFixture('removed-helpers.php', withExtension: true);
 
-        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105, 106, 119, 120, 121, 122, 123, 124, 135, 136, 137], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertSame([10, 18, 19, 20, 21, 34, 35, 36, 37, 38, 49, 57, 58, 59, 66, 67, 80, 85, 91, 92, 93, 98, 99, 100, 101, 102, 103, 104, 105, 106, 119, 120, 121, 122, 123, 124, 135, 136, 137, 149, 150, 151, 152], array_map(static fn (Error $error) => $error->getLine(), $errors));
         $this->assertStringContainsString('throw_if() was removed. Use an if statement', $errors[3]->getMessage());
 
         $this->assertStringContainsString('Use acquire()', $errors[5]->getMessage());
@@ -108,6 +108,10 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('cache.coordination_store', $errors[31]->getMessage());
         $this->assertStringContainsString('fixable()', $errors[34]->getMessage());
         $this->assertStringContainsString('DB::transaction()', $errors[36]->getMessage());
+
+        $this->assertStringContainsString("outcome's diagnostic property", $errors[40]->getMessage());
+        $this->assertStringContainsString('DiagnosticSource::resolve($diagnostic::class).', $errors[41]->getMessage());
+        $this->assertStringContainsString('DiagnosticSource::resolve($diagnostic::class)->package', $errors[42]->getMessage());
 
         foreach ($errors as $error) {
             $this->assertSame($error->getLine() === 67 ? 'hypervel.extraArguments' : 'hypervel.removedMethod', $error->getIdentifier());

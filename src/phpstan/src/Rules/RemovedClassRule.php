@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules;
 
 use PhpParser\Node;
+use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Use_;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
@@ -18,7 +19,8 @@ use function strtolower;
  *
  * PHPStan hands rules only some of the places that name a class, while each
  * use of a class imported by name passes through that import. RemovedMethodRule
- * reports calls that write a qualified name. Group imports are not read. A
+ * reports calls that write a qualified name and RemovedClassReferenceRule reports
+ * constants read from one, including ::class. Group imports are not read. A
  * removed class cannot be reflected, so it is matched by name.
  *
  * @implements Rule<Use_>
@@ -43,6 +45,20 @@ final class RemovedClassRule implements Rule
         $replacement = self::REPLACEMENTS[strtolower($class)] ?? null;
 
         return $replacement === null ? null : "{$class} was removed. {$replacement}";
+    }
+
+    /**
+     * Describe the removal of a class written with a qualified name, or return null.
+     *
+     * A class imported by name is reported once at its import instead.
+     */
+    public static function removalOfQualifiedName(Name $name, Scope $scope): ?string
+    {
+        $written = $name->getAttribute('originalName');
+
+        return $written instanceof Name && ! $written->isUnqualified()
+            ? self::removal($scope->resolveName($name))
+            : null;
     }
 
     public function getNodeType(): string
