@@ -36,6 +36,11 @@ use function rtrim;
 class CursorPaginator extends AbstractCursorPaginator implements Arrayable, ArrayAccess, Countable, IteratorAggregate, Jsonable, JsonSerializable, PaginatorContract
 {
     /**
+     * Indicates whether the page was built with any rows, whatever its items are changed to later.
+     */
+    private bool $builtWithRows;
+
+    /**
      * Create a new paginator instance.
      *
      * The items are renumbered, so their keys do not decide TKey.
@@ -56,6 +61,7 @@ class CursorPaginator extends AbstractCursorPaginator implements Arrayable, Arra
         $this->path = $this->path !== '/' ? rtrim($this->path, '/') : $this->path;
 
         $this->setItems($items);
+        $this->capturePageCursors();
     }
 
     /**
@@ -70,6 +76,8 @@ class CursorPaginator extends AbstractCursorPaginator implements Arrayable, Arra
         $this->hasMore = $this->items->count() > $this->perPage;
 
         $this->items = $this->items->slice(0, $this->perPage);
+
+        $this->builtWithRows = $this->items->isNotEmpty();
 
         if (! is_null($this->cursor) && $this->cursor->pointsToPreviousItems()) {
             $this->items = $this->items->reverse();
@@ -106,9 +114,11 @@ class CursorPaginator extends AbstractCursorPaginator implements Arrayable, Arra
      */
     public function hasMorePages(): bool
     {
-        return (is_null($this->cursor) && $this->hasMore)
-            || (! is_null($this->cursor) && $this->cursor->pointsToNextItems() && $this->hasMore)
-            || (! is_null($this->cursor) && $this->cursor->pointsToPreviousItems());
+        // A page reached by going back is followed by the row its cursor came from.
+        // An empty one has no row to build the link forward from.
+        return $this->cursor?->pointsToPreviousItems() === true
+            ? $this->builtWithRows
+            : $this->hasMore;
     }
 
     /**

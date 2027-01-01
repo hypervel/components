@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Database;
 use Hypervel\Database\BinaryParameter;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Casts\AsBinary;
+use Hypervel\Database\Eloquent\Collection;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\BelongsToMany;
 use Hypervel\Database\Eloquent\Relations\HasManyThrough;
@@ -593,6 +594,33 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         $this->assertSame([2, 3, 4], $page->pluck('id')->all());
     }
 
+    public function testDateOrderingPagesThroughRowsThatShareASecond(): void
+    {
+        Schema::create('test_events', function (Blueprint $table) {
+            $table->increments('id');
+            $table->dateTime('occurred_at', 6);
+        });
+        DB::table('test_events')->insert([
+            ['occurred_at' => '2026-03-04 05:06:07.100000'],
+            ['occurred_at' => '2026-03-04 05:06:07.200000'],
+            ['occurred_at' => '2026-03-04 05:06:07.300000'],
+        ]);
+
+        $page = fn (?Cursor $cursor) => TestEvent::query()->orderBy('occurred_at')->cursorPaginate(1, cursor: $cursor);
+
+        $first = $page(null);
+        $second = $page($first->nextCursor());
+        $third = $page($second->nextCursor());
+        $back = $page($third->previousCursor());
+
+        $this->assertSame([1, 2, 3, 2], [
+            $first->first()->id,
+            $second->first()->id,
+            $third->first()->id,
+            $back->first()->id,
+        ]);
+    }
+
     public function testPaginationWithDistinct(): void
     {
         for ($i = 1; $i <= 3; ++$i) {
@@ -993,6 +1021,39 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
         $this->assertSame(2, $scopeCalls);
     }
 
+    public function testCursorsReadAPivotOrderKeyTheRelatedModelAlsoHas(): void
+    {
+        Schema::table('test_post_user', function (Blueprint $table): void {
+            $table->integer('score');
+        });
+        $user = TestUser::create();
+
+        foreach ([1 => 30, 2 => 20, 3 => 10] as $pivotScore => $postScore) {
+            $post = TestPost::create(['score' => $postScore]);
+            DB::table('test_post_user')->insert(['user_id' => $user->id, 'post_id' => $post->id, 'score' => $pivotScore]);
+        }
+
+        $page = fn (?Cursor $cursor) => $user->favoritePosts()
+            ->withPivot('score')
+            ->orderBy('test_post_user.score')
+            ->cursorPaginate(2, cursor: $cursor);
+
+        $first = $page(null);
+
+        $this->assertSame([1, 2], $first->pluck('id')->all());
+        $this->assertSame([3], $page($first->nextCursor())->pluck('id')->all());
+
+        // When the caller's callback removes a row, the extra row fetched to detect another page
+        // takes its place on the page, so it needs its pivot too.
+        $filtered = $user->favoritePosts()
+            ->withPivot('score')
+            ->orderBy('test_post_user.score')
+            ->afterQuery(fn (Collection $posts) => $posts->reject(fn (TestPost $post): bool => $post->id === 1))
+            ->cursorPaginate(2);
+
+        $this->assertSame([2, 3], array_map(fn (TestPost $post): int => $post->pivot->score, $filtered->items()));
+    }
+
     public function testRelationsAcceptCursorObjects(): void
     {
         TestOwner::fillAndInsert([[]]);
@@ -1027,6 +1088,13 @@ class EloquentCursorPaginateTest extends DatabaseTestCase
 class TestPost extends Model
 {
     protected array $guarded = [];
+}
+
+class TestEvent extends Model
+{
+    public bool $timestamps = false;
+
+    protected array $casts = ['occurred_at' => 'datetime'];
 }
 
 class TestUser extends Model

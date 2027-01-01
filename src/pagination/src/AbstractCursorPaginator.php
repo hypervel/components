@@ -7,6 +7,7 @@ namespace Hypervel\Pagination;
 use ArrayAccess;
 use ArrayIterator;
 use Closure;
+use DateTimeInterface;
 use Exception;
 use Hypervel\Contracts\Support\Arrayable;
 use Hypervel\Contracts\Support\Htmlable;
@@ -29,8 +30,11 @@ use Traversable;
 use function array_replace;
 use function call_user_func;
 use function is_array;
+use function is_float;
+use function is_int;
 use function is_null;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function str_contains;
 
@@ -198,18 +202,16 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     }
 
     /**
-     * Fix the page boundaries before the items can change.
+     * Fix the page boundaries from the rows the page was built with.
      *
-     * The cursors come from the rows the page was built with, so a converted
-     * item that hides or reformats a cursor key cannot move them.
+     * Items can later be converted or edited in place, which may hide or reformat
+     * a cursor key. A page without cursor parameters has no keys to read.
      */
-    private function preserveCursors(): void
+    protected function capturePageCursors(): void
     {
-        if ($this->parameters === []) {
-            return;
+        if ($this->parameters !== []) {
+            $this->pageCursors = [$this->previousCursor(), $this->nextCursor()];
         }
-
-        $this->pageCursors ??= [$this->previousCursor(), $this->nextCursor()];
     }
 
     /**
@@ -296,7 +298,9 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
                     throw new Exception('Only arrays and objects are supported when cursor paginating items.');
                 }
 
-                $parameter = $this->ensureParameterIsPrimitive($value);
+                $parameter = $value instanceof DateTimeInterface && $item instanceof Model
+                    ? $this->dateParameter($value, $item, $parameterName)
+                    : $this->ensureParameterIsPrimitive($value);
 
                 if ($parameter === null) {
                     throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
@@ -320,9 +324,11 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
 
         foreach ($item->getRelations() as $relation) {
             if ($relation instanceof Pivot && $relation->getTable() === $table) {
-                $parameter = $this->ensureParameterIsPrimitive(
-                    $relation->getAttribute(Str::afterLast($parameterName, '.'))
-                );
+                $value = $relation->getAttribute(Str::afterLast($parameterName, '.'));
+
+                $parameter = $value instanceof DateTimeInterface
+                    ? $this->dateParameter($value, $relation, $parameterName)
+                    : $this->ensureParameterIsPrimitive($value);
 
                 if ($parameter === null) {
                     throw new Exception("Unable to locate a value for the cursor pagination parameter [{$parameterName}].");
@@ -333,6 +339,23 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
         }
 
         return null;
+    }
+
+    /**
+     * Get the cursor value for a date attribute of a model.
+     *
+     * The stored value keeps the column's full precision. The date object cast
+     * to a string drops fractional seconds, so rows that share a second would
+     * be repeated or skipped on the next page.
+     */
+    protected function dateParameter(DateTimeInterface $date, Model $model, string $parameterName): mixed
+    {
+        $attributes = $model->getAttributes();
+        $stored = $attributes[$parameterName] ?? $attributes[Str::afterLast($parameterName, '.')] ?? null;
+
+        return is_string($stored) || is_int($stored) || is_float($stored)
+            ? $stored
+            : $this->ensureParameterIsPrimitive($date);
     }
 
     /**
@@ -492,8 +515,6 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function through(callable $callback): static
     {
-        $this->preserveCursors();
-
         $this->items->transform($callback);
 
         return $this;
@@ -649,9 +670,6 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function getCollection(): Collection
     {
-        // The caller may change the returned collection in place, as forwarded calls such as transform() do.
-        $this->preserveCursors();
-
         // @phpstan-ignore return.type (the items are the collection type the paginator was given)
         return $this->items;
     }
@@ -670,8 +688,6 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function setCollection(Collection $collection): static
     {
-        $this->preserveCursors();
-
         // @phpstan-ignore assign.propertyType (the items are the collection type the paginator was given)
         $this->items = $collection;
 

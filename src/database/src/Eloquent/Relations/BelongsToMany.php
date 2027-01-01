@@ -34,6 +34,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_replace;
+use function array_slice;
 use function array_unique;
 use function class_exists;
 use function count;
@@ -1189,8 +1190,6 @@ class BelongsToMany extends Relation
         string $cursorName = 'cursor',
         Cursor|string|null $cursor = null,
     ): mixed {
-        $this->query->addSelect($this->shouldSelect($columns));
-
         $casts = [];
 
         // Cursor parameters from the pivot must be encoded with the pivot's casts, not the related model's.
@@ -1198,11 +1197,18 @@ class BelongsToMany extends Relation
             $casts[$this->qualifyPivotColumn((string) $key)] = $cast;
         }
 
-        $this->query->withCasts($casts);
+        $perPage = $perPage ?: $this->related->getPerPage();
 
-        return tap($this->query->cursorPaginate($perPage, $columns, $cursorName, $cursor), function ($paginator) {
-            $this->hydratePivotRelation($paginator->items());
-        });
+        // The paginator fixes its cursors when it is built, so the pivots they are read from must exist
+        // by then. The callback goes on a copy, after the caller's own, so the relation does not keep it
+        // and hydrates the rows the page keeps, not the extra one fetched to detect another page.
+        return $this->query->clone()
+            ->addSelect($this->shouldSelect($columns))
+            ->withCasts($casts)
+            ->afterQuery(function (BaseCollection $models) use ($perPage): void {
+                $this->hydratePivotRelation(array_slice($models->all(), 0, $perPage));
+            })
+            ->cursorPaginate($perPage, $columns, $cursorName, $cursor);
     }
 
     /**

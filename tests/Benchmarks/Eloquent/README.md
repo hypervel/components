@@ -11,7 +11,7 @@ php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/ben
 php -d opcache.enable_cli=1 -d opcache.jit=disable tests/Benchmarks/Eloquent/benchmark.php --scenarios=collection-to-array-100,model-to-array --json
 ```
 
-The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, and removes it when it finishes. Models and rows are prepared once per scenario, before timing starts, so only the hydration, the key gathering or the conversion is timed. The `query-*` scenarios time whole queries.
+The script creates a temporary SQLite database with 10 authors and 200 chirps, the data of the public chirps workload, plus 40 likes for the many-to-many cases, and removes it when it finishes. Models and rows are prepared once per scenario, before timing starts, so only the hydration, the key gathering or the conversion is timed. The `query-*` scenarios time whole queries.
 
 `--scenarios` accepts comma-separated names. `--samples` sets the number of timed samples (default 7) and `--sample-ms` their length (default 200); `--operations` fixes the loop count instead. The table shows nanoseconds per call (median, minimum and maximum of the samples) and the peak heap one call adds. `--json` prints the same figures as JSON.
 
@@ -23,6 +23,8 @@ The script creates a temporary SQLite database with 10 authors and 200 chirps, t
 | `query-author-1`, `query-author-50`, `query-author-offset` | Load one chirp, 50 chirps or the second 50 with the author's ID and username using `with` |
 | `query-joined-1`, `query-joined-50`, `query-joined-offset` | The same reads using `withJoined`, including the second page that uses a separate author query |
 | `query-model-*`, `query-array-*` | Read and serialize 1, 50 or 200 chirps with or without authors using `get()->toArray()` or `asArray()->get()->all()`. The listener cases read 50 chirps with a `retrieved` listener |
+| `cursor-page-15`, `cursor-page-read-15` | A middle `cursorPaginate(15)` page of chirps, built only and with its next and previous cursors read as a response does. The SQLite hook is off |
+| `cursor-page-pivot-15`, `cursor-page-pivot-read-15` | The same page through a many-to-many relation, which also builds a pivot for each row |
 | `cursor-100`, `cursor-callback-100` | Consume 100 models through a cursor, with and without an after-query callback. The SQLite hook is off |
 | `hydrate-1`, `hydrate-2`, `hydrate-15`, `hydrate-100`, `hydrate-1000` | `hydrate()` on one query builder for that many rows; one row is built on its own, as `find()` does |
 | `hydrate-defaults-15` | Hydrate 15 rows when the model's own `defaults()` requires checking all properties on every query |

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\ClickHouse\Eloquent;
 
 use DateTimeInterface;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Pagination\CursorPaginator as BaseCursorPaginator;
 use Hypervel\Support\Collection;
 
@@ -21,12 +22,8 @@ class CursorPaginator extends BaseCursorPaginator
     /**
      * Preserve timezone offsets and microseconds for ClickHouse datetime cursors.
      */
-    protected function ensureParameterIsPrimitive(mixed $parameter): mixed
+    protected function dateParameter(DateTimeInterface $date, Model $model, string $parameterName): string
     {
-        if ($parameter instanceof DateTimeInterface) {
-            return $parameter->format('Y-m-d\TH:i:s.uP');
-        }
-
-        return parent::ensureParameterIsPrimitive($parameter);
+        return $date->format('Y-m-d\TH:i:s.uP');
     }
 }

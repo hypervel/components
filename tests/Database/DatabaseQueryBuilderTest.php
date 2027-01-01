@@ -8852,7 +8852,7 @@ SQL, ['"John"'])->returns(1);
 
         $path = 'http://foo.bar?cursor=' . $cursor->encode();
 
-        $results = collect([['id' => 1], ['id' => 2]]);
+        $results = collect([[$column => 'baz', 'id' => 1], [$column => 'qux', 'id' => 2]]);
 
         $builder->onGet(function () use ($builder, $results): Collection {
             $this->assertSame(
