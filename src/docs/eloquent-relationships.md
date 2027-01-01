@@ -1250,6 +1250,8 @@ public function imageable(): MorphTo
 }
 ```
 
+By default, a target without a configured connection inherits the source model's connection. If images live in a separate database, use `$this->morphTo('imageable', inheritConnection: false)`. Both lazy and eager loads then use each target's own connection or the application default.
+
 <a name="one-to-many-polymorphic-relations"></a>
 ### One to Many (Polymorphic)
 

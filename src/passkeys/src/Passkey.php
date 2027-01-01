@@ -11,7 +11,6 @@ use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Support\Aaguids;
-use Override;
 
 use function is_string;
 
@@ -74,25 +73,7 @@ class Passkey extends Model
      */
     public function user(): MorphTo
     {
-        $type = $this->getAttributeFromArray('user_type');
-        if ($type === null || $type === '') {
-            return $this->morphEagerTo('user', 'user_type', 'user_id', null);
-        }
-
-        // Owners resolve their own database even when passkeys have a dedicated connection.
-        $class = static::getActualClassNameForMorph($type);
-        $owner = new $class;
-
-        return $this->newMorphTo($owner->newQuery(), $this, 'user_id', $owner->getKeyName(), 'user_type', 'user')
-            ->withInferredOwnerKey();
-    }
-
-    #[Override]
-    protected function newMorphTo(Builder $query, Model $parent, string $foreignKey, ?string $ownerKey, string $type, string $relation): MorphTo
-    {
-        return $relation === 'user'
-            ? new PasskeyOwner($query, $parent, $foreignKey, $ownerKey, $type, $relation)
-            : parent::newMorphTo($query, $parent, $foreignKey, $ownerKey, $type, $relation);
+        return $this->morphTo('user', inheritConnection: false);
     }
 
     /**

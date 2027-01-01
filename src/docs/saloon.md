@@ -1771,6 +1771,8 @@ $request->authenticate($oauth->accountAuthenticator($account));
 
 Access and refresh tokens use encrypted casts and are hidden from model serialization. Client secrets remain in your application configuration. Reconnect by updating the selected account's credential fields, and disconnect locally by deleting the account. Deletion does not revoke the provider grant. The same owner may have several grants for one provider account, so Saloon does not infer which row a reconnect should replace.
 
+If OAuth accounts and their owners live in separate databases, set the connection on both models. A related model without a connection inherits the other model's connection.
+
 To customize the table, connection or token behavior, extend `Hypervel\Saloon\OAuthAccount` and select the model during provider boot, before using accounts:
 
 ```php

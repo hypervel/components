@@ -231,9 +231,9 @@ Sanctum token caching pairs well with the authentication package's [user lookup 
 
 The cached token entry never embeds its `tokenable` relation. During authentication, the live token receives the exact tokenable instance used for provider validation before authentication callbacks and events run.
 
-Sanctum always reads and writes token records using the database connection configured by your personal access token model, even if the tokenable model uses another connection.
+Token records use the personal access token model's connection. Owners use their own model's connection or the application default, even when tokens live in a separate database.
 
-If this connection has separate read and write hosts, token authentication lookups use the writer, even when caching is disabled. This prevents replica lag from hiding newly created tokens or delaying revocation. Your application's other reads keep their normal routing. With caching enabled, token cache hits still avoid the database lookup.
+Token authentication looks up each model on its writer, even when caching is disabled. This prevents replica lag from hiding newly created tokens or delaying revocation. Your application's other reads keep their normal routing. With caching enabled, token cache hits still avoid the database lookup.
 
 While a transaction is open on a token or tokenable model's connection, lookups for that model bypass the shared cache and read the database, including the transaction's own changes.
 
@@ -338,6 +338,8 @@ Route::post('/tokens/create', function (Request $request) {
     return ['token' => $token->plainTextToken];
 });
 ```
+
+If a model listener cancels token creation, `createToken()` throws `Hypervel\Database\Eloquent\ModelWriteCanceledException` before returning any credentials.
 
 You may access all of the user's tokens using the `tokens` Eloquent relationship provided by the `HasApiTokens` trait:
 

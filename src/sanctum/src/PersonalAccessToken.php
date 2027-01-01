@@ -9,6 +9,7 @@ use Hypervel\Cache\ModelCacheCoordinator;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\MorphTo;
 use Hypervel\Sanctum\Contracts\HasAbilities;
@@ -95,7 +96,7 @@ class PersonalAccessToken extends Model implements HasAbilities
      */
     public function tokenable(): MorphTo
     {
-        return $this->morphTo('tokenable');
+        return $this->morphTo('tokenable', inheritConnection: false);
     }
 
     /**
@@ -165,7 +166,7 @@ class PersonalAccessToken extends Model implements HasAbilities
 
             $tokenable = static::getCacheCoordinator()->fill(
                 static::getCache(),
-                static fn (): Model => $accessToken->newRelatedInstance($accessToken->getActualClassNameForMorph($morphType)),
+                static fn (): Model => new ($accessToken::getActualClassNameForMorph($morphType)),
                 static::getTokenableCacheKey($morphType, $morphId),
                 config()->integer('sanctum.cache.ttl', Sanctum::DEFAULT_CACHE_TTL),
                 $accessToken->readTokenable(...),
@@ -212,12 +213,16 @@ class PersonalAccessToken extends Model implements HasAbilities
      */
     public static function clearTokenCache(int|string $tokenId): void
     {
-        $cache = static::getCache();
-        $coordinator = static::getCacheCoordinator();
+        static::clearTokenCaches([$tokenId], (new static)->getConnection());
+    }
 
-        (new static)->getConnection()->afterCommitOrNow(
-            fn () => $coordinator->invalidate($cache, static::getCacheKey($tokenId)),
-        );
+    /**
+     * @internal
+     * @param array<int, int|string> $ids
+     */
+    public static function clearTokenCaches(array $ids, ConnectionInterface $connection): void
+    {
+        static::getCacheCoordinator()->invalidateAfterCommit($connection, static::getCache(), $ids, static::getCacheKey(...));
     }
 
     /**
@@ -283,12 +288,7 @@ class PersonalAccessToken extends Model implements HasAbilities
 
         /** @var int|string $id */
         $id = $token->getKey();
-        $cache = static::getCache();
-        $coordinator = static::getCacheCoordinator();
-
-        $token->getConnection()->afterCommitOrNow(
-            fn () => $coordinator->invalidate($cache, static::getCacheKey($id)),
-        );
+        static::clearTokenCaches([$id], $token->getConnection());
     }
 
     /**

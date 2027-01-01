@@ -13,6 +13,7 @@ use Hypervel\Contracts\Cache\RefreshableLock;
 use Hypervel\Contracts\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Store;
 use Hypervel\Contracts\Container\Container;
+use Hypervel\Database\ConnectionInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
@@ -222,12 +223,13 @@ class ModelCacheCoordinator
      * @template TModel of Model
      * @param Builder<TModel> $query
      * @param Closure(Builder<TModel>): int $write
-     * @param Closure(array<int, int|string>): void $invalidate
+     * @param Closure(array<int, int|string>, ConnectionInterface): void $invalidate
      */
     public function mutate(Builder $query, Closure $write, Closure $invalidate): int
     {
         $query = clone $query;
-        $base = $query->getQuery();
+        $base = $query->getQuery()->requireWriter();
+        $connection = $base->getConnection();
 
         // Original OR predicates must not escape the batch's key or pagination constraints.
         $query->setQuery($base->cloneWithout(['wheres'])->cloneWithoutBindings(['where'])->addNestedWhereQuery($base));
@@ -238,13 +240,13 @@ class ModelCacheCoordinator
         $qualifiedKey = $query->qualifyColumn($model->getQualifiedKeyName());
 
         // Batching must preserve the atomicity of the uncached, single-statement write.
-        return $model->getConnection()->transaction(function () use ($query, $write, $invalidate, $key, $qualifiedKey): int {
+        return $connection->transaction(function () use ($connection, $query, $write, $invalidate, $key, $qualifiedKey): int {
             $affected = 0;
 
-            $selection = (clone $query)->select($qualifiedKey)->useWritePdo()->toBase();
-            $writeBatch = function (array $ids) use ($query, $write, $invalidate, &$affected): void {
+            $selection = (clone $query)->select($qualifiedKey)->toBase();
+            $writeBatch = static function (array $ids) use ($connection, $query, $write, $invalidate, &$affected): void {
                 $affected += $write((clone $query)->whereKey($ids)->reorder()->limit(null)->offset(null));
-                $invalidate($ids);
+                $invalidate($ids, $connection);
             };
 
             if ($selection->getLimit() !== null || $selection->getOffset() > 0) {
@@ -264,6 +266,31 @@ class ModelCacheCoordinator
             }
 
             return $affected;
+        });
+    }
+
+    /**
+     * @internal
+     * @param array<int, int|string> $ids
+     * @param Closure(int|string): string $keyFor
+     */
+    public function invalidateAfterCommit(ConnectionInterface $connection, CacheRepository $cache, array $ids, Closure $keyFor): void
+    {
+        $connection->afterCommitOrNow(function () use ($cache, $ids, $keyFor): void {
+            $failure = null;
+
+            // After commit one failure must not discard the remaining invalidations.
+            foreach ($ids as $id) {
+                try {
+                    $this->invalidate($cache, $keyFor($id));
+                } catch (Throwable $exception) {
+                    FailureReporter::captureOrThrowCancellation($failure, $exception);
+                }
+            }
+
+            if ($failure !== null) {
+                throw $failure;
+            }
         });
     }
 

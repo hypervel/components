@@ -126,7 +126,7 @@ class Client extends Model
      */
     public function owner(): MorphTo
     {
-        return $this->morphTo('owner');
+        return $this->morphTo('owner', inheritConnection: false);
     }
 
     // The deprecated authCodes() relation is omitted.
