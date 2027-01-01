@@ -280,6 +280,8 @@ Database caches and locks, sessions, rate limiters, queues, failed jobs, batches
 
 Eloquent selects rows on the writer for `destroy()`, `forceDestroy()`, pruning, pivot changes such as `sync()` and `toggle()`, and relationship timestamp updates. Permission also checks existing assignments on the writer before changing them, and fills its role and permission caches from the writer, rejecting `::read`. Budget for these reads on the primary even with `sticky` disabled. Ordinary relationship reads such as `allRelatedIds()` keep their usual routing.
 
+Use a writable connection for Passport purges, OIDC client sessions, activity logging and cleanup, nested set mutations, Telescope storage and the [AI conversation store](/docs/{{version}}/ai-sdk). Telescope reads exception counts and entries it will update from the writer. Browsing entries can still use replicas.
+
 Build and touch a relationship in the same connection scope. If a new default would send the timestamp update to a different connection, `touch()` throws before writing.
 
 <a name="the-sticky-option"></a>
@@ -396,6 +398,8 @@ $connection->withPinnedSession(function () use ($connection, $commitId) {
 ### Connection Pooling
 
 Hypervel uses connection pools to keep database access efficient within long-lived Swoole workers. When a coroutine resolves a database connection, Hypervel borrows a physical session from the worker's pool. The coroutine keeps its own connection object, including query logs, callbacks and read / write routing state. Query and schema builders retain that object even if its idle session is returned to the pool and another session is borrowed later. When the coroutine or task ends, Hypervel rolls back unfinished transactions, including those started directly through PDO or SQL, and returns its remaining borrowed sessions.
+
+Children started through Hypervel's coroutine helpers inherit each application's default connection name at creation. A child started inside `DB::usingConnection('reports', ...)` keeps `reports` after the callback returns. Changing the selection in one coroutine never changes another's. Use [detached background work](/docs/{{version}}/coroutines#detached-background-work) for an independent selection.
 
 A connection and the query builders created from it belong to the coroutine or task that resolved them. Build queries inside each child coroutine instead of passing builders or connections between coroutines, and do not keep them after the coroutine or task finishes. Connections that support early release remain usable across releases within that execution, but throw an exception if asked to borrow another session after it finishes.
 

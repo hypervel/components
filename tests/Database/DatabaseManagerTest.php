@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Capsule\Manager as DB;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionScope;
@@ -18,6 +19,7 @@ use Hypervel\Database\Migrations\MigrationTarget;
 use Hypervel\Database\PdoConnection;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
+use Hypervel\Engine\Channel;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Testing\ParallelTesting;
@@ -66,6 +68,45 @@ class DatabaseManagerTest extends TestCase
             $this->assertSame('reports', $first->getDefaultConnection());
             $this->assertSame('default', $target->resolve());
         });
+    }
+
+    public function testChildKeepsEachApplicationsSelectionAfterTheParentScopeEnds(): void
+    {
+        $first = $this->db->getDatabaseManager();
+        $second = (new DB)->getDatabaseManager();
+        $second->setDefaultConnection('archive');
+        $resume = new Channel(1);
+        $observed = [];
+
+        $child = $first->usingConnection('reports', static function () use ($first, $second, $resume, &$observed): int {
+            return Coroutine::create(static function () use ($first, $second, $resume, &$observed): void {
+                $resume->pop(1);
+                $observed = [$first->getDefaultConnection(), $second->getDefaultConnection()];
+                $second->setDefaultConnection('other');
+            });
+        });
+        $second->setDefaultConnection('current');
+        $resume->push(true);
+        Coroutine::join([$child], 1);
+
+        $this->assertSame(['reports', 'archive'], $observed);
+        $this->assertSame('default', $first->getDefaultConnection());
+        $this->assertSame('current', $second->getDefaultConnection());
+    }
+
+    public function testDetachedChildrenKeepOnlyExplicitDatabaseSelections(): void
+    {
+        $manager = $this->db->getDatabaseManager();
+        $manager->setDefaultConnection('reports');
+        $observed = [];
+        $read = static function () use ($manager, &$observed): void {
+            $observed[] = $manager->getDefaultConnection();
+        };
+
+        Coroutine::create($read, detached: true);
+        Coroutine::forkOwned($read, static fn (Closure $run) => $run(), [Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY], detached: true);
+
+        $this->assertSame(['default', 'reports'], $observed);
     }
 
     public function testDurationHandlersRunIndependentlyForEachApplication(): void

@@ -1298,7 +1298,7 @@ The `deferred` connection executes jobs using `Coroutine::defer`, so the job run
 
 Immediate dispatch to this connection requires an active coroutine. A console command that opts out of coroutine execution should use `sync` for inline work or `background` to create a coroutine instead. Delayed dispatch remains available because the timer executes its callback inside a coroutine.
 
-Similarly, the `background` connection processes jobs in another coroutine within the current worker process:
+The `background` connection runs each job in a detached coroutine in the current worker. Immediate and delayed jobs start with the configured database default, restore the tenant from the payload and have their own Sentry scope and Telescope batch.
 
 ```php
 RecordDelivery::dispatch($order)->onConnection('background');

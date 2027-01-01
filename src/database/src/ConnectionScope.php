@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database;
 
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Coroutine\Coroutine;
 
 /** @internal */
 final class ConnectionScope
@@ -30,7 +31,7 @@ final class ConnectionScope
     public function override(): ?string
     {
         /** @var array<int, string> $defaults */
-        $defaults = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, []);
+        $defaults = CoroutineContext::get(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY, []);
 
         return $defaults[$this->id] ?? null;
     }
@@ -39,7 +40,7 @@ final class ConnectionScope
     {
         // Child coroutines inherit the names by value, independently of held connections.
         /** @var array<int, string> $defaults */
-        $defaults = CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, []);
+        $defaults = CoroutineContext::get(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY, []);
         if ($name === null) {
             unset($defaults[$this->id]);
         } else {
@@ -47,9 +48,9 @@ final class ConnectionScope
         }
 
         if ($defaults === []) {
-            CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+            CoroutineContext::forget(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
         } else {
-            CoroutineContext::set(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY, $defaults);
+            CoroutineContext::set(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY, $defaults);
         }
     }
 

@@ -8,8 +8,8 @@ use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
-use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Console\Migrations\MigrateCommand;
 use Hypervel\Database\Events\SchemaLoaded;
@@ -400,7 +400,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $command->expects($this->once())->method('call');
 
         $contextBefore = CoroutineContext::get(
-            ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY
+            Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY
         );
 
         $this->runCommand($command, ['--database' => 'pgsql-pooled', '--seed' => true]);
@@ -414,7 +414,7 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $this->assertSame(
             $contextBefore,
             CoroutineContext::get(
-                ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY
+                Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY
             ),
             'Context key must be in the same state as before the command ran',
         );

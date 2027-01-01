@@ -20,6 +20,7 @@ use Hypervel\Contracts\Queue\ShouldQueue;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Engine\Channel;
 use Hypervel\Events\CallQueuedListener;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Log\Context\Repository as ContextRepository;
@@ -151,6 +152,21 @@ class TenantQueueTest extends TestCase
 
         $this->assertSame([$target->id, $caller->id], TenantQueueObservation::$handled);
         $this->assertSame($caller->id, $tenancy->tenantKey());
+    }
+
+    public function testBackgroundJobRestoresTenantWithoutInheritingDatabaseSelection(): void
+    {
+        $tenant = $this->tenant('caller');
+        $this->app->make(TenancyManager::class)->setTenant($tenant);
+        $completed = new Channel(1);
+        $this->app->make(Dispatcher::class)->listen(JobProcessed::class, static function () use ($completed): void {
+            $completed->push(DB::getDefaultConnection());
+        });
+
+        DB::usingConnection('reports', static fn () => Queue::connection('background')->push(new TenantCapturingJob));
+
+        $this->assertSame('testing', $completed->pop(2));
+        $this->assertSame([$tenant->id], TenantQueueObservation::$handled);
     }
 
     public function testSyncJobRefreshesTheCallersTenantSnapshot(): void

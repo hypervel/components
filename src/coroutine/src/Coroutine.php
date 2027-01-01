@@ -20,6 +20,7 @@ use Throwable;
 
 use function array_any;
 use function array_flip;
+use function array_key_exists;
 use function array_keys;
 use function count;
 use function error_log;
@@ -31,6 +32,9 @@ use function usleep;
 class Coroutine
 {
     public const string DETACHED_CONTEXT_KEY = '__coroutine.detached';
+
+    /** @internal */
+    public const string DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY = '__database.default_connection';
 
     protected static bool $reportExceptions = true;
 
@@ -103,9 +107,9 @@ class Coroutine
     /**
      * Create a new coroutine.
      */
-    public static function create(callable $callable): int
+    public static function create(callable $callable, bool $detached = false): int
     {
-        return self::createWithContext($callable, [], null);
+        return self::createWithContext($callable, $detached ? [self::DETACHED_CONTEXT_KEY => true] : [], null);
     }
 
     /**
@@ -168,6 +172,14 @@ class Coroutine
      */
     private static function createWithContext(callable $callable, array $context, ?Closure $wrapper): int
     {
+        // Standalone database managers have no service provider to register a startup hook.
+        if (! isset($context[self::DETACHED_CONTEXT_KEY]) && ! array_key_exists(self::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY, $context)) {
+            $defaults = SwooleCoroutine::getContext()[self::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY] ?? null;
+            if ($defaults !== null) {
+                $context[self::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY] = $defaults;
+            }
+        }
+
         // @phpstan-ignore hypervel.rawCoroutine (the framework wrapper: its callback catches and reports every exception)
         $coroutine = Co::create(static function () use ($callable, $context, $wrapper): void {
             try {

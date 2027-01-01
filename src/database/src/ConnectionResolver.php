@@ -27,14 +27,6 @@ use function Hypervel\Support\enum_value;
 class ConnectionResolver implements ConnectionResolverInterface
 {
     /**
-     * Context key for per-coroutine default connection override.
-     *
-     * Shared with DatabaseManager::usingConnection() to ensure all access
-     * paths respect the override.
-     */
-    public const string DEFAULT_CONNECTION_CONTEXT_KEY = '__database.default_connection';
-
-    /**
      * The config-derived default connection name, captured at construction.
      *
      * Serves as the fallback for getDefaultConnection() when no coroutine

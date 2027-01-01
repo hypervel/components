@@ -7,7 +7,7 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\ConnectionScope;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\DatabaseManager;
@@ -30,7 +30,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
 
     protected function tearDown(): void
     {
-        CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        CoroutineContext::forget(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
         Container::setInstance(null);
 
         parent::tearDown();
@@ -58,7 +58,7 @@ class DatabaseManagerSetDefaultConnectionTest extends TestCase
         $manager->setDefaultConnection(null);
 
         $this->assertNull(
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            CoroutineContext::get(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY),
             'setDefaultConnection(null) must forget the Context override',
         );
     }

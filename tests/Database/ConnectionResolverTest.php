@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Database;
 use Hypervel\Config\Repository;
 use Hypervel\Container\Container;
 use Hypervel\Context\CoroutineContext;
+use Hypervel\Coroutine\Coroutine as FrameworkCoroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionResolver;
 use Hypervel\Database\ConnectionScope;
@@ -46,7 +47,7 @@ class ConnectionResolverTest extends TestCase
 
     protected function tearDown(): void
     {
-        CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        CoroutineContext::forget(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
         Container::setInstance(null);
 
         parent::tearDown();
@@ -81,7 +82,7 @@ class ConnectionResolverTest extends TestCase
         $resolver->setDefaultConnection(null);
 
         $this->assertNull(
-            CoroutineContext::get(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY),
+            CoroutineContext::get(FrameworkCoroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY),
         );
     }
 

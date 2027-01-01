@@ -235,6 +235,8 @@ go(function () {
 
 Objects stored directly as context values are shared by default. Values that implement `Hypervel\Context\ReplicableContext` are copied independently, while values that implement `Hypervel\Context\NonCopyableContext` are omitted. Hypervel does not inspect objects nested within arrays or other objects. See the [coroutine context](/docs/{{version}}/coroutine-context) documentation for more information.
 
+Hypervel children inherit the parent's [default database selection](/docs/{{version}}/database#connection-pooling) at creation, even when you copy only selected context keys. Each child opens its own connections.
+
 Package startup hooks may also propagate their own context into a fresh child. For example, Sentry and Telescope associate ordinary children with the parent's execution. Use [detached background work](#detached-background-work) when that association is unwanted.
 
 <a name="owning-child-startup"></a>
@@ -279,12 +281,12 @@ Returning from the wrapper is not proof that the child has exited: deferred call
 <a name="detached-background-work"></a>
 ### Detached Background Work
 
-Background services can start without inheriting the request or tracing state of the caller that starts them. Pass `detached: true` to `createOwned` or `forkOwned`, using a callable and ownership wrapper as shown in the [previous example](#owning-child-startup):
+Pass `detached: true` to `Coroutine::create`, `createOwned` or `forkOwned` to start without the caller's request, database selection or tracing scope.
 
 ```php
 use Hypervel\Coroutine\Coroutine;
 
-$coroutineId = Coroutine::createOwned($callable, $wrapper, detached: true);
+$coroutineId = Coroutine::create($callable, detached: true);
 ```
 
 Startup hooks still run. The framework installs `Coroutine::DETACHED_CONTEXT_KEY` before the hooks run. Hooks that propagate parent context honor this marker by leaving explicitly installed child values intact and avoiding parent fallback. Detachment does not erase values explicitly copied by `forkOwned`. See the [Sentry](/docs/{{version}}/sentry#introduction) and [Telescope](/docs/{{version}}/telescope#controlling-recording) documentation for their behavior in detached children.

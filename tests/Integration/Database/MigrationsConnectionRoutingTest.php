@@ -6,7 +6,7 @@ namespace Hypervel\Tests\Integration\Database;
 
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Database\ConnectionResolver;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\Schema\Blueprint;
@@ -99,7 +99,7 @@ class MigrationsConnectionRoutingTest extends TestCase
         $db->purge('other');
         $db->purge('missing-secondary');
 
-        CoroutineContext::forget(ConnectionResolver::DEFAULT_CONNECTION_CONTEXT_KEY);
+        CoroutineContext::forget(Coroutine::DATABASE_DEFAULT_CONNECTION_CONTEXT_KEY);
 
         File::delete($this->primaryPath);
         File::delete($this->migrationsPath);
