@@ -15,6 +15,7 @@ use RecursiveIteratorIterator;
 use RuntimeException;
 
 use function array_filter;
+use function array_map;
 use function array_merge;
 use function array_values;
 use function basename;
@@ -76,8 +77,26 @@ final class VendorPublishCommand extends Command
         $publishedAt = CarbonImmutable::now();
         $migrations = [];
 
-        foreach ($tags ?: [null] as $tag) {
-            foreach ($this->filesToPublish($provider, $tag) as [$from, $to, $updateDates]) {
+        $groups = array_map(fn (?string $tag) => $this->filesToPublish($provider, $tag), $tags ?: [null]);
+
+        foreach ($groups as [$tag, $files, $emptyDirectories]) {
+            if ($files === [] && $emptyDirectories === []) {
+                $this->components->info(match (true) {
+                    $tag !== null => "No publishable resources for tag [{$tag}].",
+                    $provider !== null => "No publishable resources for provider [{$provider}].",
+                    default => 'No publishable resources.',
+                });
+
+                continue;
+            }
+
+            $this->components->info($tag === null ? 'Publishing assets' : "Publishing [{$tag}] assets");
+
+            foreach ($emptyDirectories as $directory) {
+                $this->components->twoColumnDetail("No files to publish to [{$this->displayPath($directory)}]", '<fg=yellow;options=bold>SKIPPED</>');
+            }
+
+            foreach ($files as [$from, $to, $updateDates]) {
                 $directory = dirname($to);
                 $suffix = ($updateDates || isset($migrations[$directory])) && preg_match(self::MIGRATION_NAME_PATTERN, basename($to), $match)
                     ? $match[1]
@@ -171,24 +190,12 @@ final class VendorPublishCommand extends Command
         );
     }
 
-    /** @return list<array{string, string, bool}> */
+    /** @return array{?string, list<array{string, string, bool}>, list<string>} */
     private function filesToPublish(?string $provider, ?string $tag): array
     {
-        $paths = $this->registrations->pathsToPublish($provider, $tag);
-
-        if ($paths === []) {
-            $this->components->info(match (true) {
-                $tag !== null => "No publishable resources for tag [{$tag}].",
-                $provider !== null => "No publishable resources for provider [{$provider}].",
-                default => 'No publishable resources.',
-            });
-
-            return [];
-        }
-
         $files = [];
         $emptyDirectories = [];
-        foreach ($paths as $from => $to) {
+        foreach ($this->registrations->pathsToPublish($provider, $tag) as $from => $to) {
             $updateDates = $this->registrations->updatesMigrationDates($from);
             if ($this->files->isFile($from)) {
                 $files[] = [$from, $to, $updateDates];
@@ -224,13 +231,7 @@ final class VendorPublishCommand extends Command
             }
         }
 
-        $this->components->info($tag === null ? 'Publishing assets' : "Publishing [{$tag}] assets");
-
-        foreach ($emptyDirectories as $directory) {
-            $this->components->twoColumnDetail("No files to publish to [{$this->displayPath($directory)}]", '<fg=yellow;options=bold>SKIPPED</>');
-        }
-
-        return $files;
+        return [$tag, $files, $emptyDirectories];
     }
 
     /** @return array<string, list<string>> */

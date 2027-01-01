@@ -259,7 +259,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         file_put_contents(
             $this->app->bootstrapPath('app.php'),
-            str_replace('health:', "// channels: __DIR__ . '/../routes/channels.php',\n        health:", $this->skeletonBootstrapFixture())
+            str_replace('health:', "// channels: __DIR__ . '/../routes/channels.php',\n        channels: null,\n        health:", $this->skeletonBootstrapFixture())
         );
 
         $this->artisan('install:broadcasting', ['--reverb' => true, '--without-reverb' => true, '--without-node' => true])
@@ -267,7 +267,7 @@ class BroadcastingInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
-        $this->assertStringContainsString("channels: __DIR__ . '/../routes/channels.php',", $bootstrapContent);
+        $this->assertSame(2, substr_count($bootstrapContent, "channels: __DIR__ . '/../routes/channels.php',"));
         $this->assertSame(2, substr_count($bootstrapContent, 'channels:'));
         $this->assertStringContainsString('// channels:', $bootstrapContent);
     }

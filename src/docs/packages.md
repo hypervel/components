@@ -745,7 +745,7 @@ public function boot(): void
 }
 ```
 
-Use `--tag` to select a group. Add `--provider` to restrict it to one provider. Each selector needs a nonblank value. An unknown group publishes nothing and succeeds. A missing registered source fails the command before it copies any files for that group.
+Use `--tag` to select a group. Add `--provider` to restrict it to one provider. Each selector needs a nonblank value. An unknown group publishes nothing and succeeds. Hypervel checks all selected groups before copying. If a registered source is missing, no files are copied, even with `--force`.
 
 ```shell
 php artisan vendor:publish --tag=courier-config

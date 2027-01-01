@@ -155,9 +155,16 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $this->assertStringContainsString('Hypervel\Http\Request', $contents);
     }
 
-    public function testInsertsApiLineInBootstrapFile(): void
+    #[TestWith([''])]
+    #[TestWith(['using: null, api: null, '])]
+    #[TestWith(['api: [], '])]
+    public function testInsertsApiLineInBootstrapFile(string $options): void
     {
         Process::fake();
+        file_put_contents(
+            $this->app->bootstrapPath('app.php'),
+            str_replace('web:', $options . 'web:', $this->skeletonBootstrapFixture())
+        );
 
         $this->createdFiles[] = $this->app->basePath('routes/api.php');
 
@@ -167,6 +174,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
         $this->assertStringContainsString("api: __DIR__ . '/../routes/api.php',", $bootstrapContent);
+        $this->assertSame(1, substr_count($bootstrapContent, 'api:'));
         $this->artisan('install:api', ['--force' => true, '--without-migration-prompt' => true])->assertSuccessful();
         $this->assertSame($bootstrapContent, file_get_contents($this->app->bootstrapPath('app.php')));
     }
@@ -219,7 +227,7 @@ class ApiInstallCommandTest extends \Hypervel\Testbench\TestCase
 
         $bootstrapContent = file_get_contents($this->app->bootstrapPath('app.php'));
 
-        $this->assertStringContainsString("api: __DIR__ . '/../routes/api.php',", $bootstrapContent);
+        $this->assertSame(2, substr_count($bootstrapContent, "api: __DIR__ . '/../routes/api.php',"));
         $this->assertSame(2, substr_count($bootstrapContent, 'api:'));
         $this->assertStringContainsString('// api:', $bootstrapContent);
         $this->assertStringEndsWith('// End of bootstrap', $bootstrapContent);

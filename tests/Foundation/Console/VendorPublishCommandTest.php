@@ -611,13 +611,20 @@ class VendorPublishCommandTest extends TestCase
         $this->registrations->publish(TestPublishProvider::class, [
             $source => $this->destDir . '/config.php',
             $this->sourceDir . '/empty' => $this->destDir . '/empty',
+        ], 'config');
+        $this->registrations->publish(TestPublishProvider::class, [
             $this->sourceDir . '/missing.php' => $this->destDir . '/missing.php',
-        ]);
+        ], 'missing');
 
         $result = $this->artisan('vendor:publish', ['--provider' => TestPublishProvider::class]);
 
         $this->assertFileDoesNotExist($this->destDir . '/config.php');
         $result->assertFailed()->assertOutputContains('missing.php')->assertOutputMissing('SKIPPED');
+
+        file_put_contents($this->destDir . '/config.php', 'edited');
+        $this->artisan('vendor:publish', ['--tag' => ['config', 'missing'], '--force' => true])
+            ->assertFailed()->assertOutputContains('missing.php')->assertOutputMissing('SKIPPED')->assertOutputMissing('Publishing');
+        $this->assertSame('edited', file_get_contents($this->destDir . '/config.php'));
     }
 
     public function testCopyFailureDoesNotReportSuccess(): void

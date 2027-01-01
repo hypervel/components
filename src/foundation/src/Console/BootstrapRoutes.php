@@ -9,7 +9,9 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
+use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
@@ -81,18 +83,25 @@ final class BootstrapRoutes
                 throw new ManuallyFailedException($manual);
             }
 
-            $options[$argument->name->name] = true;
+            $options[$argument->name->name] = $argument;
         }
 
-        if (isset($options[$route])) {
+        $routeArgument = $options[$route] ?? null;
+        if (self::isConfigured($routeArgument)) {
             return;
         }
 
-        if ($route === 'api' && isset($options['using'])) {
+        if ($route === 'api' && self::isConfigured($options['using'] ?? null)) {
             throw new ManuallyFailedException($manual . ' Move custom routing from using to then before adding api.');
         }
 
-        $routing->args[] = new Arg(new Concat(new Dir, new String_("/../routes/{$route}.php")), name: new Identifier($route));
+        $routePath = new Concat(new Dir, new String_("/../routes/{$route}.php"));
+        if ($routeArgument === null) {
+            $routing->args[] = new Arg($routePath, name: new Identifier($route));
+        } else {
+            $routeArgument->value = $routePath;
+        }
+
         $permissions = $files->chmod($path);
         if ($permissions === false) {
             throw new RuntimeException("Unable to determine permissions for [{$path}].");
@@ -103,5 +112,15 @@ final class BootstrapRoutes
         if (function_exists('opcache_invalidate')) {
             opcache_invalidate($path, true);
         }
+    }
+
+    private static function isConfigured(?Arg $argument): bool
+    {
+        return match (true) {
+            $argument === null => false,
+            $argument->value instanceof ConstFetch => $argument->value->name->toLowerString() !== 'null',
+            $argument->value instanceof Array_ => $argument->value->items !== [],
+            default => true,
+        };
     }
 }
