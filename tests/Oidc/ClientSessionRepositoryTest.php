@@ -20,6 +20,7 @@ use Hypervel\Support\Facades\Date;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Oidc\Fixtures\FeatureTestCase;
 use Hypervel\Tests\Oidc\Fixtures\User;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
@@ -64,6 +65,20 @@ class ClientSessionRepositoryTest extends FeatureTestCase
         $this->assertNotSame($updated->getKey(), $repository->record($browser, 'web', $client, $identity)->getKey());
         $this->expectException(IdentityUnavailableException::class);
         $repository->ensureActive($token);
+    }
+
+    public function testLogoutRejectsAReaderBeforeOpeningTheTransaction(): void
+    {
+        $connection = Oidc::clientSession()->getConnection();
+        $connection->setReadWriteType('read');
+        $connection->beforeStartingTransaction(fn () => $this->fail('Logout started a transaction on a reader.'));
+        try {
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessage('::read]');
+            $this->app->make(ClientSessionRepository::class)->endBrowser('unknown', 'web');
+        } finally {
+            $connection->setReadWriteType(null);
+        }
     }
 
     public function testExpiredParticipationCannotAuthorizeCodeRedemption(): void

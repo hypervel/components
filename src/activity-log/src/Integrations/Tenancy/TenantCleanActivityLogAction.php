@@ -95,7 +95,7 @@ class TenantCleanActivityLogAction extends CleanActivityLogAction
             }
 
             $cursorQuery = $eligible
-                ->useWritePdo()
+                ->requireWriter()
                 ->toBase();
 
             if ($cursor !== null) {

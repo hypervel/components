@@ -13,6 +13,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\NonCopyableContext;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Foundation\Testing\DatabaseTransactionsManager as TestingTransactionsManager;
@@ -395,7 +396,7 @@ class ActivityBuffer implements NonCopyableContext
             return $this->connectionName;
         }
 
-        return $this->connectionName = $this->activityConnection()->getNameWithReadWriteType()
+        return $this->connectionName = ConnectionName::requireWritable($this->activityConnection()->getNameWithReadWriteType())
             ?? throw new RuntimeException('The activity log database connection has not been named.');
     }
 

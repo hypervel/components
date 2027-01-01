@@ -11,6 +11,7 @@ use Hypervel\ActivityLog\Support\ActivityLogConfiguration;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Database\Connection;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\Builder as EloquentBuilder;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Query\Builder as QueryBuilder;
@@ -283,6 +284,7 @@ class TenancyIntegration
         bool $requireAllWritable = true,
         ?bool $coLocated = null,
     ): mixed {
+        $activityName = ConnectionName::requireWritable($activityConnection->getNameWithReadWriteType());
         $coLocated ??= $this->sharesTenantDatabase($activityConnection);
 
         if (! $coLocated && $activityConnection->hasApplicableTransaction()) {
@@ -293,10 +295,10 @@ class TenancyIntegration
 
         $tenantModel = $this->newTenantModel();
         $tenantConnectionName = $coLocated
-            ? ($activityConnection->getNameWithReadWriteType() ?? $this->config->string('database.default'))
+            ? ($activityName ?? $this->config->string('database.default'))
             : ($tenantModel->getConnectionName() ?? $this->config->string('database.default'));
         $tenantModel->setConnection($tenantConnectionName);
-        $tenantQuery = $tenantModel->newQuery();
+        $tenantQuery = $tenantModel->newQuery()->requireWriter();
         $tenantConnection = $coLocated ? $activityConnection : $tenantModel->getConnection();
 
         return $tenantConnection->transaction(
@@ -354,7 +356,7 @@ class TenancyIntegration
         $loaded = [];
 
         foreach ($chunks as $chunk) {
-            foreach ((clone $tenantQuery)->useWritePdo()->whereKey($chunk)->orderBy($keyName)->sharedLock()->get() as $tenant) {
+            foreach ((clone $tenantQuery)->whereKey($chunk)->orderBy($keyName)->sharedLock()->get() as $tenant) {
                 $loaded[$tenant->getTenantKey()] = $tenant;
             }
         }

@@ -699,7 +699,9 @@ $response->assistantMessageId;
 
 The database conversation store saves each turn in a short transaction, so a storage failure won't leave only half of the turn in your history. Provider requests and title generation finish before this transaction begins.
 
-The store uses your default database connection unless `ai.conversations.connection` names another connection. You may customize the table names through `ai.conversations.tables`; set these values before running the published migrations.
+The store uses the current default unless `ai.conversations.connection` names another connection. Choose a writable connection. A `::read` alias, even as a scoped default, is rejected for every operation. The store reads ownership, the latest conversation, prompt history and approvals from the writer. Paginated history can use the connection's replicas.
+
+Set custom table names in `ai.conversations.tables` before running the published migrations.
 
 <a name="conversation-titles"></a>
 #### Conversation Titles

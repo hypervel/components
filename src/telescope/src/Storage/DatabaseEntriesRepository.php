@@ -7,6 +7,7 @@ namespace Hypervel\Telescope\Storage;
 use DateTimeInterface;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Eloquent\ModelNotFoundException;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Support\Collection;
@@ -53,7 +54,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     /**
      * The database connection name that should be used.
      */
-    protected string $connection;
+    protected readonly string $connection;
 
     /**
      * The number of entries that will be inserted at once into the database.
@@ -69,7 +70,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
      */
     public function __construct(string $connection, ?int $chunkSize = null)
     {
-        $this->connection = $connection;
+        $this->connection = ConnectionName::requireWritable($connection);
 
         if ($chunkSize) {
             $this->chunkSize = $chunkSize;
@@ -150,6 +151,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
     protected function countExceptionOccurrences(IncomingEntry $exception): int
     {
         return $this->table('telescope_entries')
+            ->useWritePdo()
             ->where('type', EntryType::EXCEPTION)
             ->where('family_hash', $exception->familyHash())
             ->count();
@@ -341,6 +343,7 @@ class DatabaseEntriesRepository implements EntriesRepository, ClearableRepositor
 
         foreach ($updates as $update) {
             $entry = $this->table('telescope_entries')
+                ->useWritePdo()
                 ->where('uuid', $update->uuid)
                 ->where('type', $update->type)
                 ->first();
