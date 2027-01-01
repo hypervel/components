@@ -16,6 +16,8 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Redis;
+use RedisException;
 use RedisSentinel;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -28,7 +30,7 @@ class RedisSentinelFactoryTest extends TestCase
 {
     use VerifiesDoubles;
 
-    public function testResolveMasterAcceptsDocumentedMinimalSentinelConfiguration(): void
+    public function testConnectToMasterAcceptsDocumentedMinimalSentinelConfiguration(): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')
@@ -53,7 +55,7 @@ class RedisSentinelFactoryTest extends TestCase
             ],
         ])))->connectionConfig('default');
 
-        $this->assertSame(['10.0.0.1', 6380], $factory->resolveMaster($config));
+        $factory->connectToMaster($config, $this->connectToExpectedPrimary(...));
         $this->assertSame([
             'host' => '127.0.0.1',
             'port' => 26379,
@@ -62,7 +64,7 @@ class RedisSentinelFactoryTest extends TestCase
         ], $factory->createdWith[0]);
     }
 
-    public function testResolveMasterFallsBackAcrossNodesAndUsesSentinelSettings(): void
+    public function testConnectToMasterFallsBackAcrossNodesAndUsesSentinelSettings(): void
     {
         $first = Double::for(RedisSentinel::class)->strict();
         $first->expects('getMasterAddrByName')
@@ -74,15 +76,14 @@ class RedisSentinelFactoryTest extends TestCase
             ->returns(['10.0.0.1', '6380']);
         $factory = new RedisSentinelFactoryFixture($first, $second);
 
-        $master = $factory->resolveMaster($this->sentinelConfig([
+        $factory->connectToMaster($this->sentinelConfig([
             'nodes' => ['tcp://127.0.0.1:26379', 'tcp://127.0.0.2:26380'],
             'username' => 'sentinel-user',
             'password' => '0',
             'timeout' => 2.5,
             'read_timeout' => 1.5,
-        ]));
+        ]), $this->connectToExpectedPrimary(...));
 
-        $this->assertSame(['10.0.0.1', 6380], $master);
         $this->assertCount(2, $factory->createdWith);
 
         foreach ($factory->createdWith as $options) {
@@ -94,7 +95,69 @@ class RedisSentinelFactoryTest extends TestCase
         }
     }
 
-    public function testResolveMasterPreservesExactCancellation(): void
+    public function testDiscoveryTriesEachDistinctAddressOnceAfterAConnectionFailure(): void
+    {
+        $sentinel = Double::for(RedisSentinel::class)->strict();
+        $sentinel->expects('getMasterAddrByName')->times(3)->with('primary')
+            ->returns(['old', 6379], ['old', 6379], ['10.0.0.1', 6380]);
+        $factory = new RedisSentinelFactoryFixture($sentinel, $sentinel, $sentinel);
+        $attempts = [];
+
+        $factory->connectToMaster(
+            $this->sentinelConfig(['nodes' => ['a:26379', 'b:26379', 'c:26379']]),
+            function (string $host, int $port) use (&$attempts): Redis {
+                $attempts[] = $host;
+                if ($host === 'old') {
+                    throw new RedisException('Connection refused');
+                }
+
+                return $this->connectToExpectedPrimary($host, $port);
+            },
+        );
+
+        $this->assertSame(['old', '10.0.0.1'], $attempts);
+    }
+
+    public function testWrongRoleClosesTheSocketAndContinuesDiscovery(): void
+    {
+        $sentinel = Double::for(RedisSentinel::class)->strict();
+        $sentinel->expects('getMasterAddrByName')->times(2)->with('primary')->returns(['redis-a', 6379], ['redis-b', 6379]);
+        $factory = new RedisSentinelFactoryFixture($sentinel, $sentinel);
+        $replica = Double::for(Redis::class)->strict();
+        $replica->expects('rawCommand')->with('ROLE')->returns(['slave', 'redis-b', 6379, 'connected', 0]);
+        $replica->expects('close')->returns(true);
+        $primary = Double::for(Redis::class)->strict();
+        $primary->expects('rawCommand')->with('ROLE')->returns(['master', 0, []]);
+
+        $client = $factory->connectToMaster(
+            $this->sentinelConfig(['nodes' => ['127.0.0.1:26379', '127.0.0.1:26380']]),
+            static fn (string $host): Redis => $host === 'redis-a' ? $replica : $primary,
+        );
+
+        $this->assertSame($primary, $client);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testRoleFailureClosesTheClientAndPreservesTheError(bool $canceled): void
+    {
+        $sentinel = Double::for(RedisSentinel::class)->strict();
+        $sentinel->expects('getMasterAddrByName')->returns(['redis-a', 6379]);
+        $factory = new RedisSentinelFactoryFixture($sentinel);
+        $failure = $canceled ? new CanceledException('role canceled') : new RedisException('NOPERM ROLE');
+        $client = Double::for(Redis::class)->strict();
+        $client->expects('rawCommand')->with('ROLE')->throws($failure);
+        $client->expects('close')->throws(new RedisException('already closed'));
+
+        try {
+            $factory->connectToMaster($this->sentinelConfig(), static fn (): Redis => $client);
+            $this->fail('Expected the role check to fail.');
+        } catch (RedisException|CanceledException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+    }
+
+    public function testConnectToMasterPreservesExactCancellation(): void
     {
         $cancellation = new CanceledException('sentinel canceled');
         $sentinel = Double::for(RedisSentinel::class)->strict();
@@ -104,14 +167,14 @@ class RedisSentinelFactoryTest extends TestCase
         $factory = new RedisSentinelFactoryFixture($sentinel);
 
         try {
-            $factory->resolveMaster($this->sentinelConfig());
+            $factory->connectToMaster($this->sentinelConfig(), $this->connectToExpectedPrimary(...));
             $this->fail('Expected the cancellation to escape.');
         } catch (CanceledException $exception) {
             $this->assertSame($cancellation, $exception);
         }
     }
 
-    public function testResolveMasterUsesSentinelPasswordWithoutUsername(): void
+    public function testConnectToMasterUsesSentinelPasswordWithoutUsername(): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')
@@ -119,15 +182,15 @@ class RedisSentinelFactoryTest extends TestCase
             ->returns(['10.0.0.1', 6380]);
         $factory = new RedisSentinelFactoryFixture($sentinel);
 
-        $factory->resolveMaster($this->sentinelConfig([
+        $factory->connectToMaster($this->sentinelConfig([
             'password' => 'secret',
-        ]));
+        ]), $this->connectToExpectedPrimary(...));
 
         $this->assertSame('secret', $factory->createdWith[0]['auth']);
     }
 
     #[DataProvider('sentinelEndpoints')]
-    public function testResolveMasterPreservesSentinelEndpoint(string $node, string $host): void
+    public function testConnectToMasterPreservesSentinelEndpoint(string $node, string $host): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')
@@ -135,9 +198,9 @@ class RedisSentinelFactoryTest extends TestCase
             ->returns(['10.0.0.1', 6380]);
         $factory = new RedisSentinelFactoryFixture($sentinel);
 
-        $factory->resolveMaster($this->sentinelConfig([
+        $factory->connectToMaster($this->sentinelConfig([
             'nodes' => [$node],
-        ]));
+        ]), $this->connectToExpectedPrimary(...));
 
         $this->assertSame($host, $factory->createdWith[0]['host']);
         $this->assertSame(26379, $factory->createdWith[0]['port']);
@@ -154,15 +217,15 @@ class RedisSentinelFactoryTest extends TestCase
     }
 
     #[DataProvider('sentinelContexts')]
-    public function testResolveMasterPassesSentinelContextToPhpRedis(array $context, ?array $expected): void
+    public function testConnectToMasterPassesSentinelContextToPhpRedis(array $context, ?array $expected): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')->returns(['10.0.0.1', 6380]);
         $factory = new RedisSentinelFactoryFixture($sentinel);
 
-        $factory->resolveMaster($this->sentinelConfig([
+        $factory->connectToMaster($this->sentinelConfig([
             'context' => $context,
-        ]));
+        ]), $this->connectToExpectedPrimary(...));
 
         if ($expected === null) {
             $this->assertArrayNotHasKey('ssl', $factory->createdWith[0]);
@@ -199,7 +262,7 @@ class RedisSentinelFactoryTest extends TestCase
         }
     }
 
-    public function testResolveMasterAggregatesEveryNodeFailure(): void
+    public function testConnectToMasterAggregatesEveryNodeFailure(): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')->times(2)
@@ -208,9 +271,9 @@ class RedisSentinelFactoryTest extends TestCase
         $factory = new RedisSentinelFactoryFixture($sentinel, $sentinel);
 
         try {
-            $factory->resolveMaster($this->sentinelConfig([
+            $factory->connectToMaster($this->sentinelConfig([
                 'nodes' => ['second:26379', 'tcp://127.0.0.1:26379'],
-            ]));
+            ]), $this->connectToExpectedPrimary(...));
             $this->fail('Expected Sentinel resolution to fail.');
         } catch (InvalidRedisConnectionException $exception) {
             $this->assertStringContainsString('[second:26379]: Connection refused.', $exception->getMessage());
@@ -224,7 +287,7 @@ class RedisSentinelFactoryTest extends TestCase
     #[TestWith(['', 'not-a-port'])]
     #[TestWith(['localhost', 0])]
     #[TestWith(['localhost', '65536'])]
-    public function testResolveMasterRejectsMalformedMasterResponse(string $host, int|string $port): void
+    public function testConnectToMasterRejectsMalformedMasterResponse(string $host, int|string $port): void
     {
         $sentinel = Double::for(RedisSentinel::class)->strict();
         $sentinel->expects('getMasterAddrByName')->returns([$host, $port]);
@@ -235,10 +298,10 @@ class RedisSentinelFactoryTest extends TestCase
             '[tcp://127.0.0.1:26379]: master was not resolved'
         );
 
-        $factory->resolveMaster($this->sentinelConfig());
+        $factory->connectToMaster($this->sentinelConfig(), $this->connectToExpectedPrimary(...));
     }
 
-    public function testResolveMasterRedactsSentinelAuthErrors(): void
+    public function testConnectToMasterRedactsSentinelAuthErrors(): void
     {
         $command = CommandBuilder::build(['AUTH', 'sentinel-secret']);
         $server = new RespServer;
@@ -249,12 +312,12 @@ class RedisSentinelFactoryTest extends TestCase
         });
 
         try {
-            (new RedisSentinelFactory)->resolveMaster($this->sentinelConfig([
+            (new RedisSentinelFactory)->connectToMaster($this->sentinelConfig([
                 'nodes' => [$endpoint],
                 'password' => 'sentinel-secret',
                 'timeout' => 1.0,
                 'read_timeout' => 1.0,
-            ]));
+            ]), $this->connectToExpectedPrimary(...));
             $this->fail('Expected Sentinel resolution to fail.');
         } catch (InvalidRedisConnectionException $exception) {
             $this->assertSame(
@@ -264,6 +327,15 @@ class RedisSentinelFactoryTest extends TestCase
         } finally {
             $server->wait();
         }
+    }
+
+    private function connectToExpectedPrimary(string $host, int $port): Redis
+    {
+        $this->assertSame(['10.0.0.1', 6380], [$host, $port]);
+        $client = Double::for(Redis::class)->strict();
+        $client->expects('rawCommand')->with('ROLE')->returns(['master', 0, []]);
+
+        return $client;
     }
 
     private function sentinelConfig(array $overrides = []): array

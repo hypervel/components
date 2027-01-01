@@ -44,6 +44,7 @@ use Hypervel\Passport\Passport;
 use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Queue\QueueManager;
 use Hypervel\Redis\RedisRequirements;
+use Hypervel\Redis\RedisSentinelFactory;
 use Hypervel\Reverb\Webhooks\WebhookBatchBuffer;
 use Hypervel\Session\DatabaseSessionHandler;
 use Hypervel\Session\SessionManager;
@@ -187,6 +188,7 @@ class RemovedMethodRule implements Rule
         'forget' => [[CommandMutex::class, EventMutex::class], 'Call release() on the acquired lock. Reserve forceRelease() for administrative cleanup.'],
         'hashfieldexpirationclienterror' => [[RedisRequirements::class], 'Use RedisRequirements::clientError($version) for every Redis feature.'],
         'hashfieldexpirationservererror' => [[RedisRequirements::class], 'Use RedisRequirements::serverError($info, hashFieldExpiration: true).'],
+        'resolvemaster' => [[RedisSentinelFactory::class], 'Use RedisManager::connection() or its subscriber() to verify the primary after connecting.'],
         'forgetdriver' => [self::CACHE_MANAGERS, self::CACHE_RESET],
         'getdefaultdriver' => [self::CACHE_MANAGERS, 'Use store() for the default repository or read cache.default for the store name.'],
         'purge' => [self::CACHE_MANAGERS, self::CACHE_RESET],

@@ -1742,41 +1742,49 @@ class RedisProxyTest extends TestCase
     public function testSubscriberResolvesSentinelMasterFreshWithConnectionCredentials(): void
     {
         $command = CommandBuilder::build(['auth', '0', '0']);
-        $servers = [new RespServer, new RespServer];
+        $role = CommandBuilder::build(['ROLE']);
+        $servers = [new RespServer, new RespServer, new RespServer];
 
-        foreach ($servers as $server) {
-            $server->start(function ($client) use ($command): void {
-                RespServer::readExact($client, strlen($command));
+        foreach ($servers as $index => $server) {
+            $server->start(function ($client) use ($command, $role, $index): void {
+                $this->assertSame($command, RespServer::readExact($client, strlen($command)));
                 fwrite($client, "+OK\r\n");
+                $this->assertSame($role, RespServer::readExact($client, strlen($role)));
+                fwrite($client, $index === 0
+                    ? "*5\r\n$5\r\nslave\r\n$9\r\n127.0.0.1\r\n:6379\r\n$9\r\nconnected\r\n:0\r\n"
+                    : "*3\r\n$6\r\nmaster\r\n:0\r\n*0\r\n");
                 fread($client, 1);
             });
         }
 
-        [$firstHost, $firstPort] = $servers[0]->hostAndPort();
-        [$secondHost, $secondPort] = $servers[1]->hostAndPort();
+        $firstAddress = $servers[1]->hostAndPort();
+        $secondAddress = $servers[2]->hostAndPort();
         $config = $this->sentinelConfig([
             'username' => '0',
             'password' => '0',
             'timeout' => 1.0,
             'options' => ['prefix' => 'sentinel:'],
         ]);
+        $config['sentinel']['nodes'][] = ['host' => '127.0.0.1', 'port' => 26380];
         $pool = Double::for(RedisPool::class)->strict();
         $pool->expects('getConfig')->times(2)->returns($config);
         $pool->expects('borrow')->never();
         $poolManager = Double::for(new PoolManager(new Container))->passthru();
         $poolManager->expects('pool')->times(2)->with('default')->returns($pool);
-        $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
-        $sentinelFactory->expects('resolveMaster')
-            ->times(2)
-            ->with($config)
-            ->returns([$firstHost, $firstPort], [$secondHost, $secondPort]);
+        $sentinel = Double::for(RedisSentinel::class)->strict();
+        $sentinel->expects('getMasterAddrByName')
+            ->times(3)
+            ->with('primary')
+            ->returns($servers[0]->hostAndPort(), $firstAddress, $secondAddress);
+        $sentinelFactory = Double::for(new RedisSentinelFactory)->passthru();
+        $sentinelFactory->expects('create')->times(3)->returns($sentinel);
         $proxy = new RedisProxy($poolManager, 'default', $sentinelFactory);
         $first = $proxy->subscriber();
         $second = $proxy->subscriber();
 
         try {
-            $this->assertSame($firstPort, $first->port);
-            $this->assertSame($secondPort, $second->port);
+            $this->assertSame($firstAddress[1], $first->port);
+            $this->assertSame($secondAddress[1], $second->port);
             $this->assertSame('sentinel:', $first->prefix);
         } finally {
             $first->close();
@@ -2404,7 +2412,7 @@ class RedisProxyTest extends TestCase
             'sentinel' => [
                 'enabled' => true,
                 'master_name' => 'primary',
-                'nodes' => ['tcp://127.0.0.1:26379'],
+                'nodes' => [['host' => '127.0.0.1', 'port' => 26379]],
                 'username' => null,
                 'password' => null,
                 'timeout' => 1.0,

@@ -171,6 +171,12 @@ class Subscriber
         $this->commandInvoker->interrupt();
     }
 
+    /** @internal */
+    public function isPrimary(): bool
+    {
+        return $this->commandInvoker->invoke(['ROLE'], 1)[0] === 'master';
+    }
+
     /**
      * Ping the Redis subscriber connection.
      *

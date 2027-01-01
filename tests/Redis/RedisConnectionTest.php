@@ -21,6 +21,8 @@ use Hypervel\Redis\BackoffAlgorithm;
 use Hypervel\Redis\Exceptions\LuaScriptException;
 use Hypervel\Redis\PhpRedisClusterConnection;
 use Hypervel\Redis\PhpRedisConnection;
+use Hypervel\Redis\Pool\RedisPool;
+use Hypervel\Redis\RedisConfig;
 use Hypervel\Redis\RedisConnection;
 use Hypervel\Redis\RedisSentinelFactory;
 use Hypervel\Redis\RedisSerializer;
@@ -39,6 +41,7 @@ use Redis;
 use RedisCluster;
 use RedisClusterException;
 use RedisException;
+use RedisSentinel;
 use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
@@ -1145,10 +1148,74 @@ class RedisConnectionTest extends TestCase
         $this->assertSame($newRedis, $connection->client());
     }
 
+    #[TestWith(['READONLY replica', true])]
+    #[TestWith(['MASTERDOWN disconnected', false])]
+    public function testDemotionReplacesSiblingsOnCheckoutAndIgnoresLateFailures(string $message, bool $nativeBatch): void
+    {
+        $pool = Double::for($this->primaryPool())->passthru();
+        $pool->expects('release')->times(2);
+        $failed = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($failed);
+        $failed->allows('getLastError')->returns($message);
+        $source = $this->createPhpRedisConnectionWithFactory($this->standaloneConfig(), fn () => $failed, pool: $pool);
+
+        $old = $this->mockIdleRedisClient();
+        $this->expectDefaultConnectionOptions($old);
+        $old->expects('close')->returns(true);
+        $new = $this->mockIdleRedisClient();
+        $this->expectDefaultConnectionOptions($new);
+        $clients = [$old, $new];
+        $sibling = $this->createPhpRedisConnectionWithFactory($this->standaloneConfig(), static function () use (&$clients): Redis {
+            return array_shift($clients);
+        }, pool: $pool);
+
+        $source->invalidate($nativeBatch ? null : new RedisException($message));
+        $this->assertSame($old, $sibling->getActiveConnection()->client());
+        $sibling->release();
+        $this->assertFalse($sibling->heartbeatCheck(1));
+        $this->assertSame($new, $sibling->getActiveConnection()->client());
+        $sibling->release();
+        $source->invalidate(new RedisException($message));
+        $this->assertSame($new, $sibling->getActiveConnection()->client());
+    }
+
+    public function testAbandonedTransactionRetiresThePrimaryBeforeDiscard(): void
+    {
+        $pool = Double::for($this->primaryPool())->passthru();
+        $pool->expects('discard');
+        $client = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($client);
+        $client->expects('getMode')->returns(Redis::MULTI);
+        $client->expects('getLastError')->returns('READONLY replica');
+        $connection = $this->createPhpRedisConnectionWithFactory($this->standaloneConfig(), fn () => $client, pool: $pool);
+
+        $connection->release();
+
+        $this->assertSame(1, $pool->primaryGeneration);
+    }
+
+    public function testDemotionDuringConnectionSetupClosesTheUnpublishedClient(): void
+    {
+        $pool = $this->primaryPool();
+        $failed = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($failed);
+        $failed->allows('getLastError')->returns('READONLY replica');
+        $source = $this->createPhpRedisConnectionWithFactory($this->standaloneConfig(), fn () => $failed, pool: $pool);
+        $opening = Double::for(Redis::class)->strict();
+        $this->expectDefaultConnectionOptions($opening);
+        $opening->expects('close')->returns(true);
+
+        $this->expectException(ConnectionException::class);
+        $this->createPhpRedisConnectionWithFactory($this->standaloneConfig(), static function () use ($opening, $source): Redis {
+            $source->invalidate(new RedisException('READONLY replica'));
+
+            return $opening;
+        }, pool: $pool);
+    }
+
     public function testSentinelResolvedMasterUsesStandaloneDataConnectionSettings(): void
     {
-        $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
-        $sentinelFactory->expects('resolveMaster')->returns(['127.0.0.1', 6380]);
+        $sentinelFactory = $this->sentinelResolvingPrimary();
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')
             ->with(RedisSentinelFactory::class)
@@ -1157,6 +1224,7 @@ class RedisConnectionTest extends TestCase
         $container->allows('has')->returns(false);
         $redis = Double::for(Redis::class)->strict();
         $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('rawCommand')->with('ROLE')->returns(['master', 0, []]);
         $connection = new class($container->instance(), $this->getMockedPool(), $this->sentinelConfig(['timeout' => 1.5, 'options' => ['read_timeout' => 2.5], 'context' => ['tcp_nodelay' => true]]), $redis) extends PhpRedisConnection {
             private array $createdConfig = [];
 
@@ -1194,7 +1262,7 @@ class RedisConnectionTest extends TestCase
     {
         $cancellation = new CanceledException('sentinel canceled');
         $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
-        $sentinelFactory->expects('resolveMaster')->throws($cancellation);
+        $sentinelFactory->expects('connectToMaster')->throws($cancellation);
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')
             ->with(RedisSentinelFactory::class)
@@ -1214,7 +1282,7 @@ class RedisConnectionTest extends TestCase
     {
         $failure = new RuntimeException('sentinel unavailable');
         $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
-        $sentinelFactory->expects('resolveMaster')->throws($failure);
+        $sentinelFactory->expects('connectToMaster')->throws($failure);
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')
             ->with(RedisSentinelFactory::class)
@@ -1233,8 +1301,8 @@ class RedisConnectionTest extends TestCase
 
     public function testSentinelConnectRetriesOnceWhenMasterConnectionIsLost(): void
     {
-        $sentinelFactory = Double::for(RedisSentinelFactory::class)->strict();
-        $sentinelFactory->expects('resolveMaster')->times(2)->returns(['127.0.0.1', 6380]);
+        $pool = $this->primaryPool();
+        $sentinelFactory = $this->sentinelResolvingPrimary(2);
         $container = Double::for(ContainerContract::class, override: true)->strict();
         $container->expects('make')
             ->times(2)
@@ -1244,18 +1312,21 @@ class RedisConnectionTest extends TestCase
         $container->allows('has')->returns(false);
         $redis = Double::for(Redis::class)->strict();
         $this->expectDefaultConnectionOptions($redis);
+        $redis->expects('rawCommand')->with('ROLE')->returns(['master', 0, []]);
         $attempts = 0;
 
         $connection = $this->createPhpRedisConnectionWithFactory(
             $this->sentinelConfig(),
-            static function () use (&$attempts, $redis): Redis {
+            static function () use (&$attempts, $redis, $pool): Redis {
                 if (++$attempts === 1) {
+                    $pool->retirePrimary(0);
                     throw new ErrorException('Redis::connect(): SSL: Connection reset by peer');
                 }
 
                 return $redis;
             },
             $container->instance(),
+            $pool,
         );
 
         $this->assertSame(2, $attempts);
@@ -3978,7 +4049,7 @@ class RedisConnectionTest extends TestCase
             'sentinel' => [
                 'enabled' => true,
                 'master_name' => 'primary',
-                'nodes' => ['127.0.0.1:26379'],
+                'nodes' => [['host' => '127.0.0.1', 'port' => 26379]],
                 'username' => null,
                 'password' => null,
                 'timeout' => 1.0,
@@ -4083,6 +4154,26 @@ class RedisConnectionTest extends TestCase
         }
 
         return $connection;
+    }
+
+    private function sentinelResolvingPrimary(int $times = 1): RedisSentinelFactory
+    {
+        $sentinel = Double::for(RedisSentinel::class)->strict();
+        $sentinel->expects('getMasterAddrByName')->times($times)->with('primary')->returns(['127.0.0.1', 6380]);
+        $factory = Double::for(new RedisSentinelFactory)->passthru();
+        $factory->expects('create')->times($times)->returns($sentinel);
+
+        return $factory;
+    }
+
+    private function primaryPool(): RedisPool
+    {
+        $config = Double::for(RedisConfig::class)->strict();
+        $config->expects('connectionConfig')->with('default')->returns($this->standaloneConfig());
+        $container = $this->getContainer();
+        $container->instance(RedisConfig::class, $config);
+
+        return new RedisPool($container, 'default');
     }
 
     protected function getMockedPool(): ConnectionPool

@@ -831,14 +831,15 @@ class RedisProxy implements ConnectionContract
         $config = $pool->getConfig();
 
         if ($config['sentinel']['enabled'] ?? false) {
-            [$host, $port] = $this->sentinelFactory->resolveMaster($config);
-
-            return $this->createSubscriber(
+            return $this->sentinelFactory->connectToMaster(
                 $config,
-                $host,
-                $port,
-                $config['scheme'],
-                $config['context'],
+                fn (string $host, int $port): Subscriber => $this->createSubscriber(
+                    $config,
+                    $host,
+                    $port,
+                    $config['scheme'],
+                    $config['context'],
+                ),
             );
         }
 

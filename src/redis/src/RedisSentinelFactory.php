@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace Hypervel\Redis;
 
+use Closure;
+use ErrorException;
+use Generator;
+use Hypervel\ConnectionPool\Exceptions\ConnectionException;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Engine\Coroutine as EngineCoroutine;
 use Hypervel\Redis\Exceptions\InvalidRedisConnectionException;
+use Hypervel\Redis\Subscriber\Exceptions\SocketException;
+use Hypervel\Redis\Subscriber\Subscriber;
+use Redis;
 use RedisException;
 use RedisSentinel;
 use SensitiveParameter;
 use Throwable;
 
 use function implode;
+use function is_array;
 use function is_string;
 use function shuffle;
 use function sprintf;
@@ -31,12 +41,71 @@ class RedisSentinelFactory
     }
 
     /**
-     * Resolve the current master address.
+     * Sentinel can still report the old primary during a promotion.
      *
-     * @param array<string, mixed> $config normalized by RedisConfig
-     * @return array{0: string, 1: int}
+     * @internal
+     * @template T of Redis|Subscriber
+     * @param array<string, mixed> $config
+     * @param Closure(string, int): T $connect
+     * @return T
      */
-    public function resolveMaster(#[SensitiveParameter] array $config): array
+    public function connectToMaster(#[SensitiveParameter] array $config, Closure $connect): Redis|Subscriber
+    {
+        $failure = null;
+        foreach ($this->masterAddresses($config) as [$host, $port]) {
+            try {
+                $client = $connect($host, $port);
+            } catch (ConnectionException|SocketException|RedisException|ErrorException $exception) {
+                if ($cancellation = RedisCancellation::cancellationFrom($exception, 'Connecting to the Redis primary was canceled.')) {
+                    throw $cancellation;
+                }
+
+                if (Coroutine::causedByCancellation($exception) || EngineCoroutine::isCanceled()) {
+                    throw $exception;
+                }
+
+                $failure = $exception;
+                continue;
+            }
+
+            try {
+                if ($client instanceof Redis) {
+                    swoole_clear_error();
+                    $role = $client->rawCommand('ROLE');
+                    if (! is_array($role)) {
+                        throw new RedisException($client->getLastError() ?? 'Redis ROLE failed.');
+                    }
+
+                    $primary = ($role[0] ?? null) === 'master';
+                } else {
+                    $primary = $client->isPrimary();
+                }
+            } catch (Throwable $exception) {
+                $failure = RedisCancellation::cancellationFrom($exception, 'Checking the Redis primary was canceled.') ?? $exception;
+                try {
+                    $client->close();
+                } catch (Throwable $cleanup) {
+                    throw Coroutine::preferCancellation($failure, $cleanup);
+                }
+
+                throw $failure;
+            }
+
+            if ($primary) {
+                return $client;
+            }
+
+            $client->close();
+        }
+
+        throw $failure ?? new InvalidRedisConnectionException('No Sentinel node reported a writable Redis primary.');
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @return Generator<int, array{string, int}>
+     */
+    private function masterAddresses(#[SensitiveParameter] array $config): Generator
     {
         // Subscribers discover the master without borrowing a pooled connection.
         RedisRequirements::ensureClientSupported();
@@ -44,6 +113,7 @@ class RedisSentinelFactory
         $sentinel = $config['sentinel'];
         $nodes = $sentinel['nodes'];
         $failures = [];
+        $seen = [];
 
         shuffle($nodes);
 
@@ -72,11 +142,6 @@ class RedisSentinelFactory
                 }
 
                 $master = RedisEndpoint::tryParseMaster($this->create($options)->getMasterAddrByName($sentinel['master_name']));
-                if ($master !== null) {
-                    return $master;
-                }
-
-                $failures[] = "[{$address}]: master was not resolved";
             } catch (Throwable $exception) {
                 if ($cancellation = RedisCancellation::cancellationFrom(
                     $exception,
@@ -92,7 +157,19 @@ class RedisSentinelFactory
                     : $exception->getMessage();
 
                 $failures[] = "[{$address}]: {$reason}";
+                continue;
             }
+
+            if ($master === null) {
+                $failures[] = "[{$address}]: master was not resolved";
+            } elseif (! isset($seen[$master[0]][$master[1]])) {
+                $seen[$master[0]][$master[1]] = true;
+                yield $master;
+            }
+        }
+
+        if ($seen !== []) {
+            return;
         }
 
         throw new InvalidRedisConnectionException(sprintf(

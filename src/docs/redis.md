@@ -300,7 +300,9 @@ Redis Sentinel provides high availability for Redis by monitoring your Redis mas
 ],
 ```
 
-When Sentinel is enabled, Hypervel asks Sentinel for the current master address and then connects to that Redis master. You may add `username` and `password` to the `sentinel` array to authenticate with Sentinel itself; Redis authentication still uses the connection's top-level values. Optional nested `timeout` and `read_timeout` values default to `0.0`, while `context` defaults to an empty array.
+Set `sentinel.username` and `sentinel.password` for Sentinel itself. The top-level credentials authenticate with Redis. Allow the Redis user to run `ROLE`. Each new Sentinel connection, including a subscriber, checks the server's role after authentication. If the reported server is unreachable or no longer primary, Hypervel asks the next Sentinel. Each discovery pass tries each distinct Redis address at most once. Reusing a socket costs no extra commands.
+
+The nested `timeout` and `read_timeout` settings default to `0.0`. The nested `context` defaults to an empty array.
 
 Sentinel nodes may use `tcp://` or `tls://` schemes. For both Sentinel nodes and Cluster seeds, supply `host:port` with a port from 1 to 65535. Bracket IPv6 addresses. Configure credentials separately. Hypervel checks the full list before attempting discovery. An unreachable Sentinel still allows failover to another node.
 
@@ -349,6 +351,10 @@ To check idle connections in the background, set `heartbeat_interval` to a posit
 The `max_idle_time` option controls how long a connection may remain unused before it expires. Background heartbeats remove idle connections above `min_retained_connections`; a connection that has expired is also refreshed before its next use. Set `max_idle_time` to null to disable idle expiry.
 
 You may use `max_lifetime` to replace connections periodically, even when they are used regularly. Connections are replaced only while idle or before their next use. Each connection receives a lifetime between 90 and 100 percent of this value so they do not all reconnect at once. Set `max_lifetime` to null to disable lifetime expiry.
+
+For a managed primary endpoint that moves through DNS, set a finite `max_lifetime` on read-only workloads. A demoted server can keep answering reads and heartbeats. A worker that never writes may never see a rejection. New connections use the endpoint your resolver returns, so account for DNS caching too.
+
+On a standalone or Sentinel pool, a `READONLY` or `MASTERDOWN` error retires the current group of sockets in that worker. Hypervel replaces them on subsequent checkout without interrupting other borrowers. Cluster handles changes per shard. Redis infrastructure promotes replicas. Failover can interrupt operations, and asynchronous replication can lose recent writes. Hypervel does not replay failed writes. Retry only when repeating the operation is safe.
 
 Idle and lifetime recycling are checked when a connection is borrowed from the pool. When heartbeat is enabled, Hypervel also runs a background sweep over idle pooled Redis connections so stale sockets are found before a request needs them. Heartbeat and max lifetime recycling apply to Hypervel's worker pool whether the connection points directly at Redis, a managed Redis service, or a proxy.
 
