@@ -1804,7 +1804,7 @@ Models loaded from the cache omit these attributes. This includes `findByName` a
 <a name="permission-database-connection"></a>
 ### Permission Database Connection
 
-All five permission tables, including assignment writes, use the configured permission model's database connection. The configured role and permission models must use that same connection name. Role relationships are read through the role model's connection, while assignments are written and cache changes are applied through the permission model's connection, so different connection names would break transactions even when they point to the same database.
+All five permission tables, including assignment writes, use the configured permission model's database connection. The configured role and permission models must use that same connection name, including any `::write` alias: `mysql` and `mysql::write` own separate transactions. Role relationships are read through the role model's connection, while assignments are written and cache changes are applied through the permission model's connection, so different connection names would break transactions even when they point to the same database.
 
 Your user models may use another connection. When they live in a separate database, the `users` relationships of roles and permissions, and the role and permission query scopes on your models, are unavailable, because they join the permission tables using the user model's connection.
 
@@ -1904,6 +1904,8 @@ The package caches the role and permission catalog and each model's assignments,
 The cache store must keep values and refreshable atomic locks on the same backend, such as the `redis`, `database`, `file`, `swoole`, or `array` stores. Hypervel rejects stacks because their values and locks can use different backends. The store is checked the first time the cache is filled.
 
 To use a dedicated store, set `cache.store` in the permission configuration file to one of your cache stores. The `array` store keeps values only for the current request or job, which effectively disables caching between requests.
+
+When the permission connection has read replicas, the package fills the cache from the primary, so a lagging replica cannot cache a grant that was just removed. Only cache misses add reads to the primary. A check that has to fill the cache on a `::read` connection throws: keep the role and permission models on the base connection name, and select the base name in `DB::usingConnection()` around permission checks. See [services that require a writer](/docs/{{version}}/database#services-that-require-a-writer).
 
 The cache configuration applies to the whole worker, so do not switch the permission cache store or keys for each tenant. To keep each tenant's permission data separate, use [row partitioning](#row-partitioning), which separates their database rows and cache entries.
 
@@ -2155,7 +2157,7 @@ The package's other exceptions are in the `Hypervel\Permission\Exceptions` names
 - `RoleAlreadyExists` and `PermissionAlreadyExists`, when creating a role or permission that already exists for the guard;
 - `GuardDoesNotMatch`, when assigning a role or permission of another guard;
 - `TeamNotSelected`, when teams are enabled and roles or permissions are changed without a current team;
-- `PermissionConnectionMismatch`, when a role or permission model writes through a different database connection than the configured permission model;
+- `PermissionConnectionMismatch`, when a role or permission model writes through a different database connection than the configured permission model, or when the configured role model uses a different connection and the cache has to be filled;
 - `PermissionPartitionNotResolved`, when partitioning is enabled and no partition is set;
 - `PermissionPartitionViolation`, when a model or pivot row belongs to a different partition than the current one, or a write would change a record's partition;
 - `PermissionPartitionAlreadyConfigured`, when the partition is registered twice or after the package has started;

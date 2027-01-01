@@ -16,7 +16,7 @@ class PermissionConnectionMismatch extends InvalidArgumentException
     {
         return new static(__('Model `:model` uses database connection `:actual`, but Role and Permission models must use permission connection `:expected`.', [
             'model' => $model::class,
-            'actual' => $model->getConnection()->getName() ?? '',
+            'actual' => $model->getConnection()->getNameWithReadWriteType() ?? '',
             'expected' => $expectedConnection,
         ]));
     }

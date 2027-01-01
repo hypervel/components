@@ -22,9 +22,13 @@ use Hypervel\Permission\PermissionRegistrar;
 use Hypervel\Permission\Support\PermissionPartition;
 use Hypervel\Permission\Support\PermissionRelationContext;
 use Hypervel\Permission\Traits\HasRoles;
+use Hypervel\Testbench\Attributes\DefineDatabase;
 use Hypervel\Testing\ParallelTesting;
+use Hypervel\Tests\Permission\Fixtures\Models\Team;
 use Hypervel\Tests\Permission\Fixtures\Models\User;
 use Hypervel\Tests\Permission\Fixtures\Models\UserWithoutHasRoles;
+use InvalidArgumentException;
+use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use UnitEnum;
@@ -498,9 +502,14 @@ class PermissionCacheTransactionTest extends TestCase
             self::STORAGE_CONNECTION,
             fn (): string => $registrar->modelAssignmentCacheToken(),
         );
+        $writeAliasToken = $databaseManager->usingConnection(
+            self::SUBJECT_CONNECTION . '::write',
+            fn (): string => $registrar->modelAssignmentCacheToken(),
+        );
 
         $this->assertNotSame($committedToken, $provisionalToken);
         $this->assertSame($committedToken, $storageToken);
+        $this->assertSame($committedToken, $writeAliasToken);
 
         $databaseManager->usingConnection(
             self::SUBJECT_CONNECTION,
@@ -693,10 +702,101 @@ class PermissionCacheTransactionTest extends TestCase
         $this->assertSame(self::STORAGE_CONNECTION, AliasedPermissionRolePivot::$createdOnConnection);
     }
 
-    public function testSubjectRollbackDoesNotDeleteCommittedPermissionAssignments(): void
+    #[DefineDatabase('usesTeams', defer: false)]
+    public function testSubjectsInAnotherDatabaseReadThePermissionConnection(): void
     {
-        [$subjectConnection, $permissionConnection] = $this->setUpAliasedPermissionStorage();
+        $databasePath = $this->temporaryDirectory . '/subjects.sqlite';
+        $this->filesystem->put($databasePath, '');
+        config()->set([
+            'database.connections.' . self::SUBJECT_CONNECTION => [
+                'driver' => 'sqlite',
+                'database' => $databasePath,
+                'prefix' => '',
+            ],
+            'auth.providers.users.model' => AliasedPermissionUser::class,
+        ]);
+        $this->setUpTeams();
+        $registrar = $this->app->make(PermissionRegistrar::class);
+        $registrar->setTeamClass(Team::class);
+        $this->app->make('db')->connection(self::SUBJECT_CONNECTION)->getSchemaBuilder()
+            ->create('users', static function (Blueprint $table): void {
+                $table->id();
+                $table->string('email');
+            });
+        $user = AliasedPermissionUser::create(['email' => 'subject@example.com']);
+        $team = Team::create(['name' => 'Team One']);
+        setPermissionsTeamId($team->getKey());
+
+        $this->testUserRole->givePermissionTo('edit-articles');
+        $user->assignRole('testRole');
+        $user->givePermissionTo('edit-news');
+
+        $this->assertTrue($user->hasRole('testRole'));
+        $this->assertTrue($user->hasPermissionTo('edit-articles'));
+        $this->assertTrue($user->hasDirectPermission('edit-news'));
+        $this->assertTrue($user->teams()->sole()->is($team));
+
+        config()->set('permission.teams', false);
+        $registrar->teams = false;
+
+        $this->assertCount(0, $user->teams()->get());
+    }
+
+    public function testSharedCacheFillsReadThePermissionWriter(): void
+    {
+        [, $permissionConnection] = $this->setUpAliasedPermissionStorage();
         [$user, $role] = $this->createAliasedPermissionFixtures();
+        $role->givePermissionTo(AliasedPermission::create(['name' => 'publish-articles']));
+        $user->assignRole($role);
+        $user->givePermissionTo(AliasedPermission::create(['name' => 'review-articles']));
+
+        // The replica has the schema but has not applied the grants yet.
+        $replica = new PDO('sqlite::memory:');
+        $tables = $permissionConnection->getPdo()->query("select sql from sqlite_master where type = 'table' and name not like 'sqlite_%'");
+        foreach ($tables->fetchAll(PDO::FETCH_COLUMN) as $table) {
+            $replica->exec($table);
+        }
+        $permissionConnection->setReadPdo($replica);
+        $permissionConnection->forgetRecordModificationState();
+        $this->flushPermissionState();
+        $user = AliasedPermissionUser::query()->findOrFail($user->getKey());
+
+        $this->assertTrue($user->hasRole('editor'));
+        $this->assertTrue($user->hasPermissionTo('publish-articles'));
+        $this->assertTrue($user->hasDirectPermission('review-articles'));
+        $this->assertSame(0, $permissionConnection->table('roles')->count());
+    }
+
+    public function testSharedCacheFillsRejectAReaderRoute(): void
+    {
+        $this->setUpAliasedPermissionStorage();
+        [$user] = $this->createAliasedPermissionFixtures();
+        config()->set('permission.models.permission', DynamicAliasedPermission::class);
+        $this->flushPermissionState();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[' . self::STORAGE_CONNECTION . '::read] cannot be used here');
+
+        $this->app->make('db')->usingConnection(
+            self::STORAGE_CONNECTION . '::read',
+            fn (): bool => $user->hasRole('editor'),
+        );
+    }
+
+    /**
+     * @param class-string<AliasedPermissionUser> $userClass
+     */
+    #[TestWith([AliasedPermissionUser::class])]
+    #[TestWith([WriteAliasedPermissionUser::class])]
+    public function testSubjectRollbackDoesNotDeleteCommittedPermissionAssignments(string $userClass): void
+    {
+        [, $permissionConnection] = $this->setUpAliasedPermissionStorage();
+        config()->set('auth.providers.users.model', $userClass);
+        $this->flushPermissionState();
+        $role = AliasedPermissionRole::create(['name' => 'editor']);
+        $user = $userClass::create(['email' => 'subject@example.com']);
+        $subjectConnection = $user->getConnection();
+        $subjectConnection->setTransactionManager($permissionConnection->getTransactionManager());
         $user->assignRole($role);
 
         $subjectConnection->beginTransaction();
@@ -706,7 +806,7 @@ class PermissionCacheTransactionTest extends TestCase
 
         $subjectConnection->rollBack();
 
-        $user = AliasedPermissionUser::findOrFail($user->getKey());
+        $user = $userClass::findOrFail($user->getKey());
         $this->assertSame(1, $permissionConnection->table('model_has_roles')->count());
 
         $user->delete();
@@ -754,44 +854,55 @@ class PermissionCacheTransactionTest extends TestCase
         $this->assertSame(1, $permissionConnection->table('role_has_permissions')->count());
     }
 
-    public function testRoleAndPermissionModelWritesRequireTheSameConnectionName(): void
+    /**
+     * @param class-string<Role> $roleClass
+     */
+    #[TestWith([MismatchedConnectionRole::class, self::SUBJECT_CONNECTION])]
+    #[TestWith([WriteAliasedPermissionRole::class, self::STORAGE_CONNECTION . '::write'])]
+    public function testRoleAndPermissionModelWritesRequireTheSameConnection(string $roleClass, string $roleConnection): void
     {
         [, $permissionConnection] = $this->setUpAliasedPermissionStorage();
-        config()->set('permission.models.role', MismatchedConnectionRole::class);
+        config()->set('permission.models.role', $roleClass);
         $this->flushPermissionState();
 
         $caught = null;
 
         try {
-            MismatchedConnectionRole::create(['name' => 'editor']);
+            $roleClass::create(['name' => 'editor']);
         } catch (PermissionConnectionMismatch $exception) {
             $caught = $exception;
         }
 
         $this->assertInstanceOf(PermissionConnectionMismatch::class, $caught);
-        $this->assertStringContainsString(self::SUBJECT_CONNECTION, $caught->getMessage());
-        $this->assertStringContainsString(self::STORAGE_CONNECTION, $caught->getMessage());
+        $this->assertStringContainsString('`' . $roleConnection . '`', $caught->getMessage());
+        $this->assertStringContainsString('`' . self::STORAGE_CONNECTION . '`', $caught->getMessage());
         $this->assertSame(0, $permissionConnection->table('roles')->count());
+    }
+
+    public function testSharedCacheFillsRequireRolesOnThePermissionConnection(): void
+    {
+        $this->setUpAliasedPermissionStorage();
+        [$user] = $this->createAliasedPermissionFixtures();
+        config()->set('permission.models.role', WriteAliasedPermissionRole::class);
+        $this->flushPermissionState();
+
+        $this->expectException(PermissionConnectionMismatch::class);
+
+        $user->hasRole('editor');
     }
 
     public function testConnectionMismatchFailsBeforeDeleteSettlementRegistration(): void
     {
         [$subjectConnection, $permissionConnection] = $this->setUpAliasedPermissionStorage();
-        config()->set('permission.models.role', MismatchedConnectionRole::class);
-        $this->flushPermissionState();
-
-        $user = AliasedPermissionUser::create(['email' => 'subject@example.com']);
-        $roleId = $permissionConnection->table('roles')->insertGetId([
-            'name' => 'editor',
-            'guard_name' => 'web',
-        ]);
-        $role = MismatchedConnectionRole::findOrFail($roleId);
+        [$user, $role] = $this->createAliasedPermissionFixtures();
+        $roleId = $role->getKey();
         $user->assignRole($role);
 
         $registrar = $this->app->make(PermissionRegistrar::class);
         $registrar->getRoles();
         $catalogCacheKey = $registrar->getCacheKey();
         $assignmentToken = $registrar->modelAssignmentCacheToken();
+        $role->setConnection(self::SUBJECT_CONNECTION);
         $caught = null;
 
         $subjectConnection->transaction(function () use ($role, &$caught): void {
@@ -997,6 +1108,16 @@ class AliasedPermissionRole extends Role
 class MismatchedConnectionRole extends Role
 {
     protected UnitEnum|string|null $connection = PermissionCacheTransactionTest::SUBJECT_CONNECTION;
+}
+
+class WriteAliasedPermissionRole extends Role
+{
+    protected UnitEnum|string|null $connection = PermissionCacheTransactionTest::STORAGE_CONNECTION . '::write';
+}
+
+class WriteAliasedPermissionUser extends AliasedPermissionUser
+{
+    protected UnitEnum|string|null $connection = PermissionCacheTransactionTest::STORAGE_CONNECTION . '::write';
 }
 
 class EarlyDeletedListenerRole extends Role

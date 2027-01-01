@@ -315,7 +315,7 @@ trait HasRoles
     {
         if (! Config::teamsEnabled()) {
             // Reusing permissions() with a false predicate would still let pivot writes change direct permissions.
-            $permission = $this->newRelatedInstance(Config::permissionModel());
+            $permission = new (Config::permissionModel());
 
             $relation = new DisabledTeamsMorphToMany(
                 $permission->newQuery(),

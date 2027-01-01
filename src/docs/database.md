@@ -276,7 +276,7 @@ Use the writer when a read decides whether to write, grants access or can end a 
 
 Database caches and locks, sessions, rate limiters, queues, failed jobs, batches and password reset tokens require a writable connection. They reject `::read` both as an explicit name and as the current default when no name is set. Select the base name, such as `mysql`, in configuration and in `DB::usingConnection()`. Use `usingReadPdo()` for individual queries that can tolerate replica lag. A transaction keeps those queries on its writer.
 
-Eloquent selects rows on the writer for `destroy()`, `forceDestroy()`, pruning, pivot changes such as `sync()` and `toggle()`, and relationship timestamp updates. Permission also checks existing assignments on the writer before changing them. Budget for these reads on the primary even with `sticky` disabled. Ordinary relationship reads such as `allRelatedIds()` keep their usual routing.
+Eloquent selects rows on the writer for `destroy()`, `forceDestroy()`, pruning, pivot changes such as `sync()` and `toggle()`, and relationship timestamp updates. Permission also checks existing assignments on the writer before changing them, and fills its role and permission caches from the writer, rejecting `::read`. Budget for these reads on the primary even with `sticky` disabled. Ordinary relationship reads such as `allRelatedIds()` keep their usual routing.
 
 Build and touch a relationship in the same connection scope. If a new default would send the timestamp update to a different connection, `touch()` throws before writing.
 
