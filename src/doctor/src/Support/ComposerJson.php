@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\File;
 
@@ -19,6 +20,10 @@ use function substr;
 
 class ComposerJson
 {
+    public function __construct(private readonly Application $application)
+    {
+    }
+
     /**
      * Determine whether the application has a composer.json file.
      */
@@ -124,6 +129,6 @@ class ComposerJson
      */
     private function path(): string
     {
-        return base_path('composer.json');
+        return $this->application->projectPath('composer.json');
     }
 }

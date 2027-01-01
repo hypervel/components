@@ -8,17 +8,15 @@ use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\EnvironmentDetector;
-use Hypervel\Foundation\PackageManifest;
 use Hypervel\Routing\RouteCollection;
-use Hypervel\Support\DotenvManager;
 use LogicException;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
+use function Hypervel\Support\artisan_binary;
 use function intval;
 use function is_array;
-use function is_file;
 use function is_string;
 use function serialize;
 use function str_replace;
@@ -147,7 +145,7 @@ class RouteCacheCommand extends Command
 
             $arguments = [
                 PHP_BINARY,
-                $this->hypervel->basePath('artisan'),
+                artisan_binary(),
                 'route:cache',
                 '--dump-to=' . $dumpPath,
             ];
@@ -158,11 +156,8 @@ class RouteCacheCommand extends Command
 
             $process = new Process(
                 $arguments,
-                $this->hypervel->basePath(),
-                [
-                    'APP_ROUTES_CACHE' => $buildPath,
-                    'HYPERVEL_AUTOLOAD_PATH' => $this->resolveSubprocessAutoloadPath(),
-                ] + DotenvManager::freshProcessEnvironment(),
+                $this->hypervel->projectPath(),
+                ['APP_ROUTES_CACHE' => $buildPath] + EnvironmentDetector::freshCommandEnvironment($this->hypervel),
             );
 
             $process->setTimeout(null);
@@ -219,19 +214,5 @@ class RouteCacheCommand extends Command
         $stub = $this->files->get(__DIR__ . '/stubs/routes.stub');
 
         return str_replace('{{routes}}', var_export($compiled, true), $stub);
-    }
-
-    /**
-     * Resolve the Composer autoload path for the cache subprocess.
-     */
-    protected function resolveSubprocessAutoloadPath(): string
-    {
-        $autoloadPath = $this->hypervel->make(PackageManifest::class)->vendorPath . '/autoload.php';
-
-        if (! is_file($autoloadPath)) {
-            throw new LogicException('Unable to locate the Composer autoloader for the route cache subprocess.');
-        }
-
-        return $autoloadPath;
     }
 }

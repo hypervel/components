@@ -8,12 +8,14 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Configuration\Middleware;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
+
+use function file_put_contents;
 
 class RouteServiceProviderTest extends TestCase
 {
@@ -65,11 +67,9 @@ class RouteServiceProviderTest extends TestCase
      */
     protected function useCachedRoutes(ApplicationContract $app): void
     {
-        $app->instance('routes.cached', true);
-
-        RouteServiceProvider::loadCachedRoutesUsing(static function (): void {
-            static::$loaded[] = 'cached';
-        });
+        $path = $app->getCachedRoutesPath();
+        file_put_contents($path, '<?php \\' . self::class . "::\$loaded[] = 'cached';");
+        $this->beforeApplicationDestroyed(static fn () => unlink($path));
     }
 
     public function testRoutesLoadedBeforeTheApplicationRoutesMatchFirstAndUseLaterPatterns(): void
@@ -90,15 +90,6 @@ class RouteServiceProviderTest extends TestCase
     {
         $this->assertSame(['first callback', 'second callback', 'application'], static::$loaded);
     }
-
-    public function testFlushStateResetsTheApiPrefix(): void
-    {
-        RouteServiceProvider::setApiPrefix('v1');
-
-        RouteServiceProvider::flushState();
-
-        $this->assertSame('api', RouteServiceProvider::apiPrefix());
-    }
 }
 
 class WebhookRoutesServiceProvider extends ServiceProvider
@@ -106,15 +97,15 @@ class WebhookRoutesServiceProvider extends ServiceProvider
     /**
      * Bootstrap any application services.
      */
-    public function boot(): void
+    public function boot(Routing $routing): void
     {
-        RouteServiceProvider::beforeLoadingRoutes(function (Router $router): void {
+        $routing->beforeLoadingRoutes(function (Router $router): void {
             RouteServiceProviderTest::$loaded[] = 'first callback';
 
             $router->post('webhooks/{receiver}', fn (string $receiver) => "webhook {$receiver}");
         });
 
-        RouteServiceProvider::beforeLoadingRoutes(function (): void {
+        $routing->beforeLoadingRoutes(function (): void {
             RouteServiceProviderTest::$loaded[] = 'second callback';
         });
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Hypervel\Watcher\Driver\ScanFileDriver;
 
+use function Hypervel\Support\artisan_binary;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -72,9 +74,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | The command arguments used to start the server. The first item is the
-    | script path relative to the project root; remaining items are arguments.
+    | script path, absolute or relative to the project root. Arguments follow.
     |
     */
 
-    'command' => ['artisan', 'serve'],
+    'command' => [artisan_binary(), 'serve'],
 ];

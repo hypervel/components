@@ -127,24 +127,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         $app->registered(static function (ApplicationContract $app): void {
             $app->scoped(DeferredCallbackCollection::class, TestDeferredCallbackCollection::class);
         });
-
-        $this->traitsUsedByTest ??= class_uses_recursive(static::class);
-
-        if (isset(CachedState::$cachedConfig, $this->traitsUsedByTest[WithCachedConfig::class])) {
-            $this->markConfigCached($app); // @phpstan-ignore method.notFound (provided by WithCachedConfig, checked above)
-        }
-
-        if (isset(CachedState::$cachedRoutes, $this->traitsUsedByTest[WithCachedRoutes::class])) {
-            $this->markRoutesCached($app); // @phpstan-ignore method.notFound (provided by WithCachedRoutes, checked above)
-        }
-
-        if (isset(CachedState::$cachedEvents, $this->traitsUsedByTest[WithCachedEvents::class])) {
-            $this->markEventsCached(); // @phpstan-ignore method.notFound (provided by WithCachedEvents, checked above)
-        }
-
-        if (isset(CachedState::$cachedCommands, $this->traitsUsedByTest[WithCachedCommands::class])) {
-            $this->markCommandsCached($app); // @phpstan-ignore method.notFound (provided by WithCachedCommands, checked above)
-        }
     }
 
     /**

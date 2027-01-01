@@ -11,25 +11,20 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Eloquent\Model;
-use Hypervel\Di\Bootstrap\GenerateProxies;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\BootProviders;
-use Hypervel\Foundation\Bootstrap\ConfigureTerminalDimensions;
 use Hypervel\Foundation\Bootstrap\HandleExceptions as FoundationHandleExceptions;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration as FoundationLoadConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadEnvironmentVariables;
-use Hypervel\Foundation\Bootstrap\RegisterFacades;
+use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
-use Hypervel\Foundation\Configuration\Middleware;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithParallelDatabase;
 use Hypervel\Foundation\Testing\DatabaseConnectionResolver;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
 use Hypervel\Http\Request;
 use Hypervel\RateLimiter\Limit;
 use Hypervel\Routing\Router;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Composer;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\RateLimiter;
@@ -45,15 +40,18 @@ use Hypervel\Testbench\Attributes\WithEnv;
 use Hypervel\Testbench\Bootstrap\HandleExceptions as TestbenchHandleExceptions;
 use Hypervel\Testbench\Bootstrap\LoadConfiguration as TestbenchLoadConfiguration;
 use Hypervel\Testbench\Bootstrap\LoadConfigurationWithWorkbench;
-use Hypervel\Testbench\Bootstrap\RegisterProviders as TestbenchRegisterProviders;
 use Hypervel\Testbench\Features\TestingFeature;
+use Hypervel\Testbench\Foundation\Bootstrap\LoadEnvironmentVariablesFromArray;
 use Hypervel\Testbench\Foundation\Bootstrap\SyncDatabaseEnvironmentVariables;
 use Hypervel\Testbench\Foundation\Env;
 use Hypervel\Testbench\Foundation\PackageManifest;
 use Hypervel\Testing\ParallelTesting;
 use Throwable;
 
-use function array_key_exists;
+use function array_find_key;
+use function array_splice;
+use function array_values;
+use function count;
 use function date_default_timezone_get;
 use function date_default_timezone_set;
 use function getenv;
@@ -63,19 +61,10 @@ use function Hypervel\Testbench\package_path;
 use function Hypervel\Testbench\refresh_router_lookups;
 use function is_string;
 use function method_exists;
-use function property_exists;
 use function putenv;
 use function str_starts_with;
 
 /**
- * Creates and bootstraps the application for testbench tests.
- *
- * Mirrors Orchestral Testbench's CreatesApplication: bootstrappers are
- * called individually so defineEnvironment() can modify config between
- * RegisterProviders and BootProviders. The testbench Console Kernel
- * returns an empty bootstrapper list, so the final bootstrap() call
- * only sets hasBeenBootstrapped and loads commands.
- *
  * @property null|bool $enablesPackageDiscoveries
  * @property null|bool $loadEnvironmentVariables
  */
@@ -209,11 +198,6 @@ trait CreatesApplication
     /**
      * Create the application instance.
      *
-     * Bootstraps the application manually step-by-step (like Orchestral
-     * Testbench's createApplication), rather than via kernel->bootstrap(),
-     * so defineEnvironment() can be called between RegisterProviders and
-     * BootProviders.
-     *
      * @internal
      */
     public function createApplication(): ApplicationContract
@@ -251,21 +235,21 @@ trait CreatesApplication
 
             $this->resolveApplicationBindings($app);
             $this->resolveApplicationExceptionHandler($app);
-            $this->resolveApplicationEnvironmentVariables($app);
-            $this->resolveApplicationComposerVendorDirectory();
-            $app->make(ConfigureTerminalDimensions::class)->bootstrap($app);
-            $this->resolveApplicationConfiguration($app);
-
-            // Must run after resolveApplicationConfiguration() because LoadConfiguration's
-            // parent::bootstrap() calls detectEnvironment() with config('app.env'), which
-            // would overwrite the 'testing' environment. By running after, our
-            // detectEnvironment('testing') takes precedence.
-            $this->resolveApplicationCore($app);
-
-            $this->resolveApplicationHttpKernel($app);
-            $this->resolveApplicationHttpMiddlewares($app);
             $this->resolveApplicationConsoleKernel($app);
-            $this->resolveApplicationBootstrappers($app);
+            $this->prepareApplicationEnvironment($app);
+            $app->beforeBootstrapping(FoundationLoadConfiguration::class, $this->prepareApplicationConfiguration(...));
+            $app->afterBootstrapping(FoundationLoadConfiguration::class, function (ApplicationContract $app): void {
+                $this->resolveApplicationConfiguration($app);
+                $this->resolveApplicationCore($app);
+                $this->resolveApplicationHttpKernel($app);
+            });
+            $app->beforeBootstrapping(BootProviders::class, $this->prepareProviderBoot(...));
+            $app->make(KernelContract::class)->bootstrap();
+
+            if ($bootstrappers = $this->getPackageBootstrappers($app)) {
+                $app->bootstrapWith($bootstrappers);
+            }
+
             $this->refreshApplicationRouteNameLookups($app);
         } catch (Throwable $exception) {
             static::terminateAndFlushApplication($app);
@@ -294,8 +278,7 @@ trait CreatesApplication
     {
         $app = (new ApplicationBuilder(new Application($this->getApplicationBasePath())))
             ->withProviders()
-            ->withMiddleware(static function (Middleware $middleware): void {
-            })
+            ->withMiddleware()
             ->withCommands()
             ->create();
 
@@ -342,6 +325,10 @@ trait CreatesApplication
                 ? TestbenchLoadConfiguration::class
                 : LoadConfigurationWithWorkbench::class
         );
+
+        if ($this->isRunningTestCase()) {
+            $app->bind(FoundationHandleExceptions::class, TestbenchHandleExceptions::class);
+        }
 
         PackageManifest::swap($app, $this);
     }
@@ -394,36 +381,29 @@ trait CreatesApplication
      *
      * @internal
      */
-    protected function resolveApplicationEnvironmentVariables(ApplicationContract $app): void
+    protected function prepareApplicationEnvironment(ApplicationContract $app): void
     {
-        if (property_exists($this, 'loadEnvironmentVariables') && $this->loadEnvironmentVariables !== true) { /* @phpstan-ignore function.alreadyNarrowedType (not every class using this trait declares the property) */
+        if (! ($this->loadEnvironmentVariables ?? false)) {
+            $app->instance(LoadEnvironmentVariables::class, new LoadEnvironmentVariablesFromArray([]));
             if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
                 $this->beforeApplicationDestroyed($this->maskInheritedApplicationEnvironment());
             }
         }
 
-        if (property_exists($this, 'loadEnvironmentVariables') && $this->loadEnvironmentVariables === true) { /* @phpstan-ignore function.alreadyNarrowedType (not every class using this trait declares the property) */
-            $app->make(LoadEnvironmentVariables::class)->bootstrap($app);
-        }
+        $app->afterBootstrapping(LoadEnvironmentVariables::class, function (ApplicationContract $app): void {
+            TestingFeature::run(
+                testCase: $this,
+                attribute: function () use ($app): void {
+                    $callbacks = $this->parseTestMethodAttributes($app, WithEnv::class);
+                    $this->beforeApplicationDestroyed(static function () use ($callbacks): void {
+                        $callbacks->reverse()->handle();
+                    });
 
-        $attributeCallbacks = TestingFeature::run(
-            testCase: $this,
-            attribute: fn () => $this->parseTestMethodAttributes($app, WithEnv::class),
-        )->get('attribute');
-
-        TestingFeature::run(
-            testCase: $this,
-            attribute: function () use ($app) {
-                $this->parseTestMethodAttributes($app, RequiresEnv::class);
-                $this->parseTestMethodAttributes($app, RequiresHypervel::class);
-            },
-        );
-
-        if ($this->isRunningTestCase() && method_exists($this, 'beforeApplicationDestroyed')) {
-            $this->beforeApplicationDestroyed(static function () use ($attributeCallbacks) {
-                $attributeCallbacks->reverse()->handle();
-            });
-        }
+                    $this->parseTestMethodAttributes($app, RequiresEnv::class);
+                    $this->parseTestMethodAttributes($app, RequiresHypervel::class);
+                },
+            );
+        });
     }
 
     /**
@@ -518,65 +498,19 @@ trait CreatesApplication
     }
 
     /**
-     * Resolve application HTTP default middlewares.
-     *
-     * @internal
-     */
-    protected function resolveApplicationHttpMiddlewares(ApplicationContract $app): void
-    {
-        // Applications loaded from a bootstrap file own their middleware configuration.
-        if (is_string($this->applicationBootstrapFile)) {
-            return;
-        }
-
-        $app->afterResolving(HttpKernelContract::class, function ($kernel): void {
-            $middleware = new Middleware;
-
-            $kernel->setGlobalMiddleware($middleware->getGlobalMiddleware());
-            $kernel->setMiddlewareGroups($middleware->getMiddlewareGroups());
-            $kernel->setMiddlewareAliases($middleware->getMiddlewareAliases());
-
-            if ($priorities = $middleware->getMiddlewarePriority()) {
-                $kernel->setMiddlewarePriority($priorities);
-            }
-
-            if ($priorityAppends = $middleware->getMiddlewarePriorityAppends()) {
-                foreach ($priorityAppends as $newMiddleware => $after) {
-                    $kernel->addToMiddlewarePriorityAfter($after, $newMiddleware);
-                }
-            }
-
-            if ($priorityPrepends = $middleware->getMiddlewarePriorityPrepends()) {
-                foreach ($priorityPrepends as $newMiddleware => $before) {
-                    $kernel->addToMiddlewarePriorityBefore($before, $newMiddleware);
-                }
-            }
-        });
-    }
-
-    /**
      * Resolve application console kernel implementation.
      *
      * @api
      */
     protected function resolveApplicationConsoleKernel(ApplicationContract $app): void
     {
-        // Use the Testbench console kernel so the final bootstrap() call only
-        // marks the app bootstrapped and loads commands.
         $app->singleton(KernelContract::class, $this->applicationConsoleKernelUsingWorkbench($app));
     }
 
-    /**
-     * Load configuration and register package providers.
-     *
-     * Equivalent to Orchestral's resolveApplicationConfiguration(): loads
-     * config files, then sets app.providers in config
-     * BEFORE RegisterProviders reads them.
-     *
-     * @internal
-     */
-    protected function resolveApplicationConfiguration(ApplicationContract $app): void
+    private function prepareApplicationConfiguration(ApplicationContract $app): void
     {
+        $this->resolveApplicationComposerVendorDirectory();
+
         TestingFeature::run(
             testCase: $this,
             attribute: function () use ($app) {
@@ -584,8 +518,11 @@ trait CreatesApplication
                 $this->parseTestMethodAttributes($app, UsesFrameworkConfiguration::class); /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
             },
         );
+    }
 
-        $app->make(FoundationLoadConfiguration::class)->bootstrap($app);
+    /** @internal */
+    protected function resolveApplicationConfiguration(ApplicationContract $app): void
+    {
         $app->make(SyncDatabaseEnvironmentVariables::class)->bootstrap($app);
 
         if (($applicationTimezone = $this->getApplicationTimezone($app)) !== null) {
@@ -593,104 +530,51 @@ trait CreatesApplication
             date_default_timezone_set($applicationTimezone);
         }
 
-        // Rewrite the default database name for parallel testing before
-        // defineEnvironment() runs, so custom connections derived from
-        // the default connection inherit the per-worker database name.
-        $this->configureParallelDatabaseName($app);
-
-        if (is_string($bootstrapProviderPath = $this->getApplicationBootstrapFile('providers.php'))) {
-            TestbenchRegisterProviders::merge([], $bootstrapProviderPath);
-        }
-
-        // Testbench omits alias registration so package tests use the same class imports as installed applications.
-        $app->make('config')->set('app.providers', $this->resolveApplicationProviders($app));
-
-        // Like withRouting(), register the route provider while booting so it boots after
-        // every package and application provider and loads routes with their patterns and
-        // route-loading callbacks. Remove it from the provider list and register it here.
-        $routeProvider = $this->resolveApplicationRouteProvider($this->overrideApplicationProviders($app));
-
-        if ($routeProvider !== false) {
-            $app->booting(static fn (ApplicationContract $app) => $app->register($routeProvider));
-        }
-
         TestingFeature::run(
             testCase: $this,
             attribute: fn () => $this->parseTestMethodAttributes($app, WithConfig::class), /* @phpstan-ignore method.notFound (provided by HandlesAttributes, which TestingFeature::run() checks) */
         );
+
+        $this->configureParallelDatabaseName($app);
+
+        $registration = $app->make(RegisterProviders::class);
+        if ($this->usesTestbenchDefaultSkeleton()) {
+            $providerFile = $this->getApplicationBootstrapFile('providers.php');
+            if (is_string($providerFile)) {
+                $registration->merge([], $providerFile);
+            }
+        }
+
+        $providers = $this->getApplicationProviders($app);
+        $packages = $this->getPackageProviders($app);
+        if ($packages !== []) {
+            // Cached configuration already contains the app's bootstrap providers.
+            $providers = array_values($providers);
+            $firstApp = array_find_key($providers, static fn (string $provider): bool => ! str_starts_with($provider, 'Hypervel\\'));
+            array_splice($providers, $firstApp ?? count($providers), 0, $packages);
+        }
+        $app->make('config')->set('app.providers', $providers);
+
+        $overrides = $this->overrideApplicationProviders($app);
+        $registration->configureUsing(static function (array $providers) use ($overrides): array {
+            $result = [];
+            foreach ($providers as $provider) {
+                $replacement = $overrides[$provider] ?? $provider;
+                if ($replacement !== false) {
+                    $result[] = $replacement;
+                }
+            }
+
+            return $result;
+        });
 
         if ($this instanceof FoundationTestCase) {
             $app->make(ParallelTesting::class)->configureCompiledViews();
         }
     }
 
-    /**
-     * Resolve the route provider from application provider overrides.
-     *
-     * @param array<class-string, class-string|false> $overrides
-     * @return class-string|false
-     */
-    protected function resolveApplicationRouteProvider(array $overrides): string|false
+    private function prepareProviderBoot(ApplicationContract $app): void
     {
-        return $overrides[RouteServiceProvider::class] ?? RouteServiceProvider::class;
-    }
-
-    /**
-     * Resolve the final application provider list.
-     *
-     * Merges package providers, then applies overrides (replacements/removals)
-     * to produce the list RegisterProviders uses.
-     *
-     * @internal
-     *
-     * @return array<int, class-string>
-     */
-    protected function resolveApplicationProviders(ApplicationContract $app): array
-    {
-        $providers = (new Collection(TestbenchRegisterProviders::mergeAdditionalProvidersForTestbench(
-            $this->getApplicationProviders($app)
-        )))->merge($this->getPackageProviders($app));
-
-        $overrides = $this->overrideApplicationProviders($app);
-
-        if (! empty($overrides)) {
-            $providers = $providers->map(static function (string $provider) use ($overrides) {
-                if (! array_key_exists($provider, $overrides)) {
-                    return $provider;
-                }
-
-                $replacement = $overrides[$provider];
-
-                return $replacement !== false ? $replacement : null;
-            })->filter()->values();
-        }
-
-        $routeProvider = $this->resolveApplicationRouteProvider($overrides);
-
-        return $providers->reject(static fn (string $provider): bool => $provider === $routeProvider)->values()->all();
-    }
-
-    /**
-     * Run bootstrappers individually with defineEnvironment() inserted.
-     *
-     * Equivalent to Orchestral's resolveApplicationBootstrappers().
-     *
-     * @internal
-     */
-    protected function resolveApplicationBootstrappers(ApplicationContract $app): void
-    {
-        $app->make(
-            $this->isRunningTestCase()
-                ? TestbenchHandleExceptions::class
-                : FoundationHandleExceptions::class
-        )->bootstrap($app);
-
-        $app->make(RegisterFacades::class)->bootstrap($app);
-        $app->make(TestbenchRegisterProviders::class)->bootstrap($app);
-        $app->make(GenerateProxies::class)->bootstrap($app);
-
-        // Define environment between RegisterProviders and BootProviders.
-        // Matches Orchestral's pattern for database config etc.
         TestingFeature::run(
             testCase: $this,
             default: fn () => $this->defineEnvironment($app),
@@ -712,19 +596,6 @@ trait CreatesApplication
             $app->singleton('db.resolver', DatabaseConnectionResolver::class);
             Model::setConnectionResolver($app->make('db'));
         }
-
-        $app->make(BootProviders::class)->bootstrap($app);
-
-        foreach ($this->getPackageBootstrappers($app) as $bootstrapper) {
-            // @phpstan-ignore method.notFound (a bootstrapper defines bootstrap)
-            $app->make($bootstrapper)->bootstrap($app);
-        }
-
-        // The manual sequence above replaces the kernel's bootstrappers. Mark it complete
-        // before resolving a retained custom kernel so configuration and providers do not replay.
-        $app->bootstrapWith([]);
-
-        $app->make(KernelContract::class)->bootstrap();
     }
 
     /**

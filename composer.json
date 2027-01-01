@@ -443,7 +443,8 @@
     "bin": [
         "src/facade-documenter/facade.php",
         "src/sdk-generator/bin/hypervel-sdk",
-        "src/testbench/bin/testbench"
+        "src/testbench/bin/testbench",
+        "src/testing/bin/hypervel"
     ],
     "config": {
         "allow-plugins": {

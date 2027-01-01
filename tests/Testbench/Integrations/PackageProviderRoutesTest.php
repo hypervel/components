@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
@@ -42,9 +43,9 @@ class PackageRoutesServiceProvider extends ServiceProvider
     /**
      * Bootstrap any application services.
      */
-    public function boot(): void
+    public function boot(Routing $routing): void
     {
-        RouteServiceProvider::beforeLoadingRoutes(function (Router $router): void {
+        $routing->beforeLoadingRoutes(function (Router $router): void {
             $router->get('package-route', fn () => 'package');
         });
     }

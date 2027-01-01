@@ -1,2 +1,5 @@
 includes:
     - ../../../src/phpstan/extension.neon
+parameters:
+    # PHPUnit already booted the fixture application.
+    bootstrapFiles!: []

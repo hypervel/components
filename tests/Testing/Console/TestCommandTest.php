@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Testing\Console;
 
+use Composer\Autoload\ClassLoader;
 use FilesystemIterator;
 use Hypervel\Console\Application as HypervelConsoleApplication;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Env;
 use Hypervel\Support\Modules\Module;
@@ -245,6 +247,32 @@ class TestCommandTest extends TestCase
             [PHP_BINARY, $this->app->basePath('vendor/brianium/paratest/bin/paratest')],
             $paratestCommand->binaryPublic(),
         );
+    }
+
+    #[Test]
+    public function itFindsThePackageConfigurationAndRunnersOutsideTheRuntime(): void
+    {
+        $root = ParallelTesting::tempDir('TestCommandPackage');
+        $files = new Filesystem;
+        $files->deleteDirectory($root);
+        $this->beforeApplicationDestroyed(static fn () => $files->deleteDirectory($root));
+        $files->ensureDirectoryExists($root . '/dependencies/composer');
+        $files->put($root . '/phpunit.xml.dist', '<phpunit/>');
+        $files->put($root . '/dependencies/composer/installed.php', "<?php return ['root' => ['install_path' => __DIR__ . '/../../']];");
+        $loader = new ClassLoader($root . '/dependencies');
+        $loader->register();
+        $this->beforeApplicationDestroyed($loader->unregister(...));
+        $package = new Application($this->app->basePath());
+        Application::setInstance($this->app);
+        $package->usePackageRoot($root, refreshPackages: false);
+
+        foreach (['phpunit/phpunit/phpunit', 'brianium/paratest/bin/paratest'] as $index => $runner) {
+            $command = new TestCommandHarness(['parallel' => $index === 1]);
+            $command->setHypervel($package);
+
+            $this->assertSame($root . '/phpunit.xml.dist', $command->phpUnitConfigurationFile());
+            $this->assertSame([PHP_BINARY, "{$root}/dependencies/{$runner}"], $command->binaryPublic());
+        }
     }
 
     #[Test]

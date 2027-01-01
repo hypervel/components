@@ -275,7 +275,7 @@ use Hypervel\Support\Facades\Route;
 )
 ```
 
-Or, you may even take complete control over route registration by providing a `using` closure to the `withRouting` method. When this argument is passed, no HTTP routes will be registered by the framework and you are responsible for manually registering all routes:
+Set all route options in a single `withRouting()` call. Pass `using` to register the application's HTTP routes yourself. Combining `using` with `web`, `api`, `health` or `then` throws `InvalidArgumentException`. You can still supply `commands` and `channels`. Every route file you specify must exist.
 
 ```php
 use Hypervel\Support\Facades\Route;

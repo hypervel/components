@@ -7,6 +7,7 @@ namespace Hypervel\PHPStan\Rules;
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\ClearCommand;
+use Hypervel\Console\Application as ConsoleApplication;
 use Hypervel\Console\CommandMutex;
 use Hypervel\Console\MigrationGeneratorCommand;
 use Hypervel\Console\Scheduling\Event;
@@ -17,6 +18,7 @@ use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
+use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
 use Hypervel\Cookie\Middleware\EncryptCookies;
@@ -25,10 +27,18 @@ use Hypervel\Database\Migrations\MigrationCreator;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Auth\EmailVerificationRequest;
+use Hypervel\Foundation\Bootstrap\LoadConfiguration;
+use Hypervel\Foundation\Bootstrap\RegisterProviders;
 use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Console\Kernel;
+use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
+use Hypervel\Foundation\PackageManifest;
+use Hypervel\Foundation\Support\Providers\EventServiceProvider;
+use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithContainer;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithExceptionHandling;
@@ -48,6 +58,8 @@ use Hypervel\Queue\Middleware\WithoutOverlapping;
 use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Session\SessionManager;
+use Hypervel\Support\Facades\App;
+use Hypervel\Support\Facades\Artisan;
 use Hypervel\Support\Facades\Blade;
 use Hypervel\Support\Facades\Cache;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
@@ -55,6 +67,7 @@ use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Pipeline as PipelineFacade;
 use Hypervel\Support\Facades\Schedule as ScheduleFacade;
 use Hypervel\Support\Facades\Session as SessionFacade;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Facades\View as ViewFacade;
 use Hypervel\Telescope\Telescope;
 use Hypervel\Testbench\Concerns\InteractsWithPublishedFiles;
@@ -125,6 +138,25 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'afterloadingenvironment' => [[Application::class, App::class], 'Use afterBootstrapping(LoadEnvironmentVariables::class, $callback).'],
+        'starting' => [[ConsoleApplication::class], 'Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.'],
+        'forgetbootstrappers' => [[ConsoleApplication::class], 'Create a fresh application. Each provider owns its commands.'],
+        'alwaysuse' => [[LoadConfiguration::class], 'Load the configuration cache from the application cache path.'],
+        'alwaysusediscoveredcommands' => [[Kernel::class, Artisan::class], 'Register commands with withCommands() on the application builder.'],
+        'discoveredcommands' => [[Kernel::class, Artisan::class], 'Read the registered commands with all().'],
+        'guessclassnamesusing' => [[DiscoverEvents::class], 'Map listener directories in Composer PSR-4 autoloading.'],
+        'lastdiscoveredevents' => [[EventServiceProvider::class], 'Use getEvents() on the event provider.'],
+        'alwaysusediscoveredevents' => [[EventServiceProvider::class], 'Use the application event cache file.'],
+        'addeventdiscoverypaths' => [[EventServiceProvider::class], 'Inject DiscoverEvents and call addPaths().'],
+        'seteventdiscoverypaths' => [[EventServiceProvider::class], 'Pass the listener directories to withEvents().'],
+        'disableeventdiscovery' => [[EventServiceProvider::class], 'Call withEvents(false) on the application builder.'],
+        'loadroutesusing' => [[RouteServiceProvider::class], 'Pass the route loader to withRouting(using: ...).'],
+        'loadcachedroutesusing' => [[RouteServiceProvider::class], 'Use the application route cache file.'],
+        'beforeloadingroutes' => [[RouteServiceProvider::class], 'Inject Routing and call beforeLoadingRoutes().'],
+        'setapiprefix' => [[RouteServiceProvider::class], 'Set apiPrefix in withRouting().'],
+        'apiprefix' => [[RouteServiceProvider::class], 'Inject Routing and read $routing->apiPrefix.'],
+        'getrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
+        'setrootcontrollernamespace' => [[UrlGenerator::class, URL::class], 'Use a fully qualified controller class in action().'],
         'matchingmigrationfiles' => [[MigrationGeneratorCommand::class], 'Use $this->files->glob($pattern).'],
         'matchingfiles' => [[MigrationCreator::class], 'Use $this->files->glob($pattern).'],
         'setpath' => [self::BLADE, 'Pass the source path to compile().'],
@@ -142,7 +174,7 @@ class RemovedMethodRule implements Rule
         'factory' => [[Component::class], 'Inject Hypervel\Contracts\View\Factory into the component.'],
         'forgetfactory' => [[Component::class], 'Resolve the view factory from the current application.'],
         'flushcache' => [[Component::class], 'Use view:clear to clear compiled views.'],
-        'flushstate' => [[CompilerEngine::class], 'Use forgetCompiledOrNotExpired() on the active engine.'],
+        'flushstate' => [[LoadConfiguration::class, RegisterProviders::class, PackageManifest::class, Kernel::class, Artisan::class, DiscoverEvents::class, EventServiceProvider::class, RouteServiceProvider::class, CompilerEngine::class], 'Create a fresh application. Bootstrap settings belong to the application.'],
         'forgetcompiledpath' => [[Compiler::class, Blade::class], 'Use Blade::renderUncached() for one-off templates.'],
         'withtemporaryview' => [[ViewFactory::class, ViewFacade::class], 'Use Blade::renderUncached() for one-off templates.'],
         'hasrenderedonce' => [[ViewFactory::class, ViewFacade::class], 'Use markAsRenderedOnce() to check and mark in one call.'],
@@ -313,6 +345,11 @@ class RemovedMethodRule implements Rule
         $classes = $receiver->getObjectClassReflections();
         if ($classes === [] || $receiver->hasMethod($method)->yes()) {
             return [];
+        }
+
+        if ($name === 'flushstate' && $classes[0]->is(CompilerEngine::class)) {
+            $receivers = [CompilerEngine::class];
+            $replacement = 'Use forgetCompiledOrNotExpired() on the active engine.';
         }
 
         if (in_array($name, ['offsetget', 'offsetexists', 'offsetset', 'offsetunset'], true) && $classes[0]->is(TestResponse::class)) {

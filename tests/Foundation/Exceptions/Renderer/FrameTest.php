@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Foundation\Exceptions\Renderer;
 
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Exceptions\Renderer\Frame;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Di\Fixtures\ProxySources;
 use Hypervel\Tests\TestCase;
@@ -13,6 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 
 use function basename;
+use function symlink;
 
 class FrameTest extends TestCase
 {
@@ -48,7 +50,7 @@ class FrameTest extends TestCase
     {
         $exception = new FlattenException;
         $classMap = [];
-        $frame = new Frame($exception, $classMap, $frameData, $basePath);
+        $frame = new Frame($exception, $classMap, $frameData, $basePath, $basePath . '/vendor');
 
         $this->assertEquals($expected, $frame->file());
     }
@@ -77,7 +79,7 @@ class FrameTest extends TestCase
     {
         $exception = new FlattenException;
         $classMap = [];
-        $frame = new Frame($exception, $classMap, $frameData, $basePath);
+        $frame = new Frame($exception, $classMap, $frameData, $basePath, $basePath . '/vendor');
 
         $this->assertEquals($expected, $frame->isFromVendor());
     }
@@ -116,13 +118,26 @@ class FrameTest extends TestCase
         ];
     }
 
+    public function testVendorFramesUseTheResolvedComposerDirectory(): void
+    {
+        $directory = $this->directory . '/dependencies';
+        mkdir($directory);
+        $packages = new PackageManifest(new Filesystem, $this->directory, $this->directory . '/packages.php');
+        $packages->vendorPath = $this->directory . '/linked';
+        symlink($directory, $packages->vendorPath);
+
+        $frame = new Frame(new FlattenException, [], ['file' => $directory . '/Service.php', 'line' => 1], $this->directory, $packages->resolvedVendorPath());
+
+        $this->assertTrue($frame->isFromVendor());
+    }
+
     public function testGeneratedProxyFramesAreClassifiedByTheirSourceFile(): void
     {
         $proxyFile = $this->directory . '/Frame.proxy.php';
         (new Filesystem)->put($proxyFile, '<?php');
 
         ProxySources::with([$proxyFile => __FILE__], function () use ($proxyFile): void {
-            $frame = new Frame(new FlattenException, [], ['file' => $proxyFile, 'line' => 10], $this->directory);
+            $frame = new Frame(new FlattenException, [], ['file' => $proxyFile, 'line' => 10], $this->directory, $this->directory . '/vendor');
 
             $this->assertTrue($frame->isFromVendor());
             $this->assertSame(basename($proxyFile), $frame->file());

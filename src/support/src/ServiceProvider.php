@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Support;
 
 use Closure;
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Contracts\View\Factory as ViewFactoryContract;
@@ -49,6 +48,9 @@ abstract class ServiceProvider
      * insertion without renumbering.
      */
     public int $priority = 0;
+
+    /** @var list<string|SymfonyCommand> */
+    private array $providedCommands = [];
 
     /**
      * All of the registered booting callbacks.
@@ -627,16 +629,25 @@ return [
     /**
      * Register the package's custom Artisan commands.
      *
-     * The commands are added to every later console application the worker creates.
+     * Already constructed consoles do not see commands registered later.
      *
      * @param array<array-key, string|SymfonyCommand> $commands
      */
     #[BootOnly]
     public function commands(array $commands): void
     {
-        Artisan::starting(function ($artisan) use ($commands) {
-            $artisan->resolveCommands($commands);
-        });
+        foreach ($commands as $command) {
+            $this->providedCommands[] = $command;
+        }
+    }
+
+    /**
+     * @internal
+     * @return list<string|SymfonyCommand>
+     */
+    final public function providedCommands(): array
+    {
+        return $this->providedCommands;
     }
 
     /**

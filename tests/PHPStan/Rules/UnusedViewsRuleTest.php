@@ -40,7 +40,6 @@ use function dirname;
 use function file_put_contents;
 use function iterator_to_array;
 use function mkdir;
-use function resource_path;
 use function sort;
 use function str_replace;
 use function symlink;
@@ -97,7 +96,7 @@ class UnusedViewsRuleTest extends RuleTestCase
         // `components/card/card.blade.php` is used the same way, through `<x-card>`.
         // The translation rule's `translation-lookups.blade.php` fixture is referenced nowhere either, and
         // `blade-directives/index.blade.php` names three views only in escaped, commented or verbatim text.
-        $viewsPath = resource_path('views') . '/';
+        $viewsPath = dirname(__DIR__) . '/application/resources/views/';
 
         $reports = array_map(
             static fn (Error $error): array => [str_replace($viewsPath, '', $error->getFile()), $error->getMessage(), $error->getLine(), $error->getTip()],
@@ -144,7 +143,7 @@ class UnusedViewsRuleTest extends RuleTestCase
 
         sort($reports);
 
-        $viewsPath = resource_path('views') . '/';
+        $viewsPath = dirname(__DIR__) . '/application/resources/views/';
         $expected = [
             $viewsPath . 'blade-directives/commented.blade.php',
             $viewsPath . 'blade-directives/escaped.blade.php',

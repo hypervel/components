@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Process\ProcessResult;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
@@ -23,6 +24,11 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
     public string $name = 'Composer autoload works';
 
     public string $group = 'composer';
+
+    public function __construct(private readonly Application $application)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -52,15 +58,15 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file(base_path('composer.json'))) {
+        if (! is_file($this->application->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
-        if (! is_file(app(PackageManifest::class)->vendorPath . '/autoload.php')) {
+        if (! is_file($this->application->make(PackageManifest::class)->vendorPath . '/autoload.php')) {
             return $this->skip('dependencies-missing');
         }
 
-        $process = Process::path(base_path())->run([
+        $process = Process::path($this->application->projectPath())->run([
             ...Composer::command(),
             'dump-autoload',
             '--dry-run',
@@ -85,7 +91,7 @@ class ComposerAutoloadIsValid extends Diagnostic implements Fixable
      */
     public function fix(DiagnosticResult $result): FixResult
     {
-        $process = Process::path(base_path())->forever()->run([
+        $process = Process::path($this->application->projectPath())->forever()->run([
             ...Composer::command(),
             'dump-autoload',
             $this->autoloadOptimizationOption(),

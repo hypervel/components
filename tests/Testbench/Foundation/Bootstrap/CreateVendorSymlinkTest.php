@@ -183,19 +183,18 @@ class CreateVendorSymlinkTest extends TestCase
         $cachedPath = $directory . '/packages.php';
         $filesystem->put($cachedPath, '<?php return [];');
 
-        $manifestPresentDuringBuild = false;
-
         try {
             $manifest = Double::for(PackageManifest::class)->strict();
             $manifest->manifestPath = $cachedPath;
-            $manifest->expects('build')->times(1)->resolves(static function () use ($cachedPath, &$manifestPresentDuringBuild): void {
-                $manifestPresentDuringBuild = file_exists($cachedPath);
+            $manifest->expects('build')->times(1)->resolves(function () use ($cachedPath): array {
+                $this->assertFileExists($cachedPath);
+
+                return [];
             });
             $application->instance(PackageManifest::class, $manifest);
 
             (new RefreshPackageDiscovery)->handle($application);
 
-            $this->assertTrue($manifestPresentDuringBuild);
             $this->assertFileExists($cachedPath);
         } finally {
             $filesystem->deleteDirectory($directory);

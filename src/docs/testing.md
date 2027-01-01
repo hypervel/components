@@ -17,8 +17,6 @@
     - [Parallel Testing and Redis](#parallel-testing-and-redis)
     - [Reporting Test Coverage](#reporting-test-coverage)
     - [Profiling Tests](#profiling-tests)
-- [Configuration Caching](#configuration-caching)
-- [Discovery Caching](#discovery-caching)
 - [Credits](#credits)
 
 <a name="introduction"></a>
@@ -35,7 +33,7 @@ Run `vendor/bin/phpunit` or `php artisan test` to check the home page with `test
 <a name="environment"></a>
 ## Environment
 
-When running tests, Hypervel will automatically set the [configuration environment](/docs/{{version}}/configuration#environment-configuration) to `testing` because of the environment variables defined in the `phpunit.xml` file. Hypervel also automatically configures the session and cache to the `array` driver so that no session or cache data will be persisted while testing.
+Each application test boots a fresh application. Hypervel sets the [configuration environment](/docs/{{version}}/configuration#environment-configuration) to `testing` because of the environment variables defined in the `phpunit.xml` file. Hypervel also automatically configures the session and cache to the `array` driver so that no session or cache data will be persisted while testing.
 
 You are free to define other testing environment configuration values as necessary. The `testing` environment variables may be configured in your application's `phpunit.xml` file, but make sure to clear your configuration cache using the `config:clear` Artisan command before running your tests!
 
@@ -534,49 +532,6 @@ Packages that run ParaTest directly may use the profiler included with the `hype
 
 ```shell
 ./vendor/bin/hypervel-test-profile --processes=4 tests/Feature
-```
-
-<a name="configuration-caching"></a>
-## Configuration Caching
-
-When running tests, Hypervel boots the application for each individual test method. Without a cached configuration file, each configuration file in your application must be loaded at the start of a test. To build the configuration once and re-use it for all tests in a single run, you may use the `Hypervel\Foundation\Testing\WithCachedConfig` trait:
-
-```php
-<?php
-
-namespace Tests\Feature;
-
-use Hypervel\Foundation\Testing\WithCachedConfig;
-use Tests\TestCase;
-
-class ConfigTest extends TestCase
-{
-    use WithCachedConfig;
-
-    // ...
-}
-```
-
-<a name="discovery-caching"></a>
-## Discovery Caching
-
-Hypervel also scans your application's directories for [event listeners](/docs/{{version}}/events#event-discovery) and [Artisan commands](/docs/{{version}}/artisan#registering-commands) each time it boots the application for a test. To discover them once and re-use them for all tests in a single run, you may use the `Hypervel\Foundation\Testing\WithCachedEvents` and `Hypervel\Foundation\Testing\WithCachedCommands` traits:
-
-```php
-<?php
-
-namespace Tests\Feature;
-
-use Hypervel\Foundation\Testing\WithCachedCommands;
-use Hypervel\Foundation\Testing\WithCachedEvents;
-use Tests\TestCase;
-
-class OrderTest extends TestCase
-{
-    use WithCachedCommands, WithCachedEvents;
-
-    // ...
-}
 ```
 
 <a name="credits"></a>

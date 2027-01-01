@@ -209,7 +209,7 @@ class FindDriver extends AbstractDriver
     {
         $files = [];
         $offset = 0;
-        $basePathLength = strlen(base_path()) + 1;
+        $basePathLength = strlen($this->option->basePath);
         $watchPaths = $this->option->getWatchPaths();
 
         // Filter as records are parsed so a broad target never creates a second all-candidate list.

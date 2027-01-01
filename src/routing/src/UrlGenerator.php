@@ -111,11 +111,6 @@ class UrlGenerator implements UrlGeneratorContract
     protected ?string $forceScheme = null;
 
     /**
-     * The root namespace being applied to controller actions.
-     */
-    protected ?string $rootNamespace = null;
-
-    /**
      * The session resolver callable.
      *
      * @var null|callable
@@ -629,11 +624,7 @@ class UrlGenerator implements UrlGeneratorContract
     protected function formatAction(array|string $action): string
     {
         if (is_array($action)) {
-            $action = '\\' . implode('@', $action);
-        }
-
-        if ($this->rootNamespace && ! str_starts_with($action, '\\')) {
-            return $this->rootNamespace . '\\' . $action;
+            $action = implode('@', $action);
         }
 
         return trim($action, '\\');
@@ -1092,30 +1083,6 @@ class UrlGenerator implements UrlGeneratorContract
     public function resolveMissingNamedRoutesUsing(callable $missingNamedRouteResolver): static
     {
         $this->missingNamedRouteResolver = $missingNamedRouteResolver;
-
-        return $this;
-    }
-
-    /**
-     * Get the root controller namespace.
-     */
-    public function getRootControllerNamespace(): ?string
-    {
-        return $this->rootNamespace;
-    }
-
-    /**
-     * Set the root controller namespace.
-     *
-     * The namespace persists on the singleton URL generator and affects
-     * every subsequent request.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setRootControllerNamespace(string $rootNamespace): static
-    {
-        $this->rootNamespace = $rootNamespace;
 
         return $this;
     }

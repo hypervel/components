@@ -6,8 +6,6 @@ namespace Hypervel\PHPStan\Support;
 
 use Hypervel\Foundation\Application;
 use Hypervel\Support\Env;
-use Hypervel\Testbench\Foundation\Bootstrap\EnsuresDefaultConfiguration;
-use Hypervel\Testbench\Foundation\Concerns\HandlesDatabaseConnections;
 use Hypervel\Testing\ParallelTesting;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
@@ -66,15 +64,11 @@ class EnvironmentVariableScanner
 
     /**
      * The framework methods and functions that read variables by computed names, with the names a boot can read through them.
-     *
-     * Testbench's defined_environment_variables() copies every variable into a subprocess's
-     * environment, which no boot-derived fact depends on.
      */
     private const array MODELED_READERS = [
-        HandlesDatabaseConnections::class . '::usesDatabaseConnectionsEnvironmentVariables' => ['MYSQL_*', 'MARIADB_*', 'POSTGRES_*'],
-        EnsuresDefaultConfiguration::class . '::bootstrap' => ['APP_KEY', 'APP_DEBUG', 'DB_CONNECTION'],
         Application::class . '::normalizeCachePath' => ['APP_*_CACHE'],
         ParallelTesting::class . '::option' => ['HYPERVEL_PARALLEL_TESTING_*'],
+        // This copies variables for child processes without using them to configure the boot.
         'Hypervel\Testbench\defined_environment_variables' => [],
     ];
 

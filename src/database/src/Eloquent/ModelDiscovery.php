@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Eloquent;
 
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Support\ClassDiscovery;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Modules\ModuleRegistry;
 use ReflectionClass;
@@ -15,7 +16,6 @@ use function array_values;
 use function class_exists;
 use function is_a;
 use function is_dir;
-use function is_string;
 use function realpath;
 use function str_ends_with;
 use function str_replace;
@@ -38,6 +38,7 @@ class ModelDiscovery
     public function __construct(
         protected Application $app,
         protected ModuleRegistry $modules,
+        private readonly ClassDiscovery $classes,
     ) {
     }
 
@@ -84,8 +85,7 @@ class ModelDiscovery
 
         foreach ($this->classesIn($directories) as $class) {
             if (
-                ! class_exists($class)
-                || ! is_a($class, Model::class, true)
+                ! is_a($class, Model::class, true)
                 || ! (new ReflectionClass($class))->isInstantiable()
             ) {
                 continue;
@@ -99,21 +99,16 @@ class ModelDiscovery
     }
 
     /**
-     * Map every PHP file under the given directory or directories to its conventional class name.
+     * Discover classes under the given directories.
      *
      * @param array<int, string>|string $directories
-     * @return Collection<int, string>
+     * @return Collection<int, class-string>
      */
     public function classesIn(array|string $directories): Collection
     {
-        return (new Collection(Finder::create()->in($directories)->files()->name('*.php')))
-            ->map(function ($file): ?string {
-                $realPath = $file->getRealPath();
+        $files = Finder::create()->in($directories)->files()->name('*.php');
 
-                return is_string($realPath) ? $this->classFromFile($realPath) : null;
-            })
-            ->filter(static fn (?string $class): bool => $class !== null)
-            ->values();
+        return new Collection($this->classes->classes($files, $this->modules));
     }
 
     /**

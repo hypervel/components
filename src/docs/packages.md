@@ -428,36 +428,23 @@ public function boot(): void
 <a name="loading-routes-before-the-application-routes"></a>
 #### Loading Routes Before the Application's Routes
 
-The `loadRoutesFrom` method registers your routes while your service provider boots, which is before the application's own service providers boot. So, route patterns the application defines using `Route::pattern` in its service providers will not apply to your routes. Registering your routes later, after the application has booted, has the opposite problem: a broad application route defined earlier, such as a catch-all route for a single-page application, would be matched before yours.
-
-When your routes need the application's route patterns and must not be shadowed by its broader routes, you may register them using the `beforeLoadingRoutes` method of the `RouteServiceProvider`. The given callback runs just before the application's routes are loaded. When an application configures its routing using the `withRouting` method, that happens after every other service provider has booted:
+Inject `Routing` in the provider's `boot()` method when package routes need application patterns or must precede a catch-all route. Hypervel runs these callbacks in registration order after package providers boot and before loading application routes, even when the application defines no routes of its own. For an API group, read the configured prefix from `$routing->apiPrefix` (default `api`).
 
 ```php
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
-use Hypervel\Support\Facades\Route;
+use Hypervel\Foundation\Configuration\Routing;
+use Hypervel\Routing\Router;
 
-/**
- * Bootstrap any package services.
- */
-public function boot(): void
+public function boot(Routing $routing): void
 {
-    RouteServiceProvider::beforeLoadingRoutes(function () {
-        Route::middleware('web')->group(__DIR__.'/../routes/web.php');
+    $routing->beforeLoadingRoutes(static function (Router $router) use ($routing): void {
+        $router->middleware('api')
+            ->prefix($routing->apiPrefix)
+            ->group(__DIR__ . '/../routes/api.php');
     });
 }
 ```
 
-Your routes are then matched before the routes the application defines in the same domain scope, such as a catch-all route. Routes that specify a domain are still matched before routes that do not, and an application route with the same HTTP method, domain, and URI as one of your routes replaces it. When the application's routes are cached, the callback is not called, since the cached routes already include your routes.
-
-If your package registers API routes, you may read the application's configured API prefix (defaulting to `'api'`) using `RouteServiceProvider::apiPrefix()`:
-
-```php
-RouteServiceProvider::beforeLoadingRoutes(function () {
-    Route::middleware('api')
-        ->prefix(RouteServiceProvider::apiPrefix())
-        ->group(__DIR__.'/../routes/api.php');
-});
-```
+The route cache includes these routes. A cached boot skips the callbacks. Domain-specific routes still take precedence over routes without a domain. An application route with the same method, domain and URI replaces the package route.
 
 <a name="migrations"></a>
 ### Migrations

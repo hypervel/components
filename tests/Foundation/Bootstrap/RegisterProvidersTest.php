@@ -13,7 +13,6 @@ use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 
 class RegisterProvidersTest extends TestCase
 {
@@ -21,19 +20,6 @@ class RegisterProvidersTest extends TestCase
 
     public function testRegisterProviders(): void
     {
-        $mergedProviders = null;
-        $config = Double::for(Repository::class)->strict();
-        $config->expects('array')
-            ->times(2)
-            ->with('app.providers')
-            ->resolves(function () use (&$mergedProviders) {
-                return $mergedProviders ?? [TestTwoServiceProvider::class];
-            });
-        $config->expects('set')
-            ->with('app.providers', Argument::type('array'))
-            ->resolves(function (string $key, array $value) use (&$mergedProviders) {
-                $mergedProviders = $value;
-            });
         $manifest = Double::for(PackageManifest::class)->strict();
         $manifest->expects('providers')
             ->returns([
@@ -41,17 +27,19 @@ class RegisterProvidersTest extends TestCase
             ]);
 
         $app = new Application($this->app->basePath());
-        $app->singleton('config', fn () => $config);
-        $app->singleton(PackageManifest::class, fn () => $manifest);
+        $config = new Repository(['app' => ['providers' => [TestTwoServiceProvider::class]]]);
+        $app->instance('config_loaded_from_cache', false);
+        $app->instance('config', $config);
+        $app->instance(PackageManifest::class, $manifest);
         $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
 
-        (new RegisterProviders)->bootstrap($app);
+        $app->make(RegisterProviders::class)->merge([TestThreeServiceProvider::class], null);
+        $app->make(RegisterProviders::class)->bootstrap($app);
 
-        // TestOneServiceProvider discovered via PackageManifest, registers 'foo'
+        $this->assertSame([TestTwoServiceProvider::class, TestThreeServiceProvider::class], $config->array('app.providers'));
         $this->assertSame('foo', $app->make('foo'));
-
-        // TestTwoServiceProvider from config app.providers, registers 'bar'
         $this->assertSame('bar', $app->make('bar'));
+        $this->assertSame('baz', $app->make('baz'));
     }
 }
 

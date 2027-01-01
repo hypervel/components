@@ -16,6 +16,7 @@ use function explode;
 use function implode;
 use function is_dir;
 use function preg_match;
+use function rtrim;
 use function str_starts_with;
 use function strcspn;
 use function strrpos;
@@ -27,24 +28,44 @@ class Option
 
     protected const int DEFAULT_SCAN_INTERVAL = 2000;
 
+    public readonly string $basePath;
+
     /**
      * @param list<WatchPath> $watchPaths
      */
     public function __construct(
+        string $basePath,
         protected string $driver = self::DEFAULT_DRIVER,
         protected array $watchPaths = [],
         protected int $scanInterval = self::DEFAULT_SCAN_INTERVAL,
     ) {
+        if (! str_starts_with($basePath, '/')) {
+            throw new InvalidArgumentException('The watcher project root must be an absolute path.');
+        }
+
+        $this->basePath = rtrim($basePath, '/') . '/';
+
         if ($this->scanInterval <= 0) {
             throw new InvalidArgumentException('The watcher scan interval must be greater than 0.');
         }
+    }
+
+    public function path(string $path): string
+    {
+        $path = rtrim($path, '/');
+
+        if ($path === '' || $path === '.') {
+            return rtrim($this->basePath, '/') ?: '/';
+        }
+
+        return $this->basePath . $path;
     }
 
     /**
      * Create an Option from a watcher config array.
      *
      * @param array<string, mixed> $config
-     * @param string $basePath Absolute base path for directory detection (typically base_path())
+     * @param string $basePath Absolute project root for all watch paths
      * @param string[] $extraPaths Additional watch paths from CLI flags
      */
     public static function fromConfig(array $config, string $basePath, array $extraPaths = []): static
@@ -66,6 +87,7 @@ class Option
         );
 
         return new static(
+            basePath: $basePath,
             driver: $config['driver'] ?? self::DEFAULT_DRIVER,
             watchPaths: $watchPaths,
             scanInterval: $config['scan_interval'] ?? self::DEFAULT_SCAN_INTERVAL,
@@ -82,7 +104,7 @@ class Option
         }
 
         if (str_starts_with($entry, '/')) {
-            throw new InvalidArgumentException('Watcher paths must be relative to the application base path.');
+            throw new InvalidArgumentException('Watcher paths must be relative to the project root.');
         }
 
         $segments = [];

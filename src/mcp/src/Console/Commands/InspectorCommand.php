@@ -21,6 +21,7 @@ use function array_key_first;
 use function array_keys;
 use function count;
 use function file_put_contents;
+use function Hypervel\Support\artisan_binary;
 use function implode;
 use function is_callable;
 use function is_null;
@@ -95,7 +96,7 @@ class InspectorCommand extends Command
         }
 
         if ($localServer !== null) {
-            $artisanPath = base_path('artisan');
+            $artisanPath = artisan_binary($this->hypervel->projectPath());
 
             $serverConfig = [
                 'type' => 'stdio',

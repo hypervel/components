@@ -28,7 +28,7 @@ class ModulesAreInSyncTest extends TestCase
     {
         $this->bindManifest([]);
 
-        $result = (new ModulesAreInSync)->check();
+        $result = (new ModulesAreInSync($this->app))->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('modules-are-in-sync.no-modules', $result->code);
@@ -52,7 +52,7 @@ class ModulesAreInSyncTest extends TestCase
             ],
         ]);
 
-        $result = (new ModulesAreInSync)->check();
+        $result = (new ModulesAreInSync($this->app))->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('modules-are-in-sync.in-sync', $result->code);
@@ -86,7 +86,7 @@ class ModulesAreInSyncTest extends TestCase
             ],
         ]);
 
-        $result = (new ModulesAreInSync)->check();
+        $result = (new ModulesAreInSync($this->app))->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('modules-are-in-sync.out-of-sync', $result->code);
@@ -101,7 +101,7 @@ class ModulesAreInSyncTest extends TestCase
 
     public function testFixCallsModuleSyncAndReportsSuccessOrFailure(): void
     {
-        $diagnostic = new ModulesAreInSync;
+        $diagnostic = new ModulesAreInSync($this->app);
         $this->writeModuleComposer($this->app->basePath('modules/cart/composer.json'), [
             'name' => 'modules/cart',
             'type' => Module::PACKAGE_TYPE,

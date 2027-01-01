@@ -4,101 +4,66 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Bootstrap;
 
+use Closure;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Di\Aop\AspectCollector;
 use Hypervel\Di\ClassMap\ClassMapManager;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
 
-use function array_filter;
 use function array_merge;
-use function array_unique;
-use function array_values;
-use function class_exists;
-use function file_exists;
+use function is_file;
 
-class RegisterProviders
+final class RegisterProviders
 {
+    /** @var list<class-string> */
+    private array $providers = [];
+
+    private ?string $bootstrapProviderPath = null;
+
+    /** @var null|Closure(list<class-string>): array<int, class-string> */
+    private ?Closure $configure = null;
+
+    /** @param array<int, class-string> $providers */
+    #[BootOrTestsOnly]
+    public function merge(array $providers, ?string $bootstrapProviderPath): void
+    {
+        $this->bootstrapProviderPath = $bootstrapProviderPath;
+
+        foreach ($providers as $provider) {
+            $this->providers[] = $provider;
+        }
+    }
+
     /**
-     * The service providers that should be merged before registration.
+     * Apply test overrides after discovery so they also cover installed packages.
      *
-     * @var list<string>
+     * @param Closure(list<class-string>): array<int, class-string> $configure
      */
-    protected static array $merge = [];
+    #[BootOrTestsOnly]
+    public function configureUsing(Closure $configure): void
+    {
+        $this->configure = $configure;
+    }
 
-    /**
-     * The path to the bootstrap provider configuration file.
-     */
-    protected static ?string $bootstrapProviderPath = null;
-
-    /**
-     * Bootstrap the given application.
-     */
     public function bootstrap(ApplicationContract $app): void
     {
         // Each application opens a registration window; GenerateProxies closes it before provider boot.
         AspectCollector::unseal();
         ClassMapManager::unseal();
 
-        if (! $app->bound('config_loaded_from_cache')
-            || $app->make('config_loaded_from_cache') === false) {
-            $this->mergeAdditionalProviders($app);
-        }
+        if (! $app->configurationIsCached()) {
+            $providers = $this->providers;
 
-        $app->registerConfiguredProviders();
-    }
+            if ($this->bootstrapProviderPath !== null && is_file($this->bootstrapProviderPath)) {
+                $providers = array_merge($providers, require $this->bootstrapProviderPath);
+            }
 
-    /**
-     * Merge the additional configured providers into the configuration.
-     */
-    protected function mergeAdditionalProviders(ApplicationContract $app): void
-    {
-        if (static::$bootstrapProviderPath
-            && file_exists(static::$bootstrapProviderPath)) {
-            $packageProviders = require static::$bootstrapProviderPath;
-
-            foreach ($packageProviders as $index => $provider) {
-                if (! class_exists($provider)) {
-                    unset($packageProviders[$index]);
-                }
+            if ($providers !== []) {
+                $config = $app->make('config');
+                $config->set('app.providers', array_merge($config->array('app.providers'), $providers));
             }
         }
 
-        $app->make('config')->set(
-            'app.providers',
-            array_merge(
-                $app->make('config')->array('app.providers'),
-                static::$merge,
-                array_values($packageProviders ?? []),
-            ),
-        );
-    }
-
-    /**
-     * Merge the given providers into the provider configuration before registration.
-     *
-     * The provider list persists in a static property used during the
-     * RegisterProviders bootstrapper; runtime use has no effect on
-     * already-registered providers.
-     *
-     * @param array<int, class-string|string> $providers
-     */
-    #[BootOrTestsOnly]
-    public static function merge(array $providers, ?string $bootstrapProviderPath = null): void
-    {
-        static::$bootstrapProviderPath = $bootstrapProviderPath;
-
-        static::$merge = array_values(array_filter(array_unique(
-            array_merge(static::$merge, $providers)
-        )));
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$bootstrapProviderPath = null;
-
-        static::$merge = [];
+        $app->registerConfiguredProviders($this->configure);
     }
 }

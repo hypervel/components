@@ -1470,7 +1470,9 @@ use Hypervel\Support\Facades\Schedule;
 Schedule::command('model:prune')->daily();
 ```
 
-Behind the scenes, the `model:prune` command will automatically detect "Prunable" models within your application's `app/Models` directory. If your models are in a different location, you may use the `--model` option to specify the model class names:
+`model:prune` scans `app/Models` and the model directories of enabled modules. Use `--path` to scan a different PSR-4 directory relative to the project root. Discovery fails if a PHP file does not define the expected class, interface, enum or trait. The same rule applies when Scout discovers models for tenancy.
+
+Use `--model` to prune specific classes.
 
 ```php
 Schedule::command('model:prune', [

@@ -103,7 +103,7 @@ class MigrateMakeCommand extends BaseCommand implements PromptsForMissingInput
     {
         if (! is_null($targetPath = $this->input->getOption('path'))) {
             return ! $this->usingRealPath()
-                ? $this->hypervel->basePath() . '/' . $targetPath
+                ? $this->hypervel->projectPath($targetPath)
                 : $targetPath;
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
@@ -25,6 +26,11 @@ class ModulesAreInSync extends Diagnostic implements Fixable
     public string $name = 'Modules are in sync';
 
     public string $group = 'modules';
+
+    public function __construct(private readonly Application $application)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -51,8 +57,8 @@ class ModulesAreInSync extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $manifest = app(PackageManifest::class);
-        $modulesPath = base_path(trim(config()->string('modules.path'), '/'));
+        $manifest = $this->application->make(PackageManifest::class);
+        $modulesPath = $this->application->projectPath(trim($this->application->make('config')->string('modules.path'), '/'));
         $installed = $manifest->modules();
         $uninstalled = $manifest->uninstalledModules($modulesPath);
 

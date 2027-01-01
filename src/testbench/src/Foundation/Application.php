@@ -393,7 +393,7 @@ class Application
      *
      * @internal
      */
-    protected function resolveApplicationEnvironmentVariables(ApplicationContract $app): void
+    protected function prepareApplicationEnvironment(ApplicationContract $app): void
     {
         Env::disablePutenv();
 
@@ -401,11 +401,12 @@ class Application
             Env::enablePutenv();
         });
 
-        if ($this->loadEnvironmentVariables === true) {
-            $app->make(LoadEnvironmentVariables::class)->bootstrap($app);
+        $environment = new LoadEnvironmentVariablesFromArray($this->config['env']);
+        if ($this->loadEnvironmentVariables) {
+            $app->afterBootstrapping(LoadEnvironmentVariables::class, $environment->bootstrap(...));
+        } else {
+            $app->instance(LoadEnvironmentVariables::class, $environment);
         }
-
-        (new LoadEnvironmentVariablesFromArray($this->config['env']))->bootstrap($app);
     }
 
     /**

@@ -38,6 +38,8 @@ php artisan make:module blog
 
 You may pass the name in any casing (such as `OrderManagement` or `order-management`). Hypervel normalizes the directory and package name to kebab-case (`order-management`) and the PHP namespace to StudlyCase (`OrderManagement`).
 
+`modules.path` is relative to the Composer project root. In package development, module commands work on the package source and its `composer.json` even when the application runs in a separate writable directory.
+
 The command creates the module directory with its `composer.json`, service provider, `routes/web.php`, `database/seeders/DatabaseSeeder.php`, and starter directories, then runs `module:sync` to install the module through Composer.
 
 > [!NOTE]
@@ -442,7 +444,7 @@ To uninstall and delete a local module, run:
 php artisan module:remove billing
 ```
 
-Pass `--force` to skip the confirmation prompt. `module:remove` refuses to remove a module that another installed module lists in `require` or `require-dev`, and refuses to remove vendor-installed modules (use `composer remove` for those).
+Pass `--force` to skip the confirmation prompt. Only local modules in a subdirectory of the project can be removed. `module:remove` refuses to remove a module that another installed module lists in `require` or `require-dev`, and refuses to remove vendor-installed modules (use `composer remove` for those).
 
 > [!WARNING]
 > `module:remove` deletes the module's directory and removes it from Composer, but it does not drop the module's database tables. Roll back or drop any tables the module created before removing it.

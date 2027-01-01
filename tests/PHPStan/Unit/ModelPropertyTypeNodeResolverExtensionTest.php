@@ -37,7 +37,7 @@ class ModelPropertyTypeNodeResolverExtensionTest extends PHPStanTestCase
 
         $migrationPaths = $container->getByType(MigrationHelper::class)->getMigrationPaths();
 
-        // The provider and application paths, the paths registered from Testbench's configuration, and the three fixture modules.
+        // The fixture provider, application, two explicit paths and three modules.
         self::assertCount(7, $migrationPaths);
 
         foreach ($migrationPaths as $directory => $pattern) {

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Watcher;
 
-use Hypervel\Contracts\Container\Container;
-use Hypervel\Contracts\Foundation\Application as ApplicationContract;
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Engine\Exceptions\CoroutineCreateException;
 use Hypervel\Support\DotenvManager;
@@ -25,6 +24,7 @@ use function is_string;
 use function proc_close;
 use function proc_get_status;
 use function proc_open;
+use function str_starts_with;
 
 class ServerRestartStrategy implements RestartStrategy
 {
@@ -43,10 +43,10 @@ class ServerRestartStrategy implements RestartStrategy
     protected array $command;
 
     public function __construct(
-        protected Container $container,
+        protected readonly Application $application,
         protected OutputInterface $output,
     ) {
-        $config = $container->make('config');
+        $config = $application->make('config');
 
         if ($config->boolean('server.settings.daemonize', false)) {
             throw new InvalidArgumentException('Please set `server.settings.daemonize` to false');
@@ -271,7 +271,7 @@ class ServerRestartStrategy implements RestartStrategy
         $script = $this->command[0];
         $arguments = array_slice($this->command, 1);
 
-        return [$this->bin, base_path($script), ...$arguments];
+        return [$this->bin, str_starts_with($script, '/') ? $script : $this->application->projectPath($script), ...$arguments];
     }
 
     /**
@@ -287,6 +287,7 @@ class ServerRestartStrategy implements RestartStrategy
             command: $this->serverCommand(),
             descriptor_spec: $descriptorSpec,
             pipes: $pipes,
+            cwd: $this->application->projectPath(),
         );
     }
 
@@ -324,9 +325,7 @@ class ServerRestartStrategy implements RestartStrategy
      */
     protected function reloadEnvironment(): void
     {
-        $environmentFile = $this->container
-            ->make(ApplicationContract::class)
-            ->environmentFilePath();
+        $environmentFile = $this->application->environmentFilePath();
 
         DotenvManager::reload([dirname($environmentFile)], basename($environmentFile));
     }

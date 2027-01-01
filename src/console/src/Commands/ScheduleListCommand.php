@@ -330,7 +330,7 @@ class ScheduleListCommand extends Command
     private function commandForDisplay(Event $event): string
     {
         if ($event instanceof CallbackEvent) {
-            return $event->getSummaryForListing($this->hypervel->basePath());
+            return $event->getSummaryForListing($this->hypervel->projectPath());
         }
 
         $command = $event->command ?? '';

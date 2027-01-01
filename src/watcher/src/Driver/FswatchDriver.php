@@ -314,7 +314,7 @@ class FswatchDriver extends AbstractDriver
             $base = $base === '' ? '.' : $base;
             $bases = [$base];
 
-            if (! $this->isDarwin() && ($watchPath->type === WatchPathType::Directory || ! is_dir(base_path($base)))) {
+            if (! $this->isDarwin() && ($watchPath->type === WatchPathType::Directory || ! is_dir($this->option->path($base)))) {
                 // Shallow ancestor watches report root arrivals without recursively watching the project.
                 $ancestor = $base;
 
@@ -322,14 +322,14 @@ class FswatchDriver extends AbstractDriver
                     $bases[] = $parent;
                     $ancestor = $parent;
 
-                    if (is_dir(base_path($ancestor))) {
+                    if (is_dir($this->option->path($ancestor))) {
                         break;
                     }
                 }
             }
 
             foreach ($bases as $index => $targetBase) {
-                $literalPath = $targetBase === '.' ? base_path() : base_path($targetBase);
+                $literalPath = $this->option->path($targetBase);
                 $canonicalPath = realpath($literalPath);
                 // Keep missing roots as explicit operands for activation through symlinked ancestors.
                 $operand = $canonicalPath === false ? $literalPath : $canonicalPath;

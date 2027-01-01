@@ -25,15 +25,20 @@ class RemovedMethodRuleTest extends RuleTestCase
         $client = 'Register a client resolver with DatabaseCliManager::extend() during boot.';
 
         $this->analyse([__DIR__ . '/data/console-results.php'], [
-            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 15],
-            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 16],
-            ['mockArtisan() was removed. ' . $replacement, 17],
-            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 18],
-            ['assertOk() was removed. Use assertSuccessful().', 19],
-            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 23],
-            ['getCommand() was removed. ' . $client, 33],
-            ['commandArguments() was removed. ' . $client, 34],
-            ['commandEnvironment() was removed. ' . $client, 35],
+            ['Hypervel\Testbench\artisan() was removed. ' . $replacement, 21],
+            ['withoutMockingConsoleOutput() was removed. ' . $replacement, 22],
+            ['mockArtisan() was removed. ' . $replacement, 23],
+            ['expectsOutput() was removed. Use assertLine(), assertLinesInOrder() or assertHasOutput().', 24],
+            ['assertOk() was removed. Use assertSuccessful().', 25],
+            ['expectspromptsinfo() was removed. Use assertPromptsInfo().', 29],
+            ['getCommand() was removed. ' . $client, 39],
+            ['commandArguments() was removed. ' . $client, 40],
+            ['commandEnvironment() was removed. ' . $client, 41],
+            ['starting() was removed. Declare commands with $this->commands() in a service provider or listen for ArtisanStarting.', 46],
+            ['discoveredCommands() was removed. Read the registered commands with all().', 47],
+            ['beforeLoadingRoutes() was removed. Inject Routing and call beforeLoadingRoutes().', 48],
+            ['flushState() was removed. Create a fresh application. Bootstrap settings belong to the application.', 50],
+            ['setRootControllerNamespace() was removed. Use a fully qualified controller class in action().', 51],
         ]);
     }
 

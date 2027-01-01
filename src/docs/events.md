@@ -93,7 +93,7 @@ public function handle(PodcastProcessed|PodcastPublished $event): void
 }
 ```
 
-If you plan to store your listeners in a different directory or within multiple directories, you may instruct Hypervel to scan those directories using the `withEvents` method in your application's `bootstrap/app.php` file:
+Each PHP file in a listener directory must match its PSR-4 path and namespace. Discovery stops and names the file if it cannot resolve the expected type. To scan other directories, call `withEvents()` in `bootstrap/app.php`.
 
 ```php
 ->withEvents(discover: [

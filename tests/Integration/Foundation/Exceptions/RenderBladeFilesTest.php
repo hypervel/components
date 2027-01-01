@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Integration\Foundation\Exceptions;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Exceptions\Renderer\Exception;
+use Hypervel\Foundation\Exceptions\Renderer\Frame;
 use Hypervel\Foundation\Exceptions\Renderer\Listener;
 use Hypervel\Foundation\Exceptions\Renderer\Mappers\BladeMapper;
 use Hypervel\Http\Request;
@@ -53,6 +54,14 @@ class RenderBladeFilesTest extends TestCase
         after_resolving($app, 'view.engine.resolver', function (EngineResolver $resolver): void {
             $resolver->resolve('blade')->getCompiler()->withoutComponentTags();
         });
+    }
+
+    #[WithConfig('app.editor', ['name' => 'phpstorm', 'base_path' => '/workspace'])]
+    public function testEditorLinkMapsTheProjectPathToTheLocalDirectory(): void
+    {
+        $frame = new Frame(new FlattenException, [], ['file' => __FILE__, 'line' => 7], __DIR__, __DIR__ . '/vendor');
+
+        $this->assertSame('phpstorm://open?file=/workspace/RenderBladeFilesTest.php&line=7', $frame->editorHref());
     }
 
     public function testFormattedSourceTooltipRendersMultilineSafely(): void
@@ -132,6 +141,7 @@ class RenderBladeFilesTest extends TestCase
             Request::create("http://localhost/');alert(1);//?token=private-token"),
             new Listener,
             __DIR__,
+            __DIR__ . '/vendor',
             $this->app->make(Redactor::class),
         );
         $url = $exception->requestUrl();

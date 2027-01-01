@@ -2,29 +2,22 @@
 
 declare(strict_types=1);
 
-namespace Hypervel\Tests\Foundation\Testing\WithCachedStateTest;
+namespace Hypervel\Tests\Foundation\Testing\ApplicationCacheTest;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Foundation\Application;
-use Hypervel\Foundation\Bootstrap\LoadConfiguration;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
-use Hypervel\Foundation\Testing\CachedState;
 use Hypervel\Foundation\Testing\TestCase as FoundationTestCase;
-use Hypervel\Foundation\Testing\WithCachedConfig;
-use Hypervel\Foundation\Testing\WithCachedRoutes;
 use Hypervel\Routing\CompiledRouteCollection;
 use Hypervel\Routing\RouteCollection;
 use Hypervel\Routing\Router;
-use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Facades\Route;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 
 use function array_key_exists;
-use function dirname;
+use function var_export;
 
-class WithCachedStateTest extends TestCase
+class ApplicationCacheTest extends TestCase
 {
     protected Filesystem $filesystem;
 
@@ -43,7 +36,7 @@ class WithCachedStateTest extends TestCase
         parent::setUp();
 
         $this->filesystem = new Filesystem;
-        $this->appBasePath = ParallelTesting::tempDir('WithCachedStateTest');
+        $this->appBasePath = ParallelTesting::tempDir('ApplicationCacheTest');
         $this->rememberBasePathOverride();
 
         $this->filesystem->deleteDirectory($this->appBasePath);
@@ -55,7 +48,7 @@ class WithCachedStateTest extends TestCase
 declare(strict_types=1);
 
 use Hypervel\Foundation\Application;
-use Hypervel\Tests\Foundation\Testing\WithCachedStateTest\CachedFoundationStateFixture;
+use Hypervel\Tests\Foundation\Testing\ApplicationCacheTest\CachedFoundationStateFixture;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(using: static fn () => CachedFoundationStateFixture::loadRoutes())
@@ -66,7 +59,7 @@ PHP);
 
 declare(strict_types=1);
 
-use Hypervel\Tests\Foundation\Testing\WithCachedStateTest\CachedFoundationStateFixture;
+use Hypervel\Tests\Foundation\Testing\ApplicationCacheTest\CachedFoundationStateFixture;
 
 return CachedFoundationStateFixture::loadConfig();
 PHP);
@@ -74,23 +67,13 @@ PHP);
         $_ENV['APP_BASE_PATH'] = $this->appBasePath;
         $_SERVER['APP_BASE_PATH'] = $this->appBasePath;
 
-        CachedState::$cachedConfig = null;
-        CachedState::$cachedRoutes = null;
         CachedFoundationStateFixture::$configLoads = 0;
         CachedFoundationStateFixture::$routeLoads = 0;
-        LoadConfiguration::flushState();
-        RouteServiceProvider::flushState();
     }
 
     protected function tearDown(): void
     {
         try {
-            CachedState::$cachedConfig = null;
-            CachedState::$cachedRoutes = null;
-            LoadConfiguration::flushState();
-            RouteServiceProvider::flushState();
-            Facade::clearResolvedInstances();
-            Facade::setFacadeApplication(null);
             $this->restoreBasePathOverride();
             $this->filesystem->deleteDirectory($this->appBasePath);
         } finally {
@@ -98,14 +81,25 @@ PHP);
         }
     }
 
-    public function testCachedStateIsRearmedBeforeSuccessiveFoundationApplicationBoots(): void
+    public function testFreshApplicationsReadOnlyTheCachesOnDisk(): void
     {
         $first = new CachedFoundationTestCase('testPlaceholder');
 
         try {
             $first->runSetUp();
 
-            $this->assertNotInstanceOf(CompiledRouteCollection::class, $first->routeCollection());
+            $this->assertInstanceOf(RouteCollection::class, $first->routeCollection());
+            $configPath = $first->application()->getCachedConfigPath();
+            $routePath = $first->application()->getCachedRoutesPath();
+            $config = $first->application()->make('config')->all();
+            $config['app']['name'] = 'From cache';
+            $this->filesystem->put($configPath, '<?php return ' . var_export($config, true) . ';');
+            $this->filesystem->put($routePath, <<<'PHP'
+<?php
+$router = app('router');
+$router->get('/cached', static fn (): string => 'cached')->name('cached-only');
+$router->setCompiledRoutes($router->getRoutes()->compile());
+PHP);
             $this->assertSame(1, CachedFoundationStateFixture::$configLoads);
             $this->assertSame(1, CachedFoundationStateFixture::$routeLoads);
         } finally {
@@ -117,45 +111,32 @@ PHP);
         try {
             $second->runSetUp();
 
-            $this->assertTrue($second->configLoadedFromCache());
+            $this->assertSame('From cache', $second->application()->make('config')->string('app.name'));
             $this->assertTrue($second->application()->configurationIsCached());
             $this->assertTrue($second->application()->routesAreCached());
             $this->assertInstanceOf(CompiledRouteCollection::class, $second->routeCollection());
-            $this->assertNotNull($second->routeCollection()->getByName('cached-state'));
+            $this->assertNotNull($second->routeCollection()->getByName('cached-only'));
             $this->assertSame(1, CachedFoundationStateFixture::$configLoads);
             $this->assertSame(1, CachedFoundationStateFixture::$routeLoads);
         } finally {
             $second->runTearDown();
         }
-    }
 
-    public function testRoutesLoadedFromTheRouteCacheFileAreCached(): void
-    {
-        $cachePath = (new Application($this->appBasePath))->getCachedRoutesPath();
-
-        $this->filesystem->ensureDirectoryExists(dirname($cachePath));
-        $this->filesystem->put($cachePath, <<<'PHP'
-<?php
-
-declare(strict_types=1);
-
-$router = app('router');
-
-$router->get('/cached-state', static fn (): string => 'cached')->name('cached-state');
-
-$router->setCompiledRoutes($router->getRoutes()->compile());
-PHP);
-
-        $test = new CachedFoundationTestCase('testPlaceholder');
+        $this->assertTrue($this->filesystem->delete([$configPath, $routePath]));
+        $third = new CachedFoundationTestCase('testPlaceholder');
 
         try {
-            $test->runSetUp();
+            $third->runSetUp();
 
-            $this->assertInstanceOf(CompiledRouteCollection::class, $test->routeCollection());
-            $this->assertArrayHasKey('cached-state', CachedState::$cachedRoutes['attributes']);
-            $this->assertSame(0, CachedFoundationStateFixture::$routeLoads);
+            $this->assertFalse($third->application()->configurationIsCached());
+            $this->assertFalse($third->application()->routesAreCached());
+            $this->assertSame('Cached State Test', $third->application()->make('config')->string('app.name'));
+            $this->assertNull($third->routeCollection()->getByName('cached-only'));
+            $this->assertNotNull($third->routeCollection()->getByName('cached-state'));
+            $this->assertSame(2, CachedFoundationStateFixture::$configLoads);
+            $this->assertSame(2, CachedFoundationStateFixture::$routeLoads);
         } finally {
-            $test->runTearDown();
+            $third->runTearDown();
         }
     }
 
@@ -185,9 +166,6 @@ PHP);
 
 class CachedFoundationTestCase extends FoundationTestCase
 {
-    use WithCachedConfig;
-    use WithCachedRoutes;
-
     public function testPlaceholder(): void
     {
     }
@@ -205,11 +183,6 @@ class CachedFoundationTestCase extends FoundationTestCase
     public function application(): ApplicationContract
     {
         return $this->app;
-    }
-
-    public function configLoadedFromCache(): bool
-    {
-        return (bool) $this->app->make('config_loaded_from_cache');
     }
 
     public function routeCollection(): CompiledRouteCollection|RouteCollection

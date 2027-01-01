@@ -63,7 +63,7 @@ class ModuleDependenciesExtensionTest extends ModuleBoundaryTestCase
 
     public function testApplicationCodeUsingAnyModuleIsNotReported(): void
     {
-        $errors = $this->runAnalyser($this->fixturesPath() . '/app/AppInternalsUsage.php');
+        $errors = $this->runAnalyser(app_path('AppInternalsUsage.php'));
 
         foreach ($errors as $error) {
             $this->assertNotSame('hypervel.module.undeclaredDependency', $error->getIdentifier());

@@ -7,7 +7,6 @@ namespace Hypervel\Tests\Tenancy\Fixtures\PHPStan;
 use Hypervel\Support\ServiceProvider;
 
 use function dirname;
-use function Hypervel\Testbench\default_migration_path;
 
 class AnalysisServiceProvider extends ServiceProvider
 {
@@ -19,7 +18,7 @@ class AnalysisServiceProvider extends ServiceProvider
         $root = dirname(__DIR__, 4) . '/src';
 
         $this->loadMigrationsFrom([
-            default_migration_path('notifications'),
+            $root . '/testbench/hypervel/migrations/notifications',
             $root . '/activity-log/database/publish',
             $root . '/ai/database/migrations',
             $root . '/sanctum/database/migrations',

@@ -15,6 +15,7 @@ use Hypervel\Core\Events\BeforeWorkerStart;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Di\Bootstrap\GenerateProxies;
 use Hypervel\Foundation\Console\AboutCommand;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Http\Request;
 use Hypervel\HttpServer\Events\RequestCanceled;
 use Hypervel\ObjectPool\PoolOptions;
@@ -77,6 +78,7 @@ use function array_map;
 use function array_merge;
 use function extension_loaded;
 use function get_debug_type;
+use function Hypervel\Support\artisan_binary;
 use function implode;
 use function is_array;
 use function is_callable;
@@ -231,7 +233,7 @@ class SentryServiceProvider extends ServiceProvider
 
         // ClientBuilder — fresh per resolution so each Hub gets a properly configured builder
         $this->app->bind(ClientBuilder::class, function () use ($configRoot): ClientBuilder {
-            $basePath = base_path();
+            $projectPath = $this->app->projectPath();
             $userConfig = $this->getUserConfig();
             $userConfig['dsn'] = SentryConfig::configuredDsn($userConfig['dsn'], $configRoot);
             $userConfig['data_collection'] = $this->app->make(SentryConfig::class)->dataCollection($userConfig);
@@ -242,10 +244,10 @@ class SentryServiceProvider extends ServiceProvider
 
             $options = array_merge(
                 [
-                    'prefixes' => [$basePath],
+                    'prefixes' => [$projectPath],
                     'in_app_exclude' => [
-                        "{$basePath}/vendor",
-                        "{$basePath}/artisan",
+                        $this->app->make(PackageManifest::class)->resolvedVendorPath(),
+                        artisan_binary($projectPath),
                     ],
                 ],
                 $userConfig

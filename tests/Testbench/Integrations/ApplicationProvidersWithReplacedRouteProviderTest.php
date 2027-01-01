@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Testbench\Integrations;
 
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
@@ -21,7 +21,7 @@ class ApplicationProvidersWithReplacedRouteProviderTest extends TestCase
      */
     protected function getApplicationProviders(ApplicationContract $app): array
     {
-        return [...parent::getApplicationProviders($app), ReplacementRouteServiceProvider::class];
+        return [...parent::getApplicationProviders($app), OriginalRouteServiceProvider::class];
     }
 
     /**
@@ -36,7 +36,7 @@ class ApplicationProvidersWithReplacedRouteProviderTest extends TestCase
     protected function overrideApplicationProviders(ApplicationContract $app): array
     {
         return [
-            RouteServiceProvider::class => ReplacementRouteServiceProvider::class,
+            OriginalRouteServiceProvider::class => ReplacementRouteServiceProvider::class,
         ];
     }
 
@@ -45,7 +45,7 @@ class ApplicationProvidersWithReplacedRouteProviderTest extends TestCase
     {
         $this->assertSame(
             [ReplacementRouteServiceProvider::class],
-            array_keys($this->app->getProviders(RouteServiceProvider::class))
+            array_keys($this->app->getProviders(OriginalRouteServiceProvider::class))
         );
 
         $this->get('replacement')->assertOk()->assertContent('replacement');
@@ -58,21 +58,24 @@ class ReplacementPackageRoutesServiceProvider extends ServiceProvider
     /**
      * Bootstrap any package services.
      */
-    public function boot(): void
+    public function boot(Routing $routing): void
     {
-        RouteServiceProvider::beforeLoadingRoutes(function (Router $router): void {
+        $routing->beforeLoadingRoutes(function (Router $router): void {
             $router->get('replacement-package', fn () => 'package');
         });
     }
 }
 
-class ReplacementRouteServiceProvider extends RouteServiceProvider
+class OriginalRouteServiceProvider extends ServiceProvider
 {
-    /**
-     * Define the routes for the application.
-     */
-    public function map(Router $router): void
+}
+
+class ReplacementRouteServiceProvider extends OriginalRouteServiceProvider
+{
+    public function boot(Routing $routing): void
     {
-        $router->get('replacement', fn () => 'replacement');
+        $routing->beforeLoadingRoutes(static function (Router $router): void {
+            $router->get('replacement', fn () => 'replacement');
+        });
     }
 }

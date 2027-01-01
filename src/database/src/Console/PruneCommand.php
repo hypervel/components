@@ -15,7 +15,6 @@ use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use ReflectionClass;
 
-use function class_exists;
 use function in_array;
 use function is_a;
 use function property_exists;
@@ -29,7 +28,7 @@ class PruneCommand extends Command
     protected ?string $signature = 'model:prune
                                 {--model=* : Class names of the models to be pruned}
                                 {--except=* : Class names of the models to be excluded from pruning}
-                                {--path=* : Path(s) to directories where models are located, relative to the base path}
+                                {--path=* : Path(s) to directories where models are located, relative to the project root}
                                 {--chunk=1000 : The number of models to retrieve per chunk of models to be deleted}
                                 {--pretend : Display the number of prunable records found instead of deleting them}';
 
@@ -157,7 +156,7 @@ class PruneCommand extends Command
     {
         if (! empty($path = $this->option('path'))) {
             return (new Collection($path))
-                ->map(fn ($path) => base_path($path ?? throw new InvalidArgumentException('The --path option requires a value.')))
+                ->map(fn ($path) => $this->hypervel->projectPath($path ?? throw new InvalidArgumentException('The --path option requires a value.')))
                 ->all();
         }
 
@@ -196,8 +195,7 @@ class PruneCommand extends Command
      */
     protected function isPrunable(string $model): bool
     {
-        return class_exists($model)
-            && is_a($model, Model::class, true)
+        return is_a($model, Model::class, true)
             && ! (new ReflectionClass($model))->isAbstract()
             && $model::isPrunable();
     }

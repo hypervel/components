@@ -63,6 +63,7 @@ class FindDriverTest extends TestCase
     public function testWatchPublishesEveryChangedFileAndCleansItsReferences(): void
     {
         $option = new Option(
+            base_path(),
             driver: FindDriver::class,
             watchPaths: [new WatchPath('.env', WatchPathType::File)],
             scanInterval: 1,
@@ -171,7 +172,7 @@ class FindDriverTest extends TestCase
         $matching = base_path("app/file\nname.php");
         $unmatched = base_path('config/app.php');
         $unterminated = base_path('app/incomplete.php');
-        $driver = new ScriptedFindDriver(new Option(watchPaths: [
+        $driver = new ScriptedFindDriver(new Option(base_path(), watchPaths: [
             new WatchPath('app', WatchPathType::Directory, 'app/**/*.php'),
         ]), ContainerStub::getLogger());
 
@@ -186,7 +187,7 @@ class FindDriverTest extends TestCase
     {
         $siblingBase = 'app/../sibling';
         $file = base_path($siblingBase . '/File.php');
-        $driver = new ScriptedFindDriver(new Option(watchPaths: [
+        $driver = new ScriptedFindDriver(new Option(base_path(), watchPaths: [
             new WatchPath($siblingBase, WatchPathType::Directory, $siblingBase . '/*.php'),
         ]), ContainerStub::getLogger());
 
@@ -195,7 +196,7 @@ class FindDriverTest extends TestCase
 
     public function testGroupsIdenticalTargetsOnceAndLetsRecursiveTraversalWin(): void
     {
-        $option = new Option(watchPaths: [
+        $option = new Option(base_path(), watchPaths: [
             new WatchPath('.', WatchPathType::Directory, '.env*'),
             new WatchPath('.', WatchPathType::Directory),
             new WatchPath('composer.json', WatchPathType::File),
@@ -229,7 +230,7 @@ class FindDriverTest extends TestCase
         $path = base_path('late-watcher-target.php');
         @unlink($path);
         $driver = new ScriptedFindDriver(
-            new Option(watchPaths: [new WatchPath('late-watcher-target.php', WatchPathType::File)]),
+            new Option(base_path(), watchPaths: [new WatchPath('late-watcher-target.php', WatchPathType::File)]),
             ContainerStub::getLogger(),
             [
                 ['code' => 0, 'output' => $path . "\0"],
@@ -443,7 +444,7 @@ class FindDriverTest extends TestCase
                 . 'Detected changes may repeat until the filesystem error is fixed.',
             );
         $driver = new SingleCycleFindDriver(
-            new Option(watchPaths: [new WatchPath('composer.json', WatchPathType::File)]),
+            new Option(base_path(), watchPaths: [new WatchPath('composer.json', WatchPathType::File)]),
             $logger,
             [
                 ['code' => 1, 'output' => $path . "\0" . base_path('unterminated.php')],
@@ -474,7 +475,7 @@ class FindDriverTest extends TestCase
                 . 'Deletion detection is suspended until the filesystem error is fixed.',
             );
         $driver = new SingleCycleFindDriver(
-            new Option(watchPaths: [new WatchPath('composer.json', WatchPathType::File)]),
+            new Option(base_path(), watchPaths: [new WatchPath('composer.json', WatchPathType::File)]),
             $logger,
             [
                 ['code' => 0, 'output' => $path . "\0"],
@@ -504,7 +505,7 @@ class FindDriverTest extends TestCase
                 . 'Deletion detection is suspended until the filesystem error is fixed.',
             );
         $driver = new SingleCycleFindDriver(
-            new Option(watchPaths: [
+            new Option(base_path(), watchPaths: [
                 new WatchPath('composer.json', WatchPathType::File),
                 new WatchPath('.', WatchPathType::Directory),
             ]),
@@ -886,7 +887,7 @@ class FindDriverTest extends TestCase
     {
         $completed = new Channel(1);
         $output = new Channel(1);
-        $driver = new class(new Option(scanInterval: 1), ContainerStub::getLogger(), $completed) extends FindDriver {
+        $driver = new class(new Option(base_path(), scanInterval: 1), ContainerStub::getLogger(), $completed) extends FindDriver {
             /** @var array<string, int> */
             public array $cutoffs = [];
 
@@ -1006,7 +1007,7 @@ class FindDriverTest extends TestCase
      */
     private function option(): Option
     {
-        return new Option(driver: FindDriver::class, scanInterval: 1);
+        return new Option(base_path(), driver: FindDriver::class, scanInterval: 1);
     }
 
     /**

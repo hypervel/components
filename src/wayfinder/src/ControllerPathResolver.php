@@ -18,12 +18,14 @@ use function substr;
 
 class ControllerPathResolver
 {
-    private ?string $base = null;
-
     private ?string $realBase = null;
 
     /** @var null|array<string, string> */
     private ?array $packagePaths = null;
+
+    public function __construct(private ?string $base = null)
+    {
+    }
 
     /**
      * Resolve a file path to an application-relative path when inside the app or a linked Composer package.

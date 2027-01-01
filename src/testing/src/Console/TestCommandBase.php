@@ -12,6 +12,7 @@ use Dotenv\Store\StoreBuilder;
 use Hypervel\Console\Command;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Support\Collection;
+use Hypervel\Support\Composer;
 use Hypervel\Support\Env;
 use Hypervel\Support\Str;
 use Hypervel\Testing\Coverage;
@@ -219,9 +220,10 @@ abstract class TestCommandBase extends Command
      */
     protected function binary(): array
     {
+        $vendor = Composer::vendorPath($this->basePath());
         $runner = $this->option('parallel')
-            ? $this->basePath('vendor', 'brianium', 'paratest', 'bin', 'paratest')
-            : $this->basePath('vendor', 'phpunit', 'phpunit', 'phpunit');
+            ? $vendor . '/brianium/paratest/bin/paratest'
+            : $vendor . '/phpunit/phpunit/phpunit';
 
         return PHP_SAPI === 'phpdbg' ? [PHP_BINARY, '-qrr', $runner] : [PHP_BINARY, $runner];
     }
@@ -525,7 +527,7 @@ abstract class TestCommandBase extends Command
      */
     protected function basePath(string ...$paths): string
     {
-        return $this->hypervel->basePath(join_paths(null, ...$paths));
+        return join_paths($this->hypervel->projectPath(), ...$paths);
     }
 
     /**

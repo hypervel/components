@@ -10,6 +10,7 @@ use Hypervel\Console\Command;
 use Hypervel\Console\ContainerCommandLoader;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Events\Dispatcher as EventsDispatcher;
+use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Console\Fixtures\FakeCommandWithArrayInputPrompting;
 use Hypervel\Tests\Console\Fixtures\FakeCommandWithInputPrompting;
@@ -622,7 +623,7 @@ class ConsoleApplicationTest extends TestCase
     private function getMockConsole(array $methods): ConsoleApplication
     {
         $app = Double::for(Application::class, override: true)->strict();
-        $app->allows('version')->returns('1.0');
+        $app->allows('getProviders')->with(ServiceProvider::class)->returns([]);
         $events = new EventsDispatcher;
 
         return $this->getMockBuilder(ConsoleApplication::class)

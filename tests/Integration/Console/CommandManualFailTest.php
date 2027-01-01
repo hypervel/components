@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Console\CommandManualFailTest;
 
-use Hypervel\Console\Application as Artisan;
 use Hypervel\Console\Command;
 use Hypervel\Console\ManuallyFailedException;
+use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Testbench\TestCase;
 use RuntimeException;
 use Throwable;
@@ -15,13 +15,9 @@ class CommandManualFailTest extends TestCase
 {
     protected function setUp(): void
     {
-        Artisan::starting(function ($artisan) {
-            $artisan->resolveCommands([
-                FailingCommandStub::class,
-            ]);
-        });
-
         parent::setUp();
+
+        $this->app->make(Kernel::class)->addCommands([FailingCommandStub::class]);
     }
 
     public function testFailArtisanCommandManually(): void

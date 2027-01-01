@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -29,6 +30,11 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
     public string $name = 'composer.lock is fresh';
 
     public string $group = 'composer';
+
+    public function __construct(private readonly Application $application)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -69,15 +75,15 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file(base_path('composer.json'))) {
+        if (! is_file($this->application->projectPath('composer.json'))) {
             return $this->skip('composer-missing');
         }
 
-        if (! is_file(base_path('composer.lock'))) {
+        if (! is_file($this->application->projectPath('composer.lock'))) {
             return $this->fail('lock-missing')->fixable(EnvironmentMode::Local);
         }
 
-        $process = Process::path(base_path())->run([
+        $process = Process::path($this->application->projectPath())->run([
             ...Composer::command(),
             'validate',
             '--check-lock',
@@ -126,7 +132,7 @@ class ComposerLockIsFresh extends Diagnostic implements Fixable
             default => throw new LogicException("Unexpected composer.lock result [{$result->code}]."),
         };
 
-        $process = Process::path(base_path())->forever()->run([
+        $process = Process::path($this->application->projectPath())->forever()->run([
             ...Composer::command(),
             ...$arguments,
             '--no-interaction',

@@ -37,7 +37,7 @@ final readonly class ViewObserver
         }
 
         $name = $view->name();
-        $basePath = $this->app->basePath();
+        $basePath = $this->app->projectPath();
         if (str_starts_with($name, $basePath . DIRECTORY_SEPARATOR)) {
             $name = substr($name, strlen($basePath));
         }

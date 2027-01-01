@@ -260,7 +260,7 @@ In application code, PHPStan infers `bool` for `config('feature.enabled')`. Read
 
 PHPStan infers configuration value types through the `config` helper, the `Config` facade and calls such as `app('config')->get('app.name')` that resolve the application's repository. A repository received as a parameter or property, or created with `new Repository($items)`, may hold different values. Those reads keep the repository's declared return types.
 
-PHPStan boots your application to discover its services, authentication guards, commands, views and translations. Run analysis with the same environment locally and in CI, since settings such as `DB_CONNECTION` and `AUTH_MODEL` affect the inferred types. Package analysis uses your Testbench application's registrations.
+PHPStan boots your application to discover its services, authentication guards, commands, views and translations. Run analysis with the same environment locally and in CI, since settings such as `DB_CONNECTION` and `AUTH_MODEL` affect the inferred types. [Package analysis](#analyzing-packages) uses the registrations in `tests/app.php`.
 
 A service resolved using `app(Repository::class)` has the type of its container binding. Helpers such as `response()` and `url()` also return their bound implementations, so those classes' methods and registered macros are available. A value typed as an interface exposes only that interface's methods, even when the bound class has additional methods or macros. Use the concrete type when your code requires them.
 
@@ -723,9 +723,23 @@ A `relation-of<User, 'posts'>` is the relation the model's relationship method d
 <a name="analyzing-packages"></a>
 ### Analyzing Packages
 
-To analyze a package, install `hypervel/testbench` as a development dependency. PHPStan boots your package's providers and uses the environment and discovery settings in `testbench.yaml`. If a provider registers a service or macro only when a feature is enabled, enable it in the YAML file's `env` section. Authentication types come from this application, where `AUTH_MODEL` or the workbench `User` model selects the user model.
+Install `hypervel/testing` as a development dependency. Create `tests/app.php` in the package root. Hypervel checks for `bootstrap/app.php` first, then `tests/app.php` in the working directory. If neither exists, it checks the containing Composer project root.
 
-PHPStan reads the migrations listed under `migrations` as well as Testbench's default migrations. Use a package-relative path such as `workbench/database/migrations` for your package's migrations. Testbench resolves paths starting with `./` or `../` from the test application's base directory. Set `workbench.install` to `false` or `TESTBENCH_WITHOUT_DEFAULT_MIGRATIONS` to `true` to omit the defaults. Setting `migrations: false` turns off both the listed and default Testbench migrations. Migrations registered by providers are still available.
+```php
+<?php
+
+declare(strict_types=1);
+
+use Hypervel\Foundation\Application;
+
+return static fn (string $runtimePath): Application => Application::configure($runtimePath)->create();
+```
+
+Hypervel discovers the package's own providers from `composer.json`. Add other providers with `withProviders()`. To exclude a package, call `$app->make(PackageManifest::class)->ignorePackageDiscoveriesFrom(['vendor/package'])` inside a `$app->beforeBootstrapping(RegisterProviders::class, ...)` callback. Hypervel sets the project root after the entry closure returns, so resolving the manifest in the closure itself fails.
+
+Use `$app->projectPath()` for the Composer root and `$app->basePath()` for the writable application directory. To load settings for analysis, point the application at your environment file with `useEnvironmentPath(__DIR__)` and `loadEnvironmentFrom('analysis.env')` before returning it. Register migrations through a provider or set [migration paths](#migrations-and-schema-dumps) explicitly.
+
+Add `/.cache/hypervel/` to the package's `.gitignore`. PHPStan workers share the package application directory at `.cache/hypervel/analysis/` across runs. Package commands such as `vendor/bin/hypervel route:list` use `.cache/hypervel/cli/` so CLI caches stay separate. Stop the processes using a directory before deleting it to reset that application. PHPStan manages its own result cache separately.
 
 <a name="shipping-analysis-support"></a>
 ### Shipping Analysis Support
@@ -940,7 +954,7 @@ Use the getter that matches the setting's accepted values, including a nullable 
 
 The analysis also reports a required key that it can prove is absent. Check the key and its configuration. A key the analysis cannot follow keeps the getter's declared type.
 
-Configuration types include the defaults of any package whose configuration your application has not published. When you analyze a package, values merged from package configuration files keep the getter's declared type instead, since the applications using the package replace them. The framework's defaults and your workbench configuration files are still typed. These checks may be disabled using the `checkConfigTypes` parameter.
+Configuration types include the defaults of any package whose configuration your application has not published. When you analyze a package, values merged from package configuration files keep the getter's declared type instead, since the applications using the package replace them. The framework's defaults and the package application's configuration files are still typed. These checks may be disabled using the `checkConfigTypes` parameter.
 
 Your application's configuration files are read from its configuration directory. If they live elsewhere, list the directories using the `configDirectories` parameter, which replaces the default directory and accepts glob patterns:
 

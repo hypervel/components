@@ -197,20 +197,4 @@ interface UrlGenerator
      */
     #[BootOnly(whenShared: true)]
     public function formatHostUsing(Closure $callback): static;
-
-    /**
-     * Get the root controller namespace.
-     */
-    public function getRootControllerNamespace(): ?string;
-
-    /**
-     * Set the root controller namespace.
-     *
-     * When called on a worker-shared URL generator, the namespace persists for
-     * the worker lifetime and affects every subsequent request.
-     *
-     * @return $this
-     */
-    #[BootOnly(whenShared: true)]
-    public function setRootControllerNamespace(string $rootNamespace): static;
 }

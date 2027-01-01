@@ -166,7 +166,7 @@ class BootstrapErrorHandler
             ' - Check the Hypervel logs in storage/logs/hypervel.log for more details',
             ' - Run composer dump-autoload to ensure classes are indexed',
             ' - Verify service provider registration and configuration',
-            ' - Verify the application boots by running php artisan about, or vendor/bin/testbench about for a package',
+            ' - Verify the application boots by running php artisan about, or vendor/bin/hypervel about for a package',
         ];
 
         return $this->appendErrorDetails($parts, $throwable, $includeErrorDetails);

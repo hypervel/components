@@ -5,38 +5,28 @@ declare(strict_types=1);
 namespace Hypervel\Foundation\Configuration;
 
 use Closure;
-use Hypervel\Console\Application as Artisan;
+use Hypervel\Broadcasting\BroadcastManager;
 use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
-use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\RegisterProviders;
+use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\HealthCheck;
 use Hypervel\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider as AppEventServiceProvider;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider as AppRouteServiceProvider;
 use Hypervel\Http\Middleware\PrefersJsonResponses;
+use Hypervel\Routing\Router;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\BootOrTestsOnly;
-use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\Broadcast;
-use Hypervel\Support\Facades\Route;
-use RuntimeException;
-use Throwable;
-use WeakMap;
+use InvalidArgumentException;
 
 use function class_exists;
-use function file_exists;
-use function is_array;
-use function is_callable;
+use function is_dir;
 use function is_file;
-use function is_iterable;
-use function is_null;
 use function is_string;
-use function realpath;
 
 class ApplicationBuilder
 {
@@ -46,13 +36,6 @@ class ApplicationBuilder
      * @var array<string, bool>
      */
     protected array $pendingProviders = [];
-
-    /**
-     * Any additional routing callbacks that should be invoked while registering routes.
-     *
-     * @var array<int, callable>
-     */
-    protected array $additionalRoutingCallbacks = [];
 
     /**
      * Create a new application builder instance.
@@ -95,16 +78,15 @@ class ApplicationBuilder
     /**
      * Register additional service providers.
      *
-     * The provider list persists in a static property used when the
-     * application registers its providers.
+     * Each call adds providers and determines whether to load the bootstrap file.
      *
-     * @param array<int, string> $providers
+     * @param array<int, class-string> $providers
      * @return $this
      */
     #[BootOrTestsOnly]
     public function withProviders(array $providers = [], bool $withBootstrapProviders = true): static
     {
-        RegisterProviders::merge(
+        $this->app->make(RegisterProviders::class)->merge(
             $providers,
             $withBootstrapProviders
                 ? $this->app->getBootstrapProvidersPath()
@@ -117,22 +99,13 @@ class ApplicationBuilder
     /**
      * Register the core event service provider for the application.
      *
-     * The discovery settings persist in static properties, and the provider
-     * registers on the application for the worker lifetime.
-     *
      * @param bool|iterable<int, string> $discover
      * @return $this
      */
     #[BootOnly]
     public function withEvents(iterable|bool $discover = true): static
     {
-        if (is_iterable($discover)) {
-            AppEventServiceProvider::setEventDiscoveryPaths($discover);
-        }
-
-        if ($discover === false) {
-            AppEventServiceProvider::disableEventDiscovery();
-        }
+        $this->app->make(DiscoverEvents::class)->configure($discover);
 
         if (! isset($this->pendingProviders[AppEventServiceProvider::class])) {
             $this->app->booting(function () {
@@ -157,12 +130,9 @@ class ApplicationBuilder
     #[BootOnly]
     public function withBroadcasting(string $channels, array $attributes = []): static
     {
-        $this->app->booted(function () use ($channels, $attributes) {
-            Broadcast::routes(! empty($attributes) ? $attributes : null);
-
-            if (file_exists($channels)) {
-                require $channels;
-            }
+        $this->app->booted(static function (Application $app) use ($channels, $attributes): void {
+            $app->make(BroadcastManager::class)->routes($attributes);
+            require $channels;
         });
 
         return $this;
@@ -185,30 +155,30 @@ class ApplicationBuilder
         ?string $commands = null,
         ?string $channels = null,
         ?string $health = null,
-        string $apiPrefix = AppRouteServiceProvider::DEFAULT_API_PREFIX,
+        string $apiPrefix = Routing::DEFAULT_API_PREFIX,
         ?callable $then = null,
     ): static {
-        AppRouteServiceProvider::setApiPrefix($apiPrefix);
-
-        if (is_null($using) && (is_string($web) || is_array($web) || is_string($api) || is_array($api) || is_string($health)) || is_callable($then)) {
-            $using = $this->buildRoutingCallback($web, $api, $health, $apiPrefix, $then);
-
-            if (is_string($health)) {
-                PreventRequestsDuringMaintenance::except($health);
+        if ($web !== null || $api !== null || $health !== null || $then !== null) {
+            if ($using !== null) {
+                throw new InvalidArgumentException('Register HTTP routes with either using or web, api, health and then.');
             }
+
+            $using = $this->buildRoutingCallback($web, $api, $health, $apiPrefix, $then);
         }
 
-        AppRouteServiceProvider::loadRoutesUsing($using);
+        $this->app->make(Routing::class)->configure($using, $apiPrefix);
 
-        $this->app->booting(function () {
-            $this->app->register(AppRouteServiceProvider::class, force: true);
-        });
-
-        if (is_string($commands) && realpath($commands) !== false) {
-            $this->withCommands([$commands]);
+        if ($health !== null) {
+            PreventRequestsDuringMaintenance::except($health);
         }
 
-        if (is_string($channels) && realpath($channels) !== false) {
+        if ($commands !== null) {
+            $this->app->afterResolving(ConsoleKernel::class, static function (ConsoleKernel $kernel) use ($commands): void {
+                $kernel->addCommandRoutePaths([$commands]);
+            });
+        }
+
+        if ($channels !== null) {
             $this->withBroadcasting($channels);
         }
 
@@ -228,40 +198,20 @@ class ApplicationBuilder
         string $apiPrefix,
         ?callable $then,
     ): Closure {
-        return function () use ($web, $api, $health, $apiPrefix, $then) {
-            if (is_string($api) || is_array($api)) {
-                if (is_array($api)) {
-                    foreach ($api as $apiRoute) {
-                        if (realpath($apiRoute) !== false) {
-                            Route::middleware('api')->prefix($apiPrefix)->group($apiRoute);
-                        }
-                    }
-                } else {
-                    Route::middleware('api')->prefix($apiPrefix)->group($api);
-                }
+        return function (Router $router) use ($web, $api, $health, $apiPrefix, $then): void {
+            if ($api !== null) {
+                $router->group(['middleware' => 'api', 'prefix' => $apiPrefix], $api);
             }
 
-            if (is_string($health)) {
-                Route::get($health, HealthCheck::class);
+            if ($health !== null) {
+                $router->get($health, HealthCheck::class);
             }
 
-            if (is_string($web) || is_array($web)) {
-                if (is_array($web)) {
-                    foreach ($web as $webRoute) {
-                        if (realpath($webRoute) !== false) {
-                            Route::middleware('web')->group($webRoute);
-                        }
-                    }
-                } else {
-                    Route::middleware('web')->group($web);
-                }
+            if ($web !== null) {
+                $router->group(['middleware' => 'web'], $web);
             }
 
-            foreach ($this->additionalRoutingCallbacks as $callback) {
-                $callback();
-            }
-
-            if (is_callable($then)) {
+            if ($then !== null) {
                 $then($this->app);
             }
         };
@@ -278,40 +228,9 @@ class ApplicationBuilder
     #[BootOnly]
     public function withMiddleware(?callable $callback = null): static
     {
-        $this->app->afterResolving(HttpKernel::class, function ($kernel) use ($callback) {
-            // AuthenticationRedirects supplies the login default when the application has a login route.
-            $middleware = new Middleware;
-
-            if (! is_null($callback)) {
-                $callback($middleware);
-            }
-
-            $kernel->setGlobalMiddleware($middleware->getGlobalMiddleware());
-            $kernel->setMiddlewareGroups($middleware->getMiddlewareGroups());
-            $kernel->setMiddlewareAliases($middleware->getMiddlewareAliases());
-
-            if ($priorities = $middleware->getMiddlewarePriority()) {
-                $kernel->setMiddlewarePriority($priorities);
-            }
-
-            if ($priorityAppends = $middleware->getMiddlewarePriorityAppends()) {
-                foreach ($priorityAppends as $newMiddleware => $after) {
-                    $kernel->addToMiddlewarePriorityAfter($after, $newMiddleware);
-                }
-            }
-
-            if ($priorityPrepends = $middleware->getMiddlewarePriorityPrepends()) {
-                foreach ($priorityPrepends as $newMiddleware => $before) {
-                    $kernel->addToMiddlewarePriorityBefore($before, $newMiddleware);
-                }
-            }
-        });
-
-        $this->app->afterResolving(ConsoleKernel::class, function () use ($callback) {
-            if (! is_null($callback)) {
-                $callback(new Middleware);
-            }
-        });
+        if ($callback !== null) {
+            $callback($this->app->make(Middleware::class));
+        }
 
         return $this;
     }
@@ -328,19 +247,25 @@ class ApplicationBuilder
     #[BootOnly]
     public function withCommands(array $commands = []): static
     {
-        if (empty($commands)) {
-            $commands = [$this->app->path('Console/Commands')];
-        }
-
         $this->app->afterResolving(ConsoleKernel::class, static function (ConsoleKernel $kernel, Application $app) use ($commands): void {
-            [$commands, $paths] = (new Collection($commands))->partition(fn ($command) => class_exists($command));
-            [$routes, $paths] = $paths->partition(fn ($path) => is_file($path));
+            $directories = $commands === [] ? [$app->path('Console/Commands')] : [];
+            $classes = $files = [];
 
-            $app->booted(static function () use ($kernel, $commands, $paths, $routes): void {
-                $kernel->addCommands($commands->all());
-                $kernel->addCommandPaths($paths->all());
-                $kernel->addCommandRoutePaths($routes->all());
-            });
+            foreach ($commands as $command) {
+                if (class_exists($command)) {
+                    $classes[] = $command;
+                } elseif (is_file($command)) {
+                    $files[] = $command;
+                } elseif (is_dir($command)) {
+                    $directories[] = $command;
+                } else {
+                    throw new InvalidArgumentException("Command class, directory or route file [{$command}] does not exist.");
+                }
+            }
+
+            $kernel->addCommands($classes);
+            $kernel->addCommandPaths($directories);
+            $kernel->addCommandRoutePaths($files);
         });
 
         return $this;
@@ -357,48 +282,13 @@ class ApplicationBuilder
     #[BootOnly]
     public function withSchedule(callable $callback): static
     {
-        $scheduled = new WeakMap;
-        $started = new WeakMap;
-
-        $apply = static function (Schedule $schedule) use ($callback, $scheduled): void {
-            $state = $scheduled[$schedule] ?? null;
-            if ($state === true) {
-                return;
-            }
-            if ($state === false) {
-                throw new RuntimeException('A previous callback failed while configuring this schedule.');
-            }
-
-            // Mark before calling user code so repeated or overlapping Artisan starts
-            // skip this callback, even while it is still adding events.
-            $scheduled[$schedule] = true;
-            try {
-                $callback($schedule);
-            } catch (Throwable $exception) {
-                // A console cached during the callback can be reused without running this check again.
-                $scheduled[$schedule] = false;
-                throw $exception;
-            }
-        };
-
-        $listener = static function (Schedule $schedule, Container $app) use ($apply, $started): void {
-            // A clone inherits this listener before it loads its own console routes.
-            if (isset($started[$app])) {
-                $apply($schedule);
-            }
-        };
-
-        Artisan::starting(static function (Artisan $artisan) use ($apply, $listener, $started): void {
-            $app = $artisan->getHypervel();
-            if (! isset($started[$app])) {
-                $started[$app] = true;
-                $app->afterResolving(Schedule::class, $listener);
-            }
-
-            if ($app->resolved(Schedule::class)) {
-                $apply($app->make(Schedule::class));
-            }
+        $this->app->afterResolving(Schedule::class, static function (Schedule $schedule) use ($callback): void {
+            $schedule->configureUsing($callback);
         });
+
+        if ($this->app->resolvedShared(Schedule::class)) {
+            $this->app->make(Schedule::class)->configureUsing($callback);
+        }
 
         return $this;
     }
@@ -415,12 +305,6 @@ class ApplicationBuilder
     #[BootOnly]
     public function withExceptions(?callable $using = null): static
     {
-        // Share the concrete handler so callbacks registered on it reach the handler
-        // resolved through the contract, other bindings, or makeTransient().
-        $this->app->singleton(Handler::class);
-
-        $this->app->alias(Handler::class, ExceptionHandler::class);
-
         if ($using !== null) {
             $this->app->afterResolving(
                 Handler::class,
@@ -561,10 +445,34 @@ class ApplicationBuilder
     }
 
     /**
-     * Get the application instance.
+     * Finish wiring the application before either kernel starts.
      */
     public function create(): Application
     {
+        // Share the concrete handler so callbacks registered on it reach the handler
+        // resolved through the contract, other bindings, or makeTransient().
+        $this->app->singleton(Handler::class);
+        $this->app->alias(Handler::class, ExceptionHandler::class);
+
+        $this->app->afterResolving(HttpKernel::class, static function (HttpKernel $kernel, Application $app): void {
+            $middleware = $app->make(Middleware::class);
+            $kernel->setGlobalMiddleware($middleware->getGlobalMiddleware());
+            $kernel->setMiddlewareGroups($middleware->getMiddlewareGroups());
+            $kernel->setMiddlewareAliases($middleware->getMiddlewareAliases());
+
+            if ($priorities = $middleware->getMiddlewarePriority()) {
+                $kernel->setMiddlewarePriority($priorities);
+            }
+
+            foreach ($middleware->getMiddlewarePriorityAppends() as $newMiddleware => $after) {
+                $kernel->addToMiddlewarePriorityAfter($after, $newMiddleware);
+            }
+
+            foreach ($middleware->getMiddlewarePriorityPrepends() as $newMiddleware => $before) {
+                $kernel->addToMiddlewarePriorityBefore($before, $newMiddleware);
+            }
+        });
+
         return $this->app;
     }
 }

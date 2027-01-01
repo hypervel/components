@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Providers;
 
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Modules\Module;
@@ -148,11 +148,12 @@ class ModulesServiceProvider extends ServiceProvider
             return;
         }
 
-        RouteServiceProvider::beforeLoadingRoutes(static function (Router $router) use ($api, $web): void {
+        $routing = $this->app->make(Routing::class);
+        $routing->beforeLoadingRoutes(static function (Router $router) use ($api, $web, $routing): void {
             foreach ($api as $name => $path) {
                 $router->group([
                     'middleware' => 'api',
-                    'prefix' => RouteServiceProvider::apiPrefix(),
+                    'prefix' => $routing->apiPrefix,
                     '_module' => $name,
                 ], $path);
             }

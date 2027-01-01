@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Horizon\MasterSupervisorCommands;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Horizon\MasterSupervisor;
 use Hypervel\Horizon\SupervisorOptions;
 use Hypervel\Horizon\SupervisorProcess;
@@ -11,6 +12,10 @@ use Symfony\Component\Process\Process;
 
 class AddSupervisor
 {
+    public function __construct(private readonly Application $application)
+    {
+    }
+
     /**
      * Process the command.
      *
@@ -36,7 +41,7 @@ class AddSupervisor
     {
         $command = $options->toSupervisorCommand();
 
-        return Process::fromShellCommandline($command, $options->directory ?? base_path())
+        return Process::fromShellCommandline($command, $options->directory ?? $this->application->projectPath())
             ->setTimeout(null)
             ->disableOutput();
     }

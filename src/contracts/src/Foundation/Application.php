@@ -27,6 +27,14 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
      */
     public function bootstrapWith(array $bootstrappers): void;
 
+    /** @param Closure(static): void $callback */
+    #[BootOnly(whenShared: true)]
+    public function beforeBootstrapping(string $bootstrapper, Closure $callback): void;
+
+    /** @param Closure(static): void $callback */
+    #[BootOnly(whenShared: true)]
+    public function afterBootstrapping(string $bootstrapper, Closure $callback): void;
+
     /**
      * Determine if the application has been bootstrapped before.
      */
@@ -46,6 +54,13 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
      * @return ($path is non-empty-string ? non-empty-string : string)
      */
     public function basePath(string $path = ''): string;
+
+    /**
+     * The Composer root, equal to basePath() except in package development.
+     *
+     * @return ($path is non-empty-string ? non-empty-string : string)
+     */
+    public function projectPath(string $path = ''): string;
 
     /**
      * Get the path to the bootstrap directory.
@@ -285,9 +300,11 @@ interface Application extends CachesConfiguration, CachesRoutes, Container
 
     /**
      * Register all of the configured providers.
+     *
+     * @param null|Closure(list<class-string>): array<int, class-string> $configure
      */
     #[BootOnly(whenShared: true)]
-    public function registerConfiguredProviders(): void;
+    public function registerConfiguredProviders(?Closure $configure = null): void;
 
     /**
      * Register a service provider with the application.

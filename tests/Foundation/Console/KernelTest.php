@@ -19,6 +19,7 @@ use Hypervel\Foundation\Bootstrap\BootProviders;
 use Hypervel\Foundation\Console\Kernel;
 use Hypervel\Foundation\Events\Terminating;
 use Hypervel\Support\Modules\ModuleRegistry;
+use Hypervel\Support\ServiceProvider;
 use Hypervel\Testbench\Attributes\DefineEnvironment;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Foundation\Console\Fixtures\CachedCommands\App\Console\Commands\DiscoveredCommand;
@@ -26,7 +27,6 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use ReflectionMethod;
-use ReflectionProperty;
 use RuntimeException;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
@@ -148,20 +148,25 @@ class KernelTest extends TestCase
     {
         $bootstrappedWith = null;
 
-        $kernel = $this->app->make(KernelContract::class);
-
-        // Replace the app with a spy that captures what bootstrappers are used.
-        $app = Double::for($this->app, override: true)->passthru();
+        $app = Double::for(ApplicationContract::class, override: true)->strict();
+        $app->allows('booted');
+        $app->allows('hasBeenBootstrapped')->returns(false);
         $app->expects('bootstrapWith')->with(Argument::capture($bootstrappedWith));
-
-        // Use reflection to replace the app on the kernel.
-        $reflection = new ReflectionProperty($kernel, 'app');
-        $reflection->setValue($kernel, $app->instance());
+        $kernel = new Kernel($app->instance(), $this->app->make('events'));
 
         $kernel->bootstrapWithoutBootingProviders();
 
         $this->assertNotNull($bootstrappedWith);
         $this->assertNotContains(BootProviders::class, $bootstrappedWith);
+    }
+
+    public function testEnvironmentCommandsDoNotBootstrapAnAlreadyRunningApplicationAgain(): void
+    {
+        $config = $this->app->make('config');
+
+        $this->app->make(KernelContract::class)->bootstrapWithoutBootingProviders();
+
+        $this->assertSame($config, $this->app->make('config'));
     }
 
     #[DefineEnvironment('useTokyoApplicationTimezone')]
@@ -245,6 +250,8 @@ class ExampleCommandUnitTest extends TestCase
     }
 }
 PHP);
+            $files->put($directory . '/Contract.php', '<?php namespace App\Console\Commands\Discovery; interface Contract {}');
+            $files->put($directory . '/Behavior.php', '<?php namespace App\Console\Commands\Discovery; trait Behavior {}');
             $loader->register();
 
             $kernel = new Kernel($this->app, $this->app->make('events'));
@@ -259,6 +266,23 @@ PHP);
             $this->assertFalse((new Kernel($this->app, $this->app->make('events')))->getArtisan()->has('example'));
         } finally {
             $loader->unregister();
+            $files->deleteDirectory($directory);
+        }
+    }
+
+    public function testCommandDiscoveryRejectsUnmappedFiles(): void
+    {
+        $files = new Filesystem;
+        $directory = $this->app->storagePath('unmapped-commands');
+
+        try {
+            $files->ensureDirectoryExists($directory);
+            $files->put($directory . '/Example.php', '<?php');
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessageIsOrContains('No PSR-4 mapping for [' . $directory . '/Example.php]');
+            $this->makeKernel()->addCommandPaths([$directory])->getArtisan();
+        } finally {
             $files->deleteDirectory($directory);
         }
     }
@@ -310,16 +334,31 @@ PHP);
         $kernel = $app->make(KernelContract::class);
         $first = new SymfonyCommand('test:first');
         $second = new SymfonyCommand('test:second');
-        $app->booting(static function () use ($kernel, $first, $second): void {
+        $app->booting(static function (Application $app) use ($kernel, $first, $second): void {
             $kernel->registerCommand($first);
-            $console = $kernel->getArtisan();
+            self::assertSame($first, $kernel->getArtisan()->get('test:first'));
+            $app->register(new class($app) extends ServiceProvider {
+                public function register(): void
+                {
+                    $this->commands([KernelTestCommand::class]);
+                }
+            });
             $kernel->registerCommand($second);
+            $console = $kernel->getArtisan();
+            self::assertTrue($console->has('kernel-test-command'));
             self::assertSame($second, $console->get('test:second'));
+        });
+
+        $app->booted(static function () use ($kernel): void {
+            $kernel->registerCommand(new SymfonyCommand('test:booted'));
         });
 
         $console = $kernel->getArtisan();
         $this->assertSame($first, $console->get('test:first'));
         $this->assertSame($second, $console->get('test:second'));
+        $this->assertTrue($console->has('kernel-test-command'));
+        $this->assertTrue($console->has('test:booted'));
+        $this->assertFalse((new ConsoleApplication($this->app, $this->app->make('events'), $this->app->version()))->has('kernel-test-command'));
     }
 
     public function testSetArtisanSynchronizesTheKernelAndContainerBeforeReboundCallbacks(): void
@@ -579,50 +618,10 @@ PHP);
         $this->assertFalse($this->makeKernel()->getArtisan()->has('kernel-test-closure-command'));
     }
 
-    public function testDiscoverCommandsRemembersTheCommandsFoundInTheCommandPaths(): void
-    {
-        $kernel = $this->makeDiscoveringKernel();
-
-        $this->assertNull($kernel->discoveredCommands());
-
-        $kernel->bootstrap();
-
-        $this->assertSame([DiscoveredCommand::class], $kernel->discoveredCommands());
-        $this->assertTrue($kernel->getArtisan()->has('discovered-command'));
-        $this->assertTrue($kernel->getArtisan()->has('route-closure-command'));
-    }
-
-    public function testDiscoverCommandsUsesTheGivenDiscoveredCommandsWithoutScanningTheCommandPaths(): void
-    {
-        $calls = 0;
-
-        Kernel::alwaysUseDiscoveredCommands(function () use (&$calls): array {
-            ++$calls;
-
-            return [KernelTestCommand::class];
-        });
-
-        $kernel = $this->makeDiscoveringKernel();
-        $artisan = $kernel->getArtisan();
-
-        $this->assertSame(1, $calls);
-        $this->assertSame([KernelTestCommand::class], $kernel->discoveredCommands());
-        $this->assertTrue($artisan->has('kernel-test-command'));
-        $this->assertFalse($artisan->has('discovered-command'));
-        $this->assertTrue($artisan->has('route-closure-command'));
-        $this->assertSame(
-            [realpath(__DIR__ . '/Fixtures/CachedCommands') . '/App/Console/Commands'],
-            (new ReflectionProperty($kernel, 'loadedPaths'))->getValue($kernel),
-        );
-    }
-
-    public function testRouteClosureCommandsAreRegisteredOnEveryKernelWhenUsingTheDiscoveredCommands(): void
+    public function testEachKernelDiscoversCommandsAndOwnsItsRouteClosures(): void
     {
         $first = $this->makeDiscoveringKernel();
-        $first->bootstrap();
-
-        Kernel::alwaysUseDiscoveredCommands(fn (): array => $first->discoveredCommands());
-
+        $this->assertInstanceOf(DiscoveredCommand::class, $first->findCommand('discovered-command'));
         $second = $this->makeDiscoveringKernel();
 
         $firstClosure = $first->getArtisan()->get('route-closure-command');
@@ -650,7 +649,7 @@ PHP);
         $app = new Application($basePath);
         $app->useAppPath($basePath . '/App');
         $app->instance(ModuleRegistry::class, new ModuleRegistry([], $app->basePath('vendor')));
-        $app->bootstrapWith([]);
+        $app->bootstrapWith([BootProviders::class]);
         $events = new Dispatcher($app);
         $app->instance('events', $events);
 

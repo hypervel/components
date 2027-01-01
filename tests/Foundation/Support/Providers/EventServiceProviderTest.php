@@ -7,9 +7,9 @@ namespace Hypervel\Tests\Foundation\Support\Providers;
 use Hypervel\Auth\Events\Registered;
 use Hypervel\Auth\Listeners\SendEmailVerificationNotification;
 use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Events\DiscoverEvents;
 use Hypervel\Foundation\Support\Providers\EventServiceProvider;
-use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Testing\ParallelTesting;
@@ -17,42 +17,22 @@ use Hypervel\Tests\Foundation\Fixtures\ModuleFixtures;
 use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Events\PostPublished;
 use Hypervel\Tests\Foundation\Fixtures\Modules\Blog\Listeners\SendPostPublishedNotification;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Events\EventOne;
-use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener;
 use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener;
-use Hypervel\Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface;
 use ReflectionMethod;
-use stdClass;
 
-use function class_alias;
-use function class_exists;
 use function dirname;
 use function file_put_contents;
-use function getcwd;
-use function interface_exists;
 use function is_dir;
-use function iterator_to_array;
-use function touch;
+use function symlink;
 use function var_export;
 
 class EventServiceProviderTest extends TestCase
 {
     public function testGetEventsMergesDiscoveredEventsWithListens(): void
     {
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener', false)) {
-            class_alias(Listener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\Listener');
-        }
-
-        if (! class_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener', false)) {
-            class_alias(AbstractListener::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\AbstractListener');
-        }
-
-        if (! interface_exists('Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface', false)) {
-            class_alias(ListenerInterface::class, 'Tests\Integration\Foundation\Fixtures\EventDiscovery\Listeners\ListenerInterface');
-        }
-
         $provider = new EventServiceProviderWithDiscovery($this->app);
 
-        EventServiceProvider::setEventDiscoveryPaths([
+        $this->app->make(DiscoverEvents::class)->configure([
             __DIR__ . '/../../../Integration/Foundation/Fixtures/EventDiscovery/Listeners',
         ]);
 
@@ -135,7 +115,7 @@ class EventServiceProviderTest extends TestCase
 
     public function testDisableEventDiscovery(): void
     {
-        EventServiceProvider::disableEventDiscovery();
+        $this->app->make(DiscoverEvents::class)->configure(false);
 
         $provider = new EventServiceProvider($this->app);
 
@@ -144,12 +124,10 @@ class EventServiceProviderTest extends TestCase
 
     public function testSetEventDiscoveryPaths(): void
     {
-        EventServiceProvider::setEventDiscoveryPaths(['/custom/path']);
+        $this->app->make(DiscoverEvents::class)->configure(['/custom/path']);
 
-        $provider = new EventServiceProvider($this->app);
-
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-        $paths = $reflection->invoke($provider);
+        $discovery = $this->app->make(DiscoverEvents::class);
+        $paths = $discovery->paths();
 
         $this->assertSame(['/custom/path'], $paths);
     }
@@ -163,12 +141,11 @@ class EventServiceProviderTest extends TestCase
 
         try {
             mkdir($project . '/bootstrap', recursive: true);
-            mkdir($project . '/app/Domain/Billing/Listeners', recursive: true);
-            touch($project . '/app/Domain/Billing/Listeners/Listener.php');
+            mkdir($project . '/app/Domain', recursive: true);
+            symlink(__DIR__ . '/../../../Integration/Foundation/Fixtures/EventDiscovery', $project . '/app/Domain/Billing');
 
             $this->app->setBasePath($project);
-            DiscoverEvents::guessClassNamesUsing(fn () => Listener::class);
-            EventServiceProvider::setEventDiscoveryPaths([$project . '/bootstrap/../app/Domain/*/Listeners']);
+            $this->app->make(DiscoverEvents::class)->configure([$project . '/bootstrap/../app/Domain/*/Listeners']);
 
             $events = (new EventServiceProvider($this->app))->discoverEvents();
 
@@ -181,13 +158,11 @@ class EventServiceProviderTest extends TestCase
 
     public function testAddEventDiscoveryPaths(): void
     {
-        EventServiceProvider::setEventDiscoveryPaths(['/first/path']);
-        EventServiceProvider::addEventDiscoveryPaths('/second/path');
+        $this->app->make(DiscoverEvents::class)->configure(['/first/path']);
+        $this->app->make(DiscoverEvents::class)->addPaths('/second/path');
 
-        $provider = new EventServiceProvider($this->app);
-
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-        $paths = iterator_to_array($reflection->invoke($provider));
+        $discovery = $this->app->make(DiscoverEvents::class);
+        $paths = $discovery->paths();
 
         $this->assertContains('/first/path', $paths);
         $this->assertContains('/second/path', $paths);
@@ -195,46 +170,38 @@ class EventServiceProviderTest extends TestCase
 
     public function testAddEventDiscoveryPathsKeepsTheDefaultListenersDirectory(): void
     {
-        EventServiceProvider::addEventDiscoveryPaths('/second/path');
+        $this->app->make(DiscoverEvents::class)->addPaths('/second/path');
 
-        $provider = new EventServiceProvider($this->app);
+        $discovery = $this->app->make(DiscoverEvents::class);
 
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-
-        $this->assertSame([$this->app->path('Listeners'), '/second/path'], $reflection->invoke($provider));
+        $this->assertSame([$this->app->path('Listeners'), '/second/path'], $discovery->paths());
     }
 
     public function testSetEventDiscoveryPathsReplacesPreviouslyAddedPaths(): void
     {
-        EventServiceProvider::addEventDiscoveryPaths('/added/path');
-        EventServiceProvider::setEventDiscoveryPaths(['/only/path']);
+        $this->app->make(DiscoverEvents::class)->addPaths('/added/path');
+        $this->app->make(DiscoverEvents::class)->configure(['/only/path']);
 
-        $provider = new EventServiceProvider($this->app);
+        $discovery = $this->app->make(DiscoverEvents::class);
 
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-
-        $this->assertSame(['/only/path'], $reflection->invoke($provider));
+        $this->assertSame(['/only/path'], $discovery->paths());
     }
 
     public function testAddEventDiscoveryPathsDeduplicates(): void
     {
-        EventServiceProvider::setEventDiscoveryPaths(['/first/path']);
-        EventServiceProvider::addEventDiscoveryPaths('/first/path');
+        $this->app->make(DiscoverEvents::class)->configure(['/first/path']);
+        $this->app->make(DiscoverEvents::class)->addPaths('/first/path');
 
-        $provider = new EventServiceProvider($this->app);
-
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-        $paths = iterator_to_array($reflection->invoke($provider));
+        $discovery = $this->app->make(DiscoverEvents::class);
+        $paths = $discovery->paths();
 
         $this->assertCount(1, $paths);
     }
 
     public function testDiscoverEventsWithinDefaultsToListenersDirectory(): void
     {
-        $provider = new EventServiceProvider($this->app);
-
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-        $paths = $reflection->invoke($provider);
+        $discovery = $this->app->make(DiscoverEvents::class);
+        $paths = $discovery->paths();
 
         $this->assertSame([$this->app->path('Listeners')], $paths);
     }
@@ -251,7 +218,7 @@ class EventServiceProviderTest extends TestCase
     public function testModuleListenersAreDiscoveredAlongsideCustomDiscoveryPaths(): void
     {
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        EventServiceProvider::setEventDiscoveryPaths(['/custom/path']);
+        $this->app->make(DiscoverEvents::class)->configure(['/custom/path']);
 
         $events = (new EventServiceProvider($this->app))->discoverEvents();
 
@@ -270,42 +237,31 @@ class EventServiceProviderTest extends TestCase
     public function testModuleListenersAreNotDiscoveredWhenDiscoveryIsDisabled(): void
     {
         $this->app->instance(ModuleRegistry::class, ModuleFixtures::registry());
-        EventServiceProvider::disableEventDiscovery();
+        $this->app->make(DiscoverEvents::class)->configure(false);
 
         $this->assertSame([], (new EventServiceProvider($this->app))->getEvents());
     }
 
-    public function testFlushStateResetsStaticProperties(): void
+    public function testDiscoverySettingsBelongToOneApplication(): void
     {
-        EventServiceProvider::disableEventDiscovery();
-        EventServiceProvider::setEventDiscoveryPaths(['/custom/path']);
+        $first = Application::configure(__DIR__)->withEvents(discover: false)->create();
+        $second = Application::configure(__DIR__)->withEvents(discover: false)
+            ->withEvents(discover: [__DIR__ . '/../../../Integration/Foundation/Fixtures/EventDiscovery/Listeners'])
+            ->create();
+        $second->instance(ModuleRegistry::class, new ModuleRegistry([], $second->basePath('vendor')));
 
-        EventServiceProvider::flushState();
-
-        $provider = new EventServiceProvider($this->app);
-        $this->assertTrue($provider->shouldDiscoverEvents());
-
-        $reflection = new ReflectionMethod($provider, 'discoverEventsWithin');
-        $paths = $reflection->invoke($provider);
-        $this->assertSame([$this->app->path('Listeners')], $paths);
+        $this->assertArrayHasKey(EventOne::class, (new EventServiceProvider($second))->getEvents());
+        $this->assertFalse((new EventServiceProvider($first))->shouldDiscoverEvents());
     }
 
-    public function testRegisterRegistersListensAndSubscribersAndObservers(): void
+    public function testRegistersListenersOnTheProvidersApplication(): void
     {
-        Event::fake();
+        $app = new Application(__DIR__);
+        $app->register(EventServiceProviderWithListens::class);
+        $app->boot();
 
-        $provider = new EventServiceProviderWithListens($this->app);
-        $provider->register();
-
-        // Trigger the booting callback
-        $this->app->boot();
-
-        // Dispatch and verify the listener was registered
-        Event::dispatch(new stdClass);
-        Event::assertDispatched('App\Events\CustomEvent', 0);
-
-        event('App\Events\CustomEvent');
-        Event::assertDispatched('App\Events\CustomEvent');
+        $this->assertTrue($app->make('events')->hasListeners('App\Events\CustomEvent'));
+        $this->assertFalse($this->app->make('events')->hasListeners('App\Events\CustomEvent'));
     }
 
     public function testConfigureEmailVerificationRegistersListenerWhenNotInListen(): void
@@ -364,10 +320,5 @@ class EventServiceProviderWithDiscovery extends EventServiceProvider
     public function shouldDiscoverEvents(): bool
     {
         return true;
-    }
-
-    protected function eventDiscoveryBasePath(): string
-    {
-        return getcwd();
     }
 }

@@ -49,7 +49,7 @@ class ListenCommand extends Command
 
         $this->components->info('Starting Horizon and watching for file changes...');
 
-        $option = Option::fromConfig($config, base_path());
+        $option = Option::fromConfig($config, $this->hypervel->projectPath());
         $driver = $this->hypervel->make($option->getDriver(), ['option' => $option]);
         $strategy = $this->hypervel->make(HorizonRestartStrategy::class, [
             'output' => $this->output,

@@ -22,6 +22,8 @@ use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
 use Hypervel\Contracts\Queue\ShouldQueue;
+use Hypervel\Coroutine\Coroutine;
+use Hypervel\Coroutine\Exceptions\ForeignCancellationException;
 use Hypervel\Queue\CallQueuedClosure;
 use Hypervel\Queue\Events\UniqueJobSkipped;
 use Hypervel\Support\Attributes\BootOnly;
@@ -33,6 +35,7 @@ use Hypervel\Support\Traits\Macroable;
 use RuntimeException;
 use stdClass;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
+use Throwable;
 use UnitEnum;
 
 use function array_any;
@@ -89,6 +92,11 @@ class Schedule
      * @var list<Event>
      */
     protected array $events = [];
+
+    /** @var list<callable(self): void> */
+    private array $configurationCallbacks = [];
+
+    private ?Throwable $configurationFailure = null;
 
     /**
      * The event mutex implementation.
@@ -467,12 +475,44 @@ class Schedule
     }
 
     /**
+     * Configure the shared schedule after providers and console routes have added their tasks.
+     *
+     * @internal
+     * @param callable(self): void $callback
+     */
+    #[BootOnly]
+    public function configureUsing(callable $callback): void
+    {
+        $this->configurationCallbacks[] = $callback;
+    }
+
+    /**
      * Get all of the events on the schedule.
      *
      * @return list<Event>
      */
     public function events(): array
     {
+        if ($this->configurationFailure !== null) {
+            throw new RuntimeException('Schedule configuration failed.', previous: $this->configurationFailure);
+        }
+
+        if ($this->configurationCallbacks !== []) {
+            // Callbacks may read and edit existing events. Never replay a partially applied batch.
+            $callbacks = $this->configurationCallbacks;
+            $this->configurationCallbacks = [];
+            try {
+                foreach ($callbacks as $callback) {
+                    $callback($this);
+                }
+            } catch (Throwable $exception) {
+                $this->configurationFailure = Coroutine::causedByCancellation($exception)
+                    ? new ForeignCancellationException('Schedule configuration was canceled.', previous: $exception)
+                    : $exception;
+                throw $exception;
+            }
+        }
+
         if (static::$alwaysOnOneServer) {
             foreach ($this->events as $event) {
                 if ($event instanceof CallbackEvent && $event->description === null) {

@@ -44,9 +44,6 @@ abstract class BaseCommand extends Command
      */
     protected function getMigrationPaths(): array
     {
-        // Here, we will check to see if a path option has been defined. If it has we will
-        // use the path relative to the root of the installation folder so our database
-        // migrations may be run for any customized path from within the application.
         if ($this->input->hasOption('path') && $this->option('path')) {
             return (new Collection($this->option('path')))->flatMap(function ($path) {
                 if ($path === null) {
@@ -57,7 +54,7 @@ abstract class BaseCommand extends Command
                     return [$path];
                 }
 
-                $base = $this->hypervel->basePath();
+                $base = $this->hypervel->projectPath();
 
                 return $this->resolveMigrationPath($base . '/' . $path, $base);
             })->all();

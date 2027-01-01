@@ -131,6 +131,6 @@ class HorizonRestartStrategy implements RestartStrategy
             $command[] = '--environment=' . $this->environment;
         }
 
-        return (new Process($command, $this->application->basePath()))->setTimeout(null);
+        return (new Process($command, $this->application->projectPath()))->setTimeout(null);
     }
 }

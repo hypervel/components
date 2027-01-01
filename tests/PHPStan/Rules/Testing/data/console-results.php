@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Hypervel\Testbench;
 
+use Hypervel\Foundation\Configuration\Routing;
+use Hypervel\Console\Application;
+use Hypervel\Support\Facades\Artisan;
+use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
+use Hypervel\Foundation\Events\DiscoverEvents;
+use Hypervel\Support\Facades\URL;
 use Hypervel\Database\Console\DbCommand;
 use Hypervel\Testbench\Contracts\TestCase as TestContract;
 use Hypervel\Testing\TestResponse;
@@ -33,5 +39,15 @@ class ConsoleCalls extends TestCase
         $command->getCommand([]);
         $command->commandArguments([]);
         $command->commandEnvironment([]);
+    }
+
+    public function bootstrap(Routing $routing): void
+    {
+        Application::starting(static function (): void {});
+        Artisan::discoveredCommands();
+        RouteServiceProvider::beforeLoadingRoutes(static function (): void {});
+        $routing->beforeLoadingRoutes(static function (): void {});
+        DiscoverEvents::flushState();
+        URL::setRootControllerNamespace('App');
     }
 }

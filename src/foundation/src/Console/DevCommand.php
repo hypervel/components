@@ -9,7 +9,6 @@ use Hypervel\Console\Prohibitable;
 use Hypervel\Foundation\DevCommand as RegisteredDevCommand;
 use Hypervel\Foundation\DevCommandMode;
 use Hypervel\Foundation\DevCommands;
-use Hypervel\Support\Facades\Config;
 use Hypervel\Support\NodePackageManager;
 use Hypervel\Support\NodePackageManagers\Pnpm;
 use Hypervel\Support\NodePackageManagers\Yarn;
@@ -146,7 +145,8 @@ class DevCommand extends Command
             $flags->push('--stream-buffer-size=' . \escapeshellarg((string) $streamBufferSize));
         }
 
-        $title = 'artisan dev · ' . (Config::string('app.name') === 'Hypervel' ? basename(base_path()) : Config::string('app.name'));
+        $name = $this->hypervel->make('config')->string('app.name');
+        $title = 'artisan dev · ' . ($name === 'Hypervel' ? basename($this->hypervel->projectPath()) : $name);
 
         $command = '@laravel/multiplex --title ' . \escapeshellarg($title);
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Telescope\Watchers;
 
 use Hypervel\Di\Bootstrap\GenerateProxies;
+use Hypervel\Foundation\PackageManifest;
+use Hypervel\Support\Redactor;
 use Hypervel\Support\Str;
 
 use function array_merge;
@@ -12,6 +14,16 @@ use function debug_backtrace;
 
 trait FetchesStackTrace
 {
+    private readonly string $vendorPath;
+
+    /** @param array<string, mixed> $options */
+    public function __construct(Redactor $redactor, PackageManifest $packages, array $options = [])
+    {
+        parent::__construct($redactor, $options);
+
+        $this->vendorPath = $packages->resolvedVendorPath() . DIRECTORY_SEPARATOR;
+    }
+
     /**
      * Find the first frame in the stack trace outside of Telescope/Hypervel.
      *
@@ -48,7 +60,7 @@ trait FetchesStackTrace
     protected function ignoredPaths(): array
     {
         return array_merge(
-            [base_path('vendor' . DIRECTORY_SEPARATOR . $this->ignoredVendorPath())],
+            [$this->vendorPath . $this->ignoredVendorPath()],
             $this->options['ignore_paths'] ?? []
         );
     }

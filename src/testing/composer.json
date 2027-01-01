@@ -92,6 +92,7 @@
         }
     },
     "bin": [
+        "bin/hypervel",
         "bin/hypervel-test-profile"
     ],
     "config": {

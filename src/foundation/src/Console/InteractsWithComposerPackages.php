@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Console;
 
-use Hypervel\Support\DotenvManager;
+use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Support\Facades\Process as ProcessFacade;
 use Symfony\Component\Process\Process;
 
@@ -36,7 +36,7 @@ trait InteractsWithComposerPackages
             $command[] = '--dry-run';
         }
 
-        (new Process($command, $this->hypervel->basePath(), ['COMPOSER_MEMORY_LIMIT' => '-1']))
+        (new Process($command, $this->hypervel->projectPath(), ['COMPOSER_MEMORY_LIMIT' => '-1']))
             ->setTimeout(null)
             ->mustRun(function (string $type, string $output): void {
                 $this->output->write($output);
@@ -51,8 +51,8 @@ trait InteractsWithComposerPackages
     protected function runInstallationCommand(array $arguments): void
     {
         $process = ProcessFacade::forever()
-            ->path($this->hypervel->basePath())
-            ->env(DotenvManager::freshProcessEnvironment());
+            ->path($this->hypervel->projectPath())
+            ->env(EnvironmentDetector::freshCommandEnvironment($this->hypervel));
         $interactive = $this->input->isInteractive() && $process->supportsTty();
         $env = $this->hasOption('env') ? $this->option('env') : null;
 

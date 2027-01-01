@@ -48,7 +48,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
         $studlyName = Str::studly($rawName);
         $name = Str::kebab($studlyName);
 
-        if (in_array('*', PackageManifest::packagesToIgnoreFromComposer($files, $this->hypervel->basePath()), true)) {
+        if (in_array('*', PackageManifest::packagesToIgnoreFromComposer($files, $this->hypervel->projectPath()), true)) {
             $this->components->error(
                 'Modules are found through package discovery, which is disabled by ["*"] in composer.json [extra.hypervel.dont-discover].'
             );
@@ -60,7 +60,7 @@ class ModuleMakeCommand extends Command implements PromptsForMissingInput
         $modulesPath = trim($config->string('modules.path'), '/');
         $vendor = trim($config->string('modules.vendor'), '/');
         $baseNamespace = trim($config->string('modules.namespace'), '\\');
-        $directory = $this->hypervel->basePath("{$modulesPath}/{$name}");
+        $directory = $this->hypervel->projectPath("{$modulesPath}/{$name}");
 
         if ($registry->has($name)) {
             $this->components->error("Module [{$name}] already exists.");

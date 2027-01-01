@@ -13,7 +13,6 @@
 - [Testing File Uploads](#testing-file-uploads)
 - [Testing Views](#testing-views)
     - [Rendering Blade and Components](#rendering-blade-and-components)
-- [Caching Routes](#caching-routes)
 - [Available Assertions](#available-assertions)
     - [Response Assertions](#response-assertions)
     - [Authentication Assertions](#authentication-assertions)
@@ -803,36 +802,6 @@ $view->assertSee('John');
 ```
 
 The `TestComponent` class provides the following assertion methods: `assertSee`, `assertSeeHtml`, `assertSeeInOrder`, `assertSeeHtmlInOrder`, `assertSeeText`, `assertSeeTextInOrder`, `assertDontSee`, `assertDontSeeHtml`, and `assertDontSeeText`.
-
-<a name="caching-routes"></a>
-## Caching Routes
-
-Before a test runs, Hypervel boots a fresh instance of the application, including collecting all defined routes. If your applications have many route files, you may wish to add the `Hypervel\Foundation\Testing\WithCachedRoutes` trait to your test cases. On tests which use this trait, routes are built once and stored in memory, meaning the route collection process is only run once for all tests in your suite:
-
-```php
-<?php
-
-namespace Tests\Feature;
-
-use App\Http\Controllers\UserController;
-use Hypervel\Foundation\Testing\WithCachedRoutes;
-use Tests\TestCase;
-
-class BasicTest extends TestCase
-{
-    use WithCachedRoutes;
-
-    /**
-     * A basic functional test example.
-     */
-    public function test_basic_example(): void
-    {
-        $response = $this->get(action([UserController::class, 'index']));
-
-        // ...
-    }
-}
-```
 
 <a name="available-assertions"></a>
 ## Available Assertions

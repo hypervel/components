@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
@@ -23,6 +24,11 @@ class ComposerAuditPasses extends Diagnostic
     public string $name = 'Composer audit passes';
 
     public string $group = 'security';
+
+    public function __construct(private readonly Application $application)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -54,11 +60,11 @@ class ComposerAuditPasses extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! is_file(base_path('composer.lock'))) {
+        if (! is_file($this->application->projectPath('composer.lock'))) {
             return $this->skip('lock-missing');
         }
 
-        $process = Process::path(base_path())->timeout(10)->run([
+        $process = Process::path($this->application->projectPath())->timeout(10)->run([
             ...Composer::command(),
             'audit',
             '--format=json',

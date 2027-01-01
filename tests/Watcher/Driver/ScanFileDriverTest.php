@@ -58,7 +58,7 @@ class ScanFileDriverTest extends TestCase
 
     public function testWatchEstablishesAnImmediateBaselineAndReportsTheNextSnapshot(): void
     {
-        $option = new Option(driver: ScanFileDriver::class, scanInterval: 1);
+        $option = new Option(base_path(), driver: ScanFileDriver::class, scanInterval: 1);
         $channel = new Channel(1);
         $driver = new ScanFileDriverStub($option, ContainerStub::getLogger());
         $finished = new WaitGroup(1);
@@ -82,7 +82,7 @@ class ScanFileDriverTest extends TestCase
 
     public function testAddedModifiedAndDeletedFilesAreReportedIndependently(): void
     {
-        $driver = new ScanFileDriverTestProxy(new Option, ContainerStub::getLogger());
+        $driver = new ScanFileDriverTestProxy(new Option(base_path()), ContainerStub::getLogger());
         $channel = new Channel(3);
 
         try {
@@ -106,12 +106,21 @@ class ScanFileDriverTest extends TestCase
         }
     }
 
+    public function testScanUsesTheProjectRootThatClassifiedTheWatchPaths(): void
+    {
+        $this->putFixture('src/Service.php', 'contents');
+        $option = Option::fromConfig(['watch' => ['src']], $this->fixturePath . '/');
+        $driver = new ScanFileDriverTestProxy($option, ContainerStub::getLogger());
+
+        $this->assertSame([$this->fixturePath . '/src/Service.php'], array_keys($driver->fileHashesForTest()));
+    }
+
     public function testRenamedFileReportsItsOldAndNewPaths(): void
     {
         $this->putFixture('rename/old.php', 'contents');
         $oldPath = $this->fixturePath . '/rename/old.php';
         $newPath = $this->fixturePath . '/rename/new.php';
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath . '/rename', WatchPathType::Directory),
         ]), ContainerStub::getLogger());
         $channel = new Channel(2);
@@ -134,7 +143,7 @@ class ScanFileDriverTest extends TestCase
 
     public function testSnapshotOrderingDoesNotCreateFalseChanges(): void
     {
-        $driver = new ScanFileDriverTestProxy(new Option, ContainerStub::getLogger());
+        $driver = new ScanFileDriverTestProxy(new Option(base_path()), ContainerStub::getLogger());
         $channel = new Channel(1);
 
         try {
@@ -159,7 +168,7 @@ class ScanFileDriverTest extends TestCase
         $logger = Double::for(StdoutLoggerInterface::class)->strict();
         $logger->expects('debug')
             ->with(ScanFileDriver::class . ' Watching: Total:2, Change:1, Add:1, Delete:1.');
-        $driver = new ScanFileDriverTestProxy(new Option, $logger);
+        $driver = new ScanFileDriverTestProxy(new Option(base_path()), $logger);
         $channel = new Channel(3);
 
         try {
@@ -178,7 +187,7 @@ class ScanFileDriverTest extends TestCase
         $this->putFixture('.hidden/nested.php', 'nested hidden');
         $this->putFixture('visible/nested.php', 'visible');
         $this->putFixture('.git/ignored.php', 'ignored');
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath(
                 $this->fixtureRelativePath,
                 WatchPathType::Directory,
@@ -201,7 +210,7 @@ class ScanFileDriverTest extends TestCase
         symlink($this->fixturePath . '/outside', $this->fixturePath . '/real/nested-link');
         symlink($this->fixturePath . '/real', $this->fixturePath . '/root-link');
         $linkBase = $this->fixtureRelativePath . '/root-link';
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($linkBase, WatchPathType::Directory),
         ]), ContainerStub::getLogger());
 
@@ -216,7 +225,7 @@ class ScanFileDriverTest extends TestCase
         $this->filesystem->makeDirectory($this->fixturePath . '/app');
         $this->putFixture('sibling/File.php', 'sibling');
         $siblingBase = $this->fixtureRelativePath . '/app/../sibling';
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($siblingBase, WatchPathType::Directory, $siblingBase . '/*.php'),
         ]), ContainerStub::getLogger());
         $path = $this->fixturePath . '/app/../sibling/File.php';
@@ -231,7 +240,7 @@ class ScanFileDriverTest extends TestCase
         $this->putFixture('node_modules/package.php', 'node');
         $this->putFixture('storage/cache.php', 'storage');
         $filesystem = new CountingFilesystem;
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath(
                 $this->fixtureRelativePath,
                 WatchPathType::Directory,
@@ -250,7 +259,7 @@ class ScanFileDriverTest extends TestCase
         $this->putFixture('root.php', 'root');
         $this->putFixture('nested/file.php', 'nested');
         $filesystem = new CountingFilesystem;
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath(
                 $this->fixtureRelativePath,
                 WatchPathType::Directory,
@@ -278,7 +287,7 @@ class ScanFileDriverTest extends TestCase
         $this->putFixture('nested/file.php', 'nested');
         $path = $this->fixturePath . '/nested/file.php';
         $filesystem = new CountingFilesystem;
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath, WatchPathType::Directory),
             new WatchPath($this->fixtureRelativePath . '/nested', WatchPathType::Directory),
             new WatchPath($this->fixtureRelativePath . '/nested/file.php', WatchPathType::File),
@@ -291,7 +300,7 @@ class ScanFileDriverTest extends TestCase
     public function testMissingTargetsContributeNoEntriesAndDoNotHideLaterRoots(): void
     {
         $this->putFixture('present/file.php', 'present');
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath . '/missing', WatchPathType::Directory),
             new WatchPath($this->fixtureRelativePath . '/present', WatchPathType::Directory),
             new WatchPath($this->fixtureRelativePath . '/missing.php', WatchPathType::File),
@@ -309,7 +318,7 @@ class ScanFileDriverTest extends TestCase
         $this->putFixture('unreadable/file.php', 'unreadable');
         $unreadablePath = $this->fixturePath . '/unreadable';
         chmod($unreadablePath, 0000);
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath, WatchPathType::Directory),
         ]), ContainerStub::getLogger());
 
@@ -333,7 +342,7 @@ class ScanFileDriverTest extends TestCase
         $readableFile = $this->fixturePath . '/readable/file.php';
         $unreadableFile = $this->fixturePath . '/unreadable/file.php';
         $unreadablePath = $this->fixturePath . '/unreadable';
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath . '/readable', WatchPathType::Directory),
             new WatchPath($this->fixtureRelativePath . '/unreadable', WatchPathType::Directory),
         ]), ContainerStub::getLogger());
@@ -379,7 +388,7 @@ class ScanFileDriverTest extends TestCase
         $path = $this->fixturePath . '/unreadable.php';
         $filesystem = Double::for(Filesystem::class)->strict();
         $filesystem->expects('hash')->with($path)->returns(false);
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath . '/unreadable.php', WatchPathType::File),
         ]), ContainerStub::getLogger(), $filesystem);
 
@@ -392,7 +401,7 @@ class ScanFileDriverTest extends TestCase
         $path = $this->fixturePath . '/same-size.php';
         $modifiedAt = filemtime($path);
         $this->assertIsInt($modifiedAt);
-        $driver = new ScanFileDriverTestProxy(new Option(watchPaths: [
+        $driver = new ScanFileDriverTestProxy(new Option(base_path(), watchPaths: [
             new WatchPath($this->fixtureRelativePath . '/same-size.php', WatchPathType::File),
         ]), ContainerStub::getLogger());
         $channel = new Channel(1);
@@ -413,7 +422,7 @@ class ScanFileDriverTest extends TestCase
 
     public function testLargeOrderIndependentSnapshotsRemainExact(): void
     {
-        $driver = new ScanFileDriverTestProxy(new Option, ContainerStub::getLogger());
+        $driver = new ScanFileDriverTestProxy(new Option(base_path()), ContainerStub::getLogger());
         $channel = new Channel(2);
         $baseline = [];
 

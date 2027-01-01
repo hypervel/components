@@ -883,7 +883,6 @@ class HandleExceptionsTest extends TestCase
             $errorHandler = get_error_handler();
             $exceptionHandler = get_exception_handler();
 
-            // Bootstrapping the owning application again, as env:encrypt does, keeps its handlers.
             $second->bootstrap($secondApp);
             (new RecordingHandleExceptions)->bootstrap($secondApp);
 

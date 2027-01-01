@@ -13,12 +13,15 @@ use Hypervel\Contracts\Http\Kernel as HttpKernelContract;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Configuration\ApplicationBuilder;
 use Hypervel\Foundation\Configuration\Exceptions;
+use Hypervel\Foundation\Configuration\Middleware;
+use Hypervel\Foundation\Configuration\Routing;
 use Hypervel\Foundation\Console\Kernel as ConsoleKernel;
 use Hypervel\Foundation\Exceptions\Handler;
 use Hypervel\Foundation\Http\Kernel as HttpKernel;
-use Hypervel\Foundation\Support\Providers\RouteServiceProvider;
 use Hypervel\Http\Middleware\PrefersJsonResponses;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use ReflectionClass;
 use ReflectionProperty;
 
@@ -167,6 +170,31 @@ class FoundationApplicationBuilderTest extends TestCase
         $this->assertSame($app->make(HttpKernelContract::class), $app->makeTransient(HttpKernelContract::class));
     }
 
+    public function testApplicationDefaultsDoNotDependOnBuilderCallbacks(): void
+    {
+        $app = Application::configure(__DIR__)->create();
+        $kernel = $app->make(HttpKernelContract::class);
+
+        $this->assertArrayHasKey('web', $kernel->getMiddlewareGroups());
+        $this->assertSame($app->make(Handler::class), $app->make(ExceptionHandler::class));
+    }
+
+    public function testBothKernelsShareOneMiddlewareConfiguration(): void
+    {
+        $calls = 0;
+        $app = Application::configure(__DIR__)
+            ->withMiddleware(static function (Middleware $middleware) use (&$calls): void {
+                ++$calls;
+                $middleware->group('custom', ['CustomMiddleware']);
+            })->create();
+
+        $app->make(ConsoleKernelContract::class);
+        $kernel = $app->make(HttpKernelContract::class);
+
+        $this->assertSame(1, $calls);
+        $this->assertSame(['CustomMiddleware'], $kernel->getMiddlewareGroups()['custom']);
+    }
+
     public function testExceptionHandlerContractAndConcreteShareTheConfiguredInstance(): void
     {
         $configured = [];
@@ -193,11 +221,48 @@ class FoundationApplicationBuilderTest extends TestCase
         $this->assertNotInstanceOf(CustomApplicationBuilderStub::class, Application::configure());
     }
 
-    public function testWithRoutingSetsTheApiPrefixOnTheRouteProvider(): void
+    #[TestWith(['then'])]
+    #[TestWith(['web'])]
+    #[TestWith(['api'])]
+    #[TestWith(['health'])]
+    public function testCustomRouteLoaderCannotBeCombinedWithDefaultRouteOptions(string $option): void
     {
-        Application::configure(__DIR__)->withRouting(apiPrefix: 'v1')->create();
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('using');
 
-        $this->assertSame('v1', RouteServiceProvider::apiPrefix());
+        Application::configure(__DIR__)->withRouting(...[
+            'using' => static fn () => null,
+            $option => $option === 'then' ? static fn () => null : '/example',
+        ]);
+    }
+
+    #[TestWith(['App\Console\Commands\Missing'])]
+    #[TestWith([__DIR__ . '/missing-commands'])]
+    public function testExplicitCommandsMustExist(string $command): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains($command);
+
+        Application::configure(__DIR__)->withCommands([$command])->create()->make(ConsoleKernelContract::class);
+    }
+
+    public function testRoutingCannotBeReplacedByAnotherCall(): void
+    {
+        $builder = Application::configure(__DIR__)->withRouting(web: 'web.php');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('withRouting()');
+
+        $builder->withRouting(commands: 'console.php');
+    }
+
+    public function testRoutingIsLocalToEachApplication(): void
+    {
+        $first = Application::configure(__DIR__)->withRouting(apiPrefix: 'v1')->create();
+        $second = Application::configure(__DIR__)->withRouting()->create();
+
+        $this->assertSame('v1', $first->make(Routing::class)->apiPrefix);
+        $this->assertSame('api', $second->make(Routing::class)->apiPrefix);
     }
 
     public function testPrefersJsonResponsesIsFluent(): void

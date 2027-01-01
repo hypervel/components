@@ -1,0 +1,42 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Hypervel\Console\Application as ConsoleApplication;
+use Hypervel\Foundation\Configuration\ApplicationEntry;
+use Hypervel\Support\Env;
+use Hypervel\Testing\PackageRuntime;
+use Symfony\Component\Console\Input\ArgvInput;
+
+ini_set('display_errors', 'on');
+ini_set('display_startup_errors', 'on');
+ini_set('memory_limit', '1G');
+
+error_reporting(E_ALL);
+
+$autoload = $_composer_autoload_path ?? (getenv('HYPERVEL_AUTOLOAD_PATH') ?: dirname(__DIR__, 3) . '/vendor/autoload.php');
+require $autoload;
+
+$entry = ApplicationEntry::discover(fromComposerBinary: isset($_composer_bin_dir));
+if (! $entry->package) {
+    throw new RuntimeException('Run php artisan from the application root. The package CLI uses tests/app.php.');
+}
+
+$input = new ArgvInput;
+if (in_array(ConsoleApplication::resolveCommandName($input), ['serve', 'watch'], true)) {
+    $_SERVER['APP_RUNNING_IN_CONSOLE'] = 'false';
+}
+
+define('ARTISAN_BINARY', isset($_composer_bin_dir) && is_string($_composer_bin_dir) ? $_composer_bin_dir . '/hypervel' : __FILE__);
+// @phpstan-ignore hypervel.noEnvCallsOutsideOfConfig (test workers pass their runtime to child commands before bootstrap)
+$runtimePath = Env::get('HYPERVEL_PACKAGE_RUNTIME', $entry->root . '/.cache/hypervel/cli');
+$runtimePath = is_string($runtimePath) ? rtrim($runtimePath, '/') : '';
+if (! str_starts_with($runtimePath, '/')) {
+    throw new RuntimeException('HYPERVEL_PACKAGE_RUNTIME must be an absolute directory path.');
+}
+
+PackageRuntime::prepare($runtimePath);
+define('BASE_PATH', $runtimePath);
+
+exit($entry->create($runtimePath, refreshPackages: true)->handleCommand($input));

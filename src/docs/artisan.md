@@ -887,7 +887,9 @@ $bar->finish();
 <a name="registering-commands"></a>
 ## Registering Commands
 
-By default, Hypervel automatically registers all commands within the `app/Console/Commands` directory. However, you can instruct Hypervel to scan other directories for Artisan commands using the `withCommands` method in your application's `bootstrap/app.php` file:
+Hypervel scans `app/Console/Commands` by default. Each PHP file in a scanned directory must match its PSR-4 path and namespace. Pass files that register closure commands directly to `withCommands()` outside those directories.
+
+To scan additional directories, call `withCommands()` in `bootstrap/app.php`.
 
 ```php
 ->withCommands([

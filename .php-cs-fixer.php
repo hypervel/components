@@ -147,6 +147,7 @@ return (new Config)
             // Analyzer data and the fixture application mirror upstream Larastan fixtures, whose syntax and line numbers are deliberate.
             ->notPath('#^tests/PHPStan/((.+/)?data|application)/#')
             ->name('hypervel-sdk')
+            ->name('hypervel')
             ->name('hypervel-test-profile')
             ->in(__DIR__)
     )

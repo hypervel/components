@@ -126,13 +126,14 @@ class EventListCommand extends Command
     {
         $events = [];
         $listenerFilter = $this->option('listener');
+        $root = $this->hypervel->projectPath() . '/';
 
         foreach ($this->getRawListeners() as $event => $rawListeners) {
             foreach ($rawListeners as $rawListener) {
                 if (is_string($rawListener)) {
                     $formatted = $this->appendListenerInterfaces($rawListener);
                 } elseif ($rawListener instanceof Closure) {
-                    $formatted = $this->stringifyClosure($rawListener);
+                    $formatted = $this->stringifyClosure($rawListener, $root);
                 } elseif (is_object($rawListener)) {
                     $formatted = $rawListener::class . '@__invoke';
                 } elseif (is_array($rawListener) && count($rawListener) === 2) {
@@ -189,12 +190,12 @@ class EventListCommand extends Command
     /**
      * Get a displayable string representation of a Closure listener.
      */
-    protected function stringifyClosure(Closure $rawListener): string
+    protected function stringifyClosure(Closure $rawListener, string $root): string
     {
         $reflection = new ReflectionFunction($rawListener);
 
         // Relative labels must not look absolute when console components normalize their output.
-        $path = Str::replaceStart(base_path() . DIRECTORY_SEPARATOR, '', $reflection->getFileName() ?: '');
+        $path = Str::replaceStart($root, '', $reflection->getFileName() ?: '');
 
         return 'Closure at: ' . $path . ':' . $reflection->getStartLine();
     }

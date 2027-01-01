@@ -910,14 +910,14 @@ class FoundationApplicationTest extends TestCase
         }
     }
 
-    public function testMethodAfterLoadingEnvironmentAddsClosure(): void
+    public function testAfterBootstrappingRegistersTheEnvironmentListener(): void
     {
         $app = new Application;
         $eventDispatcher = new EventDispatcher($app);
         $app->instance('events', $eventDispatcher);
 
         $closure = function () {};
-        $app->afterLoadingEnvironment($closure);
+        $app->afterBootstrapping(LoadEnvironmentVariables::class, $closure);
 
         $listeners = $app->make('events')->getListeners('bootstrapped: ' . LoadEnvironmentVariables::class);
         $this->assertArrayHasKey(0, $listeners);

@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Bootstrap;
 
-use Closure;
 use Hypervel\Config\Repository;
 use Hypervel\Contracts\Config\Repository as RepositoryContract;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Foundation\Configuration\ConfigMutationTracker;
-use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Collection;
 use RuntimeException;
 use SplFileInfo;
@@ -29,49 +27,18 @@ use function trim;
 
 class LoadConfiguration
 {
-    /**
-     * The closure that resolves the permanent, static configuration if applicable.
-     *
-     * @var null|(Closure(Application): array<array-key, mixed>)
-     */
-    protected static ?Closure $alwaysUseConfig = null;
-
-    /**
-     * Bootstrap the given application.
-     */
     public function bootstrap(Application $app): void
     {
-        $items = [];
-
-        // First we will see if we have a cache configuration file. If we do, we'll load
-        // the configuration items from that file so that it is very quick. Otherwise
-        // we will need to spin through every configuration file and load them all.
-        $loadedFromCache = false;
-
-        if (static::$alwaysUseConfig !== null) {
-            $items = $app->call(static::$alwaysUseConfig);
-
-            $loadedFromCache = true;
-        } elseif (file_exists($cached = $app->getCachedConfigPath())) {
-            $items = require $cached;
-
-            $loadedFromCache = true;
-        }
+        $loadedFromCache = file_exists($cached = $app->getCachedConfigPath());
+        $items = $loadedFromCache ? require $cached : [];
 
         $app->instance('config_loaded_from_cache', $loadedFromCache);
-
-        // Next we will spin through all of the configuration files in the configuration
-        // directory and load each one into the repository. This will make all of the
-        // options available to the developer for use in various parts of this app.
         $app->instance('config', $config = new Repository($items));
 
         if (! $loadedFromCache) {
             $this->loadConfigurationFiles($app, $config);
         }
 
-        // Finally, we will set the application's environment based on the configuration
-        // values that were loaded. We will pass a callback which will be used to get
-        // the environment in a web context where an "--env" switch is not present.
         $app->detectEnvironment(fn () => $config->string('app.env'));
 
         $app->resolveEnvironmentUsing($app->environment(...));
@@ -245,28 +212,5 @@ class LoadConfiguration
         }
 
         return $config;
-    }
-
-    /**
-     * Set a callback to return the permanent, static configuration values.
-     *
-     * The callback persists in a static property used during the
-     * LoadConfiguration bootstrapper; runtime use has no effect on already-
-     * loaded config.
-     *
-     * @param null|(Closure(Application): array<array-key, mixed>) $alwaysUseConfig
-     */
-    #[BootOnly]
-    public static function alwaysUse(?Closure $alwaysUseConfig): void
-    {
-        static::$alwaysUseConfig = $alwaysUseConfig;
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        static::$alwaysUseConfig = null;
     }
 }

@@ -85,8 +85,6 @@ class PackageManifestTest extends TestCase
             putenv("TESTBENCH_PACKAGE_TESTER={$process}");
         }
 
-        FoundationPackageManifest::flushState();
-
         parent::tearDown();
     }
 

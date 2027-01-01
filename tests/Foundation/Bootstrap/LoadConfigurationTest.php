@@ -9,6 +9,7 @@ use Hypervel\Contracts\Config\Repository as RepositoryContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
+use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\TestCase;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -147,32 +148,21 @@ class LoadConfigurationTest extends TestCase
 
     public function testCachedConfigurationRequiresApplicationTimezone(): void
     {
-        LoadConfiguration::alwaysUse(fn (): array => [
-            'app' => ['env' => 'testing'],
-        ]);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Configuration value for key [app.timezone] must be a string, NULL given.');
-
-        (new LoadConfiguration)->bootstrap(new Application);
-    }
-
-    public function testSubclassConfigurationResolverIsUsed(): void
-    {
-        $loader = new class extends LoadConfiguration {
-            protected static ?Closure $alwaysUseConfig = null;
-        };
-
-        $loader::alwaysUse(static fn (): array => [
-            'app' => ['env' => 'custom', 'timezone' => 'UTC'],
-        ]);
+        $path = ParallelTesting::tempDir('LoadConfigurationTest');
+        $files = new Filesystem;
+        $files->deleteDirectory($path);
 
         try {
-            $loader->bootstrap($app = new Application);
+            $app = new Application($path);
+            $files->ensureDirectoryExists(dirname($app->getCachedConfigPath()));
+            $files->put($app->getCachedConfigPath(), "<?php return ['app' => ['env' => 'testing']];");
 
-            $this->assertSame('custom', $app->environment());
+            $this->expectException(InvalidArgumentException::class);
+            $this->expectExceptionMessageIs('Configuration value for key [app.timezone] must be a string, NULL given.');
+
+            (new LoadConfiguration)->bootstrap($app);
         } finally {
-            $loader::flushState();
+            $files->deleteDirectory($path);
         }
     }
 

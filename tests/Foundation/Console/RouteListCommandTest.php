@@ -11,6 +11,7 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application as FoundationApplication;
 use Hypervel\Foundation\Console\RouteListCommand;
 use Hypervel\Foundation\Http\Kernel;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Facades\Facade;
 use Hypervel\Support\Modules\ModuleRegistry;
@@ -341,6 +342,20 @@ class RouteListCommandTest extends TestCase
         RouteListCommand::resolveTerminalWidthUsing(null);
     }
 
+    public function testNarrowTerminalAlignsMethodsAndShowsRouteCount(): void
+    {
+        RouteListCommand::resolveTerminalWidthUsing(static fn (): int => 16);
+
+        $this->router->match(['GET', 'POST', 'PATCH'], '/submit', static fn () => 'OK');
+        $this->router->put('/update', static fn () => 'OK');
+        $this->consoleApp->call('route:list');
+        $output = $this->consoleApp->output();
+
+        $this->assertStringContainsString('Showing [5] routes', $output);
+        $this->assertStringContainsString('GET|POST|PATCH|HEAD       submit', $output);
+        $this->assertStringContainsString('PUT                       update', $output);
+    }
+
     public function testRouteListAlignsRoutesWithMultibyteUris(): void
     {
         $this->router->get('/contact', static fn () => 'Contact')->name('contact.en');
@@ -374,19 +389,25 @@ class RouteListCommandTest extends TestCase
 
         try {
             $app->setBasePath($root . '/app');
+            $vendor = $root . '/app-other';
+            $app->make(PackageManifest::class)->vendorPath = $vendor;
+            $files->ensureDirectoryExists($vendor);
+            $files->put($vendor . '/routes.php', '<?php return static fn (): string => "ok";');
+            $this->router->get('/package', require $vendor . '/routes.php');
             $files->ensureDirectoryExists($root . '/app/vendor-tools');
-            $files->ensureDirectoryExists($root . '/app-other');
+            $files->ensureDirectoryExists($root . '/app-other-tools');
             $files->put($root . '/app/vendor-tools/routes.php', '<?php return static fn (): string => "ok";');
-            $files->put($root . '/app-other/routes.php', '<?php return static fn (): string => "ok";');
+            $files->put($root . '/app-other-tools/routes.php', '<?php return static fn (): string => "ok";');
             $this->router->get('/vendor-prefix', require $root . '/app/vendor-tools/routes.php');
-            $this->router->get('/external', require $root . '/app-other/routes.php');
+            $this->router->get('/external', require $root . '/app-other-tools/routes.php');
 
             $this->consoleApp->call('route:list', ['--json' => true, '--except-vendor' => true]);
             $routes = array_column(json_decode($this->consoleApp->output(), true, flags: JSON_THROW_ON_ERROR), null, 'uri');
 
+            $this->assertArrayNotHasKey('package', $routes);
             $this->assertArrayHasKey('vendor-prefix', $routes);
             $this->assertSame('vendor-tools/routes.php:1', $routes['vendor-prefix']['path']);
-            $this->assertSame($root . '/app-other/routes.php:1', $routes['external']['path']);
+            $this->assertSame($root . '/app-other-tools/routes.php:1', $routes['external']['path']);
         } finally {
             $app->setBasePath($originalBasePath);
             $files->deleteDirectory($root);
