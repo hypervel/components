@@ -14,6 +14,7 @@ use Hypervel\Contracts\Queue\PublishesOutboxMessages;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\DetectsConcurrencyErrors;
@@ -71,6 +72,7 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
         protected int $retryAfter = self::DEFAULT_RETRY_AFTER,
         protected bool $dispatchAfterCommit = false
     ) {
+        ConnectionName::requireWritable($connection);
     }
 
     /**
@@ -894,6 +896,8 @@ class DatabaseQueue extends Queue implements ClearableQueue, PublishesOutboxMess
      */
     public function getDatabase(): Connection
     {
-        return $this->resolver->connection($this->connection);
+        return $this->resolver->connection(
+            $this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection())
+        );
     }
 }

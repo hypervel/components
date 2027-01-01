@@ -6,6 +6,7 @@ namespace Hypervel\Queue\Outbox;
 
 use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\MySqlConnection;
 use Hypervel\Database\Query\Builder;
@@ -27,10 +28,12 @@ use function end;
 use function implode;
 use function in_array;
 use function intdiv;
+use function is_string;
 use function json_decode;
 use function mb_substr;
 use function min;
 use function random_int;
+use function trim;
 use function usort;
 
 class DatabaseOutboxRepository
@@ -53,6 +56,12 @@ class DatabaseOutboxRepository
     ) {
         if ($databases === []) {
             throw new InvalidArgumentException('At least one outbox database must be configured.');
+        }
+
+        foreach ($databases as $database) {
+            if (! is_string($database) || trim($database) === '' || ConnectionName::parse($database)->role !== null) {
+                throw new InvalidArgumentException('List only base connection names in queue.outbox.databases. Omit ::read and ::write.');
+            }
         }
 
         if ($retryAfter <= 0) {

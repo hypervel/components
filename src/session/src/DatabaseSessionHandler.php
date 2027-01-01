@@ -8,6 +8,7 @@ use Hypervel\Context\CoroutineContext;
 use Hypervel\Context\RequestContext;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Query\Builder;
 use Hypervel\Database\UniqueConstraintViolationException;
@@ -65,6 +66,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
         protected int $minutes,
         protected ?Container $container = null
     ) {
+        ConnectionName::requireWritable($connection);
         $this->forgetRecordState();
     }
 
@@ -372,7 +374,7 @@ class DatabaseSessionHandler implements CanManageUserSessions, ExistenceAwareInt
      */
     public function connection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connection);
+        return $this->resolver->connection($this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection()));
     }
 
     /**

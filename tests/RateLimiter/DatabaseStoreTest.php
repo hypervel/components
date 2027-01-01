@@ -145,7 +145,8 @@ class DatabaseStoreTest extends TestCase
         };
         $connection->setReconnector(static fn () => self::fail('Reconnected after a successful write.'));
         $connections = Double::for(ConnectionResolverInterface::class)->strict();
-        $connections->expects('connection')->returns($connection);
+        $connections->allows('getDefaultConnection')->returns('limiter');
+        $connections->expects('connection')->with('limiter')->returns($connection);
         $store = new DatabaseStore($connections, null, 'rate_limiter_clock');
 
         $this->expectException(QueryException::class);

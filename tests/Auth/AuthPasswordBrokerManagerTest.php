@@ -398,7 +398,8 @@ class AuthPasswordBrokerManagerTest extends TestCase
             ->with('users')
             ->returns(Double::for(UserProvider::class)->strict());
         $connection = Double::for(Connection::class)->strict();
-        $database->expects('connection')->with(null)->returns($connection);
+        $database->expects('getDefaultConnection')->returns('primary');
+        $database->expects('connection')->with('primary')->returns($connection);
 
         $broker = (new PasswordBrokerManager($container))->broker('users');
         $repository = (new ReflectionProperty($broker, 'tokens'))->getValue($broker);

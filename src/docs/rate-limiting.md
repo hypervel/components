@@ -122,7 +122,7 @@ The `rate-limiter:table` command is also available as an alias.
 > [!WARNING]
 > You may not consume capacity, record failures, clear state, or prune expired rows while the selected database connection is already inside a transaction. Hypervel will throw a `LogicException` if you attempt to do so.
 
-If your application needs to rate limit while another connection is inside a transaction, configure a separate named connection using the store's `connection` option. The connection may use the same database server or a dedicated rate limiter database. Run the `rate_limits` migration on every connection used by a database rate limiter store.
+To rate limit while another connection is inside a transaction, set the store's `connection` option to a separate [writable connection](/docs/{{version}}/database#services-that-require-a-writer). It may use the same server or a dedicated rate limiter database. Run the `rate_limits` migration on every database used by a rate limiter store.
 
 PostgreSQL limiter connections must use the default `READ COMMITTED` transaction isolation level. Hypervel will throw an `InvalidArgumentException` before changing limiter state if another isolation level is configured. Higher isolation levels can cause concurrent updates to the same limit to fail. MySQL and MariaDB's default `REPEATABLE READ` isolation level is supported.
 

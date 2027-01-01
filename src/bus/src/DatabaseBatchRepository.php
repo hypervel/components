@@ -8,6 +8,7 @@ use Closure;
 use DateTimeInterface;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\PostgresConnection;
 use Hypervel\Database\Query\Builder;
@@ -50,6 +51,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
         protected string $resultsTable = self::DEFAULT_RESULTS_TABLE,
         protected string $deletionsTable = self::DEFAULT_DELETIONS_TABLE,
     ) {
+        ConnectionName::requireWritable($connection);
     }
 
     /**
@@ -603,7 +605,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     protected function recordResultDeletions(array $ids): void
     {
-        $connection = $this->resolver->connection($this->connection);
+        $connection = $this->getConnection();
         $connection->table($this->deletionsTable)->insert(array_map(
             static fn ($id) => ['batch_id' => $id, 'driver' => static::DRIVER],
             $ids,
@@ -617,7 +619,7 @@ class DatabaseBatchRepository implements PrunableBatchRepository
     protected function drainResultDeletions(): void
     {
         // A prune inside a transaction can see its own uncommitted deletions.
-        $this->resolver->connection($this->connection)->afterCommitOrNow(function () {
+        $this->getConnection()->afterCommitOrNow(function () {
             $this->getConnection()->table($this->deletionsTable)->useWritePdo()
                 ->where('driver', static::DRIVER)->chunkById(100, function (Collection $rows) {
                     $this->completeResultDeletions($rows->pluck('batch_id')->all());
@@ -729,6 +731,8 @@ class DatabaseBatchRepository implements PrunableBatchRepository
      */
     public function getConnection(): ConnectionInterface
     {
-        return $this->resolver->connection($this->connection);
+        return $this->resolver->connection(
+            $this->connection ?? ConnectionName::requireWritable($this->resolver->getDefaultConnection())
+        );
     }
 }

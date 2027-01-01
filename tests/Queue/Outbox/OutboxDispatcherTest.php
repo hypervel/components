@@ -11,11 +11,13 @@ use Hypervel\Database\SQLiteConnection;
 use Hypervel\Queue\Outbox\DatabaseOutboxRepository;
 use Hypervel\Queue\Outbox\OutboxDispatcher;
 use Hypervel\Tests\TestCase;
+use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_pad;
 use function explode;
@@ -23,6 +25,16 @@ use function explode;
 class OutboxDispatcherTest extends TestCase
 {
     use VerifiesDoubles;
+
+    #[TestWith(['business::read'])]
+    #[TestWith(['business::write'])]
+    #[TestWith([' '])]
+    public function testConfiguredOutboxSourcesRequireBaseConnectionNames(string $source): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('queue.outbox.databases');
+        new DatabaseOutboxRepository(Double::for(ConnectionResolverInterface::class)->strict(), ['business', $source], 'job_outbox', 300);
+    }
 
     #[DataProvider('ownershipCases')]
     public function testStorageResolvesTheExactTransactionOwner(array $active, ?string $explicit, array $configured, ?string $expected, ?string $error): void

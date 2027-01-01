@@ -7,6 +7,7 @@ namespace Hypervel\RateLimiter;
 use Closure;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\ConnectionInterface;
+use Hypervel\Database\ConnectionName;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\DetectsConcurrencyErrors;
 use Hypervel\Database\Query\Builder;
@@ -49,6 +50,14 @@ class DatabaseStore implements PrunableStore, Store
         protected ?string $connectionName,
         protected string $table,
     ) {
+        ConnectionName::requireWritable($connectionName);
+    }
+
+    private function connection(): ConnectionInterface
+    {
+        return $this->connections->connection(
+            $this->connectionName ?? ConnectionName::requireWritable($this->connections->getDefaultConnection())
+        );
     }
 
     /**
@@ -56,7 +65,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function consume(string $key, AdmissionPolicy $policy): LimitResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -76,7 +85,7 @@ class DatabaseStore implements PrunableStore, Store
             return [];
         }
 
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
         $keys = array_values(array_unique(array_column($policies, 'key')));
         sort($keys, SORT_STRING);
@@ -157,7 +166,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function block(string $key, int $durationMicroseconds): CooldownResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -175,7 +184,7 @@ class DatabaseStore implements PrunableStore, Store
         string $key,
         AdmissionPolicy|Backoff|Cooldown $policy,
     ): LimitResult|BackoffResult|CooldownResult {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $clock = $this->clockExpression($connection->getDriverName());
 
         if ($clock === null) {
@@ -198,7 +207,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function recordFailure(string $key, Backoff $backoff): BackoffResult
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         return $this->mutateState($connection, $key, fn (
@@ -214,7 +223,7 @@ class DatabaseStore implements PrunableStore, Store
      */
     public function clear(string $key): bool
     {
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
 
         // Replaying a delete after a lost reply could clear a new charge for the same key.
@@ -236,7 +245,7 @@ class DatabaseStore implements PrunableStore, Store
             ));
         }
 
-        $connection = $this->connections->connection($this->connectionName);
+        $connection = $this->connection();
         $this->ensureCanMutate($connection);
         $cutoff = $this->currentDatabaseTimeInMicroseconds($connection);
         $pruned = 0;

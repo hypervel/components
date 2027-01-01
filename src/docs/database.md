@@ -269,6 +269,11 @@ Eloquent models created or retrieved through `::write` retain that connection fo
 
 When matching transaction records to a connection, use `$connection->getNameWithReadWriteType()`. The base name alone cannot distinguish `mysql` from `mysql::write`, which can own separate transactions.
 
+<a name="services-that-require-a-writer"></a>
+#### Services That Require a Writer
+
+Database caches and locks, sessions, rate limiters, queues, failed jobs, batches and password reset tokens require a writable connection. They reject `::read` both as an explicit name and as the current default when no name is set. Select the base name, such as `mysql`, in configuration and in `DB::usingConnection()`. Use `usingReadPdo()` for individual queries that can tolerate replica lag. A transaction keeps those queries on its writer.
+
 <a name="the-sticky-option"></a>
 #### The `sticky` Option
 

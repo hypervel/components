@@ -216,7 +216,7 @@ php artisan make:queue-table
 php artisan migrate
 ```
 
-The `connection` setting may be omitted or null to use the default database connection. Omitting `retry_after` uses 60 seconds.
+Select a [writable database connection](/docs/{{version}}/database#services-that-require-a-writer) for jobs, failed jobs and batches. Omit the database queue's `connection` setting or set it to null to use the default database connection. Omitting `retry_after` uses 60 seconds.
 
 Queue migration commands look for a `create_{table}_table` migration for each configured table. If one migration creates several queue tables, check which ones it creates before generating another.
 

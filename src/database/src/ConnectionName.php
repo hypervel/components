@@ -10,6 +10,7 @@ use function str_contains;
 use function str_ends_with;
 use function strlen;
 use function substr;
+use function trim;
 
 final readonly class ConnectionName
 {
@@ -54,6 +55,33 @@ final readonly class ConnectionName
         }
 
         return new self($name, $name);
+    }
+
+    /**
+     * Even forced writer reads on a ::read alias can run against a replica.
+     *
+     * @internal
+     * @return ($name is null ? null : string)
+     */
+    public static function requireWritable(?string $name): ?string
+    {
+        if ($name === null) {
+            return null;
+        }
+
+        if (trim($name) === '') {
+            throw new InvalidArgumentException('The database connection name cannot be blank. Use null for the default connection.');
+        }
+
+        if (str_ends_with($name, '::' . self::READ)) {
+            $base = self::parse($name)->base;
+            throw new InvalidArgumentException(
+                "Database connection [{$name}] cannot be used here. Use [{$base}] or [{$base}::write]. "
+                . "Inside usingConnection(), select [{$base}] and use usingReadPdo() for replica queries."
+            );
+        }
+
+        return $name;
     }
 
     /**
