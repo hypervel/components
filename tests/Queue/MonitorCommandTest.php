@@ -21,6 +21,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_map;
 use function json_decode;
 
 class MonitorCommandTest extends TestCase
@@ -120,6 +121,63 @@ class MonitorCommandTest extends TestCase
         $this->assertStringContainsString('The --max option must be an integer of at least 0.', $output);
         $manager->unused();
         $events->unused();
+    }
+
+    #[TestWith(['redis:emails,'])]
+    #[TestWith(['redis:'])]
+    #[TestWith([':emails'])]
+    #[TestWith(['emails,,orders'])]
+    public function testABlankConnectionOrQueueIsRejectedBeforeAnyQueueIsRead(string $queues): void
+    {
+        $manager = Double::for(Factory::class)->strict();
+        $events = Double::for(Dispatcher::class)->strict();
+
+        $output = $this->runCommand(
+            new MonitorCommand($manager, $events, new Repository(['queue' => ['default' => 'redis']])),
+            ['queues' => $queues],
+        );
+
+        $this->assertStringContainsString('must be a queue name or [connection:queue], with neither part blank.', $output);
+        $manager->unused();
+        $events->unused();
+    }
+
+    public function testAQueueAtTheThresholdIsBusyAndOnlyTheFirstColonSeparatesTheConnection(): void
+    {
+        $manager = Double::for(Factory::class)->strict();
+        $manager->allows('connection')->with('redis')->returns($this->queueOfSize('tenant:0', 5));
+        $manager->allows('connection')->with('database')->returns($this->queueOfSize('0', 4));
+
+        $events = Double::for(Dispatcher::class)->strict();
+        $events->expects('hasListeners')->with(QueueBusy::class)->returns(false);
+
+        $output = $this->runCommand(
+            new MonitorCommand($manager, $events, new Repository(['queue' => ['default' => 'database']])),
+            ['queues' => 'redis:tenant:0,0', '--max' => '5', '--json' => true],
+        );
+
+        $this->assertSame(
+            [['redis', 'tenant:0', 'ALERT'], ['database', '0', 'OK']],
+            array_map(
+                static fn (array $queue): array => [$queue['connection'], $queue['queue'], $queue['status']],
+                json_decode($output, true, flags: JSON_THROW_ON_ERROR),
+            ),
+        );
+    }
+
+    /**
+     * Get a queue connection that reports the given size for one queue.
+     */
+    private function queueOfSize(string $name, int $size): Queue
+    {
+        $queue = Double::for(Queue::class)->strict();
+        $queue->allows('size')->with($name)->returns($size);
+        $queue->allows('pendingSize')->with($name)->returns($size);
+        $queue->allows('delayedSize')->with($name)->returns(0);
+        $queue->allows('reservedSize')->with($name)->returns(0);
+        $queue->allows('creationTimeOfOldestPendingJob')->with($name)->returns(null);
+
+        return $queue;
     }
 
     /**

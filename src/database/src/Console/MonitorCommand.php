@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console;
 
+use Hypervel\Console\Command;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Events\DatabaseBusy;
-use Hypervel\Support\Collection;
-use Hypervel\Support\Stringable;
 
-class MonitorCommand extends DatabaseInspectionCommand
+use function array_map;
+use function explode;
+use function in_array;
+use function trim;
+
+/**
+ * @phpstan-type MonitoredDatabase array{database: string, connections: null|int, status: 'ALERT'|'OK'|'UNAVAILABLE'}
+ */
+class MonitorCommand extends Command
 {
     /**
      * The name and signature of the console command.
      */
     protected ?string $signature = 'db:monitor
                 {--databases= : The database connections to monitor}
-                {--max= : The maximum number of connections that can be open before an event is dispatched}';
+                {--max= : The number of open connections at or above which an event is dispatched}';
 
     /**
      * The console command description.
@@ -50,55 +57,83 @@ class MonitorCommand extends DatabaseInspectionCommand
      */
     public function handle(): void
     {
-        $databases = $this->parseDatabases($this->option('databases'));
+        // Read the threshold before any database is queried, so a bad value cannot silence an alert.
+        // Without one the command only reports.
+        $maximum = $this->optionInteger('max');
+
+        $databases = $this->parseDatabases($this->optionString('databases'), $maximum);
 
         $this->displayConnections($databases);
 
-        if ($this->option('max')) {
+        if ($maximum !== null) {
             $this->dispatchEvents($databases);
         }
     }
 
     /**
-     * Parse the database into an array of the connections.
+     * Count the open connections of each named database, or of the default one when none is named.
      *
-     * @return Collection<int, array{database: string, connections: null|int, status: string}>
+     * @param null|int<0, max> $maximum the connection count at which a database is reported as busy
+     * @return list<MonitoredDatabase>
      */
-    protected function parseDatabases(?string $databases): Collection
+    protected function parseDatabases(?string $databases, ?int $maximum): array
     {
-        return (new Stringable($databases))->explode(',')->map(function ($database) {
-            if ($database === '') {
-                $database = $this->hypervel->make('config')->string('database.default');
+        if ($databases === null) {
+            // Omission means the resolver's default, which a scoped default connection can change.
+            $default = $this->connection->getDefaultConnection();
+
+            if ($default === null || trim($default) === '') {
+                $this->fail('No default database connection is set. Name the connections with the --databases option.');
             }
 
-            $maxConnections = $this->option('max');
+            $names = [$default];
+        } else {
+            $names = array_map(trim(...), explode(',', $databases));
 
+            // The whole list is checked before any database is read, so a typo cannot report part of it.
+            if (in_array('', $names, true)) {
+                $this->fail('The --databases option must list connection names separated by commas, with none blank.');
+            }
+        }
+
+        $counted = [];
+
+        foreach ($names as $database) {
             $connections = $this->connection->connection($database)->threadCount();
 
-            return [
+            $counted[] = [
                 'database' => $database,
                 'connections' => $connections,
-                'status' => $maxConnections && $connections >= $maxConnections ? '<fg=yellow;options=bold>ALERT</>' : '<fg=green;options=bold>OK</>',
+                // A driver that cannot count its connections is neither healthy nor busy.
+                'status' => match (true) {
+                    $connections === null => 'UNAVAILABLE',
+                    $maximum !== null && $connections >= $maximum => 'ALERT',
+                    default => 'OK',
+                },
             ];
-        });
+        }
+
+        return $counted;
     }
 
     /**
      * Display the databases and their connection counts in the console.
      *
-     * @param Collection<int, array{database: string, connections: null|int, status: string}> $databases
+     * @param list<MonitoredDatabase> $databases
      */
-    protected function displayConnections(Collection $databases): void
+    protected function displayConnections(array $databases): void
     {
         $this->newLine();
 
         $this->components->twoColumnDetail('<fg=gray>Database name</>', '<fg=gray>Connections</>');
 
-        $databases->each(function ($database) {
-            $status = '[' . $database['connections'] . '] ' . $database['status'];
-
-            $this->components->twoColumnDetail($database['database'], $status);
-        });
+        foreach ($databases as $database) {
+            $this->components->twoColumnDetail($database['database'], match ($database['status']) {
+                'ALERT' => '[' . $database['connections'] . '] <fg=yellow;options=bold>ALERT</>',
+                'OK' => '[' . $database['connections'] . '] <fg=green;options=bold>OK</>',
+                'UNAVAILABLE' => '<fg=gray;options=bold>UNAVAILABLE</>',
+            });
+        }
 
         $this->newLine();
     }
@@ -106,17 +141,17 @@ class MonitorCommand extends DatabaseInspectionCommand
     /**
      * Dispatch the database monitoring events.
      *
-     * @param Collection<int, array{database: string, connections: null|int, status: string}> $databases
+     * @param list<MonitoredDatabase> $databases
      */
-    protected function dispatchEvents(Collection $databases): void
+    protected function dispatchEvents(array $databases): void
     {
         if (! $this->events->hasListeners(DatabaseBusy::class)) {
             return;
         }
 
-        $databases->each(function ($database) {
-            if ($database['status'] === '<fg=green;options=bold>OK</>') {
-                return;
+        foreach ($databases as $database) {
+            if ($database['status'] !== 'ALERT') {
+                continue;
             }
 
             $this->events->dispatch(
@@ -126,6 +161,6 @@ class MonitorCommand extends DatabaseInspectionCommand
                     $database['connections']
                 )
             );
-        });
+        }
     }
 }

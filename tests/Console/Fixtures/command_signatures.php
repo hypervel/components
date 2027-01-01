@@ -994,7 +994,7 @@ return [
                 'isArray' => false,
                 'acceptValue' => true,
                 'default' => null,
-                'description' => 'The maximum number of connections that can be open before an event is dispatched',
+                'description' => 'The number of open connections at or above which an event is dispatched',
             ],
         ],
     ],
@@ -3762,7 +3762,7 @@ return [
                 'isArray' => false,
                 'acceptValue' => true,
                 'default' => '1000',
-                'description' => 'The maximum number of jobs that can be on the queue before an event is dispatched',
+                'description' => 'The number of jobs on a queue at or above which an event is dispatched',
             ],
             [
                 'name' => 'json',

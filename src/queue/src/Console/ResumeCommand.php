@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Queue\Console\Concerns\ParsesQueue;
 
@@ -34,7 +35,7 @@ class ResumeCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(QueueFactory $manager): int
+    public function handle(QueueFactory $manager, Repository $config): int
     {
         if ($this->option('all')) {
             $manager->resumeAll();
@@ -53,7 +54,7 @@ class ResumeCommand extends Command
             return self::FAILURE;
         }
 
-        [$connection, $queue] = $this->parseQueue($queue);
+        [$connection, $queue] = $this->parseQueue($queue, $config->string('queue.default'));
 
         $manager->resume($queue, $connection);
 

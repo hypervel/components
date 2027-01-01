@@ -13,6 +13,7 @@ use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Queue;
 use Hypervel\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class QueuePauseCommandTest extends TestCase
 {
@@ -45,6 +46,37 @@ class QueuePauseCommandTest extends TestCase
         $this->artisan('queue:resume redis:emails')->assertSuccessful();
 
         $this->assertFalse(Queue::isPaused('emails', 'redis'));
+    }
+
+    public function testOnlyTheFirstColonSeparatesTheConnection(): void
+    {
+        $this->artisan('queue:pause', ['queue' => 'redis:mail:high'])->assertSuccessful();
+
+        $this->assertTrue(Queue::isPaused('mail:high', 'redis'));
+
+        $this->artisan('queue:resume', ['queue' => 'redis:mail:high'])->assertSuccessful();
+
+        $this->assertFalse(Queue::isPaused('mail:high', 'redis'));
+    }
+
+    #[TestWith(['queue:pause', 'redis:'])]
+    #[TestWith(['queue:pause', ':default'])]
+    #[TestWith(['queue:resume', ':emails'])]
+    #[TestWith(['queue:resume', 'redis: '])]
+    public function testABlankConnectionOrQueueFailsWithoutChangingPauseState(string $command, string $target): void
+    {
+        $connection = Queue::getDefaultDriver();
+        Queue::pause('emails', $connection);
+        Queue::pause('emails', 'redis');
+
+        $this->artisan($command, ['queue' => $target])
+            ->assertOutputContains("The queue [{$target}] must be a queue name or [connection:queue], with neither part blank.")
+            ->assertFailed();
+
+        foreach ([$connection, 'redis'] as $name) {
+            $this->assertTrue(Queue::isPaused('emails', $name));
+            $this->assertFalse(Queue::isPaused('default', $name));
+        }
     }
 
     public function testPauseAllDispatchesEvent(): void

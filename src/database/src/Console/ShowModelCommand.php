@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console;
 
 use Closure;
+use Hypervel\Console\Command;
 use Hypervel\Console\Concerns\FindsAvailableModels;
 use Hypervel\Contracts\Console\PromptsForMissingInput;
 use Hypervel\Contracts\Container\BindingResolutionException;
@@ -19,7 +20,7 @@ use function implode;
 use function sprintf;
 use function trim;
 
-class ShowModelCommand extends DatabaseInspectionCommand implements PromptsForMissingInput
+class ShowModelCommand extends Command implements PromptsForMissingInput
 {
     use FindsAvailableModels;
 

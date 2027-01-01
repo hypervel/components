@@ -30,8 +30,7 @@ class DatabaseMigrationStatusCommandTest extends TestCase
             return $callback();
         });
         $migrator->expects('repositoryExists')->returns(true);
-        $migrator->expects('getRepository')->times(2)->returns($repository);
-        $repository->expects('getRan')->returns([]);
+        $migrator->expects('getRepository')->returns($repository);
         $repository->expects('getMigrationBatches')->returns([]);
         $migrator->expects('paths')->returns([]);
         $migrator->expects('getMigrationFiles')->with([__DIR__ . DIRECTORY_SEPARATOR . 'migrations'])->returns([

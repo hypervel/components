@@ -8,16 +8,14 @@ use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Contracts\Queue\Factory;
+use Hypervel\Queue\Console\Concerns\ParsesQueue;
 use Hypervel\Queue\Events\QueueBusy;
 use Hypervel\Support\CarbonImmutable;
-use Hypervel\Support\Collection;
-use Hypervel\Support\Stringable;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function array_merge;
 use function assert;
 use function explode;
-use function str_contains;
+use function json_encode;
 
 /**
  * @phpstan-type MonitoredQueue array{
@@ -28,17 +26,19 @@ use function str_contains;
  *     delayed: int,
  *     reserved: int,
  *     oldest_pending: null|int,
- *     status: string
+ *     status: 'ALERT'|'OK'
  * }
  */
 class MonitorCommand extends Command
 {
+    use ParsesQueue;
+
     /**
      * The console command name.
      */
     protected ?string $signature = 'queue:monitor
                        {queues : The names of the queues to monitor}
-                       {--max=1000 : The maximum number of jobs that can be on the queue before an event is dispatched}
+                       {--max=1000 : The number of jobs on a queue at or above which an event is dispatched}
                        {--json : Output the queue size as JSON}';
 
     /**
@@ -66,12 +66,13 @@ class MonitorCommand extends Command
         $maximum = $this->optionInteger('max');
         assert($maximum !== null);
 
-        $queues = $this->parseQueues((string) $this->argument('queues'), $maximum);
+        $names = $this->argumentString('queues');
+        assert($names !== null);
+
+        $queues = $this->parseQueues($names, $maximum);
 
         if ($this->option('json')) {
-            $this->output->writeln($queues->map(fn (array $queue): array => array_merge($queue, [
-                'status' => str_contains($queue['status'], 'ALERT') ? 'ALERT' : 'OK',
-            ]))->toJson(), OutputInterface::OUTPUT_RAW);
+            $this->output->writeln(json_encode($queues, JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
         } else {
             $this->displaySizes($queues);
         }
@@ -83,48 +84,55 @@ class MonitorCommand extends Command
      * Parse the queues into an array of the connections and queues.
      *
      * @param int<0, max> $maximum the size at which a queue is reported as busy
-     * @return Collection<int, MonitoredQueue>
+     * @return list<MonitoredQueue>
      */
-    protected function parseQueues(string $queues, int $maximum): Collection
+    protected function parseQueues(string $queues, int $maximum): array
     {
-        return (new Stringable($queues))->explode(',')->map(function (string $queue) use ($maximum): array {
-            if (str_contains($queue, ':')) {
-                [$connection, $queue] = explode(':', $queue, 2);
-            } else {
-                $connection = $this->config->string('queue.default');
-            }
+        $defaultConnection = $this->config->string('queue.default');
+        $targets = [];
 
+        // The whole list is checked before any queue is read, so a typo cannot report part of it.
+        foreach (explode(',', $queues) as $target) {
+            $targets[] = $this->parseQueue($target, $defaultConnection);
+        }
+
+        $measured = [];
+
+        foreach ($targets as [$connection, $queue]) {
             $queueConnection = $this->manager->connection($connection);
+            $size = $queueConnection->size($queue);
 
-            return [
+            $measured[] = [
                 'connection' => $connection,
                 'queue' => $queue,
-                'size' => $size = $queueConnection->size($queue),
+                'size' => $size,
                 'pending' => $queueConnection->pendingSize($queue),
                 'delayed' => $queueConnection->delayedSize($queue),
                 'reserved' => $queueConnection->reservedSize($queue),
                 'oldest_pending' => $queueConnection->creationTimeOfOldestPendingJob($queue),
-                'status' => $size >= $maximum
-                    ? '<fg=yellow;options=bold>ALERT</>'
-                    : '<fg=green;options=bold>OK</>',
+                'status' => $size >= $maximum ? 'ALERT' : 'OK',
             ];
-        });
+        }
+
+        return $measured;
     }
 
     /**
      * Display the queue sizes in the console.
      *
-     * @param Collection<int, MonitoredQueue> $queues
+     * @param list<MonitoredQueue> $queues
      */
-    protected function displaySizes(Collection $queues): void
+    protected function displaySizes(array $queues): void
     {
         $this->newLine();
 
         $this->components->twoColumnDetail('<fg=gray>Queue name</>', '<fg=gray>Size / Status</>');
 
-        $queues->each(function (array $queue): void {
+        foreach ($queues as $queue) {
             $name = '[' . $queue['connection'] . '] ' . $queue['queue'];
-            $status = '[' . $queue['size'] . '] ' . $queue['status'];
+            $status = '[' . $queue['size'] . '] ' . ($queue['status'] === 'ALERT'
+                ? '<fg=yellow;options=bold>ALERT</>'
+                : '<fg=green;options=bold>OK</>');
 
             $this->components->twoColumnDetail($name, $status);
             $this->components->twoColumnDetail('Pending jobs', $queue['pending']);
@@ -137,7 +145,7 @@ class MonitorCommand extends Command
                     : 'N/A',
             );
             $this->line('');
-        });
+        }
 
         $this->newLine();
     }
@@ -145,16 +153,16 @@ class MonitorCommand extends Command
     /**
      * Fire the monitoring events.
      *
-     * @param Collection<int, MonitoredQueue> $queues
+     * @param list<MonitoredQueue> $queues
      */
-    protected function dispatchEvents(Collection $queues): void
+    protected function dispatchEvents(array $queues): void
     {
         if (! $this->events->hasListeners(QueueBusy::class)) {
             return;
         }
 
         foreach ($queues as $queue) {
-            if ($queue['status'] === '<fg=green;options=bold>OK</>') {
+            if ($queue['status'] === 'OK') {
                 continue;
             }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Console;
 
+use Hypervel\Console\Command;
 use Hypervel\Database\ConnectionResolverInterface;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Support\Arr;
@@ -20,7 +21,7 @@ use function json_encode;
 use function str_contains;
 use function strtolower;
 
-class TableCommand extends DatabaseInspectionCommand
+class TableCommand extends Command
 {
     /**
      * The name and signature of the console command.

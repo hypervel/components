@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace Hypervel\Database\Console\Migrations;
 
 use Hypervel\Database\Migrations\Migrator;
-use Hypervel\Support\Collection;
-use Hypervel\Support\Stringable;
 use Override;
 
-use function count;
-use function in_array;
+use function array_filter;
 
 class StatusCommand extends BaseCommand
 {
@@ -71,24 +68,24 @@ class StatusCommand extends BaseCommand
                 return self::FAILURE;
             }
 
-            $ran = $this->migrator->getRepository()->getRan();
+            $migrations = $this->getStatusFor($this->migrator->getRepository()->getMigrationBatches(), $paths);
 
-            $batches = $this->migrator->getRepository()->getMigrationBatches();
+            if ($pendingOnly) {
+                $migrations = array_filter($migrations, static fn (array $migration): bool => $migration['status'] === 'pending');
+            }
 
-            $migrations = $this->getStatusFor($ran, $batches, $paths)
-                ->when($pendingOnly, fn ($collection) => $collection->filter(function ($migration) {
-                    return (new Stringable($migration[1]))->contains('Pending');
-                }));
-
-            if (count($migrations) > 0) {
+            if ($migrations !== []) {
                 $this->newLine();
 
                 $this->components->twoColumnDetail('<fg=gray>Migration name</>', '<fg=gray>Batch / Status</>');
 
-                $migrations
-                    ->each(
-                        fn ($migration) => $this->components->twoColumnDetail($migration[0], $migration[1])
-                    );
+                foreach ($migrations as $migration) {
+                    $this->components->twoColumnDetail($migration['name'], match ($migration['status']) {
+                        'ran' => '[' . $migration['batch'] . '] <fg=green;options=bold>Ran</>',
+                        'skipped' => '<fg=gray;options=bold>Skipped</>',
+                        'pending' => '<fg=yellow;options=bold>Pending</>',
+                    });
+                }
 
                 $this->newLine();
             } elseif ($pendingOnly) {
@@ -98,37 +95,38 @@ class StatusCommand extends BaseCommand
             }
 
             // An exit code implies the filter, so any row left is a pending migration.
-            return $pendingExitCode !== null && $migrations->isNotEmpty() ? $pendingExitCode : self::SUCCESS;
+            return $pendingExitCode !== null && $migrations !== [] ? $pendingExitCode : self::SUCCESS;
         });
     }
 
     /**
-     * Get the status for the given run migrations.
+     * Get the status of each migration file, in the order the migrator runs them.
      *
-     * @param array<int, string> $ran
-     * @param array<string, int|numeric-string> $batches
+     * @param array<string, int|numeric-string> $batches the batch of every completed migration, by name
      * @param string[] $paths
-     * @return Collection<string, array{string, string}>
+     * @return list<array{name: string, status: 'pending'|'ran'|'skipped', batch: null|int|numeric-string}>
      */
-    protected function getStatusFor(array $ran, array $batches, array $paths): Collection
+    protected function getStatusFor(array $batches, array $paths): array
     {
         $hasPending = false;
+        $statuses = [];
 
-        return (new Collection($this->migrator->getMigrationFiles($paths)))
-            ->map(function (string $migration) use ($ran, $batches, &$hasPending): array {
-                $migrationName = $this->migrator->getMigrationName($migration);
+        foreach ($this->migrator->getMigrationFiles($paths) as $migration) {
+            $migrationName = $this->migrator->getMigrationName($migration);
 
-                if (in_array($migrationName, $ran, true)) {
-                    $status = '[' . $batches[$migrationName] . '] <fg=green;options=bold>Ran</>';
-                } elseif (! $hasPending && $this->migrator->shouldSkip($migration)) {
-                    $status = '<fg=gray;options=bold>Skipped</>';
-                } else {
-                    $hasPending = true;
+            if (isset($batches[$migrationName])) {
+                $status = 'ran';
+            } elseif (! $hasPending && $this->migrator->shouldSkip($migration)) {
+                $status = 'skipped';
+            } else {
+                $hasPending = true;
 
-                    $status = '<fg=yellow;options=bold>Pending</>';
-                }
+                $status = 'pending';
+            }
 
-                return [$migrationName, $status];
-            });
+            $statuses[] = ['name' => $migrationName, 'status' => $status, 'batch' => $batches[$migrationName] ?? null];
+        }
+
+        return $statuses;
     }
 }
