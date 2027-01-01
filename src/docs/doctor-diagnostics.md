@@ -6,7 +6,7 @@ Write a diagnostic when your application or package has a setup requirement that
 
 - Extend `Hypervel\Doctor\Diagnostic`, return a result from `check()` and register the class during boot on the injected `Hypervel\Doctor\Doctor`.
 - The registry is shared for the worker lifetime. PHPStan reports `diagnostic()` and `diagnostics()` called on the shared service outside boot.
-- Doctor selects diagnostics from their class and `#[DiagnosticMetadata]`, then builds a fresh instance through the container for each one it runs. Take dependencies in the constructor. A binding you register for the diagnostic class is honored, including its lifetime: a `singleton()` binding is reused across runs. Keep results on the instance, never in static properties.
+- Doctor selects diagnostics from their class and `#[DiagnosticMetadata]`, then builds a fresh instance through the container for each one it runs. Take dependencies in the constructor. A binding you register for the diagnostic class is honored, including its lifetime: a `singleton()` binding is reused across runs. Return what a run found on its `DiagnosticResult`, never in instance or static properties.
 - Declare the group, name and package on the class with `#[DiagnosticMetadata]`. Doctor does not read `$name`, `$group` or `package()` members, and PHPStan reports them as `hypervel.diagnosticMetadata`.
 - An exception thrown while building the diagnostic or from `check()` becomes an `error` result, and one thrown from `fix()` an error fix result. Coroutine cancellation is rethrown.
 - Doctor fixes only a `fail` result marked `fixable()` from a diagnostic that implements `Fixable`. Errors are never fixed.

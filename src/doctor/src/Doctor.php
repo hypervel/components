@@ -258,9 +258,10 @@ final class Doctor
     /**
      * Get the selected diagnostics grouped by diagnostic group, in registration order.
      *
-     * No diagnostic is built here. Each one is built when it is checked.
+     * No diagnostic is built here. Each one is built when it is checked. PHP turns a numeric
+     * group name into an integer key, so read the name from a definition, not from the key.
      *
-     * @return array<string, list<DiagnosticDefinition>>
+     * @return array<array-key, non-empty-list<DiagnosticDefinition>>
      */
     public function selectedByGroup(?DiagnosticSelection $selection = null): array
     {

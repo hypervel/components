@@ -609,6 +609,23 @@ class DoctorTest extends TestCase
         ], $observed);
     }
 
+    public function testANumericGroupNameReachesTheObserverAsTheDeclaredString(): void
+    {
+        $observed = [];
+
+        $report = $this->app->build(Doctor::class)
+            ->diagnostic(NumericGroupDoctorDiagnostic::class)
+            ->observeUsing(function (string $group, Closure $next) use (&$observed): void {
+                $observed[] = $group;
+
+                $next();
+            })
+            ->run();
+
+        $this->assertSame(['2026'], $observed);
+        $this->assertCount(1, $report->diagnostics());
+    }
+
     public function testRequiresProgressObserversToContinueRunnerOwnedExecution(): void
     {
         $this->expectException(LogicException::class);
@@ -784,6 +801,15 @@ class UnbuildableDoctorDiagnostic extends Diagnostic implements Fixable
     public function fix(DiagnosticResult $result): FixResult
     {
         return FixResult::pass('Fixed.');
+    }
+}
+
+#[DiagnosticMetadata(group: '2026')]
+class NumericGroupDoctorDiagnostic extends Diagnostic
+{
+    public function check(): DiagnosticResult
+    {
+        return DiagnosticResult::pass();
     }
 }
 

@@ -40,7 +40,7 @@ final readonly class TenantHostResolver
 }
 ```
 
-`TenantHostResolver` has no binding either, so it is also built once per worker. It holds only the parser. The host arrives with each call.
+`TenantHostResolver` has no binding, so it is built once per worker. It holds only the parser. The host arrives with each call.
 
 ## Use method injection
 
@@ -56,7 +56,10 @@ final class VerifyReleaseCommand extends Command
 
     public function handle(Doctor $doctor): int
     {
-        return $doctor->only('database', 'redis')->run()->hasFailures() ? self::FAILURE : self::SUCCESS;
+        $report = $doctor->only('database', 'redis')->run();
+
+        // An empty report means no check ran, so it cannot approve the release.
+        return $report->diagnostics() === [] || $report->hasFailures() ? self::FAILURE : self::SUCCESS;
     }
 }
 ```

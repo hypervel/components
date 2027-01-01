@@ -35,7 +35,7 @@ An application without Doctor needs only the second command. Publish `config/doc
 | Apply fixes without prompting | `--fix` (CLI and agent formats only) |
 | Machine-readable report | `--format=json`, `--format=github` or `--format=agent` |
 | Also exit nonzero on warnings | `--fail-on=warn` |
-| Report only, always exit zero | `--fail-on=never` |
+| Report only, exit zero whatever the checks find | `--fail-on=never` (an invalid option or selection still exits 1) |
 
 ## Read statuses and exit codes
 
@@ -171,10 +171,14 @@ final readonly class ReadinessCheck
 
     public function passes(): bool
     {
-        return ! $this->doctor->only('database', 'redis')->bail()->run()->hasFailures();
+        $report = $this->doctor->only('database', 'redis')->bail()->run();
+
+        return $report->diagnostics() !== [] && ! $report->hasFailures();
     }
 }
 ```
+
+`run()` returns an empty report when the selection matches nothing, for example when the configured `only` list excludes both groups. With an `only` selection in effect the command treats that as a mistake and fails. In code an empty report has no failures, so check `diagnostics()` before reading it as a pass.
 
 | Call | Effect |
 | --- | --- |

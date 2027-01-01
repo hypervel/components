@@ -11,6 +11,8 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Support\Traits\Conditionable;
 use LogicException;
 
+use function array_push;
+
 /**
  * @phpstan-type BeforeDiagnostic Closure(DiagnosticDefinition): void
  * @phpstan-type AfterDiagnostic Closure(DiagnosticOutcome): void
@@ -181,9 +183,9 @@ final class PendingRun
     {
         $outcomes = [];
 
-        foreach ($this->doctor->selectedByGroup($this->selection) as $group => $diagnostics) {
-            $groupOutcomes = $this->checkGroup($group, $diagnostics);
-            $outcomes = [...$outcomes, ...$groupOutcomes];
+        foreach ($this->doctor->selectedByGroup($this->selection) as $diagnostics) {
+            $groupOutcomes = $this->checkGroup($diagnostics[0]->group, $diagnostics);
+            array_push($outcomes, ...$groupOutcomes);
 
             if ($this->bail && $this->hasFailure($groupOutcomes)) {
                 break;

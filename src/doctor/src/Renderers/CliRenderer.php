@@ -14,7 +14,6 @@ use Hypervel\Prompts\Elements\Element;
 use Hypervel\Prompts\Elements\ElementContract;
 use Hypervel\Prompts\Elements\Link as PromptLink;
 use Hypervel\Prompts\Support\Utils;
-use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
@@ -216,11 +215,11 @@ class CliRenderer
             return;
         }
 
-        foreach ($this->noticesBySource($notices) as $source => $sourceNotices) {
+        foreach ($this->noticesBySource($notices) as $sourceNotices) {
             callout(
                 label: Str::plural('Notice', count($sourceNotices)),
                 content: $this->noticesCalloutContent($sourceNotices),
-                info: $source,
+                info: $sourceNotices[0]->diagnostic->source()->label(),
             );
         }
     }
@@ -228,15 +227,20 @@ class CliRenderer
     /**
      * Group notices by their source.
      *
+     * PHP turns a numeric label into an integer key, so read the label from an outcome, not from the key.
+     *
      * @param list<DiagnosticOutcome> $notices
-     * @return array<string, list<DiagnosticOutcome>>
+     * @return array<array-key, non-empty-list<DiagnosticOutcome>>
      */
     protected function noticesBySource(array $notices): array
     {
-        return collect($notices)
-            ->groupBy(static fn (DiagnosticOutcome $notice): string => $notice->diagnostic->source()->label())
-            ->map(static fn (Collection $notices): array => array_values($notices->all()))
-            ->all();
+        $bySource = [];
+
+        foreach ($notices as $notice) {
+            $bySource[$notice->diagnostic->source()->label()][] = $notice;
+        }
+
+        return $bySource;
     }
 
     /**
@@ -289,12 +293,12 @@ class CliRenderer
             return;
         }
 
-        foreach ($this->fixesBySource($fixes) as $source => $sourceFixes) {
+        foreach ($this->fixesBySource($fixes) as $sourceFixes) {
             callout(
                 label: count($sourceFixes) === 1 ? $sourceFixes[0]->diagnostic->name : 'Fixes',
                 content: $this->fixesCalloutContent($sourceFixes),
                 type: $this->fixesCalloutType($sourceFixes),
-                info: $source,
+                info: $sourceFixes[0]->diagnostic->source()->label(),
             );
         }
     }
@@ -303,14 +307,17 @@ class CliRenderer
      * Group fixes by their source.
      *
      * @param list<DiagnosticFixOutcome> $fixes
-     * @return array<string, list<DiagnosticFixOutcome>>
+     * @return array<array-key, non-empty-list<DiagnosticFixOutcome>>
      */
     protected function fixesBySource(array $fixes): array
     {
-        return collect($fixes)
-            ->groupBy(static fn (DiagnosticFixOutcome $fix): string => $fix->diagnostic->source()->label())
-            ->map(static fn (Collection $fixes): array => array_values($fixes->all()))
-            ->all();
+        $bySource = [];
+
+        foreach ($fixes as $fix) {
+            $bySource[$fix->diagnostic->source()->label()][] = $fix;
+        }
+
+        return $bySource;
     }
 
     /**
