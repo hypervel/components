@@ -16,16 +16,8 @@ class ProviderImage extends Image implements Arrayable, HasProviderId, JsonSeria
     /**
      * Create a new provider image reference.
      */
-    public function __construct(public string $id)
+    public function __construct(public readonly string $id)
     {
-    }
-
-    /**
-     * Get the provider ID for the stored file.
-     */
-    public function id(): string
-    {
-        return $this->id;
     }
 
     /**

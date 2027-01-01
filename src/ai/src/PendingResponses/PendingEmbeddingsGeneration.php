@@ -425,7 +425,7 @@ class PendingEmbeddingsGeneration
             $input instanceof HasProviderId => [
                 'type' => $type,
                 'source' => 'provider',
-                'id' => $input->id(),
+                'id' => $input->id,
                 'name' => $input->name(),
             ],
             $input instanceof RemoteImage,

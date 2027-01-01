@@ -56,7 +56,7 @@ class Store
         }
 
         if (Ai::storesAreFaked()) {
-            Ai::recordFileAddition($this->id, $file instanceof HasProviderId ? $file->id() : $file, $originalFile);
+            Ai::recordFileAddition($this->id, $file instanceof HasProviderId ? $file->id : $file, $originalFile);
         }
 
         return $this->provider->addFileToStore($this->id, is_string($file) ? new ProviderDocument($file) : $file, $metadata);
@@ -190,7 +190,7 @@ class Store
         StorableFile|HasProviderId|string $file,
         string $expectedFileId,
     ): bool {
-        $actualFileId = $file instanceof HasProviderId ? $file->id() : $file;
+        $actualFileId = $file instanceof HasProviderId ? $file->id : $file;
 
         return is_string($actualFileId) && ($actualFileId === $expectedFileId || $actualFileId === Files::fakeId($expectedFileId));
     }

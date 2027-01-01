@@ -18,12 +18,4 @@ class StoredFileResponse implements HasProviderId
         public readonly string $id,
     ) {
     }
-
-    /**
-     * Get the provider ID for the stored file.
-     */
-    public function id(): string
-    {
-        return $this->id;
-    }
 }

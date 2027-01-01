@@ -98,14 +98,14 @@ trait ManagesStores
                 $invocationId,
                 $this,
                 $storeId,
-                $file->id()
+                $file->id
             ));
         }
 
         return tap(
             $this->dispatchingFailure(
-                fn () => $this->storeGateway()->addFile($this, $storeId, $file->id(), $metadata),
-                fn (Throwable $exception) => new AddingFileToStoreFailed($invocationId, $this, $storeId, $file->id(), $exception),
+                fn () => $this->storeGateway()->addFile($this, $storeId, $file->id, $metadata),
+                fn (Throwable $exception) => new AddingFileToStoreFailed($invocationId, $this, $storeId, $file->id, $exception),
             ),
             function (StoreDocument $document) use ($invocationId, $storeId, $file): void {
                 if ($this->events->hasListeners(FileAddedToStore::class)) {
@@ -113,7 +113,7 @@ trait ManagesStores
                         $invocationId,
                         $this,
                         $storeId,
-                        $file->id(),
+                        $file->id,
                         $document->id,
                     ));
                 }

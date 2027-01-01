@@ -330,7 +330,7 @@ trait InteractsWithFakeStores
             return true;
         }
 
-        $actualFileId = $file instanceof HasProviderId ? $file->id() : $file;
+        $actualFileId = $file instanceof HasProviderId ? $file->id : $file;
 
         return is_string($actualFileId) && ($actualFileId === $expectedFileId || $actualFileId === Files::fakeId($expectedFileId));
     }

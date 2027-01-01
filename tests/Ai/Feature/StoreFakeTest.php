@@ -257,10 +257,10 @@ class StoreFakeTest extends TestCase
         $store->add($file);
 
         // Using closure receives the original file...
-        $store->assertAdded(fn (mixed $candidate): bool => $candidate instanceof ProviderDocument && $candidate->id() === $file->id());
+        $store->assertAdded(fn (mixed $candidate): bool => $candidate instanceof ProviderDocument && $candidate->id === $file->id);
 
         // Using exact IDs...
-        $store->assertAdded($file->id());
+        $store->assertAdded($file->id);
 
         // Using friendly names (automatically converted to fake IDs)...
         $store->assertAdded('test.txt');
@@ -324,7 +324,7 @@ class StoreFakeTest extends TestCase
 
         $store->add($file);
 
-        $store->assertNotAdded(fn (mixed $candidate): bool => $candidate instanceof ProviderDocument && $candidate->id() === 'file_456');
+        $store->assertNotAdded(fn (mixed $candidate): bool => $candidate instanceof ProviderDocument && $candidate->id === 'file_456');
     }
 
     public function testCanAssertFileRemovedFromStore(): void
