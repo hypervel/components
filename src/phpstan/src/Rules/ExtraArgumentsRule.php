@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Hypervel\PHPStan\Rules;
 
 use Hypervel\PHPStan\Reflection\ForwardedMethodReflection;
+use Hypervel\Support\Facades\Event;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\CallLike;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\StaticCall;
@@ -22,6 +24,7 @@ use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -51,6 +54,7 @@ class ExtraArgumentsRule implements Rule
     private array $readsExtraArguments = [];
 
     public function __construct(
+        private readonly ReflectionProvider $reflectionProvider,
         #[AutowiredParameter]
         private readonly bool $checkExtraArguments,
     ) {
@@ -68,6 +72,10 @@ class ExtraArgumentsRule implements Rule
      */
     public function processNode(Node $node, Scope $scope): array
     {
+        if ($node instanceof FuncCall) {
+            return $this->checkEventHelper($node, $scope);
+        }
+
         if (! $node instanceof New_ && ! $node instanceof MethodCall && ! $node instanceof StaticCall) {
             return [];
         }
@@ -144,6 +152,19 @@ class ExtraArgumentsRule implements Rule
         return array_values($errors);
     }
 
+    /** @return list<IdentifierRuleError> */
+    private function checkEventHelper(FuncCall $node, Scope $scope): array
+    {
+        if (count($node->args) <= 2 || ! $node->name instanceof Name || $node->name->toLowerString() !== 'event'
+            || array_any($node->getArgs(), static fn (Arg $argument): bool => $argument->unpack || $argument->name !== null)
+            || strtolower($this->reflectionProvider->resolveFunctionName($node->name, $scope) ?? '') !== 'event') {
+            return [];
+        }
+
+        return [RuleErrorBuilder::message('event() no longer accepts a halt flag. Use dispatchBefore() to control an operation.')
+            ->identifier('hypervel.extraArguments')->build()];
+    }
+
     private function constructor(New_ $node, ClassReflection $class, Scope $scope): ?MethodReflection
     {
         if (! $class->hasConstructor()) {
@@ -179,7 +200,8 @@ class ExtraArgumentsRule implements Rule
         $native = $method->getDeclaringClass()->getNativeReflection();
 
         if (! $native->hasMethod($method->getName())) {
-            return true;
+            // A magic method may accept extra arguments that its @method tag omits.
+            return $native->getName() !== Event::class || $method->getName() !== 'dispatch';
         }
 
         $reflection = $native->getMethod($method->getName());

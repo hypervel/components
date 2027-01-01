@@ -1360,7 +1360,7 @@ If a restriction depends on an argument, choose either `whenNotDefault` or `when
 
 Application and test analysis report removed helpers and methods with `hypervel.removedMethod`. Use the replacement named in the message.
 
-`hypervel.extraArguments` catches extra positional arguments that a constructor or method counts but cannot read. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
+`hypervel.extraArguments` catches extra positional arguments to `event()` and to methods and constructors that count arguments without reading the extras. It skips named and unpacked arguments. When PHPStan’s native argument count check is off, it also checks fixed PHP signatures and `Event::dispatch()`. If multiple receiver classes declare or inherit the method, use general analysis at level 1 or higher.
 
 For [queue overlap locks](/docs/{{version}}/queues#preventing-job-overlaps), pass the key and `lockSeconds` to the constructor and set the retry delay with `releaseAfter()`.
 

@@ -10,6 +10,7 @@ use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Testing\PHPStanTestCase;
 
 use function array_map;
+use function array_slice;
 use function dirname;
 
 class TestConfigurationTest extends PHPStanTestCase
@@ -50,6 +51,18 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
         $this->assertSame('arguments.count', $errors[3]->getIdentifier());
         $this->assertSame('argument.missing', $errors[4]->getIdentifier());
+    }
+
+    public function testModelWritesAndEventDispatch(): void
+    {
+        $errors = $this->analyseFixture('model-events.php', withExtension: false);
+
+        $this->assertSame([14, 15, 16, 17, 18, 19, 20, 21, 22], array_map(static fn (Error $error) => $error->getLine(), $errors));
+        $this->assertStringContainsString('getConnection()->transaction', $errors[0]->getMessage());
+        $this->assertStringContainsString('dispatchBefore()', $errors[3]->getMessage());
+        foreach (array_slice($errors, 5) as $error) {
+            $this->assertSame('hypervel.extraArguments', $error->getIdentifier());
+        }
     }
 
     public function testTestAnalysisReportsRemovedCallsAndFiltersUnrelatedSourceRules(): void

@@ -15,10 +15,12 @@ use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Contracts\Cache\CanFlushLocks;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository;
+use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Pipeline\Pipeline as PipelineContract;
 use Hypervel\Contracts\Session\Session;
 use Hypervel\Cookie\Middleware\EncryptCookies;
 use Hypervel\Database\Console\DbCommand;
+use Hypervel\Database\Eloquent\Model;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Support\RedisConnections;
@@ -42,6 +44,7 @@ use Hypervel\Queue\Worker;
 use Hypervel\Redis\RedisRequirements;
 use Hypervel\Session\SessionManager;
 use Hypervel\Support\Facades\Cache;
+use Hypervel\Support\Facades\Event as EventFacade;
 use Hypervel\Support\Facades\Exceptions as ExceptionsFacade;
 use Hypervel\Support\Facades\Http;
 use Hypervel\Support\Facades\Pipeline as PipelineFacade;
@@ -105,6 +108,10 @@ class RemovedMethodRule implements Rule
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
+        'until' => [[EventDispatcher::class, EventFacade::class], 'Use dispatchBefore() and throw or cancel the event to stop the operation.'],
+        'saveorfail' => [[Model::class], 'Use $model->getConnection()->transaction(fn () => $model->save()).'],
+        'updateorfail' => [[Model::class], 'Use $model->getConnection()->transaction(fn () => $model->update($attributes)).'],
+        'deleteorfail' => [[Model::class], 'Use $model->getConnection()->transaction(fn () => $model->delete()).'],
         'withvalidator' => [[EmailVerificationRequest::class], 'Define withValidator() on your form request only when you need to configure the validator.'],
         'withintransaction' => [[PipelineContract::class, Pipeline::class, PipelineFacade::class], 'Wrap the operation in DB::transaction() or DB::connection($name)->transaction().'],
         'hiderequestheaders' => [[Telescope::class], self::SENSITIVE_FIELDS],
