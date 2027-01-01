@@ -45,6 +45,7 @@ use function array_keys;
 use function array_unique;
 use function array_values;
 use function count;
+use function Hypervel\Coroutine\parallel;
 
 class CacheManagerTest extends TestCase
 {
@@ -134,6 +135,104 @@ class CacheManagerTest extends TestCase
         $driver = $cacheManager->store('my_store');
 
         $this->assertSame('bar', $driver->get('foo'));
+    }
+
+    public function testCoordinationSharesTheNamedStoreAcrossCoroutinesOnlyWithinOneApplication(): void
+    {
+        $config = ['cache' => [
+            'default' => 'layered',
+            'coordination_store' => 'test.signals',
+            'stores' => [
+                'layered' => ['driver' => 'stack', 'stores' => ['local']],
+                'local' => ['driver' => 'array'],
+                'test.signals' => ['driver' => 'worker-array'],
+            ],
+        ]];
+        $cache = new CacheManager($this->getApp($config));
+        $cache->coordinationStore()->put('paused', true, ttl: null);
+
+        $this->assertSame([true], parallel([fn () => $cache->coordinationStore()->get('paused')]));
+        $this->assertTrue($cache->store('test.signals')->get('paused'));
+        $this->assertNull($cache->store()->get('paused'));
+        $this->assertNull((new CacheManager($this->getApp($config)))->coordinationStore()->get('paused'));
+    }
+
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith([false])]
+    public function testCoordinationRequiresAnExplicitStoreOnlyWhenUsed(string|false|null $name): void
+    {
+        $app = $this->getApp(['cache' => [
+            'default' => 'shared',
+            'coordination_store' => $name,
+            'stores' => ['shared' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'cache', 'prefix' => 'app:']],
+        ]]);
+        $app->instance('db', Double::for(ConnectionResolverInterface::class)->strict());
+        $cache = new CacheManager($app);
+
+        $this->assertSame('shared', $cache->store()->getName());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.coordination_store');
+        $cache->coordinationStore();
+    }
+
+    #[TestWith(['missing', 'Cache store [missing] is not defined.'])]
+    #[TestWith(['shared', 'Driver [Redis] is not supported.'])]
+    public function testCoordinationReportsStoreAndDriverTypos(string $name, string $message): void
+    {
+        $cache = new CacheManager($this->getApp(['cache' => [
+            'coordination_store' => $name,
+            'stores' => ['shared' => ['driver' => 'Redis']],
+        ]]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs($message);
+        $cache->coordinationStore();
+    }
+
+    #[TestWith(['array'])]
+    #[TestWith(['session'])]
+    #[TestWith(['swoole'])]
+    #[TestWith(['stack'])]
+    #[TestWith(['null'])]
+    public function testCoordinationRejectsAnUnsuitableStore(string $driver): void
+    {
+        $cache = new CacheManager($this->getApp(['cache' => [
+            'coordination_store' => 'local',
+            'stores' => ['local' => ['driver' => $driver]],
+        ]]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.coordination_store');
+        $cache->coordinationStore();
+    }
+
+    public function testCoordinationChecksTheActualStoreWhenACustomCreatorOverridesABuiltInDriver(): void
+    {
+        $cache = new CacheManager($this->getApp(['cache' => [
+            'coordination_store' => 'shared',
+            'stores' => ['shared' => ['driver' => 'redis']],
+        ]]));
+        $cache->extend('redis', static fn () => new Repository(new ArrayStore));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.coordination_store');
+        $cache->coordinationStore();
+    }
+
+    public function testCoordinationRejectsTaggedRepositoriesEvenWithASharedBackend(): void
+    {
+        $cache = new CacheManager($this->getApp(['cache' => [
+            'coordination_store' => 'shared',
+            'stores' => ['shared' => ['driver' => 'custom']],
+        ]]));
+        $store = new RedisStore(Double::for(RedisFactory::class)->strict());
+        $cache->extend('custom', static fn () => $store->tags('signals'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('cache.coordination_store');
+        $cache->coordinationStore();
     }
 
     public function testItCanBuildRepositories(): void
@@ -247,7 +346,7 @@ class CacheManagerTest extends TestCase
         ]]]));
         $manager->extend('Stack', fn (): Repository => new Repository(new ArrayStore));
 
-        $this->assertSame(['main'], $manager->getDefaultStoreNamesForDriver('stack'));
+        $this->assertSame(['main'], $manager->getStoreNamesForDriver('stack'));
         $repository = $manager->store('main');
 
         $this->assertTrue($repository->tryPut('key', 'value', 60));
@@ -258,17 +357,17 @@ class CacheManagerTest extends TestCase
     {
         $manager = new CacheManager($this->getApp(['cache' => ['default' => 'mixed_stack', 'stores' => [
             'array' => ['driver' => 'array'],
-            'db' => ['driver' => 'Database'],
-            'custom_db' => ['driver' => 'database'],
+            'db' => ['driver' => 'database'],
+            'custom_db' => ['driver' => 'Database'],
             'tenant' => ['driver' => 'tenant', 'store' => 'array'],
             'tenant_wrong_case' => ['driver' => 'Tenant', 'store' => 'array'],
             'layered' => ['driver' => 'stack', 'stores' => ['array', 'inner']],
             'inner' => ['driver' => 'stack', 'stores' => ['tenant', 'array']],
-            'mixed_stack' => ['driver' => 'Stack', 'stores' => ['nested' => ['ttl' => 60], 'custom_db', 'db']],
-            'nested' => ['driver' => 'Stack', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
+            'mixed_stack' => ['driver' => 'stack', 'stores' => ['nested' => ['ttl' => 60], 'custom_db', 'db']],
+            'nested' => ['driver' => 'stack', 'stores' => ['tenant', 'tenant_wrong_case', 'array']],
             'shadowed' => ['driver' => 'st_ack', 'stores' => ['tenant']],
         ]]]));
-        $manager->extend('database', fn (): Repository => new Repository(new ArrayStore));
+        $manager->extend('Database', fn (): Repository => new Repository(new ArrayStore));
         $manager->extend('tenant', fn (): Repository => new Repository(new ArrayStore));
         $manager->extend('st_ack', fn (): Repository => new Repository(new ArrayStore));
 
@@ -277,7 +376,7 @@ class CacheManagerTest extends TestCase
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'mixed_stack'));
         $this->assertSame(['tenant'], $manager->getStoreNamesForDriver('tenant', 'nested'));
         $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'shadowed'));
-        $this->assertSame(['db'], $manager->getDefaultStoreNamesForDriver('database'));
+        $this->assertSame(['db'], $manager->getStoreNamesForDriver('database'));
         $this->assertSame([], $manager->getStoreNamesForDriver('tenant', 'array'));
     }
 
@@ -290,7 +389,7 @@ class CacheManagerTest extends TestCase
                 'stores' => [
                     'array' => ['driver' => 'array', 'serialize' => true],
                     'worker' => ['driver' => 'worker-array', 'serialize' => true],
-                    'database' => ['driver' => 'database', 'table' => 'cache'],
+                    'database' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'cache'],
                     'file' => ['driver' => 'file', 'path' => __DIR__],
                     'redis' => ['driver' => 'redis', 'connection' => 'default'],
                     'swoole' => ['driver' => 'swoole', 'table' => 'default'],
@@ -461,7 +560,7 @@ class CacheManagerTest extends TestCase
         $cache->store('undefined');
     }
 
-    public function testItResolvesMultiWordInternalDriversUsingStudlyNames(): void
+    public function testItResolvesTheWorkerArrayDriver(): void
     {
         $userConfig = [
             'cache' => [
@@ -696,6 +795,8 @@ class CacheManagerTest extends TestCase
 
     public static function unsupportedDrivers(): iterable
     {
+        yield ['Swoole', 'Driver [Swoole] is not supported.'];
+        yield ['worker_array', 'Driver [worker_array] is not supported.'];
         yield ['unknown_taxi_driver', 'Driver [unknown_taxi_driver] is not supported.'];
         yield ['storage', 'Cache driver [storage] is not supported. Use the file driver for local caching or the filesystem API for disk storage.'];
         yield ['failover', 'Cache driver [failover] is not supported. Use a single store and configure failover on its backend.'];
@@ -886,7 +987,11 @@ class CacheManagerTest extends TestCase
         $repo = $cacheManager->store('my_store');
         $this->assertSame($originalDispatcher, $repo->getEventDispatcher());
 
-        // This repository will not have an event dispatcher as 'events' is false
+        $disabled = $cacheManager->build(['driver' => 'null', 'events' => false, 'name' => 'disabled']);
+        $this->assertInstanceOf(Repository::class, $disabled);
+        $this->assertSame('disabled', $disabled->getName());
+        $this->assertNull($disabled->getEventDispatcher());
+
         $repoWithoutEvents = $cacheManager->store('my_store_without_events');
         $this->assertNull($repoWithoutEvents->getEventDispatcher());
 

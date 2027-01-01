@@ -22,6 +22,7 @@ use Hypervel\Broadcasting\Broadcasters\RedisBroadcaster;
 use Hypervel\Broadcasting\Mercure\CreatesMercureDrivers;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Broadcasting\Broadcaster;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastingFactoryContract;
 use Hypervel\Contracts\Broadcasting\ShouldBeUnique;
@@ -29,7 +30,6 @@ use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcastNow;
 use Hypervel\Contracts\Broadcasting\ShouldRescue;
 use Hypervel\Contracts\Bus\Dispatcher;
-use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Events\Dispatcher as EventDispatcher;
 use Hypervel\Contracts\Foundation\CachesRoutes;
@@ -393,7 +393,7 @@ class BroadcastManager implements BroadcastingFactoryContract
      */
     protected function mustBeUniqueAndCannotAcquireLock(object $event): bool
     {
-        return ! (new UniqueLock($this->app->make(Cache::class)))
+        return ! (new UniqueLock($this->app->make(CacheManager::class)))
             ->acquireForDispatch($event);
     }
 

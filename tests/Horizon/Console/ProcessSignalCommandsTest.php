@@ -86,7 +86,7 @@ class ProcessSignalCommandsTest extends TestCase
             ->assertOutputContains('2147483647')
             ->assertExitCode(1);
 
-        $this->assertIsInt($this->app->make('cache')->store()->get(Queue::protocol()->restartSignalKey));
+        $this->assertIsInt($this->app->make('cache')->coordinationStore()->get(Queue::protocol()->restartSignalKey));
     }
 
     #[TestWith(['horizon:pause-supervisor'])]

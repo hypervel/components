@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Console\Scheduling;
 
 use Hypervel\Console\Scheduling\Event;
+use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Container\Container;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Support\ProcessUtils;
 use Hypervel\Support\Stringable;
 use Hypervel\Testing\ParallelTesting;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\TestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -124,7 +125,7 @@ class EventProcessTest extends TestCase
     private function event(string $code): Event
     {
         return new Event(
-            new FakeEventMutex,
+            new EventMutex(CoordinationCache::make()),
             ProcessUtils::escapeArgument(PHP_BINARY) . ' -r ' . ProcessUtils::escapeArgument($code),
             isSystem: true,
         );

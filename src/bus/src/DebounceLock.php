@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Bus;
 
+use Hypervel\Cache\CacheManager;
+use Hypervel\Contracts\Cache\AuthoritativeRawReadable;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Queue\Attributes\DebounceFor;
@@ -21,12 +23,9 @@ class DebounceLock
 {
     use ReadsClassAttributes;
 
-    /**
-     * Create a new debounce lock manager instance.
-     */
     public function __construct(
-        protected Cache $cache,
-        protected ?string $connection = null,
+        private readonly CacheManager $cache,
+        private readonly ?string $connection = null,
     ) {
     }
 
@@ -122,7 +121,7 @@ class DebounceLock
         }
 
         $timestampKey = $key . ':first_dispatched_at';
-        $firstDispatchedAt = $cache->get($timestampKey);
+        $firstDispatchedAt = self::read($cache, $timestampKey);
 
         if ($firstDispatchedAt === null) {
             $cache->add($timestampKey, CarbonImmutable::now()->getTimestamp(), $ttl);
@@ -141,13 +140,20 @@ class DebounceLock
         return false;
     }
 
+    private static function read(Cache $cache, string $key): mixed
+    {
+        return $cache instanceof AuthoritativeRawReadable
+            ? $cache->getAuthoritativeRaw($key)
+            : $cache->get($key);
+    }
+
     /**
      * Get the current owner for the given job.
      */
     public function getCurrentOwner(object $job): ?string
     {
         /** @var null|string $owner */
-        $owner = $this->resolveCache($job)->get(static::getKeyForConnection($job, $this->connection));
+        $owner = self::read($this->resolveCache($job), static::getKeyForConnection($job, $this->connection));
 
         return $owner;
     }
@@ -177,7 +183,7 @@ class DebounceLock
      */
     public static function releaseOwned(Cache $cache, string $key, string $owner = ''): void
     {
-        if ($owner !== '' && $cache->get($key) !== $owner) {
+        if ($owner !== '' && self::read($cache, $key) !== $owner) {
             return;
         }
 
@@ -250,8 +256,8 @@ class DebounceLock
      */
     protected function resolveCache(object $job): Cache
     {
-        return method_exists($job, 'debounceVia')
-            ? ($job->debounceVia() ?? $this->cache)
-            : $this->cache;
+        $cache = method_exists($job, 'debounceVia') ? $job->debounceVia() : null;
+
+        return $cache ?? $this->cache->coordinationStore();
     }
 }

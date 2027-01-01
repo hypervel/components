@@ -139,7 +139,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         config([
             'queue.default' => 'jobs',
             'queue.connections.jobs' => ['driver' => 'failover', 'connections' => ['jobs']],
-            'cache.schedule_store' => 'schedule',
+            'cache.coordination_store' => 'schedule',
             'cache.stores.schedule' => ['driver' => 'stack', 'stores' => ['schedule', 'redis']],
             'session.block_store' => 'blocking',
             'cache.stores.blocking' => ['driver' => 'stack', 'stores' => []],
@@ -313,22 +313,22 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         $this->assertStringContainsString('data: cache.stores.redis.connection', $result->details);
     }
 
-    public function testFollowsMaintenanceAndOtherConfiguredCacheDestinations(): void
+    public function testFollowsDottedCoordinationDataAndLocksAndOtherConfiguredCaches(): void
     {
         config([
-            'app.maintenance' => ['driver' => 'file', 'store' => 'maintenance'],
-            'cache.schedule_store' => 'schedule',
+            'cache.coordination_store' => 'shared.signals',
+            'cache.stores' => [
+                'shared.signals' => ['driver' => 'redis', 'connection' => 'signals', 'lock_connection' => 'locks'],
+            ],
             'session.block_store' => 'blocking',
             'auth.passwords.users' => ['driver' => 'cache', 'store' => 'resets'],
             'cache.pruning.stale_tags' => ['enabled' => true, 'stores' => ['pruning']],
         ]);
-        foreach (['maintenance', 'schedule', 'blocking', 'resets', 'pruning'] as $store) {
+        foreach (['blocking', 'resets', 'pruning'] as $store) {
             config(["cache.stores.{$store}" => ['driver' => 'redis', 'connection' => $store]]);
         }
 
-        $this->assertEqualsCanonicalizing(['schedule', 'blocking', 'resets', 'pruning'], ActiveDrivers::redisConnections());
-        config(['app.maintenance.driver' => 'cache']);
-        $this->assertContains('maintenance', ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['signals', 'locks', 'blocking', 'resets', 'pruning'], ActiveDrivers::redisConnections());
     }
 
     #[DataProvider('activeFeatures')]
@@ -349,7 +349,7 @@ class RedisSupportsConfiguredFeaturesTest extends TestCase
         $this->assertSame($status, $result->status->value, $result->details ?? $result->summary);
 
         if ($cacheConnection === false) {
-            $this->assertStringContainsString('Configuration value for key [cache.stores.feature-cache.connection]', $result->details);
+            $this->assertStringContainsString('The Redis connection [cache.stores.feature-cache.connection] must be a non-empty string.', $result->details);
         }
 
         if ($status === 'fail') {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use Hypervel\Cache\CacheManager;
 use InvalidArgumentException;
 use UnitEnum;
 
@@ -30,35 +31,26 @@ final class ActiveDrivers
      * @param list<string> $seen
      * @return list<string>
      */
-    public static function cacheStores(string $store, array $seen = [], bool $locksOnly = false): array
+    public static function cacheStores(CacheManager $cache, string $store, array $seen = [], bool $locksOnly = false): array
     {
         if (($cycleStart = array_search($store, $seen, true)) !== false) {
             throw new InvalidArgumentException('Circular cache store definition detected: ' . implode(' -> ', [...array_slice($seen, $cycleStart), $store]) . '.');
         }
 
-        if ($store === 'null') {
+        $configuration = $cache->getStoreConfig($store);
+        if (($configuration['driver'] ?? null) !== 'stack' || $cache->hasCustomCreator('stack')) {
             return [$store];
         }
 
-        $driver = Configured::string("cache.stores.{$store}.driver");
-
-        if ($driver !== 'stack') {
-            return [$store];
-        }
-
-        $layers = config()->array("cache.stores.{$store}.stores");
+        $layers = $cache->childStoreNames($configuration);
         if ($layers === []) {
             throw new InvalidArgumentException("Cache stack [{$store}] requires at least one store layer.");
         }
 
         $active = [];
-        foreach ($layers as $name => $configuration) {
-            $nested = is_array($configuration) ? (string) $name : $configuration;
-            $nested = $nested instanceof UnitEnum ? (string) enum_value($nested) : $nested;
-            $nested ??= config()->string('cache.default');
-
+        foreach ($layers as $nested) {
             // The manager builds every layer, but only the bottom one supplies locks.
-            $stores = self::cacheStores($nested, [...$seen, $store], $locksOnly);
+            $stores = self::cacheStores($cache, $nested, [...$seen, $store], $locksOnly);
             if ($locksOnly) {
                 $active = $stores;
             } else {

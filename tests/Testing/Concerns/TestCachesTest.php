@@ -37,6 +37,7 @@ class TestCachesTest extends TestCase
         $container->singleton('config', fn () => new Config([
             'cache' => [
                 'prefix' => 'myapp_cache_',
+                'stores' => ['redis.signals' => ['driver' => 'redis', 'prefix' => 'signals:']],
             ],
             'rate-limiter' => [
                 'prefix' => 'myapp_limiter_',
@@ -129,6 +130,7 @@ class TestCachesTest extends TestCase
         $container->boot();
         $this->assertSame('myapp_cache_test_7_', $container->make('config')->string('cache.prefix'));
         $this->assertSame('myapp_limiter_test_7_', $container->make('config')->string('rate-limiter.prefix'));
+        $this->assertSame('signals:test_7_', $container->make('config')->array('cache.stores')['redis.signals']['prefix']);
     }
 
     public function testBootTestCacheSkipsIsolationIfOptedOut(): void

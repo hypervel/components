@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Integration\Foundation;
 
-use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Console\Kernel as KernelContract;
 use Hypervel\Contracts\Debug\ExceptionHandler;
@@ -95,14 +94,12 @@ class MaintenanceModeTest extends TestCase
 
     public function testCacheMaintenanceModeAllowsRequestWhenDeactivatedWhileReadingPayload(): void
     {
-        $cache = Double::for(Factory::class, Repository::class)->strict();
-        $cache->allows('store')->with('maintenance')->returns($cache);
+        $cache = Double::for(Repository::class)->strict();
         $cache->allows('has')->with('framework:down')->returns(true, false);
         $cache->expects('get')->with('framework:down')->returns(null);
 
         $this->app->instance(MaintenanceModeContract::class, new CacheBasedMaintenanceMode(
             $cache,
-            'maintenance',
             'framework:down'
         ));
 
@@ -115,14 +112,12 @@ class MaintenanceModeTest extends TestCase
 
     public function testActiveCacheMaintenanceModeWithAnEmptyPayloadBlocksRequests(): void
     {
-        $cache = Double::for(Factory::class, Repository::class)->strict();
-        $cache->allows('store')->with('maintenance')->returns($cache);
+        $cache = Double::for(Repository::class)->strict();
         $cache->allows('has')->with('framework:down')->returns(true);
         $cache->expects('get')->with('framework:down')->returns([]);
 
         $this->app->instance(MaintenanceModeContract::class, new CacheBasedMaintenanceMode(
             $cache,
-            'maintenance',
             'framework:down'
         ));
 

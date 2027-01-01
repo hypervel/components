@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Queue;
 
 use Hypervel\Console\OutputStyle;
-use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Contracts\Queue\Job;
 use Hypervel\Queue\Console\WorkCommand;
@@ -59,7 +58,6 @@ class WorkCommandTest extends TestCase
             $this->app,
             $this->app->make('config'),
             Double::for(Worker::class)->strict(),
-            $this->app->make('cache'),
         );
         $output = new BufferedOutput($verbose ? OutputInterface::VERBOSITY_VERBOSE : OutputInterface::VERBOSITY_NORMAL);
         $command->setOutput(new OutputStyle(new ArrayInput([]), $output));
@@ -102,7 +100,6 @@ class WorkCommandTest extends TestCase
             $this->app,
             $this->app->make('config'),
             Double::for(Worker::class)->strict(),
-            $this->app->make('cache'),
         );
         $command->setInput(new ArrayInput(['--sleep' => '0.5', '--rest' => '0.25'], $command->getDefinition()));
 
@@ -118,7 +115,6 @@ class WorkCommandTest extends TestCase
             $this->app,
             $this->app->make('config'),
             Double::for(Worker::class)->strict(),
-            $this->app->make('cache'),
         );
         $command->setInput(new ArrayInput(['--memory' => '50%'], $command->getDefinition()));
 
@@ -133,7 +129,6 @@ class WorkCommandTest extends TestCase
             $this->app,
             $this->app->make('config'),
             Double::for(Worker::class)->strict(),
-            $this->app->make('cache'),
         );
         $command->setInput(new ArrayInput(['--backoff' => $option], $command->getDefinition()));
 
@@ -313,7 +308,6 @@ class WorkCommandTest extends TestCase
     {
         $worker = Double::for(Worker::class)->strict();
         $worker->expects('setName')->with('default');
-        $worker->expects('setCache')->with(Argument::type(Repository::class));
         $worker->expects('daemon')
             ->with('sync', 'default', Argument::type(WorkerOptions::class))
             ->resolves(function (string $connection, string $queue, WorkerOptions $options) use ($event): int {
@@ -327,7 +321,6 @@ class WorkCommandTest extends TestCase
             $this->app,
             $this->app->make('config'),
             $worker,
-            $this->app->make('cache'),
         );
         $command->setHypervel($this->app);
         $command->run(new ArrayInput($arguments), $output);

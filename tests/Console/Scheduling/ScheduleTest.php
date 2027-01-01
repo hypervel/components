@@ -6,16 +6,11 @@ namespace Hypervel\Tests\Console\Scheduling;
 
 use DateTimeImmutable;
 use Hypervel\Bus\Queueable;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Command;
 use Hypervel\Console\Events\ScheduledTaskFailed;
 use Hypervel\Console\Events\ScheduledTaskFinished;
-use Hypervel\Console\Scheduling\CacheAware;
-use Hypervel\Console\Scheduling\CacheEventMutex;
-use Hypervel\Console\Scheduling\CacheSchedulingMutex;
-use Hypervel\Console\Scheduling\Event;
-use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Console\Scheduling\Schedule;
-use Hypervel\Console\Scheduling\SchedulingMutex;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Bus\Dispatcher;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
@@ -26,14 +21,11 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\Application;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ProcessUtils;
-use Hypervel\Tests\Console\Fixtures\FakeCacheFactory;
-use Hypervel\Tests\Console\Fixtures\FakeEventMutex;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Queue\Fixtures\JobToTestWithSchedule;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
-use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
-use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -63,27 +55,13 @@ enum ScheduleTestQueueUnitEnum
     case emails;
 }
 
-enum ScheduleTestCacheStoreEnum: string
-{
-    case Redis = 'redis';
-    case File = 'file';
-}
-
-enum ScheduleTestCacheStoreIntEnum: int
-{
-    case Store1 = 1;
-    case Store2 = 2;
-}
-
 class ScheduleTest extends TestCase
 {
     use VerifiesDoubles;
 
     protected Container $container;
 
-    protected EventMutex $eventMutex;
-
-    protected DoubleInterface&SchedulingMutex $schedulingMutex;
+    private CacheManager $cache;
 
     protected function setUp(): void
     {
@@ -91,16 +69,13 @@ class ScheduleTest extends TestCase
 
         $this->container = new Application;
         Container::setInstance($this->container);
-        $this->eventMutex = new FakeEventMutex;
-        $this->container->instance(EventMutex::class, $this->eventMutex);
-        $this->schedulingMutex = Double::for(SchedulingMutex::class)->strict();
-        $this->container->instance(SchedulingMutex::class, $this->schedulingMutex);
+        $this->cache = CoordinationCache::make();
     }
 
     #[DataProvider('jobHonoursDisplayNameIfMethodExistsProvider')]
     public function testJobHonoursDisplayNameIfMethodExists(object $job, string $jobName): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $scheduledJob = $schedule->job($job);
         $this->assertSame($jobName, $scheduledJob->description);
         $this->assertFalse($this->container->resolved(JobToTestWithSchedule::class));
@@ -123,7 +98,7 @@ class ScheduleTest extends TestCase
 
     public function testJobIsNotInstantiatedIfSuppliedAsClassname(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $scheduledJob = $schedule->job(JobToTestWithSchedule::class);
         $this->assertSame(JobToTestWithSchedule::class, $scheduledJob->description);
         $this->assertFalse($this->container->resolved(JobToTestWithSchedule::class));
@@ -147,7 +122,7 @@ class ScheduleTest extends TestCase
         ScheduleTestMutableJob::$constructions = 0;
 
         try {
-            $event = (new Schedule)->job(ScheduleTestMutableJob::class);
+            $event = (new Schedule($this->cache))->job(ScheduleTestMutableJob::class);
             $event->run($this->container);
             $event->run($this->container);
 
@@ -176,7 +151,7 @@ class ScheduleTest extends TestCase
         $this->container->instance(Dispatcher::class, $dispatcher);
         $this->container->instance('files', new Filesystem);
 
-        (new Schedule)->job(ScheduleTestMutableJob::class)->run($this->container);
+        (new Schedule($this->cache))->job(ScheduleTestMutableJob::class)->run($this->container);
     }
 
     public function testSuppliedQueuedJobIsDispatchedAsProvided(): void
@@ -193,7 +168,7 @@ class ScheduleTest extends TestCase
         $this->container->instance(Dispatcher::class, $dispatcher);
         $this->container->instance('files', new Filesystem);
 
-        (new Schedule)->job($job, 'queue-name', 'connection-name')->run($this->container);
+        (new Schedule($this->cache))->job($job, 'queue-name', 'connection-name')->run($this->container);
     }
 
     public function testQueuedClassStringDoesNotRetainQueueStateAcrossEvents(): void
@@ -208,7 +183,7 @@ class ScheduleTest extends TestCase
         $this->container->instance(Dispatcher::class, $dispatcher);
         $this->container->instance('files', new Filesystem);
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $first = $schedule->job(ScheduleTestQueuedJob::class, 'first');
         $second = $schedule->job(ScheduleTestQueuedJob::class);
 
@@ -222,7 +197,7 @@ class ScheduleTest extends TestCase
 
     public function testItCanFilterEventsByEnvironments(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $schedule->job(JobToTestWithSchedule::class)->environments('production')->daily();
         $schedule->command('inspire')->environments(['staging', 'production'])->everyMinute();
         $schedule->command('foobar', ['a' => 'b'])->environments(['local', 'uat'])->everyMinute();
@@ -258,7 +233,7 @@ class ScheduleTest extends TestCase
         try {
             CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-05-29 13:00:00'));
 
-            $schedule = new Schedule;
+            $schedule = new Schedule($this->cache);
             $schedule->command('reports:generate')->dailyAt('13:00');
 
             self::assertCount(0, $schedule->dueEventsAt($app, CarbonImmutable::parse('2026-05-29 12:59:59')));
@@ -272,7 +247,7 @@ class ScheduleTest extends TestCase
 
     public function testJobAcceptsStringBackedEnumForQueueAndConnection(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         // Should not throw - enums are accepted
         $scheduledJob = $schedule->job(
@@ -286,7 +261,7 @@ class ScheduleTest extends TestCase
 
     public function testJobAcceptsUnitEnumForQueueAndConnection(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $scheduledJob = $schedule->job(
             JobToTestWithSchedule::class,
@@ -299,7 +274,7 @@ class ScheduleTest extends TestCase
 
     public function testJobAcceptsIntegerBackedEnumForQueueAndConnection(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $scheduledJob = $schedule->job(
             JobToTestWithSchedule::class,
@@ -310,77 +285,28 @@ class ScheduleTest extends TestCase
         self::assertSame(JobToTestWithSchedule::class, $scheduledJob->description);
     }
 
-    public function testUseCacheAcceptsStringBackedEnum(): void
-    {
-        $eventMutex = Double::for(EventMutex::class, CacheAware::class)->strict();
-        $eventMutex->expects('useStore')->with('redis');
-
-        $schedulingMutex = Double::for(SchedulingMutex::class, CacheAware::class)->strict();
-        $schedulingMutex->expects('useStore')->with('redis');
-
-        $this->container->instance(EventMutex::class, $eventMutex);
-        $this->container->instance(SchedulingMutex::class, $schedulingMutex);
-
-        $schedule = new Schedule;
-        $schedule->useCache(ScheduleTestCacheStoreEnum::Redis);
-    }
-
-    public function testUseCacheAcceptsIntegerBackedEnum(): void
-    {
-        $eventMutex = Double::for(EventMutex::class, CacheAware::class)->strict();
-        $eventMutex->expects('useStore')->with('1');
-
-        $schedulingMutex = Double::for(SchedulingMutex::class, CacheAware::class)->strict();
-        $schedulingMutex->expects('useStore')->with('1');
-
-        $this->container->instance(EventMutex::class, $eventMutex);
-        $this->container->instance(SchedulingMutex::class, $schedulingMutex);
-
-        $schedule = new Schedule;
-        $schedule->useCache(ScheduleTestCacheStoreIntEnum::Store1);
-    }
-
-    public function testMutexCanReceiveCustomStore(): void
-    {
-        $cache = new FakeCacheFactory;
-        $this->container->instance(EventMutex::class, $eventMutex = new CacheEventMutex($cache));
-        $this->container->instance(SchedulingMutex::class, $schedulingMutex = new CacheSchedulingMutex($cache));
-
-        $schedule = new Schedule;
-        $schedule->useCache('test');
-
-        $this->assertSame('test', $eventMutex->store);
-        $this->assertSame('test', $schedulingMutex->store);
-    }
-
     public function testServerShouldRunCachesMutexResultOnlyWithinSameMinute(): void
     {
-        $schedule = new Schedule;
-        $event = new Event($this->eventMutex, 'php artisan inspire');
+        $schedule = new Schedule($this->cache);
+        $event = $schedule->exec('php artisan inspire');
         $firstMinute = new DateTimeImmutable('2024-01-01 12:30:00');
         $sameMinute = new DateTimeImmutable('2024-01-01 12:30:45');
         $nextMinute = new DateTimeImmutable('2024-01-01 12:31:00');
         $sameNextMinute = new DateTimeImmutable('2024-01-01 12:31:30');
 
-        $this->schedulingMutex
-            ->expects('create')
-            ->with(Argument::same($event), Argument::same($firstMinute))
-            ->returns(true);
-
-        $this->schedulingMutex
-            ->expects('create')
-            ->with(Argument::same($event), Argument::same($nextMinute))
-            ->returns(false);
+        $lock = $this->cache->coordinationStore()->lock($event->mutexName() . '1231', 3600);
+        $this->assertTrue($lock->acquire());
 
         $this->assertTrue($schedule->serverShouldRun($event, $firstMinute));
         $this->assertTrue($schedule->serverShouldRun($event, $sameMinute));
         $this->assertFalse($schedule->serverShouldRun($event, $nextMinute));
+        $lock->release();
         $this->assertFalse($schedule->serverShouldRun($event, $sameNextMinute));
     }
 
     public function testExecCreatesNewCommand(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $schedule->exec('path/to/command');
         $schedule->exec('path/to/command -f --foo="bar"');
         $schedule->exec('path/to/command', ['-f']);
@@ -411,7 +337,7 @@ class ScheduleTest extends TestCase
 
     public function testExecLeavesFlagsAndNumbersUnquoted(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $event = $schedule->exec('path/to/command', ['--force', '-v', '--queue=default', '--tries' => 3, '--delay' => '1.5']);
 
         $this->assertSame('path/to/command --force -v --queue=default --tries=3 --delay=1.5', $event->command);
@@ -427,7 +353,7 @@ class ScheduleTest extends TestCase
     public function testExecParametersReachTheCommandAsLiteralArguments(array $parameters, array $expected): void
     {
         $command = ProcessUtils::escapeArgument(PHP_BINARY) . ' -r ' . ProcessUtils::escapeArgument('echo json_encode(array_slice($argv, 1));') . ' --';
-        $event = (new Schedule)->exec($command, $parameters);
+        $event = (new Schedule($this->cache))->exec($command, $parameters);
 
         $process = Process::fromShellCommandline($event->command);
         $process->mustRun();
@@ -437,12 +363,12 @@ class ScheduleTest extends TestCase
 
     public function testExecCreatesNewCommandWithTimezone(): void
     {
-        $schedule = new Schedule('UTC');
+        $schedule = new Schedule($this->cache, 'UTC');
         $schedule->exec('path/to/command');
         $events = $schedule->events();
         $this->assertSame('UTC', $events[0]->timezone);
 
-        $schedule = new Schedule('Asia/Tokyo');
+        $schedule = new Schedule($this->cache, 'Asia/Tokyo');
         $schedule->exec('path/to/command');
         $events = $schedule->events();
         $this->assertSame('Asia/Tokyo', $events[0]->timezone);
@@ -452,7 +378,7 @@ class ScheduleTest extends TestCase
     {
         // Hypervel runs commands in-process via the Kernel (no shell spawning),
         // so command names are stored without the php/artisan binary prefix.
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $schedule->command('queue:listen');
         $schedule->command('queue:listen --tries=3');
         $schedule->command('queue:listen', ['--tries' => 3]);
@@ -465,7 +391,7 @@ class ScheduleTest extends TestCase
 
     public function testCommandSchedulesPlainSymfonyCommandInstance(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $event = $schedule->command(new SymfonyCommand('plain:command'));
 
         $this->assertSame('plain:command', $event->command);
@@ -473,7 +399,7 @@ class ScheduleTest extends TestCase
 
     public function testCreateNewArtisanCommandUsingCommandClass(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $schedule->command(ScheduleTestCommandStub::class, ['--force']);
 
         $events = $schedule->events();
@@ -490,7 +416,7 @@ class ScheduleTest extends TestCase
             }
         };
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $schedule->command($command, ['--force']);
 
         $events = $schedule->events();
@@ -499,14 +425,14 @@ class ScheduleTest extends TestCase
 
     public function testItUsesCommandDescriptionAsEventDescription(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $event = $schedule->command(ScheduleTestCommandStub::class);
         $this->assertSame('This is a description about the command', $event->description);
     }
 
     public function testUndescribedCommandKeepsItsNaturalDescriptionAndSummary(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $event = $schedule->command(ScheduleTestUndescribedCommandStub::class);
 
         $this->assertNull($event->description);
@@ -516,7 +442,7 @@ class ScheduleTest extends TestCase
 
     public function testUndescribedCommandKeepsPendingGroupDescription(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $schedule->description('Group description')->group(function (Schedule $schedule): void {
             $schedule->command(ScheduleTestUndescribedCommandStub::class);
@@ -527,7 +453,7 @@ class ScheduleTest extends TestCase
 
     public function testDescribedCommandOverridesPendingGroupDescription(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $schedule->description('Group description')->group(function (Schedule $schedule): void {
             $schedule->command(ScheduleTestCommandStub::class);
@@ -538,7 +464,7 @@ class ScheduleTest extends TestCase
 
     public function testItShouldBePossibleToOverwriteTheDescription(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $event = $schedule->command(ScheduleTestCommandStub::class)
             ->description('This is an alternative description');
         $this->assertSame('This is an alternative description', $event->description);
@@ -546,12 +472,12 @@ class ScheduleTest extends TestCase
 
     public function testCallCreatesNewJobWithTimezone(): void
     {
-        $schedule = new Schedule('UTC');
+        $schedule = new Schedule($this->cache, 'UTC');
         $schedule->call('path/to/command');
         $events = $schedule->events();
         $this->assertSame('UTC', $events[0]->timezone);
 
-        $schedule = new Schedule('Asia/Tokyo');
+        $schedule = new Schedule($this->cache, 'Asia/Tokyo');
         $schedule->call('path/to/command');
         $events = $schedule->events();
         $this->assertSame('Asia/Tokyo', $events[0]->timezone);
@@ -559,7 +485,7 @@ class ScheduleTest extends TestCase
 
     public function testJobSetsNameBeforeGroupAttributesAreMerged(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $scheduleJob = static function (Schedule $schedule): void {
             $schedule->job(JobToTestWithSchedule::class);
         };
@@ -574,7 +500,7 @@ class ScheduleTest extends TestCase
 
     public function testItCanAddAttributesToEvents(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $event = $schedule->command('inspire')
             ->withAttributes(['team' => 'platform'])
@@ -588,7 +514,7 @@ class ScheduleTest extends TestCase
 
     public function testItCanAddAttributesToPendingEvents(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $schedule->withAttributes(['team' => 'platform'])->command('inspire');
         $schedule->command('queue:work');
@@ -601,7 +527,7 @@ class ScheduleTest extends TestCase
 
     public function testEventsDoNotRunOnOneServerByDefault(): void
     {
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $schedule->command('inspire')->everyMinute();
 
@@ -612,7 +538,7 @@ class ScheduleTest extends TestCase
     {
         Schedule::alwaysOnOneServer();
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
 
         $schedule->command('inspire')->everyMinute();
         $schedule->job(JobToTestWithSchedule::class)->daily();
@@ -631,7 +557,7 @@ class ScheduleTest extends TestCase
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $task = $schedule->command('inspire');
 
         $called = false;
@@ -653,7 +579,7 @@ class ScheduleTest extends TestCase
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $task = $schedule->command('inspire');
 
         $called = false;
@@ -675,7 +601,7 @@ class ScheduleTest extends TestCase
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $task = $schedule->command('inspire');
 
         $calls = 0;
@@ -696,7 +622,7 @@ class ScheduleTest extends TestCase
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $task = $schedule->command('inspire')->runInBackground();
 
         $calls = 0;
@@ -721,7 +647,7 @@ class ScheduleTest extends TestCase
     {
         $this->container->instance(DispatcherContract::class, $events = new EventDispatcher($this->container));
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->cache);
         $task = $schedule->command('inspire');
 
         $calls = 0;

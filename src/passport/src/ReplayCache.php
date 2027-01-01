@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Hypervel\Passport;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\DatabaseStore;
 use Hypervel\Cache\RedisStore;
-use Hypervel\Contracts\Cache\Factory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Support\Facades\Date;
 use LogicException;
@@ -19,8 +19,8 @@ class ReplayCache
      * Create the shared assertion and proof replay store.
      */
     public function __construct(
-        protected Factory $cache,
-        protected Repository $config,
+        private readonly CacheManager $cache,
+        private readonly Repository $config,
     ) {
     }
 
@@ -35,7 +35,8 @@ class ReplayCache
             return false;
         }
 
-        $repository = $this->cache->store($this->config->nullableString('passport.replay.store', null));
+        $name = $this->config->nullableString('passport.replay.store', null);
+        $repository = $name === null ? $this->cache->coordinationStore() : $this->cache->store($name);
         $store = $repository->getStore();
 
         // Switching stores or evicting local state would allow the same proof to be accepted again.

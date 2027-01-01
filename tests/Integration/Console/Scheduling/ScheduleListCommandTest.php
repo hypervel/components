@@ -395,7 +395,7 @@ class ScheduleListCommandTest extends TestCase
     {
         config()->set('app.timezone', 'America/Chicago');
 
-        $schedule = new Schedule;
+        $schedule = new Schedule($this->app->make('cache'));
         $schedule->command('inspire')->daily();
         $this->app->instance(Schedule::class, $schedule);
 

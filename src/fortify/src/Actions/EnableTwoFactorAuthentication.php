@@ -13,6 +13,7 @@ use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Fortify\RecoveryCode;
 use Hypervel\Support\Collection;
+use RuntimeException;
 
 use function json_encode;
 
@@ -42,7 +43,10 @@ class EnableTwoFactorAuthentication
             ] + ($force && (Fortify::confirmsTwoFactorAuthentication()
                 || $user->getAttribute('two_factor_confirmed_at') !== null) ? [
                     'two_factor_confirmed_at' => null,
-                ] : []))->save();
+                ] : []));
+            if (! $user->save()) {
+                throw new RuntimeException('Could not enable two-factor authentication.');
+            }
 
             $this->dispatchIfListening(
                 TwoFactorAuthenticationEnabled::class,

@@ -562,18 +562,22 @@ trait HasRoles
         $this->queuedRoleAssignments[$identity]['roles'] = $remainingRoles;
     }
 
+    private function hasQueuedPermissionAssignments(): bool
+    {
+        return $this->queuedRoleAssignments !== [] || $this->queuedPermissionAssignments !== [];
+    }
+
     /**
      * Flush all assignments queued before the model was saved.
      */
     protected function flushQueuedPermissionAssignments(): void
     {
-        $roleAssignments = $this->queuedRoleAssignments;
-        $permissionAssignments = $this->queuedPermissionAssignments;
-
-        if ($roleAssignments === [] && $permissionAssignments === []) {
+        if (! $this->hasQueuedPermissionAssignments()) {
             return;
         }
 
+        $roleAssignments = $this->queuedRoleAssignments;
+        $permissionAssignments = $this->queuedPermissionAssignments;
         $registrar = $this->permissionRegistrar();
 
         $registrar->getPermissionConnection()->transaction(function () use ($registrar, $roleAssignments, $permissionAssignments): void {

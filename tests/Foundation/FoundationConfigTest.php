@@ -86,30 +86,29 @@ class FoundationConfigTest extends TestCase
         $this->assertNull($config['channels']['papertrail']['handler_with']['port']);
     }
 
-    public function testCacheConfigReadsTheScheduleCacheStoreEnvironmentVariable(): void
+    public function testCacheConfigReadsTheCoordinationStoreEnvironmentVariable(): void
     {
         $config = $this->withEnvironmentValue(
-            'SCHEDULE_CACHE_STORE',
-            'scheduling',
+            'CACHE_COORDINATION_STORE',
+            'signals',
             fn (): array => $this->cacheConfig(),
         );
 
-        $this->assertSame('scheduling', $config['schedule_store']);
+        $this->assertSame('signals', $config['coordination_store']);
     }
 
-    public function testCacheConfigIgnoresTheLegacyScheduleCacheDriverEnvironmentVariable(): void
+    public function testCoordinationUsesADistinctPrefixAndDefaultsToDatabaseIndependently(): void
     {
-        $config = $this->withEnvironmentValue(
-            'SCHEDULE_CACHE_DRIVER',
-            'legacy',
-            fn (): array => $this->withEnvironmentValue(
-                'SCHEDULE_CACHE_STORE',
-                null,
-                fn (): array => $this->cacheConfig(),
-            ),
-        );
+        $config = $this->withEnvironmentValues([
+            'CACHE_COORDINATION_STORE' => null,
+            'CACHE_STORE' => 'redis',
+            'CACHE_PREFIX' => 'shop_',
+        ], fn (): array => $this->cacheConfig());
 
-        $this->assertNull($config['schedule_store']);
+        $this->assertSame('database-coordination', $config['coordination_store']);
+        foreach (['redis-coordination', 'database-coordination'] as $name) {
+            $this->assertSame('_coordination:shop_', $config['stores'][$name]['prefix']);
+        }
     }
 
     public function testDatabaseCacheDefaultsMatchTheGeneratedTablesAndLockSettings(): void

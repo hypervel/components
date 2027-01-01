@@ -8,6 +8,7 @@ use ArgumentCountError;
 use Exception;
 use Hypervel\Bus\Dispatcher;
 use Hypervel\Bus\Queueable;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Lock;
 use Hypervel\Contracts\Cache\Repository as Cache;
@@ -66,7 +67,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command);
 
         $this->assertTrue(OverlappingTestJob::$handled);
-        $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
+        $this->assertTrue($this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire());
     }
 
     public function testLockIsReleasedOnJobExceptions(): void
@@ -86,7 +87,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
             $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command);
 
             $this->assertTrue(FailedOverlappingTestJob::$handled);
-            $this->assertTrue($this->app->get(Cache::class)->lock($lockKey, 10)->acquire());
+            $this->assertTrue($this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire());
         }
     }
 
@@ -148,9 +149,9 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $lock->expects('release')->throws($failure);
         $cache = Double::for(Cache::class)->strict();
         $cache->expects('lock')->with(Argument::type('string'), 180)->returns($lock);
-        $factory = Double::for(CacheFactory::class)->strict();
-        $factory->expects('store')->returns($cache);
-        $this->app->instance(CacheFactory::class, $factory->instance());
+        $factory = Double::for(CacheManager::class)->strict();
+        $factory->expects('coordinationStore')->returns($cache);
+        $this->app->instance(CacheManager::class, $factory->instance());
     }
 
     public function testOverlappingJobsAreReleased(): void
@@ -159,7 +160,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
         $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new OverlappingTestJob);
-        $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
+        $this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
 
@@ -178,7 +179,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
         $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new SkipOverlappingTestJob);
-        $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
+        $this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
 
@@ -197,7 +198,7 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
 
         $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->shared()->getLockKey(new OverlappingTestJobWithSharedKeyTwo);
-        $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
+        $this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire();
 
         $job = new FakeJob;
 
@@ -216,8 +217,8 @@ class WithoutOverlappingJobsTest extends QueueTestCase
         $instance = new CallQueuedHandler(new Dispatcher($this->app), $this->app);
         $lockKey = (new WithoutOverlapping('', lockSeconds: 180))->getLockKey($command = new StoreOverlappingTestJob);
 
-        // A lock held on the default store does not block a job that names another store.
-        $this->app->get(Cache::class)->lock($lockKey, 10)->acquire();
+        // A lock held on the coordination store does not block a job that names another store.
+        $this->app->make(CacheManager::class)->coordinationStore()->lock($lockKey, 10)->acquire();
         StoreOverlappingTestJob::$handled = false;
 
         $job = Double::for(Job::class)->strict();

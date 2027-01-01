@@ -19,6 +19,7 @@ use Throwable;
 
 use function array_keys;
 use function implode;
+use function is_string;
 use function phpversion;
 
 class RedisSupportsConfiguredFeatures extends Diagnostic
@@ -65,8 +66,17 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
 
             foreach ($uses as $key => $store) {
                 try {
-                    if ($store !== null && config()->nullableEnum("cache.stores.{$store}.tag_mode", TagMode::class, null) === TagMode::Any) {
-                        $features[] = "cache tags on [{$store}]";
+                    if ($store !== null) {
+                        $mode = config()->array('cache.stores')[$store]['tag_mode'] ?? null;
+                        if (is_string($mode)) {
+                            $mode = TagMode::fromConfig($mode);
+                        } elseif ($mode !== null && ! $mode instanceof TagMode) {
+                            throw new InvalidArgumentException('Expected a cache tag mode or null.');
+                        }
+
+                        if ($mode === TagMode::Any) {
+                            $features[] = "cache tags on [{$store}]";
+                        }
                     } elseif ($key === 'session.connection' && config()->boolean('session.track_user_sessions')) {
                         $features[] = 'user session tracking';
                     }

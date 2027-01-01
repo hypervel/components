@@ -59,7 +59,7 @@ class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         if (! $this->debugIsEnabledInProduction()) {
             return $this->fixed('already-disabled');

@@ -12,6 +12,7 @@ use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Cache\ArrayStore;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Lock as LockContract;
@@ -33,6 +34,7 @@ use Hypervel\Queue\QueueRoutes;
 use Hypervel\Queue\RedisQueue;
 use Hypervel\Queue\SyncQueue;
 use Hypervel\Support\Collection;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use Hypervel\Tests\Queue\Fixtures\IntegerQueueName;
 use Hypervel\Tests\TestCase;
 use JMac\Testing\Double;
@@ -366,7 +368,7 @@ class FailoverQueueTest extends TestCase
         $first->setContainer($container)->setConnectionName('first');
         $second = Double::for(Queue::class)->strict();
         $job = new FailoverQueueUniqueDebouncedJob;
-        $lock = new UniqueLock(new CacheRepository(new ArrayStore));
+        $lock = new UniqueLock(CoordinationCache::using(new CacheRepository(new ArrayStore)));
         $this->assertTrue($lock->acquireForDispatch($job));
         $second->expects('push')->with(Argument::same($job))->resolves(function ($job) use ($lock): string {
             $this->assertTrue(DispatchLockContext::has($job));
@@ -465,12 +467,13 @@ class FailoverQueueTest extends TestCase
         $cache = new CacheRepository(new ArrayStore);
         $container = new Container;
         $container->instance('db.transactions', $transactions);
-        $container->instance(CacheContract::class, $cache);
+        $manager = CoordinationCache::using($cache);
+        $container->instance(CacheManager::class, $manager);
         $failover->setContainer($container);
 
         $job = new FailoverQueueUniqueDebouncedJob;
-        $uniqueLock = new UniqueLock($cache);
-        $debounceLock = new DebounceLock($cache);
+        $uniqueLock = new UniqueLock($manager);
+        $debounceLock = new DebounceLock($manager);
         $this->assertTrue($uniqueLock->acquireForDispatch($job));
         $debounceLock->acquireForDispatch($job);
 
@@ -526,7 +529,7 @@ class FailoverQueueTest extends TestCase
         $lock = Double::for(LockContract::class)->strict();
         $container = new Container;
         $container->instance('db.transactions', $transactions);
-        $container->instance(CacheContract::class, $cache);
+        $container->instance(CacheManager::class, CoordinationCache::using($cache));
         $failover->setContainer($container);
 
         $job = new FailoverQueueUniqueDebouncedJob;
@@ -572,12 +575,13 @@ class FailoverQueueTest extends TestCase
         $cache = new CacheRepository(new ArrayStore);
         $container = new Container;
         $container->instance('db.transactions', $transactions);
-        $container->instance(CacheContract::class, $cache);
+        $manager = CoordinationCache::using($cache);
+        $container->instance(CacheManager::class, $manager);
         $failover->setContainer($container);
 
         $job = new FailoverQueueUniqueDebouncedJob;
-        $uniqueLock = new UniqueLock($cache);
-        $debounceLock = new DebounceLock($cache);
+        $uniqueLock = new UniqueLock($manager);
+        $debounceLock = new DebounceLock($manager);
         $this->assertTrue($uniqueLock->acquireForDispatch($job));
         $debounceLock->acquireForDispatch($job);
 

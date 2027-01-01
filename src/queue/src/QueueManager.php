@@ -267,7 +267,7 @@ class QueueManager implements FactoryContract, MonitorContract
         $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
         $this->app->make('cache')
-            ->store()
+            ->coordinationStore()
             ->put(Queue::protocol()->pausePrefixFor($connection) . $queue, true, ttl: null);
 
         /** @var Dispatcher $events */
@@ -287,7 +287,7 @@ class QueueManager implements FactoryContract, MonitorContract
         $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
         $this->app->make('cache')
-            ->store()
+            ->coordinationStore()
             ->put(Queue::protocol()->pausePrefixFor($connection) . $queue, true, $ttl);
 
         /** @var Dispatcher $events */
@@ -304,7 +304,7 @@ class QueueManager implements FactoryContract, MonitorContract
     public function pauseAll(): void
     {
         $this->app->make('cache')
-            ->store()
+            ->coordinationStore()
             ->put(Queue::protocol()->allQueuesPausedKey, true, ttl: null);
 
         /** @var Dispatcher $events */
@@ -324,7 +324,7 @@ class QueueManager implements FactoryContract, MonitorContract
         $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
 
         $this->app->make('cache')
-            ->store()
+            ->coordinationStore()
             ->forget(Queue::protocol()->pausePrefixFor($connection) . $queue);
 
         /** @var Dispatcher $events */
@@ -343,7 +343,7 @@ class QueueManager implements FactoryContract, MonitorContract
     public function resumeAll(): void
     {
         $this->app->make('cache')
-            ->store()
+            ->coordinationStore()
             ->forget(Queue::protocol()->allQueuesPausedKey);
 
         /** @var Dispatcher $events */
@@ -362,7 +362,7 @@ class QueueManager implements FactoryContract, MonitorContract
         $queue = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
         $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
         $protocol = Queue::protocol();
-        $cache = $this->app->make('cache')->store();
+        $cache = $this->app->make('cache')->coordinationStore();
 
         return $cache->get($protocol->allQueuesPausedKey, false)
             || $cache->get($protocol->pausePrefixFor($connection) . $queue, false);
@@ -375,7 +375,7 @@ class QueueManager implements FactoryContract, MonitorContract
     {
         $connection = $this->getName($connection instanceof UnitEnum ? (string) enum_value($connection) : $connection);
         $protocol = Queue::protocol();
-        $cache = $this->app->make('cache')->store();
+        $cache = $this->app->make('cache')->coordinationStore();
 
         // Keep the global key separate: cluster proxies may reject cross-slot batches.
         if ($cache->get($protocol->allQueuesPausedKey, false)) {
@@ -406,7 +406,7 @@ class QueueManager implements FactoryContract, MonitorContract
     /**
      * Indicate that queue workers should not poll for restart or pause signals.
      *
-     * This prevents the workers from hitting the application cache to determine if they need to pause or restart.
+     * This prevents the workers from hitting the coordination store to determine if they need to pause or restart.
      *
      * Mutates process-global worker flags; runtime use races across coroutines
      * and changes every concurrent worker pause or restart check.

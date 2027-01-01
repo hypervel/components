@@ -7,8 +7,9 @@ namespace Hypervel\Foundation\Auth;
 use Hypervel\Auth\Events\Verified;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Http\FormRequest;
-use Hypervel\Validation\Validator;
+use RuntimeException;
 
+use function assert;
 use function hash_equals;
 use function sha1;
 
@@ -51,26 +52,21 @@ class EmailVerificationRequest extends FormRequest
      */
     public function fulfill(): void
     {
-        // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
-        if (! $this->user()->hasVerifiedEmail()) {
-            // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
-            $this->user()->markEmailAsVerified();
+        $user = $this->user();
+        assert($user !== null);
 
-            /** @var Dispatcher $events */
-            $events = app('events');
-
-            if ($events->hasListeners(Verified::class)) {
-                // @phpstan-ignore argument.type (the request was authorized, so it has a user)
-                $events->dispatch(new Verified($this->user()));
-            }
+        if ($user->hasVerifiedEmail()) {
+            return;
         }
-    }
 
-    /**
-     * Configure the validator instance.
-     */
-    public function withValidator(Validator $validator): Validator
-    {
-        return $validator;
+        if (! $user->markEmailAsVerified()) {
+            throw new RuntimeException('Could not save the verified email address.');
+        }
+
+        $events = $this->container->make(Dispatcher::class);
+
+        if ($events->hasListeners(Verified::class)) {
+            $events->dispatch(new Verified($user));
+        }
     }
 }

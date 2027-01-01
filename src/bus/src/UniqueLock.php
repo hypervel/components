@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Bus;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Queue\Attributes\UniqueFor;
 use Hypervel\Queue\Queue;
@@ -17,12 +18,9 @@ class UniqueLock
 {
     use ReadsClassAttributes;
 
-    /**
-     * Create a new unique lock manager instance.
-     */
     public function __construct(
-        protected Cache $cache,
-        protected ?string $connection = null,
+        private readonly CacheManager $cache,
+        private readonly ?string $connection = null,
     ) {
     }
 
@@ -84,9 +82,7 @@ class UniqueLock
             throw new InvalidArgumentException('The unique job lock lifetime cannot be negative.');
         }
 
-        $cache = method_exists($job, 'uniqueVia')
-            ? ($job->uniqueVia() ?? $this->cache)
-            : $this->cache;
+        $cache = self::resolveCache($this->cache, $job);
 
         return [
             $uniqueFor,
@@ -94,6 +90,14 @@ class UniqueLock
             static::getKeyForConnection($job, $this->connection),
             $cache->supportsLocks(),
         ];
+    }
+
+    /** @internal */
+    public static function resolveCache(CacheManager $manager, object $job): Cache
+    {
+        $cache = method_exists($job, 'uniqueVia') ? $job->uniqueVia() : null;
+
+        return $cache ?? $manager->coordinationStore();
     }
 
     /**
@@ -136,9 +140,7 @@ class UniqueLock
      */
     public function release(object $job, bool $onlyOwned = false, string $owner = ''): void
     {
-        $cache = method_exists($job, 'uniqueVia')
-            ? ($job->uniqueVia() ?? $this->cache)
-            : $this->cache;
+        $cache = self::resolveCache($this->cache, $job);
 
         $owner = isset(class_uses_recursive($job)[Queueable::class])
             // @phpstan-ignore property.notFound (the check above confirms the job uses the Queueable trait)

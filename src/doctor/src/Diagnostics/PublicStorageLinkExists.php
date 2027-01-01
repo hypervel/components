@@ -101,7 +101,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $links = $this->expectedLinks();
         $failures = $this->inspectLinks($links);

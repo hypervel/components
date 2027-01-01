@@ -9,6 +9,7 @@ use Hypervel\Contracts\Cache\Repository as Cache;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 
@@ -23,8 +24,8 @@ class ScheduleResumeCommandTest extends TestCase
             ->with('hypervel:schedule:paused')
             ->returns(true);
 
-        $this->app->instance(Cache::class, $cache);
         Event::fake();
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         $this->artisan('schedule:resume')
             ->assertSuccessful();
@@ -38,7 +39,7 @@ class ScheduleResumeCommandTest extends TestCase
         $cache->expects('forget')
             ->with('hypervel:schedule:paused')
             ->returns(true);
-        $this->app->instance(Cache::class, $cache);
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         $observedEvents = [];
         $this->app->make(Dispatcher::class)->observe(
@@ -60,8 +61,8 @@ class ScheduleResumeCommandTest extends TestCase
             ->with('hypervel:schedule:paused')
             ->returns(true);
 
-        $this->app->instance(Cache::class, $cache);
         Event::fake();
+        $this->app->instance('cache', CoordinationCache::using($cache));
 
         $this->artisan('schedule:continue')
             ->assertSuccessful();

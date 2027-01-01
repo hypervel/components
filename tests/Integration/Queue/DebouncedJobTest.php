@@ -8,6 +8,7 @@ use Exception;
 use Hypervel\Bus\DebounceLock;
 use Hypervel\Bus\Queueable;
 use Hypervel\Bus\UniqueLock;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
 use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Cache\Repository as Cache;
@@ -43,7 +44,7 @@ class DebouncedJobTest extends QueueTestCase
         parent::defineEnvironment($app);
 
         $config = $app->make('config');
-        $config->set('cache.default', 'database');
+        $config->set('cache.coordination_store', 'database');
         $config->set('queue.default', env('QUEUE_CONNECTION', 'database'));
     }
 
@@ -97,7 +98,7 @@ class DebouncedJobTest extends QueueTestCase
         // to prevent a race where a superseded job sees an empty cache
         // and executes via fail-open.
         $this->assertNotNull(
-            $this->app->get(Cache::class)->get(DebounceLock::getKey($job))
+            $this->app->make(CacheManager::class)->coordinationStore()->get(DebounceLock::getKey($job))
         );
     }
 
@@ -153,7 +154,7 @@ class DebouncedJobTest extends QueueTestCase
             $this->assertStringContainsString('debounced job cannot also implement ShouldBeUnique', $exception->getMessage());
         }
 
-        $cache = $this->app->get(Cache::class);
+        $cache = $this->app->make(CacheManager::class)->coordinationStore();
         $uniqueLock = $cache->lock(UniqueLock::getKey($job), 10);
 
         $this->assertTrue($uniqueLock->get());
@@ -209,7 +210,7 @@ class DebouncedJobTest extends QueueTestCase
     public function testScopedQueueFakeReleasesDebounceState(): void
     {
         $job = new DebouncedWithMaxWaitJob('entity-1');
-        $cache = $this->app->get(Cache::class);
+        $cache = $this->app->make(CacheManager::class)->coordinationStore();
         $key = DebounceLock::getKey($job);
 
         Queue::fakeFor(function () use ($job, $cache, $key): void {
@@ -249,7 +250,7 @@ class DebouncedJobTest extends QueueTestCase
         dispatch($job = new DebouncedTestJob('entity-1'));
 
         // Simulate cache eviction by manually removing the debounce token.
-        $this->app->get(Cache::class)->forget(DebounceLock::getKey($job));
+        $this->app->make(CacheManager::class)->coordinationStore()->forget(DebounceLock::getKey($job));
 
         $this->travelTo(CarbonImmutable::now()->addSeconds(31));
         $this->runQueueWorkerCommand(['--once' => true]);
@@ -260,8 +261,7 @@ class DebouncedJobTest extends QueueTestCase
 
     public function testOwnerAwareReleaseDoesNotWipeNewerLock(): void
     {
-        $cache = $this->app->get(Cache::class);
-        $lock = new DebounceLock($cache);
+        $lock = new DebounceLock($this->app->make(CacheManager::class));
 
         $jobA = new DebouncedTestJob('entity-1');
         $jobB = new DebouncedTestJob('entity-1');
@@ -278,8 +278,7 @@ class DebouncedJobTest extends QueueTestCase
 
     public function testReleaseClearsMaxWaitTimestamp(): void
     {
-        $cache = $this->app->get(Cache::class);
-        $lock = new DebounceLock($cache);
+        $lock = new DebounceLock($this->app->make(CacheManager::class));
         $job = new DebouncedWithMaxWaitJob('entity-1');
 
         $first = $lock->acquire($job);
@@ -289,7 +288,7 @@ class DebouncedJobTest extends QueueTestCase
         // Simulate rollback cleanup.
         $lock->release($job, $first['owner']);
 
-        $this->assertNull($cache->get(DebounceLock::getKey($job) . ':first_dispatched_at'));
+        $this->assertNull($this->app->make(CacheManager::class)->coordinationStore()->get(DebounceLock::getKey($job) . ':first_dispatched_at'));
 
         // If timestamp cleanup worked, max wait should not appear exceeded.
         $this->travelTo(CarbonImmutable::now()->addSeconds(61));
@@ -505,7 +504,7 @@ class DebouncedJobTest extends QueueTestCase
 
     public function testDebounceLockReadsMaxWaitFromAttribute(): void
     {
-        $lock = new DebounceLock($this->app->get(Cache::class));
+        $lock = new DebounceLock($this->app->make(CacheManager::class));
 
         $this->assertSame(60, $lock->getMaxDebounceWait(new DebouncedWithMaxWaitJob('entity-1')));
     }

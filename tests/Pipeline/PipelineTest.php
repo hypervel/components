@@ -7,14 +7,10 @@ namespace Hypervel\Tests\Pipeline;
 use Closure;
 use Exception;
 use Hypervel\Container\Container;
-use Hypervel\Database\Connection;
-use Hypervel\Database\DatabaseManager;
 use Hypervel\Pipeline\PipeDescriptor;
 use Hypervel\Pipeline\Pipeline;
 use Hypervel\Tests\Pipeline\Fixtures\FooPipeline;
 use Hypervel\Tests\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
@@ -28,8 +24,6 @@ use function spl_autoload_unregister;
 
 class PipelineTest extends TestCase
 {
-    use VerifiesDoubles;
-
     public function testPipelineBasicUsage(): void
     {
         $pipeTwo = function ($piped, $next) {
@@ -447,23 +441,6 @@ class PipelineTest extends TestCase
         $this->assertSame(['request'], $finalized);
     }
 
-    public function testCompiledClosureAppliesTransactionToEveryInvocation(): void
-    {
-        $container = new Container;
-        $connection = Double::for(Connection::class)->strict();
-        $connection->expects('transaction')->times(2)->resolves(fn (callable $callback) => $callback());
-        $manager = Double::for(DatabaseManager::class)->strict();
-        $manager->expects('connection')->times(2)->with(null)->returns($connection);
-        $container->instance('db', $manager);
-
-        $pipeline = (new Pipeline($container))
-            ->withinTransaction()
-            ->toClosure(fn (string $value): string => $value . ':processed');
-
-        $this->assertSame('first:processed', $pipeline('first'));
-        $this->assertSame('second:processed', $pipeline('second'));
-    }
-
     public function testPipelineViaDispatchesPerMethodForTheSamePipeClass(): void
     {
         $container = new Container;
@@ -515,35 +492,6 @@ class PipelineTest extends TestCase
             ->then(function (mixed $piped): mixed {
                 return $piped;
             });
-    }
-
-    public function testPipelineThrowsExceptionWhenUsingTransactionsWithoutContainer(): void
-    {
-        $this->expectExceptionObject(new RuntimeException('A container instance has not been passed to the Pipeline.'));
-
-        (new Pipeline)->send('data')
-            ->through(PipelineTestPipeOne::class)
-            ->withinTransaction()
-            ->then(function (mixed $piped): mixed {
-                return $piped;
-            });
-    }
-
-    public function testPipelineDelegatesIntegerBackedEnumTransactionConnection(): void
-    {
-        $container = new Container;
-        $connection = Double::for(Connection::class)->strict();
-        $connection->expects('transaction')->resolves(fn (callable $callback) => $callback());
-        $manager = Double::for(DatabaseManager::class)->strict();
-        $manager->expects('connection')->with(PipelineConnectionName::Zero)->returns($connection);
-        $container->instance('db', $manager);
-
-        $result = (new Pipeline($container))
-            ->send('data')
-            ->withinTransaction(PipelineConnectionName::Zero)
-            ->thenReturn();
-
-        $this->assertSame('data', $result);
     }
 
     public function testPipelineThenReturnMethodRunsPipelineThenReturnsPassable(): void
@@ -773,11 +721,6 @@ class PipelineTest extends TestCase
         $pipeline2 = new Pipeline(new Container);
         $this->assertSame('second', $pipeline2->testMacro());
     }
-}
-
-enum PipelineConnectionName: int
-{
-    case Zero = 0;
 }
 
 class PipelineTestAccessorPipeline extends Pipeline

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Queue\Outbox;
 
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
+use Hypervel\Cache\CacheManager;
 use Hypervel\Contracts\Debug\ExceptionHandler;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Coroutine\Exceptions\ChildCancellationException;
@@ -33,7 +33,7 @@ class OutboxWorker
     public function __construct(
         protected DatabaseOutboxRepository $repository,
         protected OutboxRelay $relay,
-        protected CacheFactory $cache,
+        protected CacheManager $cache,
         protected ExceptionHandler $exceptions,
         protected SignalRegistry $signals,
     ) {
@@ -226,7 +226,7 @@ class OutboxWorker
         }
 
         return (new Waiter(-1))->wait(function (): ?int {
-            $timestamp = $this->cache->store()->get(Queue::protocol()->restartSignalKey);
+            $timestamp = $this->cache->coordinationStore()->get(Queue::protocol()->restartSignalKey);
 
             return $timestamp === null ? null : (int) $timestamp;
         }, waitForChildTermination: true);

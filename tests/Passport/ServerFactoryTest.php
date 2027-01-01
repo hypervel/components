@@ -93,7 +93,7 @@ class ServerFactoryTest extends TestCase
             'passport.public_key' => $current['public'],
             'passport.verification_keys' => [$originalPublic],
             'passport.key_activation_delay' => 120,
-            'cache.default' => 'passport-file-migration',
+            'cache.coordination_store' => 'passport-file-migration',
             'cache.stores.passport-file-migration' => [
                 'driver' => 'file', 'path' => $this->app->storagePath('framework/cache/data/passport-file-migration'),
             ],

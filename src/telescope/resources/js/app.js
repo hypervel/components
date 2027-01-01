@@ -61,10 +61,12 @@ const app = createApp({
 
             this.recordingPending = true;
 
+            const recording = !this.recording;
+
             return axios
-                .post(Telescope.basePath + '/telescope-api/toggle-recording')
+                .put(Telescope.basePath + '/telescope-api/recording', { recording })
                 .then(() => {
-                    this.recording = !this.recording;
+                    this.recording = recording;
                 })
                 .catch(() => {
                     this.alertError(

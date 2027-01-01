@@ -11,11 +11,13 @@ use Hypervel\Passkeys\Actions\VerifyPasskey;
 use Hypervel\Passkeys\Contracts\PasskeyUser;
 use Hypervel\Passkeys\Passkey;
 use Hypervel\Passkeys\PasskeyAuthenticatable;
+use Hypervel\Support\Facades\DB;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Tests\Passkeys\Fixtures\User;
 use Hypervel\Tests\Passkeys\TestCase;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use RuntimeException;
 use Webauthn\AuthenticatorResponse;
 use Webauthn\PublicKeyCredential;
 
@@ -181,7 +183,7 @@ class PasskeyAuthenticatableTest extends TestCase
 
     public function testDeletingOwnerDeletesRelatedPasskeys(): void
     {
-        $user = User::create([
+        $user = User::on('testing::write')->create([
             'name' => 'Alex Müller',
             'email' => 'alex@example.com',
         ]);
@@ -194,9 +196,29 @@ class PasskeyAuthenticatableTest extends TestCase
             'user_id' => (string) $user->getKey(),
         ]);
 
-        $user->delete();
+        $user->getConnection()->transaction(function () use ($user): void {
+            $user->delete();
 
-        $this->assertSame(0, Passkey::query()->count());
+            $this->assertSame(0, Passkey::query()->count());
+        });
+    }
+
+    public function testRejectedOwnerDeletionPreservesPasskeys(): void
+    {
+        $user = User::create(['name' => 'Alex', 'email' => 'alex@example.com']);
+        $passkey = $this->createPasskeyForUser($user, 'credential-rejected-delete');
+        $failure = new RuntimeException('Cannot delete this user.');
+        User::deleting(static fn () => throw $failure);
+
+        try {
+            $user->delete();
+            $this->fail('Owner deletion was not rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertNotNull($user->fresh());
+        $this->assertNotNull($passkey->fresh());
     }
 
     public function testSoftDeletingOwnerPreservesRelatedPasskeys(): void
@@ -267,6 +289,23 @@ class PasskeyAuthenticatableTest extends TestCase
         );
 
         $this->assertTrue($passkey->is(app(VerifyPasskey::class)->getPasskey($credential)));
+
+        $owners = $user->getConnection();
+        $owners->beginTransaction();
+        try {
+            $user->delete();
+        } finally {
+            $owners->rollBack();
+        }
+
+        $this->assertNotNull($passkey->fresh());
+
+        $user = User::on('passkey_users_testing')->findOrFail($user->getKey());
+        DB::usingConnection('passkey_users_testing', static fn () => $owners->transaction(
+            static fn () => DB::usingConnection('testing', $user->delete(...)),
+        ));
+
+        $this->assertNull($passkey->fresh());
     }
 
     /**

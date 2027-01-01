@@ -31,7 +31,7 @@ class ScheduleGroupTest extends TestCase
 
     public function testGroupCanSetScheduleCronExpression(): void
     {
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
 
         $schedule
             ->daily()
@@ -246,7 +246,7 @@ class ScheduleGroupTest extends TestCase
 
     public function testGroupedPendingEventAttribute(): void
     {
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->weekdays()->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire')->at('00:00'); // this is event, not pending attribute
             $schedule->at('01:00')->command('inspire'); // this is pending attribute
@@ -261,7 +261,7 @@ class ScheduleGroupTest extends TestCase
 
     public function testGroupedPendingEventAttributesWithoutOverlapping(): void
     {
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->weekdays()->withoutOverlapping()->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire')->at('14:00'); // this is event, not pending attribute
             $schedule->at('03:00')->command('inspire'); // this is pending attribute
@@ -279,12 +279,12 @@ class ScheduleGroupTest extends TestCase
     public function testGroupRejectsZeroExpiryAtConfiguration(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        (new ScheduleClass)->weekdays()->withoutOverlapping(0);
+        $this->app->make(ScheduleClass::class)->weekdays()->withoutOverlapping(0);
     }
 
     public function testGroupCanOptOutOfReleaseOnTerminationSignals(): void
     {
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->withoutOverlapping(1440, releaseOnTerminationSignals: false)
             ->group(function (ScheduleClass $schedule): void {
@@ -302,7 +302,7 @@ class ScheduleGroupTest extends TestCase
             return $this->withAttributes(['sentryMonitored' => true]);
         });
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()->sentryMonitor()->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire');
             $schedule->command('inspire');
@@ -321,7 +321,7 @@ class ScheduleGroupTest extends TestCase
             return $this->withAttributes(['sentryMonitored' => true]);
         });
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->sentryMonitor()->daily()->onOneServer()->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire');
         });
@@ -341,7 +341,7 @@ class ScheduleGroupTest extends TestCase
             return $this->withAttributes(['customTag' => $tag]);
         });
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()->sentryMonitor()->customTag('billing')->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire');
             $schedule->command('inspire');
@@ -360,7 +360,7 @@ class ScheduleGroupTest extends TestCase
             return $this->withAttributes(['sentryMonitored' => true]);
         });
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()->sentryMonitor()->group(function (ScheduleClass $schedule): void {
             $schedule->command('inspire');
             $schedule->weekly()->group(function (ScheduleClass $schedule): void {
@@ -381,7 +381,7 @@ class ScheduleGroupTest extends TestCase
             return $this->withAttributes(['sentryMonitored' => ($this->attributes['sentryMonitored'] ?? 0) + 1]);
         });
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()->sentryMonitor()->group(function (ScheduleClass $schedule): void {
             $schedule->at('09:00')->command('inspire');
         });
@@ -395,7 +395,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->onFailure(function () use (&$calls): void {
                 $calls[] = 'group-failure';
@@ -418,7 +418,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->onFailure(function () use (&$calls): void {
                 $calls[] = 'group-failure';
@@ -437,7 +437,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->onSuccess(function () use (&$calls): void {
                 $calls[] = 'group-success';
@@ -458,7 +458,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->before(function () use (&$calls): void {
                 $calls[] = 'before';
@@ -484,7 +484,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule
             ->after(function () use (&$calls): void {
                 $calls[] = 'after';
@@ -504,7 +504,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->onFailure(function () use (&$calls): void {
                 $calls[] = 'group';
@@ -525,7 +525,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule->daily()
             ->onFailure(function () use (&$calls): void {
                 $calls[] = 'outer';
@@ -555,7 +555,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule
             ->after(function () use (&$calls): void {
                 $calls[] = 'outer';
@@ -580,7 +580,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule
             ->before(function () use (&$calls): void {
                 $calls[] = 'before';
@@ -613,7 +613,7 @@ class ScheduleGroupTest extends TestCase
     {
         $calls = [];
 
-        $schedule = new ScheduleClass;
+        $schedule = $this->app->make(ScheduleClass::class);
         $schedule
             ->onFailureWithOutput(function (Event $event, Stringable $output) use (&$calls): void {
                 $calls[] = 'failure:' . $output;

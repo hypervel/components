@@ -3339,6 +3339,10 @@ trait HasAttributes
      * Encode a binary attribute's cast value, such as a UUID string, for database binding.
      *
      * Preserve explicit binary parameters and raw streams without encoding them again.
+     *
+     * @template TValue
+     * @param TValue $value
+     * @return null|BinaryParameter|TValue
      */
     public function encodeBinaryAttributeForDatabase(string $key, mixed $value): mixed
     {

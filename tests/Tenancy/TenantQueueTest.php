@@ -1242,6 +1242,7 @@ class TenantQueueTest extends TestCase
             $this->app->make(Dispatcher::class),
             $exceptions ?? $this->app->make(ExceptionHandler::class),
             static fn (): bool => false,
+            $this->app->make('cache'),
         );
     }
 

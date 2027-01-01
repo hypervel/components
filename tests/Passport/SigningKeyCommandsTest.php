@@ -44,7 +44,7 @@ class SigningKeyCommandsTest extends TestCase
     {
         $app->make('config')->set([
             'passport.key_store' => 'database',
-            'cache.default' => 'passport-command-file',
+            'cache.coordination_store' => 'passport-command-file',
             'cache.stores.passport-command-file' => [
                 'driver' => 'file', 'path' => $app->storagePath('framework/cache/data/passport-commands'),
             ],

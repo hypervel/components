@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\MaintenanceMode as MaintenanceModeContract;
 use Hypervel\Foundation\MaintenanceModeManager;
 use Hypervel\Support\Facades\MaintenanceMode;
 use Hypervel\Testbench\TestCase;
-use InvalidArgumentException;
 
 class SupportMaintenanceModeTest extends TestCase
 {
@@ -23,35 +22,24 @@ class SupportMaintenanceModeTest extends TestCase
         $this->assertInstanceOf(TestMaintenanceMode::class, $driver);
     }
 
-    public function testCacheDriverPreservesZeroStoreAndRejectsEmptyNames(): void
+    public function testCacheDriverReadsTheCoordinationStoreNamedZero(): void
     {
         config([
             'app.maintenance.driver' => 'cache',
             'cache.default' => 'array',
-            'cache.stores.0' => ['driver' => 'array'],
+            'cache.stores.0' => ['driver' => 'worker-array'],
+            'cache.coordination_store' => '0',
             'cache.stores.array' => ['driver' => 'array'],
         ]);
 
         $this->app->make('cache')->store('0')->put('hypervel:foundation:down', ['store' => 'zero'], ttl: null);
-        config(['app.maintenance.store' => '0']);
 
         $this->assertSame(
             ['store' => 'zero'],
             (new MaintenanceModeManager($this->app))->driver()->data(),
         );
 
-        $this->app->make('cache')->store('array')->put('hypervel:foundation:down', ['store' => 'default'], ttl: null);
-        config(['app.maintenance.store' => 'array']);
-
-        $this->assertSame(
-            ['store' => 'default'],
-            (new MaintenanceModeManager($this->app))->driver()->data(),
-        );
-
-        config(['app.maintenance.store' => '']);
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIsOrContains('Cache store names cannot be empty');
-        (new MaintenanceModeManager($this->app))->driver()->data();
+        $this->assertFalse($this->app->make('cache')->store()->has('hypervel:foundation:down'));
     }
 }
 

@@ -72,6 +72,13 @@ class MaintenanceScheduleTest extends TestCase
         $this->assertArrayNotHasKey('queue:prune-failed', $events);
     }
 
+    public function testDatabaseCoordinationIsPrunedWithARedisDataCache(): void
+    {
+        config(['cache.default' => 'redis', 'cache.coordination_store' => 'database-coordination']);
+
+        $this->assertSame("cache:prune-db-expired 'database-coordination'", $this->commands()['cache:prune-db-expired']->command);
+    }
+
     public function testSchedulesRespectOverridesAndOmitInactiveStores(): void
     {
         config([

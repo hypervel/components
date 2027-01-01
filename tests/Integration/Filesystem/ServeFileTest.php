@@ -112,6 +112,24 @@ class ServeFileTest extends TestCase
                 'serve' => true,
             ],
         ]);
+
+        $config = $app->make('config');
+        $disks = $config->array('filesystems.disks');
+        $disks['media'] = [
+            'driver' => 'scoped',
+            'disk' => ['driver' => 'local', 'root' => $app->storagePath('app/served-test')],
+            'prefix' => 'media',
+        ];
+        $disks['media.disk'] = [...$disks['served-public'], 'url' => '/media'];
+        $config->set('filesystems.disks', $disks);
+    }
+
+    public function testPublicRouteUsesTheLiteralDiskNameInsteadOfAPrivateScopedBase(): void
+    {
+        $response = $this->get('/media/serve-file-test.txt');
+
+        $response->assertOk();
+        $this->assertSame('Hello Public', $response->streamedContent());
     }
 
     public function testServeConfigurationRegistersOnlyEnabledDiskRoutes(): void

@@ -92,7 +92,7 @@ class StorageIsWritableTest extends TestCase
             'cache.stores.main' => ['driver' => 'stack', 'stores' => ['main', 'array']],
         ]);
 
-        $result = $this->app->make(Doctor::class)->check(new StorageIsWritable)->result;
+        $result = $this->app->make(Doctor::class)->check($this->app->make(StorageIsWritable::class))->result;
 
         $this->assertSame('error', $result->status->value);
         $this->assertSame('Circular cache store definition detected: main -> main.', $result->summary);
@@ -101,7 +101,7 @@ class StorageIsWritableTest extends TestCase
     public function testCreatesMissingWritableStorageDirectoriesWhenFixed(): void
     {
         $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
-            new StorageIsWritable,
+            $this->app->make(StorageIsWritable::class),
             DiagnosticResult::fail('The application cannot write to every required storage directory.')->fixable(),
         ));
 
@@ -137,7 +137,7 @@ class StorageIsWritableTest extends TestCase
         $environment->set('APP_CONFIG_CACHE', $this->basePath . '/artifacts/config.php');
 
         try {
-            $diagnostic = new StorageIsWritable;
+            $diagnostic = $this->app->make(StorageIsWritable::class);
             $result = $diagnostic->check();
             $this->assertSame('fail', $result->status->value);
             $this->assertSame('pass', $diagnostic->fix($result)->status->value);
@@ -171,7 +171,7 @@ class StorageIsWritableTest extends TestCase
         config(['view.compiled' => $private]);
 
         try {
-            $diagnostic = new StorageIsWritable;
+            $diagnostic = $this->app->make(StorageIsWritable::class);
             $result = $diagnostic->check();
             $this->assertSame('fail', $result->status->value);
             $this->assertSame('pass', $diagnostic->fix($result)->status->value);

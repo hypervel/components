@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Fortify;
 
+use Hypervel\Cache\DatabaseStore;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider as TwoFactorAuthenticationProviderContract;
 use InvalidArgumentException;
+use LogicException;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
 use Psr\Clock\ClockInterface;
@@ -91,7 +93,11 @@ class TwoFactorAuthenticationProvider implements TwoFactorAuthenticationProvider
             return false;
         }
 
-        // Propagate replay-cache failures instead of accepting a matching code without recording it.
+        $store = $this->cache->getStore();
+        if ($store instanceof DatabaseStore && $store->getConnection()->hasApplicableTransaction()) {
+            throw new LogicException('A transaction could roll back the two-factor replay check. Use Redis or a separate DB_CACHE_CONNECTION for coordination.');
+        }
+
         return $this->cache->add(
             $this->replayCacheKey($secret, $code),
             $matchedTimecode,

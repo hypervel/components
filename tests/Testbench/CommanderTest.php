@@ -285,7 +285,7 @@ class CommanderTest extends TestCase
             $process = remote('migrate', [
                 'DB_CONNECTION' => 'sqlite',
                 'TESTBENCH_WITHOUT_DEFAULT_MIGRATIONS' => '(true)',
-                'APP_MAINTENANCE_STORE' => 'array',
+                'CACHE_COORDINATION_STORE' => 'worker-array',
                 'CACHE_STORE' => 'array',
             ]);
             $process->mustRun();

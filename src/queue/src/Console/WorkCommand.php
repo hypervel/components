@@ -6,7 +6,6 @@ namespace Hypervel\Queue\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Context\CoroutineContext;
-use Hypervel\Contracts\Cache\Factory as CacheFactory;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Queue\Job;
@@ -94,7 +93,6 @@ class WorkCommand extends Command
         protected Container $container,
         protected Repository $config,
         protected Worker $worker,
-        protected CacheFactory $cache
     ) {
         parent::__construct();
     }
@@ -163,7 +161,6 @@ class WorkCommand extends Command
         return $this->worker
             // @phpstan-ignore argument.type (a name option without a value fails on the parameter type)
             ->setName($this->option('name'))
-            ->setCache($this->cache->store())
             ->{$this->option('once') ? 'runNextJob' : 'daemon'}(
                 $connection,
                 $queue,

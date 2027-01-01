@@ -209,10 +209,8 @@ return [
             'ignore' => [],
         ],
 
-        Watchers\DumpWatcher::class => [
-            'enabled' => (bool) env('TELESCOPE_DUMP_WATCHER', true),
-            'always' => (bool) env('TELESCOPE_DUMP_WATCHER_ALWAYS', false),
-        ],
+        Watchers\DumpWatcher::class => filter_var(env('TELESCOPE_DUMP_WATCHER', false), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            ?? throw new InvalidArgumentException('TELESCOPE_DUMP_WATCHER must be a boolean.'),
 
         // Hypervel skips firing most events when no listeners are registered,
         // as a performance optimization. EventWatcher uses a catch-all wildcard

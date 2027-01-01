@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Console\Scheduling;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Console\Scheduling\CallbackEvent;
 use Hypervel\Console\Scheduling\EventMutex;
 use Hypervel\Context\CoroutineContext;
 use Hypervel\Engine\Channel;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Tests\Cache\Fixtures\CoordinationCache;
 use JMac\Testing\Double;
-use JMac\Testing\DoubleInterface;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use LogicException;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -26,13 +27,13 @@ class CallbackEventTest extends TestCase
 {
     use VerifiesDoubles;
 
-    protected EventMutex&DoubleInterface $mutex;
+    protected EventMutex $mutex;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->mutex = Double::for(EventMutex::class)->strict();
+        $this->mutex = new EventMutex(CoordinationCache::make());
         $this->app->instance(EventMutex::class, $this->mutex);
     }
 
@@ -105,8 +106,6 @@ class CallbackEventTest extends TestCase
 
     public function testWithoutOverlappingSucceedsWithDescription(): void
     {
-        $this->mutex->allows('exists')->returns(false);
-
         $event = new CallbackEvent($this->mutex, fn () => true);
         $event->name('test-event');
 
@@ -177,7 +176,9 @@ class CallbackEventTest extends TestCase
 
     public function testUnnamedCallbackRunsWithoutCheckingForOverlap(): void
     {
-        $this->mutex->expects('acquire')->never();
+        $cache = Double::for(CacheManager::class)->strict();
+        $cache->expects('coordinationStore')->never();
+        $this->mutex = new EventMutex($cache);
 
         $event = new CallbackEvent($this->mutex, fn () => true);
         $event->withoutOverlapping = true;
@@ -188,11 +189,9 @@ class CallbackEventTest extends TestCase
 
     public function testNamedCallbackSkipsWhenLocked(): void
     {
-        $this->mutex->expects('acquire')->returns(null);
-
         $event = new CallbackEvent($this->mutex, fn () => true);
-        $event->name('test-event');
-        $event->withoutOverlapping = true;
+        $event->name('test-event')->withoutOverlapping();
+        $this->assertNotNull($this->mutex->acquire($event));
 
         $this->assertNull($event->run($this->app));
         $this->assertTrue($event->wasSkippedDueToOverlapping());

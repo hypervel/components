@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Telescope\Http\Controllers;
 
-use Hypervel\Cache\ArrayStore;
 use Hypervel\Http\Request;
 use Hypervel\Telescope\Contracts\EntriesRepository;
 use Hypervel\Telescope\EntryType;
@@ -22,8 +21,6 @@ class DumpController extends EntryController
      */
     public function index(Request $request, EntriesRepository $storage): array
     {
-        $this->cache->store()->tryPut('telescope:dump-watcher', true, now()->addSeconds(4));
-
         return [
             'dump' => (new HtmlDumper)->dump((new VarCloner)->cloneVar(true), true),
             'entries' => $storage->get(
@@ -32,18 +29,6 @@ class DumpController extends EntryController
             ),
             'status' => $this->status(),
         ];
-    }
-
-    /**
-     * Determine the watcher recording status.
-     */
-    protected function status(): string
-    {
-        if ($this->cache->store()->getStore() instanceof ArrayStore) {
-            return 'wrong-cache';
-        }
-
-        return parent::status();
     }
 
     /**

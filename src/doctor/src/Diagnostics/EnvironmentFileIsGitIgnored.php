@@ -124,7 +124,7 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
     /**
      * Fix the diagnostic.
      */
-    public function fix(DiagnosticResult $result, ?string $option = null): FixResult
+    public function fix(DiagnosticResult $result): FixResult
     {
         $path = $this->gitignorePath();
         $replace = ['path' => app()->environmentFilePath()];

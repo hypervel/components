@@ -102,7 +102,7 @@ class ScheduleTestCommandTest extends TestCase
 
     public function testClearCacheSkipsUnprotectedTasksOnAStoreWithoutLocks(): void
     {
-        $this->schedule->useCache('session');
+        config(['cache.coordination_store' => 'session']);
         $this->schedule->command(BarCommandStub::class);
         $this->schedule->call(fn () => true);
 
