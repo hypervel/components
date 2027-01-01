@@ -7,6 +7,7 @@ namespace Hypervel\Tests\Fortify;
 use Hypervel\Cache\ArrayStore;
 use Hypervel\Cache\Repository as CacheRepository;
 use Hypervel\Contracts\Cache\Repository as CacheRepositoryContract;
+use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider as Provider;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\TwoFactorAuthenticationProvider;
 use Hypervel\Tests\Concerns\InteractsWithExceptionTraces;
@@ -16,6 +17,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use OTPHP\TOTP;
 use OTPHP\TOTPInterface;
+use Psr\Clock\ClockInterface;
 use RuntimeException;
 
 use function hash;
@@ -152,10 +154,12 @@ class TwoFactorAuthenticationProviderTest extends TestCase
 
     public function testRejectsReplayedCodeForSameSecret(): void
     {
-        $provider = $this->provider(cache: $this->cache());
+        $this->app->instance(ClockInterface::class, $this->clock(self::TIMESTAMP));
+        $provider = $this->app->make(Provider::class);
         $code = $this->codeAt(self::SECRET, self::TIMESTAMP);
 
         $this->assertTrue($provider->verify(self::SECRET, $code));
+        $this->app->make('cache')->store()->flush();
         $this->assertFalse($provider->verify(self::SECRET, $code));
     }
 

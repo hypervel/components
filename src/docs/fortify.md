@@ -467,7 +467,7 @@ public function boot(): void
 }
 ```
 
-The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Use a shared cache store with atomic `add` support across all workers. Verification fails if the cache throws. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
+The two-factor provider defaults to 32-character TOTP secrets. The optional `window` feature option is step-based: a value of `1` accepts the previous, current, and next 30-second periods. Accepted TOTP codes are cached for the full accepted window to prevent replay for as long as Fortify still accepts the code. Fortify records them with an atomic `add()` on the [coordination store](/docs/{{version}}/cache#coordination-store). Clearing this store permits replay while a code remains valid. Verification fails if the cache throws. Hypervel Fortify uses fresh OTPHP TOTP objects with an injected clock, so verification does not mutate shared TOTP engine state in a Swoole worker.
 
 During login, users with enabled two-factor authentication are redirected to the two-factor challenge route. JSON login requests receive a response containing a `two_factor` boolean. Send either `one_time_password` or `recovery_code` as a string to `POST /two-factor-challenge`. Validation errors use the same field names. Neither credential is saved in [old input](/docs/{{version}}/sensitive-data#old-input).
 
