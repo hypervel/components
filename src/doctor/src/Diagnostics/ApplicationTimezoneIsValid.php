@@ -15,11 +15,17 @@ use function array_any;
 use function strcasecmp;
 use function timezone_identifiers_list;
 
-class ApplicationTimezoneIsValid extends Diagnostic
+final class ApplicationTimezoneIsValid extends Diagnostic
 {
     public string $name = 'App timezone is valid';
 
     public string $group = 'environment';
+
+    public function __construct(
+        private readonly Configured $configured,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -50,7 +56,7 @@ class ApplicationTimezoneIsValid extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $timezone = Configured::string('app.timezone');
+        $timezone = $this->configured->string('app.timezone');
 
         if ($timezone === null) {
             return $this->fail('missing');

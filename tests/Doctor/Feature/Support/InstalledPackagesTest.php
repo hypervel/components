@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Support;
 
+use ArgumentCountError;
 use Hypervel\Doctor\Support\ComposerJson;
 use Hypervel\Doctor\Support\InstalledPackages;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\PackageManifest;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ParallelTesting;
 use Hypervel\Tests\Doctor\TestCase;
-use JMac\Testing\Double;
-use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_put_contents;
@@ -18,8 +19,6 @@ use function json_encode;
 
 class InstalledPackagesTest extends TestCase
 {
-    use VerifiesDoubles;
-
     private string $path;
 
     private InstalledPackages $packages;
@@ -32,23 +31,14 @@ class InstalledPackagesTest extends TestCase
         parent::setUp();
         $this->path = ParallelTesting::tempDir('DoctorInstalledPackages');
         File::deleteDirectory($this->path);
-        File::makeDirectory($this->path . '/composer', 0775, true);
-        $this->packages = new class($this->path) extends InstalledPackages {
-            /**
-             * Use fixture metadata for this snapshot.
-             */
-            public function __construct(private string $path)
-            {
-            }
-
-            /**
-             * Resolve the fixture vendor path.
-             */
-            protected function vendorPath(): string
-            {
-                return $this->path;
-            }
-        };
+        File::makeDirectory($this->path . '/vendor/composer', 0775, true);
+        $this->app->setBasePath($this->path);
+        $files = new Filesystem;
+        $this->packages = new InstalledPackages(
+            $files,
+            new PackageManifest($files, $this->path, $this->path . '/packages.php'),
+            new ComposerJson($this->app, $files),
+        );
     }
 
     /**
@@ -67,7 +57,7 @@ class InstalledPackagesTest extends TestCase
     public function testOnlyIncludesRootDevelopmentRequirementsForDevInstalls(?bool $dev): void
     {
         if ($dev !== null) {
-            file_put_contents($this->path . '/composer/installed.json', json_encode([
+            file_put_contents($this->path . '/vendor/composer/installed.json', json_encode([
                 'dev' => $dev,
                 'packages' => [[
                     'name' => 'example/dependency',
@@ -105,14 +95,14 @@ class InstalledPackagesTest extends TestCase
 
     public function testResolvesRootAndInstalledSelfVersionsAndPreservesProviderRanges(): void
     {
-        file_put_contents($this->path . '/composer/installed.json', json_encode(['packages' => [[
+        file_put_contents($this->path . '/vendor/composer/installed.json', json_encode(['packages' => [[
             'name' => 'example/provider',
             'version' => 'v2.4.0',
             'version_normalized' => '2.4.0.0',
             'provide' => ['ext-provided' => '^2.0'],
             'replace' => ['ext-replaced' => 'self.version'],
         ]]], JSON_THROW_ON_ERROR));
-        file_put_contents($this->path . '/composer/installed.php', "<?php return ['root' => ['version' => '3.0.0.0']];");
+        file_put_contents($this->path . '/vendor/composer/installed.php', "<?php return ['root' => ['version' => '3.0.0.0']];");
 
         $snapshot = $this->snapshot([
             'name' => 'example/app',
@@ -129,14 +119,22 @@ class InstalledPackagesTest extends TestCase
         $this->assertSame([], $this->snapshot(['provide' => ['ext-root' => 'self.version']]));
     }
 
+    public function testRejectsTheRemovedManifestArgument(): void
+    {
+        $this->expectException(ArgumentCountError::class);
+        $this->expectExceptionMessage('Call it without arguments.');
+
+        // @phpstan-ignore hypervel.extraArguments (the rejected form)
+        $this->packages->platformRequirements(new ComposerJson($this->app, new Filesystem));
+    }
+
     /**
-     * Build a snapshot using the diagnostic's supplied root manifest.
+     * Build a snapshot from a root manifest.
      */
     private function snapshot(array $root): array
     {
-        $composer = Double::for(ComposerJson::class)->strict();
-        $composer->allows('contents')->returns($root);
+        file_put_contents($this->path . '/composer.json', json_encode($root, JSON_THROW_ON_ERROR));
 
-        return $this->packages->platformRequirements($composer);
+        return $this->packages->platformRequirements();
     }
 }

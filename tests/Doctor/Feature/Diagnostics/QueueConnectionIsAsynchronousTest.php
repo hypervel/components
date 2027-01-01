@@ -20,7 +20,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
             'queue.default' => 'sync',
         ]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('Queued jobs run synchronously.', $result->summary);
@@ -31,7 +31,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
         config(['queue.default' => 'sync']);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('Queued jobs run synchronously in production.', $result->summary);
@@ -43,7 +43,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'staging');
         config(['queue.default' => 'sync']);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('Queued jobs run synchronously in production.', $result->summary);
@@ -57,7 +57,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
             'queue.default' => 'database',
         ]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('notice', $result->status->value);
         $this->assertSame('Queued jobs are processed asynchronously.', $result->summary);
@@ -70,7 +70,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
         config(['queue.default' => 'database']);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('Queued jobs are processed asynchronously.', $result->summary);
@@ -80,7 +80,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
     {
         config(['queue.default' => null]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('The application does not have a default queue connection configured.', $result->summary);
@@ -92,7 +92,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
         $this->app->detectEnvironment(fn (): string => $environment);
         config(['queue.default' => 'custom', 'queue.connections.custom' => ['driver' => $driver]]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('pass', $result->status->value);
         $this->assertSame('queue-connection-is-asynchronous.in-process', $result->code);
@@ -120,7 +120,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
             'queue.connections.primary' => ['driver' => 'sync'],
         ]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('warn', $result->status->value);
         $this->assertSame('queue-connection-is-asynchronous.sync-production', $result->code);
@@ -133,7 +133,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
             'queue.connections.main' => ['driver' => 'failover', 'connections' => ['main', 'database']],
         ]);
 
-        $result = $this->app->make(Doctor::class)->check(new QueueConnectionIsAsynchronous)->result;
+        $result = $this->app->make(Doctor::class)->check($this->app->makeTransient(QueueConnectionIsAsynchronous::class))->result;
 
         $this->assertSame('error', $result->status->value);
         $this->assertSame('Circular queue connection definition detected: main -> main.', $result->summary);
@@ -143,7 +143,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
     {
         config(['queue.default' => 'empty', 'queue.connections.empty' => ['driver' => 'failover', 'connections' => []]]);
 
-        $this->assertSame('fail', (new QueueConnectionIsAsynchronous)->check()->status->value);
+        $this->assertSame('fail', $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check()->status->value);
     }
 
     #[DataProvider('nullQueues')]
@@ -151,7 +151,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
     {
         config(['queue.default' => $connection, 'queue.connections' => $connections]);
 
-        $result = (new QueueConnectionIsAsynchronous)->check();
+        $result = $this->app->makeTransient(QueueConnectionIsAsynchronous::class)->check();
 
         $this->assertSame('skip', $result->status->value);
         $this->assertSame('queue-connection-is-asynchronous.disabled', $result->code);

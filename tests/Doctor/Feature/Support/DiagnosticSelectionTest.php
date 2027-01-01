@@ -18,7 +18,7 @@ class DiagnosticSelectionTest extends TestCase
 {
     public function testFiltersDiagnosticsByGroup(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
         ]);
@@ -31,7 +31,7 @@ class DiagnosticSelectionTest extends TestCase
 
     public function testFiltersDiagnosticsByClassNameAndExcludesGroups(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
         ]);
@@ -55,7 +55,7 @@ class DiagnosticSelectionTest extends TestCase
 
     public function testFiltersDiagnosticsByWildcardPackageSelectors(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             PackagedDiagnostic::class,
             HypervelPackageDiagnostic::class,
@@ -70,9 +70,9 @@ class DiagnosticSelectionTest extends TestCase
 
     public function testFiltersBundledDoctorDiagnosticsByPackageSelector(): void
     {
-        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/components'])->matches(new ApplicationKeyIsSet));
-        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/*'])->matches(new ApplicationKeyIsSet));
-        $this->assertFalse(DiagnosticSelection::make(except: ['hypervel/components'])->matches(new ApplicationKeyIsSet));
+        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/components'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
+        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/*'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
+        $this->assertFalse(DiagnosticSelection::make(except: ['hypervel/components'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
     }
 
     public function testNarrowsDiagnosticsWithAdditionalOnlyConstraints(): void
@@ -80,8 +80,8 @@ class DiagnosticSelectionTest extends TestCase
         $selection = DiagnosticSelection::make(only: ['security'])
             ->constrain(only: ['EnvironmentFileIsGitIgnored']);
 
-        $this->assertTrue($selection->matches(new EnvironmentFileIsGitIgnored));
-        $this->assertFalse($selection->matches(new ApplicationKeyIsSet));
+        $this->assertTrue($selection->matches($this->app->makeTransient(EnvironmentFileIsGitIgnored::class)));
+        $this->assertFalse($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
     }
 
     public function testStacksAdditionalExceptSelectors(): void
@@ -89,8 +89,8 @@ class DiagnosticSelectionTest extends TestCase
         $selection = DiagnosticSelection::make(except: ['security'])
             ->constrain(except: ['environment']);
 
-        $this->assertFalse($selection->matches(new EnvironmentFileIsGitIgnored));
-        $this->assertFalse($selection->matches(new ApplicationKeyIsSet));
+        $this->assertFalse($selection->matches($this->app->makeTransient(EnvironmentFileIsGitIgnored::class)));
+        $this->assertFalse($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
         $this->assertTrue($selection->matches(new DatabaseDiagnostic));
     }
 }

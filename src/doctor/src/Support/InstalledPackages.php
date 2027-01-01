@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Support;
 
+use ArgumentCountError;
+use Hypervel\Filesystem\Filesystem;
 use Hypervel\Foundation\PackageManifest;
-use Hypervel\Support\Facades\File;
 
+use function func_num_args;
 use function get_loaded_extensions;
 use function in_array;
 use function json_decode;
@@ -15,19 +17,30 @@ use function str_replace;
 use function str_starts_with;
 use function strtolower;
 
-class InstalledPackages
+final readonly class InstalledPackages
 {
+    public function __construct(
+        private Filesystem $files,
+        private PackageManifest $manifest,
+        private ComposerJson $composer,
+    ) {
+    }
+
     /**
      * Get the application's and installed packages' platform requirements and providers.
      *
      * @return array<string, array{requirements: array<string, string>, providers: array<string, string>}>
      */
-    public function platformRequirements(ComposerJson $composer): array
+    public function platformRequirements(): array
     {
-        $vendorPath = $this->vendorPath();
+        if (func_num_args() !== 0) {
+            throw new ArgumentCountError('platformRequirements() reads the injected ComposerJson. Call it without arguments.');
+        }
+
+        $vendorPath = $this->manifest->vendorPath;
         $path = $vendorPath . '/composer/installed.json';
-        $installed = File::isFile($path) ? json_decode(File::get($path), true, flags: JSON_THROW_ON_ERROR) : [];
-        $root = $composer->contents() ?? [];
+        $installed = $this->files->isFile($path) ? json_decode($this->files->get($path), true, flags: JSON_THROW_ON_ERROR) : [];
+        $root = $this->composer->contents() ?? [];
         $packages = $installed['packages'] ?? [];
         $requirements = [];
 
@@ -40,7 +53,7 @@ class InstalledPackages
         $rootProviders = [...($root['provide'] ?? []), ...($root['replace'] ?? [])];
         $rootVersion = $root['version'] ?? null;
 
-        if (in_array('self.version', $rootProviders, true) && File::isFile($vendorPath . '/composer/installed.php')) {
+        if (in_array('self.version', $rootProviders, true) && $this->files->isFile($vendorPath . '/composer/installed.php')) {
             $metadata = require $vendorPath . '/composer/installed.php';
             $rootVersion = $metadata['root']['version'] ?? $rootVersion;
         }
@@ -104,13 +117,5 @@ class InstalledPackages
             $requirements[$name] ??= ['requirements' => [], 'providers' => []];
             $requirements[$name][$type][$package] = $constraint;
         }
-    }
-
-    /**
-     * Get the vendor directory used by framework package discovery.
-     */
-    protected function vendorPath(): string
-    {
-        return app(PackageManifest::class)->vendorPath;
     }
 }

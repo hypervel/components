@@ -15,11 +15,17 @@ use Throwable;
 
 use function array_keys;
 
-class RedisConnectionsAreReachable extends Diagnostic
+final class RedisConnectionsAreReachable extends Diagnostic
 {
     public string $name = 'Redis connects';
 
     public string $group = 'redis';
+
+    public function __construct(
+        private readonly RedisConnections $redisConnections,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -43,7 +49,7 @@ class RedisConnectionsAreReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        [$connections, $failures] = RedisConnections::resolve();
+        [$connections, $failures] = $this->redisConnections->resolve();
 
         if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
@@ -53,7 +59,7 @@ class RedisConnectionsAreReachable extends Diagnostic
             $connection = (string) $name;
 
             try {
-                RedisConnections::ensureReachable($connection, includeName: false);
+                $this->redisConnections->ensureReachable($connection, includeName: false);
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {
                     throw $e;

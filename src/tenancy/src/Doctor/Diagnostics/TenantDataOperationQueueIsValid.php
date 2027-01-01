@@ -12,7 +12,7 @@ use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 
-class TenantDataOperationQueueIsValid extends Diagnostic
+final class TenantDataOperationQueueIsValid extends Diagnostic
 {
     public string $name = 'Tenant data-operation queue is valid';
 
@@ -22,7 +22,7 @@ class TenantDataOperationQueueIsValid extends Diagnostic
      * Create the tenant data-operation queue diagnostic.
      */
     public function __construct(
-        protected DataOperationPreflight $preflight,
+        private readonly DataOperationPreflight $preflight,
     ) {
         parent::__construct();
     }
@@ -30,7 +30,7 @@ class TenantDataOperationQueueIsValid extends Diagnostic
     /**
      * Get the Composer package that provides the diagnostic.
      */
-    public function package(): ?string
+    public function package(): string
     {
         return 'hypervel/tenancy';
     }

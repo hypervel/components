@@ -23,13 +23,20 @@ use function implode;
 use function is_array;
 use function trim;
 
-class DatabaseConnectionIsReachable extends Diagnostic
+final class DatabaseConnectionIsReachable extends Diagnostic
 {
     private const int CONNECTION_TIMEOUT_SECONDS = 2;
 
     public string $name = 'Database connects';
 
     public string $group = 'database';
+
+    public function __construct(
+        private readonly Configured $configured,
+        private readonly ConnectionFactory $factory,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -57,14 +64,14 @@ class DatabaseConnectionIsReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $connection = Configured::string('database.default');
+        $connection = $this->configured->string('database.default');
 
         if ($connection === null) {
             return $this->skip('not-configured');
         }
 
         $name = ConnectionName::parse($connection);
-        $configuration = Configured::array("database.connections.{$name->base}");
+        $configuration = $this->configured->array("database.connections.{$name->base}");
 
         if ($configuration === null) {
             // The database manager rejects an undefined default connection.
@@ -98,13 +105,11 @@ class DatabaseConnectionIsReachable extends Diagnostic
      */
     private function probe(ConnectionName $name, array $configuration): array
     {
-        /** @var ConnectionFactory $factory */
-        $factory = app('db.factory');
         $failures = [];
 
-        foreach ($this->probeConfigurations($factory, $name, $configuration) as $label => $selected) {
+        foreach ($this->probeConfigurations($name, $configuration) as $label => $selected) {
             try {
-                $this->probeConnection($factory, $name->base, $selected);
+                $this->probeConnection($name->base, $selected);
             } catch (Throwable $exception) {
                 if (Coroutine::causedByCancellation($exception)) {
                     throw $exception;
@@ -123,13 +128,13 @@ class DatabaseConnectionIsReachable extends Diagnostic
      * @param array<string, mixed> $configuration
      * @return iterable<string, array<string, mixed>>
      */
-    private function probeConfigurations(ConnectionFactory $factory, ConnectionName $name, array $configuration): iterable
+    private function probeConfigurations(ConnectionName $name, array $configuration): iterable
     {
-        $configuration = $factory->parseConfig($configuration, $name->base);
-        $extension = $factory->getExtension($configuration, $name->base);
-        $endpoints = $extension === null ? $factory->endpoints($configuration) : [];
+        $configuration = $this->factory->parseConfig($configuration, $name->base);
+        $extension = $this->factory->getExtension($configuration, $name->base);
+        $endpoints = $extension === null ? $this->factory->endpoints($configuration) : [];
 
-        if ($extension !== null || ! $factory->hasReadConfig($configuration)) {
+        if ($extension !== null || ! $this->factory->hasReadConfig($configuration)) {
             if ($name->role !== null) {
                 $configuration[Connection::READ_WRITE_TYPE_CONFIG_KEY] = $name->role;
             }
@@ -159,9 +164,9 @@ class DatabaseConnectionIsReachable extends Diagnostic
      *
      * @param array<string, mixed> $configuration
      */
-    private function probeConnection(ConnectionFactory $factory, string $name, array $configuration): void
+    private function probeConnection(string $name, array $configuration): void
     {
-        $database = $factory->make($configuration, $name);
+        $database = $this->factory->make($configuration, $name);
 
         $failure = null;
 

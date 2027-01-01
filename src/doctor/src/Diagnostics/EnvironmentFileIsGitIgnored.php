@@ -13,8 +13,9 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
-use Hypervel\Support\Facades\File;
-use Hypervel\Support\Facades\Process;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
+use Hypervel\Process\Factory as ProcessFactory;
 
 use function basename;
 use function dirname;
@@ -24,11 +25,19 @@ use function str_ends_with;
 use function strtr;
 use function trim;
 
-class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
+final class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
 {
     public string $name = '.env is gitignored';
 
     public string $group = 'security';
+
+    public function __construct(
+        private readonly Application $app,
+        private readonly Filesystem $files,
+        private readonly ProcessFactory $processes,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -67,7 +76,7 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $path = app()->environmentFilePath();
+        $path = $this->app->environmentFilePath();
         $replace = ['path' => $path, 'gitignore' => $this->gitignorePath()];
         $process = $this->git(['rev-parse', '--is-inside-work-tree']);
 
@@ -117,7 +126,7 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
             ));
         }
 
-        return $this->fail(File::exists($this->gitignorePath()) ? 'not-ignored' : 'gitignore-missing', $replace)
+        return $this->fail($this->files->exists($this->gitignorePath()) ? 'not-ignored' : 'gitignore-missing', $replace)
             ->fixable(EnvironmentMode::Local);
     }
 
@@ -127,7 +136,7 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
     public function fix(DiagnosticResult $result, ?string $option = null): FixResult
     {
         $path = $this->gitignorePath();
-        $replace = ['path' => app()->environmentFilePath()];
+        $replace = ['path' => $this->app->environmentFilePath()];
         $current = $this->check();
 
         if ($current->code === $this->code('ignored')) {
@@ -138,13 +147,13 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
             return $this->fixFailed('update-failed', $replace)->withDetails($current->details ?? $current->summary);
         }
 
-        $contents = File::exists($path) ? File::get($path) : '';
+        $contents = $this->files->exists($path) ? $this->files->get($path) : '';
         $prefix = $contents !== '' && ! str_ends_with($contents, PHP_EOL) ? PHP_EOL : '';
-        $pattern = '/' . strtr(basename(app()->environmentFilePath()), [
+        $pattern = '/' . strtr(basename($this->app->environmentFilePath()), [
             '\\' => '\\\\', '*' => '\*', '?' => '\?', '[' => '\[',
         ]);
 
-        if (File::put($path, $contents . $prefix . $pattern . PHP_EOL) === false) {
+        if ($this->files->put($path, $contents . $prefix . $pattern . PHP_EOL) === false) {
             return $this->fixFailed('update-failed', $replace);
         }
 
@@ -164,7 +173,7 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
      */
     private function git(array $arguments): ProcessResult
     {
-        return Process::path(dirname(app()->environmentFilePath()))
+        return $this->processes->path(dirname($this->app->environmentFilePath()))
             ->env(['LC_ALL' => 'C'])
             ->timeout(10)
             ->run(['git', ...$arguments]);
@@ -175,6 +184,6 @@ class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
      */
     private function gitignorePath(): string
     {
-        return dirname(app()->environmentFilePath()) . '/.gitignore';
+        return dirname($this->app->environmentFilePath()) . '/.gitignore';
     }
 }

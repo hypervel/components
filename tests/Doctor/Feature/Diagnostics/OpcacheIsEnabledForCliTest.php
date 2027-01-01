@@ -6,7 +6,9 @@ namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
 use Hypervel\Contracts\Console\Kernel;
 use Hypervel\Doctor\Diagnostics\OpcacheIsEnabledForCli;
+use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\Link;
+use Hypervel\Doctor\Support\PhpRuntime;
 use Hypervel\Tests\Doctor\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -45,48 +47,15 @@ class OpcacheIsEnabledForCliTest extends TestCase
     ): void {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $diagnostic = new class($loaded, $enable, $enableCli, $fileUpdateProtection, $validateTimestamps) extends OpcacheIsEnabledForCli {
-            /**
-             * Create a diagnostic with controlled OPcache runtime state.
-             */
-            public function __construct(
-                private bool $loaded,
-                private bool $enable,
-                private bool $enableCli,
-                private int $fileUpdateProtection,
-                private bool $validateTimestamps,
-            ) {
-                parent::__construct();
-            }
-
-            /**
-             * Supply the extension state independently of the test runner's PHP build.
-             */
-            protected function opcacheLoaded(): bool
-            {
-                return $this->loaded;
-            }
-
-            /**
-             * Supply INI flags independently of the test runner's PHP configuration.
-             */
-            protected function iniFlag(string $option): bool
-            {
-                return match ($option) {
-                    'opcache.enable' => $this->enable,
-                    'opcache.enable_cli' => $this->enableCli,
-                    'opcache.validate_timestamps' => $this->validateTimestamps,
-                };
-            }
-
-            /**
-             * Supply the protection window independently of the test runner's PHP configuration.
-             */
-            protected function fileUpdateProtection(): int
-            {
-                return $this->fileUpdateProtection;
-            }
-        };
+        $diagnostic = new OpcacheIsEnabledForCli($this->app->make(EnvironmentMode::class), new PhpRuntime(
+            version: PHP_VERSION,
+            assertions: -1,
+            opcacheLoaded: $loaded,
+            opcacheEnabled: $enable,
+            opcacheEnabledForCli: $enableCli,
+            opcacheValidatesTimestamps: $validateTimestamps,
+            opcacheFileUpdateProtection: $fileUpdateProtection,
+        ));
 
         $result = $diagnostic->check();
 

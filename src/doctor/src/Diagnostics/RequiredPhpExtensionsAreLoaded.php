@@ -21,7 +21,7 @@ use function preg_match;
 use function sprintf;
 use function str_starts_with;
 
-class RequiredPhpExtensionsAreLoaded extends Diagnostic
+final class RequiredPhpExtensionsAreLoaded extends Diagnostic
 {
     public string $name = 'Required PHP extensions loaded';
 
@@ -30,8 +30,10 @@ class RequiredPhpExtensionsAreLoaded extends Diagnostic
     /**
      * Create a new diagnostic instance.
      */
-    public function __construct(protected ComposerJson $composer)
-    {
+    public function __construct(
+        private readonly ComposerJson $composer,
+        private readonly InstalledPackages $packages,
+    ) {
         parent::__construct();
     }
 
@@ -57,14 +59,13 @@ class RequiredPhpExtensionsAreLoaded extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $packages = app(InstalledPackages::class);
-        $platform = $packages->platformRequirements($this->composer);
+        $platform = $this->packages->platformRequirements();
 
         if ($platform === [] && $this->composer->contents() === null) {
             return $this->skip('composer-unreadable');
         }
 
-        $loaded = $packages->loadedExtensions();
+        $loaded = $this->packages->loadedExtensions();
         $parser = new VersionParser;
         $missing = [];
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -13,8 +14,7 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\ActiveDrivers;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\RedisConnections;
-use Hypervel\Support\Facades\Queue;
-use Hypervel\Support\Facades\Schema;
+use Hypervel\Queue\QueueManager;
 use RuntimeException;
 use Throwable;
 
@@ -24,11 +24,21 @@ use function is_string;
 use function sprintf;
 use function trim;
 
-class QueueConnectionIsReachable extends Diagnostic
+final class QueueConnectionIsReachable extends Diagnostic
 {
     public string $name = 'Queue connects';
 
     public string $group = 'queue';
+
+    public function __construct(
+        private readonly Configured $configured,
+        private readonly ActiveDrivers $drivers,
+        private readonly RedisConnections $redisConnections,
+        private readonly QueueManager $queue,
+        private readonly DatabaseManager $database,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -56,14 +66,14 @@ class QueueConnectionIsReachable extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        $connection = Configured::string('queue.default');
+        $connection = $this->configured->string('queue.default');
 
         if ($connection === null) {
             return $this->skip('not-configured');
         }
 
         try {
-            $connections = ActiveDrivers::queueConnections($connection);
+            $connections = $this->drivers->queueConnections($connection);
 
             if ($connections === []) {
                 throw new RuntimeException('The configured queue has no concrete connections to probe.');
@@ -112,9 +122,9 @@ class QueueConnectionIsReachable extends Diagnostic
         match ($configuration['driver'] ?? null) {
             'sync' => null,
             'database' => $this->probeDatabaseQueue($configuration),
-            'redis' => RedisConnections::ensureReachable(RedisConnections::name("queue.connections.{$connection}.connection")),
-            'sqs', 'beanstalkd' => Queue::connection($connection)->size(),
-            default => Queue::connection($connection),
+            'redis' => $this->redisConnections->ensureReachable($this->redisConnections->name("queue.connections.{$connection}.connection")),
+            'sqs', 'beanstalkd' => $this->queue->connection($connection)->size(),
+            default => $this->queue->connection($connection),
         };
     }
 
@@ -147,7 +157,7 @@ class QueueConnectionIsReachable extends Diagnostic
             return ['driver' => 'null'];
         }
 
-        $configuration = Configured::array("queue.connections.{$connection}");
+        $configuration = $this->configured->array("queue.connections.{$connection}");
 
         if ($configuration === null) {
             throw new RuntimeException(sprintf('The [%s] queue connection is not configured.', $connection));
@@ -170,6 +180,6 @@ class QueueConnectionIsReachable extends Diagnostic
     {
         $connection = $configuration['connection'] ?? null;
 
-        return Schema::connection($connection);
+        return $this->database->connection($connection)->getSchemaBuilder();
     }
 }

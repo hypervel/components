@@ -10,7 +10,7 @@ use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\DoctorServiceProvider;
 use Hypervel\Doctor\Results\Status;
-use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\DomainParser\DomainParserServiceProvider;
 use Hypervel\Foundation\Testing\DatabaseTruncation;
 use Hypervel\Support\Facades\Schema;
@@ -88,7 +88,7 @@ class DoctorDiagnosticsTest extends TestCase
             'cache.stores.redis.lock_connection' => 'cache',
             'tenancy.data_operations.connection' => 'tenancy-data',
         ]);
-        $this->assertEqualsCanonicalizing(['default', 'cache', 'queue'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['default', 'cache', 'queue'], $this->app->make(RedisConnections::class)->names());
 
         config([
             'tenancy.redis.purge_connections' => ['cleanup'],
@@ -98,10 +98,10 @@ class DoctorDiagnosticsTest extends TestCase
             'cache.stores.0' => ['driver' => 'tenant', 'store' => 'backing'],
             'cache.stores.backing' => ['driver' => 'redis', 'connection' => 'secondary'],
         ]);
-        $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary'], ActiveDrivers::redisConnections());
+        $this->assertEqualsCanonicalizing(['cache', 'cleanup', 'jobs', 'locks', 'secondary'], $this->app->make(RedisConnections::class)->names());
 
         config(['tenancy.data_operations.connection' => null]);
-        $this->assertContains('cleanup', ActiveDrivers::redisConnections());
+        $this->assertContains('cleanup', $this->app->make(RedisConnections::class)->names());
     }
 
     public function testRedisChecksSkipTenancyWithNonRedisStoresAndNoPurgeTargets(): void
@@ -116,7 +116,7 @@ class DoctorDiagnosticsTest extends TestCase
             'cache.stores.tenant' => null,
         ]);
 
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame([], $this->app->make(RedisConnections::class)->names());
     }
 
     public function testTenantSchemaDiagnosticReportsUnclassifiedAndArchivePortabilityFailures(): void

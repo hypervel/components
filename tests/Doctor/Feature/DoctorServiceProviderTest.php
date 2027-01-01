@@ -43,9 +43,9 @@ use Hypervel\Doctor\Diagnostics\ScheduledTasksRequireScheduler;
 use Hypervel\Doctor\Diagnostics\SessionDriverIsReachable;
 use Hypervel\Doctor\Diagnostics\SqliteDatabaseExists;
 use Hypervel\Doctor\Diagnostics\StorageIsWritable;
-use Hypervel\Doctor\Doctor as DoctorService;
+use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\DoctorServiceProvider;
-use Hypervel\Doctor\Facades\Doctor;
+use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Renderers\CliRenderer;
 use Hypervel\Doctor\Results\DiagnosticFixOutcome;
 use Hypervel\Doctor\Results\DiagnosticOutcome;
@@ -244,8 +244,10 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRerunsDiagnosticsAfterApplyingFixes(): void
     {
-        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
-        Doctor::diagnostic(SharedStateWasFixedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostics([
+            FixesSharedStateDiagnostic::class,
+            SharedStateWasFixedDiagnostic::class,
+        ]);
 
         config(['doctor-testing.shared-state-fixed' => false]);
 
@@ -313,6 +315,7 @@ class DoctorServiceProviderTest extends TestCase
         $outcome = new DiagnosticOutcome(
             new FixableDiagnostic,
             DiagnosticResult::warn('The diagnostic partially improved.'),
+            EnvironmentMode::Production,
         );
 
         $failedFix = new DiagnosticFixOutcome(
@@ -351,11 +354,13 @@ class DoctorServiceProviderTest extends TestCase
             DiagnosticResult::fail('The diagnostic failed.')
                 ->suggest('Apply the testing diagnostic fix.')
                 ->confirmUsing('Fix the testing diagnostic?'),
+            EnvironmentMode::Production,
         );
 
         $outcomeWithoutConfirmation = new DiagnosticOutcome(
             new FixableDiagnostic,
             DiagnosticResult::fail('The diagnostic failed.')->fixable(),
+            EnvironmentMode::Production,
         );
 
         $this->assertSame(['The diagnostic failed.'], $renderer->content($outcome));
@@ -367,7 +372,7 @@ class DoctorServiceProviderTest extends TestCase
     {
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
         $observer = $this->fixObserver($output);
-        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
+        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check(), EnvironmentMode::Production);
         $applied = false;
 
         $observer($outcome, function () use (&$applied): DiagnosticFixOutcome {
@@ -384,7 +389,7 @@ class DoctorServiceProviderTest extends TestCase
     {
         $nestedOutput = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
         $observer = $this->fixObserver(new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false));
-        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
+        $outcome = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check(), EnvironmentMode::Production);
 
         $observer($outcome, function () use ($nestedOutput): DiagnosticFixOutcome {
             Prompt::setOutput($nestedOutput);
@@ -438,6 +443,7 @@ class DoctorServiceProviderTest extends TestCase
             DiagnosticResult::fail('The diagnostic failed.')
                 ->withDetails('- The lock file is not up to date with the latest changes in composer.json.')
                 ->suggest('Run `composer update --lock`.'),
+            EnvironmentMode::Production,
         );
 
         $this->assertEquals([
@@ -471,7 +477,7 @@ class DoctorServiceProviderTest extends TestCase
             }
         };
 
-        $outcome = new DiagnosticOutcome(new LinkedDiagnostic, (new LinkedDiagnostic)->check());
+        $outcome = new DiagnosticOutcome(new LinkedDiagnostic, (new LinkedDiagnostic)->check(), EnvironmentMode::Production);
 
         $this->assertEquals([
             'The linked diagnostic warned.',
@@ -502,7 +508,7 @@ class DoctorServiceProviderTest extends TestCase
         $details = "<info>certificate</info>\r\n\e[31mexpired\e[0m\x07";
 
         $renderer->render(new DiagnosticReport([
-            new DiagnosticOutcome(new PassingDiagnostic, DiagnosticResult::pass()->withDetails($details)),
+            new DiagnosticOutcome(new PassingDiagnostic, DiagnosticResult::pass()->withDetails($details), EnvironmentMode::Production),
         ]));
 
         $this->assertStringContainsString("    <info>certificate</info>\n    expired\n", $output->fetch());
@@ -619,7 +625,8 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testGroupsNoticeDiagnosticsByPackageSource(): void
     {
-        Doctor::diagnostic(PackagedNoticeDiagnostic::class);
+        $this->app->detectEnvironment(fn (): string => 'local');
+        $this->app->make(Doctor::class)->diagnostic(PackagedNoticeDiagnostic::class);
 
         $basePath = $this->temporaryPath . '/notice-packages';
 
@@ -628,7 +635,6 @@ class DoctorServiceProviderTest extends TestCase
 
         $this->app->setBasePath($basePath);
         $this->app->useStoragePath($basePath . '/storage');
-        $this->app->detectEnvironment(fn (): string => 'local');
         config([
             'queue.default' => 'database',
             'view.compiled' => $basePath . '/storage/framework/views',
@@ -660,7 +666,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRendersDiagnosticLinksInCliOutput(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, true);
 
@@ -695,7 +701,7 @@ class DoctorServiceProviderTest extends TestCase
                 return DiagnosticResult::fail('<info>Literal\path</info> \<error>message</error>');
             }
         };
-        Doctor::diagnostic($diagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic($diagnostic::class);
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, $decorated);
 
         $exitCode = $this->app->make(Kernel::class)->call('doctor', [
@@ -731,7 +737,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRendersDiagnosticLinksInJsonOutput(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -758,9 +764,11 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testBailsAfterTheFirstFailureFromTheCommand(): void
     {
-        Doctor::diagnostic(WarningDiagnostic::class);
-        Doctor::diagnostic(FixableDiagnostic::class);
-        Doctor::diagnostic(PassingDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostics([
+            WarningDiagnostic::class,
+            FixableDiagnostic::class,
+            PassingDiagnostic::class,
+        ]);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -785,7 +793,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRendersDiagnosticLinksInGithubOutput(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -806,7 +814,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRejectsRepairsForAnotherEnvironmentBeforeApplyingFixes(): void
     {
-        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
         config(['doctor-testing.shared-state-fixed' => false]);
 
         $this->artisan('doctor', [
@@ -837,7 +845,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRendersAgentOutputWhenAnAgentIsDetected(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         putenv('AI_AGENT=hypervel-doctor-test');
 
@@ -872,7 +880,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testPrefersAnExplicitFormatOverAgentDetection(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         putenv('AI_AGENT=hypervel-doctor-test');
 
@@ -891,7 +899,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testKeepsCliOutputForNonInteractiveRunsOutsideAgents(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -908,7 +916,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testRendersMinimalAgentOutputWhenEveryDiagnosticPasses(): void
     {
-        Doctor::diagnostic(PassingDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(PassingDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -934,7 +942,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testMarksFixableIssuesInAgentOutput(): void
     {
-        Doctor::diagnostic(FixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(FixableDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -960,7 +968,7 @@ class DoctorServiceProviderTest extends TestCase
     public function testDoesNotExposeOrApplyLocalOnlyFixesInProductionAgentOutput(): void
     {
         $this->app->detectEnvironment(fn (): string => 'production');
-        Doctor::diagnostic(LocalOnlyFixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LocalOnlyFixableDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -984,7 +992,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testAppliesFixesAndRerunsForAgentOutputWhenRequested(): void
     {
-        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
 
         config(['doctor-testing.shared-state-fixed' => false]);
 
@@ -1011,7 +1019,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testAppliesTheFixOptionSelectedInteractively(): void
     {
-        Doctor::diagnostic(OptionFixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
 
         $input = (new ConsoleInput)
             ->choice('Which option should fix the diagnostic?', 'a', [
@@ -1030,7 +1038,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testSkipsTheFixWhenTheInteractiveChoiceDeclinesIt(): void
     {
-        Doctor::diagnostic(OptionFixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
 
         $input = (new ConsoleInput)
             ->choice('Which option should fix the diagnostic?', '__skip__', [
@@ -1048,7 +1056,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testPreservesNumericFixOptionKeys(): void
     {
-        Doctor::diagnostic(OptionFixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
         config(['doctor-testing.options' => [42 => 'Selected option', 99 => 'Other option']]);
 
         $input = (new ConsoleInput)
@@ -1100,7 +1108,7 @@ class DoctorServiceProviderTest extends TestCase
     #[DataProvider('interactionModes')]
     public function testLeavesFixesThatRequireAChoiceUnfixedUnderFix(bool $interactive): void
     {
-        Doctor::diagnostic(OptionFixableDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -1179,8 +1187,10 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testExposesFixOptionsInsteadOfTheFixableFlagInAgentOutput(): void
     {
-        Doctor::diagnostic(OptionFixableDiagnostic::class);
-        Doctor::diagnostic(FixesSharedStateDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostics([
+            OptionFixableDiagnostic::class,
+            FixesSharedStateDiagnostic::class,
+        ]);
 
         config(['doctor-testing.shared-state-fixed' => false]);
 
@@ -1212,7 +1222,7 @@ class DoctorServiceProviderTest extends TestCase
 
     public function testValidatesFailOnBeforeRunningDiagnostics(): void
     {
-        Doctor::diagnostic(LinkedDiagnostic::class);
+        $this->app->make(Doctor::class)->diagnostic(LinkedDiagnostic::class);
 
         $this->artisan('doctor --only=LinkedDiagnostic --fail-on=broken')
             ->assertOutputContains('The --fail-on option must be one of: fail, warn, never.')
@@ -1277,47 +1287,14 @@ class DoctorServiceProviderTest extends TestCase
         $this->assertSame(0, $exitCode);
     }
 
-    public function testBindsTheDoctorServiceAndFacade(): void
+    public function testAppendsRegisteredDiagnosticsToTheSharedDoctor(): void
     {
-        Doctor::diagnostic(PassingDiagnostic::class);
+        $doctor = $this->app->make(Doctor::class);
+        $defaults = $doctor->registered();
 
-        $this->assertSame([
-            EnvironmentFileExists::class,
-            ApplicationKeyIsSet::class,
-            PhpVersionSatisfiesComposerRequirement::class,
-            RequiredPhpExtensionsAreLoaded::class,
-            RecommendedPhpExtensionsAreLoaded::class,
-            OpcacheIsEnabledForCli::class,
-            PhpAssertionsAreDisabled::class,
-            ApplicationTimezoneIsValid::class,
-            ComposerAutoloadIsValid::class,
-            ComposerAutoloadIsAuthoritative::class,
-            ComposerLockIsFresh::class,
-            ModulesAreInSync::class,
-            DisabledModulesAreInstalled::class,
-            ConfigurationFilesCanBeLoaded::class,
-            ConfigurationCanBeCached::class,
-            RequiredConfigurationValuesAreSet::class,
-            BootstrapCacheMatchesEnvironment::class,
-            DatabaseConnectionIsReachable::class,
-            SqliteDatabaseExists::class,
-            MigrationsAreUpToDate::class,
-            CacheStoreIsReachable::class,
-            RedisConnectionsAreReachable::class,
-            RedisSupportsConfiguredFeatures::class,
-            QueueConnectionIsReachable::class,
-            QueueConnectionIsAsynchronous::class,
-            SessionDriverIsReachable::class,
-            ScheduledTasksRequireScheduler::class,
-            PublicStorageLinkExists::class,
-            FilesystemDisksAreReachable::class,
-            StorageIsWritable::class,
-            DebugModeMatchesEnvironment::class,
-            EnvironmentFileIsGitIgnored::class,
-            ApplicationTrustedHostIsConfigured::class,
-            ComposerAuditPasses::class,
-            PassingDiagnostic::class,
-        ], $this->app->make(DoctorService::class)->registered());
+        $doctor->diagnostic(PassingDiagnostic::class);
+
+        $this->assertSame([...$defaults, PassingDiagnostic::class], $this->app->make(Doctor::class)->registered());
     }
 
     public function testRegistersTheDefaultDiagnostics(): void
@@ -1357,6 +1334,6 @@ class DoctorServiceProviderTest extends TestCase
             EnvironmentFileIsGitIgnored::class,
             ApplicationTrustedHostIsConfigured::class,
             ComposerAuditPasses::class,
-        ], $this->app->make(DoctorService::class)->registered());
+        ], $this->app->make(Doctor::class)->registered());
     }
 }

@@ -36,7 +36,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
         $this->assertSame('database-connection-is-reachable.reachable', $result->code);
@@ -57,7 +57,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
     public function testReportsAnUndefinedDefaultConnection(): void
     {
         config(['database.default' => 'typo']);
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The default database connection [typo] is not configured.', $result->summary);
@@ -108,7 +108,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value, $result->details ?? '');
         $this->assertIsArray($probe->configuration);
@@ -147,7 +147,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('Database unavailable.', $result->details);
@@ -173,7 +173,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
         });
         $this->app->instance('db.connector.pgsql', $connector->instance());
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame("{$label} Host unavailable.", $result->details);
@@ -204,7 +204,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             return $connection;
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame($fails ? 'fail' : 'pass', $result->status->value);
 
@@ -228,7 +228,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             'database.connections.testing' => ['driver' => 'sqlite', 'database' => ':memory:', 'options' => false],
         ]);
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString('array_diff_key', $result->details);
@@ -272,7 +272,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
             }
         });
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame($unreachable && $suffix !== '::write' ? 'fail' : 'pass', $result->status->value, $result->details ?? '');
         $this->assertSame($expectedDatabases, array_keys($probe->configurations));
@@ -312,7 +312,7 @@ class DatabaseConnectionIsReachableTest extends TestCase
         ]);
         DB::extend('replica', static fn () => throw new RuntimeException('Unexpected extension resolution.'));
 
-        $result = (new DatabaseConnectionIsReachable)->check();
+        $result = $this->app->makeTransient(DatabaseConnectionIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The [read] driver [replica] must match the connection driver [sqlite] for [testing]. Use a separate named connection for a different driver.', $result->details);

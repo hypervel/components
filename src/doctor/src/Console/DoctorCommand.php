@@ -70,7 +70,7 @@ class DoctorCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(Doctor $doctor, Repository $config): int
+    public function handle(Doctor $doctor, Repository $config, Configured $configured): int
     {
         EnvironmentDetector::ensureStartupEnvironment($this->input);
 
@@ -89,14 +89,14 @@ class DoctorCommand extends Command
                 'agent' => $this->runAgent($doctor, $failOn),
             };
         } finally {
-            $this->ensureValidTimezoneForTermination($config);
+            $this->ensureValidTimezoneForTermination($config, $configured);
         }
     }
 
     /**
      * Prevent an invalid application timezone from crashing Hypervel's command termination.
      */
-    protected function ensureValidTimezoneForTermination(Repository $config): void
+    protected function ensureValidTimezoneForTermination(Repository $config, Configured $configured): void
     {
         // Configuration is shared by the whole process, so leave it alone when another command or a worker runs Doctor.
         // Compare the name as typed, because Artisan also accepts abbreviations such as "doct".
@@ -104,7 +104,7 @@ class DoctorCommand extends Command
             return;
         }
 
-        $timezone = Configured::string('app.timezone');
+        $timezone = $configured->string('app.timezone');
 
         if ($timezone !== null && array_any(
             timezone_identifiers_list(DateTimeZone::ALL_WITH_BC),

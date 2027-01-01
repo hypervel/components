@@ -95,7 +95,8 @@ class PermissionServiceProvider extends ServiceProvider implements ReportsRedisU
 
     public function reportRedisUsage(RedisUsage $usage): void
     {
-        $usage->cacheStore(Configured::string('permission.cache.store'));
+        $configured = $this->app->make(Configured::class);
+        $usage->cacheStore($configured->string('permission.cache.store'));
     }
 
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Closure;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Doctor\Contracts\Fixable;
@@ -14,7 +16,7 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
-use Hypervel\Support\Facades\Artisan;
+use Hypervel\Foundation\Application;
 use Throwable;
 
 use function array_map;
@@ -22,11 +24,22 @@ use function array_unique;
 use function array_values;
 use function is_dir;
 
-class MigrationsAreUpToDate extends Diagnostic implements Fixable
+final class MigrationsAreUpToDate extends Diagnostic implements Fixable
 {
     public string $name = 'Migrations are current';
 
     public string $group = 'database';
+
+    /**
+     * @param Closure(): Migrator $migrator Resolved only when checked, because building the migrator reads the migration settings
+     */
+    public function __construct(
+        private readonly Application $app,
+        private readonly ConsoleKernel $artisan,
+        private readonly Closure $migrator,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -59,13 +72,11 @@ class MigrationsAreUpToDate extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        /** @var Migrator $migrator */
-        $migrator = app('migrator');
-
         try {
+            $migrator = ($this->migrator)();
             $paths = $migrator->paths();
 
-            if (is_dir($directory = database_path('migrations'))) {
+            if (is_dir($directory = $this->app->databasePath('migrations'))) {
                 $paths[] = $directory;
             }
 
@@ -109,10 +120,10 @@ class MigrationsAreUpToDate extends Diagnostic implements Fixable
     public function fix(DiagnosticResult $result, ?string $option = null): FixResult
     {
         try {
-            if (Artisan::call('migrate', ['--no-interaction' => true]) !== 0) {
+            if ($this->artisan->call('migrate', ['--no-interaction' => true]) !== 0) {
                 return $this->fixFailed('migration-failed')
                     ->withDetails(Details::processOutput(
-                        Artisan::output(),
+                        $this->artisan->output(),
                         '',
                         'The migrate command exited without output.',
                     ));

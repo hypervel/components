@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor;
 
-use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
+use Hypervel\Contracts\Http\Kernel as HttpKernel;
+use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Doctor\Console\DiagnosticMakeCommand;
 use Hypervel\Doctor\Console\DoctorCommand;
 use Hypervel\Doctor\Diagnostics\ApplicationKeyIsSet;
@@ -41,6 +45,10 @@ use Hypervel\Doctor\Diagnostics\ScheduledTasksRequireScheduler;
 use Hypervel\Doctor\Diagnostics\SessionDriverIsReachable;
 use Hypervel\Doctor\Diagnostics\SqliteDatabaseExists;
 use Hypervel\Doctor\Diagnostics\StorageIsWritable;
+use Hypervel\Doctor\Support\Configured;
+use Hypervel\Doctor\Support\PhpRuntime;
+use Hypervel\Foundation\Application;
+use Hypervel\Routing\Router;
 use Hypervel\Support\ServiceProvider;
 
 class DoctorServiceProvider extends ServiceProvider
@@ -52,8 +60,35 @@ class DoctorServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/doctor.php', 'doctor');
 
-        $this->app->singleton(Doctor::class, function (Application $app): Doctor {
-            return (new Doctor($app))->diagnostics([
+        $this->app->singleton(EnvironmentMode::class, static fn (Application $app): EnvironmentMode => EnvironmentMode::forEnvironment(
+            $app->environment(),
+            $app->make(Repository::class)->array('doctor.environments'),
+        ));
+
+        // Building these services runs application code or reads settings, so their
+        // diagnostics receive a resolver and stay cheap and safe to build on every run.
+        $this->app->bind(ApplicationTrustedHostIsConfigured::class, static fn (Application $app): ApplicationTrustedHostIsConfigured => new ApplicationTrustedHostIsConfigured(
+            $app->make(Configured::class),
+            $app->make(Router::class),
+            static fn (): HttpKernel => $app->make(HttpKernel::class),
+            $app->make(EnvironmentMode::class),
+        ));
+        $this->app->bind(MigrationsAreUpToDate::class, static fn (Application $app): MigrationsAreUpToDate => new MigrationsAreUpToDate(
+            $app,
+            $app->make(ConsoleKernel::class),
+            static fn (): Migrator => $app->make(Migrator::class),
+        ));
+        $this->app->bind(ScheduledTasksRequireScheduler::class, static fn (Application $app): ScheduledTasksRequireScheduler => new ScheduledTasksRequireScheduler(
+            static fn (): Schedule => $app->make(Schedule::class),
+        ));
+
+        // INI settings can change while a worker runs, so each diagnostic reads the process afresh.
+        $this->app->bind(PhpRuntime::class, static fn (): PhpRuntime => PhpRuntime::current());
+
+        $this->app->singleton(Doctor::class, static function (Application $app): Doctor {
+            $doctor = new Doctor($app, $app->make(Repository::class), $app->make(EnvironmentMode::class));
+
+            return $doctor->diagnostics([
                 EnvironmentFileExists::class,
                 ApplicationKeyIsSet::class,
                 PhpVersionSatisfiesComposerRequirement::class,
@@ -104,7 +139,7 @@ class DoctorServiceProvider extends ServiceProvider
             ]);
 
             $this->publishes([
-                __DIR__ . '/../config/doctor.php' => config_path('doctor.php'),
+                __DIR__ . '/../config/doctor.php' => $this->app->configPath('doctor.php'),
             ], 'doctor-config');
         }
     }

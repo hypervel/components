@@ -9,6 +9,7 @@ use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Modules\ModuleRegistry;
 use Hypervel\Support\Str;
 use Symfony\Component\Finder\Finder;
@@ -17,11 +18,18 @@ use Throwable;
 use function is_dir;
 use function sprintf;
 
-class ConfigurationFilesCanBeLoaded extends Diagnostic
+final class ConfigurationFilesCanBeLoaded extends Diagnostic
 {
     public string $name = 'Config files load';
 
     public string $group = 'configuration';
+
+    public function __construct(
+        private readonly Application $app,
+        private readonly ModuleRegistry $modules,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -45,7 +53,7 @@ class ConfigurationFilesCanBeLoaded extends Diagnostic
     public function check(): DiagnosticResult
     {
         $files = [];
-        $path = config_path();
+        $path = $this->app->configPath();
 
         if (is_dir($path)) {
             foreach (Finder::create()->files()->name('*.php')->in($path)->sortByName() as $file) {
@@ -53,9 +61,9 @@ class ConfigurationFilesCanBeLoaded extends Diagnostic
             }
         }
 
-        $basePrefix = base_path() . DIRECTORY_SEPARATOR;
+        $basePrefix = $this->app->basePath() . DIRECTORY_SEPARATOR;
 
-        foreach (app(ModuleRegistry::class)->enabled() as $module) {
+        foreach ($this->modules->enabled() as $module) {
             if (! $module->local || ! is_dir($moduleConfigPath = $module->path('config'))) {
                 continue;
             }

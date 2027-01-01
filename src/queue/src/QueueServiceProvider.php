@@ -10,6 +10,8 @@ use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository as ConfigRepository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Debug\ExceptionHandler;
+use Hypervel\Contracts\Redis\RedisUsage;
+use Hypervel\Contracts\Redis\ReportsRedisUsage;
 use Hypervel\Queue\Concerns\RegistersQueueConnectors;
 use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Queue\Console\BatchesTableCommand;
@@ -47,7 +49,7 @@ use Laravel\SerializableClosure\SerializableClosure;
 use function get_debug_type;
 use function is_string;
 
-class QueueServiceProvider extends ServiceProvider
+class QueueServiceProvider extends ServiceProvider implements ReportsRedisUsage
 {
     use RegistersQueueConnectors;
     use SerializesAndRestoresModelIdentifiers;
@@ -160,6 +162,14 @@ class QueueServiceProvider extends ServiceProvider
 
             return $data;
         });
+    }
+
+    public function reportRedisUsage(RedisUsage $usage): void
+    {
+        // Read the binding, since an application can replace the route registry.
+        foreach ($this->app->make('queue.routes')->registeredConnections() as $connection) {
+            $usage->queueConnection($connection);
+        }
     }
 
     /**

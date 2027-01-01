@@ -34,6 +34,7 @@ use Hypervel\Tests\Doctor\TestCase;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Swoole\Coroutine\CanceledException;
@@ -47,7 +48,7 @@ class DoctorTest extends TestCase
 {
     public function testRegistersDiagnostics(): void
     {
-        $doctor = new Doctor($this->app);
+        $doctor = $this->app->build(Doctor::class);
 
         $doctor->diagnostic(PassingDiagnostic::class);
 
@@ -58,7 +59,7 @@ class DoctorTest extends TestCase
     public function testRejectsClassesThatAreNotDiagnostics(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        (new Doctor($this->app))->diagnostic(stdClass::class);
+        $this->app->build(Doctor::class)->diagnostic(stdClass::class);
     }
 
     public function testResolvesDiagnosticSourcesFromTheClassFile(): void
@@ -78,7 +79,7 @@ class DoctorTest extends TestCase
 
     public function testRunsRegisteredDiagnostics(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             WarningDiagnostic::class,
         ]);
@@ -93,7 +94,7 @@ class DoctorTest extends TestCase
 
     public function testRunsDiagnosticsInFirstSeenGroupOrder(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
             WarningDiagnostic::class,
@@ -119,7 +120,7 @@ class DoctorTest extends TestCase
 
     public function testDoesNotTreatNoticesAsWarnings(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(NoticeDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(NoticeDiagnostic::class);
 
         $report = $doctor->run();
 
@@ -138,7 +139,7 @@ class DoctorTest extends TestCase
 
     public function testRunsDiagnosticsInRegistrationOrder(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             PackagedDiagnostic::class,
         ]);
@@ -152,7 +153,7 @@ class DoctorTest extends TestCase
 
     public function testConvertsDiagnosticExceptionsIntoErrorResults(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(ThrowingDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(ThrowingDiagnostic::class);
 
         $report = $doctor->run();
         $outcome = $report->diagnostics()[0];
@@ -165,7 +166,7 @@ class DoctorTest extends TestCase
 
     public function testRunsAFixSuppliedByTheDiagnostic(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(FixableDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(FixableDiagnostic::class);
 
         $outcome = $doctor->run()->diagnostics()[0];
 
@@ -189,24 +190,41 @@ class DoctorTest extends TestCase
         $this->assertFalse(DiagnosticResult::fail('Local')->fixable(EnvironmentMode::Local)->fixableIn(EnvironmentMode::Production));
     }
 
-    public function testResolvesLocalOnlyFixabilityAgainstTheCurrentEnvironmentMode(): void
+    #[TestWith(['local', true])]
+    #[TestWith(['production', false])]
+    #[TestWith(['preview', false])]
+    public function testResolvesLocalOnlyFixabilityFromTheApplicationEnvironment(string $environment, bool $fixable): void
     {
-        $outcome = new DiagnosticOutcome(
-            new LocalOnlyFixableDiagnostic,
-            (new LocalOnlyFixableDiagnostic)->check(),
-        );
+        $this->app->detectEnvironment(fn (): string => $environment);
 
+        $outcome = $this->app->build(Doctor::class)->check(new LocalOnlyFixableDiagnostic);
+
+        $this->assertSame($fixable, $outcome->fixable());
+    }
+
+    public function testKeepsItsSelectionAndModeAfterAnotherApplicationBoots(): void
+    {
         $this->app->detectEnvironment(fn (): string => 'local');
+        config(['doctor.only' => [LocalOnlyFixableDiagnostic::class]]);
+
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
+            PassingDiagnostic::class,
+            LocalOnlyFixableDiagnostic::class,
+        ]);
+        $outcome = $doctor->check(new LocalOnlyFixableDiagnostic);
+
+        $this->refreshApplication();
+        $this->app->detectEnvironment(fn (): string => 'production');
+        config(['doctor.only' => [PassingDiagnostic::class]]);
+
+        $report = $doctor->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)->run();
 
         $this->assertTrue($outcome->fixable());
-
-        $this->app->detectEnvironment(fn (): string => 'production');
-
-        $this->assertFalse($outcome->fixable());
-
-        $this->app->detectEnvironment(fn (): string => 'preview');
-
-        $this->assertFalse($outcome->fixable());
+        $this->assertSame([LocalOnlyFixableDiagnostic::class], array_map(
+            static fn (DiagnosticOutcome $outcome): string => $outcome->diagnostic::class,
+            $report->diagnostics(),
+        ));
+        $this->assertCount(1, $report->fixes());
     }
 
     public function testSkipsLocalOnlyFixesOutsideLocalMode(): void
@@ -214,7 +232,7 @@ class DoctorTest extends TestCase
         $this->app->detectEnvironment(fn (): string => 'production');
 
         $offered = false;
-        $report = (new Doctor($this->app))
+        $report = $this->app->build(Doctor::class)
             ->diagnostic(LocalOnlyFixableDiagnostic::class)
             ->fixUsing(function (DiagnosticOutcome $outcome) use (&$offered): bool {
                 $offered = true;
@@ -232,7 +250,7 @@ class DoctorTest extends TestCase
     {
         $this->app->detectEnvironment(fn (): string => 'local');
 
-        $report = (new Doctor($this->app))
+        $report = $this->app->build(Doctor::class)
             ->diagnostic(LocalOnlyFixableDiagnostic::class)
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
             ->run();
@@ -241,15 +259,16 @@ class DoctorTest extends TestCase
         $this->assertSame('The local diagnostic was fixed.', $report->fixes()[0]->result->summary);
     }
 
-    public function testRejectsDirectFixesForOutcomesBlockedInTheCurrentEnvironment(): void
+    public function testRejectsDirectFixesForOutcomesBlockedInItsOwnEnvironment(): void
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('is not fixable');
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new LocalOnlyFixableDiagnostic,
             (new LocalOnlyFixableDiagnostic)->check(),
+            EnvironmentMode::Local,
         ));
     }
 
@@ -257,7 +276,7 @@ class DoctorTest extends TestCase
     {
         $this->app->detectEnvironment(fn (): string => 'production');
 
-        $outcome = (new Doctor($this->app))
+        $outcome = $this->app->build(Doctor::class)
             ->diagnostic(FixableDiagnostic::class)
             ->run()
             ->diagnostics()[0];
@@ -267,7 +286,7 @@ class DoctorTest extends TestCase
 
     public function testAppliesAFixWithTheOptionChosenByTheCallback(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(OptionFixableDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
 
         $report = $doctor
             ->fixUsing(fn (DiagnosticOutcome $outcome): string => 'a')
@@ -281,7 +300,7 @@ class DoctorTest extends TestCase
 
     public function testSkipsOptionFixesDeclinedByTheCallback(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(OptionFixableDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(OptionFixableDiagnostic::class);
 
         $report = $doctor
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool => false)
@@ -296,7 +315,7 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('requires a fix option');
-        (new Doctor($this->app))
+        $this->app->build(Doctor::class)
             ->diagnostic(OptionFixableDiagnostic::class)
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
             ->run();
@@ -306,9 +325,10 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('is not declared');
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new OptionFixableDiagnostic,
             (new OptionFixableDiagnostic)->check(),
+            EnvironmentMode::Production,
         ), 'nope');
     }
 
@@ -316,36 +336,36 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('does not accept a fix option');
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new FixableDiagnostic,
             (new FixableDiagnostic)->check(),
+            EnvironmentMode::Production,
         ), 'a');
     }
 
     public function testDeterminesWhetherAFixRequiresAnOption(): void
     {
-        $plain = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check());
-        $options = new DiagnosticOutcome(new OptionFixableDiagnostic, (new OptionFixableDiagnostic)->check());
+        $plain = new DiagnosticOutcome(new FixableDiagnostic, (new FixableDiagnostic)->check(), EnvironmentMode::Production);
+        $options = new DiagnosticOutcome(new OptionFixableDiagnostic, (new OptionFixableDiagnostic)->check(), EnvironmentMode::Production);
         $scoped = new DiagnosticOutcome(
             new OptionFixableDiagnostic,
             DiagnosticResult::fail('The option diagnostic failed.')
                 ->fixable(EnvironmentMode::Local)
                 ->fixOptions(['a' => 'Option A']),
+            EnvironmentMode::Production,
         );
 
         $this->assertFalse($plain->fixRequiresOption());
         $this->assertTrue($options->fixRequiresOption());
-
-        $this->app->detectEnvironment(fn (): string => 'production');
-
         $this->assertFalse($scoped->fixRequiresOption());
     }
 
     public function testTurnsFixExceptionsIntoHelpfulErrorResults(): void
     {
-        $fix = (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $fix = $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new ThrowingFixDiagnostic,
             DiagnosticResult::fail('The diagnostic failed.')->fixable(),
+            EnvironmentMode::Production,
         ));
 
         $this->assertSame('error', $fix->result->status->value);
@@ -355,9 +375,10 @@ class DoctorTest extends TestCase
     public function testRejectsFixesForDiagnosticsThatAreNotFixable(): void
     {
         $this->expectException(LogicException::class);
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new PassingDiagnostic,
             DiagnosticResult::fail('The diagnostic failed.'),
+            EnvironmentMode::Production,
         ));
     }
 
@@ -365,9 +386,10 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('is not fixable');
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new FixableDiagnostic,
             DiagnosticResult::fail('The diagnostic failed.'),
+            EnvironmentMode::Production,
         ));
     }
 
@@ -375,15 +397,16 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('is not fixable');
-        (new Doctor($this->app))->fix(new DiagnosticOutcome(
+        $this->app->build(Doctor::class)->fix(new DiagnosticOutcome(
             new FixableDiagnostic,
             DiagnosticResult::error('The diagnostic errored.')->fixable(),
+            EnvironmentMode::Production,
         ));
     }
 
     public function testDoesNotOfferAnAutomaticFixAfterAFixableDiagnosticThrows(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostic(ThrowingFixableDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(ThrowingFixableDiagnostic::class);
         $offered = false;
 
         $report = $doctor
@@ -404,7 +427,7 @@ class DoctorTest extends TestCase
     {
         config(['doctor.only' => ['database']]);
 
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
         ]);
@@ -417,7 +440,7 @@ class DoctorTest extends TestCase
 
     public function testConstrainsRunsWithFluentOnlyAndExceptSelectors(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
             PackagedDiagnostic::class,
@@ -436,7 +459,7 @@ class DoctorTest extends TestCase
     {
         config(['doctor.only' => ['testing']]);
 
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
             PackagedDiagnostic::class,
@@ -452,7 +475,7 @@ class DoctorTest extends TestCase
 
     public function testBailsAfterTheFirstFailingDiagnostic(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             WarningDiagnostic::class,
             FixableDiagnostic::class,
             PassingDiagnostic::class,
@@ -472,7 +495,7 @@ class DoctorTest extends TestCase
 
     public function testTreatsDiagnosticErrorsAsFailuresWhenBailing(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             ThrowingDiagnostic::class,
             PassingDiagnostic::class,
         ]);
@@ -488,7 +511,7 @@ class DoctorTest extends TestCase
     {
         config(['doctor-testing.shared-state-fixed' => false]);
 
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             FixesSharedStateDiagnostic::class,
             SharedStateWasFixedDiagnostic::class,
         ]);
@@ -512,7 +535,7 @@ class DoctorTest extends TestCase
     {
         config(['doctor-testing.shared-state-fixed' => false]);
 
-        $doctor = (new Doctor($this->app))->diagnostic(FixesSharedStateDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
 
         $rerunning = false;
 
@@ -530,7 +553,7 @@ class DoctorTest extends TestCase
 
     public function testOwnsDiagnosticExecutionWhileAllowingProgressToBeObserved(): void
     {
-        $doctor = (new Doctor($this->app))->diagnostics([
+        $doctor = $this->app->build(Doctor::class)->diagnostics([
             PassingDiagnostic::class,
             DatabaseDiagnostic::class,
             ThrowingDiagnostic::class,
@@ -571,7 +594,7 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('must invoke its continuation');
-        (new Doctor($this->app))
+        $this->app->build(Doctor::class)
             ->diagnostic(PassingDiagnostic::class)
             ->observeUsing(function (string $group, Closure $next): void {
                 // Intentionally do not continue the runner-owned execution.
@@ -583,7 +606,7 @@ class DoctorTest extends TestCase
     {
         $observed = [];
 
-        $report = (new Doctor($this->app))
+        $report = $this->app->build(Doctor::class)
             ->diagnostic(FixableDiagnostic::class)
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
             ->observeFixesUsing(function (DiagnosticOutcome $outcome, Closure $apply) use (&$observed): void {
@@ -604,7 +627,7 @@ class DoctorTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('must invoke its continuation');
-        (new Doctor($this->app))
+        $this->app->build(Doctor::class)
             ->diagnostic(FixableDiagnostic::class)
             ->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)
             ->observeFixesUsing(function (DiagnosticOutcome $outcome, Closure $apply): void {
@@ -627,7 +650,7 @@ class DoctorTest extends TestCase
     public function testDiagnosticInstanceStateIsFreshForPostFixAndLaterRuns(): void
     {
         config(['doctor-testing.shared-state-fixed' => false]);
-        $doctor = (new Doctor($this->app))->diagnostic(MemoizingDoctorDiagnostic::class);
+        $doctor = $this->app->build(Doctor::class)->diagnostic(MemoizingDoctorDiagnostic::class);
 
         $report = $doctor->fixUsing(fn (): bool => true)->run();
 
@@ -670,12 +693,12 @@ class DoctorTest extends TestCase
                 throw $this->cancellation;
             }
         };
-        $doctor = new Doctor($this->app);
+        $doctor = $this->app->build(Doctor::class);
 
         try {
             match ($operation) {
                 'check' => $doctor->check($diagnostic),
-                'fix' => $doctor->fix(new DiagnosticOutcome($diagnostic, DiagnosticResult::fail('Repair required')->fixable())),
+                'fix' => $doctor->fix(new DiagnosticOutcome($diagnostic, DiagnosticResult::fail('Repair required')->fixable(), EnvironmentMode::Production)),
             };
         } catch (Throwable $exception) {
             $this->assertSame($cancellation, $exception);

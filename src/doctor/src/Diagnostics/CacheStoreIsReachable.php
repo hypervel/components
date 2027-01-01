@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Cache\CacheManager;
 use Hypervel\Cache\Console\CacheTableCommand;
 use Hypervel\Cache\DatabaseStore;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Database\DatabaseManager;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -16,11 +20,8 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
+use Hypervel\Foundation\Application;
 use Hypervel\Support\Env;
-use Hypervel\Support\Facades\Artisan;
-use Hypervel\Support\Facades\Cache;
-use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -32,11 +33,24 @@ use function str_replace;
 use function trim;
 use function uniqid;
 
-class CacheStoreIsReachable extends Diagnostic implements Fixable
+final class CacheStoreIsReachable extends Diagnostic implements Fixable
 {
     public string $name = 'Cache connects';
 
     public string $group = 'cache';
+
+    public function __construct(
+        private readonly Application $app,
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly EnvironmentConfiguration $environmentConfiguration,
+        private readonly ConsoleKernel $artisan,
+        private readonly CacheManager $cache,
+        private readonly DatabaseManager $database,
+        private readonly EnvironmentMode $mode,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -64,13 +78,13 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $store = Configured::string('cache.default');
+        $store = $this->configured->string('cache.default');
 
         if ($store === null) {
             return $this->skip('not-configured');
         }
 
-        if ($store === 'null' || Configured::string("cache.stores.{$store}.driver") === 'null') {
+        if ($store === 'null' || $this->configured->string("cache.stores.{$store}.driver") === 'null') {
             return $this->skip('disabled');
         }
 
@@ -85,7 +99,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
 
             // Building the option list probes candidate stores, so production
             // failures skip the work the fixable(Local) scope would discard.
-            if (! EnvironmentMode::current()->isProduction() && ($options = $this->fixOptions($store)) !== []) {
+            if (! $this->mode->isProduction() && ($options = $this->fixOptions($store)) !== []) {
                 $result->fixable(EnvironmentMode::Local)->fixOptions(
                     $options,
                     decline: sprintf('Keep %s (repair it manually)', Str::headline($store)),
@@ -104,7 +118,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     public function fix(DiagnosticResult $result, ?string $option = null): FixResult
     {
         /** @var string $option */
-        $path = app()->environmentFilePath();
+        $path = $this->app->environmentFilePath();
 
         if (! is_file($path) || ! is_writable($path)) {
             return $this->fixFailed('switch-failed')
@@ -134,7 +148,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
 
         Env::writeVariable('CACHE_STORE', $option, $path, overwrite: true);
 
-        if (($failure = EnvironmentConfiguration::refresh('cache.default', $option)) !== null) {
+        if (($failure = $this->environmentConfiguration->refresh('cache.default', $option)) !== null) {
             return $this->fixFailed('switch-failed')->withDetails($failure);
         }
 
@@ -153,12 +167,12 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     private function fixOptions(string $failing): array
     {
-        $failingDriver = Configured::string(sprintf('cache.stores.%s.driver', $failing));
+        $failingDriver = $this->configured->string(sprintf('cache.stores.%s.driver', $failing));
 
         $options = [];
 
         foreach (['file' => 'File', 'database' => 'Database', 'redis' => 'Redis'] as $store => $label) {
-            $driver = Configured::string(sprintf('cache.stores.%s.driver', $store));
+            $driver = $this->configured->string(sprintf('cache.stores.%s.driver', $store));
 
             if ($driver === null || $driver === $failingDriver) {
                 continue;
@@ -194,8 +208,8 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     private function cacheTableIsMissing(): bool
     {
         try {
-            $configuration = Configured::array('cache.stores.database');
-            $defaultConnection = DB::getDefaultConnection();
+            $configuration = $this->configured->array('cache.stores.database');
+            $defaultConnection = $this->database->getDefaultConnection();
 
             if ($configuration === null
                 || ($configuration['driver'] ?? null) !== 'database'
@@ -206,7 +220,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
                 return false;
             }
 
-            $schema = Schema::connection($defaultConnection);
+            $schema = $this->database->connection($defaultConnection)->getSchemaBuilder();
 
             return ! $schema->hasTable(CacheTableCommand::TABLE)
                 && ! $schema->hasTable(DatabaseStore::DEFAULT_LOCK_TABLE);
@@ -224,7 +238,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     private function ensureDatabaseTablesExist(string $store): void
     {
-        $configuration = config()->array("cache.stores.{$store}");
+        $configuration = $this->config->array("cache.stores.{$store}");
 
         if ($configuration['driver'] !== 'database') {
             return;
@@ -234,8 +248,8 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
         $lockConnection = ($configuration['lock_connection'] ?? null) ?: $connection;
         $lockTable = $configuration['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE;
 
-        if (! Schema::connection($connection)->hasTable($configuration['table'])
-            || ! Schema::connection($lockConnection)->hasTable($lockTable)) {
+        if (! $this->database->connection($connection)->getSchemaBuilder()->hasTable($configuration['table'])
+            || ! $this->database->connection($lockConnection)->getSchemaBuilder()->hasTable($lockTable)) {
             throw new RuntimeException('The database cache requires both its data and lock tables. Repair the missing tables before selecting this store.');
         }
     }
@@ -246,9 +260,9 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
     private function createCacheTable(): ?FixResult
     {
         foreach (['make:cache-table' => [], 'migrate' => ['--force' => true]] as $command => $parameters) {
-            if (Artisan::call($command, $parameters) !== 0) {
+            if ($this->artisan->call($command, $parameters) !== 0) {
                 return $this->fixFailed('switch-failed')
-                    ->withDetails(trim(Artisan::output()));
+                    ->withDetails(trim($this->artisan->output()));
             }
         }
 
@@ -260,7 +274,7 @@ class CacheStoreIsReachable extends Diagnostic implements Fixable
      */
     private function probe(string $store): void
     {
-        $repository = Cache::store($store);
+        $repository = $this->cache->store($store);
         $key = $this->key();
         $failure = null;
 

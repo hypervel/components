@@ -13,7 +13,7 @@ use Hypervel\Tenancy\Database\DataOperationPreflight;
 use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use InvalidArgumentException;
 
-class TenantExportStorageIsValid extends Diagnostic
+final class TenantExportStorageIsValid extends Diagnostic
 {
     public string $group = 'tenancy';
 
@@ -21,8 +21,8 @@ class TenantExportStorageIsValid extends Diagnostic
      * Create the tenant export storage diagnostic.
      */
     public function __construct(
-        protected DataOperationPreflight $preflight,
-        protected Repository $config,
+        private readonly DataOperationPreflight $preflight,
+        private readonly Repository $config,
     ) {
         parent::__construct();
     }
@@ -30,7 +30,7 @@ class TenantExportStorageIsValid extends Diagnostic
     /**
      * Get the Composer package that provides the diagnostic.
      */
-    public function package(): ?string
+    public function package(): string
     {
         return 'hypervel/tenancy';
     }

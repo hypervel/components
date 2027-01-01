@@ -120,11 +120,12 @@ class EnvironmentFileExistsTest extends TestCase
         $basePath = $this->basePath;
         file_put_contents($basePath . '/.env.example', "APP_NAME=Hypervel\n");
 
-        $diagnostic = new EnvironmentFileExists;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileExists::class);
 
         $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
             $diagnostic,
             $diagnostic->check(),
+            EnvironmentMode::Local,
         ));
 
         $this->assertSame('pass', $fix->result->status->value);
@@ -137,7 +138,7 @@ class EnvironmentFileExistsTest extends TestCase
         $basePath = $this->basePath;
         file_put_contents($basePath . '/.env.example', "APP_NAME=Example\n");
 
-        $diagnostic = new EnvironmentFileExists;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileExists::class);
         $result = $diagnostic->check();
 
         file_put_contents($basePath . '/.env', "APP_NAME=Existing\n");
@@ -145,6 +146,7 @@ class EnvironmentFileExistsTest extends TestCase
         $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
             $diagnostic,
             $result,
+            EnvironmentMode::Local,
         ));
 
         $this->assertSame('pass', $fix->result->status->value);
@@ -155,7 +157,7 @@ class EnvironmentFileExistsTest extends TestCase
     {
         $basePath = $this->basePath;
 
-        $diagnostic = new EnvironmentFileExists;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileExists::class);
         $result = $diagnostic->check();
 
         $this->assertSame('fail', $result->status->value);
@@ -168,6 +170,7 @@ class EnvironmentFileExistsTest extends TestCase
         $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
             $diagnostic,
             $result,
+            EnvironmentMode::Local,
         ));
 
         $this->assertSame('pass', $fix->result->status->value);
@@ -181,7 +184,7 @@ class EnvironmentFileExistsTest extends TestCase
         file_put_contents($this->basePath . '/.env.other', 'APP_NAME=Other');
         file_put_contents($this->basePath . '/.env.example', 'APP_NAME=Selected');
         $this->app->loadEnvironmentFrom('.env.custom');
-        $diagnostic = new EnvironmentFileExists;
+        $diagnostic = $this->app->makeTransient(EnvironmentFileExists::class);
         $result = $diagnostic->check();
 
         $this->assertSame('fail', $result->status->value);
@@ -189,5 +192,23 @@ class EnvironmentFileExistsTest extends TestCase
         $this->assertSame('APP_NAME=Selected', file_get_contents($this->basePath . '/.env.custom'));
         $this->assertSame('APP_NAME=Unselected', file_get_contents($this->basePath . '/.env'));
         $this->assertSame('APP_NAME=Other', file_get_contents($this->basePath . '/.env.other'));
+    }
+
+    public function testRepairsItsOwnApplicationAfterAnotherApplicationBoots(): void
+    {
+        $otherPath = $this->basePath . '/other';
+        File::makeDirectory($otherPath);
+        $doctor = $this->app->make(Doctor::class)->only(EnvironmentFileExists::class);
+
+        $this->refreshApplication();
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->app->useEnvironmentPath($otherPath);
+        $this->app->loadEnvironmentFrom('.env');
+
+        $report = $doctor->fixUsing(fn (DiagnosticOutcome $outcome): bool => true)->run();
+
+        $this->assertFileExists($this->basePath . '/.env');
+        $this->assertFileDoesNotExist($otherPath . '/.env');
+        $this->assertSame('pass', $report->diagnostics()[0]->result->status->value);
     }
 }

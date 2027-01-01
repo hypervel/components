@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Cache\TagMode;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -12,8 +13,8 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Doctor\Support\RedisConnections;
+use Hypervel\Redis\RedisManager;
 use Hypervel\Redis\RedisRequirements;
-use Hypervel\Support\Facades\Redis;
 use InvalidArgumentException;
 use Throwable;
 
@@ -21,11 +22,19 @@ use function array_keys;
 use function implode;
 use function phpversion;
 
-class RedisSupportsConfiguredFeatures extends Diagnostic
+final class RedisSupportsConfiguredFeatures extends Diagnostic
 {
     public string $name = 'Redis supports configured features';
 
     public string $group = 'redis';
+
+    public function __construct(
+        private readonly Repository $config,
+        private readonly RedisConnections $redisConnections,
+        private readonly RedisManager $redis,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -49,7 +58,7 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        [$connections, $failures] = RedisConnections::resolve();
+        [$connections, $failures] = $this->redisConnections->resolve();
 
         if ($connections === [] && $failures === []) {
             return $this->skip('not-configured');
@@ -65,9 +74,9 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
 
             foreach ($uses as $key => $store) {
                 try {
-                    if ($store !== null && config()->nullableEnum("cache.stores.{$store}.tag_mode", TagMode::class, null) === TagMode::Any) {
+                    if ($store !== null && $this->config->nullableEnum("cache.stores.{$store}.tag_mode", TagMode::class, null) === TagMode::Any) {
                         $features[] = "cache tags on [{$store}]";
-                    } elseif ($key === 'session.connection' && config()->boolean('session.track_user_sessions')) {
+                    } elseif ($key === 'session.connection' && $this->config->boolean('session.track_user_sessions')) {
                         $features[] = 'user session tracking';
                     }
                 } catch (InvalidArgumentException $exception) {
@@ -77,7 +86,7 @@ class RedisSupportsConfiguredFeatures extends Diagnostic
             }
 
             try {
-                $info = RedisRequirements::serverInfo(Redis::connection($connection));
+                $info = RedisRequirements::serverInfo($this->redis->connection($connection));
                 $error = RedisRequirements::serverError($info, hashFieldExpiration: $features !== []);
             } catch (Throwable $e) {
                 if (Coroutine::causedByCancellation($e)) {

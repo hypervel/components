@@ -9,14 +9,20 @@ use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
+use Hypervel\Doctor\Support\PhpRuntime;
 
-use function ini_get;
-
-class PhpAssertionsAreDisabled extends Diagnostic
+final class PhpAssertionsAreDisabled extends Diagnostic
 {
     public string $name = 'PHP assertions are disabled';
 
     public string $group = 'environment';
+
+    public function __construct(
+        private readonly EnvironmentMode $mode,
+        private readonly PhpRuntime $php,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -40,25 +46,15 @@ class PhpAssertionsAreDisabled extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! EnvironmentMode::current()->isProduction()) {
+        if (! $this->mode->isProduction()) {
             return $this->skip('local');
         }
 
-        $mode = $this->assertionsMode();
-
-        if ($mode !== -1) {
+        if ($this->php->assertions !== -1) {
             return $this->warn('not-disabled')
-                ->withDetails('- zend.assertions = ' . $mode);
+                ->withDetails('- zend.assertions = ' . $this->php->assertions);
         }
 
         return $this->pass('disabled');
-    }
-
-    /**
-     * Get the configured PHP assertion mode.
-     */
-    protected function assertionsMode(): int
-    {
-        return (int) ini_get('zend.assertions');
     }
 }

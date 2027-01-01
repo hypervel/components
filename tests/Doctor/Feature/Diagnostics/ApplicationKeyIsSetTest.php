@@ -131,8 +131,9 @@ class ApplicationKeyIsSetTest extends TestCase
                 }
 
                 return $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
-                    new ApplicationKeyIsSet,
+                    $this->app->makeTransient(ApplicationKeyIsSet::class),
                     DiagnosticResult::fail('The application key is not configured.')->fixable(),
+                    EnvironmentMode::Local,
                 ));
             });
 
@@ -180,7 +181,7 @@ class ApplicationKeyIsSetTest extends TestCase
         try {
             $fix = $this->withEnvironmentValues([
                 'APP_KEY' => null,
-            ], fn () => (new ApplicationKeyIsSet)->fix(DiagnosticResult::fail('missing')));
+            ], fn () => $this->app->makeTransient(ApplicationKeyIsSet::class)->fix(DiagnosticResult::fail('missing')));
 
             $this->assertSame('fail', $fix->status->value);
             $this->assertSame('external-key', config('app.key'));
@@ -201,8 +202,9 @@ class ApplicationKeyIsSetTest extends TestCase
         $fix = $this->withEnvironmentValues([
             'APP_KEY' => null,
         ], fn () => $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
-            new ApplicationKeyIsSet,
+            $this->app->makeTransient(ApplicationKeyIsSet::class),
             DiagnosticResult::fail('The application key is not configured.')->fixable(),
+            EnvironmentMode::Local,
         )));
 
         $this->assertSame('pass', $fix->result->status->value);
@@ -218,8 +220,9 @@ class ApplicationKeyIsSetTest extends TestCase
         config(['app.key' => '']);
 
         $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
-            new ApplicationKeyIsSet,
+            $this->app->makeTransient(ApplicationKeyIsSet::class),
             DiagnosticResult::fail('The application key is not configured.')->fixable(),
+            EnvironmentMode::Local,
         ));
 
         $this->assertSame('fail', $fix->result->status->value);
@@ -234,7 +237,7 @@ class ApplicationKeyIsSetTest extends TestCase
         config(['app.key' => $key]);
         File::put($this->environmentPath . '/.env', 'APP_KEY=' . $key);
 
-        $fix = (new ApplicationKeyIsSet)->fix(DiagnosticResult::fail('missing'));
+        $fix = $this->app->makeTransient(ApplicationKeyIsSet::class)->fix(DiagnosticResult::fail('missing'));
 
         $this->assertSame('pass', $fix->status->value);
         $this->assertSame($key, config('app.key'));

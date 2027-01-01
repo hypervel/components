@@ -78,7 +78,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.array' => ['driver' => 'array'],
         ]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('pass', $result->status->value);
     }
@@ -87,7 +87,7 @@ class CacheStoreIsReachableTest extends TestCase
     {
         config(['cache.default' => 'missing']);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertEquals([Link::docs('cache', 'configuration')], $result->links);
@@ -108,7 +108,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertSame('The application cannot reach the default cache store [broken].', $result->summary);
@@ -135,7 +135,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertFalse($result->fixable);
@@ -154,7 +154,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertFalse($result->fixable);
@@ -179,7 +179,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertTrue($result->fixable);
         $this->assertSame(['database' => 'Database (creates cache tables and runs all pending migrations)'], $result->fixOptions);
@@ -206,7 +206,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]);
 
-        $diagnostic = new CacheStoreIsReachable;
+        $diagnostic = $this->app->makeTransient(CacheStoreIsReachable::class);
         $result = $diagnostic->check();
 
         $this->assertSame(['database' => 'Database (creates cache tables and runs all pending migrations)'], $result->fixOptions);
@@ -223,7 +223,7 @@ class CacheStoreIsReachableTest extends TestCase
         $this->assertTrue(Schema::hasTable('cache_locks'));
         $this->assertStringContainsString('CACHE_STORE=database', file_get_contents($basePath . '/.env'));
         $this->assertSame('database', config('cache.default'));
-        $this->assertSame('pass', (new CacheStoreIsReachable)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(CacheStoreIsReachable::class)->check()->status->value);
     }
 
     /**
@@ -253,7 +253,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]]);
 
-        $diagnostic = new CacheStoreIsReachable;
+        $diagnostic = $this->app->makeTransient(CacheStoreIsReachable::class);
 
         try {
             if ($cached) {
@@ -294,7 +294,7 @@ class CacheStoreIsReachableTest extends TestCase
 
         $this->app->useEnvironmentPath($environmentPath);
 
-        $fix = (new CacheStoreIsReachable)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
+        $fix = $this->app->makeTransient(CacheStoreIsReachable::class)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
 
         $this->assertSame('fail', $fix->status->value);
         $this->assertSame('cache-store-is-reachable.fix.switch-failed', $fix->code);
@@ -310,7 +310,7 @@ class CacheStoreIsReachableTest extends TestCase
 
         config(['cache.stores.file' => ['driver' => 'broken-driver']]);
 
-        $fix = (new CacheStoreIsReachable)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
+        $fix = $this->app->makeTransient(CacheStoreIsReachable::class)->fix(DiagnosticResult::fail('The application cannot reach the default cache store.'), 'file');
 
         $this->assertSame('fail', $fix->status->value);
         $this->assertSame('cache-store-is-reachable.fix.switch-failed', $fix->code);
@@ -332,7 +332,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertFalse($result->fixable);
@@ -346,7 +346,7 @@ class CacheStoreIsReachableTest extends TestCase
         config(['cache.default' => 'probe', 'cache.stores.probe' => ['driver' => 'probe']]);
         Cache::extend('probe', fn (): Repository => new Repository(new DoctorProbeStore($mode)));
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame('fail', $result->status->value);
         $this->assertStringContainsString($detail, $result->details);
@@ -383,7 +383,7 @@ class CacheStoreIsReachableTest extends TestCase
         $result = null;
 
         try {
-            $result = (new CacheStoreIsReachable)->check();
+            $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
         } catch (Throwable $exception) {
             $caught = $exception;
         }
@@ -408,10 +408,10 @@ class CacheStoreIsReachableTest extends TestCase
     public function testNullStoreIsSkippedAndSessionStoreCanRoundTrip(): void
     {
         config(['cache.default' => 'null']);
-        $this->assertSame('skip', (new CacheStoreIsReachable)->check()->status->value);
+        $this->assertSame('skip', $this->app->makeTransient(CacheStoreIsReachable::class)->check()->status->value);
 
         config(['cache.default' => 'session', 'session.driver' => 'array']);
-        $this->assertSame('pass', (new CacheStoreIsReachable)->check()->status->value);
+        $this->assertSame('pass', $this->app->makeTransient(CacheStoreIsReachable::class)->check()->status->value);
     }
 
     #[DataProvider('wrapperConfigurations')]
@@ -420,7 +420,7 @@ class CacheStoreIsReachableTest extends TestCase
         config(['cache.default' => 'selected', 'cache.stores' => $stores]);
         Cache::extend('false-write', fn (): Repository => new Repository(new DoctorProbeStore('false-write')));
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame($expected, $result->status->value, $result->details ?? '');
     }
@@ -479,12 +479,12 @@ class CacheStoreIsReachableTest extends TestCase
             $table->integer('expiration');
         });
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame([], $result->fixOptions);
         File::put($this->app->environmentFilePath(), "CACHE_STORE=broken\n");
 
-        $fix = (new CacheStoreIsReachable)->fix($result, 'database');
+        $fix = $this->app->makeTransient(CacheStoreIsReachable::class)->fix($result, 'database');
 
         $this->assertSame('fail', $fix->status->value);
         $this->assertStringContainsString('both its data and lock tables', $fix->details);
@@ -514,7 +514,7 @@ class CacheStoreIsReachableTest extends TestCase
         Schema::drop('cache');
         Schema::drop('cache_locks');
 
-        $diagnostic = new CacheStoreIsReachable;
+        $diagnostic = $this->app->makeTransient(CacheStoreIsReachable::class);
         $fix = $diagnostic->fix($diagnostic->check(), 'database');
 
         $this->assertSame('fail', $fix->status->value);
@@ -546,7 +546,7 @@ class CacheStoreIsReachableTest extends TestCase
             $table->integer('expiration');
         });
 
-        $this->assertSame(['database' => 'Database'], (new CacheStoreIsReachable)->check()->fixOptions);
+        $this->assertSame(['database' => 'Database'], $this->app->makeTransient(CacheStoreIsReachable::class)->check()->fixOptions);
     }
 
     public function testActiveCacheDiscoveryNormalizesEnumAndDefaultStackEntries(): void
@@ -558,7 +558,7 @@ class CacheStoreIsReachableTest extends TestCase
             'cache.stores.2' => ['driver' => 'array'],
         ]);
 
-        $this->assertSame(['0', 'array', '2'], ActiveDrivers::cacheStores('selected'));
+        $this->assertSame(['0', 'array', '2'], $this->app->make(ActiveDrivers::class)->cacheStores('selected'));
     }
 
     #[DataProvider('databaseCreationConfigurations')]
@@ -575,7 +575,7 @@ class CacheStoreIsReachableTest extends TestCase
             ],
         ]);
 
-        $result = (new CacheStoreIsReachable)->check();
+        $result = $this->app->makeTransient(CacheStoreIsReachable::class)->check();
 
         $this->assertSame($eligible, array_key_exists('database', $result->fixOptions));
     }
@@ -610,7 +610,7 @@ class CacheStoreIsReachableTest extends TestCase
                 $_SERVER['CACHE_STORE'] = $_ENV['CACHE_STORE'] = $externalStore;
             }
 
-            return (new CacheStoreIsReachable)->fix($result, $option);
+            return $this->app->makeTransient(CacheStoreIsReachable::class)->fix($result, $option);
         });
     }
 }

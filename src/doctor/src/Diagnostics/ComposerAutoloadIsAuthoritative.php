@@ -11,11 +11,16 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Support\Composer;
 
-class ComposerAutoloadIsAuthoritative extends Diagnostic
+final class ComposerAutoloadIsAuthoritative extends Diagnostic
 {
     public string $name = 'Composer autoload is authoritative';
 
     public string $group = 'composer';
+
+    public function __construct(private readonly EnvironmentMode $mode)
+    {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -39,7 +44,7 @@ class ComposerAutoloadIsAuthoritative extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (! EnvironmentMode::current()->isProduction()) {
+        if (! $this->mode->isProduction()) {
             return $this->skip('local');
         }
 

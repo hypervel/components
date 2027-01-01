@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor;
 
 use Closure;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Container\Container;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Contracts\Fixable;
@@ -14,7 +15,6 @@ use Hypervel\Doctor\Results\DiagnosticReport;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Support\Attributes\BootOnly;
-use Hypervel\Support\Collection;
 use InvalidArgumentException;
 use LogicException;
 use Throwable;
@@ -29,20 +29,23 @@ use function sprintf;
  * @phpstan-import-type GroupContinuation from PendingRun
  * @phpstan-import-type FixContinuation from PendingRun
  */
-class Doctor
+final class Doctor
 {
     /**
      * The registered diagnostic classes.
      *
      * @var array<class-string<Diagnostic>, class-string<Diagnostic>>
      */
-    protected array $diagnostics = [];
+    private array $diagnostics = [];
 
     /**
      * Create a new Doctor instance.
      */
-    public function __construct(protected Container $container)
-    {
+    public function __construct(
+        private readonly Container $container,
+        private readonly Repository $config,
+        private readonly EnvironmentMode $mode,
+    ) {
     }
 
     /**
@@ -178,7 +181,7 @@ class Doctor
     /**
      * Begin a new pending diagnostic run.
      */
-    protected function pendingRun(): PendingRun
+    private function pendingRun(): PendingRun
     {
         return new PendingRun($this, $this->defaultSelection());
     }
@@ -186,11 +189,11 @@ class Doctor
     /**
      * Get the diagnostic selection configured for the application.
      */
-    protected function defaultSelection(): DiagnosticSelection
+    private function defaultSelection(): DiagnosticSelection
     {
         return DiagnosticSelection::make(
-            only: array_filter(config()->array('doctor.only'), is_string(...)),
-            except: array_filter(config()->array('doctor.except'), is_string(...)),
+            only: array_filter($this->config->array('doctor.only'), is_string(...)),
+            except: array_filter($this->config->array('doctor.except'), is_string(...)),
         );
     }
 
@@ -210,7 +213,7 @@ class Doctor
                 ->withContext('exception', $e::class);
         }
 
-        return new DiagnosticOutcome($diagnostic, $result);
+        return new DiagnosticOutcome($diagnostic, $result, $this->mode);
     }
 
     /**
@@ -224,7 +227,7 @@ class Doctor
             throw new LogicException(sprintf('Diagnostic [%s] does not implement [%s].', $diagnostic::class, Fixable::class));
         }
 
-        if (! $outcome->fixable()) {
+        if (! $outcome->fixable() || ! $outcome->result->fixableIn($this->mode)) {
             throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic::class));
         }
 
@@ -264,10 +267,13 @@ class Doctor
      */
     public function selectedByGroup(?DiagnosticSelection $selection = null): array
     {
-        return collect($this->selected($selection))
-            ->groupBy(static fn (Diagnostic $diagnostic): string => $diagnostic->group)
-            ->map(static fn (Collection $diagnostics): array => array_values($diagnostics->all()))
-            ->all();
+        $groups = [];
+
+        foreach ($this->selected($selection) as $diagnostic) {
+            $groups[$diagnostic->group][] = $diagnostic;
+        }
+
+        return $groups;
     }
 
     /**
@@ -275,7 +281,7 @@ class Doctor
      *
      * @return list<Diagnostic>
      */
-    protected function selected(?DiagnosticSelection $selection = null): array
+    private function selected(?DiagnosticSelection $selection = null): array
     {
         $diagnostics = [];
 

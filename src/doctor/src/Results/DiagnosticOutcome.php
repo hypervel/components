@@ -16,14 +16,17 @@ use function array_column;
 /**
  * @implements Arrayable<array<string, mixed>>
  */
-class DiagnosticOutcome implements Arrayable, JsonSerializable
+final readonly class DiagnosticOutcome implements Arrayable, JsonSerializable
 {
     /**
      * Create a new diagnostic outcome instance.
+     *
+     * @param EnvironmentMode $mode The mode of the application whose Doctor ran the diagnostic
      */
     public function __construct(
         public Diagnostic $diagnostic,
         public DiagnosticResult $result,
+        public EnvironmentMode $mode,
     ) {
     }
 
@@ -42,7 +45,7 @@ class DiagnosticOutcome implements Arrayable, JsonSerializable
     {
         return $this->diagnostic instanceof Fixable
             && $this->result->status === Status::Fail
-            && $this->result->fixableIn(EnvironmentMode::current());
+            && $this->result->fixableIn($this->mode);
     }
 
     /**
@@ -98,7 +101,7 @@ class DiagnosticOutcome implements Arrayable, JsonSerializable
      *
      * @return array<string, string>
      */
-    protected function links(bool $agent = false): array
+    private function links(bool $agent = false): array
     {
         return array_column(
             $this->result->links,

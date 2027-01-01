@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Doctor\Feature\Support;
 
 use Hypervel\Doctor\Support\ActiveDrivers;
+use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Tests\Doctor\TestCase;
 
 class ActiveDriversTest extends TestCase
@@ -19,13 +20,13 @@ class ActiveDriversTest extends TestCase
             'session.driver' => null,
         ]);
 
-        $this->assertSame([], ActiveDrivers::redisConnections());
+        $this->assertSame([], $this->app->make(RedisConnections::class)->names());
     }
 
     public function testMailerDiscoveryRequiresAnExplicitCompositeTransport(): void
     {
         config(['mail.mailers.failover' => ['mailers' => ['log']]]);
 
-        $this->assertSame(['failover'], ActiveDrivers::mailers('failover'));
+        $this->assertSame(['failover'], $this->app->make(ActiveDrivers::class)->mailers('failover'));
     }
 }

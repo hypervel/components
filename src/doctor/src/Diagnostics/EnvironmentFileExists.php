@@ -11,7 +11,8 @@ use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
-use Hypervel\Support\Facades\File;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 
 use function copy;
 use function file_exists;
@@ -19,11 +20,19 @@ use function is_file;
 use function is_link;
 use function sprintf;
 
-class EnvironmentFileExists extends Diagnostic implements Fixable
+final class EnvironmentFileExists extends Diagnostic implements Fixable
 {
     public string $name = '.env file exists';
 
     public string $group = 'environment';
+
+    public function __construct(
+        private readonly Application $app,
+        private readonly Filesystem $files,
+        private readonly EnvironmentMode $mode,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -58,14 +67,14 @@ class EnvironmentFileExists extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $path = app()->environmentFilePath();
-        $example = app()->environmentPath() . '/.env.example';
+        $path = $this->app->environmentFilePath();
+        $example = $this->app->environmentPath() . '/.env.example';
 
         if (is_file($path)) {
             return $this->pass('exists', ['path' => $path]);
         }
 
-        if (EnvironmentMode::current()->isProduction()) {
+        if ($this->mode->isProduction()) {
             return $this->skip('external', ['path' => $path]);
         }
 
@@ -81,8 +90,8 @@ class EnvironmentFileExists extends Diagnostic implements Fixable
      */
     public function fix(DiagnosticResult $result, ?string $option = null): FixResult
     {
-        $target = app()->environmentFilePath();
-        $example = app()->environmentPath() . '/.env.example';
+        $target = $this->app->environmentFilePath();
+        $example = $this->app->environmentPath() . '/.env.example';
         $replace = ['path' => $target, 'example' => $example];
 
         if (is_file($target)) {
@@ -94,7 +103,7 @@ class EnvironmentFileExists extends Diagnostic implements Fixable
         }
 
         if (! is_file($example)) {
-            if (File::put($target, '') === false) {
+            if ($this->files->put($target, '') === false) {
                 return $this->fixFailed('empty-creation-failed', $replace);
             }
 

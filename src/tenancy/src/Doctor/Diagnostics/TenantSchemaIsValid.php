@@ -14,7 +14,7 @@ use Hypervel\Tenancy\Exceptions\MisconfigurationException;
 use Hypervel\Tenancy\Exceptions\UnclassifiedTablesException;
 use InvalidArgumentException;
 
-class TenantSchemaIsValid extends Diagnostic
+final class TenantSchemaIsValid extends Diagnostic
 {
     public string $group = 'tenancy';
 
@@ -22,8 +22,8 @@ class TenantSchemaIsValid extends Diagnostic
      * Create the tenant schema diagnostic.
      */
     public function __construct(
-        protected DataOperationPreflight $preflight,
-        protected Repository $config,
+        private readonly DataOperationPreflight $preflight,
+        private readonly Repository $config,
     ) {
         parent::__construct();
     }
@@ -31,7 +31,7 @@ class TenantSchemaIsValid extends Diagnostic
     /**
      * Get the Composer package that provides the diagnostic.
      */
-    public function package(): ?string
+    public function package(): string
     {
         return 'hypervel/tenancy';
     }

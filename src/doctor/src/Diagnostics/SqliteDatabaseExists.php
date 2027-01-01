@@ -14,7 +14,8 @@ use Hypervel\Doctor\Results\FixResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
-use Hypervel\Support\Facades\File;
+use Hypervel\Filesystem\Filesystem;
+use Hypervel\Foundation\Application;
 use InvalidArgumentException;
 
 use function dirname;
@@ -23,11 +24,20 @@ use function is_string;
 use function realpath;
 use function str_starts_with;
 
-class SqliteDatabaseExists extends Diagnostic implements Fixable
+final class SqliteDatabaseExists extends Diagnostic implements Fixable
 {
     public string $name = 'SQLite database exists';
 
     public string $group = 'database';
+
+    public function __construct(
+        private readonly Application $app,
+        private readonly Configured $configured,
+        private readonly ConnectionFactory $factory,
+        private readonly Filesystem $files,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -58,26 +68,23 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
      */
     public function check(): DiagnosticResult
     {
-        $connection = Configured::string('database.default');
+        $connection = $this->configured->string('database.default');
         $name = $connection === null ? null : ConnectionName::parse($connection);
-        $configuration = $name === null ? null : Configured::array("database.connections.{$name->base}");
+        $configuration = $name === null ? null : $this->configured->array("database.connections.{$name->base}");
 
         if ($configuration === null) {
             return $this->skip('not-sqlite');
         }
 
-        /** @var ConnectionFactory $factory */
-        $factory = app('db.factory');
-
         try {
-            $configuration = $factory->parseConfig($configuration, $name->base);
+            $configuration = $this->factory->parseConfig($configuration, $name->base);
 
             if (($configuration['driver'] ?? null) !== 'sqlite') {
                 return $this->skip('not-sqlite');
             }
 
-            $candidates = $factory->getExtension($configuration, $name->base) === null
-                ? $factory->endpoints($configuration)[$name->isRead() ? 'read' : 'write']
+            $candidates = $this->factory->getExtension($configuration, $name->base) === null
+                ? $this->factory->endpoints($configuration)[$name->isRead() ? 'read' : 'write']
                 : [$configuration];
         } catch (InvalidArgumentException) {
             return $this->skip('invalid');
@@ -100,7 +107,7 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
             }
 
             if (! str_starts_with($database, '/')) {
-                $database = realpath($database) ?: base_path($database);
+                $database = realpath($database) ?: $this->app->basePath($database);
             }
 
             if (! is_file($database)) {
@@ -129,7 +136,7 @@ class SqliteDatabaseExists extends Diagnostic implements Fixable
             return $this->fixed('already-exists');
         }
 
-        File::ensureDirectoryExists(dirname($database));
+        $this->files->ensureDirectoryExists(dirname($database));
 
         $handle = @fopen($database, 'x');
 

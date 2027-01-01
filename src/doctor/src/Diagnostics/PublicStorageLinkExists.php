@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use FilesystemIterator;
+use Hypervel\Contracts\Config\Repository;
+use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
@@ -14,7 +16,6 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Doctor\Support\Details;
-use Hypervel\Support\Facades\Artisan;
 use Throwable;
 
 use function array_diff;
@@ -30,11 +31,19 @@ use function rtrim;
 use function sprintf;
 use function trim;
 
-class PublicStorageLinkExists extends Diagnostic implements Fixable
+final class PublicStorageLinkExists extends Diagnostic implements Fixable
 {
     public string $name = 'Public storage is linked';
 
     public string $group = 'storage';
+
+    public function __construct(
+        private readonly Repository $config,
+        private readonly Configured $configured,
+        private readonly ConsoleKernel $artisan,
+    ) {
+        parent::__construct();
+    }
 
     /**
      * Get the diagnostic's named message definitions.
@@ -113,7 +122,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
         }
 
         try {
-            $exitCode = Artisan::call('storage:link');
+            $exitCode = $this->artisan->call('storage:link');
         } catch (Throwable $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -127,7 +136,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
         if ($exitCode !== 0 || $failures !== []) {
             return $this->fixFailed('creation-failed')
                 ->withDetails(trim($this->linkDetails($links, $failures) . PHP_EOL . Details::processOutput(
-                    Artisan::output(),
+                    $this->artisan->output(),
                     '',
                     'The storage:link command exited without output.',
                 )));
@@ -141,7 +150,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function expectsPublicStorageLink(): bool
     {
-        $disk = Configured::array('filesystems.disks.public');
+        $disk = $this->configured->array('filesystems.disks.public');
 
         return ($disk['driver'] ?? null) === 'local';
     }
@@ -153,10 +162,10 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function expectedLinks(): array
     {
-        $root = $this->normalize(config()->string('filesystems.disks.public.root'));
+        $root = $this->normalize($this->config->string('filesystems.disks.public.root'));
 
         return array_filter(
-            config()->array('filesystems.links'),
+            $this->config->array('filesystems.links'),
             fn (string $target): bool => $this->normalize($target) === $root,
         );
     }
@@ -211,7 +220,7 @@ class PublicStorageLinkExists extends Diagnostic implements Fixable
      */
     private function publicDiskIsUnused(): bool
     {
-        $path = config()->string('filesystems.disks.public.root');
+        $path = $this->config->string('filesystems.disks.public.root');
 
         if (! is_dir($path)) {
             return true;
