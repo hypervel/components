@@ -39,6 +39,7 @@ use Throwable;
 use function array_unshift;
 use function defined;
 use function explode;
+use function in_array;
 use function is_a;
 use function is_array;
 use function is_object;
@@ -126,12 +127,29 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
         return parent::get($name);
     }
 
+    /**
+     * Find a registered command by its exact name or alias.
+     *
+     * @throws CommandNotFoundException
+     */
     #[Override]
     public function find(string $name): SymfonyCommand
     {
         $this->rejectRemovedCommand($name);
 
-        return parent::find($name);
+        $command = parent::find($name);
+
+        // Symfony also resolves a unique prefix such as "queue:fl". What a prefix
+        // runs changes when another command is registered, so it must not run.
+        if ($name !== $command->getName() && ! in_array($name, $command->getAliases(), true)) {
+            throw new CommandNotFoundException(sprintf(
+                "Command \"%s\" is not defined.\n\nDid you mean this?\n    %s",
+                $name,
+                $command->getName(),
+            ));
+        }
+
+        return $command;
     }
 
     private function rejectRemovedCommand(string $name): void

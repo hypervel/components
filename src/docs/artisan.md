@@ -47,6 +47,8 @@ Every command also includes a "help" screen which displays and describes the com
 php artisan help migrate
 ```
 
+A command runs only by its full name or one of its aliases. A shortened name such as `queue:fl` fails and names the command it matched, because what a prefix selects changes when another command is registered.
+
 <a name="tinker"></a>
 ### Tinker (REPL)
 
