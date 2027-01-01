@@ -174,15 +174,12 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsAmbiguousAuthentication(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Choose exactly one');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--identity' => $this->identityPath,
             '--agent' => true,
-        ]);
+        ], 'Choose exactly one');
     }
 
     /**
@@ -190,15 +187,12 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsKeyPassphraseWithoutIdentity(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('--key-passphrase option requires --identity');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--agent' => true,
             '--key-passphrase' => true,
-        ]);
+        ], '--key-passphrase option requires --identity');
     }
 
     /**
@@ -206,14 +200,11 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsUnreadableIdentity(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('is not readable');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--identity' => $this->identityPath . '.missing',
-        ]);
+        ], 'is not readable');
     }
 
     /**
@@ -221,15 +212,12 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsUnmatchedFingerprint(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('does not match a configured destination or bastion');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--agent' => true,
             '--fingerprint' => ['node-b=SHA256:other'],
-        ]);
+        ], 'does not match a configured destination or bastion');
     }
 
     /**
@@ -237,10 +225,7 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsDuplicateFingerprint(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('was provided more than once');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--agent' => true,
@@ -248,7 +233,7 @@ class InteractsWithSshTargetsTest extends TestCase
                 'node-a=SHA256:first',
                 'node-a:22=SHA256:second',
             ],
-        ]);
+        ], 'was provided more than once');
     }
 
     /**
@@ -256,15 +241,43 @@ class InteractsWithSshTargetsTest extends TestCase
      */
     public function testRejectsUnconfiguredBastion(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('user@host:port');
-
-        $this->execute([
+        $this->assertInputIsRejected([
             'targets' => ['node-a'],
             '--username' => 'deploy',
             '--agent' => true,
             '--through' => ['bastion.internal:22'],
-        ]);
+        ], 'user@host:port');
+    }
+
+    public function testOnlyOmissionSelectsADefault(): void
+    {
+        $valid = ['targets' => ['node-a'], '--username' => 'deploy', '--agent' => true];
+
+        foreach ([
+            ['--username' => ''],
+            ['--group' => null],
+            ['--pool' => ''],
+            ['--remote-dir' => null],
+            ['--through' => null],
+            ['--fingerprint' => null],
+            ['--identity' => ''],
+        ] as $overrides) {
+            $this->assertInputIsRejected($overrides + $valid, 'option requires a value');
+        }
+    }
+
+    /**
+     * Assert the command rejects the input before resolving a credential.
+     *
+     * @param array<string, mixed> $input
+     */
+    protected function assertInputIsRejected(array $input, string $message): void
+    {
+        $tester = new CommandTester($this->command);
+
+        $this->assertSame(Command::FAILURE, $tester->execute($input));
+        $this->assertStringContainsString($message, $tester->getDisplay());
+        $this->assertNull($this->command->credential);
     }
 
     /**

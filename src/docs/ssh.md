@@ -737,7 +737,7 @@ The command keeps at most 10,000 latency samples for each reporting window while
 
 Both commands use unique local and remote temporary directories. When interrupted by `SIGINT` or `SIGTERM`, they stop starting new work, finish the active batch, remove their temporary data, stop local forwards, and close every SSH pool. An interrupted run reports its completed measurements, sets `interrupted` in JSON output, and exits with a nonzero status. The command also fails when an operation, data verification, session limit, or cleanup check fails.
 
-Use `--json --force` for automation. JSON is written to stdout and warnings to stderr. The package does not define a universal performance threshold because results depend on the hosts, route, encryption, payload, and machine running the command.
+Use `--json --force` for automation. JSON is written to stdout and warnings to stderr. An option or target the command rejects is also reported on stderr, and the command exits with status 1 before it reads a credential or opens a connection. The package does not define a universal performance threshold because results depend on the hosts, route, encryption, payload, and machine running the command.
 
 <a name="runtime-diagnostics"></a>
 ## Runtime Diagnostics
