@@ -72,7 +72,7 @@ class PushedAuthorizationRequestRepository
      */
     public function find(string $uri, string $clientId): ?PushedAuthorizationRequest
     {
-        $authorization = Passport::pushedAuthorizationRequest()->newQuery()->useWritePdo()
+        $authorization = Passport::pushedAuthorizationRequest()->newQuery()->requireWriter()
             ->whereKey(hash('sha256', $uri))
             ->where('expires_at', '>', Date::now())
             ->first();

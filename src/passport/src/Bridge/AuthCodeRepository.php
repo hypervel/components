@@ -95,7 +95,7 @@ class AuthCodeRepository implements AuthCodeRepositoryInterface
         $code = Passport::authCode();
         TokenIssuance::ensureRedemptionAllowed($code->getConnection());
 
-        $record = $code->newQuery()->useWritePdo()->find($codeId);
+        $record = $code->newQuery()->requireWriter()->find($codeId);
         $issuance = TokenIssuance::current();
         $issuance?->setGrant($record);
 

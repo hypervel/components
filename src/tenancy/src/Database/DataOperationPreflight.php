@@ -397,7 +397,7 @@ class DataOperationPreflight
      */
     protected function validateTenantDomainRows(): void
     {
-        $domains = $this->connection()->table((new TenantDomain)->getTable())->useWritePdo();
+        $domains = $this->connection()->table((new TenantDomain)->getTable())->requireWriter();
 
         /** @var list<string> $knownRoles */
         $knownRoles = array_values(array_filter(

@@ -74,7 +74,7 @@ class ClientRepository
             }
 
             // Authentication must observe client revocation and secret changes without replica lag.
-            return $client->newQuery()->useWritePdo()->find($id)?->unsetRelations();
+            return $client->newQuery()->requireWriter()->find($id)?->unsetRelations();
         });
     }
 
@@ -176,7 +176,7 @@ class ClientRepository
     {
         return Passport::client()
             ->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->where('revoked', false)
             ->whereJsonContains('grant_types', 'personal_access')
             ->where(function (Builder $query) use ($provider): void {

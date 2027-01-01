@@ -75,7 +75,7 @@ class PruneExpired extends Command
 
         // MySQL cannot limit a joined delete. Page the matching keys on the writer instead.
         if ($base->joins && $base->getGrammar() instanceof MySqlGrammar) {
-            (clone $base)->reorder()->select($qualifiedKey)->useWritePdo()->chunkById(
+            (clone $base)->reorder()->select($qualifiedKey)->requireWriter()->chunkById(
                 $chunkSize,
                 function ($rows) use ($query, $key, $qualifiedKey, &$total): void {
                     $total += (clone $query)->reorder()->whereIn($qualifiedKey, $rows->pluck($key))->delete();

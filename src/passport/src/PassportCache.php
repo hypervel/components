@@ -52,7 +52,7 @@ class PassportCache
             'tokens',
             $id,
             static fn (): Token => new $model,
-            static fn (): ?Token => $model::query()->useWritePdo()->find($id)?->unsetRelations(),
+            static fn (): ?Token => $model::query()->requireWriter()->find($id)?->unsetRelations(),
         );
     }
 
@@ -81,7 +81,7 @@ class PassportCache
             'registrations',
             $id,
             Passport::client(...),
-            static fn (): ?Client => Passport::client()->newQuery()->useWritePdo()->where('registration_id', $id)->first(),
+            static fn (): ?Client => Passport::client()->newQuery()->requireWriter()->where('registration_id', $id)->first(),
             shared: false, // Shared entries are invalidated by client key, not registration ID.
         );
     }

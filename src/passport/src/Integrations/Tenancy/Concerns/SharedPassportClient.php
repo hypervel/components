@@ -96,7 +96,7 @@ trait SharedPassportClient
             fn (): ?true => $container->make(TenancyManager::class)->withoutTenantScope(
                 fn (): ?true => $this->getConnection()
                     ->table('oauth_client_tenant')
-                    ->useWritePdo()
+                    ->requireWriter()
                     ->where('tenant_id', $tenantKey)
                     ->where('client_id', $clientId)
                     ->exists() ? true : null,

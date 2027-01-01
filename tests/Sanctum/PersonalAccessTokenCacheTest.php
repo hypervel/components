@@ -331,13 +331,18 @@ class PersonalAccessTokenCacheTest extends DatabaseTestCase
         $original = $connection->getRawReadPdo();
         $replica = new PDO('sqlite::memory:');
         $replica->exec('create table personal_access_tokens (id integer primary key, token text)');
+        $replica->exec('create table users (id integer primary key, name text)');
+        $connection->statement('create table users (id integer primary key, name text)');
+        $connection->table('users')->insert(['id' => $token->tokenable_id, 'name' => 'Current Owner']);
         $connection->setReadPdo($replica);
 
         try {
             // The next request has no sticky writes, while its replica still lacks the new token.
             $connection->forgetRecordModificationState();
             $this->assertNull($connection->table('personal_access_tokens')->find($token->id));
-            $this->assertSame($token->id, SecondaryConnectionPersonalAccessToken::findToken($token->id . '|secret')?->id);
+            $found = SecondaryConnectionPersonalAccessToken::findToken($token->id . '|secret');
+            $this->assertSame($token->id, $found?->id);
+            $this->assertSame('Current Owner', PersonalAccessToken::findTokenable($found)?->name);
             $this->assertNull($connection->table('personal_access_tokens')->find($token->id));
 
             $replica->prepare('insert into personal_access_tokens values (?, ?)')->execute([$token->id, $token->token]);

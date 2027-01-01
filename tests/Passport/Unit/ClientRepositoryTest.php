@@ -68,7 +68,7 @@ class ClientRepositoryTest extends TestCase
         $id = '550e8400-e29b-41d4-a716-446655440000';
         $client = new Client;
         $baseQuery = Double::for(QueryBuilder::class)->strict();
-        $baseQuery->expects('useWritePdo');
+        $baseQuery->expects('requireWriter');
         $query = Double::for(new Builder($baseQuery))->passthru();
         $query->expects('find')->with($id)->returns($client);
         ClientRepositoryTestClient::$query = fn () => $query;
@@ -83,7 +83,7 @@ class ClientRepositoryTest extends TestCase
         $id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
         $client = new Client;
         $baseQuery = Double::for(QueryBuilder::class)->strict();
-        $baseQuery->expects('useWritePdo');
+        $baseQuery->expects('requireWriter');
         $query = Double::for(new Builder($baseQuery))->passthru();
         $query->expects('find')->with($id)->returns($client);
         ClientRepositoryTestClient::$query = fn () => $query;
@@ -104,7 +104,7 @@ class ClientRepositoryTest extends TestCase
         $id = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
         $client = new Client;
         $baseQuery = Double::for(QueryBuilder::class)->strict();
-        $baseQuery->expects('useWritePdo');
+        $baseQuery->expects('requireWriter');
         $query = Double::for(new Builder($baseQuery))->passthru();
         $query->expects('find')->with($id)->returns($client);
         ClientRepositoryTestClient::$query = fn () => $query;

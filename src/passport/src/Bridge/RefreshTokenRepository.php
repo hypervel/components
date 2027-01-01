@@ -143,7 +143,7 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
         $token = Passport::refreshToken();
         TokenIssuance::ensureRedemptionAllowed($token->getConnection());
 
-        $record = $token->newQuery()->useWritePdo()->withExists('accessToken')->find($tokenId);
+        $record = $token->newQuery()->requireWriter()->withExists('accessToken')->find($tokenId);
         $issuance = TokenIssuance::current();
         $issuance?->setGrant($record);
 

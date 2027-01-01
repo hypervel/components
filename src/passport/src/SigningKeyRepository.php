@@ -50,7 +50,7 @@ class SigningKeyRepository
      */
     public function all(): Collection
     {
-        return Passport::signingKey()->newQuery()->useWritePdo()
+        return Passport::signingKey()->newQuery()->requireWriter()
             ->orderByDesc('activates_at')->orderByDesc('id')->get();
     }
 
@@ -92,7 +92,7 @@ class SigningKeyRepository
     {
         $this->ensureNoTransaction();
 
-        if (Passport::signingKey()->newQuery()->useWritePdo()->exists()) {
+        if (Passport::signingKey()->newQuery()->requireWriter()->exists()) {
             return null;
         }
 
@@ -142,7 +142,7 @@ class SigningKeyRepository
     public function rotateDueKeys(int $length = KeyGenerator::DEFAULT_LENGTH): void
     {
         $this->ensureNoTransaction();
-        $key = Passport::signingKey()->newQuery()->useWritePdo()->whereNotNull('private_key')
+        $key = Passport::signingKey()->newQuery()->requireWriter()->whereNotNull('private_key')
             ->where('activates_at', '<=', CarbonImmutable::now())->latest('activates_at')->first();
 
         if ($key !== null && $key->activates_at <= CarbonImmutable::now()->subDays($this->config->integer('passport.key_rotation.days'))) {
@@ -209,7 +209,7 @@ class SigningKeyRepository
                 throw new LogicException('Import file keys into an empty database key set.');
             }
 
-            $latestExpiry = Passport::token()->newQuery()->useWritePdo()->max('expires_at');
+            $latestExpiry = Passport::token()->newQuery()->requireWriter()->max('expires_at');
             $floor = $retainUntil === null ? null : CarbonImmutable::instance($retainUntil)->setTimezone($this->config->string('app.timezone'));
 
             if ($latestExpiry !== null && ($floor === null || CarbonImmutable::parse($latestExpiry) > $floor)) {

@@ -62,7 +62,7 @@ class TenantSigningKeyRepository extends SigningKeyRepository
 
         $this->tenancy->ensureTenantWriteAllowed(static::class);
         // Include waiting keys: their future activation already satisfies this rotation period.
-        $key = Passport::signingKey()->newQuery()->useWritePdo()
+        $key = Passport::signingKey()->newQuery()->requireWriter()
             ->whereNotNull('private_key')->latest('activates_at')->latest('id')->first();
 
         if ($key !== null && $key->activates_at <= CarbonImmutable::now()->subDays($this->config->integer('passport.key_rotation.days'))) {
@@ -124,7 +124,7 @@ class TenantSigningKeyRepository extends SigningKeyRepository
         $model = $this->config->string('tenancy.tenant_model');
 
         // @phpstan-ignore method.notFound (the tenant model setting names a model)
-        $query = (new $model)->newQuery()->useWritePdo()
+        $query = (new $model)->newQuery()->requireWriter()
             ->whereIn('status', array_filter(TenantStatus::cases(), static fn (TenantStatus $status): bool => $status->processesBackgroundWork()));
         Tenant::applyNotWriteFrozenFilter($query->getQuery());
 

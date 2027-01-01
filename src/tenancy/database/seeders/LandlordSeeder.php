@@ -39,7 +39,7 @@ class LandlordSeeder extends Seeder
     public function ensureLandlordExists(): Tenant
     {
         $model = $this->tenantModel();
-        $landlord = $model->newQuery()->useWritePdo()->whereKey(Tenant::LANDLORD_KEY)->first();
+        $landlord = $model->newQuery()->requireWriter()->whereKey(Tenant::LANDLORD_KEY)->first();
 
         if ($landlord !== null) {
             if ($landlord->getTenantIdentifier() !== Tenant::LANDLORD_SLUG) {
@@ -56,7 +56,7 @@ class LandlordSeeder extends Seeder
         }
 
         $holder = $model->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->where('slug', Tenant::LANDLORD_SLUG)
             ->first();
 
@@ -85,7 +85,7 @@ class LandlordSeeder extends Seeder
                 'updated_at' => $now,
             ]);
 
-        $landlord = $model->newQuery()->useWritePdo()->whereKey(Tenant::LANDLORD_KEY)->firstOrFail();
+        $landlord = $model->newQuery()->requireWriter()->whereKey(Tenant::LANDLORD_KEY)->firstOrFail();
         $keys = $this->repository->cacheKeysFor($landlord);
         $model->getConnection()->afterCommit(fn () => $this->repository->forgetMany($keys));
 

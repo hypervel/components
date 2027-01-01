@@ -153,7 +153,7 @@ class CustomDomainChecker
             function () use (&$checked, $cutoff): void {
                 // A lagging replica can select a domain again before its next check is due.
                 TenantDomain::query()
-                    ->useWritePdo()
+                    ->requireWriter()
                     // Skip DNS for frozen tenants. The locked check in apply() remains authoritative.
                     ->whereHas(
                         'tenant',
@@ -228,7 +228,7 @@ class CustomDomainChecker
     ): array {
         /** @var TenantDomain $current */
         $current = $domain->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->findOrFail($domain->getKey());
 
         if ($current->isPlatformManaged()) {

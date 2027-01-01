@@ -2226,7 +2226,7 @@ class TenantImporter
             return;
         }
 
-        $query = $this->connection()->table($table, 'target')->useWritePdo()
+        $query = $this->connection()->table($table, 'target')->requireWriter()
             ->select(array_map(static fn (string $column): string => "target.{$column}", $selection));
         if ($tenantKey !== null) {
             $query->where('target.' . $this->ownerColumn($table), $tenantKey);
@@ -2452,7 +2452,7 @@ class TenantImporter
     ): ?Tenant {
         $tenant = $this->tenantModel();
         $query = $tenant->newQuery()
-            ->useWritePdo()
+            ->requireWriter()
             ->whereKey($tenantKey);
 
         if ($lock) {

@@ -53,7 +53,7 @@ class TenantAccessGrantRepository
             $this->newGrantModel(...),
             function () use ($tenantKey, $subject, $subjectId): ?array {
                 $grant = $this->tenancy->withoutTenantScope(
-                    fn (): ?TenantAccessGrant => $this->newGrantModel()->newQuery()->useWritePdo()
+                    fn (): ?TenantAccessGrant => $this->newGrantModel()->newQuery()->requireWriter()
                         ->where('tenant_id', $tenantKey)
                         ->where('subject_type', $subject->getMorphClass())
                         ->where('subject_id', $subjectId)
