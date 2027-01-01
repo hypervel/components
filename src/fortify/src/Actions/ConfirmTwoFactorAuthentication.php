@@ -6,6 +6,7 @@ namespace Hypervel\Fortify\Actions;
 
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationConfirmed;
@@ -48,7 +49,11 @@ class ConfirmTwoFactorAuthentication
 
         $user->forceFill([
             'two_factor_confirmed_at' => Date::now(),
-        ])->save();
+        ]);
+
+        if (! $user->save()) {
+            throw new ModelWriteCanceledException($user, 'two-factor confirmation');
+        }
 
         $this->dispatchIfListening(
             TwoFactorAuthenticationConfirmed::class,

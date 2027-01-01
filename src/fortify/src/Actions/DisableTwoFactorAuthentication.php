@@ -6,6 +6,7 @@ namespace Hypervel\Fortify\Actions;
 
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Hypervel\Fortify\Fortify;
@@ -33,7 +34,11 @@ class DisableTwoFactorAuthentication
                 'two_factor_recovery_codes' => null,
             ] + (Fortify::confirmsTwoFactorAuthentication() || ! is_null($confirmedAt) ? [
                 'two_factor_confirmed_at' => null,
-            ] : []))->save();
+            ] : []));
+
+            if (! $user->save()) {
+                throw new ModelWriteCanceledException($user, 'two-factor removal');
+            }
 
             $this->dispatchIfListening(
                 TwoFactorAuthenticationDisabled::class,

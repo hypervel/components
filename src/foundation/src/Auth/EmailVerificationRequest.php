@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Foundation\Auth;
 
+use Hypervel\Auth\AuthenticationException;
 use Hypervel\Auth\Events\Verified;
 use Hypervel\Contracts\Events\Dispatcher;
 use Hypervel\Foundation\Http\FormRequest;
@@ -51,18 +52,14 @@ class EmailVerificationRequest extends FormRequest
      */
     public function fulfill(): void
     {
-        // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
-        if (! $this->user()->hasVerifiedEmail()) {
-            // @phpstan-ignore method.nonObject (the request was authorized, so it has a user)
-            $this->user()->markEmailAsVerified();
+        $user = $this->user() ?? throw new AuthenticationException;
+        if ($user->hasVerifiedEmail() || ! $user->markEmailAsVerified()) {
+            return;
+        }
 
-            /** @var Dispatcher $events */
-            $events = app('events');
-
-            if ($events->hasListeners(Verified::class)) {
-                // @phpstan-ignore argument.type (the request was authorized, so it has a user)
-                $events->dispatch(new Verified($this->user()));
-            }
+        $events = $this->container->make(Dispatcher::class);
+        if ($events->hasListeners(Verified::class)) {
+            $events->dispatch(new Verified($user));
         }
     }
 

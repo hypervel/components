@@ -694,6 +694,8 @@ if (Auth::attempt(['email' => $email, 'password' => $password], $remember)) {
 }
 ```
 
+The Eloquent provider throws `Hypervel\Database\Eloquent\ModelWriteCanceledException` if a model listener cancels the remember token update.
+
 Existing remember cookies stop working when a user's password hash changes or when the application key is rotated.
 
 You may customize the cookie lifetime for a session guard using the `remember` option in your application's `config/auth.php` configuration file. The value is expressed in minutes. If this option is omitted or `null`, Hypervel uses the built-in 400-day lifetime. For example, the following configuration uses a 30-day lifetime:
@@ -873,7 +875,7 @@ use Hypervel\Support\Facades\Auth;
 Auth::logoutOtherDevices($currentPassword);
 ```
 
-When the `logoutOtherDevices` method is invoked, the user's other sessions will be invalidated entirely, meaning they will be "logged out" of all guards they were previously authenticated by.
+`logoutOtherDevices()` forces a password rehash so other sessions fail the password hash check. If a model listener cancels a password rehash during login or device logout, the Eloquent provider throws `Hypervel\Database\Eloquent\ModelWriteCanceledException`. The previous hash remains in storage.
 
 <a name="password-confirmation"></a>
 ## Password Confirmation

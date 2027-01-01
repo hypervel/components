@@ -8,6 +8,7 @@ use Hypervel\Auth\Events\PasswordReset;
 use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Auth\StatefulGuard;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Fortify\Concerns\DispatchesEvents;
 use Hypervel\Support\Str;
 
@@ -21,7 +22,9 @@ class CompletePasswordReset
     public function __invoke(StatefulGuard $guard, Authenticatable&Model $user): void
     {
         $user->setRememberToken(Str::random(60));
-        $user->save();
+        if (! $user->save()) {
+            throw new ModelWriteCanceledException($user, 'password reset');
+        }
 
         $this->dispatchIfListening(
             PasswordReset::class,

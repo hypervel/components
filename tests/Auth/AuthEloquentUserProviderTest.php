@@ -11,6 +11,7 @@ use Hypervel\Contracts\Auth\Authenticatable;
 use Hypervel\Contracts\Hashing\Hasher;
 use Hypervel\Database\Eloquent\Builder;
 use Hypervel\Database\Eloquent\Model;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Hashing\BcryptHasher;
@@ -85,6 +86,20 @@ class AuthEloquentUserProviderTest extends TestCase
 
         $this->assertFalse($user->timestampsDuringSave);
         $this->assertFalse($user->timestamps);
+    }
+
+    public function testCanceledRememberTokenSaveThrowsAndRestoresTimestamps(): void
+    {
+        $user = new EloquentProviderRememberUserStub;
+        $user->cancelSave = true;
+        $provider = new EloquentUserProvider(Double::for(Hasher::class)->strict(), $user::class);
+
+        $this->expectException(ModelWriteCanceledException::class);
+        try {
+            $provider->updateRememberToken($user, 'new');
+        } finally {
+            $this->assertTrue($user->timestamps);
+        }
     }
 
     public function testUpdateRememberTokenRestoresTimestampsAfterSaveFailure(): void
@@ -179,6 +194,20 @@ class AuthEloquentUserProviderTest extends TestCase
         $hash = $user->fresh()->password;
         $this->assertTrue($hasher->check('plain', $hash));
         $this->assertFalse($hasher->needsRehash($hash));
+    }
+
+    public function testCanceledForcedPasswordRehashThrows(): void
+    {
+        $user = new EloquentProviderRememberUserStub;
+        $user->forceFill(['password' => 'current']);
+        $user->cancelSave = true;
+        $hasher = Double::for(Hasher::class)->strict();
+        $hasher->expects('needsRehash')->with('current')->returns(false);
+        $hasher->expects('make')->returns('replacement');
+        $provider = new EloquentUserProvider($hasher, $user::class);
+
+        $this->expectException(ModelWriteCanceledException::class);
+        $provider->rehashPasswordIfRequired($user, ['password' => 'plain'], force: true);
     }
 
     public function testRehashPasswordIfRequiredWithCustomPasswordColumn(): void
@@ -293,6 +322,8 @@ class EloquentProviderRememberUserStub extends User
 {
     public bool $timestampsDuringSave = true;
 
+    public bool $cancelSave = false;
+
     public ?RuntimeException $saveException = null;
 
     /**
@@ -306,6 +337,6 @@ class EloquentProviderRememberUserStub extends User
             throw $this->saveException;
         }
 
-        return true;
+        return ! $this->cancelSave;
     }
 }

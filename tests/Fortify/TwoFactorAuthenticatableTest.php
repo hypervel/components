@@ -4,16 +4,30 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Fortify;
 
+use Carbon\FactoryImmutable;
+use Hypervel\Auth\Events\PasswordReset;
 use Hypervel\Contracts\Encryption\DecryptException;
 use Hypervel\Database\Eloquent\MissingAttributeException;
+use Hypervel\Database\Eloquent\ModelWriteCanceledException;
 use Hypervel\Database\Schema\Blueprint;
+use Hypervel\Fortify\Actions\CompletePasswordReset;
+use Hypervel\Fortify\Actions\ConfirmTwoFactorAuthentication;
+use Hypervel\Fortify\Actions\DisableTwoFactorAuthentication;
+use Hypervel\Fortify\Actions\EnableTwoFactorAuthentication;
+use Hypervel\Fortify\Actions\GenerateNewRecoveryCodes;
 use Hypervel\Fortify\Events\RecoveryCodeReplaced;
+use Hypervel\Fortify\Events\RecoveryCodesGenerated;
+use Hypervel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Hypervel\Fortify\Events\TwoFactorAuthenticationDisabled;
+use Hypervel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Hypervel\Fortify\Features;
 use Hypervel\Fortify\Fortify;
 use Hypervel\Foundation\Testing\RefreshDatabase;
 use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Tests\Fortify\Fixtures\UserWithTwoFactor;
+use OTPHP\TOTP;
+use PHPUnit\Framework\Attributes\TestWith;
 use UnexpectedValueException;
 
 use function json_encode;
@@ -77,6 +91,45 @@ class TwoFactorAuthenticatableTest extends TestCase
         $this->assertNotContains('abc123', $freshCodes);
         $this->assertContains('def456', $freshCodes);
         Event::assertDispatchedTimes(RecoveryCodeReplaced::class, 1);
+    }
+
+    #[TestWith([EnableTwoFactorAuthentication::class, TwoFactorAuthenticationEnabled::class])]
+    #[TestWith([DisableTwoFactorAuthentication::class, TwoFactorAuthenticationDisabled::class])]
+    #[TestWith([ConfirmTwoFactorAuthentication::class, TwoFactorAuthenticationConfirmed::class])]
+    #[TestWith([GenerateNewRecoveryCodes::class, RecoveryCodesGenerated::class])]
+    #[TestWith([CompletePasswordReset::class, PasswordReset::class])]
+    public function testCanceledSaveStopsTheActionBeforeSuccess(string $action, string $event): void
+    {
+        $otp = TOTP::generate(new FactoryImmutable);
+        $user = UserWithTwoFactor::forceCreate([
+            'email' => 'owner@example.test',
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt($otp->getSecret()),
+        ]);
+        Event::fake([$event]);
+        UserWithTwoFactor::saving(static fn (): false => false);
+
+        $execute = $this->app->make($action);
+        $this->assertThrows(fn () => match ($action) {
+            CompletePasswordReset::class => $execute($this->app->make('auth')->guard(), $user),
+            ConfirmTwoFactorAuthentication::class => $execute($user, $otp->now()),
+            EnableTwoFactorAuthentication::class => $execute($user, force: true),
+            default => $execute($user),
+        }, ModelWriteCanceledException::class);
+        Event::assertNotDispatched($event);
+    }
+
+    public function testCanceledRecoveryCodeSaveLeavesTheCodeUnconsumed(): void
+    {
+        $user = UserWithTwoFactor::forceCreate([
+            'email' => 'owner@example.test',
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt('["unused"]'),
+        ]);
+        Event::fake([RecoveryCodeReplaced::class]);
+        UserWithTwoFactor::saving(static fn (): false => false);
+
+        $this->assertThrows(fn () => $user->consumeRecoveryCode('unused'), ModelWriteCanceledException::class);
+        $this->assertSame(['unused'], $user->recoveryCodes());
+        Event::assertNotDispatched(RecoveryCodeReplaced::class);
     }
 
     public function testRecoveryCodesReturnEmptyArrayWhenStateIsAbsent(): void

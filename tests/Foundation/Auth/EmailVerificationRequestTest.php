@@ -16,6 +16,7 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use Override;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function sha1;
 
@@ -68,19 +69,21 @@ class EmailVerificationRequestTest extends TestCase
             ->assertForbidden();
     }
 
-    public function testFulfillMarksEmailAsVerifiedAndDispatchesEvent(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testFulfillDispatchesVerifiedOnlyWhenTheChangeWasSaved(bool $saved): void
     {
         Event::fake([Verified::class]);
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified');
+        $user->expects('markEmailAsVerified')->returns($saved);
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
             ->assertOk();
 
-        Event::assertDispatched(Verified::class);
+        Event::assertDispatchedTimes(Verified::class, $saved ? 1 : 0);
     }
 
     public function testFulfillDispatchesEventForUserUsingOnlyTheVerificationTrait(): void
@@ -115,7 +118,7 @@ class EmailVerificationRequestTest extends TestCase
 
         $user = $this->mockUser(123, 'user@example.com');
         $user->expects('hasVerifiedEmail')->returns(false);
-        $user->expects('markEmailAsVerified');
+        $user->expects('markEmailAsVerified')->returns(true);
 
         $this->actingAs($user)
             ->get('/email/verify/123/' . sha1('user@example.com'))
