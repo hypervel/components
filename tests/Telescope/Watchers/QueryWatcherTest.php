@@ -406,6 +406,7 @@ TEXT;
     private function queryEvent(string $sql, array $bindings): array
     {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns('filemaker');
         $connection->expects('prepareBindings')->with($bindings)->returns($bindings);
 

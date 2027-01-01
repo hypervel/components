@@ -328,8 +328,10 @@ class CoroutineIsolationTest extends TestCase
                 $response->then(function () use (&$observed): void {
                     $observed['late-then'] = CoroutineContext::get('ai-test.account');
                 });
-                $response->each(function () use (&$observed): void {
-                    $observed['each'] = CoroutineContext::get('ai-test.account');
+                $response->each(static function (TextDelta $event) use (&$observed): false {
+                    $observed[$event->id . '-each'] = CoroutineContext::get('ai-test.account');
+
+                    return false; // @phpstan-ignore hypervel.ignoredIterationResult (Exercise an ignored false result.)
                 });
 
                 return CoroutineContext::get('ai-test.account');
@@ -337,7 +339,7 @@ class CoroutineIsolationTest extends TestCase
         ]);
 
         $this->assertSame('consumer', $consumer);
-        $this->assertSame(array_fill_keys(['factory', 'first', 'second', 'cleanup', 'then', 'late-then', 'each'], $account), $observed);
+        $this->assertSame(array_fill_keys(['factory', 'first', 'second', 'cleanup', 'then', 'late-then', 'first-each', 'second-each'], $account), $observed);
         $this->assertSame('Hello world', $response->text);
         $this->assertSame('user-message', $response->userMessageId);
         $this->assertSame('assistant-message', $response->assistantMessageId);

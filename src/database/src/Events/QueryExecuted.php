@@ -49,9 +49,9 @@ class QueryExecuted
     public bool $pretending;
 
     /**
-     * The transaction level when the connection logged the query, before any deferred delivery.
+     * The transaction level when the connection logged the query.
      */
-    public ?int $transactionLevel = null;
+    public readonly int $transactionLevel;
 
     /**
      * Create a new event instance.
@@ -72,6 +72,7 @@ class QueryExecuted
         $this->time = $time;
         $this->bindings = $bindings;
         $this->connection = $connection;
+        $this->transactionLevel = $connection->transactionLevel();
         $this->connectionName = $connection->getName();
         $this->readWriteType = $readWriteType;
         $this->pretending = $pretending;

@@ -87,12 +87,13 @@ class CoroutineSafetyTest extends TestCase
         $handler->responsePreparing(new PreparingResponse($request, 'payload'));
         $hub = SentrySdk::getCurrentHub();
         $response = $hub->getSpan();
+        $connection->beginTransaction();
         $handler->transactionBeginning(new TransactionBeginning($connection));
         $database = last($transaction->getSpanRecorder()->getSpans());
 
         $child = Coroutine::fork(static function () use ($handler, $connection, $request, $hub, &$inherited, &$abandoned): void {
             $inherited = $hub->getSpan();
-            $handler->transactionCommitted(new TransactionCommitted($connection));
+            $handler->transactionCommitted(new TransactionCommitted($connection, 0));
             $handler->responsePrepared(new ResponsePrepared($request, new Response));
             $handler->responsePreparing(new PreparingResponse($request, 'child'));
             $abandoned = $hub->getSpan();
@@ -104,7 +105,8 @@ class CoroutineSafetyTest extends TestCase
         $this->assertNull($response->getEndTimestamp());
         $this->assertSame(SpanStatus::internalError(), $abandoned->getStatus());
 
-        $handler->transactionCommitted(new TransactionCommitted($connection));
+        $connection->commit();
+        $handler->transactionCommitted(new TransactionCommitted($connection, 0));
         $handler->responsePrepared(new ResponsePrepared($request, new Response));
         $this->assertSame(SpanStatus::ok(), $database->getStatus());
         $this->assertSame($transaction, $hub->getSpan());

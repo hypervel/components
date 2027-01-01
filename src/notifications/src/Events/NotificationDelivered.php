@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Hypervel\Notifications\Events;
 
 use Hypervel\Bus\Queueable;
-use Hypervel\Contracts\Events\ShouldNotBeDeferred;
 use Hypervel\Notifications\Concerns\SerializesTransport;
 use Hypervel\Notifications\Notification;
 
-class NotificationDelivered implements ShouldNotBeDeferred
+class NotificationDelivered
 {
     use Queueable;
     use SerializesTransport;

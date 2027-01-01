@@ -13,7 +13,6 @@ use Hypervel\Notifications\Events\NotificationSkipped;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification as BaseNotification;
 use Hypervel\Sentry\Features\NotificationsIntegration;
-use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Mail;
 use Hypervel\Support\Facades\Notification;
 use Hypervel\Tests\Sentry\TestCase;
@@ -52,14 +51,12 @@ class NotificationsIntegrationTest extends TestCase
         $this->assertEquals(SpanStatus::ok(), $span->getStatus());
     }
 
-    public function testDeferredEventsDoNotLeaveNotificationSpansOpen(): void
+    public function testConsecutiveNotificationsEachHaveTheirOwnSpan(): void
     {
         $transaction = $this->startTransaction();
 
-        Event::defer(function (): void {
-            $this->sendTestNotification();
-            $this->sendTestNotification();
-        });
+        $this->sendTestNotification();
+        $this->sendTestNotification();
 
         $spans = $transaction->getSpanRecorder()->getSpans();
         $this->assertCount(3, $spans);

@@ -11,7 +11,6 @@ use Hypervel\Database\DatabaseTransactionsManager;
 use Hypervel\Database\Events\QueryExecuted;
 use Hypervel\Database\Events\TransactionBeginning;
 use Hypervel\Database\Events\TransactionCommitted;
-use Hypervel\Database\Events\TransactionRolledBack;
 use Hypervel\Database\SQLiteConnection;
 use Hypervel\Events\Dispatcher;
 use Hypervel\Http\Request;
@@ -67,26 +66,29 @@ class EventHandlerTest extends TestCase
 
     public function testTransactionsAndQueriesAreOwnedByTheirExactConnection(): void
     {
-        $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
         $transaction = $this->startTransaction();
         $firstConnection = $this->connection('first');
         $secondConnection = $this->connection('second');
 
-        $handler->transactionBeginning(new TransactionBeginning($firstConnection));
+        $events = $this->app->make('events');
+        $firstConnection->setEventDispatcher($events);
+        $secondConnection->setEventDispatcher($events);
+
+        $firstConnection->beginTransaction();
         $first = $this->lastRecordedSpan($transaction);
-        $handler->transactionBeginning(new TransactionBeginning($secondConnection));
+        $secondConnection->beginTransaction();
         $second = $this->lastRecordedSpan($transaction);
-        $handler->queryExecuted(new QueryExecuted('select first', [], 2.0, $firstConnection));
+        $firstConnection->select('select 1');
         $firstQuery = $this->lastRecordedSpan($transaction);
-        $handler->transactionBeginning(new TransactionBeginning($firstConnection));
+        $firstConnection->beginTransaction();
         $nestedFirst = $this->lastRecordedSpan($transaction);
-        $handler->queryExecuted(new QueryExecuted('select nested', [], 2.0, $firstConnection));
+        $firstConnection->select('select 2');
         $nestedQuery = $this->lastRecordedSpan($transaction);
-        $handler->transactionCommitted(new TransactionCommitted($firstConnection));
-        $handler->queryExecuted(new QueryExecuted('select outer', [], 2.0, $firstConnection));
+        $firstConnection->commit();
+        $firstConnection->select('select 3');
         $outerQuery = $this->lastRecordedSpan($transaction);
-        $handler->transactionRolledBack(new TransactionRolledBack($secondConnection));
-        $handler->transactionCommitted(new TransactionCommitted($firstConnection));
+        $secondConnection->rollBack();
+        $firstConnection->commit();
 
         $this->assertEquals($transaction->getSpanId(), $first->getParentSpanId());
         $this->assertEquals($transaction->getSpanId(), $second->getParentSpanId());
@@ -98,30 +100,25 @@ class EventHandlerTest extends TestCase
         $this->assertSame(SpanStatus::ok(), $first->getStatus());
         $this->assertSame(SpanStatus::internalError(), $second->getStatus());
         $this->assertSame($transaction, SentrySdk::getCurrentHub()->getSpan());
-        $handler->queryExecuted(new QueryExecuted('select outside', [], 2.0, $firstConnection));
+        $firstConnection->select('select 4');
         $this->assertEquals($transaction->getSpanId(), $this->lastRecordedSpan($transaction)->getParentSpanId());
     }
 
-    #[TestWith([false])]
-    #[TestWith([true])]
-    public function testPartialRollbackAndAfterCommitQueriesKeepTheirOriginalParents(bool $deferred): void
+    public function testPartialRollbackAndAfterCommitQueriesKeepTheirOriginalParents(): void
     {
         $transaction = $this->startTransaction();
         $connection = $this->connection('partial');
         $events = $this->app->make('events');
         $connection->setEventDispatcher($events);
         $connection->setTransactionManager(new DatabaseTransactionsManager);
-        $work = static function () use ($connection): void {
-            $connection->beginTransaction();
-            $connection->beginTransaction();
-            $connection->beginTransaction();
-            $connection->rollBack(1);
-            $connection->select('select 1');
-            $connection->afterCommit(static fn () => $connection->select('select 2'));
-            $connection->commit();
-        };
 
-        $deferred ? $events->defer($work) : $work();
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->rollBack(1);
+        $connection->select('select 1');
+        $connection->afterCommit(static fn () => $connection->select('select 2'));
+        $connection->commit();
 
         [, $outer, $first, $second, $inside, $outside] = $transaction->getSpanRecorder()->getSpans();
         $this->assertSame(SpanStatus::internalError(), $first->getStatus());
@@ -215,6 +212,7 @@ class EventHandlerTest extends TestCase
 
         $handler->responsePreparing(new PreparingResponse($request, 'payload'));
         $responseSpan = SentrySdk::getCurrentHub()->getSpan();
+        $connection->beginTransaction();
         $handler->transactionBeginning(new TransactionBeginning($connection));
         $databaseSpan = $this->lastRecordedSpan($transaction);
 
@@ -227,7 +225,8 @@ class EventHandlerTest extends TestCase
         $this->assertNotNull($responseSpan->getEndTimestamp());
         $this->assertNull($databaseSpan->getEndTimestamp());
 
-        $handler->transactionCommitted(new TransactionCommitted($connection));
+        $connection->commit();
+        $handler->transactionCommitted(new TransactionCommitted($connection, 0));
 
         $this->assertSame(SpanStatus::ok(), $databaseSpan->getStatus());
     }
@@ -256,6 +255,7 @@ class EventHandlerTest extends TestCase
     {
         $this->startTransaction();
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns('throwing');
         $connection->expects('getDatabaseName')->throws(new Error('broken instrumentation'));
         $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
@@ -273,13 +273,11 @@ class EventHandlerTest extends TestCase
         $connection = $this->connection('pretend');
         $connection->setEventDispatcher($events);
 
-        $events->defer(static function () use ($connection): void {
-            $connection->pretend(static function (Connection $connection): void {
-                $connection->statement('drop table "users"');
+        $connection->pretend(static function (Connection $connection): void {
+            $connection->statement('drop table "users"');
 
-                $connection->withoutPretending(static function () use ($connection): void {
-                    $connection->select('select 1');
-                });
+            $connection->withoutPretending(static function () use ($connection): void {
+                $connection->select('select 1');
             });
         });
 
@@ -304,6 +302,7 @@ class EventHandlerTest extends TestCase
         }
 
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->expects('getName')->returns('canceled');
         $connection->expects('getDatabaseName')->throws($cancellation);
         $handler = new EventHandler(config()->array('sentry.tracing'), $this->app->make(Redactor::class));
@@ -335,6 +334,7 @@ class EventHandlerTest extends TestCase
             $connection = $this->connection('abandoned');
             $handler->responsePreparing(new PreparingResponse(Request::create('/abandoned'), 'payload'));
             $responseSpan = $hub->getSpan();
+            $connection->beginTransaction();
             $handler->transactionBeginning(new TransactionBeginning($connection));
             $transactionSpan = $this->lastRecordedSpan($root);
             $result->push([$root, $responseSpan, $transactionSpan]);

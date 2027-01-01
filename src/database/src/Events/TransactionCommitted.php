@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Events;
 
+use Hypervel\Database\Connection;
+
 class TransactionCommitted extends ConnectionEvent
 {
     /**
-     * The remaining transaction level at dispatch, or zero for an outer commit.
+     * @param int $transactionLevel levels remaining after the commit, zero for the outermost transaction
      */
-    public ?int $transactionLevel = null;
+    public function __construct(Connection $connection, public readonly int $transactionLevel)
+    {
+        parent::__construct($connection);
+    }
 }

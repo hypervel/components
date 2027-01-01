@@ -342,7 +342,7 @@ class PooledConnectionTest extends DatabaseTestCase
         $this->assertSame(1, $count, 'ConnectionEstablished should fire on reconnect');
     }
 
-    public function testConnectionLifecycleEventsAreNotDeferred(): void
+    public function testConnectionLifecycleEventsRunWhileBorrowed(): void
     {
         config(['database.connections.pool_test.pool.events' => [ConnectionReleasing::class]]);
         $pool = new DatabasePool($this->app, 'pool_test');
@@ -351,26 +351,18 @@ class PooledConnectionTest extends DatabaseTestCase
         Event::listen(ConnectionReleasing::class, static function () use ($pool, &$calls): void {
             $calls[] = 'releasing with ' . $pool->getIdleCount() . ' idle';
         });
-        Event::listen('ordinary', static function () use (&$calls): void {
-            $calls[] = 'ordinary';
-        });
 
         try {
-            Event::defer(function () use ($pool, &$calls): void {
-                /** @var PooledConnection $pooledConnection */
-                $pooledConnection = $pool->borrow();
-                $connection = $pooledConnection->getConnection();
-                $pooledConnection->dispatchConnectionEstablishedEvent();
-                Event::dispatch('ordinary');
+            /** @var PooledConnection $pooledConnection */
+            $pooledConnection = $pool->borrow();
+            $connection = $pooledConnection->getConnection();
+            $pooledConnection->dispatchConnectionEstablishedEvent();
 
-                $this->assertTrue($connection->logging());
+            $this->assertTrue($connection->logging());
 
-                $pooledConnection->release();
+            $pooledConnection->release();
 
-                $this->assertSame(['releasing with 0 idle'], $calls);
-            });
-
-            $this->assertSame(['releasing with 0 idle', 'ordinary'], $calls);
+            $this->assertSame(['releasing with 0 idle'], $calls);
         } finally {
             $pool->close();
         }

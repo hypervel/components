@@ -38,7 +38,7 @@ class TracingState implements NonCopyableContext
      * Completion callbacks can start another transaction on the same connection before the old
      * completion event arrives. Match each span to its outer transaction by timing identity.
      *
-     * @var array<int, list<array{timing: ?TransactionTiming, level: ?int, span: Span}>>
+     * @var array<int, list<array{timing: ?TransactionTiming, level: int, span: Span}>>
      */
     private array $transactions = [];
 
@@ -93,12 +93,12 @@ class TracingState implements NonCopyableContext
         $owner = $event->connection->transactionTiming($event);
         $level = $event->transactionLevel;
 
-        if ($event instanceof TransactionBeginning && $level !== null) {
+        if ($event instanceof TransactionBeginning) {
             --$level;
         }
 
         for ($index = count($spans) - 1; $index >= 0; --$index) {
-            if ($spans[$index]['timing'] === $owner && ($level === null || $spans[$index]['level'] <= $level)) {
+            if ($spans[$index]['timing'] === $owner && $spans[$index]['level'] <= $level) {
                 return $spans[$index]['span'];
             }
         }
@@ -142,7 +142,7 @@ class TracingState implements NonCopyableContext
                 continue;
             }
 
-            if ($remaining !== null && $entry['level'] !== null && $entry['level'] <= $remaining) {
+            if ($entry['level'] <= $remaining) {
                 if ($entry['level'] === 1) {
                     break;
                 }
@@ -160,7 +160,7 @@ class TracingState implements NonCopyableContext
             $entry['span']->setStatus($committed ? SpanStatus::ok() : SpanStatus::internalError());
             $entry['span']->finish();
 
-            if ($entry['level'] === 1 || $remaining === null || ($committed && $event->transactionLevel !== 0)) {
+            if ($entry['level'] === 1 || ($committed && $event->transactionLevel !== 0)) {
                 break;
             }
         }

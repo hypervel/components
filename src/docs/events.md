@@ -23,7 +23,6 @@
 - [Dispatching Events](#dispatching-events)
     - [Checking for Listeners](#checking-for-listeners)
     - [Dispatching Events After Database Transactions](#dispatching-events-after-database-transactions)
-    - [Deferring Events](#deferring-events)
 - [Event Subscribers](#event-subscribers)
     - [Writing Event Subscribers](#writing-event-subscribers)
     - [Registering Event Subscribers](#registering-event-subscribers)
@@ -443,7 +442,7 @@ class SendShipmentNotification
 
 Declare listeners with a `void` return type. Ordinary `dispatch()` ignores return values. Throw an exception if the operation must fail.
 
-Use `dispatchBefore()` on the event dispatcher when an operation depends on its listeners. Synchronous listeners run immediately, even inside `Event::defer()` or when the listener normally waits for commit. A non-null listener result or an event implementing `ShouldDispatchAfterCommit` raises a `LogicException`. Queued listeners cannot decide whether the operation proceeds.
+Use `dispatchBefore()` on the event dispatcher when an operation depends on its listeners. Synchronous listeners run immediately, even when the listener normally waits for commit. A non-null listener result or an event implementing `ShouldDispatchAfterCommit` raises a `LogicException`. Queued listeners cannot decide whether the operation proceeds.
 
 For `MessageSending`, `NotificationSending` and `Looping`, a synchronous listener can call `$event->cancel()` to skip the send or the current worker iteration. The remaining listeners still run and can read `$event->canceled`.
 
@@ -1164,40 +1163,7 @@ class OrderShipped implements ShouldDispatchAfterCommit
 }
 ```
 
-<a name="deferring-events"></a>
-### Deferring Events
-
-Use `Event::defer()` to delay ordinary events until a block finishes. For example, a `created` listener can wait until related records exist. [Before events](#before-events), including model checks such as `creating`, run immediately.
-
-To defer events, provide a closure to the `Event::defer()` method:
-
-```php
-use App\Models\User;
-use Hypervel\Support\Facades\Event;
-
-Event::defer(function () {
-    $user = User::create(['name' => 'Jane Doe']);
-
-    $user->posts()->create(['title' => 'My first post!']);
-});
-```
-
-All events triggered within the closure, except those that opt out as described below, will be dispatched after the closure is executed. This ensures that event listeners have access to all related records that were created during the deferred execution. If an exception occurs within the closure, the deferred events will not be dispatched.
-
-To defer only specific events, pass an array of events as the second argument to the `defer` method:
-
-```php
-use App\Models\User;
-use Hypervel\Support\Facades\Event;
-
-Event::defer(function () {
-    $user = User::create(['name' => 'Jane Doe']);
-
-    $user->posts()->create(['title' => 'My first post!']);
-}, ['eloquent.created: '.User::class]);
-```
-
-Events implementing `Hypervel\Contracts\Events\ShouldNotBeDeferred` bypass deferral even when listed explicitly. `ConnectionEstablished` and `ConnectionReleasing` run while the borrower owns the connection. `NotificationDelivered`, `NotificationSkipped` and `NotificationFailed` run during the delivery attempt. `NotificationSent` can be deferred.
+For work outside a transaction, dispatch the event once the operation succeeds. If several events depend on the same result, collect them locally and dispatch them in order after the last step succeeds.
 
 <a name="event-subscribers"></a>
 ## Event Subscribers

@@ -199,7 +199,10 @@ class DatabaseEventsTest extends TestCase
     #[DataProvider('sqlTransactionEventProvider')]
     public function testSqlTransactionsAreRecordedWhenEnabled(string $eventClass): void
     {
-        $this->dispatchHypervelEvent(new $eventClass($this->getMockedConnection()));
+        $connection = $this->getMockedConnection();
+        $this->dispatchHypervelEvent($eventClass === TransactionBeginning::class
+            ? new TransactionBeginning($connection)
+            : new $eventClass($connection, 0));
 
         $lastBreadcrumb = $this->getLastSentryBreadcrumb();
 
@@ -251,6 +254,7 @@ class DatabaseEventsTest extends TestCase
     private function getMockedConnection(): Connection
     {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->allows('getName')->returns('test');
 
         return $connection;

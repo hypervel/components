@@ -397,7 +397,7 @@ Object-pool metrics use the exact pool registry name. Framework-generated automa
 <a name="exceptions-logs"></a>
 ## Exceptions and Logs
 
-Reported exceptions are captured directly as OpenTelemetry error log records when the logs signal and exception instrumentation are enabled. Hypervel's normal exception mapping, `dontReport` filtering, duplicate suppression, throttling, custom `report()` methods, and earlier reportable callbacks remain authoritative.
+Reported exceptions are captured directly as OpenTelemetry error log records when the logs signal and exception instrumentation are enabled. Exception mapping, `dontReport` filtering, duplicate suppression and throttling apply before capture. [Skipping default logging](/docs/{{version}}/errors#reporting-exceptions) leaves OpenTelemetry capture enabled.
 
 The default record includes standard exception type, message, stack trace, code location, trace/span correlation, and a truthful bounded origin such as `request`, `job`, `console`, `schedule`, `websocket`, `rpc`, or `process`. The exception counter uses only exception type and optional origin.
 
@@ -414,7 +414,7 @@ ExceptionInstrumentation::class => [
 ],
 ```
 
-Exceptions on unsampled requests still produce error log records when logs are enabled. A custom exception handler without Laravel's `reportable()` method cannot be instrumented through this integration.
+Exceptions on unsampled requests still produce error log records when logs are enabled. Custom exception handlers must support `reportable()` for this integration.
 
 <a name="exception-enrichment"></a>
 ### Exception Enrichment

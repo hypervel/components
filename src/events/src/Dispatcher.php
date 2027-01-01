@@ -12,14 +12,12 @@ use Hypervel\Bus\DispatchLockContext;
 use Hypervel\Bus\UniqueLock;
 use Hypervel\Cache\CacheManager;
 use Hypervel\Container\Container;
-use Hypervel\Context\CoroutineContext;
 use Hypervel\Contracts\Broadcasting\Factory as BroadcastFactory;
 use Hypervel\Contracts\Broadcasting\ShouldBroadcast;
 use Hypervel\Contracts\Container\Container as ContainerContract;
 use Hypervel\Contracts\Events\Dispatcher as DispatcherContract;
 use Hypervel\Contracts\Events\ShouldDispatchAfterCommit;
 use Hypervel\Contracts\Events\ShouldHandleEventsAfterCommit;
-use Hypervel\Contracts\Events\ShouldNotBeDeferred;
 use Hypervel\Contracts\Queue\Factory as QueueFactory;
 use Hypervel\Contracts\Queue\ShouldBeEncrypted;
 use Hypervel\Contracts\Queue\ShouldBeUnique;
@@ -69,7 +67,6 @@ use function class_implements;
 use function func_get_args;
 use function func_num_args;
 use function Hypervel\Support\enum_value;
-use function in_array;
 use function interface_exists;
 use function is_a;
 use function is_array;
@@ -92,55 +89,6 @@ class Dispatcher implements DispatcherContract
     use ReadsQueueAttributes;
     use ReflectsClosures;
     use ResolvesQueueRoutes;
-
-    /**
-     * Context key prefix for whether event deferral is active.
-     */
-    protected const string DEFERRING_CONTEXT_KEY_PREFIX = '__events.deferring.';
-
-    /**
-     * Context key prefix for the queue of deferred events.
-     */
-    protected const string DEFERRED_EVENTS_CONTEXT_KEY_PREFIX = '__events.deferred_events.';
-
-    /**
-     * Context key prefix for the list of event classes to defer.
-     */
-    protected const string EVENTS_TO_DEFER_CONTEXT_KEY_PREFIX = '__events.events_to_defer.';
-
-    /**
-     * Context key prefix for events queued via push() and dispatched via flush().
-     */
-    protected const string PUSHED_EVENTS_CONTEXT_KEY_PREFIX = '__events.pushed.';
-
-    /**
-     * The number of dispatchers created in this worker.
-     *
-     * Each dispatcher takes the next number for its context keys, so two dispatchers used in
-     * one coroutine never share pushed or deferred events. It is never reset: an object ID can
-     * be reused while an earlier dispatcher's state is still in a coroutine's context.
-     */
-    private static int $contextKeyCount = 0;
-
-    /**
-     * The context key for whether event deferral is active.
-     */
-    private readonly string $deferringContextKey;
-
-    /**
-     * The context key for the queue of deferred events.
-     */
-    private readonly string $deferredEventsContextKey;
-
-    /**
-     * The context key for the list of event classes to defer.
-     */
-    private readonly string $eventsToDeferContextKey;
-
-    /**
-     * The context key for events queued via push() and dispatched via flush().
-     */
-    private readonly string $pushedEventsContextKey;
 
     /**
      * The IoC container instance.
@@ -238,21 +186,12 @@ class Dispatcher implements DispatcherContract
      */
     protected $transactionManagerResolver;
 
-    // Deferred event state is stored in Context (__events.deferring, __events.deferred_events,
-    // __events.events_to_defer) for coroutine safety. See defer() and shouldDeferEvent().
-
     /**
      * Create a new event dispatcher instance.
      */
     public function __construct(?ContainerContract $container = null)
     {
         $this->container = $container ?: Container::getInstance();
-
-        $id = ++self::$contextKeyCount;
-        $this->deferringContextKey = self::DEFERRING_CONTEXT_KEY_PREFIX . $id;
-        $this->deferredEventsContextKey = self::DEFERRED_EVENTS_CONTEXT_KEY_PREFIX . $id;
-        $this->eventsToDeferContextKey = self::EVENTS_TO_DEFER_CONTEXT_KEY_PREFIX . $id;
-        $this->pushedEventsContextKey = self::PUSHED_EVENTS_CONTEXT_KEY_PREFIX . $id;
     }
 
     /**
@@ -423,8 +362,7 @@ class Dispatcher implements DispatcherContract
             && ! isset($this->observers[$eventName])
             && ($this->wildcards === [] || ! $this->hasWildcardListeners($eventName))
             && ($this->observerWildcards === [] || ! $this->hasWildcardObservers($eventName))
-            && ($this->interfaceListeners === [] || ! $this->hasInterfaceListeners($eventName))
-            && ! $this->shouldDeferEvent($eventName);
+            && ($this->interfaceListeners === [] || ! $this->hasInterfaceListeners($eventName));
     }
 
     /**
@@ -499,29 +437,6 @@ class Dispatcher implements DispatcherContract
     }
 
     /**
-     * Register an event and payload to be fired later.
-     */
-    public function push(string $event, mixed $payload = []): void
-    {
-        CoroutineContext::override($this->pushedEventsContextKey, function (?array $events) use ($event, $payload) {
-            $events ??= [];
-            $events[$event][] = $payload;
-
-            return $events;
-        });
-    }
-
-    /**
-     * Flush a set of pushed events.
-     */
-    public function flush(string $event): void
-    {
-        foreach (CoroutineContext::get($this->pushedEventsContextKey, [])[$event] ?? [] as $payload) {
-            $this->dispatch($event, $payload);
-        }
-    }
-
-    /**
      * Register an event subscriber with the dispatcher.
      *
      * Subscriber registrations persist on the singleton Dispatcher for the worker
@@ -580,16 +495,6 @@ class Dispatcher implements DispatcherContract
         }
 
         [$name, $arguments] = $this->parseEventAndPayload($event, $payload);
-
-        if ($this->shouldDeferEvent($name) && ! $event instanceof ShouldNotBeDeferred) {
-            CoroutineContext::override($this->deferredEventsContextKey, static function (?array $events) use ($event, $payload) {
-                $events[] = [$event, $payload];
-
-                return $events;
-            });
-
-            return;
-        }
 
         if ($event instanceof ShouldDispatchAfterCommit && ($transactions = $this->resolveTransactionManager()) !== null) {
             $transactions->addCallback(function () use ($name, $arguments) {
@@ -1337,14 +1242,6 @@ class Dispatcher implements DispatcherContract
     }
 
     /**
-     * Forget all events queued via push() in the current coroutine.
-     */
-    public function forgetPushed(): void
-    {
-        CoroutineContext::set($this->pushedEventsContextKey, []);
-    }
-
-    /**
      * Get the queue implementation from the resolver.
      */
     protected function resolveQueue(): QueueFactory
@@ -1404,58 +1301,6 @@ class Dispatcher implements DispatcherContract
         $this->transactionManagerResolver = $resolver;
 
         return $this;
-    }
-
-    /**
-     * Execute the given callback while deferring events, then dispatch all deferred events.
-     */
-    public function defer(callable $callback, ?array $events = null): mixed
-    {
-        $wasDeferring = CoroutineContext::get($this->deferringContextKey, false);
-        $previousDeferredEvents = CoroutineContext::get($this->deferredEventsContextKey, []);
-        $previousEventsToDefer = CoroutineContext::get($this->eventsToDeferContextKey);
-
-        CoroutineContext::set($this->deferringContextKey, true);
-        CoroutineContext::set($this->deferredEventsContextKey, []);
-        CoroutineContext::set($this->eventsToDeferContextKey, $events);
-
-        try {
-            $result = $callback();
-
-            CoroutineContext::set($this->deferringContextKey, false);
-
-            foreach (CoroutineContext::get($this->deferredEventsContextKey, []) as $args) {
-                $this->dispatch(...$args);
-            }
-
-            return $result;
-        } finally {
-            CoroutineContext::set($this->deferringContextKey, $wasDeferring);
-            CoroutineContext::set($this->deferredEventsContextKey, $previousDeferredEvents);
-            CoroutineContext::set($this->eventsToDeferContextKey, $previousEventsToDefer);
-        }
-    }
-
-    /**
-     * Determine if events are being deferred in the current coroutine.
-     */
-    public function isDeferring(): bool
-    {
-        return CoroutineContext::get($this->deferringContextKey, false);
-    }
-
-    /**
-     * Determine if the given event should be deferred.
-     */
-    protected function shouldDeferEvent(string $event): bool
-    {
-        if (! CoroutineContext::get($this->deferringContextKey, false)) {
-            return false;
-        }
-
-        $eventsToDefer = CoroutineContext::get($this->eventsToDeferContextKey);
-
-        return $eventsToDefer === null || in_array($event, $eventsToDefer);
     }
 
     /**

@@ -52,35 +52,7 @@ class EventDispatcher implements Dispatcher
         return [];
     }
 
-    /**
-     * Execute the given callback while deferring events, then dispatch all deferred events.
-     */
-    public function defer(callable $callback, ?array $events = null): mixed
-    {
-        return $callback();
-    }
-
-    /**
-     * Determine if events are being deferred in the current coroutine.
-     */
-    public function isDeferring(): bool
-    {
-        return false;
-    }
-
-    public function push(string $event, mixed $payload = []): void
-    {
-    }
-
-    public function flush(string $event): void
-    {
-    }
-
     public function forget(string $event): void
-    {
-    }
-
-    public function forgetPushed(): void
     {
     }
 }

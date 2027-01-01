@@ -189,27 +189,12 @@ class SupportTestingEventFakeTest extends TestCase
         }
     }
 
-    public function testGetListenersAndDeferDelegateToUnderlyingDispatcher(): void
+    public function testGetListenersDelegatesToUnderlyingDispatcher(): void
     {
         $dispatcher = new EventDispatcher;
-        $received = [];
-        $dispatcher->listen('Baz', function () use (&$received): void {
-            $received[] = 'fired';
-        });
+        $dispatcher->listen('Baz', static fn () => null);
 
-        $fake = new EventFake($dispatcher, ['Foo']);
-
-        $this->assertCount(1, $fake->getListeners('Baz'));
-
-        $result = $fake->defer(function () use ($fake, &$received): string {
-            $fake->dispatch('Baz');
-            $this->assertSame([], $received);
-
-            return 'deferred';
-        });
-
-        $this->assertSame('deferred', $result);
-        $this->assertSame(['fired'], $received);
+        $this->assertCount(1, (new EventFake($dispatcher, ['Foo']))->getListeners('Baz'));
     }
 }
 

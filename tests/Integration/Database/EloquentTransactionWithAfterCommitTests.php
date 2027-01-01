@@ -8,7 +8,6 @@ use Hypervel\Contracts\Events\ShouldHandleEventsAfterCommit;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Foundation\Auth\User;
 use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Event;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Testbench\Factories\UserFactory;
 use Hypervel\Tests\Queue\Fixtures\EloquentTransactionWithAfterCommitTestsJob;
@@ -183,13 +182,13 @@ trait EloquentTransactionWithAfterCommitTests
         $this->assertFalse($observer::$createdCalled, 'created should not fire when creating was cancelled');
     }
 
-    public function testCreatingClassListenerRunsBeforeInsertEvenWhenEventsAreDeferred(): void
+    public function testAfterCommitListenerCanRejectCreationBeforeInsert(): void
     {
         User::creating(RejectUserCreation::class);
         $user = User::unguarded(fn () => new User(UserFactory::new()->raw()));
 
         DB::transaction(function () use ($user): void {
-            $this->assertThrows(fn () => Event::defer(fn () => $user->save()), RuntimeException::class, 'Creation rejected.');
+            $this->assertThrows(fn () => $user->save(), RuntimeException::class, 'Creation rejected.');
             $this->assertFalse($user->exists);
             $this->assertFalse(User::where('email', $user->email)->exists());
         });

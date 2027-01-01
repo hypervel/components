@@ -59,9 +59,9 @@ class NotificationFailedEventTest extends TestCase
             fn () => $manager->sendNow($notifiable, $notification, ['nested-success']),
         ));
 
-        $events->defer(fn () => $this->captureRuntimeException(
+        $this->captureRuntimeException(
             fn () => $manager->sendNow($notifiable, $notification, ['outer'])
-        ));
+        );
 
         $this->assertSame(['outer'], $dispatched());
         $this->assertNull(CoroutineContext::get(NotificationSender::FAILED_EVENT_DISPATCHED_CONTEXT_KEY));

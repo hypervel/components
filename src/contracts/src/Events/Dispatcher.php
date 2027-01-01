@@ -48,7 +48,7 @@ interface Dispatcher
     public function dispatch(object|string $event, mixed $payload = []): void;
 
     /**
-     * Run synchronous listeners before an operation, even inside defer() or a transaction.
+     * Run synchronous listeners before an operation, even inside a transaction.
      * Listeners must return nothing. Throw to stop the operation or cancel it through the event.
      */
     public function dispatchBefore(object|string $event, mixed $payload = []): void;
@@ -61,39 +61,8 @@ interface Dispatcher
     public function getListeners(string $eventName): array;
 
     /**
-     * Execute the given callback while deferring events, then dispatch all deferred events.
-     *
-     * @template TResult
-     *
-     * @param callable(): TResult $callback
-     * @param null|array<array-key, string> $events
-     * @return TResult
-     */
-    public function defer(callable $callback, ?array $events = null): mixed;
-
-    /**
-     * Determine if events are being deferred in the current coroutine.
-     */
-    public function isDeferring(): bool;
-
-    /**
-     * Register an event and payload to be fired later.
-     */
-    public function push(string $event, mixed $payload = []): void;
-
-    /**
-     * Flush a set of pushed events.
-     */
-    public function flush(string $event): void;
-
-    /**
      * Remove a set of listeners from the dispatcher.
      */
     #[BootOrTestsOnly(whenShared: true)]
     public function forget(string $event): void;
-
-    /**
-     * Forget all events queued via push() in the current coroutine.
-     */
-    public function forgetPushed(): void;
 }

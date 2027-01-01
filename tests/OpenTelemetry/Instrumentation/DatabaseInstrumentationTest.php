@@ -326,13 +326,11 @@ class DatabaseInstrumentationTest extends TestCase
         );
         $connection->setEventDispatcher($this->events);
 
-        $this->events->defer(static function () use ($connection): void {
-            $connection->pretend(static function (Connection $connection): void {
-                $connection->statement('drop table "users"');
+        $connection->pretend(static function (Connection $connection): void {
+            $connection->statement('drop table "users"');
 
-                $connection->withoutPretending(static function () use ($connection): void {
-                    $connection->select('select 1');
-                });
+            $connection->withoutPretending(static function () use ($connection): void {
+                $connection->select('select 1');
             });
         });
 
@@ -469,6 +467,7 @@ class DatabaseInstrumentationTest extends TestCase
         string $name = 'primary',
     ): Connection {
         $connection = Double::for(Connection::class)->strict();
+        $connection->allows('transactionLevel')->returns(0);
         $connection->allows('getName')->returns($name);
         $connection->allows('getDriverName')->returns($driver);
         $connection->allows('getDatabaseName')->returns($database);

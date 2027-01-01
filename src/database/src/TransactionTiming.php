@@ -7,8 +7,6 @@ namespace Hypervel\Database;
 /**
  * The timing of an outermost transaction, shared by its transaction and query events.
  *
- * Events may be delivered after the transaction has ended when the dispatcher defers them.
- *
  * @internal
  */
 class TransactionTiming

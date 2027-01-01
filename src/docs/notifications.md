@@ -1897,7 +1897,7 @@ final class CheckMailPreference
 }
 ```
 
-`NotificationSending` and the attempt's outcome (`NotificationDelivered`, `NotificationSkipped` or `NotificationFailed`) run inside [deferred event blocks](/docs/{{version}}/events#deferring-events). Use `NotificationSent` for work that can wait until the block succeeds.
+`NotificationSending` and the outcome (`NotificationDelivered`, `NotificationSkipped` or `NotificationFailed`) are dispatched during each delivery attempt.
 
 <a name="notification-skipped-event"></a>
 #### Notification Skipped Event

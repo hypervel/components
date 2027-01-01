@@ -187,7 +187,7 @@ class TransactionDurationThresholdPooledTest extends TestCase
         $this->assertGreaterThanOrEqual(20 - self::SLEEP_TOLERANCE_MILLISECONDS, $durations[3][1]);
     }
 
-    public function testManagerTransactionDurationHandlersMeasureDeferredTransactionsWhenTheyComplete(): void
+    public function testManagerAndConnectionMeasureOnlyTheOuterTransaction(): void
     {
         $managerDurations = [];
         $connectionDurations = [];
@@ -201,19 +201,10 @@ class TransactionDurationThresholdPooledTest extends TestCase
                 $connectionDurations[] = $duration;
             });
 
-            // Replaying a savepoint as well must still report only the outer transaction.
-            Event::defer(function () {
-                DB::transaction(fn () => DB::transaction(fn () => null));
-                usleep(20000);
-            });
-
-            Event::defer(function () {
-                DB::transaction(fn () => null);
-                usleep(20000);
-            }, [TransactionCommitted::class]);
+            DB::transaction(fn () => DB::transaction(fn () => null));
         });
 
-        $this->assertCount(2, $managerDurations);
+        $this->assertCount(1, $managerDurations);
         $this->assertSame($connectionDurations, $managerDurations);
     }
 
@@ -270,20 +261,12 @@ class TransactionDurationThresholdPooledTest extends TestCase
             DB::connection('pool_test::write')->beginTransaction();
         });
 
-        // The deferred event arrives after the released connection's role was reset.
-        Event::defer(function () {
-            DB::connection('pool_test::write')->transaction(fn () => null);
-            $this->app->make('db.resolver')->releaseConnections();
-        }, [TransactionCommitted::class]);
-
         $this->assertSame([
             ['pool_test', TransactionCommitted::class],
             ['pool_test', TransactionCommitted::class],
             ['pool_test::write', TransactionCommitted::class],
             ['pool_test', TransactionRolledBack::class],
             ['pool_test::write', TransactionRolledBack::class],
-            ['pool_test', TransactionCommitted::class],
-            ['pool_test::write', TransactionCommitted::class],
         ], $calls);
     }
 

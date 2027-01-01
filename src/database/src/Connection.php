@@ -907,7 +907,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
 
         if ($hasQueryExecutedListeners || $this->queryDurationHandlers !== []) {
             $event = new QueryExecuted($query, $bindings, $time, $this, $readWriteType, $this->pretending);
-            $event->transactionLevel = $this->transactions;
 
             if ($hasQueryExecutedListeners && $events !== null) {
                 if ($this->timedTransaction !== null) {
@@ -1463,7 +1462,6 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
                         $this->transactionTimings[$beginning] = $this->timedTransaction;
                     }
 
-                    $beginning->transactionLevel = $this->transactions;
                     $events->dispatch($beginning);
                 }
                 break;
@@ -1547,10 +1545,8 @@ abstract class Connection implements ConnectionInterface, NonCopyableContext
             return;
         }
 
-        $event = new $eventClass($this);
-
         // An outer completion still belongs to level zero if a callback already began a new transaction.
-        $event->transactionLevel = $timing !== null ? 0 : $this->transactions;
+        $event = new $eventClass($this, $timing !== null ? 0 : $this->transactions);
 
         if ($hasListeners && $events !== null) {
             $owner = $timing ?? $this->timedTransaction;

@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Hypervel\Database\Events;
 
+use Hypervel\Database\Connection;
+
 class TransactionBeginning extends ConnectionEvent
 {
-    /**
-     * The transaction level when the connection dispatched the event, before any deferred delivery.
-     */
-    public ?int $transactionLevel = null;
+    public readonly int $transactionLevel;
+
+    public function __construct(Connection $connection)
+    {
+        parent::__construct($connection);
+
+        $this->transactionLevel = $connection->transactionLevel();
+    }
 }

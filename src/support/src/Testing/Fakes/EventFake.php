@@ -313,13 +313,6 @@ class EventFake implements Fake, DispatcherContract
     }
 
     /**
-     * Register an event and payload to be dispatched later.
-     */
-    public function push(string $event, mixed $payload = []): void
-    {
-    }
-
-    /**
      * Register an event subscriber with the dispatcher.
      *
      * This changes the wrapped dispatcher, which is usually the application's worker-shared dispatcher.
@@ -327,13 +320,6 @@ class EventFake implements Fake, DispatcherContract
     public function subscribe(object|string $subscriber): void
     {
         $this->dispatcher->subscribe($subscriber);
-    }
-
-    /**
-     * Flush a set of pushed events.
-     */
-    public function flush(string $event): void
-    {
     }
 
     public function dispatch(object|string $event, mixed $payload = []): void
@@ -433,34 +419,11 @@ class EventFake implements Fake, DispatcherContract
     }
 
     /**
-     * Forget all events queued via push() in the current coroutine.
-     */
-    public function forgetPushed(): void
-    {
-    }
-
-    /**
      * Get all of the listeners for a given event name.
      */
     public function getListeners(string $eventName): array
     {
         return $this->dispatcher->getListeners($eventName);
-    }
-
-    /**
-     * Execute the given callback while deferring events, then dispatch all deferred events.
-     */
-    public function defer(callable $callback, ?array $events = null): mixed
-    {
-        return $this->dispatcher->defer($callback, $events);
-    }
-
-    /**
-     * Determine if events are being deferred in the current coroutine.
-     */
-    public function isDeferring(): bool
-    {
-        return $this->dispatcher->isDeferring();
     }
 
     /**

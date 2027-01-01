@@ -357,26 +357,4 @@ class BroadcastBatchingTest extends TestCase
 
         $this->assertTrue($disposed);
     }
-
-    public function testFailedDeferredOperationsDoNotBroadcast(): void
-    {
-        config(['broadcasting.default' => 'null']);
-        $sent = [];
-        Event::listen(AnonymousEvent::class, static function (AnonymousEvent $event) use (&$sent): void {
-            $sent[] = $event;
-        });
-        $failure = new RuntimeException('Discard deferred events');
-
-        try {
-            Event::defer(static function () use ($failure): void {
-                (new StreamableAgentResponse('invocation', static fn (): array => [new TextDelta('text', 'message', 'Hello', 1)]))
-                    ->broadcast(new BroadcastChannel('conversation'));
-                throw $failure;
-            });
-        } catch (RuntimeException $caught) {
-            $this->assertSame($failure, $caught);
-        }
-
-        $this->assertSame([], $sent);
-    }
 }

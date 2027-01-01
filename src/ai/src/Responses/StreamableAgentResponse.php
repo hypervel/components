@@ -93,9 +93,7 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
     public function each(callable $callback): static
     {
         foreach ($this as $event) {
-            if ($this->runInContext(fn (): mixed => $callback($event)) === false) {
-                break;
-            }
+            $this->runInContext(fn () => $callback($event));
         }
 
         return $this;
@@ -123,7 +121,6 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
         // Dispatch must stay with its caller when listeners or queue writes depend on that scope.
         if (config()->boolean('ai.broadcasting.batching.enabled')
             && Coroutine::inCoroutine()
-            && ! app('events')->isDeferring()
             && (! app()->bound('db.transactions') || ! app('db.transactions')->hasApplicableTransaction())) {
             $batcher = new BroadcastBatcher(
                 $send,
