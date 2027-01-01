@@ -13,6 +13,7 @@ use Hypervel\Support\CarbonImmutable;
 use InvalidArgumentException;
 use UnitEnum;
 
+use function explode;
 use function func_get_args;
 use function Hypervel\Support\enum_value;
 use function implode;
@@ -34,9 +35,45 @@ trait ManagesFrequencies
     {
         // Parsing here reports a bad expression when it is registered, not when the scheduler next runs.
         // Later frequency methods replace fields by position, so keep the five parsed fields.
-        $this->expression = (string) new CronExpression($expression);
+        $expression = (string) new CronExpression($expression);
+
+        $this->validateCronRangesAndSteps($expression);
+
+        $this->expression = $expression;
 
         return $this;
+    }
+
+    /**
+     * Reject month and weekday ranges and steps that dragonmantank/cron-expression runs on the wrong days.
+     *
+     * @TODO Remove once Hypervel\Support\Cron replaces the library, or once a release includes its
+     * pull request 226 and rejects a single name with a step, such as "MON/2".
+     *
+     * @throws InvalidArgumentException
+     */
+    private function validateCronRangesAndSteps(string $expression): void
+    {
+        $fields = explode(' ', $expression);
+
+        foreach ([3, 4] as $position) {
+            foreach (explode(',', $fields[$position]) as $item) {
+                if (preg_match('/[a-z]/i', $item) === 1 && preg_match('/[-\/]/', $item) === 1) {
+                    throw new InvalidArgumentException(
+                        "The cron item [{$item}] uses a name in a range or step. Write month and weekday ranges and steps with numbers, such as [1-5] for Monday to Friday."
+                    );
+                }
+
+                if ($position === 4
+                    && preg_match('/^(\d+)-(\d+)\/\d+$/', $item, $bounds) === 1
+                    && ((int) $bounds[1] >= (int) $bounds[2] || ((int) $bounds[1] === 0 && (int) $bounds[2] === 7))
+                ) {
+                    throw new InvalidArgumentException(
+                        "The cron weekday item [{$item}] steps over a range that does not increase within one week. Write it as increasing days from 0 to 6 or 1 to 7, such as [5-7/2]."
+                    );
+                }
+            }
+        }
     }
 
     /**
