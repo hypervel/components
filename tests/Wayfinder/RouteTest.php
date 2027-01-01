@@ -8,6 +8,7 @@ use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Routing\Route as BaseRoute;
 use Hypervel\Support\Collection;
 use Hypervel\Testbench\TestCase;
+use Hypervel\Wayfinder\BindingResolver;
 use Hypervel\Wayfinder\ControllerPathResolver;
 use Hypervel\Wayfinder\Route;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -46,7 +47,7 @@ class RouteTest extends TestCase
 
     public function testControllerPathsOnlyBecomeRelativeInsideTheApplicationBoundary(): void
     {
-        $resolver = new ControllerPathResolver;
+        $resolver = new ControllerPathResolver(base_path());
         $base = rtrim(base_path(), DIRECTORY_SEPARATOR);
         $inside = $base . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'Http' . DIRECTORY_SEPARATOR . 'Controller.php';
         $outside = dirname($base) . DIRECTORY_SEPARATOR . 'external' . DIRECTORY_SEPARATOR . 'Controller.php';
@@ -62,10 +63,9 @@ class RouteTest extends TestCase
         $default = new WayfinderUrlRoutableStub;
         $default->slug = WayfinderRouteDefault::Team;
 
-        $route = new Route(
+        $route = $this->route(
             new BaseRoute(['GET'], 'teams/{team:slug}', [WayfinderRouteDefaultsController::class, 'show']),
             new Collection(['team:slug' => $default]),
-            null,
         );
 
         $parameter = $route->parameters()->sole();
@@ -80,8 +80,8 @@ class RouteTest extends TestCase
     {
         $baseRoute = new BaseRoute(['GET'], 'teams/{team:slug}', [WayfinderRouteDefaultsController::class, 'show']);
 
-        $plainDefault = new Route($baseRoute, new Collection(['team' => 'engineering']), null);
-        $unsupportedDefault = new Route($baseRoute, new Collection(['team:slug' => new stdClass]), null);
+        $plainDefault = $this->route($baseRoute, new Collection(['team' => 'engineering']));
+        $unsupportedDefault = $this->route($baseRoute, new Collection(['team:slug' => new stdClass]));
 
         foreach ([$plainDefault, $unsupportedDefault] as $route) {
             $parameter = $route->parameters()->sole();
@@ -98,13 +98,12 @@ class RouteTest extends TestCase
         $member = new WayfinderUrlRoutableStub;
         $member->routeKey = 42;
 
-        $route = new Route(
+        $route = $this->route(
             new BaseRoute(['GET'], 'status/{status}/members/{member}', fn () => null),
             new Collection([
                 'status' => WayfinderRouteDefault::Active,
                 'member' => $member,
             ]),
-            null,
         );
 
         [$status, $member] = $route->parameters()->all();
@@ -119,7 +118,7 @@ class RouteTest extends TestCase
         $baseRoute = new BaseRoute(['GET'], 'package', fn () => null);
         $baseRoute->name('my-package::store');
 
-        $route = new Route($baseRoute, new Collection, null);
+        $route = $this->route($baseRoute, new Collection);
 
         $this->assertSame('my-package::store', $route->originalName());
         $this->assertSame('namespaced.my-package.store', $route->name());
@@ -127,9 +126,20 @@ class RouteTest extends TestCase
 
     private function routeFor(string $serializedClosure): Route
     {
+        return $this->route(new BaseRoute(['GET'], 'foo', ['uses' => $serializedClosure]), new Collection);
+    }
+
+    /**
+     * @param Collection<string, mixed> $defaults
+     */
+    private function route(BaseRoute $base, Collection $defaults): Route
+    {
         return new Route(
-            new BaseRoute(['GET'], 'foo', ['uses' => $serializedClosure]),
-            new Collection,
+            $base,
+            $defaults,
+            null,
+            new ControllerPathResolver($this->app->basePath()),
+            new BindingResolver($this->app),
             null,
         );
     }

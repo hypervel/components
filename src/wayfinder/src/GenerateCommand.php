@@ -7,6 +7,7 @@ namespace Hypervel\Wayfinder;
 use BackedEnum;
 use Closure;
 use Hypervel\Console\Command;
+use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
 use Hypervel\Contracts\Routing\UrlGenerator;
 use Hypervel\Contracts\Routing\UrlRoutable;
@@ -14,7 +15,6 @@ use Hypervel\Filesystem\Filesystem;
 use Hypervel\Routing\Route as BaseRoute;
 use Hypervel\Routing\Router;
 use Hypervel\Support\Collection;
-use Hypervel\Support\Facades\URL;
 use Hypervel\Support\Js;
 use Hypervel\Support\Str;
 use Hypervel\Support\Stringable;
@@ -114,19 +114,17 @@ class GenerateCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(Repository $config): int
     {
         // Only omission selects the default directory. A bare or blank --path must not write or prune there.
-        $this->outputPath = $this->optionString('path') ?? join_paths(resource_path(), 'js');
-
-        BindingResolver::skipDatabase($this->option('skip-database') === true);
+        $this->outputPath = $this->optionString('path') ?? $this->hypervel->resourcePath('js');
 
         $this->view->replaceNamespace('wayfinder', __DIR__ . '/../resources');
         $this->view->addExtension('blade.ts', 'blade');
 
         $this->forcedScheme = $this->url->getForcedScheme();
 
-        $globalUrlDefaults = collect(URL::getDefaultParameters())
+        $globalUrlDefaults = collect($this->url->getDefaultParameters())
             ->filter(
                 fn (mixed $value): bool => $value instanceof UrlRoutable
                     || $value instanceof BackedEnum
@@ -134,12 +132,16 @@ class GenerateCommand extends Command
             )
             ->merge($this->urlDefaultsForMiddleware($this->hypervel->make(HttpKernel::class)->getGlobalMiddleware()));
 
-        $pathResolver = new ControllerPathResolver;
+        // One of each per run, built from this command's application, so nothing read for one
+        // application is reused for another.
+        $pathResolver = new ControllerPathResolver($this->hypervel->basePath());
+        $bindings = new BindingResolver($this->hypervel, $this->option('skip-database') === true);
+        $applicationUrl = $config->nullableString('app.url');
 
-        $routes = collect($this->router->getRoutes())->map(function (BaseRoute $route) use ($globalUrlDefaults, $pathResolver) {
+        $routes = collect($this->router->getRoutes())->map(function (BaseRoute $route) use ($globalUrlDefaults, $pathResolver, $bindings, $applicationUrl) {
             $defaults = $this->urlDefaultsForMiddleware($this->router->gatherRouteMiddleware($route));
 
-            return new Route($route, $globalUrlDefaults->merge($defaults), $this->forcedScheme, $pathResolver);
+            return new Route($route, $globalUrlDefaults->merge($defaults), $this->forcedScheme, $pathResolver, $bindings, $applicationUrl);
         });
 
         if (! $this->option('skip-routes')) {

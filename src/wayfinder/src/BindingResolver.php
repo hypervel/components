@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Wayfinder;
 
+use Hypervel\Contracts\Container\Container;
 use Hypervel\Contracts\Routing\UrlRoutable;
 use Hypervel\Database\Eloquent\Model;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
@@ -25,33 +26,35 @@ use function is_array;
 use function ltrim;
 use function strtolower;
 
-class BindingResolver
+/**
+ * Resolves route binding types for one generation.
+ *
+ * It keeps the models it builds and the columns it reads, so build a new one for each
+ * run. A later run then resolves its models from its own container and reads the schema again.
+ */
+final class BindingResolver
 {
     /** @var array<string, UrlRoutable> */
-    protected static array $booted = [];
+    private array $booted = [];
 
     /** @var array<class-string<Model>, list<array{name: string, type_name: string, ...}>> */
-    protected static array $columns = [];
+    private array $columns = [];
 
     /** @var array<class-string<Model>, array<string, string[]>> */
-    protected static array $docBlocks = [];
+    private array $docBlocks = [];
 
-    protected static bool $skipDatabase = false;
+    private ?PhpDocParser $docParser = null;
 
-    protected static ?PhpDocParser $docParser = null;
-
-    protected static ?Lexer $lexer = null;
+    private ?Lexer $lexer = null;
 
     /**
-     * Set whether binding types skip the database schema.
+     * @param Container $container the application whose routable classes are resolved
+     * @param bool $skipDatabase whether binding types skip the database schema
      */
-    public static function skipDatabase(bool $skip): void
-    {
-        if (self::$skipDatabase !== $skip) {
-            self::$columns = [];
-        }
-
-        self::$skipDatabase = $skip;
+    public function __construct(
+        private readonly Container $container,
+        private readonly bool $skipDatabase = false,
+    ) {
     }
 
     /**
@@ -59,9 +62,9 @@ class BindingResolver
      *
      * @return array{0: string[], 1: ?string}
      */
-    public static function resolveTypesAndKey(string $routable, ?string $key): array
+    public function resolveTypesAndKey(string $routable, ?string $key): array
     {
-        $booted = self::$booted[$routable] ??= app($routable);
+        $booted = $this->booted[$routable] ??= $this->container->make($routable);
 
         $key ??= $booted->getRouteKeyName();
 
@@ -69,9 +72,9 @@ class BindingResolver
             return [[], $key];
         }
 
-        $types = self::primitiveCastTypes($booted->getCasts()[$key] ?? null)
-            ?: self::schemaTypes($booted, $key)
-            ?: self::phpDocTypes($booted, $key);
+        $types = $this->primitiveCastTypes($booted->getCasts()[$key] ?? null)
+            ?: $this->schemaTypes($booted, $key)
+            ?: $this->phpDocTypes($booted, $key);
 
         return [$types, $key];
     }
@@ -81,13 +84,13 @@ class BindingResolver
      *
      * @return string[]
      */
-    protected static function primitiveCastTypes(?string $cast): array
+    private function primitiveCastTypes(?string $cast): array
     {
         if ($cast === null) {
             return [];
         }
 
-        return self::primitiveTypes([strtolower(explode(':', $cast, 2)[0])]);
+        return $this->primitiveTypes([strtolower(explode(':', $cast, 2)[0])]);
     }
 
     /**
@@ -95,16 +98,16 @@ class BindingResolver
      *
      * @return string[]
      */
-    protected static function schemaTypes(Model $model, string $key): array
+    private function schemaTypes(Model $model, string $key): array
     {
-        self::$columns[$model::class] ??= self::getColumns($model);
+        $this->columns[$model::class] ??= $this->getColumns($model);
 
-        $column = collect(self::$columns[$model::class])->first(
+        $column = collect($this->columns[$model::class])->first(
             fn (array $column): bool => $column['name'] === $key,
         );
 
         return is_array($column)
-            ? self::primitiveTypes([$column['type_name']])
+            ? $this->primitiveTypes([$column['type_name']])
             : [];
     }
 
@@ -113,9 +116,9 @@ class BindingResolver
      *
      * @return list<array{name: string, type_name: string, ...}>
      */
-    protected static function getColumns(Model $model): array
+    private function getColumns(Model $model): array
     {
-        if (self::$skipDatabase) {
+        if ($this->skipDatabase) {
             return [];
         }
 
@@ -131,11 +134,11 @@ class BindingResolver
      *
      * @return string[]
      */
-    protected static function phpDocTypes(Model $model, string $key): array
+    private function phpDocTypes(Model $model, string $key): array
     {
-        self::$docBlocks[$model::class] ??= self::parseDocBlock($model);
+        $this->docBlocks[$model::class] ??= $this->parseDocBlock($model);
 
-        return self::$docBlocks[$model::class][$key] ?? [];
+        return $this->docBlocks[$model::class][$key] ?? [];
     }
 
     /**
@@ -143,7 +146,7 @@ class BindingResolver
      *
      * @return array<string, string[]>
      */
-    protected static function parseDocBlock(Model $model): array
+    private function parseDocBlock(Model $model): array
     {
         $doc = (new ReflectionClass($model))->getDocComment();
 
@@ -151,11 +154,11 @@ class BindingResolver
             return [];
         }
 
-        self::$docParser ??= self::initDocParser();
-        self::$lexer ??= self::initLexer();
+        $this->docParser ??= $this->initDocParser();
+        $this->lexer ??= $this->initLexer();
 
-        $tokens = new TokenIterator(self::$lexer->tokenize($doc));
-        $phpDocNode = self::$docParser->parse($tokens);
+        $tokens = new TokenIterator($this->lexer->tokenize($doc));
+        $phpDocNode = $this->docParser->parse($tokens);
 
         $tags = array_merge($phpDocNode->getPropertyTagValues(), $phpDocNode->getPropertyReadTagValues(), $phpDocNode->getPropertyWriteTagValues());
 
@@ -175,7 +178,7 @@ class BindingResolver
             $name = ltrim($tag->propertyName, '$');
             $properties[$name] = array_values(array_unique([
                 ...($properties[$name] ?? []),
-                ...self::primitiveTypes($typeNames),
+                ...$this->primitiveTypes($typeNames),
             ]));
         }
 
@@ -188,7 +191,7 @@ class BindingResolver
      * @param string[] $types
      * @return string[]
      */
-    protected static function primitiveTypes(array $types): array
+    private function primitiveTypes(array $types): array
     {
         return collect($types)
             ->map(fn (string $type): ?string => match (strtolower($type)) {
@@ -207,9 +210,9 @@ class BindingResolver
     /**
      * Build a configured PhpDoc parser instance.
      */
-    protected static function initDocParser(): PhpDocParser
+    private function initDocParser(): PhpDocParser
     {
-        $config = self::getParserConfig();
+        $config = $this->getParserConfig();
         $constExprParser = new ConstExprParser($config);
         $typeParser = new TypeParser($config, $constExprParser);
 
@@ -219,29 +222,16 @@ class BindingResolver
     /**
      * Build a configured PhpDoc lexer instance.
      */
-    protected static function initLexer(): Lexer
+    private function initLexer(): Lexer
     {
-        return new Lexer(self::getParserConfig());
+        return new Lexer($this->getParserConfig());
     }
 
     /**
      * Return the shared PhpDoc parser configuration.
      */
-    protected static function getParserConfig(): ParserConfig
+    private function getParserConfig(): ParserConfig
     {
         return new ParserConfig(usedAttributes: []);
-    }
-
-    /**
-     * Flush all static state.
-     */
-    public static function flushState(): void
-    {
-        self::$booted = [];
-        self::$columns = [];
-        self::$docBlocks = [];
-        self::$skipDatabase = false;
-        self::$docParser = null;
-        self::$lexer = null;
     }
 }
