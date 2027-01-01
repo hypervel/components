@@ -549,25 +549,15 @@ public function create(User $user): bool
 <a name="guest-users"></a>
 ### Guest Users
 
-By default, all gates and policies automatically return `false` if the incoming HTTP request was not initiated by an authenticated user. However, you may allow these authorization checks to pass through to your gates and policies by declaring an "optional" type-hint or supplying a `null` default value for the user argument definition:
+Use a non-nullable user type for checks that require login. For a check that allows guests, declare a nullable user and handle null explicitly. A `mixed` type or a null default also admits guests. An untyped parameter without a default does not.
 
 ```php
-<?php
-
-namespace App\Policies;
-
 use App\Models\Post;
 use App\Models\User;
 
-class PostPolicy
+public function view(?User $user, Post $post): bool
 {
-    /**
-     * Determine if the given post can be updated by the user.
-     */
-    public function update(?User $user, Post $post): bool
-    {
-        return $user?->id === $post->user_id;
-    }
+    return $post->is_public || ($user !== null && $user->id === $post->user_id);
 }
 ```
 

@@ -9,6 +9,9 @@ use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Filesystem\Filesystem;
 use Hypervel\Support\ProviderRegistrations;
 use Hypervel\Telescope\Console\InstallCommand;
+use Hypervel\Telescope\EntryType;
+use Hypervel\Telescope\IncomingEntry;
+use Hypervel\Telescope\Telescope;
 use Hypervel\Telescope\TelescopeServiceProvider;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Testing\Fixtures\CleanupActions;
@@ -18,8 +21,10 @@ use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 
+use function array_last;
 use function clearstatcache;
 use function glob;
+use function touch;
 
 class InstallCommandTest extends TestCase
 {
@@ -98,26 +103,21 @@ class InstallCommandTest extends TestCase
             'namespace App\Providers;',
             $provider
         );
-        $this->assertStringContainsString(
-            'use App\Models\User;',
-            $provider
-        );
-        $this->assertStringContainsString(
-            'function (User $user): bool',
-            $provider
-        );
         $this->assertCount(1, $this->publishedTelescopeMigrations());
     }
 
-    public function testInstallUsesTheApplicationNamespaceForTheProviderAndItsUser(): void
+    public function testGeneratedProviderAppliesTheFilterInACustomNamespace(): void
     {
         (new ReflectionProperty($this->app, 'namespace'))->setValue($this->app, 'Acme\\');
 
         $this->artisan('telescope:install')->assertSuccessful();
 
-        $provider = file_get_contents($this->app->path('Providers/TelescopeServiceProvider.php'));
-        $this->assertStringContainsString('namespace Acme\Providers;', $provider);
-        $this->assertStringContainsString('use Acme\Models\User;', $provider);
+        require $this->app->path('Providers/TelescopeServiceProvider.php');
+        $this->app->register(\Acme\Providers\TelescopeServiceProvider::class);
+
+        $filter = array_last(Telescope::$filterUsing);
+        $this->assertFalse($filter((new IncomingEntry([]))->type(EntryType::REQUEST)));
+        $this->assertTrue($filter((new IncomingEntry(['response_status' => 500]))->type(EntryType::REQUEST)));
         $this->assertContains('Acme\Providers\TelescopeServiceProvider', require $this->app->getBootstrapProvidersPath());
     }
 
@@ -163,8 +163,14 @@ class InstallCommandTest extends TestCase
 
     public function testInstallCommandDoesNotRepublishExistingTelescopeMigration(): void
     {
-        $this->artisan('telescope:install')->assertSuccessful();
-        $this->artisan('telescope:install')->assertSuccessful();
+        $backup = $this->app->databasePath('migrations/2026_01_01_000000_create_telescope_entries_table.php.bak');
+        touch($backup);
+        try {
+            $this->artisan('telescope:install')->assertSuccessful();
+            $this->artisan('telescope:install')->assertSuccessful();
+        } finally {
+            unlink($backup);
+        }
 
         $this->assertCount(1, $this->publishedTelescopeMigrations());
     }

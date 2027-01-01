@@ -60,6 +60,7 @@ class Application extends SymfonyApplication implements ConsoleApplicationContra
     private const string DEFERRED_CALLBACK_OWNER_CONTEXT_KEY = '__console.deferred_callback_owner';
 
     private const array REMOVED_COMMANDS = [
+        'horizon:install' => 'Run "php artisan vendor:publish --tag=horizon-config".',
         'event:generate' => 'Run "php artisan make:event" and "php artisan make:listener" explicitly.',
         'cache:redis-doctor' => 'Run "php artisan doctor" to check active Redis connections.',
         'cache:redis-benchmark' => 'See tests/Benchmarks/Cache/README.md in hypervel/components for Redis benchmarks.',

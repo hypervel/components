@@ -13121,14 +13121,14 @@ Entries are written to `storage/inertia-devtools` and pruned automatically. You 
 
 #### Enabling Outside Local
 
-The recorder is restricted to your local environment by default. To allow access beyond it, define a gate and reference it with the `INERTIA_DEVTOOLS_GATE` environment variable.
+The recorder is restricted to your local environment by default. To allow access beyond it, define a gate and reference it with the `INERTIA_DEVTOOLS_GATE` environment variable. This example assumes your application defines `User::isAdmin()`.
 
 ```php
-// app/Providers/AppServiceProvider.php
+use App\Models\User;
 use Hypervel\Support\Facades\Gate;
 
-Gate::define('viewInertiaDevTools', function ($user) {
-    return $user->isAdmin();
+Gate::define('viewInertiaDevTools', static function (object $user): bool {
+    return $user instanceof User && $user->isAdmin();
 });
 ```
 

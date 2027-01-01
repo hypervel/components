@@ -335,6 +335,7 @@ class ConsoleApplicationTest extends TestCase
         $this->assertInstanceOf(StubSignatureWithAliasCommand::class, $app->get('test:signed-alias'));
     }
 
+    #[TestWith(['horizon:install', 'vendor:publish --tag=horizon-config'])]
     #[TestWith(['event:generate', 'make:listener'])]
     #[TestWith(['cache:redis-doctor', 'php artisan doctor'])]
     #[TestWith(['cache:redis-benchmark', 'tests/Benchmarks/Cache/README.md'])]

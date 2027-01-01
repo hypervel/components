@@ -6,14 +6,12 @@ namespace Hypervel\Telescope\Console;
 
 use Hypervel\Console\Command;
 use Hypervel\Filesystem\Filesystem;
-use Hypervel\Support\Collection;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
 use RuntimeException;
 
 use function is_dir;
 use function is_file;
-use function is_string;
 use function preg_match;
 use function str_replace;
 
@@ -107,10 +105,18 @@ class InstallCommand extends Command
             return false;
         }
 
-        return (new Collection(scandir($migrationsPath)))->contains(function ($migration): bool {
-            return is_string($migration)
-                && preg_match('/\d{4}_\d{2}_\d{2}_\d{6}_create_telescope_entries_table\.php/', $migration) === 1;
-        });
+        $migrations = @scandir($migrationsPath);
+        if ($migrations === false) {
+            throw new RuntimeException("Unable to read migration directory [{$migrationsPath}].");
+        }
+
+        foreach ($migrations as $migration) {
+            if (preg_match('/^\d{4}_\d{2}_\d{2}_\d{6}_create_telescope_entries_table\.php\z/', $migration)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -139,11 +145,7 @@ class InstallCommand extends Command
         try {
             $this->hypervel->make(Filesystem::class)->replace(
                 $providerPath,
-                str_replace(
-                    ['namespace App\Providers;', 'use App\Models\User;'],
-                    ["namespace {$namespace}\\Providers;", "use {$namespace}\\Models\\User;"],
-                    $contents,
-                ),
+                str_replace('namespace App\Providers;', "namespace {$namespace}\\Providers;", $contents),
                 $permissions & 0777,
             );
         } catch (RuntimeException) {
