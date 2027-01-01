@@ -13,6 +13,8 @@ use Hypervel\Tests\Doctor\Fixtures\Diagnostics\HypervelPackageDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PackagedDiagnostic;
 use Hypervel\Tests\Doctor\Fixtures\Diagnostics\PassingDiagnostic;
 use Hypervel\Tests\Doctor\TestCase;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class DiagnosticSelectionTest extends TestCase
 {
@@ -92,5 +94,24 @@ class DiagnosticSelectionTest extends TestCase
         $this->assertFalse($selection->matches($this->app->makeTransient(EnvironmentFileIsGitIgnored::class)));
         $this->assertFalse($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
         $this->assertTrue($selection->matches(new DatabaseDiagnostic));
+    }
+
+    #[TestWith([' '])]
+    #[TestWith([','])]
+    #[TestWith(['security,,environment'])]
+    #[TestWith([null])]
+    public function testRejectsBlankAndNonStringSelectors(mixed $selector): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        DiagnosticSelection::make(only: [$selector]);
+    }
+
+    public function testAnEmptyListAddsNoConstraint(): void
+    {
+        $selection = DiagnosticSelection::make(only: [])->constrain(only: [' security , environment ']);
+
+        $this->assertTrue($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
+        $this->assertFalse($selection->matches(new DatabaseDiagnostic));
     }
 }

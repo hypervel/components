@@ -19,7 +19,6 @@ use InvalidArgumentException;
 use LogicException;
 use Throwable;
 
-use function array_filter;
 use function array_key_exists;
 use function array_values;
 use function is_subclass_of;
@@ -192,8 +191,8 @@ final class Doctor
     private function defaultSelection(): DiagnosticSelection
     {
         return DiagnosticSelection::make(
-            only: array_filter($this->config->array('doctor.only'), is_string(...)),
-            except: array_filter($this->config->array('doctor.except'), is_string(...)),
+            only: $this->config->array('doctor.only'),
+            except: $this->config->array('doctor.except'),
         );
     }
 

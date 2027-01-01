@@ -1230,6 +1230,58 @@ class DoctorServiceProviderTest extends TestCase
             ->assertExitCode(1);
     }
 
+    public function testRejectsABlankOnlySelectorBeforeAnyCheckOrFix(): void
+    {
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
+
+        config(['doctor-testing.shared-state-fixed' => false]);
+
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            '--only' => [' '],
+            '--format' => 'agent',
+            '--fix' => true,
+        ], $output);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('The diagnostic selector [ ] is blank or has an empty entry.', $output->fetch());
+        $this->assertFalse(config('doctor-testing.shared-state-fixed'));
+    }
+
+    #[TestWith(['only'])]
+    #[TestWith(['except'])]
+    public function testRejectsASelectorOptionWithoutAValueBeforeAnyCheckOrFix(string $option): void
+    {
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
+
+        config(['doctor-testing.shared-state-fixed' => false]);
+
+        $this->artisan("doctor --{$option} --fix --format=agent")
+            ->assertOutputContains("The --{$option} option requires a value.")
+            ->assertExitCode(1);
+
+        $this->assertFalse(config('doctor-testing.shared-state-fixed'));
+    }
+
+    #[TestWith(['cli'])]
+    #[TestWith(['json'])]
+    #[TestWith(['github'])]
+    #[TestWith(['agent'])]
+    public function testFailsWhenOnlyMatchesNoDiagnostics(string $format): void
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            '--only' => ['NoSuchDiagnostic'],
+            '--format' => $format,
+            '--fail-on' => 'never',
+        ], $output);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('No diagnostics matched the --only option.', $output->fetch());
+    }
+
     public function testAppliesConfiguredOnlySelectors(): void
     {
         config(['doctor.only' => ['ApplicationKeyIsSet']]);
@@ -1276,15 +1328,25 @@ class DoctorServiceProviderTest extends TestCase
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
         $exitCode = $this->app->make(Kernel::class)->call('doctor', [
-            '--only' => 'EnvironmentFileExists',
+            '--only' => 'EnvironmentFileExists,EnvironmentFileIsGitIgnored',
             '--format' => 'json',
             '--fail-on' => 'never',
         ], $output);
 
         $payload = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
 
-        $this->assertSame([], $payload['diagnostics']);
+        $this->assertSame([EnvironmentFileIsGitIgnored::class], array_column($payload['diagnostics'], 'class'));
         $this->assertSame(0, $exitCode);
+
+        // A command selector outside the configured list selects nothing, which is a mistake in the command.
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            '--only' => 'EnvironmentFileExists',
+            '--format' => 'json',
+            '--fail-on' => 'never',
+        ], $output);
+
+        $this->assertSame("No diagnostics matched the --only option.\n", $output->fetch());
+        $this->assertSame(1, $exitCode);
     }
 
     public function testAppendsRegisteredDiagnosticsToTheSharedDoctor(): void

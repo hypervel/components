@@ -21,12 +21,11 @@ use Hypervel\Doctor\Support\Configured;
 use Hypervel\Foundation\EnvironmentDetector;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Prompts\Support\Logger;
+use InvalidArgumentException;
 use Laravel\AgentDetector\AgentDetector;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function array_any;
-use function array_filter;
-use function array_values;
 use function date_default_timezone_get;
 use function Hypervel\Prompts\confirm;
 use function Hypervel\Prompts\info;
@@ -35,6 +34,7 @@ use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
 use function in_array;
+use function is_string;
 use function json_encode;
 use function sprintf;
 use function strcasecmp;
@@ -82,12 +82,43 @@ class DoctorCommand extends Command
                 return self::FAILURE;
             }
 
-            return match ($format) {
-                'cli' => $this->runCli($doctor, $failOn),
-                'json' => $this->runJson($doctor, $failOn),
-                'github' => $this->runGithub($doctor, $failOn),
-                'agent' => $this->runAgent($doctor, $failOn),
+            try {
+                $runner = $this->runner($doctor, $format);
+            } catch (InvalidArgumentException $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
+
+            $report = $runner->run();
+
+            if ($report->diagnostics() === []) {
+                // A selector that matches nothing is a mistake in the command, so it fails whatever --fail-on allows.
+                if ($this->input()->array('only') !== []) {
+                    $this->error('No diagnostics matched the --only option.');
+
+                    return self::FAILURE;
+                }
+
+                if ($format === 'cli') {
+                    if ($doctor->hasDiagnostics()) {
+                        warning('No diagnostics matched the selected filters.');
+                    } else {
+                        info('No diagnostics registered.');
+                    }
+
+                    return self::SUCCESS;
+                }
+            }
+
+            match ($format) {
+                'cli' => $this->renderer()->render($report),
+                'json' => $this->output->writeln(json_encode($report, JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW),
+                'github' => $this->output->writeln((new GithubRenderer)->annotations($report), OutputInterface::OUTPUT_RAW),
+                'agent' => $this->output->writeln((new AgentRenderer)->render($report), OutputInterface::OUTPUT_RAW),
             };
+
+            return $this->exitCode($report, $failOn);
         } finally {
             $this->ensureValidTimezoneForTermination($config, $configured);
         }
@@ -173,105 +204,59 @@ class DoctorCommand extends Command
     }
 
     /**
-     * Run Doctor for CLI output.
+     * Begin a run configured from the command options for the output format.
      *
-     * @param 'fail'|'never'|'warn' $failOn
-     */
-    protected function runCli(Doctor $doctor, string $failOn): int
-    {
-        $report = $this->runner($doctor)
-            ->when($this->shouldUseTasks(), fn (PendingRun $runner) => $runner
-                ->observeUsing($this->taskObserver())
-                ->observeFixesUsing($this->fixObserver()))
-            ->fixUsing(fn (DiagnosticOutcome $outcome): bool|string => $this->fixDecision($outcome))
-            ->beforeRerun(function (): void {
-                $this->restorePrompts();
-
-                info('Re-running diagnostics after applying fixes...');
-            })
-            ->run();
-
-        if ($report->diagnostics() === []) {
-            if (! $doctor->hasDiagnostics()) {
-                info('No diagnostics registered.');
-            } else {
-                warning('No diagnostics matched the selected filters.');
-            }
-
-            return self::SUCCESS;
-        }
-
-        $this->renderer()->render($report);
-
-        return $this->exitCode($report, $failOn);
-    }
-
-    /**
-     * Run Doctor for JSON output.
+     * @param 'agent'|'cli'|'github'|'json' $format
      *
-     * @param 'fail'|'never'|'warn' $failOn
+     * @throws InvalidArgumentException
      */
-    protected function runJson(Doctor $doctor, string $failOn): int
+    protected function runner(Doctor $doctor, string $format): PendingRun
     {
-        $report = $this->runner($doctor)->run();
-
-        $this->output->writeln(json_encode($report, JSON_THROW_ON_ERROR), OutputInterface::OUTPUT_RAW);
-
-        return $this->exitCode($report, $failOn);
-    }
-
-    /**
-     * Run Doctor for GitHub Actions output.
-     *
-     * @param 'fail'|'never'|'warn' $failOn
-     */
-    protected function runGithub(Doctor $doctor, string $failOn): int
-    {
-        $report = $this->runner($doctor)->run();
-
-        foreach ((new GithubRenderer)->annotations($report) as $annotation) {
-            $this->output->writeln($annotation, OutputInterface::OUTPUT_RAW);
-        }
-
-        return $this->exitCode($report, $failOn);
-    }
-
-    /**
-     * Run Doctor for agent-optimized output.
-     *
-     * @param 'fail'|'never'|'warn' $failOn
-     */
-    protected function runAgent(Doctor $doctor, string $failOn): int
-    {
-        $report = $this->runner($doctor)
-            ->when($this->input()->boolean('fix'), fn (PendingRun $runner) => $runner->fixUsing(
-                static fn (DiagnosticOutcome $outcome): bool => ! $outcome->fixRequiresOption(),
-            ))
-            ->run();
-
-        $this->output->writeln((new AgentRenderer)->render($report), OutputInterface::OUTPUT_RAW);
-
-        return $this->exitCode($report, $failOn);
-    }
-
-    /**
-     * Begin a run configured from the command options.
-     */
-    protected function runner(Doctor $doctor): PendingRun
-    {
-        return $doctor->only(...$this->optionList('only'))
-            ->except(...$this->optionList('except'))
+        $runner = $doctor->only(...$this->selectors('only'))
+            ->except(...$this->selectors('except'))
             ->bail($this->input()->boolean('bail'));
+
+        if ($format === 'cli') {
+            return $runner
+                ->when($this->shouldUseTasks(), fn (PendingRun $runner) => $runner
+                    ->observeUsing($this->taskObserver())
+                    ->observeFixesUsing($this->fixObserver()))
+                ->fixUsing(fn (DiagnosticOutcome $outcome): bool|string => $this->fixDecision($outcome))
+                ->beforeRerun(function (): void {
+                    $this->restorePrompts();
+
+                    info('Re-running diagnostics after applying fixes...');
+                });
+        }
+
+        if ($format === 'agent' && $this->input()->boolean('fix')) {
+            return $runner->fixUsing(static fn (DiagnosticOutcome $outcome): bool => ! $outcome->fixRequiresOption());
+        }
+
+        return $runner;
     }
 
     /**
-     * Get a normalized list option.
+     * Get the selectors passed to an option.
      *
      * @return list<string>
+     *
+     * @throws InvalidArgumentException
      */
-    protected function optionList(string $name): array
+    protected function selectors(string $option): array
     {
-        return array_values(array_filter($this->input()->array($name), is_string(...)));
+        $selectors = [];
+
+        // A bare flag such as "--only --fix" parses as null.
+        foreach ($this->input()->array($option) as $selector) {
+            if (! is_string($selector)) {
+                throw new InvalidArgumentException("The --{$option} option requires a value.");
+            }
+
+            $selectors[] = $selector;
+        }
+
+        return $selectors;
     }
 
     /**

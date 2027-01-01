@@ -50,7 +50,7 @@ An application without Doctor needs only the second command. Publish `config/doc
 
 ## Gate a deployment
 
-Run the checks the release depends on in its production environment and stop when the command fails.
+Run the checks the release depends on in its production environment and stop when the command fails. A production install needs Doctor under `require`, as [Install Doctor](#installation) describes.
 
 ```shell
 php artisan doctor --only=OpcacheIsEnabledForCli,ComposerAutoloadIsAuthoritative --no-interaction
@@ -69,6 +69,11 @@ php artisan doctor --only=hypervel/doctor --except=redis
 ```
 
 Set `only` and `except` in `config/doctor.php` for a selection that applies to every run. A configured `only` list is an allowlist. `--only` narrows it further. Configured and command-line `except` selectors are combined.
+
+A mistake in a selection stops the command with exit code 1 before any check or fix runs, whatever `--fail-on` allows:
+
+- A blank selector or an empty entry, such as `--only="$CHECKS"` with an unset variable or `--only=storage,,security`. The same applies to the configured lists and to `only()` and `except()` in code, which throw `InvalidArgumentException`.
+- An `--only` that selects no diagnostics, such as a misspelled name.
 
 ## Apply fixes
 
