@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\PHPStan\Rules;
 
+use Hypervel\Ai\Contracts\Files\HasProviderId;
 use Hypervel\Ai\Responses\Data\StoreDocument;
 use Hypervel\ApiClient\PendingRequest as ApiPendingRequest;
 use Hypervel\Cache\CacheManager;
@@ -31,7 +32,6 @@ use Hypervel\Doctor\Support\RedisConnections;
 use Hypervel\Foundation\Auth\EmailVerificationRequest;
 use Hypervel\Foundation\Configuration\Exceptions;
 use Hypervel\Foundation\Exceptions\Handler;
-use Hypervel\Foundation\Exceptions\ReportableHandler;
 use Hypervel\Foundation\Http\Middleware\PreventRequestForgery;
 use Hypervel\Foundation\Testing\Concerns\InteractsWithConsole;
 use Hypervel\Foundation\Testing\Concerns\MakesHttpRequests;
@@ -73,6 +73,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\TypeCombinator;
 
 use function array_any;
 
@@ -111,15 +112,22 @@ class RemovedMethodRule implements Rule
         'hypervel\testbench\artisan' => self::ARTISAN,
         'object_get' => 'Read the property directly and use ?? for a default.',
         'optional' => 'Use ?-> for nullable objects, ?? for array keys or an explicit null check for callbacks.',
+        'report_if' => 'Use an if statement and call report() directly.',
+        'report_unless' => 'Use an if statement and call report() directly.',
         'throw_if' => 'Use an if statement and throw the exception directly.',
         'throw_unless' => 'Negate the condition in an if statement and throw the exception directly.',
     ];
 
     /** @var array<string, array{list<class-string>, string}> */
     private const array METHODS = [
-        'id' => [[StoreDocument::class], 'Read $document->id.'],
+        'id' => [[StoreDocument::class, HasProviderId::class], 'Read the id property.'],
         'fileid' => [[StoreDocument::class], 'Read $document->fileId.'],
-        'stop' => [[ReportableHandler::class], 'Use withoutDefaultLogging() to skip the default logger. Other reporters still run.'],
+        'reportable' => [[Exceptions::class], 'Use report() on the exception configuration.'],
+        'renderable' => [[Exceptions::class], 'Use render() on the exception configuration.'],
+        'withoutdefaultlogging' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Pass skipDefaultLog: true when registering the reporter.'],
+        'stop' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Pass skipDefaultLog: true when registering the reporter. Other reporters still run.'],
+        'dontreportduplicates' => [[Exceptions::class, Handler::class, ExceptionsFacade::class], 'Each exception object is already reported once per execution.'],
+        'setdateformat' => [[Model::class], 'Declare $dateFormat on the model.'],
         'each' => [self::QUERIES, 'Iterate over lazy() with foreach.'],
         'eachbyid' => [self::QUERIES, 'Iterate over lazyById() with foreach.'],
         'chunkmap' => [self::QUERIES, 'Use lazy()->map($callback)->collect().'],
@@ -273,7 +281,7 @@ class RemovedMethodRule implements Rule
 
         [$receivers, $replacement] = $entry;
         $receiver = match (true) {
-            $node instanceof MethodCall => $scope->getType($node->var),
+            $node instanceof MethodCall => TypeCombinator::removeNull($scope->getType($node->var)),
             $node->class instanceof Name => $scope->resolveTypeByName($node->class),
             default => $scope->getType($node->class)->getObjectTypeOrClassStringObjectType(),
         };

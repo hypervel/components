@@ -8,11 +8,9 @@ use Hypervel\Ai\Responses\StreamableAgentResponse;
 use Hypervel\Support\Enumerable;
 use PhpParser\Node;
 use PhpParser\Node\Expr\ArrowFunction;
-use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\MethodCall;
-use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Stmt\Return_;
@@ -26,18 +24,18 @@ use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\TypeCombinator;
 
-/** @implements Rule<CallLike> */
+/** @implements Rule<MethodCall> */
 #[RegisteredRule(level: 0)]
 final class IgnoredIterationResultRule implements Rule
 {
     public function getNodeType(): string
     {
-        return CallLike::class;
+        return MethodCall::class;
     }
 
     public function processNode(Node $node, Scope $scope): array
     {
-        if (! ($node instanceof MethodCall || $node instanceof NullsafeMethodCall) || ! $node->name instanceof Identifier) {
+        if (! $node->name instanceof Identifier) {
             return [];
         }
 
@@ -51,7 +49,12 @@ final class IgnoredIterationResultRule implements Rule
             return [];
         }
 
-        $receiver = TypeCombinator::removeNull($scope->getType($node->var));
+        $receiver = $scope->getType($node->var);
+        if ($receiver->isNull()->yes()) {
+            return [];
+        }
+
+        $receiver = TypeCombinator::removeNull($receiver);
         if (! (new ObjectType(Enumerable::class))->isSuperTypeOf($receiver)->yes()
             && ($method !== 'each' || ! (new ObjectType(StreamableAgentResponse::class))->isSuperTypeOf($receiver)->yes())) {
             return [];
