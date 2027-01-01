@@ -694,6 +694,21 @@ $queue = $this->input('queue', 'default');
 
 If an argument and option have the same name, the argument takes precedence.
 
+When an argument or option selects what a command acts on, read it with `argumentString`, `argumentStrings`, `optionString` or `optionStrings`. Omitting the input returns its declared default, or `null` or an empty list when it has none. A declared default is held to the same rules. A bare option such as `--queue`, a blank value such as `--queue=""`, and a `null` or an empty list passed from code fail the command, so an empty shell variable cannot fall back to a default and widen the operation:
+
+```php
+/**
+ * Execute the console command.
+ */
+public function handle(): int
+{
+    $store = $this->optionString('store');
+    $features = $this->argumentStrings('features');
+
+    // ...
+}
+```
+
 <a name="prompting-for-input"></a>
 ### Prompting for Input
 

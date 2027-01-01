@@ -38,20 +38,31 @@ class ClearCommand extends Command
      */
     public function handle(): int
     {
-        if ($this->isProhibited() || ! $this->confirmToProceed()) {
+        $connection = $this->argumentString('connection');
+        $queueName = $this->optionString('queue');
+
+        if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
-        $connection = $this->argument('connection');
+        $config = $this->hypervel->make('config');
 
-        if ($connection === null || $connection === '') {
-            $connection = $this->hypervel->make('config')->string('queue.default');
+        // Only omission selects the default connection and that connection's configured queue.
+        $connection ??= $config->string('queue.default');
+        $queueName ??= $config->string("queue.connections.{$connection}.queue", 'default');
+
+        // Queue names such as "0", "01", and "1" are distinct identifiers.
+        $queues = (new Stringable($queueName))->explode(',')
+            ->map(static fn (string $queue): string => trim($queue))
+            ->uniqueStrict();
+
+        if ($queues->containsStrict('')) {
+            $this->fail("The queue list [{$queueName}] has an empty entry.");
         }
 
-        // We need to get the right queue for the connection which is set in the queue
-        // configuration file for the application. We will pull it based on the set
-        // connection being run for the queue operation currently being executed.
-        $queueName = $this->getQueue($connection);
+        if (! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
 
         $queue = $this->hypervel->make('queue')->connection($connection);
 
@@ -61,12 +72,6 @@ class ClearCommand extends Command
             return self::FAILURE;
         }
 
-        // Queue names such as "0", "01", and "1" are distinct identifiers.
-        $queues = (new Stringable($queueName))->explode(',')
-            ->map(static fn (string $queue): string => trim($queue))
-            ->filter(static fn (string $queue): bool => $queue !== '')
-            ->uniqueStrict();
-
         $count = $queues->reduce(fn (int $carry, string $name): int => $carry + $queue->clear($name), 0);
 
         $this->components->info(
@@ -74,17 +79,5 @@ class ClearCommand extends Command
         );
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Get the queue name to clear.
-     */
-    protected function getQueue(string $connection): string
-    {
-        $queue = $this->option('queue');
-
-        return $queue === null || $queue === ''
-            ? $this->hypervel->make('config')->string("queue.connections.{$connection}.queue", 'default')
-            : $queue;
     }
 }

@@ -3646,6 +3646,8 @@ To clear multiple queues, provide a comma-separated list of queue names:
 php artisan queue:clear redis --queue=high,low,emails
 ```
 
+Only omitting the connection or the `--queue` option selects the default. A blank connection, a blank `--queue` value or an empty entry in the list fails the command before any queue is cleared.
+
 To prevent `queue:clear` from running in production, call the command's `prohibit` method from your `AppServiceProvider`'s `boot` method. Prohibited commands cannot be run using `--force`:
 
 ```php

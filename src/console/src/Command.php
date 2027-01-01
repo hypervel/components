@@ -29,18 +29,22 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Input\RawInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_key_exists;
 use function array_unique;
 use function Hypervel\Coroutine\run;
 use function Hypervel\Support\swoole_hook_flags;
 use function is_a;
+use function is_array;
 use function is_int;
 use function is_numeric;
 use function is_string;
 use function method_exists;
 use function sprintf;
+use function trim;
 
 class Command extends SymfonyCommand
 {
@@ -434,6 +438,98 @@ class Command extends SymfonyCommand
     protected function normalizeExitCode(int $exitCode): int
     {
         return $exitCode >= 0 && $exitCode <= 255 ? $exitCode : self::INVALID;
+    }
+
+    /**
+     * Get the strings supplied for a list option.
+     *
+     * Only omission gives the declared default, or an empty list without one. A bare option, a null,
+     * an empty list and a blank entry fail the command, so an empty shell variable cannot widen what
+     * the command acts on.
+     *
+     * @return list<string>
+     */
+    protected function optionStrings(string $name): array
+    {
+        return $this->suppliedStrings($this->suppliedInput()->getRawOptions(), $name, $this->option($name), "The --{$name} option requires a value.");
+    }
+
+    /**
+     * Get the string supplied for an option. Omission gives the declared default, or null without one.
+     *
+     * A bare option, a null, a list and a blank value fail the command.
+     */
+    protected function optionString(string $name): ?string
+    {
+        return $this->suppliedStrings($this->suppliedInput()->getRawOptions(), $name, $this->option($name), "The --{$name} option requires a value.", list: false)[0] ?? null;
+    }
+
+    /**
+     * Get the strings supplied for a list argument.
+     *
+     * Only omission gives the declared default, or an empty list without one. A null, an empty list
+     * and a blank entry fail the command.
+     *
+     * @return list<string>
+     */
+    protected function argumentStrings(string $name): array
+    {
+        return $this->suppliedStrings($this->suppliedInput()->getRawArguments(), $name, $this->argument($name), "The {$name} argument cannot be blank.");
+    }
+
+    /**
+     * Get the string supplied for an argument. Omission gives the declared default, or null without one.
+     *
+     * A null, a list and a blank value fail the command.
+     */
+    protected function argumentString(string $name): ?string
+    {
+        return $this->suppliedStrings($this->suppliedInput()->getRawArguments(), $name, $this->argument($name), "The {$name} argument cannot be blank.", list: false)[0] ?? null;
+    }
+
+    /**
+     * Get the input as bound before defaults were applied, which tells an omitted value from a null.
+     */
+    private function suppliedInput(): RawInputInterface
+    {
+        return $this->input instanceof RawInputInterface
+            ? $this->input
+            : throw new LogicException('Reading supplied input requires an input that implements [' . RawInputInterface::class . '].');
+    }
+
+    /**
+     * Get an input value as nonblank strings, failing the command for anything else.
+     *
+     * A declared default is held to the same rules as a supplied value.
+     *
+     * @param array<array-key, mixed> $supplied the input's raw arguments or options
+     * @param mixed $resolved the value the input resolved, which is the declared default when nothing was supplied
+     * @return list<string>
+     */
+    private function suppliedStrings(array $supplied, string $name, mixed $resolved, string $error, bool $list = true): array
+    {
+        $omitted = ! array_key_exists($name, $supplied);
+        $value = $omitted ? $resolved : $supplied[$name];
+
+        if ($omitted && ($value === null || $value === [])) {
+            return [];
+        }
+
+        if (is_array($value) && (! $list || $value === [])) {
+            $this->fail($error);
+        }
+
+        $strings = [];
+
+        foreach (is_array($value) ? $value : [$value] as $entry) {
+            if (! is_string($entry) || trim($entry) === '') {
+                $this->fail($error);
+            }
+
+            $strings[] = $entry;
+        }
+
+        return $strings;
     }
 
     /**

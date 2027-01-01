@@ -14,7 +14,6 @@ use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\CarbonImmutable;
 use Hypervel\Support\ServiceProvider;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
 use League\Flysystem\MountManager;
@@ -34,7 +33,6 @@ use function dirname;
 use function explode;
 use function Hypervel\Prompts\search;
 use function implode;
-use function in_array;
 use function is_string;
 use function preg_filter;
 use function preg_match;
@@ -111,19 +109,21 @@ class VendorPublishCommand extends Command
      */
     protected function determineWhatShouldBePublished(): void
     {
+        // A blank filter would publish every asset, and with --force overwrite unrelated files.
+        $provider = $this->optionString('provider');
+        $tags = $this->optionStrings('tag');
+
         if ($this->option('all')) {
+            if ($provider !== null || $tags !== []) {
+                $this->fail('The --all option cannot be combined with --provider or --tag.');
+            }
+
             return;
         }
 
-        $tags = (array) $this->option('tag');
+        [$this->provider, $this->tags] = [$provider, $tags];
 
-        if (in_array(null, $tags, true)) {
-            throw new InvalidArgumentException('The --tag option requires a value.');
-        }
-
-        [$this->provider, $this->tags] = [$this->option('provider'), $tags];
-
-        if (! $this->provider && ! $this->tags) {
+        if ($this->provider === null && $this->tags === []) {
             $this->promptForProviderOrTag();
         }
     }
@@ -171,7 +171,8 @@ class VendorPublishCommand extends Command
      */
     protected function parseChoice(string $choice): void
     {
-        [$type, $value] = explode(': ', strip_tags($choice));
+        // A tag can itself contain the separator, so only the label before the first one is split off.
+        [$type, $value] = explode(': ', strip_tags($choice), 2);
 
         if ($type === 'Provider') {
             $this->provider = $value;
@@ -190,7 +191,7 @@ class VendorPublishCommand extends Command
         if ($publishing = count($pathsToPublish) > 0) {
             $this->components->info(sprintf(
                 'Publishing %sassets',
-                $tag ? "[{$tag}] " : '',
+                $tag !== null ? "[{$tag}] " : '',
             ));
         }
 

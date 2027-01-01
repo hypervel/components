@@ -416,6 +416,35 @@ class CommandTest extends TestCase
         $this->assertSame('third-option-default', $command->option('option-three'));
     }
 
+    public function testNonblankReadersReturnDeclaredDefaultsAndHoldThemToTheSameRules(): void
+    {
+        $command = new class extends Command {
+            protected ?string $signature = 'readers {target=all} {--store=main} {--tags=*alpha,beta} {--queues=*high,,low} {--check-queues}';
+
+            public array $read = [];
+
+            public function handle(): int
+            {
+                $this->read = [$this->argumentString('target'), $this->optionString('store'), $this->optionStrings('tags')];
+
+                if ($this->option('check-queues')) {
+                    $this->optionStrings('queues');
+                }
+
+                return self::SUCCESS;
+            }
+        };
+        $command->setHypervel($this->app);
+
+        $this->assertSame(Command::SUCCESS, $command->run(new ArrayInput([]), new NullOutput));
+        $this->assertSame(['all', 'main', ['alpha', 'beta']], $command->read);
+
+        $output = new BufferedOutput;
+
+        $this->assertSame(Command::FAILURE, $command->run(new ArrayInput(['--check-queues' => true]), $output));
+        $this->assertStringContainsString('The --queues option requires a value.', $output->fetch());
+    }
+
     public function testGettingCommandInputAsFluentData(): void
     {
         $command = new class extends Command {

@@ -15,6 +15,7 @@ use Hypervel\Testbench\TestCase;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -31,10 +32,13 @@ class QueueCommandIdentifierTest extends TestCase
         $config->set('queue.connections.0.queue', 'zero-default');
     }
 
-    #[DataProvider('queueIdentifierProvider')]
-    public function testClearCommandPreservesZeroAndDefaultsEmptyIdentifiers(
-        string $connection,
-        string $queue,
+    /**
+     * @param array<string, string> $input
+     */
+    #[TestWith([['connection' => '0'], '0', 'zero-default'], 'zero connection')]
+    #[TestWith([['connection' => 'redis', '--queue' => '0'], 'redis', '0'], 'zero queue')]
+    public function testClearCommandPreservesZeroIdentifiers(
+        array $input,
         string $expectedConnection,
         string $expectedQueue,
     ): void {
@@ -49,11 +53,7 @@ class QueueCommandIdentifierTest extends TestCase
         $command->setHypervel($this->app);
 
         $this->assertSame(0, $command->run(
-            new ArrayInput([
-                'connection' => $connection,
-                '--queue' => $queue,
-                '--force' => true,
-            ]),
+            new ArrayInput($input + ['--force' => true]),
             new BufferedOutput,
         ));
     }
