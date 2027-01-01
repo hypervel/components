@@ -11,7 +11,6 @@ use Hypervel\Database\Migrations\Migrator;
 use Hypervel\Database\SQLiteDatabaseDoesNotExistException;
 use Hypervel\Support\Collection;
 use Hypervel\Support\Str;
-use InvalidArgumentException;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -44,15 +43,11 @@ abstract class BaseCommand extends Command
      */
     protected function getMigrationPaths(): array
     {
-        // Here, we will check to see if a path option has been defined. If it has we will
-        // use the path relative to the root of the installation folder so our database
-        // migrations may be run for any customized path from within the application.
-        if ($this->input->hasOption('path') && $this->option('path')) {
-            return (new Collection($this->option('path')))->flatMap(function ($path) {
-                if ($path === null) {
-                    throw new InvalidArgumentException('The --path option requires a value.');
-                }
+        // Only omission selects the default paths. A blank path would resolve to the application root.
+        $paths = $this->optionStrings('path');
 
+        if ($paths !== []) {
+            return (new Collection($paths))->flatMap(function (string $path) {
                 if ($this->usingRealPath()) {
                     return [$path];
                 }

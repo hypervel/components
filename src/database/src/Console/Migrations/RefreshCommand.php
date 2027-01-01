@@ -41,6 +41,8 @@ class RefreshCommand extends Command
      */
     public function handle(): int
     {
+        $path = $this->optionStrings('path');
+
         if ($this->isProhibited() || ! $this->confirmToProceed()) {
             return self::FAILURE;
         }
@@ -49,8 +51,6 @@ class RefreshCommand extends Command
         // to pass to the commands. This includes options such as which database to
         // use and the path to use for the migration. Then we'll run the command.
         $database = $this->input->getOption('database');
-
-        $path = $this->input->getOption('path');
 
         // If the "step" option is specified it means we only want to rollback a small
         // number of migrations before migrating again. For example, the user might
@@ -93,11 +93,11 @@ class RefreshCommand extends Command
     /**
      * Run the rollback command.
      *
-     * @param null|array<int, string>|string $path
+     * @param list<string> $path
      *
      * @throws RuntimeException
      */
-    protected function runRollback(?string $database, array|string|null $path, int $step): void
+    protected function runRollback(?string $database, array $path, int $step): void
     {
         if ($this->call('migrate:rollback', Arr::exceptValues([
             '--database' => $database,
@@ -113,11 +113,11 @@ class RefreshCommand extends Command
     /**
      * Run the reset command.
      *
-     * @param null|array<int, string>|string $path
+     * @param list<string> $path
      *
      * @throws RuntimeException
      */
-    protected function runReset(?string $database, array|string|null $path): void
+    protected function runReset(?string $database, array $path): void
     {
         if ($this->call('migrate:reset', Arr::exceptValues([
             '--database' => $database,

@@ -7,6 +7,7 @@ namespace Hypervel\Database\Console\Migrations;
 use Hypervel\Console\ConfirmableTrait;
 use Hypervel\Contracts\Console\Isolatable;
 use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Connection;
 use Hypervel\Database\Events\SchemaLoaded;
 use Hypervel\Database\Migrations\Migrator;
@@ -38,7 +39,7 @@ class MigrateCommand extends BaseCommand implements Isolatable
                 {--seed : Indicates if the seed task should be re-run}
                 {--seeder= : The class name of the root seeder}
                 {--step : Force the migrations to be run so they can be rolled back individually}
-                {--graceful : Return a successful exit code even if an error occurs}';
+                {--graceful : Return a successful exit code even if a migration fails}';
 
     /**
      * The console command description.
@@ -68,6 +69,10 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     public function handle(): int
     {
+        // A blank path is a mistake in the command, so it fails before the prompt and whatever --graceful allows.
+        $this->optionStrings('path');
+        $this->optionString('schema-path');
+
         if (! $this->confirmToProceed()) {
             return self::FAILURE;
         }
@@ -75,7 +80,8 @@ class MigrateCommand extends BaseCommand implements Isolatable
         try {
             $this->runMigrations();
         } catch (Throwable $e) {
-            if ($this->option('graceful')) {
+            // A canceled run is not an error to report as success.
+            if ($this->option('graceful') && ! Coroutine::causedByCancellation($e)) {
                 $this->components->warn($e->getMessage());
 
                 return self::SUCCESS;
@@ -244,6 +250,6 @@ class MigrateCommand extends BaseCommand implements Isolatable
      */
     protected function schemaPath(Connection $connection): string
     {
-        return $this->option('schema-path') ?: $this->defaultSchemaPath($this->option('database'));
+        return $this->optionString('schema-path') ?? $this->defaultSchemaPath($this->option('database'));
     }
 }

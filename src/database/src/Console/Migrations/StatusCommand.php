@@ -55,7 +55,9 @@ class StatusCommand extends BaseCommand
      */
     public function handle(): int
     {
-        return $this->migrator->usingConnection($this->option('database'), function () {
+        $paths = $this->getMigrationPaths();
+
+        return $this->migrator->usingConnection($this->option('database'), function () use ($paths) {
             if (! $this->migrator->repositoryExists()) {
                 $this->components->error('Migration table not found.');
 
@@ -66,7 +68,7 @@ class StatusCommand extends BaseCommand
 
             $batches = $this->migrator->getRepository()->getMigrationBatches();
 
-            $migrations = $this->getStatusFor($ran, $batches)
+            $migrations = $this->getStatusFor($ran, $batches, $paths)
                 ->when($this->option('pending') !== false, fn ($collection) => $collection->filter(function ($migration) {
                     return (new Stringable($migration[1]))->contains('Pending');
                 }));
@@ -101,13 +103,14 @@ class StatusCommand extends BaseCommand
      *
      * @param array<int, string> $ran
      * @param array<string, int|numeric-string> $batches
+     * @param string[] $paths
      * @return Collection<string, array{string, string}>
      */
-    protected function getStatusFor(array $ran, array $batches): Collection
+    protected function getStatusFor(array $ran, array $batches, array $paths): Collection
     {
         $hasPending = false;
 
-        return (new Collection($this->getAllMigrationFiles()))
+        return (new Collection($this->migrator->getMigrationFiles($paths)))
             ->map(function (string $migration) use ($ran, $batches, &$hasPending): array {
                 $migrationName = $this->migrator->getMigrationName($migration);
 
@@ -123,15 +126,5 @@ class StatusCommand extends BaseCommand
 
                 return [$migrationName, $status];
             });
-    }
-
-    /**
-     * Get an array of all of the migration files.
-     *
-     * @return array<string, string>
-     */
-    protected function getAllMigrationFiles(): array
-    {
-        return $this->migrator->getMigrationFiles($this->getMigrationPaths());
     }
 }

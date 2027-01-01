@@ -38,6 +38,18 @@ class DatabaseSchemaDumpCommandTest extends TestCase
         $this->assertDirectoryExists(database_path('migrations'));
     }
 
+    public function testABlankPathWritesNoDumpAndPrunesNoMigrations(): void
+    {
+        $this->assertDirectoryExists(database_path('migrations'));
+
+        $this->artisan('schema:dump', ['--path' => '', '--prune' => true])
+            ->assertOutputContains('The --path option requires a value.')
+            ->assertFailed();
+
+        $this->assertDirectoryDoesNotExist(database_path('schema'));
+        $this->assertDirectoryExists(database_path('migrations'));
+    }
+
     /**
      * @param array<string, string> $options
      */

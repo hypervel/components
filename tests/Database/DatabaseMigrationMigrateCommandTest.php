@@ -25,13 +25,13 @@ use Hypervel\Prompts\ConfirmPrompt;
 use Hypervel\Prompts\Prompt;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Tests\TestCase;
-use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -69,14 +69,23 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $this->runCommand($command);
     }
 
-    public function testPathOptionWithoutAValueIsRejected(): void
+    #[TestWith([['--path' => [null]], 'The --path option requires a value.'])]
+    #[TestWith([['--path' => null], 'The --path option requires a value.'])]
+    #[TestWith([['--path' => ['database/migrations', '']], 'The --path option requires a value.'])]
+    #[TestWith([['--path' => [' '], '--realpath' => true], 'The --path option requires a value.'])]
+    #[TestWith([['--path' => [''], '--graceful' => true], 'The --path option requires a value.'])]
+    #[TestWith([['--schema-path' => ''], 'The --schema-path option requires a value.'])]
+    #[TestWith([['--schema-path' => null, '--schema-only' => true], 'The --schema-path option requires a value.'])]
+    public function testABlankPathIsRejectedBeforeTheDatabaseIsTouched(array $input, string $message): void
     {
+        // The strict migrator has no expectations, so any database work fails the test.
         $command = new MigrateCommand(Double::for(Migrator::class)->strict(), new EventsDispatcher);
         $command->setHypervel(new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]));
+        $command->getDefinition()->addOption(new InputOption('no-interaction', 'n', InputOption::VALUE_NONE));
+        $output = new BufferedOutput;
 
-        $this->expectExceptionObject(new InvalidArgumentException('The --path option requires a value.'));
-
-        $this->runCommand($command, ['--path' => [null]]);
+        $this->assertSame(MigrateCommand::FAILURE, $command->run(new ArrayInput($input), $output));
+        $this->assertStringContainsString($message, $output->fetch());
     }
 
     public function testMigrationsCanBeRunWithStoredSchema(): void
@@ -290,6 +299,25 @@ class DatabaseMigrationMigrateCommandTest extends TestCase
         $code = $this->runCommand($command, ['--graceful' => true]);
 
         $this->assertSame(0, $code);
+    }
+
+    public function testGracefulDoesNotReportACanceledRunAsSuccess(): void
+    {
+        $app = new ApplicationDatabaseMigrationStub(['path.database' => __DIR__]);
+        $command = $this->getMockBuilder(MigrateCommand::class)
+            ->onlyMethods(['runMigrations'])
+            ->setConstructorArgs([Double::for(Migrator::class)->strict(), Double::for(Dispatcher::class)->strict()])
+            ->getMock();
+        $command->setHypervel($app);
+        $cancellation = new CanceledException('canceled');
+        $command->expects($this->once())->method('runMigrations')->willThrowException($cancellation);
+
+        try {
+            $this->runCommand($command, ['--graceful' => true]);
+        } catch (CanceledException $exception) {
+        }
+
+        $this->assertSame($cancellation, $exception ?? null);
     }
 
     public function testSeedOptionRunsSeederAfterMigrations(): void

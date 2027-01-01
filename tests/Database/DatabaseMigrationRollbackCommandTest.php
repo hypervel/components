@@ -103,6 +103,17 @@ class DatabaseMigrationRollbackCommandTest extends TestCase
         $this->runCommand($command, ['--batch' => 3]);
     }
 
+    public function testABlankPathIsRejectedBeforeTheDatabaseIsOpened(): void
+    {
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new RollbackCommand($migrator);
+        $command->setHypervel(new ApplicationDatabaseRollbackStub(['path.database' => __DIR__]));
+
+        $this->assertSame(1, $this->runCommand($command, ['--path' => ['']]));
+
+        $migrator->unused();
+    }
+
     /**
      * Run the rollback command.
      */

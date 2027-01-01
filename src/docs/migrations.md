@@ -245,7 +245,7 @@ To load the schema dump into an empty database without running any outstanding m
 php artisan migrate --schema-only
 ```
 
-If you would like the `migrate` command to return a successful exit code when an error occurs, you may provide the `--graceful` option:
+If you would like the `migrate` command to return a successful exit code when a migration fails, you may provide the `--graceful` option. An invalid option, such as a blank `--path`, and a canceled run still fail:
 
 ```shell
 php artisan migrate --graceful

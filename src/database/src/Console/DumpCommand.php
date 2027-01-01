@@ -41,6 +41,8 @@ class DumpCommand extends Command
      */
     public function handle(ConnectionResolverInterface $connections, Dispatcher $dispatcher): int
     {
+        $path = $this->optionString('path');
+
         if ($this->isProhibited()) {
             return self::FAILURE;
         }
@@ -52,7 +54,7 @@ class DumpCommand extends Command
 
         $this->schemaState($connection)->dump(
             $connection,
-            $path = $this->path($connection)
+            $path = $this->path($connection, $path)
         );
 
         if ($dispatcher->hasListeners(SchemaDumped::class)) {
@@ -99,10 +101,12 @@ class DumpCommand extends Command
 
     /**
      * Get the path that the dump should be written to.
+     *
+     * @param null|string $path the supplied path, or null for the connection's default dump
      */
-    protected function path(Connection $connection): string
+    protected function path(Connection $connection, ?string $path): string
     {
-        return tap($this->option('path') ?: database_path('schema/' . $connection->getName() . '-schema.sql'), function ($path) {
+        return tap($path ?? database_path('schema/' . $connection->getName() . '-schema.sql'), function ($path) {
             (new Filesystem)->ensureDirectoryExists(dirname($path));
         });
     }

@@ -39,13 +39,19 @@ class RollbackCommand extends BaseCommand
      */
     public function handle(): int
     {
-        if ($this->isProhibited() || ! $this->confirmToProceed()) {
+        if ($this->isProhibited()) {
             return self::FAILURE;
         }
 
-        $this->migrator->usingConnection($this->option('database'), function () {
+        $paths = $this->getMigrationPaths();
+
+        if (! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
+
+        $this->migrator->usingConnection($this->option('database'), function () use ($paths) {
             $this->migrator->setOutput($this->output)->rollback(
-                $this->getMigrationPaths(),
+                $paths,
                 [
                     'pretend' => $this->option('pretend'),
                     'step' => (int) $this->option('step'),

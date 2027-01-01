@@ -16,6 +16,7 @@ use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
 use JMac\Testing\Matching\Argument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Component\Console\Application as ConsoleApplication;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -139,6 +140,19 @@ class DatabaseMigrationRefreshCommandTest extends TestCase
                 'Database seeding failed after the database was refreshed.',
             ],
         ];
+    }
+
+    #[TestWith([['']])]
+    #[TestWith([null])]
+    public function testABlankPathIsRejectedBeforeAnyChildCommandRuns(mixed $path): void
+    {
+        $command = new RefreshCommand;
+        $command->setHypervel(new ApplicationDatabaseRefreshStub(['path.database' => __DIR__]));
+        $command->setApplication($console = Double::for(new ConsoleApplication)->passthru());
+
+        $this->assertSame(1, $this->runCommand($command, ['--path' => $path]));
+
+        $console->received('find')->never();
     }
 
     public function testRefreshCommandExitsWhenProhibited(): void

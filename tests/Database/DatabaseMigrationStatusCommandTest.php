@@ -44,6 +44,17 @@ class DatabaseMigrationStatusCommandTest extends TestCase
         $this->assertSame(5, $code);
     }
 
+    public function testABlankPathIsRejectedBeforeTheDatabaseIsOpened(): void
+    {
+        $migrator = Double::for(Migrator::class)->strict();
+        $command = new StatusCommand($migrator);
+        $command->setHypervel(new ApplicationDatabaseStatusStub(['path.database' => __DIR__]));
+
+        $this->assertSame(1, $this->runCommand($command, ['--path' => ['']]));
+
+        $migrator->unused();
+    }
+
     protected function runCommand($command, array $input = []): int
     {
         return $command->run(new ArrayInput($input), new NullOutput);
