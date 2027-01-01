@@ -17,6 +17,7 @@ use Hypervel\Mail\Mailer;
 use Hypervel\Mail\Message;
 use Hypervel\Mail\SendQueuedMailable;
 use Hypervel\Mail\Transport\ArrayTransport;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\HtmlString;
 use Hypervel\Support\Testing\Fakes\EventFake;
 use Hypervel\Support\Testing\Fakes\QueueFake;
@@ -24,6 +25,9 @@ use Hypervel\Testbench\TestCase;
 use InvalidArgumentException;
 use JMac\Testing\Double;
 use JMac\Testing\Integrations\PHPUnit\VerifiesDoubles;
+use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
+use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\InvalidArgumentException as MimeInvalidArgumentException;
 
@@ -348,11 +352,43 @@ class MailMailerTest extends TestCase
         $events->assertDispatchedOnce(MessageSent::class);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testMessageSentFailureAfterDelivery(bool $canceled): void
+    {
+        $exceptions = Exceptions::fake();
+        $failure = $canceled ? new CanceledException : new RuntimeException;
+        $events = new EventDispatcher;
+        $events->listen(MessageSent::class, static fn () => throw $failure);
+        $transport = new ArrayTransport;
+        $mailer = new Mailer('array', $this->viewFactory('rendered.view'), $transport, $events);
+
+        try {
+            $sent = $mailer->send('foo', [], static function (Message $message): void {
+                $message->to('taylor@hypervel.org')->from('hello@hypervel.org');
+            });
+        } catch (CanceledException $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertCount(1, $transport->messages());
+        if ($canceled) {
+            $this->assertSame($failure, $caught ?? null);
+            $exceptions->assertNothingReported();
+        } else {
+            $this->assertNotNull($sent);
+            $this->assertSame([$failure], $exceptions->reported());
+        }
+    }
+
     public function testCancelingMessageSendingSkipsDelivery(): void
     {
         $events = new EventDispatcher;
         $events->listen(MessageSending::class, static fn (MessageSending $event) => $event->cancel());
-        $events->listen(MessageSent::class, fn () => $this->fail('Canceled mail fired MessageSent.'));
+        $dispatched = false;
+        $events->listen(MessageSent::class, static function () use (&$dispatched): void {
+            $dispatched = true;
+        });
         $transport = new ArrayTransport;
         $mailer = new Mailer('array', $this->viewFactory('rendered.view'), $transport, $events);
 
@@ -361,6 +397,7 @@ class MailMailerTest extends TestCase
         });
 
         $this->assertNull($sent);
+        $this->assertFalse($dispatched);
         $this->assertEmpty($transport->messages());
     }
 

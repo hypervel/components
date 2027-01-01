@@ -1582,7 +1582,9 @@ When using the `alwaysTo` method, any additional "cc" or "bcc" addresses on mail
 <a name="events"></a>
 ## Events
 
-Mail events fire at send time, including when a worker sends queued mail. To skip delivery, call `$event->cancel()` in a synchronous [before-event listener](/docs/{{version}}/events#before-events) for `Hypervel\Mail\Events\MessageSending`. Listen for `Hypervel\Mail\Events\MessageSent` to act after sending succeeds.
+Mail events fire at send time, including when a worker sends queued mail. To skip delivery, call `$event->cancel()` in a synchronous [before-event listener](/docs/{{version}}/events#before-events) for `Hypervel\Mail\Events\MessageSending`. Listen for `Hypervel\Mail\Events\MessageSent` to act after sending succeeds. Hypervel reports listener errors without retrying the delivered message. Use a queued listener if the follow-up work needs its own retries. Transport failures and coroutine cancellation still propagate.
+
+In tests, capture values in the `MessageSent` listener and assert them after sending. A failed assertion inside the listener is reported like any other listener error.
 
 <a name="custom-transports"></a>
 ## Custom Transports

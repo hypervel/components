@@ -1924,7 +1924,11 @@ class LogSkippedNotification
 <a name="notification-delivered-event"></a>
 #### Notification Delivered Event
 
-After the notification channel returns, the `Hypervel\Notifications\Events\NotificationDelivered` event is dispatched before the notification's `afterSending` method and the `NotificationSent` event. This event provides the channel response in addition to the `notifiable`, `notification`, and `channel` properties:
+After the channel returns, Hypervel dispatches `NotificationDelivered`, calls `afterSending()` and dispatches `NotificationSent`, in that order. If a step throws, Hypervel reports the error and continues to the next step. The send still succeeds, including for synchronous callers. Use a queued listener to retry follow-up work independently. Channel failures and coroutine cancellation still propagate.
+
+In tests, capture values in these callbacks and assert them after sending. An assertion inside a callback can fail without failing the test.
+
+Read the channel response from `NotificationDelivered` alongside the recipient, notification and channel.
 
 ```php
 use Hypervel\Notifications\Events\NotificationDelivered;

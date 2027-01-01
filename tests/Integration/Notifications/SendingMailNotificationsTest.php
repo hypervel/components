@@ -7,19 +7,26 @@ namespace Hypervel\Tests\Integration\Notifications;
 use Hypervel\Contracts\Foundation\Application as ApplicationContract;
 use Hypervel\Database\Schema\Blueprint;
 use Hypervel\Mail\Events\MessageSending;
+use Hypervel\Mail\Events\MessageSent;
 use Hypervel\Mail\Mailable;
 use Hypervel\Mail\Mailables\Content;
 use Hypervel\Mail\Mailables\Envelope;
+use Hypervel\Notifications\ChannelManager;
 use Hypervel\Notifications\Channels\MailChannel;
+use Hypervel\Notifications\Events\NotificationFailed;
+use Hypervel\Notifications\Events\NotificationSent;
 use Hypervel\Notifications\Messages\MailMessage;
 use Hypervel\Notifications\Notification;
+use Hypervel\Notifications\SendQueuedNotifications;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Facades\Event;
+use Hypervel\Support\Facades\Exceptions;
 use Hypervel\Support\Facades\Schema;
 use Hypervel\Support\Str;
 use Hypervel\Testbench\Attributes\WithConfig;
 use Hypervel\Testbench\TestCase;
 use Hypervel\Tests\Notifications\Fixtures\Models\NotifiableUser;
+use RuntimeException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
@@ -91,6 +98,27 @@ class SendingMailNotificationsTest extends TestCase
         $this->assertSame($notification->toMail($user)->toArray(), Arr::except($sending->data, [
             'message', 'mailer', '__hypervel_notification_id', '__hypervel_notification', '__hypervel_notification_queued',
         ]));
+    }
+
+    public function testFailingSentListenersDoNotRetryDeliveredMail(): void
+    {
+        $exceptions = Exceptions::fake();
+        $mailFailure = new RuntimeException('mail listener');
+        $notificationFailure = new RuntimeException('notification listener');
+        Event::listen(MessageSent::class, static fn () => throw $mailFailure);
+        Event::listen(NotificationSent::class, static fn () => throw $notificationFailure);
+        $failed = false;
+        Event::listen(NotificationFailed::class, static function () use (&$failed): void {
+            $failed = true;
+        });
+
+        $user = NotifiableUser::forceCreate(['email' => 'person@example.com']);
+        $job = new SendQueuedNotifications($user, new TestMailNotification, ['mail']);
+        retry(2, fn () => $job->handle($this->app->make(ChannelManager::class)));
+
+        $this->sentMessage('foo');
+        $this->assertFalse($failed);
+        $this->assertSame([$mailFailure, $notificationFailure], $exceptions->reported());
     }
 
     public function testMailIsSentWithCustomTheme(): void
