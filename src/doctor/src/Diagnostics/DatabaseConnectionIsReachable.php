@@ -9,6 +9,7 @@ use Hypervel\Database\Connection;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\Connectors\MySqlConnector;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -23,19 +24,15 @@ use function implode;
 use function is_array;
 use function trim;
 
+#[DiagnosticMetadata(group: 'database', name: 'Database connects')]
 final class DatabaseConnectionIsReachable extends Diagnostic
 {
     private const int CONNECTION_TIMEOUT_SECONDS = 2;
-
-    public string $name = 'Database connects';
-
-    public string $group = 'database';
 
     public function __construct(
         private readonly Configured $configured,
         private readonly ConnectionFactory $factory,
     ) {
-        parent::__construct();
     }
 
     /**

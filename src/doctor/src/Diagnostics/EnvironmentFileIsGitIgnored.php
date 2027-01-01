@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Process\ProcessResult;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -25,18 +26,14 @@ use function str_ends_with;
 use function strtr;
 use function trim;
 
+#[DiagnosticMetadata(group: 'security', name: '.env is gitignored')]
 final class EnvironmentFileIsGitIgnored extends Diagnostic implements Fixable
 {
-    public string $name = '.env is gitignored';
-
-    public string $group = 'security';
-
     public function __construct(
         private readonly Application $app,
         private readonly Filesystem $files,
         private readonly ProcessFactory $processes,
     ) {
-        parent::__construct();
     }
 
     /**

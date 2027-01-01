@@ -868,6 +868,7 @@ The following sections explain the diagnostics and their remedies. Use this tabl
 | [Unsupported Methods](#unsupported-methods) | `hypervel.unsupportedCall` |
 | [Runtime Configuration](#runtime-configuration) | `hypervel.runtimeConfigMutation` |
 | [Socialite Providers](#socialite-providers) | `hypervel.socialiteProperty` |
+| [Doctor Diagnostics](#doctor-diagnostics) | `hypervel.diagnosticMetadata` |
 | [Swoole Tables](#swoole-tables) | `hypervel.swooleTableInProvider` |
 | [Binding Cycles](#binding-cycles) | `hypervel.bindingCycle` |
 | [Conditional Bindings](#conditional-bindings) | `hypervel.requestDependentBinding` |
@@ -1411,6 +1412,22 @@ protected function getAuthUrl(?string $state): string
 ```
 
 Direct reads and writes of request-specific properties are reported. Use pairs such as `getScopes()` and `setScopes()`, `getRedirectUrl()` and `redirectUrl()`, or `getParameters()` and `with()`. Constructors may set defaults, and a getter override may read them; these uses are not reported. You may disable the check using the `checkSocialiteProviders` parameter.
+
+<a name="doctor-diagnostics"></a>
+### Doctor Diagnostics
+
+Doctor reads a [diagnostic's](/docs/{{version}}/doctor-diagnostics) group, name and package from `#[DiagnosticMetadata]` without building it. A public `$name` or `$group` property or a public `package()` method on a diagnostic is reported, because PHP accepts the member and Doctor ignores it. Move the value to the attribute:
+
+```php
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
+use Hypervel\Doctor\Diagnostic;
+
+#[DiagnosticMetadata(group: 'storage')]
+final class ImportDirectoryExists extends Diagnostic
+{
+    // ...
+}
+```
 
 <a name="swoole-tables"></a>
 ### Swoole Tables

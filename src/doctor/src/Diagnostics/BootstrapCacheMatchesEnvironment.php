@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -17,17 +18,13 @@ use function array_values;
 use function count;
 use function is_file;
 
+#[DiagnosticMetadata(group: 'configuration', name: 'Bootstrap cache matches environment')]
 final class BootstrapCacheMatchesEnvironment extends Diagnostic
 {
-    public string $name = 'Bootstrap cache matches environment';
-
-    public string $group = 'configuration';
-
     public function __construct(
         private readonly Application $app,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

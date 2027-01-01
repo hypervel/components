@@ -61,7 +61,7 @@ class CliRenderer
             }
 
             if ($this->isReportableIssue($outcome)) {
-                $failedFix = $failedFixes[$outcome->diagnostic::class] ?? null;
+                $failedFix = $failedFixes[$outcome->diagnostic->class] ?? null;
 
                 if ($failedFix !== null) {
                     $mergedFixes[] = $failedFix;
@@ -80,7 +80,7 @@ class CliRenderer
                 '[%s] %s (%s): %s',
                 $outcome->result->status->value,
                 $outcome->diagnostic->name,
-                $outcome->source()->label(),
+                $outcome->diagnostic->source()->label(),
                 $outcome->result->summary,
             ));
 
@@ -123,7 +123,7 @@ class CliRenderer
             label: $outcome->diagnostic->name,
             content: $this->fixConfirmationCalloutContent($outcome),
             type: $outcome->result->status === Status::Warn ? 'warning' : 'error',
-            info: $outcome->source()->label(),
+            info: $outcome->diagnostic->source()->label(),
         );
     }
 
@@ -144,7 +144,7 @@ class CliRenderer
             label: $outcome->diagnostic->name,
             content: $this->diagnosticCalloutContent($outcome, failedFix: $failedFix),
             type: $this->issueCalloutType($outcome, $failedFix),
-            info: $outcome->source()->label(),
+            info: $outcome->diagnostic->source()->label(),
         );
     }
 
@@ -172,7 +172,7 @@ class CliRenderer
 
         foreach ($fixes as $fix) {
             if ($fix->result->status->failed()) {
-                $failed[$fix->diagnostic::class] = $fix;
+                $failed[$fix->diagnostic->class] = $fix;
             }
         }
 
@@ -234,7 +234,7 @@ class CliRenderer
     protected function noticesBySource(array $notices): array
     {
         return collect($notices)
-            ->groupBy(static fn (DiagnosticOutcome $notice): string => $notice->source()->label())
+            ->groupBy(static fn (DiagnosticOutcome $notice): string => $notice->diagnostic->source()->label())
             ->map(static fn (Collection $notices): array => array_values($notices->all()))
             ->all();
     }
@@ -308,7 +308,7 @@ class CliRenderer
     protected function fixesBySource(array $fixes): array
     {
         return collect($fixes)
-            ->groupBy(static fn (DiagnosticFixOutcome $fix): string => $fix->source()->label())
+            ->groupBy(static fn (DiagnosticFixOutcome $fix): string => $fix->diagnostic->source()->label())
             ->map(static fn (Collection $fixes): array => array_values($fixes->all()))
             ->all();
     }

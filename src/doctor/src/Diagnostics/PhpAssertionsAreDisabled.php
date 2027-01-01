@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -11,17 +12,13 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\PhpRuntime;
 
+#[DiagnosticMetadata(group: 'environment', name: 'PHP assertions are disabled')]
 final class PhpAssertionsAreDisabled extends Diagnostic
 {
-    public string $name = 'PHP assertions are disabled';
-
-    public string $group = 'environment';
-
     public function __construct(
         private readonly EnvironmentMode $mode,
         private readonly PhpRuntime $php,
     ) {
-        parent::__construct();
     }
 
     /**

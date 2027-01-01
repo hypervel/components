@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
@@ -19,18 +20,14 @@ use function is_file;
 use function json_decode;
 use function sprintf;
 
+#[DiagnosticMetadata(group: 'security', name: 'Composer audit passes')]
 final class ComposerAuditPasses extends Diagnostic
 {
-    public string $name = 'Composer audit passes';
-
-    public string $group = 'security';
-
     public function __construct(
         private readonly Application $app,
         private readonly ProcessFactory $processes,
         private readonly Composer $composer,
     ) {
-        parent::__construct();
     }
 
     /**

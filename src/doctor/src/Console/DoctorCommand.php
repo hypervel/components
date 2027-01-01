@@ -8,7 +8,7 @@ use Closure;
 use DateTimeZone;
 use Hypervel\Console\Command;
 use Hypervel\Contracts\Config\Repository;
-use Hypervel\Doctor\Diagnostic;
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\PendingRun;
 use Hypervel\Doctor\Renderers\AgentRenderer;
@@ -33,8 +33,6 @@ use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
 use function in_array;
-use function is_array;
-use function is_string;
 use function json_encode;
 use function sprintf;
 use function strcasecmp;
@@ -207,8 +205,8 @@ class DoctorCommand extends Command
      */
     protected function runner(Doctor $doctor, string $format): PendingRun
     {
-        $runner = $doctor->only(...$this->selectors('only'))
-            ->except(...$this->selectors('except'))
+        $runner = $doctor->only(...$this->optionStrings('only'))
+            ->except(...$this->optionStrings('except'))
             ->bail($this->input()->boolean('bail'));
 
         if ($format === 'cli') {
@@ -229,31 +227,6 @@ class DoctorCommand extends Command
         }
 
         return $runner;
-    }
-
-    /**
-     * Get the selectors passed to an option.
-     *
-     * @return list<string>
-     *
-     * @throws InvalidArgumentException
-     */
-    protected function selectors(string $option): array
-    {
-        $given = $this->option($option);
-        $selectors = [];
-
-        // Only an omitted option is an empty list. A bare flag such as "--only --fix" parses as
-        // [null], and a programmatic call can pass null or one string.
-        foreach (is_array($given) ? $given : [$given] as $selector) {
-            if (! is_string($selector)) {
-                throw new InvalidArgumentException("The --{$option} option requires a value.");
-            }
-
-            $selectors[] = $selector;
-        }
-
-        return $selectors;
     }
 
     /**
@@ -312,7 +285,7 @@ class DoctorCommand extends Command
     protected function observeGroupTask(Closure $next, Logger $logger): void
     {
         $next(
-            before: function (Diagnostic $diagnostic) use ($logger): void {
+            before: function (DiagnosticDefinition $diagnostic) use ($logger): void {
                 $logger->subLabel($diagnostic->name);
             },
             after: function (DiagnosticOutcome $outcome) use ($logger): void {

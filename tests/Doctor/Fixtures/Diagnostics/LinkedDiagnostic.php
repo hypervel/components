@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Fixtures\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 
+#[DiagnosticMetadata(group: 'testing', name: 'Testing diagnostic has links')]
 class LinkedDiagnostic extends Diagnostic
 {
-    public string $name = 'Testing diagnostic has links';
-
-    public string $group = 'testing';
-
     /**
      * Get the diagnostic's named message definitions.
      *

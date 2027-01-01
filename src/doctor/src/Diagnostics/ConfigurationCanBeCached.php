@@ -6,6 +6,7 @@ namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -17,16 +18,12 @@ use Throwable;
 use function sprintf;
 use function var_export;
 
+#[DiagnosticMetadata(group: 'configuration', name: 'Config can be cached')]
 final class ConfigurationCanBeCached extends Diagnostic
 {
-    public string $name = 'Config can be cached';
-
-    public string $group = 'configuration';
-
     public function __construct(
         private readonly Repository $config,
     ) {
-        parent::__construct();
     }
 
     /**

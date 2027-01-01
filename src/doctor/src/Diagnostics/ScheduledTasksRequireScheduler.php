@@ -4,25 +4,18 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
-use Closure;
 use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 
+#[DiagnosticMetadata(group: 'scheduler', name: 'Scheduled tasks registered')]
 final class ScheduledTasksRequireScheduler extends Diagnostic
 {
-    public string $name = 'Scheduled tasks registered';
-
-    public string $group = 'scheduler';
-
-    /**
-     * @param Closure(): Schedule $schedule Resolved only when checked, because building the schedule runs the application's scheduling code
-     */
-    public function __construct(private readonly Closure $schedule)
+    public function __construct(private readonly Schedule $schedule)
     {
-        parent::__construct();
     }
 
     /**
@@ -46,7 +39,7 @@ final class ScheduledTasksRequireScheduler extends Diagnostic
      */
     public function check(): DiagnosticResult
     {
-        if (($this->schedule)()->events() === []) {
+        if ($this->schedule->events() === []) {
             return $this->pass('no-tasks');
         }
 

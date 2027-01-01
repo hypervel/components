@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -20,18 +21,14 @@ use function is_file;
 use function is_link;
 use function sprintf;
 
+#[DiagnosticMetadata(group: 'environment', name: '.env file exists')]
 final class EnvironmentFileExists extends Diagnostic implements Fixable
 {
-    public string $name = '.env file exists';
-
-    public string $group = 'environment';
-
     public function __construct(
         private readonly Application $app,
         private readonly Filesystem $files,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

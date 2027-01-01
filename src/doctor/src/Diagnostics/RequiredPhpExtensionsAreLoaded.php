@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Composer\Semver\Constraint\ConstraintInterface;
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Message;
@@ -21,12 +22,9 @@ use function preg_match;
 use function sprintf;
 use function str_starts_with;
 
+#[DiagnosticMetadata(group: 'environment', name: 'Required PHP extensions loaded')]
 final class RequiredPhpExtensionsAreLoaded extends Diagnostic
 {
-    public string $name = 'Required PHP extensions loaded';
-
-    public string $group = 'environment';
-
     /**
      * Create a new diagnostic instance.
      */
@@ -34,7 +32,6 @@ final class RequiredPhpExtensionsAreLoaded extends Diagnostic
         private readonly ComposerJson $composer,
         private readonly InstalledPackages $packages,
     ) {
-        parent::__construct();
     }
 
     /**

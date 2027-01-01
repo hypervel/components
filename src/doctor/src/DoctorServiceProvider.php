@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor;
 
-use Hypervel\Console\Scheduling\Schedule;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
@@ -65,8 +64,8 @@ class DoctorServiceProvider extends ServiceProvider
             $app->make(Repository::class)->array('doctor.environments'),
         ));
 
-        // Building these services runs application code or reads settings, so their
-        // diagnostics receive a resolver and stay cheap and safe to build on every run.
+        // These diagnostics receive a resolver. One returns before it needs the HTTP kernel, whose
+        // construction registers middleware. The other reports a migrator that cannot be built as its own failure.
         $this->app->bind(ApplicationTrustedHostIsConfigured::class, static fn (Application $app): ApplicationTrustedHostIsConfigured => new ApplicationTrustedHostIsConfigured(
             $app->make(Configured::class),
             $app->make(Router::class),
@@ -77,9 +76,6 @@ class DoctorServiceProvider extends ServiceProvider
             $app,
             $app->make(ConsoleKernel::class),
             static fn (): Migrator => $app->make(Migrator::class),
-        ));
-        $this->app->bind(ScheduledTasksRequireScheduler::class, static fn (Application $app): ScheduledTasksRequireScheduler => new ScheduledTasksRequireScheduler(
-            static fn (): Schedule => $app->make(Schedule::class),
         ));
 
         // INI settings can change while a worker runs, so each diagnostic reads the process afresh.

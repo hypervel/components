@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -30,19 +31,15 @@ use function is_string;
 use function sprintf;
 use function trim;
 
+#[DiagnosticMetadata(group: 'configuration', name: 'Config values are set')]
 final class RequiredConfigurationValuesAreSet extends Diagnostic
 {
-    public string $name = 'Config values are set';
-
-    public string $group = 'configuration';
-
     public function __construct(
         private readonly Application $app,
         private readonly Repository $config,
         private readonly Configured $configured,
         private readonly ActiveDrivers $drivers,
     ) {
-        parent::__construct();
     }
 
     /**

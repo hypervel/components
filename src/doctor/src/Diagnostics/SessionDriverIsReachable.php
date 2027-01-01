@@ -8,6 +8,7 @@ use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -22,12 +23,9 @@ use function is_dir;
 use function is_writable;
 use function sprintf;
 
+#[DiagnosticMetadata(group: 'session', name: 'Session connects')]
 final class SessionDriverIsReachable extends Diagnostic
 {
-    public string $name = 'Session connects';
-
-    public string $group = 'session';
-
     public function __construct(
         private readonly Repository $config,
         private readonly Configured $configured,
@@ -35,7 +33,6 @@ final class SessionDriverIsReachable extends Diagnostic
         private readonly DatabaseManager $database,
         private readonly SessionManager $sessions,
     ) {
-        parent::__construct();
     }
 
     /**

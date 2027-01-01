@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -20,19 +21,15 @@ use function is_file;
 use function is_writable;
 use function sprintf;
 
+#[DiagnosticMetadata(group: 'security', name: 'Debug matches environment')]
 final class DebugModeMatchesEnvironment extends Diagnostic implements Fixable
 {
-    public string $name = 'Debug matches environment';
-
-    public string $group = 'security';
-
     public function __construct(
         private readonly Application $app,
         private readonly Repository $config,
         private readonly EnvironmentConfiguration $environmentConfiguration,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

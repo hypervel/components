@@ -6,6 +6,7 @@ namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -23,12 +24,9 @@ use function is_writable;
 use function sprintf;
 use function trim;
 
+#[DiagnosticMetadata(group: 'environment', name: 'App key is set')]
 final class ApplicationKeyIsSet extends Diagnostic implements Fixable
 {
-    public string $name = 'App key is set';
-
-    public string $group = 'environment';
-
     public function __construct(
         private readonly Application $app,
         private readonly Repository $config,
@@ -36,7 +34,6 @@ final class ApplicationKeyIsSet extends Diagnostic implements Fixable
         private readonly EnvironmentConfiguration $environmentConfiguration,
         private readonly ConsoleKernel $artisan,
     ) {
-        parent::__construct();
     }
 
     /**

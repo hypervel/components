@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Diagnostics\QueueConnectionIsAsynchronous;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\Results\Link;
@@ -133,7 +134,7 @@ class QueueConnectionIsAsynchronousTest extends TestCase
             'queue.connections.main' => ['driver' => 'failover', 'connections' => ['main', 'database']],
         ]);
 
-        $result = $this->app->make(Doctor::class)->check($this->app->makeTransient(QueueConnectionIsAsynchronous::class))->result;
+        $result = $this->app->make(Doctor::class)->check(DiagnosticDefinition::for(QueueConnectionIsAsynchronous::class))->result;
 
         $this->assertSame('error', $result->status->value);
         $this->assertSame('Circular queue connection definition detected: main -> main.', $result->summary);

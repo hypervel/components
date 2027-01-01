@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Diagnostics;
 
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Diagnostics\DebugModeMatchesEnvironment;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticFixOutcome;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Support\EnvironmentConfiguration;
 use Hypervel\Foundation\Bootstrap\LoadConfiguration;
@@ -153,7 +153,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
                     }
 
                     $doctor = $this->app->make(Doctor::class);
-                    $fix = $doctor->fix($doctor->check($this->app->makeTransient(DebugModeMatchesEnvironment::class)));
+                    $fix = $doctor->fix($doctor->check(DiagnosticDefinition::for(DebugModeMatchesEnvironment::class)));
 
                     $this->assertSame($externalDebug === null ? 'pass' : 'fail', $fix->result->status->value);
                     $this->assertSame($externalDebug !== null, config('app.debug'));
@@ -253,7 +253,7 @@ class DebugModeMatchesEnvironmentTest extends TestCase
         ], function (): DiagnosticFixOutcome {
             $diagnostic = $this->app->makeTransient(DebugModeMatchesEnvironment::class);
 
-            return $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $diagnostic->check(), EnvironmentMode::Production));
+            return $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $diagnostic->check(), EnvironmentMode::Production));
         });
     }
 }

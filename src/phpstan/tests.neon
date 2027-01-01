@@ -3,8 +3,11 @@ parameters:
     # Inline ignores in test files may belong to rules this configuration filters out.
     reportUnmatchedIgnoredErrors: false
 
+# A rule or tagged service added here also needs its identifier in ReportOnlyIdentifiers below,
+# or every error it reports is dropped.
 rules:
     - Hypervel\PHPStan\Rules\Testing\RequireExplicitDoubleModeRule
+    - Hypervel\PHPStan\Rules\Doctor\DiagnosticMetadataDeclarationRule
     - Hypervel\PHPStan\Rules\RemovedClassRule
     - Hypervel\PHPStan\Rules\RemovedMethodRule
     - PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule
@@ -30,6 +33,7 @@ services:
             identifiers:
                 - argument.missing
                 - arguments.count
+                - hypervel.diagnosticMetadata
                 - hypervel.implicitDoubleMode
                 - hypervel.extraArguments
                 - hypervel.removedClass

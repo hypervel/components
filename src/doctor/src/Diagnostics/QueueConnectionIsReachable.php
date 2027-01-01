@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\DatabaseManager;
 use Hypervel\Database\Schema\Builder;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -24,12 +25,9 @@ use function is_string;
 use function sprintf;
 use function trim;
 
+#[DiagnosticMetadata(group: 'queue', name: 'Queue connects')]
 final class QueueConnectionIsReachable extends Diagnostic
 {
-    public string $name = 'Queue connects';
-
-    public string $group = 'queue';
-
     public function __construct(
         private readonly Configured $configured,
         private readonly ActiveDrivers $drivers,
@@ -37,7 +35,6 @@ final class QueueConnectionIsReachable extends Diagnostic
         private readonly QueueManager $queue,
         private readonly DatabaseManager $database,
     ) {
-        parent::__construct();
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Process\ProcessResult;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -18,19 +19,15 @@ use Hypervel\Support\Composer;
 
 use function is_file;
 
+#[DiagnosticMetadata(group: 'composer', name: 'Composer autoload works')]
 final class ComposerAutoloadIsValid extends Diagnostic implements Fixable
 {
-    public string $name = 'Composer autoload works';
-
-    public string $group = 'composer';
-
     public function __construct(
         private readonly Application $app,
         private readonly ProcessFactory $processes,
         private readonly Composer $composer,
         private readonly PackageManifest $manifest,
     ) {
-        parent::__construct();
     }
 
     /**

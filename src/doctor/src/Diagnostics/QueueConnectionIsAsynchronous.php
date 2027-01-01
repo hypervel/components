@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -15,19 +16,15 @@ use Hypervel\Doctor\Support\Configured;
 
 use function in_array;
 
+#[DiagnosticMetadata(group: 'queue', name: 'Queue runs asynchronously')]
 final class QueueConnectionIsAsynchronous extends Diagnostic
 {
-    public string $name = 'Queue runs asynchronously';
-
-    public string $group = 'queue';
-
     public function __construct(
         private readonly Repository $config,
         private readonly Configured $configured,
         private readonly ActiveDrivers $drivers,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

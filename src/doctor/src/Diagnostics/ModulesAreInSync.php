@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -22,19 +23,15 @@ use Throwable;
 use function array_keys;
 use function trim;
 
+#[DiagnosticMetadata(group: 'modules', name: 'Modules are in sync')]
 final class ModulesAreInSync extends Diagnostic implements Fixable
 {
-    public string $name = 'Modules are in sync';
-
-    public string $group = 'modules';
-
     public function __construct(
         private readonly Application $app,
         private readonly Repository $config,
         private readonly PackageManifest $manifest,
         private readonly ConsoleKernel $artisan,
     ) {
-        parent::__construct();
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Cache\CacheManager;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -28,19 +29,15 @@ use function sprintf;
 use function str_replace;
 use function uniqid;
 
+#[DiagnosticMetadata(group: 'storage', name: 'Storage is writable')]
 final class StorageIsWritable extends Diagnostic implements Fixable
 {
-    public string $name = 'Storage is writable';
-
-    public string $group = 'storage';
-
     public function __construct(
         private readonly Application $app,
         private readonly Configured $configured,
         private readonly ActiveDrivers $drivers,
         private readonly CacheManager $cache,
     ) {
-        parent::__construct();
     }
 
     /**

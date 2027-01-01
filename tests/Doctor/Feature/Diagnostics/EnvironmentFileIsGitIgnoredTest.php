@@ -8,7 +8,6 @@ use Hypervel\Contracts\Foundation\Application;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\EnvironmentMode;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Process\FakeProcessResult;
 use Hypervel\Process\PendingProcess;
@@ -90,7 +89,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         $this->assertSame("Add an ignore rule for [{$basePath}/.env] to [{$basePath}/.gitignore]?", $result->confirmation);
         $this->assertEquals([Link::docs('configuration', 'environment-configuration')], $result->links);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $result, EnvironmentMode::Local));
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $result, EnvironmentMode::Local));
 
         $this->assertSame('pass', $fix->result->status->value);
         $this->assertSame("The environment file [{$basePath}/.env] is now ignored by Git.", $fix->result->summary);
@@ -111,7 +110,7 @@ class EnvironmentFileIsGitIgnoredTest extends TestCase
         $this->assertSame("Create [{$basePath}/.gitignore] to ignore [{$basePath}/.env]?", $result->confirmation);
         $this->assertEquals([Link::docs('configuration', 'environment-configuration')], $result->links);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome($diagnostic, $result, EnvironmentMode::Local));
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf($diagnostic, $result, EnvironmentMode::Local));
 
         $this->assertSame('pass', $fix->result->status->value);
         $this->assertSame("/.env\n", file_get_contents($basePath . '/.gitignore'));

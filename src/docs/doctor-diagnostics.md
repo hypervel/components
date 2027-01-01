@@ -6,11 +6,11 @@ Write a diagnostic when your application or package has a setup requirement that
 
 - Extend `Hypervel\Doctor\Diagnostic`, return a result from `check()` and register the class during boot on the injected `Hypervel\Doctor\Doctor`.
 - The registry is shared for the worker lifetime. PHPStan reports `diagnostic()` and `diagnostics()` called on the shared service outside boot.
-- Doctor builds a fresh instance through the container for every run, so take dependencies in the constructor and call `parent::__construct()`. A binding you register for the diagnostic class is honored, including its lifetime: a `singleton()` binding is reused across runs. Keep results on the instance, never in static properties.
-- An exception thrown from `check()` becomes an `error` result, and one thrown from `fix()` an error fix result. Coroutine cancellation is rethrown.
+- Doctor selects diagnostics from their class and `#[DiagnosticMetadata]`, then builds a fresh instance through the container for each one it runs. Take dependencies in the constructor. A binding you register for the diagnostic class is honored, including its lifetime: a `singleton()` binding is reused across runs. Keep results on the instance, never in static properties.
+- Declare the group, name and package on the class with `#[DiagnosticMetadata]`. Doctor does not read `$name`, `$group` or `package()` members, and PHPStan reports them as `hypervel.diagnosticMetadata`.
+- An exception thrown while building the diagnostic or from `check()` becomes an `error` result, and one thrown from `fix()` an error fix result. Coroutine cancellation is rethrown.
 - Doctor fixes only a `fail` result marked `fixable()` from a diagnostic that implements `Fixable`. Errors are never fixed.
 - Inject `Hypervel\Doctor\Support\Configured` to read configuration. A diagnostic has to report on a misconfigured application, and the typed repository getters throw on a wrong type.
-- Doctor builds every registered diagnostic before it applies `--only` and `--except`. Keep constructors free of work, and take a dependency that runs application code or reads settings when built as a resolver that `check()` calls.
 - **Performance.** `check()` runs on every Doctor run and again after fixes are applied. Keep it to one bounded probe and never publish a job, send mail or write data to test a service.
 
 ## Create a diagnostic
@@ -28,6 +28,7 @@ declare(strict_types=1);
 
 namespace App\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -37,15 +38,13 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Configured;
 use Hypervel\Filesystem\Filesystem;
 
+#[DiagnosticMetadata(group: 'storage')]
 final class ImportDirectoryExists extends Diagnostic implements Fixable
 {
-    public string $group = 'storage';
-
     public function __construct(
         private readonly Configured $configured,
         private readonly Filesystem $files,
     ) {
-        parent::__construct();
     }
 
     /**
@@ -97,7 +96,7 @@ final class ImportDirectoryExists extends Diagnostic implements Fixable
 }
 ```
 
-- `$name` defaults to the class name as a sentence, here `Import directory exists`. `$group` defaults to the class name in kebab case. Set `$group` to join an existing selector such as `storage`.
+- `#[DiagnosticMetadata]` is optional and each argument has a default. `name` defaults to the class name as a sentence, here `Import directory exists`. `group` defaults to the class name in kebab case, so set it to join an existing selector such as `storage`. A subclass does not inherit the attribute of its parent.
 - Each result gets a stable code from the class and message names, here `import-directory-exists.missing`.
 
 <a name="register-a-diagnostic"></a>
@@ -119,41 +118,49 @@ public function boot(?Doctor $doctor = null): void
 
 Use a required `Doctor $doctor` parameter only when the application or package lists `hypervel/doctor` under `require`. With a required parameter, boot fails on an install without Doctor.
 
-Reports show the Composer package that provides each diagnostic beside its name, and that package name works as a selector.
+Reports show the Composer package that provides each diagnostic beside its name, and that package name works as a selector. Doctor finds the package from the class file. Pass `package:` to `#[DiagnosticMetadata]` only when the class lives outside the package it belongs to.
 
-### Delay a dependency that is costly to build
+### Build a dependency only when the check needs it
 
-Doctor builds every registered diagnostic on every run, including runs that `--only` narrows to another check. A constructor parameter for a service that runs application code or reads settings when built, such as the console `Schedule`, makes every run pay for it and fail with it. Take a closure that returns the service, call it in `check()`, and bind the diagnostic in `register()`.
+A constructor dependency is built whenever the diagnostic runs, and one that cannot be built reports the diagnostic as an `error`. When the check should skip first, or report that failure with its own message, take a closure that returns the service, call it in `check()` and bind the diagnostic in `register()`.
 
 ```php
+use App\Search\SearchClient;
 use Closure;
-use Hypervel\Console\Scheduling\Schedule;
+use Hypervel\Doctor\Support\Configured;
 
 /**
- * @param Closure(): Schedule $schedule
+ * @param Closure(): SearchClient $client
  */
-public function __construct(private readonly Closure $schedule)
-{
-    parent::__construct();
+public function __construct(
+    private readonly Configured $configured,
+    private readonly Closure $client,
+) {
 }
 
 public function check(): DiagnosticResult
 {
-    return ($this->schedule)()->events() === []
-        ? $this->pass('no-tasks')
-        : $this->notice('tasks-registered');
+    if ($this->configured->string('services.search.host') === null) {
+        return $this->skip('not-configured');
+    }
+
+    return ($this->client)()->isHealthy()
+        ? $this->pass('reachable')
+        : $this->fail('unreachable');
 }
 ```
 
 ```php
-use App\Doctor\Diagnostics\ScheduledTasksAreRegistered;
-use Hypervel\Console\Scheduling\Schedule;
+use App\Doctor\Diagnostics\SearchServerIsReachable;
+use App\Search\SearchClient;
 use Hypervel\Contracts\Foundation\Application;
+use Hypervel\Doctor\Support\Configured;
 
 public function register(): void
 {
-    $this->app->bind(ScheduledTasksAreRegistered::class, static fn (Application $app): ScheduledTasksAreRegistered => new ScheduledTasksAreRegistered(
-        static fn (): Schedule => $app->make(Schedule::class),
+    $this->app->bind(SearchServerIsReachable::class, static fn (Application $app): SearchServerIsReachable => new SearchServerIsReachable(
+        $app->make(Configured::class),
+        static fn (): SearchClient => $app->make(SearchClient::class),
     ));
 }
 ```
@@ -216,7 +223,6 @@ use Hypervel\Doctor\EnvironmentMode;
 
 public function __construct(private readonly EnvironmentMode $mode)
 {
-    parent::__construct();
 }
 
 public function check(): DiagnosticResult

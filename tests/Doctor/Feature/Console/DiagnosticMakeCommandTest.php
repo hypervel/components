@@ -6,6 +6,7 @@ namespace Hypervel\Tests\Doctor\Feature\Console;
 
 use App\Doctor\Diagnostics\GeneratedFixableDiagnostic;
 use App\Doctor\Diagnostics\GeneratedStandardDiagnostic;
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Results\Status;
 use Hypervel\Support\Facades\File;
 use Hypervel\Testing\ConsoleInput;
@@ -97,11 +98,11 @@ class DiagnosticMakeCommandTest extends TestCase
 
         require app_path('Doctor/Diagnostics/GeneratedStandardDiagnostic.php');
 
-        $diagnostic = new GeneratedStandardDiagnostic;
+        $diagnostic = DiagnosticDefinition::for(GeneratedStandardDiagnostic::class);
 
         $this->assertSame('Generated standard diagnostic', $diagnostic->name);
         $this->assertSame('generated-standard-diagnostic', $diagnostic->group);
-        $this->assertSame(Status::Pass, $diagnostic->check()->status);
+        $this->assertSame(Status::Pass, (new GeneratedStandardDiagnostic)->check()->status);
     }
 
     public function testGeneratesAFixableDiagnosticThatRunsAndFixes(): void

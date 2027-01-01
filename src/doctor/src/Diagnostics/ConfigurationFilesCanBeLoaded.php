@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -18,17 +19,13 @@ use Throwable;
 use function is_dir;
 use function sprintf;
 
+#[DiagnosticMetadata(group: 'configuration', name: 'Config files load')]
 final class ConfigurationFilesCanBeLoaded extends Diagnostic
 {
-    public string $name = 'Config files load';
-
-    public string $group = 'configuration';
-
     public function __construct(
         private readonly Application $app,
         private readonly ModuleRegistry $modules,
     ) {
-        parent::__construct();
     }
 
     /**

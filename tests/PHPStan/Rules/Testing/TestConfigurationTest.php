@@ -11,6 +11,7 @@ use PHPStan\Testing\PHPStanTestCase;
 
 use function array_filter;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function dirname;
 
@@ -52,6 +53,20 @@ class TestConfigurationTest extends PHPStanTestCase
         $this->assertStringContainsString('assertNotFound()', $errors[2]->getMessage());
         $this->assertSame('arguments.count', $errors[3]->getIdentifier());
         $this->assertSame('argument.missing', $errors[4]->getIdentifier());
+    }
+
+    public function testReportsDoublesCreatedWithoutAnExplicitMode(): void
+    {
+        $errors = $this->analyseFixture('explicit-double-mode.php', withExtension: false);
+
+        $this->assertSame(['hypervel.implicitDoubleMode'], array_values(array_unique(array_map(static fn (Error $error) => $error->getIdentifier(), $errors))));
+    }
+
+    public function testReportsDiagnosticMetadataDeclaredAsAPublicMember(): void
+    {
+        $errors = $this->analyseFixture('diagnostic-metadata-members.php', withExtension: false);
+
+        $this->assertSame(['hypervel.diagnosticMetadata'], array_map(static fn (Error $error) => $error->getIdentifier(), $errors));
     }
 
     public function testReportsARemovedClassOnceAtItsImportOrItsQualifiedUse(): void

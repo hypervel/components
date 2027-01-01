@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Contracts\Config\Repository;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -12,17 +13,13 @@ use Hypervel\Doctor\Results\Message;
 use Hypervel\Doctor\Support\Details;
 use Hypervel\Support\Modules\ModuleRegistry;
 
+#[DiagnosticMetadata(group: 'modules', name: 'Disabled modules are installed')]
 final class DisabledModulesAreInstalled extends Diagnostic
 {
-    public string $name = 'Disabled modules are installed';
-
-    public string $group = 'modules';
-
     public function __construct(
         private readonly Repository $config,
         private readonly ModuleRegistry $modules,
     ) {
-        parent::__construct();
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Tests\Doctor\Feature\Support;
 
+use Hypervel\Doctor\DiagnosticDefinition;
 use Hypervel\Doctor\Diagnostics\ApplicationKeyIsSet;
 use Hypervel\Doctor\Diagnostics\EnvironmentFileIsGitIgnored;
 use Hypervel\Doctor\DiagnosticSelection;
@@ -28,7 +29,7 @@ class DiagnosticSelectionTest extends TestCase
         $report = $doctor->only('database')->run();
 
         $this->assertCount(1, $report->diagnostics());
-        $this->assertSame(DatabaseDiagnostic::class, $report->diagnostics()[0]->diagnostic::class);
+        $this->assertSame(DatabaseDiagnostic::class, $report->diagnostics()[0]->diagnostic->class);
     }
 
     public function testFiltersDiagnosticsByClassNameAndExcludesGroups(): void
@@ -44,12 +45,12 @@ class DiagnosticSelectionTest extends TestCase
             ->run();
 
         $this->assertCount(1, $report->diagnostics());
-        $this->assertSame(PassingDiagnostic::class, $report->diagnostics()[0]->diagnostic::class);
+        $this->assertSame(PassingDiagnostic::class, $report->diagnostics()[0]->diagnostic->class);
     }
 
     public function testFiltersDiagnosticsByResolvedPackage(): void
     {
-        $diagnostic = new PackagedDiagnostic;
+        $diagnostic = DiagnosticDefinition::for(PackagedDiagnostic::class);
 
         $this->assertTrue(DiagnosticSelection::make(only: ['vendor/package'])->matches($diagnostic));
         $this->assertFalse(DiagnosticSelection::make(except: ['vendor/package'])->matches($diagnostic));
@@ -66,15 +67,15 @@ class DiagnosticSelectionTest extends TestCase
         $report = $doctor->only('hypervel/*')->run();
 
         $this->assertCount(2, $report->diagnostics());
-        $this->assertSame(PassingDiagnostic::class, $report->diagnostics()[0]->diagnostic::class);
-        $this->assertSame(HypervelPackageDiagnostic::class, $report->diagnostics()[1]->diagnostic::class);
+        $this->assertSame(PassingDiagnostic::class, $report->diagnostics()[0]->diagnostic->class);
+        $this->assertSame(HypervelPackageDiagnostic::class, $report->diagnostics()[1]->diagnostic->class);
     }
 
     public function testFiltersBundledDoctorDiagnosticsByPackageSelector(): void
     {
-        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/components'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
-        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/*'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
-        $this->assertFalse(DiagnosticSelection::make(except: ['hypervel/components'])->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
+        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/components'])->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
+        $this->assertTrue(DiagnosticSelection::make(only: ['hypervel/*'])->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
+        $this->assertFalse(DiagnosticSelection::make(except: ['hypervel/components'])->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
     }
 
     public function testNarrowsDiagnosticsWithAdditionalOnlyConstraints(): void
@@ -82,8 +83,8 @@ class DiagnosticSelectionTest extends TestCase
         $selection = DiagnosticSelection::make(only: ['security'])
             ->constrain(only: ['EnvironmentFileIsGitIgnored']);
 
-        $this->assertTrue($selection->matches($this->app->makeTransient(EnvironmentFileIsGitIgnored::class)));
-        $this->assertFalse($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
+        $this->assertTrue($selection->matches(DiagnosticDefinition::for(EnvironmentFileIsGitIgnored::class)));
+        $this->assertFalse($selection->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
     }
 
     public function testStacksAdditionalExceptSelectors(): void
@@ -91,9 +92,9 @@ class DiagnosticSelectionTest extends TestCase
         $selection = DiagnosticSelection::make(except: ['security'])
             ->constrain(except: ['environment']);
 
-        $this->assertFalse($selection->matches($this->app->makeTransient(EnvironmentFileIsGitIgnored::class)));
-        $this->assertFalse($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
-        $this->assertTrue($selection->matches(new DatabaseDiagnostic));
+        $this->assertFalse($selection->matches(DiagnosticDefinition::for(EnvironmentFileIsGitIgnored::class)));
+        $this->assertFalse($selection->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
+        $this->assertTrue($selection->matches(DiagnosticDefinition::for(DatabaseDiagnostic::class)));
     }
 
     #[TestWith([' '])]
@@ -111,7 +112,7 @@ class DiagnosticSelectionTest extends TestCase
     {
         $selection = DiagnosticSelection::make(only: [])->constrain(only: [' security , environment ']);
 
-        $this->assertTrue($selection->matches($this->app->makeTransient(ApplicationKeyIsSet::class)));
-        $this->assertFalse($selection->matches(new DatabaseDiagnostic));
+        $this->assertTrue($selection->matches(DiagnosticDefinition::for(ApplicationKeyIsSet::class)));
+        $this->assertFalse($selection->matches(DiagnosticDefinition::for(DatabaseDiagnostic::class)));
     }
 }

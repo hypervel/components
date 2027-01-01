@@ -8,6 +8,7 @@ use Closure;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
 use Hypervel\Database\Migrations\Migrator;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -24,12 +25,9 @@ use function array_unique;
 use function array_values;
 use function is_dir;
 
+#[DiagnosticMetadata(group: 'database', name: 'Migrations are current')]
 final class MigrationsAreUpToDate extends Diagnostic implements Fixable
 {
-    public string $name = 'Migrations are current';
-
-    public string $group = 'database';
-
     /**
      * @param Closure(): Migrator $migrator Resolved only when checked, because building the migrator reads the migration settings
      */
@@ -38,7 +36,6 @@ final class MigrationsAreUpToDate extends Diagnostic implements Fixable
         private readonly ConsoleKernel $artisan,
         private readonly Closure $migrator,
     ) {
-        parent::__construct();
     }
 
     /**

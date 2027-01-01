@@ -9,6 +9,7 @@ use Hypervel\Cache\NullStore;
 use Hypervel\Cache\WorkerArrayStore;
 use Hypervel\Contracts\Cache\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -21,18 +22,14 @@ use Throwable;
 use function str_replace;
 use function uniqid;
 
+#[DiagnosticMetadata(group: 'cache', name: 'Cache connects')]
 final class CacheStoreIsReachable extends Diagnostic
 {
-    public string $name = 'Cache connects';
-
-    public string $group = 'cache';
-
     public function __construct(
         private readonly Configured $configured,
         private readonly CacheManager $cache,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

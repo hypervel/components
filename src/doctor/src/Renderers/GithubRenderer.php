@@ -56,7 +56,7 @@ class GithubRenderer
      */
     protected function title(DiagnosticOutcome $outcome): string
     {
-        return sprintf('%s (%s)', $outcome->diagnostic->name, $outcome->source()->label());
+        return sprintf('%s (%s)', $outcome->diagnostic->name, $outcome->diagnostic->source()->label());
     }
 
     /**

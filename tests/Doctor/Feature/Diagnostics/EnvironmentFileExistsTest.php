@@ -122,7 +122,7 @@ class EnvironmentFileExistsTest extends TestCase
 
         $diagnostic = $this->app->makeTransient(EnvironmentFileExists::class);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf(
             $diagnostic,
             $diagnostic->check(),
             EnvironmentMode::Local,
@@ -143,7 +143,7 @@ class EnvironmentFileExistsTest extends TestCase
 
         file_put_contents($basePath . '/.env', "APP_NAME=Existing\n");
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf(
             $diagnostic,
             $result,
             EnvironmentMode::Local,
@@ -167,7 +167,7 @@ class EnvironmentFileExistsTest extends TestCase
         $this->assertSame("Create [{$basePath}/.env] with the application's environment variables.", $result->remediation);
         $this->assertEquals([Link::docs('configuration', 'environment-configuration')], $result->links);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf(
             $diagnostic,
             $result,
             EnvironmentMode::Local,

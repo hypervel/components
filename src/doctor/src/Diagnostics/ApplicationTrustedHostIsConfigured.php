@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Closure;
 use Hypervel\Contracts\Auth\MustVerifyEmail;
 use Hypervel\Contracts\Http\Kernel as HttpKernel;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -23,12 +24,9 @@ use function is_a;
 use function is_string;
 use function is_subclass_of;
 
+#[DiagnosticMetadata(group: 'security', name: 'Trusted host is configured')]
 final class ApplicationTrustedHostIsConfigured extends Diagnostic
 {
-    public string $name = 'Trusted host is configured';
-
-    public string $group = 'security';
-
     /**
      * @param Closure(): HttpKernel $httpKernel Resolved only when checked, because building the kernel registers its middleware on the router
      */
@@ -38,7 +36,6 @@ final class ApplicationTrustedHostIsConfigured extends Diagnostic
         private readonly Closure $httpKernel,
         private readonly EnvironmentMode $mode,
     ) {
-        parent::__construct();
     }
 
     /**

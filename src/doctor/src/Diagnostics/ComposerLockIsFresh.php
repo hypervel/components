@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
@@ -25,18 +26,14 @@ use function str_contains;
 use function str_starts_with;
 use function trim;
 
+#[DiagnosticMetadata(group: 'composer', name: 'composer.lock is fresh')]
 final class ComposerLockIsFresh extends Diagnostic implements Fixable
 {
-    public string $name = 'composer.lock is fresh';
-
-    public string $group = 'composer';
-
     public function __construct(
         private readonly Application $app,
         private readonly ProcessFactory $processes,
         private readonly Composer $composer,
     ) {
-        parent::__construct();
     }
 
     /**

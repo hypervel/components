@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hypervel\Doctor\Diagnostics;
 
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -11,15 +12,11 @@ use Hypervel\Doctor\Results\Link;
 use Hypervel\Doctor\Results\Message;
 use Hypervel\Support\Composer;
 
+#[DiagnosticMetadata(group: 'composer', name: 'Composer autoload is authoritative')]
 final class ComposerAutoloadIsAuthoritative extends Diagnostic
 {
-    public string $name = 'Composer autoload is authoritative';
-
-    public string $group = 'composer';
-
     public function __construct(private readonly EnvironmentMode $mode)
     {
-        parent::__construct();
     }
 
     /**

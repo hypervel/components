@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Hypervel\Cache\TagMode;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -23,18 +24,14 @@ use function implode;
 use function is_string;
 use function phpversion;
 
+#[DiagnosticMetadata(group: 'redis', name: 'Redis supports configured features')]
 final class RedisSupportsConfiguredFeatures extends Diagnostic
 {
-    public string $name = 'Redis supports configured features';
-
-    public string $group = 'redis';
-
     public function __construct(
         private readonly Repository $config,
         private readonly RedisConnections $redisConnections,
         private readonly RedisManager $redis,
     ) {
-        parent::__construct();
     }
 
     /**

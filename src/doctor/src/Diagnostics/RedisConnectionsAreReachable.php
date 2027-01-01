@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -15,16 +16,12 @@ use Throwable;
 
 use function array_keys;
 
+#[DiagnosticMetadata(group: 'redis', name: 'Redis connects')]
 final class RedisConnectionsAreReachable extends Diagnostic
 {
-    public string $name = 'Redis connects';
-
-    public string $group = 'redis';
-
     public function __construct(
         private readonly RedisConnections $redisConnections,
     ) {
-        parent::__construct();
     }
 
     /**

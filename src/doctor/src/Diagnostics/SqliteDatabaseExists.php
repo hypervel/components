@@ -7,6 +7,7 @@ namespace Hypervel\Doctor\Diagnostics;
 use Hypervel\Database\ConnectionName;
 use Hypervel\Database\Connectors\ConnectionFactory;
 use Hypervel\Database\SQLiteDatabase;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -24,19 +25,15 @@ use function is_string;
 use function realpath;
 use function str_starts_with;
 
+#[DiagnosticMetadata(group: 'database', name: 'SQLite database exists')]
 final class SqliteDatabaseExists extends Diagnostic implements Fixable
 {
-    public string $name = 'SQLite database exists';
-
-    public string $group = 'database';
-
     public function __construct(
         private readonly Application $app,
         private readonly Configured $configured,
         private readonly ConnectionFactory $factory,
         private readonly Filesystem $files,
     ) {
-        parent::__construct();
     }
 
     /**

@@ -8,6 +8,7 @@ use FilesystemIterator;
 use Hypervel\Contracts\Config\Repository;
 use Hypervel\Contracts\Console\Kernel as ConsoleKernel;
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Contracts\Fixable;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
@@ -31,18 +32,14 @@ use function rtrim;
 use function sprintf;
 use function trim;
 
+#[DiagnosticMetadata(group: 'storage', name: 'Public storage is linked')]
 final class PublicStorageLinkExists extends Diagnostic implements Fixable
 {
-    public string $name = 'Public storage is linked';
-
-    public string $group = 'storage';
-
     public function __construct(
         private readonly Repository $config,
         private readonly Configured $configured,
         private readonly ConsoleKernel $artisan,
     ) {
-        parent::__construct();
     }
 
     /**

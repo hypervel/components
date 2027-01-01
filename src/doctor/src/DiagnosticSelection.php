@@ -65,7 +65,7 @@ final readonly class DiagnosticSelection
     /**
      * Determine whether a diagnostic matches the selection.
      */
-    public function matches(Diagnostic $diagnostic): bool
+    public function matches(DiagnosticDefinition $diagnostic): bool
     {
         foreach ($this->only as $selectors) {
             if (! $this->matchesAny($selectors, $diagnostic)) {
@@ -122,7 +122,7 @@ final readonly class DiagnosticSelection
      *
      * @param list<string> $criteria
      */
-    private function matchesAny(array $criteria, Diagnostic $diagnostic): bool
+    private function matchesAny(array $criteria, DiagnosticDefinition $diagnostic): bool
     {
         foreach ($criteria as $criterion) {
             if ($this->matchesCriterion($criterion, $diagnostic)) {
@@ -136,10 +136,10 @@ final readonly class DiagnosticSelection
     /**
      * Determine whether a criterion matches the diagnostic.
      */
-    private function matchesCriterion(string $criterion, Diagnostic $diagnostic): bool
+    private function matchesCriterion(string $criterion, DiagnosticDefinition $diagnostic): bool
     {
-        return $criterion === $diagnostic::class
-            || $criterion === class_basename($diagnostic)
+        return $criterion === $diagnostic->class
+            || $criterion === class_basename($diagnostic->class)
             || $criterion === $diagnostic->group
             || $this->matchesPackage($criterion, $diagnostic);
     }
@@ -147,9 +147,9 @@ final readonly class DiagnosticSelection
     /**
      * Determine whether a criterion matches the diagnostic's package.
      */
-    private function matchesPackage(string $criterion, Diagnostic $diagnostic): bool
+    private function matchesPackage(string $criterion, DiagnosticDefinition $diagnostic): bool
     {
-        $package = $diagnostic->package();
+        $package = $diagnostic->source()->package;
 
         if ($package === null) {
             return false;

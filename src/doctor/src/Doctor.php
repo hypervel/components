@@ -198,12 +198,17 @@ final class Doctor
     }
 
     /**
-     * Run a single diagnostic.
+     * Build a fresh instance of a diagnostic and run it.
+     *
+     * A diagnostic that cannot be built is reported as an error, like one whose check throws.
      */
-    public function check(Diagnostic $diagnostic): DiagnosticOutcome
+    public function check(DiagnosticDefinition $diagnostic): DiagnosticOutcome
     {
+        $instance = null;
+
         try {
-            $result = $diagnostic->check();
+            $instance = $this->container->makeTransient($diagnostic->class);
+            $result = $instance->check();
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -213,7 +218,7 @@ final class Doctor
                 ->withContext('exception', $e::class);
         }
 
-        return new DiagnosticOutcome($diagnostic, $result, $this->mode);
+        return new DiagnosticOutcome($diagnostic, $instance, $result, $this->mode);
     }
 
     /**
@@ -227,16 +232,16 @@ final class Doctor
 
         $diagnostic = $outcome->diagnostic;
 
-        if (! $diagnostic instanceof Fixable) {
-            throw new LogicException(sprintf('Diagnostic [%s] does not implement [%s].', $diagnostic::class, Fixable::class));
-        }
+        // The fix runs on the instance that was checked, which a binding may have built from a fixable
+        // subclass. One that could not be built has nothing to fix.
+        $instance = $outcome->instance;
 
-        if (! $outcome->fixable() || ! $outcome->result->fixableIn($this->mode)) {
-            throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic::class));
+        if (! $instance instanceof Fixable || ! $outcome->fixable() || ! $outcome->result->fixableIn($this->mode)) {
+            throw new LogicException(sprintf('Diagnostic outcome [%s] is not fixable.', $outcome->result->code ?? $diagnostic->class));
         }
 
         try {
-            $result = $diagnostic->fix($outcome->result);
+            $result = $instance->fix($outcome->result);
         } catch (Throwable $e) {
             if (Coroutine::causedByCancellation($e)) {
                 throw $e;
@@ -251,38 +256,24 @@ final class Doctor
     }
 
     /**
-     * Get the selected diagnostics grouped by diagnostic group.
+     * Get the selected diagnostics grouped by diagnostic group, in registration order.
      *
-     * @return array<string, list<Diagnostic>>
+     * No diagnostic is built here. Each one is built when it is checked.
+     *
+     * @return array<string, list<DiagnosticDefinition>>
      */
     public function selectedByGroup(?DiagnosticSelection $selection = null): array
     {
         $groups = [];
 
-        foreach ($this->selected($selection) as $diagnostic) {
-            $groups[$diagnostic->group][] = $diagnostic;
-        }
-
-        return $groups;
-    }
-
-    /**
-     * Get the selected diagnostic instances in registration order.
-     *
-     * @return list<Diagnostic>
-     */
-    private function selected(?DiagnosticSelection $selection = null): array
-    {
-        $diagnostics = [];
-
         foreach ($this->diagnostics as $class) {
-            $diagnostic = $this->container->makeTransient($class);
+            $diagnostic = DiagnosticDefinition::for($class);
 
             if ($selection === null || $selection->matches($diagnostic)) {
-                $diagnostics[] = $diagnostic;
+                $groups[$diagnostic->group][] = $diagnostic;
             }
         }
 
-        return $diagnostics;
+        return $groups;
     }
 }

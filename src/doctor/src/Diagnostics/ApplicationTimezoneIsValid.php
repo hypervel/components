@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use DateTimeZone;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -15,16 +16,12 @@ use function array_any;
 use function strcasecmp;
 use function timezone_identifiers_list;
 
+#[DiagnosticMetadata(group: 'environment', name: 'App timezone is valid')]
 final class ApplicationTimezoneIsValid extends Diagnostic
 {
-    public string $name = 'App timezone is valid';
-
-    public string $group = 'environment';
-
     public function __construct(
         private readonly Configured $configured,
     ) {
-        parent::__construct();
     }
 
     /**

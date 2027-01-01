@@ -9,7 +9,6 @@ use Hypervel\Doctor\Diagnostics\ApplicationKeyIsSet;
 use Hypervel\Doctor\Doctor;
 use Hypervel\Doctor\EnvironmentMode;
 use Hypervel\Doctor\Results\DiagnosticFixOutcome;
-use Hypervel\Doctor\Results\DiagnosticOutcome;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
 use Hypervel\Support\Facades\Artisan;
@@ -130,7 +129,7 @@ class ApplicationKeyIsSetTest extends TestCase
                     $this->assertSame(0, Artisan::call('config:cache'));
                 }
 
-                return $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+                return $this->app->make(Doctor::class)->fix($this->outcomeOf(
                     $this->app->makeTransient(ApplicationKeyIsSet::class),
                     DiagnosticResult::fail('The application key is not configured.')->fixable(),
                     EnvironmentMode::Local,
@@ -201,7 +200,7 @@ class ApplicationKeyIsSetTest extends TestCase
 
         $fix = $this->withEnvironmentValues([
             'APP_KEY' => null,
-        ], fn () => $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+        ], fn () => $this->app->make(Doctor::class)->fix($this->outcomeOf(
             $this->app->makeTransient(ApplicationKeyIsSet::class),
             DiagnosticResult::fail('The application key is not configured.')->fixable(),
             EnvironmentMode::Local,
@@ -219,7 +218,7 @@ class ApplicationKeyIsSetTest extends TestCase
     {
         config(['app.key' => '']);
 
-        $fix = $this->app->make(Doctor::class)->fix(new DiagnosticOutcome(
+        $fix = $this->app->make(Doctor::class)->fix($this->outcomeOf(
             $this->app->makeTransient(ApplicationKeyIsSet::class),
             DiagnosticResult::fail('The application key is not configured.')->fixable(),
             EnvironmentMode::Local,

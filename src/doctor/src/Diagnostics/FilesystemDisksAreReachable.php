@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Doctor\Diagnostics;
 
 use Hypervel\Coroutine\Coroutine;
+use Hypervel\Doctor\Attributes\DiagnosticMetadata;
 use Hypervel\Doctor\Diagnostic;
 use Hypervel\Doctor\Results\DiagnosticResult;
 use Hypervel\Doctor\Results\Link;
@@ -21,17 +22,13 @@ use function is_string;
 use function sprintf;
 use function trim;
 
+#[DiagnosticMetadata(group: 'storage', name: 'Filesystem disks connect')]
 final class FilesystemDisksAreReachable extends Diagnostic
 {
-    public string $name = 'Filesystem disks connect';
-
-    public string $group = 'storage';
-
     public function __construct(
         private readonly Configured $configured,
         private readonly FilesystemManager $filesystems,
     ) {
-        parent::__construct();
     }
 
     /**
