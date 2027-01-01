@@ -1234,7 +1234,8 @@ class DoctorServiceProviderTest extends TestCase
     {
         $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
 
-        config(['doctor-testing.shared-state-fixed' => false]);
+        // The configured list keeps a regression from running every bundled repair against this checkout.
+        config(['doctor.only' => ['FixesSharedStateDiagnostic'], 'doctor-testing.shared-state-fixed' => false]);
 
         $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
 
@@ -1255,12 +1256,33 @@ class DoctorServiceProviderTest extends TestCase
     {
         $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
 
-        config(['doctor-testing.shared-state-fixed' => false]);
+        config(['doctor.only' => ['FixesSharedStateDiagnostic'], 'doctor-testing.shared-state-fixed' => false]);
 
         $this->artisan("doctor --{$option} --fix --format=agent")
             ->assertOutputContains("The --{$option} option requires a value.")
             ->assertExitCode(1);
 
+        $this->assertFalse(config('doctor-testing.shared-state-fixed'));
+    }
+
+    #[TestWith(['only'])]
+    #[TestWith(['except'])]
+    public function testRejectsANullSelectorOptionFromAProgrammaticCall(string $option): void
+    {
+        $this->app->make(Doctor::class)->diagnostic(FixesSharedStateDiagnostic::class);
+
+        config(['doctor.only' => ['FixesSharedStateDiagnostic'], 'doctor-testing.shared-state-fixed' => false]);
+
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_NORMAL, false);
+
+        $exitCode = $this->app->make(Kernel::class)->call('doctor', [
+            "--{$option}" => null,
+            '--format' => 'agent',
+            '--fix' => true,
+        ], $output);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString("The --{$option} option requires a value.", $output->fetch());
         $this->assertFalse(config('doctor-testing.shared-state-fixed'));
     }
 

@@ -34,6 +34,7 @@ use function Hypervel\Prompts\spin;
 use function Hypervel\Prompts\task;
 use function Hypervel\Prompts\warning;
 use function in_array;
+use function is_array;
 use function is_string;
 use function json_encode;
 use function sprintf;
@@ -94,7 +95,7 @@ class DoctorCommand extends Command
 
             if ($report->diagnostics() === []) {
                 // A selector that matches nothing is a mistake in the command, so it fails whatever --fail-on allows.
-                if ($this->input()->array('only') !== []) {
+                if ($this->option('only') !== []) {
                     $this->error('No diagnostics matched the --only option.');
 
                     return self::FAILURE;
@@ -245,10 +246,12 @@ class DoctorCommand extends Command
      */
     protected function selectors(string $option): array
     {
+        $given = $this->option($option);
         $selectors = [];
 
-        // A bare flag such as "--only --fix" parses as null.
-        foreach ($this->input()->array($option) as $selector) {
+        // Only an omitted option is an empty list. A bare flag such as "--only --fix" parses as
+        // [null], and a programmatic call can pass null or one string.
+        foreach (is_array($given) ? $given : [$given] as $selector) {
             if (! is_string($selector)) {
                 throw new InvalidArgumentException("The --{$option} option requires a value.");
             }
