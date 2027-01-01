@@ -195,17 +195,6 @@ class CacheManager implements FactoryContract
             throw new InvalidArgumentException("Cache store [{$name}] is not defined.");
         }
 
-        // Cleanup can open the coordination store by name inside DB::usingConnection().
-        if (($config['driver'] ?? null) === 'database'
-            && ($config['connection'] ?? '') === ''
-            && ! $this->hasCustomCreator('database')
-            && $name === ($this->app->make('config')->array('cache')['coordination_store'] ?? null)) {
-            $config['connection'] = $this->app->make('config')->string('database.default');
-            if ($config['connection'] === '') {
-                throw new InvalidArgumentException('Set database.default or specify a database connection for the coordination store.');
-            }
-        }
-
         $config['store'] ??= $name;
 
         $repository = $this->build($config);
@@ -297,11 +286,17 @@ class CacheManager implements FactoryContract
      */
     protected function createDatabaseDriver(array $config): Repository
     {
-        $connectionResolver = $this->app->make('db');
+        $connection = $config['connection'] ?? '';
+        if ($connection === '') {
+            $connection = $this->app->make('config')->string('database.default');
+            if ($connection === '') {
+                throw new InvalidArgumentException('Set database.default or specify a connection for the database cache store.');
+            }
+        }
 
         $store = new DatabaseStore(
-            $connectionResolver,
-            $config['connection'] ?? null,
+            $this->app->make('db'),
+            $connection,
             $config['table'],
             $this->getPrefix($config),
             $config['lock_table'] ?? DatabaseStore::DEFAULT_LOCK_TABLE,

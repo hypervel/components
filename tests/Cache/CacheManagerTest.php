@@ -165,7 +165,7 @@ class CacheManagerTest extends TestCase
         $app = $this->getApp(['cache' => [
             'default' => 'shared',
             'coordination_store' => $name,
-            'stores' => ['shared' => ['driver' => 'database', 'table' => 'cache', 'prefix' => 'app:']],
+            'stores' => ['shared' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'cache', 'prefix' => 'app:']],
         ]]);
         $app->instance('db', Double::for(ConnectionResolverInterface::class)->strict());
         $cache = new CacheManager($app);
@@ -389,7 +389,7 @@ class CacheManagerTest extends TestCase
                 'stores' => [
                     'array' => ['driver' => 'array', 'serialize' => true],
                     'worker' => ['driver' => 'worker-array', 'serialize' => true],
-                    'database' => ['driver' => 'database', 'table' => 'cache'],
+                    'database' => ['driver' => 'database', 'connection' => 'testing', 'table' => 'cache'],
                     'file' => ['driver' => 'file', 'path' => __DIR__],
                     'redis' => ['driver' => 'redis', 'connection' => 'default'],
                     'swoole' => ['driver' => 'swoole', 'table' => 'default'],

@@ -107,7 +107,7 @@ class FoundationConfigTest extends TestCase
 
         $this->assertSame('database-coordination', $config['coordination_store']);
         foreach (['redis-coordination', 'database-coordination'] as $name) {
-            $this->assertSame('coordination:shop_', $config['stores'][$name]['prefix']);
+            $this->assertSame('_coordination:shop_', $config['stores'][$name]['prefix']);
         }
     }
 

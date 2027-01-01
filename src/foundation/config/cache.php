@@ -120,7 +120,7 @@ return [
         ],
 
         'database' => $databaseStore,
-        'database-coordination' => [...$databaseStore, 'prefix' => 'coordination:' . $prefix],
+        'database-coordination' => [...$databaseStore, 'prefix' => '_coordination:' . $prefix],
 
         'file' => [
             'driver' => 'file',
@@ -129,7 +129,7 @@ return [
         ],
 
         'redis' => $redisStore,
-        'redis-coordination' => [...$redisStore, 'prefix' => 'coordination:' . $prefix],
+        'redis-coordination' => [...$redisStore, 'prefix' => '_coordination:' . $prefix],
 
         'swoole' => [
             'driver' => 'swoole',

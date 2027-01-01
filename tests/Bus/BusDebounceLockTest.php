@@ -62,6 +62,10 @@ class BusDebounceLockTest extends TestCase
         $lock->release($job, 'old');
 
         $this->assertSame('new', $lock->getCurrentOwner($job));
+
+        $local->put($key . ':first_dispatched_at', 1, 300);
+        $remote->put($key . ':first_dispatched_at', now()->getTimestamp(), 300);
+        $this->assertFalse($lock->acquire($job, maxWait: 60)['maxWaitExceeded']);
     }
 
     public function testConcurrentFirstDispatchesDoNotOverwriteTheMaxWaitAnchor(): void

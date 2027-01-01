@@ -66,9 +66,13 @@ CACHE_STORE=redis
 CACHE_COORDINATION_STORE=redis-coordination
 ```
 
-The two coordination stores reuse the corresponding database or Redis settings. Their prefix starts with `coordination:` followed by the application cache prefix. Keep prefixes nonempty and ensure neither starts with the other on shared storage. Otherwise clearing the application cache can erase control state.
+The two coordination stores reuse the corresponding database or Redis settings. Their prefix starts with `_coordination:` followed by the application cache prefix. Keep prefixes nonempty and ensure neither starts with the other on shared storage. Otherwise clearing the application cache can erase control state.
 
-The `database-coordination` store uses `DB_CACHE_CONNECTION` or the configured `database.default`. A scoped `DB::usingConnection()` call cannot redirect it. If you dispatch unique or debounced jobs inside long transactions, use `redis-coordination` or set `DB_CACHE_CONNECTION` to a separate connection so these writes stay outside the transaction. With SQLite, use a separate database file to avoid competing for the same write lock.
+Before changing coordination stores or prefixes, stop producers, drain queued work and stop workers. Account for active locks, pause and maintenance signals and unexpired replay windows. Processes using different stores cannot see each other’s state.
+
+Database cache stores use their configured connection or `database.default`, even inside `DB::usingConnection()`. The shipped database stores read `DB_CACHE_CONNECTION`. Include the tenant or database identity in keys when records can share an ID, or select separate stores. See [custom user cache keys](/docs/{{version}}/authentication#user-lookup-cache-custom-keys).
+
+If you dispatch unique or debounced jobs inside long transactions, use `redis-coordination` or set `DB_CACHE_CONNECTION` to a separate connection so these writes stay outside the transaction. With SQLite, use a separate database file to avoid competing for the same write lock.
 
 - On one host, all processes can use the same file cache directory or a database store backed by the same SQLite file.
 - Across hosts, use one shared Redis or database store. Read from the primary so replica lag cannot hide a signal. Match the prefix, connections and lock settings on every server. Clearing coordination data erases pause and maintenance signals, resets job exception counts and can stop workers that saw a restart timestamp at startup.

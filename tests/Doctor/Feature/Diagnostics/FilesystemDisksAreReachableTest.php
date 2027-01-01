@@ -14,7 +14,6 @@ use Hypervel\Tests\Doctor\TestCase;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter as LocalAdapter;
 use PHPUnit\Framework\Attributes\TestWith;
-use stdClass;
 
 class FilesystemDisksAreReachableTest extends TestCase
 {
@@ -70,8 +69,8 @@ class FilesystemDisksAreReachableTest extends TestCase
 
     #[TestWith([null])]
     #[TestWith([[]])]
-    #[TestWith([new stdClass])]
-    public function testReportsADefaultDiskWithoutADriver(array|stdClass|null $record): void
+    #[TestWith(['local'])]
+    public function testReportsADefaultDiskWithoutADriver(array|string|null $record): void
     {
         config(['filesystems.default' => 'missing', 'filesystems.disks' => $record === null ? [] : ['missing' => $record]]);
 

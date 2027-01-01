@@ -34,7 +34,7 @@ class RepositoryTest extends TestCase
         $this->assertTrue($manager->coordinationStore()->get('paused'));
     }
 
-    public function testDatabaseCoordinationIgnoresScopedConnectionsEvenWhenOpenedByNameFirst(): void
+    public function testDatabaseStoresKeepTheirConfiguredConnectionAcrossScopes(): void
     {
         config([
             'cache.coordination_store' => 'database-coordination',
@@ -43,11 +43,15 @@ class RepositoryTest extends TestCase
 
         $manager = $this->app->make('cache');
         DB::usingConnection('other', function () use ($manager): void {
+            $manager->store('database')->put('ordinary', 'shared', 60);
+            $manager->build(['driver' => 'database', 'table' => 'cache'])->put('built', 'shared', 60);
             $store = $manager->store('database-coordination');
             $store->put('paused', true, 60);
             $this->assertTrue($store->lock('job', 60)->get());
         });
 
+        $this->assertSame('shared', $manager->store('database')->get('ordinary'));
+        $this->assertSame('shared', $manager->build(['driver' => 'database', 'table' => 'cache'])->get('built'));
         $this->assertTrue($manager->coordinationStore()->get('paused'));
         $this->assertFalse($manager->coordinationStore()->lock('job', 60)->get());
     }
