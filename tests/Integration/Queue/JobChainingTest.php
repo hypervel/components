@@ -143,7 +143,7 @@ class JobChainingTest extends QueueTestCase
     public function testDeletedChainHeadSkipsHandlingAndCompletesItsBatch(string $connection): void
     {
         config(['queue.default' => $connection]);
-        Queue::before(static function (JobProcessing $event): void {
+        $this->app->make('events')->listen(JobProcessing::class, static function (JobProcessing $event): void {
             if ($event->job->resolveQueuedJobClass() === JobChainingTestBatchedJob::class) {
                 $event->job->delete();
             }

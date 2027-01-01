@@ -15,7 +15,6 @@ use Hypervel\Contracts\Queue\Factory as FactoryContract;
 use Hypervel\Contracts\Queue\Job as JobContract;
 use Hypervel\Contracts\Queue\Monitor as MonitorContract;
 use Hypervel\Contracts\Queue\Queue as QueueContract;
-use Hypervel\Events\QueuedClosure;
 use Hypervel\ObjectPool\Concerns\HasPoolProxy;
 use Hypervel\Queue\Connectors\BeanstalkdConnector;
 use Hypervel\Queue\Connectors\ConnectorInterface;
@@ -24,17 +23,10 @@ use Hypervel\Queue\Connectors\FailoverConnector;
 use Hypervel\Queue\Connectors\RedisConnector;
 use Hypervel\Queue\Connectors\SqsConnector;
 use Hypervel\Queue\Events\JobAttempted;
-use Hypervel\Queue\Events\JobExceptionOccurred;
-use Hypervel\Queue\Events\JobFailed;
-use Hypervel\Queue\Events\JobProcessed;
-use Hypervel\Queue\Events\JobProcessing;
-use Hypervel\Queue\Events\Looping;
 use Hypervel\Queue\Events\QueuePaused;
 use Hypervel\Queue\Events\QueueResumed;
 use Hypervel\Queue\Events\QueuesPaused;
 use Hypervel\Queue\Events\QueuesResumed;
-use Hypervel\Queue\Events\WorkerStarting;
-use Hypervel\Queue\Events\WorkerStopping;
 use Hypervel\Support\Arr;
 use Hypervel\Support\Attributes\BootOnly;
 use Hypervel\Support\Attributes\TestsOnly;
@@ -107,97 +99,6 @@ class QueueManager implements FactoryContract, MonitorContract
     public function __construct(
         protected Container $app
     ) {
-    }
-
-    /**
-     * Register an event listener for the before job event.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function before(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(JobProcessing::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the after job event.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function after(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(JobProcessed::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the exception occurred job event.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function exceptionOccurred(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(JobExceptionOccurred::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the daemon queue loop.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function looping(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(Looping::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the failed job event.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function failing(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(JobFailed::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the daemon queue starting.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function starting(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(WorkerStarting::class, $callback);
-    }
-
-    /**
-     * Register an event listener for the daemon queue stopping.
-     *
-     * The listener persists on the singleton event dispatcher for the worker
-     * lifetime and runs for every subsequent matching queue event.
-     */
-    #[BootOnly]
-    public function stopping(array|callable|QueuedClosure|string $callback): void
-    {
-        $this->app->make('events')
-            ->listen(WorkerStopping::class, $callback);
     }
 
     /**

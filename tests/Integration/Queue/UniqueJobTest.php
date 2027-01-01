@@ -133,7 +133,7 @@ class UniqueJobTest extends QueueTestCase
     public function testLockIsReleasedForSuccessfulJobs(bool $skip): void
     {
         if ($skip) {
-            Queue::before(static fn (JobProcessing $event) => $event->job->delete());
+            $this->app->make('events')->listen(JobProcessing::class, static fn (JobProcessing $event) => $event->job->delete());
         }
 
         UniqueTestJob::$handled = false;

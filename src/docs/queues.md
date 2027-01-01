@@ -3597,40 +3597,7 @@ Worker::reportUsing(function (Throwable $exception, Job $job): void {
 <a name="failed-job-events"></a>
 ### Failed Job Events
 
-If you would like to register an event listener that will be invoked when a job fails, you may use the `Queue` facade's `failing` method. For example, we may attach a closure to this event from the `boot` method of the `AppServiceProvider` that is included with Hypervel:
-
-```php
-<?php
-
-namespace App\Providers;
-
-use Hypervel\Support\Facades\Queue;
-use Hypervel\Support\ServiceProvider;
-use Hypervel\Queue\Events\JobFailed;
-
-class AppServiceProvider extends ServiceProvider
-{
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        // ...
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        Queue::failing(function (JobFailed $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->exception
-        });
-    }
-}
-```
+Listen for `Hypervel\Queue\Events\JobFailed` to handle terminal failures. The event carries the connection name, job and exception. For exceptions on attempts that may retry, listen for `JobExceptionOccurred`. See [Job Events](#job-events) for registration.
 
 <a name="clearing-jobs-from-queues"></a>
 ## Clearing Jobs From Queues
@@ -4102,48 +4069,23 @@ $job->assertNotFailed();
 
 For timing or cleanup, start tracking the job on `JobProcessing` and finish on `JobAttempted` for the same job object. Completion, failure, exception and release events each describe a particular outcome. An attempt can end without any of them, for example after cancellation or a lost reservation.
 
-Register `Queue::before()` and `Queue::after()` in a [service provider](/docs/{{version}}/providers) to listen for `JobProcessing` and `JobProcessed`:
+Register listeners once in a [service provider](/docs/{{version}}/providers). Inject the event dispatcher into `boot()`. Listeners run across jobs in the same worker, so take the current job from the event.
 
 ```php
-<?php
+use App\Listeners\RecordJobFailure;
+use App\Listeners\RecordJobTiming;
+use Hypervel\Contracts\Events\Dispatcher;
+use Hypervel\Queue\Events\JobAttempted;
+use Hypervel\Queue\Events\JobFailed;
 
-namespace App\Providers;
-
-use Hypervel\Support\Facades\Queue;
-use Hypervel\Support\ServiceProvider;
-use Hypervel\Queue\Events\JobProcessed;
-use Hypervel\Queue\Events\JobProcessing;
-
-class AppServiceProvider extends ServiceProvider
+public function boot(Dispatcher $events): void
 {
-    /**
-     * Register any application services.
-     */
-    public function register(): void
-    {
-        // ...
-    }
-
-    /**
-     * Bootstrap any application services.
-     */
-    public function boot(): void
-    {
-        Queue::before(function (JobProcessing $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->job->payload()
-        });
-
-        Queue::after(function (JobProcessed $event) {
-            // $event->connectionName
-            // $event->job
-            // $event->job->payload()
-            // $event->duration
-        });
-    }
+    $events->listen(JobFailed::class, RecordJobFailure::class);
+    $events->listen(JobAttempted::class, RecordJobTiming::class);
 }
 ```
+
+`JobProcessing` and `JobProcessed` both carry the connection name and job. Read the payload with `$event->job->payload()`.
 
 If a `JobProcessing` listener deletes, releases or fails the job, the worker skips the attempt limits and handler. Use `delete()` to skip the job and continue its chain, or `fail()` to stop the chain. A deletion or release still emits `JobProcessed` with a null `duration`. Otherwise the duration is the handler time in milliseconds. A failed job or a known lost reservation never emits `JobProcessed`.
 
@@ -4176,39 +4118,15 @@ When a worker releases a job back onto the queue after an exception, the `JobRel
 
 When a job exceeds its timeout, the `JobTimedOut` event provides the `connectionName`, `job`, and `timeout` in seconds. The timeout comes from the job when specified, or from the worker's `--timeout` option otherwise.
 
-Using the `looping` method on the `Queue` [facade](/docs/{{version}}/facades), you may specify callbacks that execute before the worker attempts to fetch a job from a queue. For example, you might register a closure to rollback any transactions that were left open by a previously failed job:
-
-```php
-use Hypervel\Support\Facades\DB;
-use Hypervel\Support\Facades\Queue;
-
-Queue::looping(function () {
-    while (DB::transactionLevel() > 0) {
-        DB::rollBack();
-    }
-});
-```
+Listen for `Hypervel\Queue\Events\Looping` to run before a daemon worker polls the queue. Returning `false` skips that iteration.
 
 The `JobPopping` event is dispatched before a worker attempts to retrieve a job. Its `connectionName` and `queue` properties identify the configured connection and queue selection, which may be a comma-separated list. After a job is retrieved, the `JobPopped` event provides the `connectionName` and `job`.
 
-Long-running queue workers dispatch a `WorkerStarting` event when they start. Its `connectionName`, `queue`, and `workerOptions` properties describe the worker. You may register a listener using `Queue::starting` in the `boot` method of a service provider.
-
-Hypervel also dispatches a `Hypervel\Queue\Events\WorkerIdle` event when a queue worker is unable to retrieve a job from the queue:
-
-```php
-use Hypervel\Queue\Events\WorkerIdle;
-use Hypervel\Support\Facades\Event;
-
-Event::listen(function (WorkerIdle $event) {
-    // $event->connectionName
-    // $event->queue
-    // $event->workerOptions
-});
-```
+Listen for `WorkerStarting` when a long-running worker starts and `WorkerIdle` when it finds no job. Both events expose `connectionName`, `queue` and `workerOptions`.
 
 When an interrupting signal is delivered to running jobs, Hypervel dispatches a `Hypervel\Queue\Events\JobInterrupted` event once for each job that was notified. Its `connectionName`, `job`, and `signal` properties identify the interrupted work.
 
-Queue workers also dispatch a `WorkerStopping` event before they stop. You may register a listener using `Queue::stopping` in the `boot` method of a service provider. Its `connectionName` and `queue` properties identify the worker, while `terminatesImmediately` is `true` when the process will be terminated as soon as the listeners return. In that case, listeners should not start cleanup that must finish after the listener returns.
+Listen for `WorkerStopping` before the worker exits. Its `connectionName` and `queue` identify the worker. If `terminatesImmediately` is true, finish any required cleanup before the listener returns.
 
 When a job times out, the worker normally ends its own process with `SIGKILL`, so a process supervisor sees the signal. When the worker is the main process in a container (PID 1), it exits with the worker's exit status instead. If you need to control how the worker terminates, you may register a callback using `Hypervel\Queue\Worker::killUsing` in a service provider's `boot` method. The callback receives the worker's exit status after the `WorkerStopping` event is dispatched. If the callback returns, the worker is terminated as usual. Exceptions from stopping listeners or the callback are reported and do not prevent termination. During [blocked-loop recovery](#worker-timeouts), emergency termination can occur before stopping listeners or the callback finish.
 
