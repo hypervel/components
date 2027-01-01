@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hypervel\Tests\Pagination;
 
 use ArrayObject;
+use Closure;
 use Exception;
 use Hypervel\Database\Eloquent\Model;
 use Hypervel\Database\Eloquent\Relations\Pivot;
@@ -146,6 +147,44 @@ class CursorPaginatorTest extends TestCase
 
         $this->assertInstanceOf(CursorPaginator::class, $p);
         $this->assertSame([['id' => 6], ['id' => 7]], $p->items());
+        $this->assertSame([5], $p->nextCursor()?->parameters(['id']));
+    }
+
+    /**
+     * @param Closure(CursorPaginator<int, array{id: int}>): mixed $change
+     */
+    #[DataProvider('itemChangeProvider')]
+    public function testCursorsFollowTheOriginalRowsAfterTheItemsChange(Closure $change): void
+    {
+        $forward = new CursorPaginator([['id' => 4], ['id' => 5], ['id' => 6]], 2, new Cursor(['id' => 3]), ['parameters' => ['id']]);
+        $backward = new CursorPaginator([['id' => 5], ['id' => 4], ['id' => 3]], 2, new Cursor(['id' => 6], false), ['parameters' => ['id']]);
+
+        $change($forward);
+        $change($backward);
+
+        $this->assertSame([4], $forward->previousCursor()?->parameters(['id']));
+        $this->assertSame([5], $forward->nextCursor()?->parameters(['id']));
+        $this->assertSame([4], $backward->previousCursor()?->parameters(['id']));
+        $this->assertSame([5], $backward->nextCursor()?->parameters(['id']));
+    }
+
+    /**
+     * Return each way a caller can replace a page's items with ones that lack the cursor key.
+     *
+     * @return iterable<string, array{Closure(CursorPaginator<int, array{id: int}>): mixed}>
+     */
+    public static function itemChangeProvider(): iterable
+    {
+        $withoutKey = static fn (array $item): array => ['label' => "Item {$item['id']}"];
+
+        yield 'through' => [static fn (CursorPaginator $paginator) => $paginator->through($withoutKey)];
+        yield 'replaced collection' => [static fn (CursorPaginator $paginator) => $paginator->setCollection(new Collection([['label' => 'a'], ['label' => 'b']]))];
+        yield 'forwarded in-place change' => [static fn (CursorPaginator $paginator) => $paginator->transform($withoutKey)];
+        yield 'collection changed in place' => [static fn (CursorPaginator $paginator) => $paginator->getCollection()->transform($withoutKey)];
+        yield 'replaced item' => [static fn (CursorPaginator $paginator) => $paginator[1] = ['id' => 99]];
+        yield 'removed item' => [static function (CursorPaginator $paginator): void {
+            unset($paginator[1]);
+        }];
     }
 
     public function testCursorPaginatorOnFirstAndLastPage(): void

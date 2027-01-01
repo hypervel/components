@@ -206,7 +206,6 @@ class ArrayReader
     public function cursorPaginate(?int $perPage = null, array|string $columns = ['*'], string $cursorName = 'cursor', Cursor|string|null $cursor = null): CursorPaginator
     {
         $paginator = (clone $this->query)->cursorPaginate($perPage, (array) $columns, $cursorName, $cursor);
-        $paginator->preserveCursors();
         $paginator->setCollection(self::convert($paginator->getCollection()));
 
         return $paginator;

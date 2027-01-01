@@ -252,6 +252,24 @@ class ResourceResponseTest extends TestCase
         $this->assertSame($cursorItem, $cursorResponse->getOriginalContent()[0]);
     }
 
+    public function testCursorsComeFromTheOriginalRowsWhenTheDataOmitsTheCursorKey(): void
+    {
+        $collection = new CursorPaginatedDataCollection(
+            KeylessCursorResponseData::class,
+            new CursorPaginator(
+                [['id' => 2, 'name' => 'Abigail'], ['id' => 3, 'name' => 'Ada']],
+                1,
+                null,
+                ['path' => '/cursor-items', 'parameters' => ['id']],
+            ),
+        );
+
+        $body = $collection->toResponse(Request::create('/cursor-items'))->getData(true);
+
+        $this->assertSame([['name' => 'Abigail']], $body['data']);
+        $this->assertSame(2, Cursor::fromEncoded($body['meta']['next_cursor'])->parameter('id'));
+    }
+
     public function testCollectionJsonOptionsUseTheDeclaredItemClassWithoutInstantiation(): void
     {
         $transformer = $this->app->make(DataTransformer::class);
@@ -371,6 +389,14 @@ class MappedCursorResponseData extends Data
     public function __construct(
         #[MapOutputName('identifier')]
         public int $id,
+        public string $name,
+    ) {
+    }
+}
+
+class KeylessCursorResponseData extends Data
+{
+    public function __construct(
         public string $name,
     ) {
     }

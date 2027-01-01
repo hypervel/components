@@ -198,12 +198,17 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
     }
 
     /**
-     * Capture the page boundaries before converting models that hide or format their cursor keys.
+     * Fix the page boundaries before the items can change.
      *
-     * @internal
+     * The cursors come from the rows the page was built with, so a converted
+     * item that hides or reformats a cursor key cannot move them.
      */
-    public function preserveCursors(): void
+    private function preserveCursors(): void
     {
+        if ($this->parameters === []) {
+            return;
+        }
+
         $this->pageCursors ??= [$this->previousCursor(), $this->nextCursor()];
     }
 
@@ -487,6 +492,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function through(callable $callback): static
     {
+        $this->preserveCursors();
+
         $this->items->transform($callback);
 
         return $this;
@@ -642,6 +649,9 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function getCollection(): Collection
     {
+        // The caller may change the returned collection in place, as forwarded calls such as transform() do.
+        $this->preserveCursors();
+
         // @phpstan-ignore return.type (the items are the collection type the paginator was given)
         return $this->items;
     }
@@ -660,6 +670,8 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function setCollection(Collection $collection): static
     {
+        $this->preserveCursors();
+
         // @phpstan-ignore assign.propertyType (the items are the collection type the paginator was given)
         $this->items = $collection;
 
@@ -705,7 +717,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function offsetSet($offset, $value): void
     {
-        $this->items->put($offset, $value);
+        $this->getCollection()->put($offset, $value);
     }
 
     /**
@@ -715,7 +727,7 @@ abstract class AbstractCursorPaginator implements Htmlable, Stringable
      */
     public function offsetUnset($offset): void
     {
-        $this->items->forget($offset);
+        $this->getCollection()->forget($offset);
     }
 
     /**
