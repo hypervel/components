@@ -435,9 +435,6 @@
             "tests/PHPStan/Rules/Coroutine/data/worker-state-enum-cache-store.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings.php",
             "tests/PHPStan/Rules/data/request-dependent-bindings-local-request.php"
-        ],
-        "files": [
-            "tests/Database/Fixtures/MigrationCreatorFakeMigration.php"
         ]
     },
     "bin": [
