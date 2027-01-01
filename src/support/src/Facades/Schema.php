@@ -13,7 +13,7 @@ use Hypervel\Database\Schema\Builder;
  * @method static void createMigrationRepositoryTable(string $table)
  * @method static void createRangePartition(string $table, string $partition, array<int, \Hypervel\Contracts\Database\Query\Expression|float|int|string> $from, array<int, \Hypervel\Contracts\Database\Query\Expression|float|int|string> $to)
  * @method static void defaultMorphKeyType(string $type)
- * @method static void defaultStringLength(int $length)
+ * @method static void defaultStringLength(non-negative-int $length)
  * @method static void defaultTimePrecision(int|null $precision)
  * @method static bool disableForeignKeyConstraints()
  * @method static void drop(string $table)

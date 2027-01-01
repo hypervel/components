@@ -427,7 +427,7 @@ class PhpstanTagResolutionTest extends TestCase
         $this->assertStringNotContainsString('\DateTimeImmutable classCollision()', $contents);
     }
 
-    public function testRefinementTypesResolveToRuntimeTypes(): void
+    public function testScalarRefinementsArePreservedOnInputsAndFlattenedOnReturns(): void
     {
         $this->writeAppFile(
             'PhpstanTags/Refinements/Proxy.php',
@@ -443,6 +443,14 @@ class PhpstanTagResolutionTest extends TestCase
                     public const int FLAG_A = 1;
 
                     public const int FLAG_B = 2;
+
+                    /**
+                     * @param literal-string $template
+                     * @param array<non-empty-string, positive-int> $counts
+                     * @param callable-string|null $callback
+                     * @param ?non-negative-int $limit
+                     */
+                    public function render(string $template, array $counts, ?string $callback, ?int $limit): void {}
 
                     /** @return non-empty-string */
                     public function nonEmptyString(): string { return 'value'; }
@@ -531,6 +539,11 @@ class PhpstanTagResolutionTest extends TestCase
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
 
         $contents = $this->appFileContents('App\PhpstanTags\Refinements\Facade');
+
+        $this->assertStringContainsString(
+            '@method static void render(literal-string $template, array<non-empty-string, positive-int> $counts, callable-string|null $callback, non-negative-int|null $limit)',
+            $contents,
+        );
 
         foreach ([
             'nonEmptyString', 'nonFalsyString', 'truthyString', 'literalString',

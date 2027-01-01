@@ -89,7 +89,7 @@ use Hypervel\Console\Scheduling\Schedule as ConsoleSchedule;
  * @method static \Hypervel\Console\Scheduling\PendingEventAttributes weeklyOn(mixed $dayOfWeek, string $time = '0:0')
  * @method static \Hypervel\Console\Scheduling\PendingEventAttributes when(callable|bool $callback)
  * @method static \Hypervel\Console\Scheduling\PendingEventAttributes withAttributes(array<array-key, mixed> $attributes)
- * @method static \Hypervel\Console\Scheduling\PendingEventAttributes withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true)
+ * @method static \Hypervel\Console\Scheduling\PendingEventAttributes withoutOverlapping(positive-int $expiresAt = 1440, bool $releaseOnTerminationSignals = true)
  * @method static \Hypervel\Console\Scheduling\PendingEventAttributes yearly()
  * @method static \Hypervel\Console\Scheduling\PendingEventAttributes yearlyOn(int $month = 1, string|int $dayOfMonth = 1, string $time = '0:0')
  *
