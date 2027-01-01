@@ -50,6 +50,7 @@ class UnsupportedCallRuleTest extends RuleTestCase
             [sprintf(self::MESSAGE, ColumnDefinition::class, 'whereNotNull') . "\nChain it onto an index: \$table->index(...)->whereNotNull(...).", 184],
             [$guided, 185],
             [sprintf(self::MESSAGE, ForwardingFacade::class, 'retired'), 197],
+            [sprintf(self::MESSAGE, PendingRequest::class, 'setClient') . "\nUse setHandler() to configure a request-specific transport handler.", 198],
         ]);
     }
 

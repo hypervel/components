@@ -11,6 +11,7 @@ use PhpParser\Node\Identifier;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Type\TypeCombinator;
 
 /**
  * Collects the unusable schema dumps of the connections whose models have undeclared properties
@@ -53,7 +54,7 @@ class UnusableSchemaDumpCollector implements Collector
 
         $dumps = [];
 
-        foreach ($scope->getType($node->var)->getObjectClassReflections() as $classReflection) {
+        foreach (TypeCombinator::removeNull($scope->getType($node->var))->getObjectClassReflections() as $classReflection) {
             // A declared property is read directly, without consulting the schema.
             if (! $classReflection->hasNativeProperty($node->name->name)) {
                 $dumps = [...$dumps, ...$this->modelPropertyHelper->getUnusableDumps($classReflection)];

@@ -106,6 +106,7 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\TypeCombinator;
 use Swoole\Coroutine as SwooleCoroutine;
 
 use function array_all;
@@ -332,7 +333,7 @@ class BorrowedResourceEscapeRule implements Rule
     private function findLender(MethodCall|StaticCall $call, string $name, Scope $scope): ?array
     {
         $classNames = match (true) {
-            $call instanceof MethodCall => $scope->getType($call->var)->getObjectClassNames(),
+            $call instanceof MethodCall => TypeCombinator::removeNull($scope->getType($call->var))->getObjectClassNames(),
             $call->class instanceof Name => [$scope->resolveName($call->class)],
             default => [],
         };

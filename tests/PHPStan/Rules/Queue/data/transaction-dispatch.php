@@ -361,3 +361,10 @@ DB::transaction(static function () use ($order): void {
     NotifyOwner::dispatchUnless(true, 1);
     NotifyOwner::dispatchIf(true, 1)->afterCommit();
 });
+
+function notifyOwner(?\App\User $user): void
+{
+    $user?->getConnection()->transaction(static function (): void {
+        NotifyOwner::dispatch(1);
+    });
+}

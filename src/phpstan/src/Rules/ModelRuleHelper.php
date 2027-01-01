@@ -29,6 +29,7 @@ use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use ReflectionAttribute;
 
 use function array_all;
@@ -88,7 +89,7 @@ class ModelRuleHelper
     public function callerType(MethodCall|StaticCall $node, Scope $scope): Type
     {
         return match (true) {
-            $node instanceof MethodCall => $scope->getType($node->var),
+            $node instanceof MethodCall => TypeCombinator::removeNull($scope->getType($node->var)),
             $node->class instanceof Name => $scope->resolveTypeByName($node->class),
             default => $scope->getType($node->class)->getObjectTypeOrClassStringObjectType(),
         };

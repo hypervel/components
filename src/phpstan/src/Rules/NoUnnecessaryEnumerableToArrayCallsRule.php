@@ -17,6 +17,7 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\TypeCombinator;
 
 /**
  * This rule checks for unnecessary calls `Enumerable::toArray()` that
@@ -56,6 +57,11 @@ class NoUnnecessaryEnumerableToArrayCallsRule implements Rule
         }
 
         $calledOnType = $scope->getType($node->var);
+        if ($calledOnType->isNull()->yes()) {
+            return [];
+        }
+
+        $calledOnType = TypeCombinator::removeNull($calledOnType);
 
         if (! (new ObjectType(Enumerable::class))->isSuperTypeOf($calledOnType)->yes()) {
             return [];

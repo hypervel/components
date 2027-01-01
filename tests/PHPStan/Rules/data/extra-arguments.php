@@ -31,6 +31,7 @@ function calls(?QueryBuilder $query, Builder $posts, array $arguments): void
     CountsArguments::many(1, 2);
     CountsArguments::one(1, 2);
     CountsArguments::given(...);
+    $query?->latest()->orWhere('title', '=', 'First', 'extra');
 }
 
 class CountsArguments

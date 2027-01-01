@@ -207,4 +207,9 @@ class Transfers
             yield DB::table('transfers')->get();
         });
     }
+
+    public function nullableOwner(?self $other): void
+    {
+        $other?->current->transaction(static fn (ConnectionInterface $connection) => $connection->commit());
+    }
 }

@@ -50,6 +50,7 @@ class ManagedTransactionRuleTest extends RuleTestCase
             $endedEarly('rollBack', 167),
             $generator(197),
             $generator(200),
+            $endedEarly('commit', 213),
         ]);
     }
 

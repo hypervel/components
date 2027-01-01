@@ -17,6 +17,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\TypeCombinator;
 
 /** @implements Collector<CallLike, list<string>> */
 #[AutowiredService]
@@ -86,6 +87,11 @@ class UsedEmailSendViewCollector implements Collector
             }
         } else {
             $type = $scope->getType($node->var);
+            if ($type->isNull()->yes()) {
+                return null;
+            }
+
+            $type = TypeCombinator::removeNull($type);
 
             if (! (new ObjectType(MailerContract::class))->isSuperTypeOf($type)->yes()) {
                 return null;

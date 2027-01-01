@@ -144,13 +144,7 @@ class DiscardedDateRule implements Rule
             return [];
         }
 
-        $receiverType = $scope->getType($call->var);
-
-        if ($call instanceof NullsafeMethodCall) {
-            $receiverType = TypeCombinator::removeNull($receiverType);
-        }
-
-        $classes = $receiverType->getObjectClassReflections();
+        $classes = TypeCombinator::removeNull($scope->getType($call->var))->getObjectClassReflections();
 
         if ($classes === [] || ! array_all($classes, fn (ClassReflection $class): bool => $this->declaresDateMethod($class, $name))) {
             return [];

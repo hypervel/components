@@ -192,6 +192,7 @@ class BorrowedResourceEscapeRuleTest extends RuleTestCase
             $borrowed($connection, 'is used in a generator callback', 1668),
             $pinned('The PDO taken inside withPinnedSession()', 'is used in a generator callback', 1669),
             $borrowed($connection, 'is stored on a property', 1678),
+            $borrowed($client, 'is returned', 1943),
         ]);
     }
 

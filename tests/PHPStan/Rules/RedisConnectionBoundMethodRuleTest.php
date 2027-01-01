@@ -31,6 +31,7 @@ class RedisConnectionBoundMethodRuleTest extends RuleTestCase
             [sprintf(self::MESSAGE, 'AUTH'), 37],
             [sprintf(self::MESSAGE, 'release'), 38],
             [sprintf(self::MESSAGE, 'getConnection'), 39],
+            [sprintf(self::MESSAGE, 'client'), 49],
         ]);
     }
 

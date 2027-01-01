@@ -28,6 +28,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\TypeCombinator;
 use PhpToken;
 
 use function array_any;
@@ -93,7 +94,7 @@ class ExtraArgumentsRule implements Rule
 
         $receiver = match (true) {
             $node instanceof New_ => $scope->getType($node),
-            $node instanceof MethodCall => $scope->getType($node->var),
+            $node instanceof MethodCall => TypeCombinator::removeNull($scope->getType($node->var)),
             $node->class instanceof Name => $scope->resolveTypeByName($node->class),
             default => $scope->getType($node->class)->getObjectTypeOrClassStringObjectType(),
         };

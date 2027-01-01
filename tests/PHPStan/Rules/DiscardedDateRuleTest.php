@@ -63,6 +63,7 @@ class DiscardedDateRuleTest extends RuleTestCase
             $mayChange('setTime', 72),
             $unchanged('subDay', 86),
             $unchanged('addDay', 97),
+            $unchanged('addDay', 98),
         ]);
     }
 

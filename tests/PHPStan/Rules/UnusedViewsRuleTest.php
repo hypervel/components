@@ -362,6 +362,9 @@ class UnusedViewsRuleTest extends RuleTestCase
             'mail-html',
             'mail-text',
             'mail-single',
+            'optional-mail',
+            'optional-view',
+            'optional-response',
             'unused-helper',
         ] as $name) {
             touch($root . "/views/{$name}.blade.php");
@@ -373,9 +376,11 @@ class UnusedViewsRuleTest extends RuleTestCase
 
             declare(strict_types=1);
 
+            use Hypervel\Contracts\Container\Container;
             use Hypervel\Contracts\Routing\ResponseFactory;
             use Hypervel\Contracts\View\Factory;
             use Hypervel\Mail\Mailables\Content;
+            use Hypervel\Mail\MailManager;
             use Hypervel\Mcp\Response as McpResponse;
             use Hypervel\Routing\Router;
             use Hypervel\Support\Facades\Mail;
@@ -404,6 +409,13 @@ class UnusedViewsRuleTest extends RuleTestCase
                 $responses->view($flag ? ['missing', 'response-factory'] : 'response-single');
                 $router->view('/page', 'router');
                 $component->view('component');
+            }
+
+            function optionalViews(?MailManager $manager, ?Container $container): void
+            {
+                $manager?->mailer()->send('optional-mail');
+                $container?->make(Factory::class)->make('optional-view');
+                $container?->make(ResponseFactory::class)->view('optional-response');
             }
 
             function mailViews(bool $html, bool $plain): void

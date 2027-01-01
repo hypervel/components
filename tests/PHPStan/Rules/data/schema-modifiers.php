@@ -36,3 +36,8 @@ function test(Blueprint $table, Fluent $fluent, ColumnDefinition|IndexDefinition
 
     $column->extensionFlag();
 }
+
+function optionalTable(?Blueprint $table): void
+{
+    $table?->string('name')->nulable();
+}

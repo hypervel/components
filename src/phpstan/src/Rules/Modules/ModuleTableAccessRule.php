@@ -200,6 +200,11 @@ class ModuleTableAccessRule implements Rule
             }
 
             $receiverType = $scope->getType($node->var);
+            if ($receiverType->isNull()->yes()) {
+                return false;
+            }
+
+            $receiverType = TypeCombinator::removeNull($receiverType);
 
             if ($isConnectionMethod) {
                 return TypeCombinator::union(

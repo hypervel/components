@@ -169,7 +169,7 @@ function test(
     ?Service $optional,
     OverridingService $overriding,
     ServiceContract $contract,
-    ApiPendingRequest $apiRequest,
+    ?ApiPendingRequest $apiRequest,
     HttpPendingRequest $httpRequest,
     ClientInterface $client,
 ): void {
@@ -178,7 +178,7 @@ function test(
         fn () => $service->bare(),
         fn () => $optional?->BARE(),
         fn () => Service::guided(),
-        fn () => $apiRequest->setClient($client),
+        fn () => $apiRequest?->setClient($client),
 
         fn () => FactoryFacade::bare(),
         fn () => InstanceFacade::whereNotNull('email'),
@@ -195,6 +195,7 @@ function test(
         fn () => ResolvingFacade::bare(),
         fn () => ForwardingFacade::bare(),
         fn () => ForwardingFacade::retired(),
+        fn () => $apiRequest?->async()->setClient($client),
     ];
 }
 

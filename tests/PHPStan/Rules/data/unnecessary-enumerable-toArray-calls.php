@@ -44,6 +44,14 @@ function test(
     $enumerable->toArray();
 }
 
+/** @param Collection<int, int>|null $items */
+function optionalItems(?Collection $items): void
+{
+    $items?->filter()->toArray();
+    $empty = null;
+    $empty?->toArray();
+}
+
 /**
  * @template TKey of array-key
  * @template TValue

@@ -77,3 +77,9 @@ function genericPaths(GenericModel $model): void
     $model->load('children.users');
     $model->load('children.missing');
 }
+
+/** @param Builder<User>|null $query */
+function nullableBuilder(?Builder $query): void
+{
+    $query?->latest()->with('missing');
+}

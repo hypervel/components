@@ -58,6 +58,7 @@ class JobDispatchedInTransactionUsesAfterCommitRuleTest extends RuleTestCase
             [$message, 357],
             [$message, 358],
             [$message, 359],
+            [$message, 368],
         ]);
     }
 

@@ -92,8 +92,9 @@ class Schedule
         $date->dayOfYear(...);
     }
 
-    public function factoryDate(): void
+    public function factoryDate(?CarbonImmutable $date): void
     {
         now()->addDay();
+        $date?->startOfDay()->addDay();
     }
 }

@@ -42,7 +42,7 @@ function lookups(MySqlAccount $mySql, MariaDbAccount $mariaDb, ?PostgresAccount 
     // A declared property does not consult the schema.
     echo $mariaDb->exists ? 'yes' : 'no';
 
-    echo $postgres?->label;
+    echo $postgres?->newInstance()->label;
 
     // The default connection's facts come from usable migrations.
     echo $sqlite->name;

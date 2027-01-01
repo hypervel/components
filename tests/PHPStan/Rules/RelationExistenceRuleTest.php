@@ -334,6 +334,7 @@ class RelationExistenceRuleTest extends RuleTestCase
             ["Relation 'accounts:id' is not found in App\\User model.", 63],
             ["Relation 'commentable.user' is not found in App\\Comment model.", 69],
             ["Relation 'missing' is not found in App\\Post model.", 78],
+            ["Relation 'missing' is not found in App\\User model.", 84],
         ]);
     }
 

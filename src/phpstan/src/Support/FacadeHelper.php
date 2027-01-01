@@ -37,6 +37,7 @@ use PHPStan\Parser\Parser;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\TypeCombinator;
 use ReflectionFunction;
 
 use function array_any;
@@ -169,7 +170,7 @@ class FacadeHelper
     public function getCalledMethods(MethodCall|StaticCall $call, string $name, Scope $scope): array
     {
         $classNames = match (true) {
-            ! $call instanceof StaticCall => $scope->getType($call->var)->getObjectClassNames(),
+            $call instanceof MethodCall => TypeCombinator::removeNull($scope->getType($call->var))->getObjectClassNames(),
             $call->class instanceof Name => [$scope->resolveName($call->class)],
             default => $scope->getType($call->class)->getObjectTypeOrClassStringObjectType()->getObjectClassNames(),
         };

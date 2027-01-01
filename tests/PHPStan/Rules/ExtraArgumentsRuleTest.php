@@ -30,12 +30,13 @@ class ExtraArgumentsRuleTest extends RuleTestCase
             $error('Hypervel\Database\Eloquent\Builder::whereDate', 5, 4, 22),
             $error('ExtraArguments\CountsArguments::given', 2, 1, 23),
             $error('Hypervel\Config\Repository::nullableString', 3, 2, 24),
-            $error('Hypervel\Http\RedirectResponse::withInput', 1, 0, 70),
-            $error('Hypervel\Http\RedirectResponse::onlyInput', 2, 1, 71),
-            $error('Hypervel\Http\RedirectResponse::exceptInput', 2, 1, 72),
-            $error('Hypervel\Http\Request::flashOnly', 2, 1, 73),
-            $error('Hypervel\Http\Request::flashExcept', 2, 1, 74),
-            $error('Hypervel\Http\Request::flashOnly', 2, 1, 75),
+            $error('Hypervel\Database\Query\Builder::orWhere', 4, 3, 34),
+            $error('Hypervel\Http\RedirectResponse::withInput', 1, 0, 71),
+            $error('Hypervel\Http\RedirectResponse::onlyInput', 2, 1, 72),
+            $error('Hypervel\Http\RedirectResponse::exceptInput', 2, 1, 73),
+            $error('Hypervel\Http\Request::flashOnly', 2, 1, 74),
+            $error('Hypervel\Http\Request::flashExcept', 2, 1, 75),
+            $error('Hypervel\Http\Request::flashOnly', 2, 1, 76),
         ]);
     }
 

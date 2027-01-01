@@ -17,6 +17,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\TypeCombinator;
 
 use function array_fill_keys;
 use function sprintf;
@@ -69,7 +70,7 @@ class RedisConnectionBoundMethodRule implements Rule
             return [];
         }
 
-        $classReflections = $scope->getType($node->var)->getObjectClassReflections();
+        $classReflections = TypeCombinator::removeNull($scope->getType($node->var))->getObjectClassReflections();
 
         if ($classReflections === []) {
             return [];

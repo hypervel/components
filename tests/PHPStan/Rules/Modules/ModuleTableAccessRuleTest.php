@@ -79,6 +79,7 @@ class ModuleTableAccessRuleTest extends RuleTestCase
             $error('reports', 'reports', 50),
             $error('blog', 'blog_posts', 51),
             $error('billing', 'billing_invoices', 52),
+            $error('blog', 'blog_posts', 53),
         ]);
     }
 

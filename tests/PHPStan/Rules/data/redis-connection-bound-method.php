@@ -43,3 +43,8 @@ function test(RedisManager $manager, RedisProxy $proxy, RedisConnection $held, C
     $clientProxy->client();
     $forwardingProxy->client();
 }
+
+function optionalManager(?RedisManager $manager): void
+{
+    $manager?->connection()->client();
+}

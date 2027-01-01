@@ -21,6 +21,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 
 use function array_any;
@@ -75,7 +76,7 @@ class SchemaModifierExistenceRule implements Rule
             return [];
         }
 
-        $type = $scope->getType($node->var);
+        $type = TypeCombinator::removeNull($scope->getType($node->var));
         $classes = $type->getObjectClassReflections();
         $methodName = $node->name->toString();
 

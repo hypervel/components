@@ -1937,3 +1937,8 @@ class ControlFlow
     {
     }
 }
+
+function optionalManager(?\Hypervel\Redis\RedisManager $manager): void
+{
+    $manager?->connection()->withConnection(fn (RedisConnection $connection) => $connection->client());
+}

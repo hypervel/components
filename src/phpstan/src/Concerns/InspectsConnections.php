@@ -22,6 +22,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 
 use function array_all;
 use function in_array;
@@ -46,6 +47,11 @@ trait InspectsConnections
             $type = new ObjectType($scope->resolveName($node->class));
         } else {
             $type = $scope->getType($node->var);
+            if ($type->isNull()->yes()) {
+                return null;
+            }
+
+            $type = TypeCombinator::removeNull($type);
 
             if (! (new ObjectType(ConnectionInterface::class))->isSuperTypeOf($type)->yes()) {
                 return null;

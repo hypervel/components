@@ -50,6 +50,7 @@ class AppQueriesModuleTables
         $relation->leftJoin('reports', 'reports.id', '=', 'accounts.id');
         User::from('blog_posts');
         User::join('billing_invoices', 'billing_invoices.id', '=', 'users.id');
+        $eloquent->first()?->getConnection()->table('blog_posts');
 
         // Allowed / skipped cases.
         DB::table('main.blog_posts');
