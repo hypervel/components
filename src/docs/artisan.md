@@ -711,6 +711,8 @@ public function handle(): int
 }
 ```
 
+Read a whole-number option with `optionInteger($name, $minimum, $maximum)`. Omitting the option returns its declared default or `null`. A bare option and any value other than decimal digits within the range fail the command, so a typo such as `--max=1o` cannot become zero.
+
 <a name="prompting-for-input"></a>
 ### Prompting for Input
 

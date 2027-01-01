@@ -18,7 +18,6 @@ use RuntimeException;
 use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-use function filter_var;
 use function implode;
 use function json_decode;
 use function json_encode;
@@ -56,6 +55,11 @@ class SearchCommand extends Command
      */
     public function handle(JmesPath $jmespath, Filesystem $files): int
     {
+        // A bare --file would read standard input and a bare --work-units would take the configured
+        // budget, so both fail before any input is read or the expression is written.
+        $file = $this->optionString('file');
+        $workUnits = $this->optionInteger('work-units');
+
         $source = $this->argument('expression');
         $associative = $this->option('associative');
 
@@ -69,14 +73,6 @@ class SearchCommand extends Command
                 : implode(PHP_EOL, str_replace(':attribute', 'given', $exception->messages())));
         }
 
-        $workUnits = $this->option('work-units');
-        if ($workUnits !== null) {
-            $workUnits = filter_var($workUnits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-            if ($workUnits === false) {
-                return $this->writeError('--work-units must be a non-negative integer.');
-            }
-        }
-
         try {
             if ($this->option('ast')) {
                 $this->output->getErrorStyle()->writeln(
@@ -85,7 +81,7 @@ class SearchCommand extends Command
                 );
             }
 
-            $data = json_decode($this->readInput($files), $associative, flags: JSON_THROW_ON_ERROR);
+            $data = json_decode($this->readInput($files, $file), $associative, flags: JSON_THROW_ON_ERROR);
         } catch (FileNotFoundException|JsonException|RuntimeException $exception) {
             if (Coroutine::causedByCancellation($exception)) {
                 throw $exception;
@@ -122,10 +118,8 @@ class SearchCommand extends Command
     /**
      * Read the JSON from the given file or standard input.
      */
-    protected function readInput(Filesystem $files): string
+    protected function readInput(Filesystem $files, ?string $file): string
     {
-        $file = $this->option('file');
-
         if ($file !== null) {
             return $files->get($file);
         }

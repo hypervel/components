@@ -10,6 +10,7 @@ use Hypervel\JmesPath\Exceptions\EvaluationException;
 use Hypervel\JmesPath\JmesPath;
 use Hypervel\Tests\JmesPath\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Swoole\Coroutine\CanceledException;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -95,7 +96,6 @@ class SearchCommandTest extends TestCase
             str_repeat('[', 510) . '1' . str_repeat(']', 510),
             "Maximum stack depth exceeded\n",
         ];
-        yield 'invalid work units' => [['expression' => '@', '--work-units' => '3oops'], '{}', "--work-units must be a non-negative integer.\n"];
         yield 'zero work units' => [['expression' => '@', '--work-units' => '0'], '{}', "The JMESPath expression exceeded its budget of [0] work units.\n"];
         yield 'mixed keys in associative input' => [
             ['expression' => '@', '--associative' => true],
@@ -122,6 +122,24 @@ class SearchCommandTest extends TestCase
             '{"items": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}',
             "The JMESPath expression exceeded its budget of [10] work units.\n",
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[TestWith([['--work-units' => '3oops'], 'The --work-units option must be an integer of at least 0.'])]
+    #[TestWith([['--work-units' => null], 'The --work-units option must be an integer of at least 0.'])]
+    #[TestWith([['--file' => null], 'The --file option requires a value.'])]
+    public function testAnOptionWithoutAUsableValueFailsBeforeAnythingIsReadOrWritten(array $options, string $error): void
+    {
+        [$status, $output, $errorOutput] = $this->search(['expression' => '@', '--ast' => true] + $options, '{');
+
+        $this->assertSame(Command::FAILURE, $status);
+        $this->assertSame('', $output);
+        $this->assertStringContainsString($error, $errorOutput);
+        // Neither the parsed expression nor the malformed input's error was reached.
+        $this->assertStringNotContainsString('"type"', $errorOutput);
+        $this->assertStringNotContainsString('Syntax error', $errorOutput);
     }
 
     public function testSearchesWithTheConfiguredBudgetWithoutTheOption(): void
